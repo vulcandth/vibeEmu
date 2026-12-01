@@ -787,13 +787,49 @@ impl Cpu {
     /// Attached link endpoints retain instruction polling unless they opt out.
     /// Debuggers requiring instruction boundaries should use [`Self::step`].
     pub fn run_for_dots(&mut self, mmu: &mut crate::mmu::Mmu, dots: u16) {
+        self.run_for_dots_inner::<false>(mmu, dots, false);
+    }
+
+    /// As `run_for_dots`, returning the final instruction's elapsed dots.
+    /// An external-clock host must not count preceding idle instructions as
+    /// transfer time when SC becomes active at the end of an idle batch.
+    pub fn run_for_dots_observed(&mut self, mmu: &mut crate::mmu::Mmu, dots: u16) -> u16 {
+        self.run_for_dots_inner::<true>(mmu, dots, false)
+    }
+
+    /// Run an armed external-clock wait without polling after every instruction.
+    ///
+    /// The host must guarantee that no external clock pulse is due during this
+    /// call. Stop at SB/SC writes so cancellation, restart and a switch to the
+    /// internal clock remain host observation boundaries. Returns the final
+    /// instruction's dots, as [`Self::run_for_dots_observed`] does. Once an
+    /// external edge is pending, use ordinary observed stepping again.
+    pub fn run_for_dots_external_wait(&mut self, mmu: &mut crate::mmu::Mmu, dots: u16) -> u16 {
+        self.run_for_dots_inner::<true>(mmu, dots, true)
+    }
+
+    fn run_for_dots_inner<const OBSERVE: bool>(
+        &mut self,
+        mmu: &mut crate::mmu::Mmu,
+        dots: u16,
+        external_wait: bool,
+    ) -> u16 {
         if dots == 0 {
-            return;
+            return 0;
         }
-        if mmu.serial.requires_instruction_polling() {
+        let external_wait = mmu.serial.has_external_clock_transfer_pending()
+            && (external_wait || !mmu.serial.requires_instruction_polling());
+        let serial_epoch = mmu.serial.write_epoch();
+        if !external_wait && mmu.serial.requires_instruction_polling() {
+            let before = self.cycles;
             self.step_with_halt_batch(mmu, dots.min(256));
-            return;
+            return if OBSERVE {
+                (self.cycles - before) as u16
+            } else {
+                0
+            };
         }
+        let mut last_dots = 0;
         let target = self.cycles + u64::from(dots);
         mmu.begin_peripheral_batch();
         mmu.apu.begin_cpu_batch();
@@ -803,12 +839,16 @@ impl Cpu {
         while self.cycles < target {
             let before = self.cycles;
             if self.halted {
-                self.step_with_halt_batch(mmu, (target - self.cycles) as u16);
+                self.step_with_halt_batch_inner(mmu, (target - self.cycles) as u16, external_wait);
             } else {
                 self.step_instruction(mmu);
             }
+            if OBSERVE {
+                last_dots = (self.cycles - before) as u16;
+            }
             if mmu.ppu.frame_ready()
-                || mmu.serial.transfer_active()
+                || (mmu.serial.transfer_active() && !external_wait)
+                || (external_wait && mmu.serial.write_epoch() != serial_epoch)
                 || self.faulted
                 || self.stopped
                 || self.cycles == before
@@ -821,6 +861,7 @@ impl Cpu {
         mmu.end_ppu_batch();
         mmu.apu.end_cpu_batch();
         mmu.end_peripheral_batch();
+        last_dots
     }
 
     /// Execute one instruction, or combine HALT cycles within `max_idle_dots`.
@@ -831,6 +872,15 @@ impl Cpu {
     /// the budget just as with [`Self::step`].
     /// Use `step` when observing the machine after every instruction/M-cycle.
     pub fn step_with_halt_batch(&mut self, mmu: &mut crate::mmu::Mmu, max_idle_dots: u16) {
+        self.step_with_halt_batch_inner(mmu, max_idle_dots, false);
+    }
+
+    fn step_with_halt_batch_inner(
+        &mut self,
+        mmu: &mut crate::mmu::Mmu,
+        max_idle_dots: u16,
+        external_wait: bool,
+    ) {
         self.synchronize_clocks(mmu);
         mmu.synchronize_ppu();
         mmu.synchronize_timer();
@@ -840,7 +890,7 @@ impl Cpu {
             && (mmu.if_reg & mmu.ie_reg & 0x1f) == 0
             && !mmu.dma_active()
             && !mmu.gdma_active()
-            && !mmu.serial.transfer_active()
+            && (!mmu.serial.transfer_active() || external_wait)
         {
             let m_dots = if self.double_speed { 2 } else { 4 };
             let dots = max_idle_dots

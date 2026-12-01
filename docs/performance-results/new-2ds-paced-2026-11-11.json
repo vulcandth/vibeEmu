@@ -1,0 +1,2876 @@
+{
+  "date": "2026-11-11",
+  "base_commit": "a3445c2abf1cc224fb09abefe4dcd7a1cb2c4b69",
+  "candidate": "uncommitted working tree; manifests pin actual source bytes",
+  "device": "New Nintendo 2DS, requested high-speed/L2 mode",
+  "scope": "paced fixed-input benchmark, not a complete interactive frontend",
+  "current_manifest": {
+    "build": "a3445c2abf1c-496fee02a618",
+    "rom_sha256": "a8dc269c102152be2bd5eb42cf0f5d13fd8d10dadf6fadd88df802caf26e9c42",
+    "artifacts": {
+      "benchmark.cia": {
+        "sha256": "42d1849581e8ba6f786ca64f4c3ba76ff9896dab0952888aa2310603345e18dd",
+        "bytes": 2589120
+      },
+      "Cargo.lock": {
+        "sha256": "aed9932c6fef2a75956b2ef8b4dcad426e0a1febce82addaf11525edba730a0d",
+        "bytes": 16865
+      },
+      "vibe-emu-3ds.elf": {
+        "sha256": "47ed813aa3c4c5822d544545bda4fdaaa86866ec3cde64ec898384a86682c955",
+        "bytes": 3474760
+      },
+      "vibe-emu-3ds.3dsx": {
+        "sha256": "8829a184701296fd05aab98177d01e2adb257eb27d11fd56850d54dec4b81505",
+        "bytes": 3070992
+      },
+      "launcher.elf": {
+        "sha256": "31bdbe68c754fedc108f8a0d6fbbe2708930335f1219af8064d92cf239c72083",
+        "bytes": 861840
+      },
+      "launcher.3dsx": {
+        "sha256": "7365e054ed2538acff57c62225427f8fd3fde5fd976f1d4e4d75c8913576bef6",
+        "bytes": 581128
+      }
+    },
+    "rustc": "rustc 1.100.0-nightly (feaadeeac 2026-09-19)\nbinary: rustc\ncommit-hash: feaadeeaca7db0594da854e7c8c07495341c7439\ncommit-date: 2026-09-19\nhost: x86_64-unknown-linux-gnu\nrelease: 1.100.0-nightly\nLLVM version: 23.1.1\n",
+    "title_id": "000400000F1BE000",
+    "audio": "48kHz exact generated/hashed; NDSP playback in managed vblank mode",
+    "sdk": {
+      "image": "devkitpro/devkitarm",
+      "manifest": "sha256:15b79ce75822c289538d8153da5fa7aafe5e6adc32ad8a575a197beca0f0761b",
+      "layers": [
+        {
+          "mediaType": "application/vnd.oci.image.layer.v1.tar+gzip",
+          "digest": "sha256:59e22667830bf04fb35e15ed9c70023e9d121719bb87f0db7f3159ee7c7e0b8d",
+          "size": 28230270
+        },
+        {
+          "mediaType": "application/vnd.oci.image.layer.v1.tar+gzip",
+          "digest": "sha256:74701f26999d7854982cfa51dafd83beeaf644031b943c4cbd0a245139a742a4",
+          "size": 265076006
+        },
+        {
+          "mediaType": "application/vnd.oci.image.layer.v1.tar+gzip",
+          "digest": "sha256:ea5d3216df1fb580c54c016ee13ff58eb965c0a0b0ef08afd8dfd5a1c03e95a8",
+          "size": 28381973
+        },
+        {
+          "mediaType": "application/vnd.oci.image.layer.v1.tar+gzip",
+          "digest": "sha256:3c5026e520aeec9e208399f6d0a62098d5ee4c13d8cca97cdb9adbc6bb56a1c0",
+          "size": 215133357
+        }
+      ]
+    },
+    "source_files": {
+      "crates/vibe-emu-core/Cargo.toml": "f68b065d3d7a2cb8a9a0d8eef725dbf1c3cba303f52cbdfffa72f5b54522039b",
+      "crates/vibe-emu-core/src/apu.rs": "0ecbf02a0a4dc5b717e2216b178e9ce999f4f4f65794d5c5e38b78126aded970",
+      "crates/vibe-emu-core/src/audio_queue.rs": "67759741320219e41efbb2e869b6e250c7befce5b04cfd9bf29efdf634afcb28",
+      "crates/vibe-emu-core/src/cartridge.rs": "31b4df5b4f4089dbc6a249dd43c26d75dd65b88e345b808fe00cf97c4d968331",
+      "crates/vibe-emu-core/src/cgb_post_boot_wram2.bin": "42e1a64fb6f984f0145dfa7a6afbfb3f82db86db3cb0e527b5028e96807358c2",
+      "crates/vibe-emu-core/src/cgb_post_boot_wram2_tail.bin": "2215b7e14e6f7ed0703e815ccfbb40a020f84495c59cd4ab998ac66eac3bb204",
+      "crates/vibe-emu-core/src/cgb_post_boot_wram2_tail2.bin": "915031e9a9dc51c938c262103938139a5853005922ef00e37f4cdc6adaadbaa1",
+      "crates/vibe-emu-core/src/cpu.rs": "b250da0469b3c92bad3e38f82016b767deb9532511031aa5d35e42276b6f14d2",
+      "crates/vibe-emu-core/src/diagnostics.rs": "4f343e04ade8353e52dd4506ef9fa40330ccf19952a7412df103273175411818",
+      "crates/vibe-emu-core/src/gameboy.rs": "5c00e0f6e781972d0fc63d2fb22e2b263e5bf3ea38de37d3ed6605b380df0e15",
+      "crates/vibe-emu-core/src/hardware.rs": "35086e6ef820e2f83e3cd5e80be1939823950fd0604835b1274dda8b3559c9fe",
+      "crates/vibe-emu-core/src/input.rs": "074d0868aa5dd8ff7151cbfe933e888b188e706148bfdef3df7a379a1dfc173e",
+      "crates/vibe-emu-core/src/lib.rs": "598f7dbf3880d6d4f3897fa5985493e63f2fe309266ed6ac1658bd5b7df243ed",
+      "crates/vibe-emu-core/src/mmu.rs": "1b96583739a34d34094de75058debc419dfe19f9eba1b48a79a7725164d57bae",
+      "crates/vibe-emu-core/src/ppu.rs": "89ad670aa5e9a926f0e4f6a24c68d7f8e6e5abb5454470ca916b757920efbfbf",
+      "crates/vibe-emu-core/src/save_state.rs": "ddc1c1901cb6e3667a96f4173817c3ae0e5fe092e01b25e96b585cc74d6f0c26",
+      "crates/vibe-emu-core/src/serial.rs": "4f4f723237f25bbbf800549e4dfc3644300427dd6d93fcc205e2b64d6ee43780",
+      "crates/vibe-emu-core/src/sgb.rs": "bb31b9a6315cc1a53027ab1cd76906d95ede24c5d2e6a2dbbb7d943081c37526",
+      "crates/vibe-emu-core/src/state_store.rs": "12198186e89d4cb7814f94b184eb12fdaf770f070b9c9fdab14f51deece03b77",
+      "crates/vibe-emu-core/src/timer.rs": "a9408b1a82426d3b9b1a718ef104b4e153e7bfac1a6f462d7cf37561e255bcbf",
+      "crates/vibe-emu-core/src/watchpoints.rs": "52bd84934217e654276c087aa0c1c5fbaa1c9a0704e401cb0b9923034039237f",
+      "platform/3ds/Cargo.lock": "aed9932c6fef2a75956b2ef8b4dcad426e0a1febce82addaf11525edba730a0d",
+      "platform/3ds/Cargo.toml": "3bf8a956fc84f9091ee3ac021215bdc9e2a044d80ad884be39e4c1f1228311c3",
+      "platform/3ds/build.rs": "386dc151df2090b2cb76126d1de272a79905413526c72a97fb3934b0ba82402e",
+      "platform/3ds/src/audio_ctru.c": "188d9fd573d6909d8b79f19c27f77e0a4a92b23526a3673d018b2560e335d438",
+      "platform/3ds/src/benchmark.rs": "a64de98df8bfee771bde0eca9995d2059f3ca36ea42a283f97f7f0e75496d276",
+      "platform/3ds/src/bin/launcher.rs": "5172b4b2d625ecbe8859effdc8c3e04b6cdffe89a531cf62481e02692d73f5fd",
+      "platform/3ds/src/console.rs": "491af4046c25e8fde57b4b7e6094163cb5f1e5c9faa730d6fe01e366ce588f39",
+      "platform/3ds/src/device.rs": "a1b4da88f46d29e0b5b17fe4945a26e40013ea79492fbd5d0ed85df6da2c9060",
+      "platform/3ds/src/lib.rs": "cc75487d0fdf93dcd131763c85ac19c14663e3b7becc71ba01e867590c785c41",
+      "platform/3ds/src/loader_ctru.c": "d0fdcb095eebc4cd3e869a4791f8cb071bd95497ff1dd9e3b32115dee05d8148",
+      "platform/3ds/src/main.rs": "12546b9822912dfda51f5f1dd28b8a002853c9f9b65ac2a1730e659b76137932",
+      "platform/3ds/src/network.rs": "2ff9a4820b6610c569346bd102fff8976f37c8ddb261c5bc7fb42c4b537b0a84",
+      "platform/3ds/src/network_ctru.c": "167f11294b116b89fcd16f5ab839a04123d25da6fbe01fb8d13604b0931447db",
+      "platform/3ds/src/playback.rs": "34be7a29a56474986a34313d33f2bd38e5822d37d32aba0e0123c23fa59143c3",
+      "platform/3ds/src/present_ctru.c": "9fe85099342f3fb5bf5288e28673de5809b4c03afbea015a27b835517aa2acfc",
+      "platform/3ds/src/presentation.rs": "1fbc7a8c359e386065a98cd33a630b52c27406b57e16659b63651e2a2c1711c0",
+      "platform/3ds/src/protocol.rs": "52ea21634695f8577dd61fd2a42fbcb2d762c93635e7a8d92700cb4f9ed17e69",
+      "platform/3ds/src/telemetry.rs": "01d7087a1fd03d2bce0a83259523cd70fe4e194d068305090803f945440ef80e",
+      "platform/3ds/src/video.rs": "db465d858847269757422aee4e9070d5f052b6999949cc756da1891e3bc2f414",
+      "scripts/build_3ds_benchmark.sh": "caa14aefa0473da80b5473e0b546ace50d3218dc05de22297c12c8946f7111f1"
+    }
+  },
+  "buffering": {
+    "audio_packet_stereo_frames": 1024,
+    "audio_capacity_packets": 12,
+    "audio_start_packets": 6,
+    "audio_start_ms": 128,
+    "video_capacity_frames": 16,
+    "video_start_frames": 8
+  },
+  "phase_maxima_order": [
+    "services",
+    "core plus hash/drain",
+    "audio writes including waits",
+    "display push",
+    "telemetry/status preparation"
+  ],
+  "runs": [
+    {
+      "deployment_id": 1794429019841,
+      "label": "large-buffer intro acceptance",
+      "accepted": true,
+      "release": {
+        "build": "a3445c2abf1c-e8072b206ef7",
+        "executable": {
+          "sha256": "c1023478cf69b57594bc7a6a39447719c0ca340a23e438c66641cf02d7aa0149",
+          "bytes": 3067016
+        },
+        "config": {
+          "sha256": "3af93a323f77e6208b79aa2bd9994fd34e69eba2b1b5fe7709a669e03af0f35e",
+          "bytes": 99
+        },
+        "rom": {
+          "sha256": "a8dc269c102152be2bd5eb42cf0f5d13fd8d10dadf6fadd88df802caf26e9c42",
+          "bytes": 2097152
+        },
+        "input": {
+          "sha256": "cf4ec39202ab35e27372506ad11a7c98b94684befc206abe58c5a23fbd9d1bce",
+          "bytes": 900
+        }
+      },
+      "host_reference": {
+        "workload": "intro",
+        "phase": "complete",
+        "frame": 900,
+        "warmup": 300,
+        "frames": 600,
+        "measured": 600,
+        "core_seconds": 0.259400895,
+        "core_fps": 2313.0220888405183,
+        "realtime": 38.72624765793393,
+        "instrumented_wall_fps": 2184.36521520428,
+        "p95_core_ms": 0.5636019999999999,
+        "worst_core_ms": 0.908415,
+        "missed_core_deadlines": 0,
+        "dots": 42134398,
+        "video": "186dc800c2a88b6a",
+        "audio_hash": "463a5d5bbb8709b8",
+        "samples": 482190,
+        "pc": "4e65",
+        "housekeeping_ms": 15.225888,
+        "audio_rate": 48000,
+        "audio_mode": "exact_generated_and_hashed"
+      },
+      "device": {
+        "audio_playback": {
+          "backend": "ndsp",
+          "channels": 2,
+          "input_samples": 723284,
+          "measured_pcm_hash": "463a5d5bbb8709b8",
+          "measured_samples": 482190,
+          "played_samples": 723284,
+          "queued_samples": 0,
+          "rate": 48000,
+          "submitted_samples": 723284,
+          "underruns": 0
+        },
+        "audio_write_ms": 1433.8087029999983,
+        "build": "a3445c2abf1c-e8072b206ef7",
+        "config_sha256": "3af93a323f77e6208b79aa2bd9994fd34e69eba2b1b5fe7709a669e03af0f35e",
+        "executable_sha256": "c1023478cf69b57594bc7a6a39447719c0ca340a23e438c66641cf02d7aa0149",
+        "input_sha256": "cf4ec39202ab35e27372506ad11a7c98b94684befc206abe58c5a23fbd9d1bce",
+        "launch_mode": "managed_3dsx",
+        "network_calls": 17,
+        "network_last_ms": 203.065873,
+        "network_max_ms": 380.363389,
+        "network_total_ms": 1703.7275759999998,
+        "new_model": true,
+        "paced": true,
+        "pacing_late_frames": 0,
+        "pacing_worst_late_ms": 0.03857551005976798,
+        "paused": false,
+        "playback_error": null,
+        "presentation_fps": 59.734289635143384,
+        "presentation_frames": 600,
+        "presentation_ms_total": 373.87947299999973,
+        "presentation_wait_ms": 1.648819000000001,
+        "presented_frames": 900,
+        "report": {
+          "audio_hash": "463a5d5bbb8709b8",
+          "audio_mode": "exact_generated_and_hashed",
+          "audio_rate": 48000,
+          "core_fps": 72.97979587775872,
+          "core_seconds": 8.221453524,
+          "dots": 42134398,
+          "frame": 900,
+          "frames": 600,
+          "housekeeping_ms": 331.953307,
+          "instrumented_wall_fps": 57.36830500923196,
+          "measured": 600,
+          "missed_core_deadlines": 108,
+          "p95_core_ms": 18.761468,
+          "pc": "4e65",
+          "phase": "complete",
+          "realtime": 1.221879230130611,
+          "samples": 482190,
+          "video": "186dc800c2a88b6a",
+          "warmup": 300,
+          "workload": "intro",
+          "worst_core_ms": 25.300642000000003
+        },
+        "rom_sha256": "a8dc269c102152be2bd5eb42cf0f5d13fd8d10dadf6fadd88df802caf26e9c42",
+        "run_config": {
+          "frames": 600,
+          "presentation": "vblank",
+          "telemetry_ms": 1000,
+          "warmup": 300,
+          "workload": "intro"
+        },
+        "services_ms": 3.341412999999997,
+        "speedup_requested": true,
+        "telemetry_main_ms": 19.335866999999997,
+        "verification": {
+          "status": "match",
+          "differences": {}
+        }
+      },
+      "returned_launcher": true,
+      "manifest": {
+        "build": "a3445c2abf1c-e8072b206ef7",
+        "rom_sha256": "a8dc269c102152be2bd5eb42cf0f5d13fd8d10dadf6fadd88df802caf26e9c42",
+        "artifacts": {
+          "benchmark.cia": {
+            "sha256": "e1188a468c4ac06aacd975adfb9769cf327d0bfa1bbc964297adf79ad65eecf7",
+            "bytes": 2587072
+          },
+          "Cargo.lock": {
+            "sha256": "aed9932c6fef2a75956b2ef8b4dcad426e0a1febce82addaf11525edba730a0d",
+            "bytes": 16865
+          },
+          "vibe-emu-3ds.elf": {
+            "sha256": "f757d99204aa886fc3631f626a5bac476eeb978ee4f8fc1822a97e8d7f1e5677",
+            "bytes": 3470032
+          },
+          "vibe-emu-3ds.3dsx": {
+            "sha256": "c1023478cf69b57594bc7a6a39447719c0ca340a23e438c66641cf02d7aa0149",
+            "bytes": 3067016
+          },
+          "launcher.elf": {
+            "sha256": "31bdbe68c754fedc108f8a0d6fbbe2708930335f1219af8064d92cf239c72083",
+            "bytes": 861840
+          },
+          "launcher.3dsx": {
+            "sha256": "7365e054ed2538acff57c62225427f8fd3fde5fd976f1d4e4d75c8913576bef6",
+            "bytes": 581128
+          }
+        },
+        "rustc": "rustc 1.100.0-nightly (feaadeeac 2026-09-19)\nbinary: rustc\ncommit-hash: feaadeeaca7db0594da854e7c8c07495341c7439\ncommit-date: 2026-09-19\nhost: x86_64-unknown-linux-gnu\nrelease: 1.100.0-nightly\nLLVM version: 23.1.1\n",
+        "title_id": "000400000F1BE000",
+        "audio": "48kHz generated and hashed, not played",
+        "sdk": {
+          "image": "devkitpro/devkitarm",
+          "manifest": "sha256:15b79ce75822c289538d8153da5fa7aafe5e6adc32ad8a575a197beca0f0761b",
+          "layers": [
+            {
+              "mediaType": "application/vnd.oci.image.layer.v1.tar+gzip",
+              "digest": "sha256:59e22667830bf04fb35e15ed9c70023e9d121719bb87f0db7f3159ee7c7e0b8d",
+              "size": 28230270
+            },
+            {
+              "mediaType": "application/vnd.oci.image.layer.v1.tar+gzip",
+              "digest": "sha256:74701f26999d7854982cfa51dafd83beeaf644031b943c4cbd0a245139a742a4",
+              "size": 265076006
+            },
+            {
+              "mediaType": "application/vnd.oci.image.layer.v1.tar+gzip",
+              "digest": "sha256:ea5d3216df1fb580c54c016ee13ff58eb965c0a0b0ef08afd8dfd5a1c03e95a8",
+              "size": 28381973
+            },
+            {
+              "mediaType": "application/vnd.oci.image.layer.v1.tar+gzip",
+              "digest": "sha256:3c5026e520aeec9e208399f6d0a62098d5ee4c13d8cca97cdb9adbc6bb56a1c0",
+              "size": 215133357
+            }
+          ]
+        },
+        "source_files": {
+          "platform/3ds/Cargo.lock": "aed9932c6fef2a75956b2ef8b4dcad426e0a1febce82addaf11525edba730a0d",
+          "platform/3ds/Cargo.toml": "3bf8a956fc84f9091ee3ac021215bdc9e2a044d80ad884be39e4c1f1228311c3",
+          "platform/3ds/build.rs": "386dc151df2090b2cb76126d1de272a79905413526c72a97fb3934b0ba82402e",
+          "platform/3ds/src/audio_ctru.c": "ab2af6bfa720fe2303a2e7ddee367127c4be48d1f1eb0cc85558ea58711bb475",
+          "platform/3ds/src/benchmark.rs": "be68dbf9b683d1566ef0da3ef5272c6542168cdf856eb74c74b4ecc9778c2731",
+          "platform/3ds/src/bin/launcher.rs": "5172b4b2d625ecbe8859effdc8c3e04b6cdffe89a531cf62481e02692d73f5fd",
+          "platform/3ds/src/console.rs": "9a52a26ef08f2cdd85f21b13c331c358850f48d5494461182a35ece12e298c33",
+          "platform/3ds/src/device.rs": "a1b4da88f46d29e0b5b17fe4945a26e40013ea79492fbd5d0ed85df6da2c9060",
+          "platform/3ds/src/lib.rs": "afcbb7cf0b85c17dc301853f9636f0935805e00d4a0a4151217c7e97abb40ef0",
+          "platform/3ds/src/loader_ctru.c": "d0fdcb095eebc4cd3e869a4791f8cb071bd95497ff1dd9e3b32115dee05d8148",
+          "platform/3ds/src/main.rs": "12546b9822912dfda51f5f1dd28b8a002853c9f9b65ac2a1730e659b76137932",
+          "platform/3ds/src/network.rs": "2ff9a4820b6610c569346bd102fff8976f37c8ddb261c5bc7fb42c4b537b0a84",
+          "platform/3ds/src/network_ctru.c": "167f11294b116b89fcd16f5ab839a04123d25da6fbe01fb8d13604b0931447db",
+          "platform/3ds/src/pacing.rs": "d21970b03965a99bc4695f59b9a0c1fdfe8e33d267c658847841aa52e79bcee8",
+          "platform/3ds/src/playback.rs": "34be7a29a56474986a34313d33f2bd38e5822d37d32aba0e0123c23fa59143c3",
+          "platform/3ds/src/present_ctru.c": "d37f8034697025ea66da7524db6567bb11f14f8132e3fafac76c69255b7113ea",
+          "platform/3ds/src/presentation.rs": "1fbc7a8c359e386065a98cd33a630b52c27406b57e16659b63651e2a2c1711c0",
+          "platform/3ds/src/protocol.rs": "52ea21634695f8577dd61fd2a42fbcb2d762c93635e7a8d92700cb4f9ed17e69",
+          "platform/3ds/src/telemetry.rs": "01d7087a1fd03d2bce0a83259523cd70fe4e194d068305090803f945440ef80e",
+          "platform/3ds/src/video.rs": "db465d858847269757422aee4e9070d5f052b6999949cc756da1891e3bc2f414"
+        }
+      }
+    },
+    {
+      "deployment_id": 1794429019843,
+      "label": "original 109 ms room burst",
+      "accepted": false,
+      "release": {
+        "build": "a3445c2abf1c-dd5c28bb0aa6",
+        "executable": {
+          "sha256": "7541b554bc4475c8ca40a700d4a97f5bb5eeacd37d1fbb4f73a31d8eb3d14bc6",
+          "bytes": 3069044
+        },
+        "config": {
+          "sha256": "ef4351b4a1b199e58b0d89a4174b01803c3ea062de325df0755f405267a0eef0",
+          "bytes": 99
+        },
+        "rom": {
+          "sha256": "a8dc269c102152be2bd5eb42cf0f5d13fd8d10dadf6fadd88df802caf26e9c42",
+          "bytes": 2097152
+        },
+        "input": {
+          "sha256": "74b01f41787c819d67c387588a52f18213c25330d073df30022ef80fe533f71b",
+          "bytes": 7200
+        }
+      },
+      "host_reference": {
+        "workload": "room",
+        "phase": "complete",
+        "frame": 7200,
+        "warmup": 6600,
+        "frames": 600,
+        "measured": 600,
+        "core_seconds": 0.299145421,
+        "core_fps": 2005.7134687012306,
+        "realtime": 33.5810715260685,
+        "instrumented_wall_fps": 1908.7540912115896,
+        "p95_core_ms": 0.534209,
+        "worst_core_ms": 0.645396,
+        "missed_core_deadlines": 0,
+        "dots": 42134400,
+        "video": "1989c092ba6737ac",
+        "audio_hash": "23fac63cd81b444e",
+        "samples": 482190,
+        "pc": "0db0",
+        "housekeeping_ms": 15.140609,
+        "audio_rate": 48000,
+        "audio_mode": "exact_generated_and_hashed"
+      },
+      "device": {
+        "audio_playback": {
+          "backend": "ndsp",
+          "channels": 2,
+          "input_samples": 5786279,
+          "measured_pcm_hash": "23fac63cd81b444e",
+          "measured_samples": 482190,
+          "played_samples": 5786279,
+          "queued_samples": 0,
+          "rate": 48000,
+          "submitted_samples": 5786279,
+          "underruns": 1
+        },
+        "audio_write_ms": 412.47034500000035,
+        "build": "a3445c2abf1c-dd5c28bb0aa6",
+        "config_sha256": "ef4351b4a1b199e58b0d89a4174b01803c3ea062de325df0755f405267a0eef0",
+        "executable_sha256": "7541b554bc4475c8ca40a700d4a97f5bb5eeacd37d1fbb4f73a31d8eb3d14bc6",
+        "input_sha256": "74b01f41787c819d67c387588a52f18213c25330d073df30022ef80fe533f71b",
+        "launch_mode": "managed_3dsx",
+        "network_calls": 121,
+        "network_last_ms": 67.35483500000001,
+        "network_max_ms": 365.49882299999996,
+        "network_total_ms": 7511.540484999999,
+        "new_model": true,
+        "paced": true,
+        "pacing_late_frames": 600,
+        "pacing_worst_late_ms": 312.2163340562341,
+        "paused": false,
+        "phase_maxima_ms_frame": [
+          [
+            0.040215,
+            6906
+          ],
+          [
+            109.03165700000001,
+            4941
+          ],
+          [
+            16.196673,
+            1612
+          ],
+          [
+            0.806753,
+            1
+          ],
+          [
+            1.53524,
+            7154
+          ]
+        ],
+        "playback_error": null,
+        "presentation_fps": 59.734250465310076,
+        "presentation_frames": 600,
+        "presentation_ms_total": 378.9216630000005,
+        "presentation_wait_ms": 1.4933280000000009,
+        "presented_frames": 7200,
+        "report": {
+          "audio_hash": "23fac63cd81b444e",
+          "audio_mode": "exact_generated_and_hashed",
+          "audio_rate": 48000,
+          "core_fps": 67.41472614549724,
+          "core_seconds": 8.900132572,
+          "dots": 42134400,
+          "frame": 7200,
+          "frames": 600,
+          "housekeeping_ms": 332.914896,
+          "instrumented_wall_fps": 59.60628514988782,
+          "measured": 600,
+          "missed_core_deadlines": 14,
+          "p95_core_ms": 15.846378000000001,
+          "pc": "0db0",
+          "phase": "complete",
+          "realtime": 1.1287049600699897,
+          "samples": 482190,
+          "video": "1989c092ba6737ac",
+          "warmup": 6600,
+          "workload": "room",
+          "worst_core_ms": 19.153446000000002
+        },
+        "rom_sha256": "a8dc269c102152be2bd5eb42cf0f5d13fd8d10dadf6fadd88df802caf26e9c42",
+        "run_config": {
+          "frames": 600,
+          "presentation": "vblank",
+          "telemetry_ms": 1000,
+          "warmup": 6600,
+          "workload": "room"
+        },
+        "services_ms": 3.443776000000003,
+        "speedup_requested": true,
+        "telemetry_main_ms": 9.133383000000004,
+        "verification": {
+          "status": "match",
+          "differences": {}
+        }
+      },
+      "returned_launcher": false,
+      "manifest": {
+        "build": "a3445c2abf1c-dd5c28bb0aa6",
+        "rom_sha256": "a8dc269c102152be2bd5eb42cf0f5d13fd8d10dadf6fadd88df802caf26e9c42",
+        "artifacts": {
+          "benchmark.cia": {
+            "sha256": "32e7c6167a8ebbe31441ff016b64a2cea31e1a76b68c63fe50cd8e8c1fa58154",
+            "bytes": 2587584
+          },
+          "Cargo.lock": {
+            "sha256": "aed9932c6fef2a75956b2ef8b4dcad426e0a1febce82addaf11525edba730a0d",
+            "bytes": 16865
+          },
+          "vibe-emu-3ds.elf": {
+            "sha256": "129265fab9fb898e74df32af79623bcd0eea269040b19eb98cdb7b59a5d91678",
+            "bytes": 3470368
+          },
+          "vibe-emu-3ds.3dsx": {
+            "sha256": "7541b554bc4475c8ca40a700d4a97f5bb5eeacd37d1fbb4f73a31d8eb3d14bc6",
+            "bytes": 3069044
+          },
+          "launcher.elf": {
+            "sha256": "31bdbe68c754fedc108f8a0d6fbbe2708930335f1219af8064d92cf239c72083",
+            "bytes": 861840
+          },
+          "launcher.3dsx": {
+            "sha256": "7365e054ed2538acff57c62225427f8fd3fde5fd976f1d4e4d75c8913576bef6",
+            "bytes": 581128
+          }
+        },
+        "rustc": "rustc 1.100.0-nightly (feaadeeac 2026-09-19)\nbinary: rustc\ncommit-hash: feaadeeaca7db0594da854e7c8c07495341c7439\ncommit-date: 2026-09-19\nhost: x86_64-unknown-linux-gnu\nrelease: 1.100.0-nightly\nLLVM version: 23.1.1\n",
+        "title_id": "000400000F1BE000",
+        "audio": "48kHz exact generated/hashed; NDSP playback in managed vblank mode",
+        "sdk": {
+          "image": "devkitpro/devkitarm",
+          "manifest": "sha256:15b79ce75822c289538d8153da5fa7aafe5e6adc32ad8a575a197beca0f0761b",
+          "layers": [
+            {
+              "mediaType": "application/vnd.oci.image.layer.v1.tar+gzip",
+              "digest": "sha256:59e22667830bf04fb35e15ed9c70023e9d121719bb87f0db7f3159ee7c7e0b8d",
+              "size": 28230270
+            },
+            {
+              "mediaType": "application/vnd.oci.image.layer.v1.tar+gzip",
+              "digest": "sha256:74701f26999d7854982cfa51dafd83beeaf644031b943c4cbd0a245139a742a4",
+              "size": 265076006
+            },
+            {
+              "mediaType": "application/vnd.oci.image.layer.v1.tar+gzip",
+              "digest": "sha256:ea5d3216df1fb580c54c016ee13ff58eb965c0a0b0ef08afd8dfd5a1c03e95a8",
+              "size": 28381973
+            },
+            {
+              "mediaType": "application/vnd.oci.image.layer.v1.tar+gzip",
+              "digest": "sha256:3c5026e520aeec9e208399f6d0a62098d5ee4c13d8cca97cdb9adbc6bb56a1c0",
+              "size": 215133357
+            }
+          ]
+        },
+        "source_files": {
+          "platform/3ds/Cargo.lock": "aed9932c6fef2a75956b2ef8b4dcad426e0a1febce82addaf11525edba730a0d",
+          "platform/3ds/Cargo.toml": "3bf8a956fc84f9091ee3ac021215bdc9e2a044d80ad884be39e4c1f1228311c3",
+          "platform/3ds/build.rs": "386dc151df2090b2cb76126d1de272a79905413526c72a97fb3934b0ba82402e",
+          "platform/3ds/src/audio_ctru.c": "ab2af6bfa720fe2303a2e7ddee367127c4be48d1f1eb0cc85558ea58711bb475",
+          "platform/3ds/src/benchmark.rs": "be68dbf9b683d1566ef0da3ef5272c6542168cdf856eb74c74b4ecc9778c2731",
+          "platform/3ds/src/bin/launcher.rs": "5172b4b2d625ecbe8859effdc8c3e04b6cdffe89a531cf62481e02692d73f5fd",
+          "platform/3ds/src/console.rs": "491af4046c25e8fde57b4b7e6094163cb5f1e5c9faa730d6fe01e366ce588f39",
+          "platform/3ds/src/device.rs": "a1b4da88f46d29e0b5b17fe4945a26e40013ea79492fbd5d0ed85df6da2c9060",
+          "platform/3ds/src/lib.rs": "cc75487d0fdf93dcd131763c85ac19c14663e3b7becc71ba01e867590c785c41",
+          "platform/3ds/src/loader_ctru.c": "d0fdcb095eebc4cd3e869a4791f8cb071bd95497ff1dd9e3b32115dee05d8148",
+          "platform/3ds/src/main.rs": "12546b9822912dfda51f5f1dd28b8a002853c9f9b65ac2a1730e659b76137932",
+          "platform/3ds/src/network.rs": "2ff9a4820b6610c569346bd102fff8976f37c8ddb261c5bc7fb42c4b537b0a84",
+          "platform/3ds/src/network_ctru.c": "167f11294b116b89fcd16f5ab839a04123d25da6fbe01fb8d13604b0931447db",
+          "platform/3ds/src/playback.rs": "34be7a29a56474986a34313d33f2bd38e5822d37d32aba0e0123c23fa59143c3",
+          "platform/3ds/src/present_ctru.c": "a09f29a1b0c1d9511d3627c7485c0bf45056f7c79cc53fb82a724bba2a47a5c2",
+          "platform/3ds/src/presentation.rs": "1fbc7a8c359e386065a98cd33a630b52c27406b57e16659b63651e2a2c1711c0",
+          "platform/3ds/src/protocol.rs": "52ea21634695f8577dd61fd2a42fbcb2d762c93635e7a8d92700cb4f9ed17e69",
+          "platform/3ds/src/telemetry.rs": "01d7087a1fd03d2bce0a83259523cd70fe4e194d068305090803f945440ef80e",
+          "platform/3ds/src/video.rs": "db465d858847269757422aee4e9070d5f052b6999949cc756da1891e3bc2f414"
+        }
+      }
+    },
+    {
+      "deployment_id": 1794429019844,
+      "label": "original outdoor baseline",
+      "accepted": false,
+      "release": {
+        "build": "a3445c2abf1c-dd5c28bb0aa6",
+        "executable": {
+          "sha256": "7541b554bc4475c8ca40a700d4a97f5bb5eeacd37d1fbb4f73a31d8eb3d14bc6",
+          "bytes": 3069044
+        },
+        "config": {
+          "sha256": "76a8cb8f3cccc03741a0cde63ec8de318bedcf8f8911b811999337b2c7c39fa5",
+          "bytes": 103
+        },
+        "rom": {
+          "sha256": "a8dc269c102152be2bd5eb42cf0f5d13fd8d10dadf6fadd88df802caf26e9c42",
+          "bytes": 2097152
+        },
+        "input": {
+          "sha256": "ee3677b85077ccd8c4f7645ff2fbf84a569cd7e10ae988783bc1ef9a32f58305",
+          "bytes": 12600
+        }
+      },
+      "host_reference": {
+        "workload": "outdoor",
+        "phase": "complete",
+        "frame": 12600,
+        "warmup": 9000,
+        "frames": 3600,
+        "measured": 3600,
+        "core_seconds": 1.884684002,
+        "core_fps": 1910.1345351155583,
+        "realtime": 31.98082151268839,
+        "instrumented_wall_fps": 1821.6568144010844,
+        "p95_core_ms": 0.6256470000000001,
+        "worst_core_ms": 1.041242,
+        "missed_core_deadlines": 0,
+        "dots": 252806400,
+        "video": "ded384f5085475a5",
+        "audio_hash": "7fbeb2496cc8ec45",
+        "samples": 2893139,
+        "pc": "0db0",
+        "housekeeping_ms": 91.18961,
+        "audio_rate": 48000,
+        "audio_mode": "exact_generated_and_hashed"
+      },
+      "device": {
+        "audio_playback": {
+          "backend": "ndsp",
+          "channels": 2,
+          "input_samples": 10125988,
+          "measured_pcm_hash": "7fbeb2496cc8ec45",
+          "measured_samples": 2893139,
+          "played_samples": 10125988,
+          "queued_samples": 0,
+          "rate": 48000,
+          "submitted_samples": 10125988,
+          "underruns": 3
+        },
+        "audio_write_ms": 877.3697269999991,
+        "build": "a3445c2abf1c-dd5c28bb0aa6",
+        "config_sha256": "76a8cb8f3cccc03741a0cde63ec8de318bedcf8f8911b811999337b2c7c39fa5",
+        "executable_sha256": "7541b554bc4475c8ca40a700d4a97f5bb5eeacd37d1fbb4f73a31d8eb3d14bc6",
+        "input_sha256": "ee3677b85077ccd8c4f7645ff2fbf84a569cd7e10ae988783bc1ef9a32f58305",
+        "launch_mode": "managed_3dsx",
+        "network_calls": 212,
+        "network_last_ms": 113.011474,
+        "network_max_ms": 629.626718,
+        "network_total_ms": 16702.793722,
+        "new_model": true,
+        "paced": true,
+        "pacing_late_frames": 3600,
+        "pacing_worst_late_ms": 1393.5146410899933,
+        "paused": false,
+        "phase_maxima_ms_frame": [
+          [
+            0.040602,
+            10895
+          ],
+          [
+            107.462081,
+            4942
+          ],
+          [
+            16.183701000000003,
+            2085
+          ],
+          [
+            0.782136,
+            1
+          ],
+          [
+            3.3413370000000002,
+            12518
+          ]
+        ],
+        "playback_error": null,
+        "presentation_fps": 59.75083665155706,
+        "presentation_frames": 3600,
+        "presentation_ms_total": 2262.52654200001,
+        "presentation_wait_ms": 8.76215599999999,
+        "presented_frames": 12600,
+        "report": {
+          "audio_hash": "7fbeb2496cc8ec45",
+          "audio_mode": "exact_generated_and_hashed",
+          "audio_rate": 48000,
+          "core_fps": 65.57287490249436,
+          "core_seconds": 54.90074982,
+          "dots": 252806400,
+          "frame": 12600,
+          "frames": 3600,
+          "housekeeping_ms": 1984.333535,
+          "instrumented_wall_fps": 59.71092982600689,
+          "measured": 3600,
+          "missed_core_deadlines": 433,
+          "p95_core_ms": 17.907787000000003,
+          "pc": "0db0",
+          "phase": "complete",
+          "realtime": 1.097867385662261,
+          "samples": 2893139,
+          "video": "ded384f5085475a5",
+          "warmup": 9000,
+          "workload": "outdoor",
+          "worst_core_ms": 22.896832
+        },
+        "rom_sha256": "a8dc269c102152be2bd5eb42cf0f5d13fd8d10dadf6fadd88df802caf26e9c42",
+        "run_config": {
+          "frames": 3600,
+          "presentation": "vblank",
+          "telemetry_ms": 1000,
+          "warmup": 9000,
+          "workload": "outdoor"
+        },
+        "services_ms": 20.342177000000024,
+        "speedup_requested": true,
+        "telemetry_main_ms": 107.19403799999992,
+        "verification": {
+          "status": "match",
+          "differences": {}
+        }
+      },
+      "returned_launcher": false,
+      "manifest": {
+        "build": "a3445c2abf1c-dd5c28bb0aa6",
+        "rom_sha256": "a8dc269c102152be2bd5eb42cf0f5d13fd8d10dadf6fadd88df802caf26e9c42",
+        "artifacts": {
+          "benchmark.cia": {
+            "sha256": "32e7c6167a8ebbe31441ff016b64a2cea31e1a76b68c63fe50cd8e8c1fa58154",
+            "bytes": 2587584
+          },
+          "Cargo.lock": {
+            "sha256": "aed9932c6fef2a75956b2ef8b4dcad426e0a1febce82addaf11525edba730a0d",
+            "bytes": 16865
+          },
+          "vibe-emu-3ds.elf": {
+            "sha256": "129265fab9fb898e74df32af79623bcd0eea269040b19eb98cdb7b59a5d91678",
+            "bytes": 3470368
+          },
+          "vibe-emu-3ds.3dsx": {
+            "sha256": "7541b554bc4475c8ca40a700d4a97f5bb5eeacd37d1fbb4f73a31d8eb3d14bc6",
+            "bytes": 3069044
+          },
+          "launcher.elf": {
+            "sha256": "31bdbe68c754fedc108f8a0d6fbbe2708930335f1219af8064d92cf239c72083",
+            "bytes": 861840
+          },
+          "launcher.3dsx": {
+            "sha256": "7365e054ed2538acff57c62225427f8fd3fde5fd976f1d4e4d75c8913576bef6",
+            "bytes": 581128
+          }
+        },
+        "rustc": "rustc 1.100.0-nightly (feaadeeac 2026-09-19)\nbinary: rustc\ncommit-hash: feaadeeaca7db0594da854e7c8c07495341c7439\ncommit-date: 2026-09-19\nhost: x86_64-unknown-linux-gnu\nrelease: 1.100.0-nightly\nLLVM version: 23.1.1\n",
+        "title_id": "000400000F1BE000",
+        "audio": "48kHz exact generated/hashed; NDSP playback in managed vblank mode",
+        "sdk": {
+          "image": "devkitpro/devkitarm",
+          "manifest": "sha256:15b79ce75822c289538d8153da5fa7aafe5e6adc32ad8a575a197beca0f0761b",
+          "layers": [
+            {
+              "mediaType": "application/vnd.oci.image.layer.v1.tar+gzip",
+              "digest": "sha256:59e22667830bf04fb35e15ed9c70023e9d121719bb87f0db7f3159ee7c7e0b8d",
+              "size": 28230270
+            },
+            {
+              "mediaType": "application/vnd.oci.image.layer.v1.tar+gzip",
+              "digest": "sha256:74701f26999d7854982cfa51dafd83beeaf644031b943c4cbd0a245139a742a4",
+              "size": 265076006
+            },
+            {
+              "mediaType": "application/vnd.oci.image.layer.v1.tar+gzip",
+              "digest": "sha256:ea5d3216df1fb580c54c016ee13ff58eb965c0a0b0ef08afd8dfd5a1c03e95a8",
+              "size": 28381973
+            },
+            {
+              "mediaType": "application/vnd.oci.image.layer.v1.tar+gzip",
+              "digest": "sha256:3c5026e520aeec9e208399f6d0a62098d5ee4c13d8cca97cdb9adbc6bb56a1c0",
+              "size": 215133357
+            }
+          ]
+        },
+        "source_files": {
+          "platform/3ds/Cargo.lock": "aed9932c6fef2a75956b2ef8b4dcad426e0a1febce82addaf11525edba730a0d",
+          "platform/3ds/Cargo.toml": "3bf8a956fc84f9091ee3ac021215bdc9e2a044d80ad884be39e4c1f1228311c3",
+          "platform/3ds/build.rs": "386dc151df2090b2cb76126d1de272a79905413526c72a97fb3934b0ba82402e",
+          "platform/3ds/src/audio_ctru.c": "ab2af6bfa720fe2303a2e7ddee367127c4be48d1f1eb0cc85558ea58711bb475",
+          "platform/3ds/src/benchmark.rs": "be68dbf9b683d1566ef0da3ef5272c6542168cdf856eb74c74b4ecc9778c2731",
+          "platform/3ds/src/bin/launcher.rs": "5172b4b2d625ecbe8859effdc8c3e04b6cdffe89a531cf62481e02692d73f5fd",
+          "platform/3ds/src/console.rs": "491af4046c25e8fde57b4b7e6094163cb5f1e5c9faa730d6fe01e366ce588f39",
+          "platform/3ds/src/device.rs": "a1b4da88f46d29e0b5b17fe4945a26e40013ea79492fbd5d0ed85df6da2c9060",
+          "platform/3ds/src/lib.rs": "cc75487d0fdf93dcd131763c85ac19c14663e3b7becc71ba01e867590c785c41",
+          "platform/3ds/src/loader_ctru.c": "d0fdcb095eebc4cd3e869a4791f8cb071bd95497ff1dd9e3b32115dee05d8148",
+          "platform/3ds/src/main.rs": "12546b9822912dfda51f5f1dd28b8a002853c9f9b65ac2a1730e659b76137932",
+          "platform/3ds/src/network.rs": "2ff9a4820b6610c569346bd102fff8976f37c8ddb261c5bc7fb42c4b537b0a84",
+          "platform/3ds/src/network_ctru.c": "167f11294b116b89fcd16f5ab839a04123d25da6fbe01fb8d13604b0931447db",
+          "platform/3ds/src/playback.rs": "34be7a29a56474986a34313d33f2bd38e5822d37d32aba0e0123c23fa59143c3",
+          "platform/3ds/src/present_ctru.c": "a09f29a1b0c1d9511d3627c7485c0bf45056f7c79cc53fb82a724bba2a47a5c2",
+          "platform/3ds/src/presentation.rs": "1fbc7a8c359e386065a98cd33a630b52c27406b57e16659b63651e2a2c1711c0",
+          "platform/3ds/src/protocol.rs": "52ea21634695f8577dd61fd2a42fbcb2d762c93635e7a8d92700cb4f9ed17e69",
+          "platform/3ds/src/telemetry.rs": "01d7087a1fd03d2bce0a83259523cd70fe4e194d068305090803f945440ef80e",
+          "platform/3ds/src/video.rs": "db465d858847269757422aee4e9070d5f052b6999949cc756da1891e3bc2f414"
+        }
+      }
+    },
+    {
+      "deployment_id": 1794429019845,
+      "label": "LCD-off deadline only",
+      "accepted": false,
+      "release": {
+        "build": "a3445c2abf1c-048fa1388ab0",
+        "executable": {
+          "sha256": "334b6316be00c62251c0b186964c9a3acc384717440012b9eb3bcb6ce0ae6909",
+          "bytes": 3069108
+        },
+        "config": {
+          "sha256": "ef4351b4a1b199e58b0d89a4174b01803c3ea062de325df0755f405267a0eef0",
+          "bytes": 99
+        },
+        "rom": {
+          "sha256": "a8dc269c102152be2bd5eb42cf0f5d13fd8d10dadf6fadd88df802caf26e9c42",
+          "bytes": 2097152
+        },
+        "input": {
+          "sha256": "74b01f41787c819d67c387588a52f18213c25330d073df30022ef80fe533f71b",
+          "bytes": 7200
+        }
+      },
+      "host_reference": {
+        "workload": "room",
+        "phase": "complete",
+        "frame": 7200,
+        "warmup": 6600,
+        "frames": 600,
+        "measured": 600,
+        "core_seconds": 0.824552345,
+        "core_fps": 727.6675685156168,
+        "realtime": 12.183124382839365,
+        "instrumented_wall_fps": 702.4249808247346,
+        "p95_core_ms": 4.041206000000001,
+        "worst_core_ms": 5.303955,
+        "missed_core_deadlines": 0,
+        "dots": 42134400,
+        "video": "1989c092ba6737ac",
+        "audio_hash": "23fac63cd81b444e",
+        "samples": 482190,
+        "pc": "0db0",
+        "housekeeping_ms": 26.265191,
+        "audio_rate": 48000,
+        "audio_mode": "exact_generated_and_hashed"
+      },
+      "device": {
+        "audio_playback": {
+          "backend": "ndsp",
+          "channels": 2,
+          "input_samples": 5786279,
+          "measured_pcm_hash": "23fac63cd81b444e",
+          "measured_samples": 482190,
+          "played_samples": 5786279,
+          "queued_samples": 0,
+          "rate": 48000,
+          "submitted_samples": 5786279,
+          "underruns": 1
+        },
+        "audio_write_ms": 355.15326300000015,
+        "build": "a3445c2abf1c-048fa1388ab0",
+        "config_sha256": "ef4351b4a1b199e58b0d89a4174b01803c3ea062de325df0755f405267a0eef0",
+        "executable_sha256": "334b6316be00c62251c0b186964c9a3acc384717440012b9eb3bcb6ce0ae6909",
+        "input_sha256": "74b01f41787c819d67c387588a52f18213c25330d073df30022ef80fe533f71b",
+        "launch_mode": "managed_3dsx",
+        "network_calls": 121,
+        "network_last_ms": 81.744158,
+        "network_max_ms": 516.0237450000001,
+        "network_total_ms": 11633.901197000001,
+        "new_model": true,
+        "paced": true,
+        "pacing_late_frames": 600,
+        "pacing_worst_late_ms": 38.186275219163946,
+        "paused": false,
+        "phase_maxima_ms_frame": [
+          [
+            0.038962,
+            1860
+          ],
+          [
+            74.07401700000001,
+            265
+          ],
+          [
+            16.182842,
+            2085
+          ],
+          [
+            0.8824,
+            1
+          ],
+          [
+            1.561774,
+            7177
+          ]
+        ],
+        "playback_error": null,
+        "presentation_fps": 59.73427459711524,
+        "presentation_frames": 600,
+        "presentation_ms_total": 377.140223,
+        "presentation_wait_ms": 1.4549490000000007,
+        "presented_frames": 7200,
+        "report": {
+          "audio_hash": "23fac63cd81b444e",
+          "audio_mode": "exact_generated_and_hashed",
+          "audio_rate": 48000,
+          "core_fps": 66.9967845758618,
+          "core_seconds": 8.955653675,
+          "dots": 42134400,
+          "frame": 7200,
+          "frames": 600,
+          "housekeeping_ms": 331.29697699999997,
+          "instrumented_wall_fps": 59.54846821958201,
+          "measured": 600,
+          "missed_core_deadlines": 14,
+          "p95_core_ms": 15.905778999999999,
+          "pc": "0db0",
+          "phase": "complete",
+          "realtime": 1.121707487119512,
+          "samples": 482190,
+          "video": "1989c092ba6737ac",
+          "warmup": 6600,
+          "workload": "room",
+          "worst_core_ms": 19.326746999999997
+        },
+        "rom_sha256": "a8dc269c102152be2bd5eb42cf0f5d13fd8d10dadf6fadd88df802caf26e9c42",
+        "run_config": {
+          "frames": 600,
+          "presentation": "vblank",
+          "telemetry_ms": 1000,
+          "warmup": 6600,
+          "workload": "room"
+        },
+        "services_ms": 3.4055869999999984,
+        "speedup_requested": true,
+        "telemetry_main_ms": 9.430781000000005,
+        "verification": {
+          "status": "match",
+          "differences": {}
+        }
+      },
+      "returned_launcher": false,
+      "manifest": {
+        "build": "a3445c2abf1c-048fa1388ab0",
+        "rom_sha256": "a8dc269c102152be2bd5eb42cf0f5d13fd8d10dadf6fadd88df802caf26e9c42",
+        "artifacts": {
+          "benchmark.cia": {
+            "sha256": "48d05a698b82a43a7fd8cf89b079ab53d38eca8bfd94a2fc7557bd8a83e40bcf",
+            "bytes": 2587584
+          },
+          "Cargo.lock": {
+            "sha256": "aed9932c6fef2a75956b2ef8b4dcad426e0a1febce82addaf11525edba730a0d",
+            "bytes": 16865
+          },
+          "vibe-emu-3ds.elf": {
+            "sha256": "70addc909d5791723eedf1d334e37bf4a5fd199a6039d410042016c4532ee9d2",
+            "bytes": 3470368
+          },
+          "vibe-emu-3ds.3dsx": {
+            "sha256": "334b6316be00c62251c0b186964c9a3acc384717440012b9eb3bcb6ce0ae6909",
+            "bytes": 3069108
+          },
+          "launcher.elf": {
+            "sha256": "31bdbe68c754fedc108f8a0d6fbbe2708930335f1219af8064d92cf239c72083",
+            "bytes": 861840
+          },
+          "launcher.3dsx": {
+            "sha256": "7365e054ed2538acff57c62225427f8fd3fde5fd976f1d4e4d75c8913576bef6",
+            "bytes": 581128
+          }
+        },
+        "rustc": "rustc 1.100.0-nightly (feaadeeac 2026-09-19)\nbinary: rustc\ncommit-hash: feaadeeaca7db0594da854e7c8c07495341c7439\ncommit-date: 2026-09-19\nhost: x86_64-unknown-linux-gnu\nrelease: 1.100.0-nightly\nLLVM version: 23.1.1\n",
+        "title_id": "000400000F1BE000",
+        "audio": "48kHz exact generated/hashed; NDSP playback in managed vblank mode",
+        "sdk": {
+          "image": "devkitpro/devkitarm",
+          "manifest": "sha256:15b79ce75822c289538d8153da5fa7aafe5e6adc32ad8a575a197beca0f0761b",
+          "layers": [
+            {
+              "mediaType": "application/vnd.oci.image.layer.v1.tar+gzip",
+              "digest": "sha256:59e22667830bf04fb35e15ed9c70023e9d121719bb87f0db7f3159ee7c7e0b8d",
+              "size": 28230270
+            },
+            {
+              "mediaType": "application/vnd.oci.image.layer.v1.tar+gzip",
+              "digest": "sha256:74701f26999d7854982cfa51dafd83beeaf644031b943c4cbd0a245139a742a4",
+              "size": 265076006
+            },
+            {
+              "mediaType": "application/vnd.oci.image.layer.v1.tar+gzip",
+              "digest": "sha256:ea5d3216df1fb580c54c016ee13ff58eb965c0a0b0ef08afd8dfd5a1c03e95a8",
+              "size": 28381973
+            },
+            {
+              "mediaType": "application/vnd.oci.image.layer.v1.tar+gzip",
+              "digest": "sha256:3c5026e520aeec9e208399f6d0a62098d5ee4c13d8cca97cdb9adbc6bb56a1c0",
+              "size": 215133357
+            }
+          ]
+        },
+        "source_files": {
+          "crates/vibe-emu-core/Cargo.toml": "f68b065d3d7a2cb8a9a0d8eef725dbf1c3cba303f52cbdfffa72f5b54522039b",
+          "crates/vibe-emu-core/src/apu.rs": "0ecbf02a0a4dc5b717e2216b178e9ce999f4f4f65794d5c5e38b78126aded970",
+          "crates/vibe-emu-core/src/audio_queue.rs": "67759741320219e41efbb2e869b6e250c7befce5b04cfd9bf29efdf634afcb28",
+          "crates/vibe-emu-core/src/cartridge.rs": "31b4df5b4f4089dbc6a249dd43c26d75dd65b88e345b808fe00cf97c4d968331",
+          "crates/vibe-emu-core/src/cgb_post_boot_wram2.bin": "42e1a64fb6f984f0145dfa7a6afbfb3f82db86db3cb0e527b5028e96807358c2",
+          "crates/vibe-emu-core/src/cgb_post_boot_wram2_tail.bin": "2215b7e14e6f7ed0703e815ccfbb40a020f84495c59cd4ab998ac66eac3bb204",
+          "crates/vibe-emu-core/src/cgb_post_boot_wram2_tail2.bin": "915031e9a9dc51c938c262103938139a5853005922ef00e37f4cdc6adaadbaa1",
+          "crates/vibe-emu-core/src/cpu.rs": "b250da0469b3c92bad3e38f82016b767deb9532511031aa5d35e42276b6f14d2",
+          "crates/vibe-emu-core/src/diagnostics.rs": "4f343e04ade8353e52dd4506ef9fa40330ccf19952a7412df103273175411818",
+          "crates/vibe-emu-core/src/gameboy.rs": "5c00e0f6e781972d0fc63d2fb22e2b263e5bf3ea38de37d3ed6605b380df0e15",
+          "crates/vibe-emu-core/src/hardware.rs": "35086e6ef820e2f83e3cd5e80be1939823950fd0604835b1274dda8b3559c9fe",
+          "crates/vibe-emu-core/src/input.rs": "074d0868aa5dd8ff7151cbfe933e888b188e706148bfdef3df7a379a1dfc173e",
+          "crates/vibe-emu-core/src/lib.rs": "598f7dbf3880d6d4f3897fa5985493e63f2fe309266ed6ac1658bd5b7df243ed",
+          "crates/vibe-emu-core/src/mmu.rs": "1b96583739a34d34094de75058debc419dfe19f9eba1b48a79a7725164d57bae",
+          "crates/vibe-emu-core/src/ppu.rs": "13c99b00f1d64a0e7748fa594876827d096807d2244e87d284ede36364520504",
+          "crates/vibe-emu-core/src/save_state.rs": "ddc1c1901cb6e3667a96f4173817c3ae0e5fe092e01b25e96b585cc74d6f0c26",
+          "crates/vibe-emu-core/src/serial.rs": "4f4f723237f25bbbf800549e4dfc3644300427dd6d93fcc205e2b64d6ee43780",
+          "crates/vibe-emu-core/src/sgb.rs": "bb31b9a6315cc1a53027ab1cd76906d95ede24c5d2e6a2dbbb7d943081c37526",
+          "crates/vibe-emu-core/src/state_store.rs": "12198186e89d4cb7814f94b184eb12fdaf770f070b9c9fdab14f51deece03b77",
+          "crates/vibe-emu-core/src/timer.rs": "a9408b1a82426d3b9b1a718ef104b4e153e7bfac1a6f462d7cf37561e255bcbf",
+          "crates/vibe-emu-core/src/watchpoints.rs": "52bd84934217e654276c087aa0c1c5fbaa1c9a0704e401cb0b9923034039237f",
+          "platform/3ds/Cargo.lock": "aed9932c6fef2a75956b2ef8b4dcad426e0a1febce82addaf11525edba730a0d",
+          "platform/3ds/Cargo.toml": "3bf8a956fc84f9091ee3ac021215bdc9e2a044d80ad884be39e4c1f1228311c3",
+          "platform/3ds/build.rs": "386dc151df2090b2cb76126d1de272a79905413526c72a97fb3934b0ba82402e",
+          "platform/3ds/src/audio_ctru.c": "ab2af6bfa720fe2303a2e7ddee367127c4be48d1f1eb0cc85558ea58711bb475",
+          "platform/3ds/src/benchmark.rs": "be68dbf9b683d1566ef0da3ef5272c6542168cdf856eb74c74b4ecc9778c2731",
+          "platform/3ds/src/bin/launcher.rs": "5172b4b2d625ecbe8859effdc8c3e04b6cdffe89a531cf62481e02692d73f5fd",
+          "platform/3ds/src/console.rs": "491af4046c25e8fde57b4b7e6094163cb5f1e5c9faa730d6fe01e366ce588f39",
+          "platform/3ds/src/device.rs": "a1b4da88f46d29e0b5b17fe4945a26e40013ea79492fbd5d0ed85df6da2c9060",
+          "platform/3ds/src/lib.rs": "cc75487d0fdf93dcd131763c85ac19c14663e3b7becc71ba01e867590c785c41",
+          "platform/3ds/src/loader_ctru.c": "d0fdcb095eebc4cd3e869a4791f8cb071bd95497ff1dd9e3b32115dee05d8148",
+          "platform/3ds/src/main.rs": "12546b9822912dfda51f5f1dd28b8a002853c9f9b65ac2a1730e659b76137932",
+          "platform/3ds/src/network.rs": "2ff9a4820b6610c569346bd102fff8976f37c8ddb261c5bc7fb42c4b537b0a84",
+          "platform/3ds/src/network_ctru.c": "167f11294b116b89fcd16f5ab839a04123d25da6fbe01fb8d13604b0931447db",
+          "platform/3ds/src/playback.rs": "34be7a29a56474986a34313d33f2bd38e5822d37d32aba0e0123c23fa59143c3",
+          "platform/3ds/src/present_ctru.c": "a09f29a1b0c1d9511d3627c7485c0bf45056f7c79cc53fb82a724bba2a47a5c2",
+          "platform/3ds/src/presentation.rs": "1fbc7a8c359e386065a98cd33a630b52c27406b57e16659b63651e2a2c1711c0",
+          "platform/3ds/src/protocol.rs": "52ea21634695f8577dd61fd2a42fbcb2d762c93635e7a8d92700cb4f9ed17e69",
+          "platform/3ds/src/telemetry.rs": "01d7087a1fd03d2bce0a83259523cd70fe4e194d068305090803f945440ef80e",
+          "platform/3ds/src/video.rs": "db465d858847269757422aee4e9070d5f052b6999949cc756da1891e3bc2f414",
+          "scripts/build_3ds_benchmark.sh": "caa14aefa0473da80b5473e0b546ace50d3218dc05de22297c12c8946f7111f1"
+        }
+      }
+    },
+    {
+      "deployment_id": 1794429019846,
+      "label": "LCD-off deadline and step batching",
+      "accepted": false,
+      "release": {
+        "build": "a3445c2abf1c-5759387362d7",
+        "executable": {
+          "sha256": "36dd109082091ad48d56dd7046aac99030f043cc7ba8b4d08fd4dba511e741c4",
+          "bytes": 3069784
+        },
+        "config": {
+          "sha256": "76a8cb8f3cccc03741a0cde63ec8de318bedcf8f8911b811999337b2c7c39fa5",
+          "bytes": 103
+        },
+        "rom": {
+          "sha256": "a8dc269c102152be2bd5eb42cf0f5d13fd8d10dadf6fadd88df802caf26e9c42",
+          "bytes": 2097152
+        },
+        "input": {
+          "sha256": "ee3677b85077ccd8c4f7645ff2fbf84a569cd7e10ae988783bc1ef9a32f58305",
+          "bytes": 12600
+        }
+      },
+      "host_reference": {
+        "workload": "outdoor",
+        "phase": "complete",
+        "frame": 12600,
+        "warmup": 9000,
+        "frames": 3600,
+        "measured": 3600,
+        "core_seconds": 3.995624928,
+        "core_fps": 900.9854690745387,
+        "realtime": 15.084935088226892,
+        "instrumented_wall_fps": 876.2996762885465,
+        "p95_core_ms": 1.294459,
+        "worst_core_ms": 19.628093999999997,
+        "missed_core_deadlines": 1,
+        "dots": 252806400,
+        "video": "ded384f5085475a5",
+        "audio_hash": "7fbeb2496cc8ec45",
+        "samples": 2893139,
+        "pc": "0db0",
+        "housekeeping_ms": 110.89917000000001,
+        "audio_rate": 48000,
+        "audio_mode": "exact_generated_and_hashed"
+      },
+      "device": {
+        "audio_playback": {
+          "backend": "ndsp",
+          "channels": 2,
+          "input_samples": 10125988,
+          "measured_pcm_hash": "7fbeb2496cc8ec45",
+          "measured_samples": 2893139,
+          "played_samples": 10125988,
+          "queued_samples": 0,
+          "rate": 48000,
+          "submitted_samples": 10125988,
+          "underruns": 2
+        },
+        "audio_write_ms": 534.6262069999989,
+        "build": "a3445c2abf1c-5759387362d7",
+        "config_sha256": "76a8cb8f3cccc03741a0cde63ec8de318bedcf8f8911b811999337b2c7c39fa5",
+        "executable_sha256": "36dd109082091ad48d56dd7046aac99030f043cc7ba8b4d08fd4dba511e741c4",
+        "input_sha256": "ee3677b85077ccd8c4f7645ff2fbf84a569cd7e10ae988783bc1ef9a32f58305",
+        "launch_mode": "managed_3dsx",
+        "network_calls": 205,
+        "network_last_ms": 62.99023199999999,
+        "network_max_ms": 3837.8767040000002,
+        "network_total_ms": 28087.73408199999,
+        "new_model": true,
+        "paced": true,
+        "pacing_late_frames": 3600,
+        "pacing_worst_late_ms": 405.6547789100753,
+        "paused": false,
+        "phase_maxima_ms_frame": [
+          [
+            0.041325999999999995,
+            10838
+          ],
+          [
+            62.636058999999996,
+            265
+          ],
+          [
+            15.182796999999999,
+            1612
+          ],
+          [
+            0.824253,
+            1
+          ],
+          [
+            3.089278,
+            12055
+          ]
+        ],
+        "playback_error": null,
+        "presentation_fps": 59.73426319660927,
+        "presentation_frames": 3600,
+        "presentation_ms_total": 2261.889500000002,
+        "presentation_wait_ms": 8.842714000000012,
+        "presented_frames": 12600,
+        "report": {
+          "audio_hash": "7fbeb2496cc8ec45",
+          "audio_mode": "exact_generated_and_hashed",
+          "audio_rate": 48000,
+          "core_fps": 65.15406119686467,
+          "core_seconds": 55.253654705,
+          "dots": 252806400,
+          "frame": 12600,
+          "frames": 3600,
+          "housekeeping_ms": 1984.5638299999998,
+          "instrumented_wall_fps": 59.70748235827771,
+          "measured": 3600,
+          "missed_core_deadlines": 447,
+          "p95_core_ms": 17.947152000000003,
+          "pc": "0db0",
+          "phase": "complete",
+          "realtime": 1.0908553107949794,
+          "samples": 2893139,
+          "video": "ded384f5085475a5",
+          "warmup": 9000,
+          "workload": "outdoor",
+          "worst_core_ms": 22.860272000000002
+        },
+        "rom_sha256": "a8dc269c102152be2bd5eb42cf0f5d13fd8d10dadf6fadd88df802caf26e9c42",
+        "run_config": {
+          "frames": 3600,
+          "presentation": "vblank",
+          "telemetry_ms": 1000,
+          "warmup": 9000,
+          "workload": "outdoor"
+        },
+        "services_ms": 20.35087000000006,
+        "speedup_requested": true,
+        "telemetry_main_ms": 107.70759100000018,
+        "verification": {
+          "status": "match",
+          "differences": {}
+        }
+      },
+      "returned_launcher": false,
+      "manifest": {
+        "build": "a3445c2abf1c-5759387362d7",
+        "rom_sha256": "a8dc269c102152be2bd5eb42cf0f5d13fd8d10dadf6fadd88df802caf26e9c42",
+        "artifacts": {
+          "benchmark.cia": {
+            "sha256": "b07824a7bc5ee1efd7ba6808dc7fe4fe45cadec50f9658cde408b747dd9036de",
+            "bytes": 2588096
+          },
+          "Cargo.lock": {
+            "sha256": "aed9932c6fef2a75956b2ef8b4dcad426e0a1febce82addaf11525edba730a0d",
+            "bytes": 16865
+          },
+          "vibe-emu-3ds.elf": {
+            "sha256": "b754d42d5accab032a8e5417ed1afacc62c0f62735a60dc8e15c9aedaf77e220",
+            "bytes": 3470392
+          },
+          "vibe-emu-3ds.3dsx": {
+            "sha256": "36dd109082091ad48d56dd7046aac99030f043cc7ba8b4d08fd4dba511e741c4",
+            "bytes": 3069784
+          },
+          "launcher.elf": {
+            "sha256": "31bdbe68c754fedc108f8a0d6fbbe2708930335f1219af8064d92cf239c72083",
+            "bytes": 861840
+          },
+          "launcher.3dsx": {
+            "sha256": "7365e054ed2538acff57c62225427f8fd3fde5fd976f1d4e4d75c8913576bef6",
+            "bytes": 581128
+          }
+        },
+        "rustc": "rustc 1.100.0-nightly (feaadeeac 2026-09-19)\nbinary: rustc\ncommit-hash: feaadeeaca7db0594da854e7c8c07495341c7439\ncommit-date: 2026-09-19\nhost: x86_64-unknown-linux-gnu\nrelease: 1.100.0-nightly\nLLVM version: 23.1.1\n",
+        "title_id": "000400000F1BE000",
+        "audio": "48kHz exact generated/hashed; NDSP playback in managed vblank mode",
+        "sdk": {
+          "image": "devkitpro/devkitarm",
+          "manifest": "sha256:15b79ce75822c289538d8153da5fa7aafe5e6adc32ad8a575a197beca0f0761b",
+          "layers": [
+            {
+              "mediaType": "application/vnd.oci.image.layer.v1.tar+gzip",
+              "digest": "sha256:59e22667830bf04fb35e15ed9c70023e9d121719bb87f0db7f3159ee7c7e0b8d",
+              "size": 28230270
+            },
+            {
+              "mediaType": "application/vnd.oci.image.layer.v1.tar+gzip",
+              "digest": "sha256:74701f26999d7854982cfa51dafd83beeaf644031b943c4cbd0a245139a742a4",
+              "size": 265076006
+            },
+            {
+              "mediaType": "application/vnd.oci.image.layer.v1.tar+gzip",
+              "digest": "sha256:ea5d3216df1fb580c54c016ee13ff58eb965c0a0b0ef08afd8dfd5a1c03e95a8",
+              "size": 28381973
+            },
+            {
+              "mediaType": "application/vnd.oci.image.layer.v1.tar+gzip",
+              "digest": "sha256:3c5026e520aeec9e208399f6d0a62098d5ee4c13d8cca97cdb9adbc6bb56a1c0",
+              "size": 215133357
+            }
+          ]
+        },
+        "source_files": {
+          "crates/vibe-emu-core/Cargo.toml": "f68b065d3d7a2cb8a9a0d8eef725dbf1c3cba303f52cbdfffa72f5b54522039b",
+          "crates/vibe-emu-core/src/apu.rs": "0ecbf02a0a4dc5b717e2216b178e9ce999f4f4f65794d5c5e38b78126aded970",
+          "crates/vibe-emu-core/src/audio_queue.rs": "67759741320219e41efbb2e869b6e250c7befce5b04cfd9bf29efdf634afcb28",
+          "crates/vibe-emu-core/src/cartridge.rs": "31b4df5b4f4089dbc6a249dd43c26d75dd65b88e345b808fe00cf97c4d968331",
+          "crates/vibe-emu-core/src/cgb_post_boot_wram2.bin": "42e1a64fb6f984f0145dfa7a6afbfb3f82db86db3cb0e527b5028e96807358c2",
+          "crates/vibe-emu-core/src/cgb_post_boot_wram2_tail.bin": "2215b7e14e6f7ed0703e815ccfbb40a020f84495c59cd4ab998ac66eac3bb204",
+          "crates/vibe-emu-core/src/cgb_post_boot_wram2_tail2.bin": "915031e9a9dc51c938c262103938139a5853005922ef00e37f4cdc6adaadbaa1",
+          "crates/vibe-emu-core/src/cpu.rs": "b250da0469b3c92bad3e38f82016b767deb9532511031aa5d35e42276b6f14d2",
+          "crates/vibe-emu-core/src/diagnostics.rs": "4f343e04ade8353e52dd4506ef9fa40330ccf19952a7412df103273175411818",
+          "crates/vibe-emu-core/src/gameboy.rs": "5c00e0f6e781972d0fc63d2fb22e2b263e5bf3ea38de37d3ed6605b380df0e15",
+          "crates/vibe-emu-core/src/hardware.rs": "35086e6ef820e2f83e3cd5e80be1939823950fd0604835b1274dda8b3559c9fe",
+          "crates/vibe-emu-core/src/input.rs": "074d0868aa5dd8ff7151cbfe933e888b188e706148bfdef3df7a379a1dfc173e",
+          "crates/vibe-emu-core/src/lib.rs": "598f7dbf3880d6d4f3897fa5985493e63f2fe309266ed6ac1658bd5b7df243ed",
+          "crates/vibe-emu-core/src/mmu.rs": "1b96583739a34d34094de75058debc419dfe19f9eba1b48a79a7725164d57bae",
+          "crates/vibe-emu-core/src/ppu.rs": "89ad670aa5e9a926f0e4f6a24c68d7f8e6e5abb5454470ca916b757920efbfbf",
+          "crates/vibe-emu-core/src/save_state.rs": "ddc1c1901cb6e3667a96f4173817c3ae0e5fe092e01b25e96b585cc74d6f0c26",
+          "crates/vibe-emu-core/src/serial.rs": "4f4f723237f25bbbf800549e4dfc3644300427dd6d93fcc205e2b64d6ee43780",
+          "crates/vibe-emu-core/src/sgb.rs": "bb31b9a6315cc1a53027ab1cd76906d95ede24c5d2e6a2dbbb7d943081c37526",
+          "crates/vibe-emu-core/src/state_store.rs": "12198186e89d4cb7814f94b184eb12fdaf770f070b9c9fdab14f51deece03b77",
+          "crates/vibe-emu-core/src/timer.rs": "a9408b1a82426d3b9b1a718ef104b4e153e7bfac1a6f462d7cf37561e255bcbf",
+          "crates/vibe-emu-core/src/watchpoints.rs": "52bd84934217e654276c087aa0c1c5fbaa1c9a0704e401cb0b9923034039237f",
+          "platform/3ds/Cargo.lock": "aed9932c6fef2a75956b2ef8b4dcad426e0a1febce82addaf11525edba730a0d",
+          "platform/3ds/Cargo.toml": "3bf8a956fc84f9091ee3ac021215bdc9e2a044d80ad884be39e4c1f1228311c3",
+          "platform/3ds/build.rs": "386dc151df2090b2cb76126d1de272a79905413526c72a97fb3934b0ba82402e",
+          "platform/3ds/src/audio_ctru.c": "ab2af6bfa720fe2303a2e7ddee367127c4be48d1f1eb0cc85558ea58711bb475",
+          "platform/3ds/src/benchmark.rs": "be68dbf9b683d1566ef0da3ef5272c6542168cdf856eb74c74b4ecc9778c2731",
+          "platform/3ds/src/bin/launcher.rs": "5172b4b2d625ecbe8859effdc8c3e04b6cdffe89a531cf62481e02692d73f5fd",
+          "platform/3ds/src/console.rs": "491af4046c25e8fde57b4b7e6094163cb5f1e5c9faa730d6fe01e366ce588f39",
+          "platform/3ds/src/device.rs": "a1b4da88f46d29e0b5b17fe4945a26e40013ea79492fbd5d0ed85df6da2c9060",
+          "platform/3ds/src/lib.rs": "cc75487d0fdf93dcd131763c85ac19c14663e3b7becc71ba01e867590c785c41",
+          "platform/3ds/src/loader_ctru.c": "d0fdcb095eebc4cd3e869a4791f8cb071bd95497ff1dd9e3b32115dee05d8148",
+          "platform/3ds/src/main.rs": "12546b9822912dfda51f5f1dd28b8a002853c9f9b65ac2a1730e659b76137932",
+          "platform/3ds/src/network.rs": "2ff9a4820b6610c569346bd102fff8976f37c8ddb261c5bc7fb42c4b537b0a84",
+          "platform/3ds/src/network_ctru.c": "167f11294b116b89fcd16f5ab839a04123d25da6fbe01fb8d13604b0931447db",
+          "platform/3ds/src/playback.rs": "34be7a29a56474986a34313d33f2bd38e5822d37d32aba0e0123c23fa59143c3",
+          "platform/3ds/src/present_ctru.c": "a09f29a1b0c1d9511d3627c7485c0bf45056f7c79cc53fb82a724bba2a47a5c2",
+          "platform/3ds/src/presentation.rs": "1fbc7a8c359e386065a98cd33a630b52c27406b57e16659b63651e2a2c1711c0",
+          "platform/3ds/src/protocol.rs": "52ea21634695f8577dd61fd2a42fbcb2d762c93635e7a8d92700cb4f9ed17e69",
+          "platform/3ds/src/telemetry.rs": "01d7087a1fd03d2bce0a83259523cd70fe4e194d068305090803f945440ef80e",
+          "platform/3ds/src/video.rs": "db465d858847269757422aee4e9070d5f052b6999949cc756da1891e3bc2f414",
+          "scripts/build_3ds_benchmark.sh": "caa14aefa0473da80b5473e0b546ace50d3218dc05de22297c12c8946f7111f1"
+        }
+      }
+    },
+    {
+      "deployment_id": 1794429019848,
+      "label": "frame flag fix with large buffers",
+      "accepted": true,
+      "release": {
+        "build": "a3445c2abf1c-bfa8b9bbc1ef",
+        "executable": {
+          "sha256": "e294590a922a28ddf4d4d9252408ad39fe8e29104e04a5c0d44728d1395d1491",
+          "bytes": 3069792
+        },
+        "config": {
+          "sha256": "76a8cb8f3cccc03741a0cde63ec8de318bedcf8f8911b811999337b2c7c39fa5",
+          "bytes": 103
+        },
+        "rom": {
+          "sha256": "a8dc269c102152be2bd5eb42cf0f5d13fd8d10dadf6fadd88df802caf26e9c42",
+          "bytes": 2097152
+        },
+        "input": {
+          "sha256": "ee3677b85077ccd8c4f7645ff2fbf84a569cd7e10ae988783bc1ef9a32f58305",
+          "bytes": 12600
+        }
+      },
+      "host_reference": {
+        "workload": "outdoor",
+        "phase": "complete",
+        "frame": 12600,
+        "warmup": 9000,
+        "frames": 3600,
+        "measured": 3600,
+        "core_seconds": 3.416927028,
+        "core_fps": 1053.578250427887,
+        "realtime": 17.639751209747303,
+        "instrumented_wall_fps": 1021.0094261082025,
+        "p95_core_ms": 1.107142,
+        "worst_core_ms": 4.817127,
+        "missed_core_deadlines": 0,
+        "dots": 252806400,
+        "video": "ded384f5085475a5",
+        "audio_hash": "7fbeb2496cc8ec45",
+        "samples": 2893139,
+        "pc": "0db0",
+        "housekeeping_ms": 107.635456,
+        "audio_rate": 48000,
+        "audio_mode": "exact_generated_and_hashed"
+      },
+      "device": {
+        "audio_playback": {
+          "backend": "ndsp",
+          "channels": 2,
+          "input_samples": 10125988,
+          "measured_pcm_hash": "7fbeb2496cc8ec45",
+          "measured_samples": 2893139,
+          "played_samples": 10125988,
+          "queued_samples": 0,
+          "rate": 48000,
+          "submitted_samples": 10125988,
+          "underruns": 0
+        },
+        "audio_write_ms": 10265.966879999987,
+        "build": "a3445c2abf1c-bfa8b9bbc1ef",
+        "config_sha256": "76a8cb8f3cccc03741a0cde63ec8de318bedcf8f8911b811999337b2c7c39fa5",
+        "executable_sha256": "e294590a922a28ddf4d4d9252408ad39fe8e29104e04a5c0d44728d1395d1491",
+        "input_sha256": "ee3677b85077ccd8c4f7645ff2fbf84a569cd7e10ae988783bc1ef9a32f58305",
+        "launch_mode": "managed_3dsx",
+        "network_calls": 211,
+        "network_last_ms": 181.438243,
+        "network_max_ms": 181.438243,
+        "network_total_ms": 8851.531438000002,
+        "new_model": true,
+        "paced": true,
+        "pacing_late_frames": 0,
+        "pacing_worst_late_ms": 0.04664268865971753,
+        "paused": false,
+        "phase_maxima_ms_frame": [
+          [
+            0.040259,
+            11223
+          ],
+          [
+            23.294895999999998,
+            136
+          ],
+          [
+            18.207356,
+            1612
+          ],
+          [
+            0.838389,
+            1
+          ],
+          [
+            3.043722,
+            12006
+          ]
+        ],
+        "playback_error": null,
+        "presentation_fps": 59.734264579160666,
+        "presentation_frames": 3600,
+        "presentation_ms_total": 2246.150151999998,
+        "presentation_wait_ms": 9.729131,
+        "presented_frames": 12600,
+        "report": {
+          "audio_hash": "7fbeb2496cc8ec45",
+          "audio_mode": "exact_generated_and_hashed",
+          "audio_rate": 48000,
+          "core_fps": 79.04300373518348,
+          "core_seconds": 45.544827877,
+          "dots": 252806400,
+          "frame": 12600,
+          "frames": 3600,
+          "housekeeping_ms": 1974.7678039999998,
+          "instrumented_wall_fps": 59.31319271512831,
+          "measured": 3600,
+          "missed_core_deadlines": 22,
+          "p95_core_ms": 15.266599000000001,
+          "pc": "0db0",
+          "phase": "complete",
+          "realtime": 1.3233937965153515,
+          "samples": 2893139,
+          "video": "ded384f5085475a5",
+          "warmup": 9000,
+          "workload": "outdoor",
+          "worst_core_ms": 19.969397
+        },
+        "rom_sha256": "a8dc269c102152be2bd5eb42cf0f5d13fd8d10dadf6fadd88df802caf26e9c42",
+        "run_config": {
+          "frames": 3600,
+          "presentation": "vblank",
+          "telemetry_ms": 1000,
+          "warmup": 9000,
+          "workload": "outdoor"
+        },
+        "services_ms": 19.916766000000045,
+        "speedup_requested": true,
+        "telemetry_main_ms": 118.06385799999995,
+        "verification": {
+          "status": "match",
+          "differences": {}
+        }
+      },
+      "returned_launcher": true,
+      "manifest": {
+        "build": "a3445c2abf1c-bfa8b9bbc1ef",
+        "rom_sha256": "a8dc269c102152be2bd5eb42cf0f5d13fd8d10dadf6fadd88df802caf26e9c42",
+        "artifacts": {
+          "benchmark.cia": {
+            "sha256": "f12c0c51c681476e1eb834413da3265cd9eb296db027e65e1ada6e728d3b3f4d",
+            "bytes": 2588096
+          },
+          "Cargo.lock": {
+            "sha256": "aed9932c6fef2a75956b2ef8b4dcad426e0a1febce82addaf11525edba730a0d",
+            "bytes": 16865
+          },
+          "vibe-emu-3ds.elf": {
+            "sha256": "50509f9a7fb18eb9780aadf1776ca6617032d10cd9cb0de970e51130424e2d6c",
+            "bytes": 3470496
+          },
+          "vibe-emu-3ds.3dsx": {
+            "sha256": "e294590a922a28ddf4d4d9252408ad39fe8e29104e04a5c0d44728d1395d1491",
+            "bytes": 3069792
+          },
+          "launcher.elf": {
+            "sha256": "31bdbe68c754fedc108f8a0d6fbbe2708930335f1219af8064d92cf239c72083",
+            "bytes": 861840
+          },
+          "launcher.3dsx": {
+            "sha256": "7365e054ed2538acff57c62225427f8fd3fde5fd976f1d4e4d75c8913576bef6",
+            "bytes": 581128
+          }
+        },
+        "rustc": "rustc 1.100.0-nightly (feaadeeac 2026-09-19)\nbinary: rustc\ncommit-hash: feaadeeaca7db0594da854e7c8c07495341c7439\ncommit-date: 2026-09-19\nhost: x86_64-unknown-linux-gnu\nrelease: 1.100.0-nightly\nLLVM version: 23.1.1\n",
+        "title_id": "000400000F1BE000",
+        "audio": "48kHz exact generated/hashed; NDSP playback in managed vblank mode",
+        "sdk": {
+          "image": "devkitpro/devkitarm",
+          "manifest": "sha256:15b79ce75822c289538d8153da5fa7aafe5e6adc32ad8a575a197beca0f0761b",
+          "layers": [
+            {
+              "mediaType": "application/vnd.oci.image.layer.v1.tar+gzip",
+              "digest": "sha256:59e22667830bf04fb35e15ed9c70023e9d121719bb87f0db7f3159ee7c7e0b8d",
+              "size": 28230270
+            },
+            {
+              "mediaType": "application/vnd.oci.image.layer.v1.tar+gzip",
+              "digest": "sha256:74701f26999d7854982cfa51dafd83beeaf644031b943c4cbd0a245139a742a4",
+              "size": 265076006
+            },
+            {
+              "mediaType": "application/vnd.oci.image.layer.v1.tar+gzip",
+              "digest": "sha256:ea5d3216df1fb580c54c016ee13ff58eb965c0a0b0ef08afd8dfd5a1c03e95a8",
+              "size": 28381973
+            },
+            {
+              "mediaType": "application/vnd.oci.image.layer.v1.tar+gzip",
+              "digest": "sha256:3c5026e520aeec9e208399f6d0a62098d5ee4c13d8cca97cdb9adbc6bb56a1c0",
+              "size": 215133357
+            }
+          ]
+        },
+        "source_files": {
+          "crates/vibe-emu-core/Cargo.toml": "f68b065d3d7a2cb8a9a0d8eef725dbf1c3cba303f52cbdfffa72f5b54522039b",
+          "crates/vibe-emu-core/src/apu.rs": "0ecbf02a0a4dc5b717e2216b178e9ce999f4f4f65794d5c5e38b78126aded970",
+          "crates/vibe-emu-core/src/audio_queue.rs": "67759741320219e41efbb2e869b6e250c7befce5b04cfd9bf29efdf634afcb28",
+          "crates/vibe-emu-core/src/cartridge.rs": "31b4df5b4f4089dbc6a249dd43c26d75dd65b88e345b808fe00cf97c4d968331",
+          "crates/vibe-emu-core/src/cgb_post_boot_wram2.bin": "42e1a64fb6f984f0145dfa7a6afbfb3f82db86db3cb0e527b5028e96807358c2",
+          "crates/vibe-emu-core/src/cgb_post_boot_wram2_tail.bin": "2215b7e14e6f7ed0703e815ccfbb40a020f84495c59cd4ab998ac66eac3bb204",
+          "crates/vibe-emu-core/src/cgb_post_boot_wram2_tail2.bin": "915031e9a9dc51c938c262103938139a5853005922ef00e37f4cdc6adaadbaa1",
+          "crates/vibe-emu-core/src/cpu.rs": "b250da0469b3c92bad3e38f82016b767deb9532511031aa5d35e42276b6f14d2",
+          "crates/vibe-emu-core/src/diagnostics.rs": "4f343e04ade8353e52dd4506ef9fa40330ccf19952a7412df103273175411818",
+          "crates/vibe-emu-core/src/gameboy.rs": "5c00e0f6e781972d0fc63d2fb22e2b263e5bf3ea38de37d3ed6605b380df0e15",
+          "crates/vibe-emu-core/src/hardware.rs": "35086e6ef820e2f83e3cd5e80be1939823950fd0604835b1274dda8b3559c9fe",
+          "crates/vibe-emu-core/src/input.rs": "074d0868aa5dd8ff7151cbfe933e888b188e706148bfdef3df7a379a1dfc173e",
+          "crates/vibe-emu-core/src/lib.rs": "598f7dbf3880d6d4f3897fa5985493e63f2fe309266ed6ac1658bd5b7df243ed",
+          "crates/vibe-emu-core/src/mmu.rs": "1b96583739a34d34094de75058debc419dfe19f9eba1b48a79a7725164d57bae",
+          "crates/vibe-emu-core/src/ppu.rs": "89ad670aa5e9a926f0e4f6a24c68d7f8e6e5abb5454470ca916b757920efbfbf",
+          "crates/vibe-emu-core/src/save_state.rs": "ddc1c1901cb6e3667a96f4173817c3ae0e5fe092e01b25e96b585cc74d6f0c26",
+          "crates/vibe-emu-core/src/serial.rs": "4f4f723237f25bbbf800549e4dfc3644300427dd6d93fcc205e2b64d6ee43780",
+          "crates/vibe-emu-core/src/sgb.rs": "bb31b9a6315cc1a53027ab1cd76906d95ede24c5d2e6a2dbbb7d943081c37526",
+          "crates/vibe-emu-core/src/state_store.rs": "12198186e89d4cb7814f94b184eb12fdaf770f070b9c9fdab14f51deece03b77",
+          "crates/vibe-emu-core/src/timer.rs": "a9408b1a82426d3b9b1a718ef104b4e153e7bfac1a6f462d7cf37561e255bcbf",
+          "crates/vibe-emu-core/src/watchpoints.rs": "52bd84934217e654276c087aa0c1c5fbaa1c9a0704e401cb0b9923034039237f",
+          "platform/3ds/Cargo.lock": "aed9932c6fef2a75956b2ef8b4dcad426e0a1febce82addaf11525edba730a0d",
+          "platform/3ds/Cargo.toml": "3bf8a956fc84f9091ee3ac021215bdc9e2a044d80ad884be39e4c1f1228311c3",
+          "platform/3ds/build.rs": "386dc151df2090b2cb76126d1de272a79905413526c72a97fb3934b0ba82402e",
+          "platform/3ds/src/audio_ctru.c": "ab2af6bfa720fe2303a2e7ddee367127c4be48d1f1eb0cc85558ea58711bb475",
+          "platform/3ds/src/benchmark.rs": "a64de98df8bfee771bde0eca9995d2059f3ca36ea42a283f97f7f0e75496d276",
+          "platform/3ds/src/bin/launcher.rs": "5172b4b2d625ecbe8859effdc8c3e04b6cdffe89a531cf62481e02692d73f5fd",
+          "platform/3ds/src/console.rs": "491af4046c25e8fde57b4b7e6094163cb5f1e5c9faa730d6fe01e366ce588f39",
+          "platform/3ds/src/device.rs": "a1b4da88f46d29e0b5b17fe4945a26e40013ea79492fbd5d0ed85df6da2c9060",
+          "platform/3ds/src/lib.rs": "cc75487d0fdf93dcd131763c85ac19c14663e3b7becc71ba01e867590c785c41",
+          "platform/3ds/src/loader_ctru.c": "d0fdcb095eebc4cd3e869a4791f8cb071bd95497ff1dd9e3b32115dee05d8148",
+          "platform/3ds/src/main.rs": "12546b9822912dfda51f5f1dd28b8a002853c9f9b65ac2a1730e659b76137932",
+          "platform/3ds/src/network.rs": "2ff9a4820b6610c569346bd102fff8976f37c8ddb261c5bc7fb42c4b537b0a84",
+          "platform/3ds/src/network_ctru.c": "167f11294b116b89fcd16f5ab839a04123d25da6fbe01fb8d13604b0931447db",
+          "platform/3ds/src/playback.rs": "34be7a29a56474986a34313d33f2bd38e5822d37d32aba0e0123c23fa59143c3",
+          "platform/3ds/src/present_ctru.c": "a09f29a1b0c1d9511d3627c7485c0bf45056f7c79cc53fb82a724bba2a47a5c2",
+          "platform/3ds/src/presentation.rs": "1fbc7a8c359e386065a98cd33a630b52c27406b57e16659b63651e2a2c1711c0",
+          "platform/3ds/src/protocol.rs": "52ea21634695f8577dd61fd2a42fbcb2d762c93635e7a8d92700cb4f9ed17e69",
+          "platform/3ds/src/telemetry.rs": "01d7087a1fd03d2bce0a83259523cd70fe4e194d068305090803f945440ef80e",
+          "platform/3ds/src/video.rs": "db465d858847269757422aee4e9070d5f052b6999949cc756da1891e3bc2f414",
+          "scripts/build_3ds_benchmark.sh": "caa14aefa0473da80b5473e0b546ace50d3218dc05de22297c12c8946f7111f1"
+        }
+      }
+    },
+    {
+      "deployment_id": 1794432296299,
+      "label": "rejected 64 ms prefill",
+      "accepted": false,
+      "release": {
+        "build": "a3445c2abf1c-0e88076ba42e",
+        "executable": {
+          "sha256": "5e545921ea2fc80f07c2c902bdb496e843fd25472433899d5f725ac8a32bb711",
+          "bytes": 3070280
+        },
+        "config": {
+          "sha256": "76a8cb8f3cccc03741a0cde63ec8de318bedcf8f8911b811999337b2c7c39fa5",
+          "bytes": 103
+        },
+        "rom": {
+          "sha256": "a8dc269c102152be2bd5eb42cf0f5d13fd8d10dadf6fadd88df802caf26e9c42",
+          "bytes": 2097152
+        },
+        "input": {
+          "sha256": "ee3677b85077ccd8c4f7645ff2fbf84a569cd7e10ae988783bc1ef9a32f58305",
+          "bytes": 12600
+        }
+      },
+      "host_reference": {
+        "workload": "outdoor",
+        "phase": "complete",
+        "frame": 12600,
+        "warmup": 9000,
+        "frames": 3600,
+        "measured": 3600,
+        "core_seconds": 1.559369517,
+        "core_fps": 2308.62535194729,
+        "realtime": 38.65263622168219,
+        "instrumented_wall_fps": 2180.8293673487306,
+        "p95_core_ms": 0.529015,
+        "worst_core_ms": 0.859299,
+        "missed_core_deadlines": 0,
+        "dots": 252806400,
+        "video": "ded384f5085475a5",
+        "audio_hash": "7fbeb2496cc8ec45",
+        "samples": 2893139,
+        "pc": "0db0",
+        "housekeeping_ms": 91.045388,
+        "audio_rate": 48000,
+        "audio_mode": "exact_generated_and_hashed"
+      },
+      "device": {
+        "audio_playback": {
+          "backend": "ndsp",
+          "channels": 2,
+          "input_samples": 10125988,
+          "measured_pcm_hash": "7fbeb2496cc8ec45",
+          "measured_samples": 2893139,
+          "played_samples": 10125988,
+          "queued_samples": 0,
+          "rate": 48000,
+          "submitted_samples": 10125988,
+          "underruns": 3
+        },
+        "audio_write_ms": 10215.23209899998,
+        "build": "a3445c2abf1c-0e88076ba42e",
+        "config_sha256": "76a8cb8f3cccc03741a0cde63ec8de318bedcf8f8911b811999337b2c7c39fa5",
+        "executable_sha256": "5e545921ea2fc80f07c2c902bdb496e843fd25472433899d5f725ac8a32bb711",
+        "input_sha256": "ee3677b85077ccd8c4f7645ff2fbf84a569cd7e10ae988783bc1ef9a32f58305",
+        "launch_mode": "managed_3dsx",
+        "network_calls": 210,
+        "network_last_ms": 122.458187,
+        "network_max_ms": 2021.850917,
+        "network_total_ms": 10567.099649999998,
+        "new_model": true,
+        "paced": true,
+        "pacing_late_frames": 3600,
+        "pacing_worst_late_ms": 50.92492832033957,
+        "paused": false,
+        "phase_maxima_ms_frame": [
+          [
+            0.04613,
+            9941
+          ],
+          [
+            23.042226,
+            7490
+          ],
+          [
+            17.184953999999998,
+            2572
+          ],
+          [
+            15.812050000000001,
+            2599
+          ],
+          [
+            3.018621,
+            12000
+          ]
+        ],
+        "playback_error": null,
+        "presentation_fps": 59.73426310049607,
+        "presentation_frames": 3600,
+        "presentation_ms_total": 2289.092242999995,
+        "presentation_wait_ms": 8.674221000000008,
+        "presented_frames": 12600,
+        "report": {
+          "audio_hash": "7fbeb2496cc8ec45",
+          "audio_mode": "exact_generated_and_hashed",
+          "audio_rate": 48000,
+          "core_fps": 79.04628767003389,
+          "core_seconds": 45.542935742,
+          "dots": 252806400,
+          "frame": 12600,
+          "frames": 3600,
+          "housekeeping_ms": 1990.554748,
+          "instrumented_wall_fps": 59.70633789476301,
+          "measured": 3600,
+          "missed_core_deadlines": 23,
+          "p95_core_ms": 15.33319,
+          "pc": "0db0",
+          "phase": "complete",
+          "realtime": 1.3234487784720563,
+          "samples": 2893139,
+          "video": "ded384f5085475a5",
+          "warmup": 9000,
+          "workload": "outdoor",
+          "worst_core_ms": 20.365478
+        },
+        "rom_sha256": "a8dc269c102152be2bd5eb42cf0f5d13fd8d10dadf6fadd88df802caf26e9c42",
+        "run_config": {
+          "frames": 3600,
+          "presentation": "vblank",
+          "telemetry_ms": 1000,
+          "warmup": 9000,
+          "workload": "outdoor"
+        },
+        "services_ms": 20.317018000000033,
+        "speedup_requested": true,
+        "telemetry_main_ms": 116.8526380000001,
+        "verification": {
+          "status": "match",
+          "differences": {}
+        }
+      },
+      "returned_launcher": false,
+      "manifest": {
+        "build": "a3445c2abf1c-0e88076ba42e",
+        "rom_sha256": "a8dc269c102152be2bd5eb42cf0f5d13fd8d10dadf6fadd88df802caf26e9c42",
+        "artifacts": {
+          "benchmark.cia": {
+            "sha256": "031faa40634c8e88954fd3a28fdfa4c874b7c3183ffe12fddc0abbfdb23433fb",
+            "bytes": 2588096
+          },
+          "Cargo.lock": {
+            "sha256": "aed9932c6fef2a75956b2ef8b4dcad426e0a1febce82addaf11525edba730a0d",
+            "bytes": 16865
+          },
+          "vibe-emu-3ds.elf": {
+            "sha256": "026855b5ccf2c9b7cc066fb8226078523d1971183d759ef00602f37e2347bf07",
+            "bytes": 3470568
+          },
+          "vibe-emu-3ds.3dsx": {
+            "sha256": "5e545921ea2fc80f07c2c902bdb496e843fd25472433899d5f725ac8a32bb711",
+            "bytes": 3070280
+          },
+          "launcher.elf": {
+            "sha256": "31bdbe68c754fedc108f8a0d6fbbe2708930335f1219af8064d92cf239c72083",
+            "bytes": 861840
+          },
+          "launcher.3dsx": {
+            "sha256": "7365e054ed2538acff57c62225427f8fd3fde5fd976f1d4e4d75c8913576bef6",
+            "bytes": 581128
+          }
+        },
+        "rustc": "rustc 1.100.0-nightly (feaadeeac 2026-09-19)\nbinary: rustc\ncommit-hash: feaadeeaca7db0594da854e7c8c07495341c7439\ncommit-date: 2026-09-19\nhost: x86_64-unknown-linux-gnu\nrelease: 1.100.0-nightly\nLLVM version: 23.1.1\n",
+        "title_id": "000400000F1BE000",
+        "audio": "48kHz exact generated/hashed; NDSP playback in managed vblank mode",
+        "sdk": {
+          "image": "devkitpro/devkitarm",
+          "manifest": "sha256:15b79ce75822c289538d8153da5fa7aafe5e6adc32ad8a575a197beca0f0761b",
+          "layers": [
+            {
+              "mediaType": "application/vnd.oci.image.layer.v1.tar+gzip",
+              "digest": "sha256:59e22667830bf04fb35e15ed9c70023e9d121719bb87f0db7f3159ee7c7e0b8d",
+              "size": 28230270
+            },
+            {
+              "mediaType": "application/vnd.oci.image.layer.v1.tar+gzip",
+              "digest": "sha256:74701f26999d7854982cfa51dafd83beeaf644031b943c4cbd0a245139a742a4",
+              "size": 265076006
+            },
+            {
+              "mediaType": "application/vnd.oci.image.layer.v1.tar+gzip",
+              "digest": "sha256:ea5d3216df1fb580c54c016ee13ff58eb965c0a0b0ef08afd8dfd5a1c03e95a8",
+              "size": 28381973
+            },
+            {
+              "mediaType": "application/vnd.oci.image.layer.v1.tar+gzip",
+              "digest": "sha256:3c5026e520aeec9e208399f6d0a62098d5ee4c13d8cca97cdb9adbc6bb56a1c0",
+              "size": 215133357
+            }
+          ]
+        },
+        "source_files": {
+          "crates/vibe-emu-core/Cargo.toml": "f68b065d3d7a2cb8a9a0d8eef725dbf1c3cba303f52cbdfffa72f5b54522039b",
+          "crates/vibe-emu-core/src/apu.rs": "0ecbf02a0a4dc5b717e2216b178e9ce999f4f4f65794d5c5e38b78126aded970",
+          "crates/vibe-emu-core/src/audio_queue.rs": "67759741320219e41efbb2e869b6e250c7befce5b04cfd9bf29efdf634afcb28",
+          "crates/vibe-emu-core/src/cartridge.rs": "31b4df5b4f4089dbc6a249dd43c26d75dd65b88e345b808fe00cf97c4d968331",
+          "crates/vibe-emu-core/src/cgb_post_boot_wram2.bin": "42e1a64fb6f984f0145dfa7a6afbfb3f82db86db3cb0e527b5028e96807358c2",
+          "crates/vibe-emu-core/src/cgb_post_boot_wram2_tail.bin": "2215b7e14e6f7ed0703e815ccfbb40a020f84495c59cd4ab998ac66eac3bb204",
+          "crates/vibe-emu-core/src/cgb_post_boot_wram2_tail2.bin": "915031e9a9dc51c938c262103938139a5853005922ef00e37f4cdc6adaadbaa1",
+          "crates/vibe-emu-core/src/cpu.rs": "b250da0469b3c92bad3e38f82016b767deb9532511031aa5d35e42276b6f14d2",
+          "crates/vibe-emu-core/src/diagnostics.rs": "4f343e04ade8353e52dd4506ef9fa40330ccf19952a7412df103273175411818",
+          "crates/vibe-emu-core/src/gameboy.rs": "5c00e0f6e781972d0fc63d2fb22e2b263e5bf3ea38de37d3ed6605b380df0e15",
+          "crates/vibe-emu-core/src/hardware.rs": "35086e6ef820e2f83e3cd5e80be1939823950fd0604835b1274dda8b3559c9fe",
+          "crates/vibe-emu-core/src/input.rs": "074d0868aa5dd8ff7151cbfe933e888b188e706148bfdef3df7a379a1dfc173e",
+          "crates/vibe-emu-core/src/lib.rs": "598f7dbf3880d6d4f3897fa5985493e63f2fe309266ed6ac1658bd5b7df243ed",
+          "crates/vibe-emu-core/src/mmu.rs": "1b96583739a34d34094de75058debc419dfe19f9eba1b48a79a7725164d57bae",
+          "crates/vibe-emu-core/src/ppu.rs": "89ad670aa5e9a926f0e4f6a24c68d7f8e6e5abb5454470ca916b757920efbfbf",
+          "crates/vibe-emu-core/src/save_state.rs": "ddc1c1901cb6e3667a96f4173817c3ae0e5fe092e01b25e96b585cc74d6f0c26",
+          "crates/vibe-emu-core/src/serial.rs": "4f4f723237f25bbbf800549e4dfc3644300427dd6d93fcc205e2b64d6ee43780",
+          "crates/vibe-emu-core/src/sgb.rs": "bb31b9a6315cc1a53027ab1cd76906d95ede24c5d2e6a2dbbb7d943081c37526",
+          "crates/vibe-emu-core/src/state_store.rs": "12198186e89d4cb7814f94b184eb12fdaf770f070b9c9fdab14f51deece03b77",
+          "crates/vibe-emu-core/src/timer.rs": "a9408b1a82426d3b9b1a718ef104b4e153e7bfac1a6f462d7cf37561e255bcbf",
+          "crates/vibe-emu-core/src/watchpoints.rs": "52bd84934217e654276c087aa0c1c5fbaa1c9a0704e401cb0b9923034039237f",
+          "platform/3ds/Cargo.lock": "aed9932c6fef2a75956b2ef8b4dcad426e0a1febce82addaf11525edba730a0d",
+          "platform/3ds/Cargo.toml": "3bf8a956fc84f9091ee3ac021215bdc9e2a044d80ad884be39e4c1f1228311c3",
+          "platform/3ds/build.rs": "386dc151df2090b2cb76126d1de272a79905413526c72a97fb3934b0ba82402e",
+          "platform/3ds/src/audio_ctru.c": "38f1bc6cc341f35318853d19b8516daeaf04f7cf5d027b945bf11f498904e88f",
+          "platform/3ds/src/benchmark.rs": "a64de98df8bfee771bde0eca9995d2059f3ca36ea42a283f97f7f0e75496d276",
+          "platform/3ds/src/bin/launcher.rs": "5172b4b2d625ecbe8859effdc8c3e04b6cdffe89a531cf62481e02692d73f5fd",
+          "platform/3ds/src/console.rs": "491af4046c25e8fde57b4b7e6094163cb5f1e5c9faa730d6fe01e366ce588f39",
+          "platform/3ds/src/device.rs": "a1b4da88f46d29e0b5b17fe4945a26e40013ea79492fbd5d0ed85df6da2c9060",
+          "platform/3ds/src/lib.rs": "cc75487d0fdf93dcd131763c85ac19c14663e3b7becc71ba01e867590c785c41",
+          "platform/3ds/src/loader_ctru.c": "d0fdcb095eebc4cd3e869a4791f8cb071bd95497ff1dd9e3b32115dee05d8148",
+          "platform/3ds/src/main.rs": "12546b9822912dfda51f5f1dd28b8a002853c9f9b65ac2a1730e659b76137932",
+          "platform/3ds/src/network.rs": "2ff9a4820b6610c569346bd102fff8976f37c8ddb261c5bc7fb42c4b537b0a84",
+          "platform/3ds/src/network_ctru.c": "167f11294b116b89fcd16f5ab839a04123d25da6fbe01fb8d13604b0931447db",
+          "platform/3ds/src/playback.rs": "34be7a29a56474986a34313d33f2bd38e5822d37d32aba0e0123c23fa59143c3",
+          "platform/3ds/src/present_ctru.c": "676788c3597b1eff1edc1ecf29dc90779d4663c6638cbbec9f8c4a0d2bafe211",
+          "platform/3ds/src/presentation.rs": "1fbc7a8c359e386065a98cd33a630b52c27406b57e16659b63651e2a2c1711c0",
+          "platform/3ds/src/protocol.rs": "52ea21634695f8577dd61fd2a42fbcb2d762c93635e7a8d92700cb4f9ed17e69",
+          "platform/3ds/src/telemetry.rs": "01d7087a1fd03d2bce0a83259523cd70fe4e194d068305090803f945440ef80e",
+          "platform/3ds/src/video.rs": "db465d858847269757422aee4e9070d5f052b6999949cc756da1891e3bc2f414",
+          "scripts/build_3ds_benchmark.sh": "caa14aefa0473da80b5473e0b546ace50d3218dc05de22297c12c8946f7111f1"
+        }
+      }
+    },
+    {
+      "deployment_id": 1794432296300,
+      "label": "final 128 ms prefill acceptance",
+      "accepted": true,
+      "release": {
+        "build": "a3445c2abf1c-496fee02a618",
+        "executable": {
+          "sha256": "8829a184701296fd05aab98177d01e2adb257eb27d11fd56850d54dec4b81505",
+          "bytes": 3070992
+        },
+        "config": {
+          "sha256": "76a8cb8f3cccc03741a0cde63ec8de318bedcf8f8911b811999337b2c7c39fa5",
+          "bytes": 103
+        },
+        "rom": {
+          "sha256": "a8dc269c102152be2bd5eb42cf0f5d13fd8d10dadf6fadd88df802caf26e9c42",
+          "bytes": 2097152
+        },
+        "input": {
+          "sha256": "ee3677b85077ccd8c4f7645ff2fbf84a569cd7e10ae988783bc1ef9a32f58305",
+          "bytes": 12600
+        }
+      },
+      "host_reference": {
+        "workload": "outdoor",
+        "phase": "complete",
+        "frame": 12600,
+        "warmup": 9000,
+        "frames": 3600,
+        "measured": 3600,
+        "core_seconds": 1.556690643,
+        "core_fps": 2312.5982135167237,
+        "realtime": 38.71915267610512,
+        "instrumented_wall_fps": 2183.8581872813415,
+        "p95_core_ms": 0.523173,
+        "worst_core_ms": 0.834029,
+        "missed_core_deadlines": 0,
+        "dots": 252806400,
+        "video": "ded384f5085475a5",
+        "audio_hash": "7fbeb2496cc8ec45",
+        "samples": 2893139,
+        "pc": "0db0",
+        "housekeeping_ms": 91.421927,
+        "audio_rate": 48000,
+        "audio_mode": "exact_generated_and_hashed"
+      },
+      "device": {
+        "audio_playback": {
+          "backend": "ndsp",
+          "channels": 2,
+          "input_samples": 10125988,
+          "measured_pcm_hash": "7fbeb2496cc8ec45",
+          "measured_samples": 2893139,
+          "played_samples": 10125988,
+          "queued_samples": 0,
+          "rate": 48000,
+          "submitted_samples": 10125988,
+          "underruns": 0
+        },
+        "audio_write_ms": 6820.311932999987,
+        "build": "a3445c2abf1c-496fee02a618",
+        "config_sha256": "76a8cb8f3cccc03741a0cde63ec8de318bedcf8f8911b811999337b2c7c39fa5",
+        "executable_sha256": "8829a184701296fd05aab98177d01e2adb257eb27d11fd56850d54dec4b81505",
+        "input_sha256": "ee3677b85077ccd8c4f7645ff2fbf84a569cd7e10ae988783bc1ef9a32f58305",
+        "launch_mode": "managed_3dsx",
+        "network_calls": 210,
+        "network_last_ms": 81.252349,
+        "network_max_ms": 174.706881,
+        "network_total_ms": 8942.061223000002,
+        "new_model": true,
+        "paced": true,
+        "pacing_late_frames": 0,
+        "pacing_worst_late_ms": 0.04286084903865935,
+        "paused": false,
+        "phase_maxima_ms_frame": [
+          [
+            0.040027999999999994,
+            1330
+          ],
+          [
+            22.899748000000002,
+            136
+          ],
+          [
+            17.1995,
+            2565
+          ],
+          [
+            12.772371,
+            12206
+          ],
+          [
+            2.977444,
+            12009
+          ]
+        ],
+        "playback_error": null,
+        "presentation_fps": 59.734265909958864,
+        "presentation_frames": 3600,
+        "presentation_ms_total": 2233.858735000003,
+        "presentation_wait_ms": 3548.602793999991,
+        "presented_frames": 12600,
+        "report": {
+          "audio_hash": "7fbeb2496cc8ec45",
+          "audio_mode": "exact_generated_and_hashed",
+          "audio_rate": 48000,
+          "core_fps": 79.19244480065453,
+          "core_seconds": 45.458881956,
+          "dots": 252806400,
+          "frame": 12600,
+          "frames": 3600,
+          "housekeeping_ms": 1977.2273440000001,
+          "instrumented_wall_fps": 59.48320749020353,
+          "measured": 3600,
+          "missed_core_deadlines": 22,
+          "p95_core_ms": 15.213792,
+          "pc": "0db0",
+          "phase": "complete",
+          "realtime": 1.3258958443835172,
+          "samples": 2893139,
+          "video": "ded384f5085475a5",
+          "warmup": 9000,
+          "workload": "outdoor",
+          "worst_core_ms": 20.031594
+        },
+        "rom_sha256": "a8dc269c102152be2bd5eb42cf0f5d13fd8d10dadf6fadd88df802caf26e9c42",
+        "run_config": {
+          "frames": 3600,
+          "presentation": "vblank",
+          "telemetry_ms": 1000,
+          "warmup": 9000,
+          "workload": "outdoor"
+        },
+        "services_ms": 19.74410100000011,
+        "speedup_requested": true,
+        "telemetry_main_ms": 106.39879999999987,
+        "verification": {
+          "status": "match",
+          "differences": {}
+        }
+      },
+      "returned_launcher": true,
+      "manifest": {
+        "build": "a3445c2abf1c-496fee02a618",
+        "rom_sha256": "a8dc269c102152be2bd5eb42cf0f5d13fd8d10dadf6fadd88df802caf26e9c42",
+        "artifacts": {
+          "benchmark.cia": {
+            "sha256": "42d1849581e8ba6f786ca64f4c3ba76ff9896dab0952888aa2310603345e18dd",
+            "bytes": 2589120
+          },
+          "Cargo.lock": {
+            "sha256": "aed9932c6fef2a75956b2ef8b4dcad426e0a1febce82addaf11525edba730a0d",
+            "bytes": 16865
+          },
+          "vibe-emu-3ds.elf": {
+            "sha256": "47ed813aa3c4c5822d544545bda4fdaaa86866ec3cde64ec898384a86682c955",
+            "bytes": 3474760
+          },
+          "vibe-emu-3ds.3dsx": {
+            "sha256": "8829a184701296fd05aab98177d01e2adb257eb27d11fd56850d54dec4b81505",
+            "bytes": 3070992
+          },
+          "launcher.elf": {
+            "sha256": "31bdbe68c754fedc108f8a0d6fbbe2708930335f1219af8064d92cf239c72083",
+            "bytes": 861840
+          },
+          "launcher.3dsx": {
+            "sha256": "7365e054ed2538acff57c62225427f8fd3fde5fd976f1d4e4d75c8913576bef6",
+            "bytes": 581128
+          }
+        },
+        "rustc": "rustc 1.100.0-nightly (feaadeeac 2026-09-19)\nbinary: rustc\ncommit-hash: feaadeeaca7db0594da854e7c8c07495341c7439\ncommit-date: 2026-09-19\nhost: x86_64-unknown-linux-gnu\nrelease: 1.100.0-nightly\nLLVM version: 23.1.1\n",
+        "title_id": "000400000F1BE000",
+        "audio": "48kHz exact generated/hashed; NDSP playback in managed vblank mode",
+        "sdk": {
+          "image": "devkitpro/devkitarm",
+          "manifest": "sha256:15b79ce75822c289538d8153da5fa7aafe5e6adc32ad8a575a197beca0f0761b",
+          "layers": [
+            {
+              "mediaType": "application/vnd.oci.image.layer.v1.tar+gzip",
+              "digest": "sha256:59e22667830bf04fb35e15ed9c70023e9d121719bb87f0db7f3159ee7c7e0b8d",
+              "size": 28230270
+            },
+            {
+              "mediaType": "application/vnd.oci.image.layer.v1.tar+gzip",
+              "digest": "sha256:74701f26999d7854982cfa51dafd83beeaf644031b943c4cbd0a245139a742a4",
+              "size": 265076006
+            },
+            {
+              "mediaType": "application/vnd.oci.image.layer.v1.tar+gzip",
+              "digest": "sha256:ea5d3216df1fb580c54c016ee13ff58eb965c0a0b0ef08afd8dfd5a1c03e95a8",
+              "size": 28381973
+            },
+            {
+              "mediaType": "application/vnd.oci.image.layer.v1.tar+gzip",
+              "digest": "sha256:3c5026e520aeec9e208399f6d0a62098d5ee4c13d8cca97cdb9adbc6bb56a1c0",
+              "size": 215133357
+            }
+          ]
+        },
+        "source_files": {
+          "crates/vibe-emu-core/Cargo.toml": "f68b065d3d7a2cb8a9a0d8eef725dbf1c3cba303f52cbdfffa72f5b54522039b",
+          "crates/vibe-emu-core/src/apu.rs": "0ecbf02a0a4dc5b717e2216b178e9ce999f4f4f65794d5c5e38b78126aded970",
+          "crates/vibe-emu-core/src/audio_queue.rs": "67759741320219e41efbb2e869b6e250c7befce5b04cfd9bf29efdf634afcb28",
+          "crates/vibe-emu-core/src/cartridge.rs": "31b4df5b4f4089dbc6a249dd43c26d75dd65b88e345b808fe00cf97c4d968331",
+          "crates/vibe-emu-core/src/cgb_post_boot_wram2.bin": "42e1a64fb6f984f0145dfa7a6afbfb3f82db86db3cb0e527b5028e96807358c2",
+          "crates/vibe-emu-core/src/cgb_post_boot_wram2_tail.bin": "2215b7e14e6f7ed0703e815ccfbb40a020f84495c59cd4ab998ac66eac3bb204",
+          "crates/vibe-emu-core/src/cgb_post_boot_wram2_tail2.bin": "915031e9a9dc51c938c262103938139a5853005922ef00e37f4cdc6adaadbaa1",
+          "crates/vibe-emu-core/src/cpu.rs": "b250da0469b3c92bad3e38f82016b767deb9532511031aa5d35e42276b6f14d2",
+          "crates/vibe-emu-core/src/diagnostics.rs": "4f343e04ade8353e52dd4506ef9fa40330ccf19952a7412df103273175411818",
+          "crates/vibe-emu-core/src/gameboy.rs": "5c00e0f6e781972d0fc63d2fb22e2b263e5bf3ea38de37d3ed6605b380df0e15",
+          "crates/vibe-emu-core/src/hardware.rs": "35086e6ef820e2f83e3cd5e80be1939823950fd0604835b1274dda8b3559c9fe",
+          "crates/vibe-emu-core/src/input.rs": "074d0868aa5dd8ff7151cbfe933e888b188e706148bfdef3df7a379a1dfc173e",
+          "crates/vibe-emu-core/src/lib.rs": "598f7dbf3880d6d4f3897fa5985493e63f2fe309266ed6ac1658bd5b7df243ed",
+          "crates/vibe-emu-core/src/mmu.rs": "1b96583739a34d34094de75058debc419dfe19f9eba1b48a79a7725164d57bae",
+          "crates/vibe-emu-core/src/ppu.rs": "89ad670aa5e9a926f0e4f6a24c68d7f8e6e5abb5454470ca916b757920efbfbf",
+          "crates/vibe-emu-core/src/save_state.rs": "ddc1c1901cb6e3667a96f4173817c3ae0e5fe092e01b25e96b585cc74d6f0c26",
+          "crates/vibe-emu-core/src/serial.rs": "4f4f723237f25bbbf800549e4dfc3644300427dd6d93fcc205e2b64d6ee43780",
+          "crates/vibe-emu-core/src/sgb.rs": "bb31b9a6315cc1a53027ab1cd76906d95ede24c5d2e6a2dbbb7d943081c37526",
+          "crates/vibe-emu-core/src/state_store.rs": "12198186e89d4cb7814f94b184eb12fdaf770f070b9c9fdab14f51deece03b77",
+          "crates/vibe-emu-core/src/timer.rs": "a9408b1a82426d3b9b1a718ef104b4e153e7bfac1a6f462d7cf37561e255bcbf",
+          "crates/vibe-emu-core/src/watchpoints.rs": "52bd84934217e654276c087aa0c1c5fbaa1c9a0704e401cb0b9923034039237f",
+          "platform/3ds/Cargo.lock": "aed9932c6fef2a75956b2ef8b4dcad426e0a1febce82addaf11525edba730a0d",
+          "platform/3ds/Cargo.toml": "3bf8a956fc84f9091ee3ac021215bdc9e2a044d80ad884be39e4c1f1228311c3",
+          "platform/3ds/build.rs": "386dc151df2090b2cb76126d1de272a79905413526c72a97fb3934b0ba82402e",
+          "platform/3ds/src/audio_ctru.c": "188d9fd573d6909d8b79f19c27f77e0a4a92b23526a3673d018b2560e335d438",
+          "platform/3ds/src/benchmark.rs": "a64de98df8bfee771bde0eca9995d2059f3ca36ea42a283f97f7f0e75496d276",
+          "platform/3ds/src/bin/launcher.rs": "5172b4b2d625ecbe8859effdc8c3e04b6cdffe89a531cf62481e02692d73f5fd",
+          "platform/3ds/src/console.rs": "491af4046c25e8fde57b4b7e6094163cb5f1e5c9faa730d6fe01e366ce588f39",
+          "platform/3ds/src/device.rs": "a1b4da88f46d29e0b5b17fe4945a26e40013ea79492fbd5d0ed85df6da2c9060",
+          "platform/3ds/src/lib.rs": "cc75487d0fdf93dcd131763c85ac19c14663e3b7becc71ba01e867590c785c41",
+          "platform/3ds/src/loader_ctru.c": "d0fdcb095eebc4cd3e869a4791f8cb071bd95497ff1dd9e3b32115dee05d8148",
+          "platform/3ds/src/main.rs": "12546b9822912dfda51f5f1dd28b8a002853c9f9b65ac2a1730e659b76137932",
+          "platform/3ds/src/network.rs": "2ff9a4820b6610c569346bd102fff8976f37c8ddb261c5bc7fb42c4b537b0a84",
+          "platform/3ds/src/network_ctru.c": "167f11294b116b89fcd16f5ab839a04123d25da6fbe01fb8d13604b0931447db",
+          "platform/3ds/src/playback.rs": "34be7a29a56474986a34313d33f2bd38e5822d37d32aba0e0123c23fa59143c3",
+          "platform/3ds/src/present_ctru.c": "9fe85099342f3fb5bf5288e28673de5809b4c03afbea015a27b835517aa2acfc",
+          "platform/3ds/src/presentation.rs": "1fbc7a8c359e386065a98cd33a630b52c27406b57e16659b63651e2a2c1711c0",
+          "platform/3ds/src/protocol.rs": "52ea21634695f8577dd61fd2a42fbcb2d762c93635e7a8d92700cb4f9ed17e69",
+          "platform/3ds/src/telemetry.rs": "01d7087a1fd03d2bce0a83259523cd70fe4e194d068305090803f945440ef80e",
+          "platform/3ds/src/video.rs": "db465d858847269757422aee4e9070d5f052b6999949cc756da1891e3bc2f414",
+          "scripts/build_3ds_benchmark.sh": "caa14aefa0473da80b5473e0b546ace50d3218dc05de22297c12c8946f7111f1"
+        }
+      }
+    },
+    {
+      "deployment_id": 1794432296301,
+      "label": "final 128 ms prefill acceptance",
+      "accepted": true,
+      "release": {
+        "build": "a3445c2abf1c-496fee02a618",
+        "executable": {
+          "sha256": "8829a184701296fd05aab98177d01e2adb257eb27d11fd56850d54dec4b81505",
+          "bytes": 3070992
+        },
+        "config": {
+          "sha256": "76a8cb8f3cccc03741a0cde63ec8de318bedcf8f8911b811999337b2c7c39fa5",
+          "bytes": 103
+        },
+        "rom": {
+          "sha256": "a8dc269c102152be2bd5eb42cf0f5d13fd8d10dadf6fadd88df802caf26e9c42",
+          "bytes": 2097152
+        },
+        "input": {
+          "sha256": "ee3677b85077ccd8c4f7645ff2fbf84a569cd7e10ae988783bc1ef9a32f58305",
+          "bytes": 12600
+        }
+      },
+      "host_reference": {
+        "workload": "outdoor",
+        "phase": "complete",
+        "frame": 12600,
+        "warmup": 9000,
+        "frames": 3600,
+        "measured": 3600,
+        "core_seconds": 1.556690643,
+        "core_fps": 2312.5982135167237,
+        "realtime": 38.71915267610512,
+        "instrumented_wall_fps": 2183.8581872813415,
+        "p95_core_ms": 0.523173,
+        "worst_core_ms": 0.834029,
+        "missed_core_deadlines": 0,
+        "dots": 252806400,
+        "video": "ded384f5085475a5",
+        "audio_hash": "7fbeb2496cc8ec45",
+        "samples": 2893139,
+        "pc": "0db0",
+        "housekeeping_ms": 91.421927,
+        "audio_rate": 48000,
+        "audio_mode": "exact_generated_and_hashed"
+      },
+      "device": {
+        "audio_playback": {
+          "backend": "ndsp",
+          "channels": 2,
+          "input_samples": 10125988,
+          "measured_pcm_hash": "7fbeb2496cc8ec45",
+          "measured_samples": 2893139,
+          "played_samples": 10125988,
+          "queued_samples": 0,
+          "rate": 48000,
+          "submitted_samples": 10125988,
+          "underruns": 0
+        },
+        "audio_write_ms": 7028.571875000001,
+        "build": "a3445c2abf1c-496fee02a618",
+        "config_sha256": "76a8cb8f3cccc03741a0cde63ec8de318bedcf8f8911b811999337b2c7c39fa5",
+        "executable_sha256": "8829a184701296fd05aab98177d01e2adb257eb27d11fd56850d54dec4b81505",
+        "input_sha256": "ee3677b85077ccd8c4f7645ff2fbf84a569cd7e10ae988783bc1ef9a32f58305",
+        "launch_mode": "managed_3dsx",
+        "network_calls": 210,
+        "network_last_ms": 223.774633,
+        "network_max_ms": 2025.6598280000003,
+        "network_total_ms": 10786.866417999998,
+        "new_model": true,
+        "paced": true,
+        "pacing_late_frames": 0,
+        "pacing_worst_late_ms": 0.04066409998855751,
+        "paused": false,
+        "phase_maxima_ms_frame": [
+          [
+            0.040064999999999996,
+            75
+          ],
+          [
+            22.914399,
+            136
+          ],
+          [
+            18.235688,
+            1612
+          ],
+          [
+            11.269878,
+            6917
+          ],
+          [
+            3.050846,
+            12013
+          ]
+        ],
+        "playback_error": null,
+        "presentation_fps": 59.71770502938269,
+        "presentation_frames": 3600,
+        "presentation_ms_total": 2235.225333000003,
+        "presentation_wait_ms": 3368.778465999995,
+        "presented_frames": 12600,
+        "report": {
+          "audio_hash": "7fbeb2496cc8ec45",
+          "audio_mode": "exact_generated_and_hashed",
+          "audio_rate": 48000,
+          "core_fps": 79.22070003746038,
+          "core_seconds": 45.442668372,
+          "dots": 252806400,
+          "frame": 12600,
+          "frames": 3600,
+          "housekeeping_ms": 1976.4642239999998,
+          "instrumented_wall_fps": 59.471392497501405,
+          "measured": 3600,
+          "missed_core_deadlines": 22,
+          "p95_core_ms": 15.202886000000001,
+          "pc": "0db0",
+          "phase": "complete",
+          "realtime": 1.3263689135147614,
+          "samples": 2893139,
+          "video": "ded384f5085475a5",
+          "warmup": 9000,
+          "workload": "outdoor",
+          "worst_core_ms": 20.522293
+        },
+        "rom_sha256": "a8dc269c102152be2bd5eb42cf0f5d13fd8d10dadf6fadd88df802caf26e9c42",
+        "run_config": {
+          "frames": 3600,
+          "presentation": "vblank",
+          "telemetry_ms": 1000,
+          "warmup": 9000,
+          "workload": "outdoor"
+        },
+        "services_ms": 19.73723100000005,
+        "speedup_requested": true,
+        "telemetry_main_ms": 116.79453399999991,
+        "verification": {
+          "status": "match",
+          "differences": {}
+        }
+      },
+      "returned_launcher": true,
+      "manifest": {
+        "build": "a3445c2abf1c-496fee02a618",
+        "rom_sha256": "a8dc269c102152be2bd5eb42cf0f5d13fd8d10dadf6fadd88df802caf26e9c42",
+        "artifacts": {
+          "benchmark.cia": {
+            "sha256": "42d1849581e8ba6f786ca64f4c3ba76ff9896dab0952888aa2310603345e18dd",
+            "bytes": 2589120
+          },
+          "Cargo.lock": {
+            "sha256": "aed9932c6fef2a75956b2ef8b4dcad426e0a1febce82addaf11525edba730a0d",
+            "bytes": 16865
+          },
+          "vibe-emu-3ds.elf": {
+            "sha256": "47ed813aa3c4c5822d544545bda4fdaaa86866ec3cde64ec898384a86682c955",
+            "bytes": 3474760
+          },
+          "vibe-emu-3ds.3dsx": {
+            "sha256": "8829a184701296fd05aab98177d01e2adb257eb27d11fd56850d54dec4b81505",
+            "bytes": 3070992
+          },
+          "launcher.elf": {
+            "sha256": "31bdbe68c754fedc108f8a0d6fbbe2708930335f1219af8064d92cf239c72083",
+            "bytes": 861840
+          },
+          "launcher.3dsx": {
+            "sha256": "7365e054ed2538acff57c62225427f8fd3fde5fd976f1d4e4d75c8913576bef6",
+            "bytes": 581128
+          }
+        },
+        "rustc": "rustc 1.100.0-nightly (feaadeeac 2026-09-19)\nbinary: rustc\ncommit-hash: feaadeeaca7db0594da854e7c8c07495341c7439\ncommit-date: 2026-09-19\nhost: x86_64-unknown-linux-gnu\nrelease: 1.100.0-nightly\nLLVM version: 23.1.1\n",
+        "title_id": "000400000F1BE000",
+        "audio": "48kHz exact generated/hashed; NDSP playback in managed vblank mode",
+        "sdk": {
+          "image": "devkitpro/devkitarm",
+          "manifest": "sha256:15b79ce75822c289538d8153da5fa7aafe5e6adc32ad8a575a197beca0f0761b",
+          "layers": [
+            {
+              "mediaType": "application/vnd.oci.image.layer.v1.tar+gzip",
+              "digest": "sha256:59e22667830bf04fb35e15ed9c70023e9d121719bb87f0db7f3159ee7c7e0b8d",
+              "size": 28230270
+            },
+            {
+              "mediaType": "application/vnd.oci.image.layer.v1.tar+gzip",
+              "digest": "sha256:74701f26999d7854982cfa51dafd83beeaf644031b943c4cbd0a245139a742a4",
+              "size": 265076006
+            },
+            {
+              "mediaType": "application/vnd.oci.image.layer.v1.tar+gzip",
+              "digest": "sha256:ea5d3216df1fb580c54c016ee13ff58eb965c0a0b0ef08afd8dfd5a1c03e95a8",
+              "size": 28381973
+            },
+            {
+              "mediaType": "application/vnd.oci.image.layer.v1.tar+gzip",
+              "digest": "sha256:3c5026e520aeec9e208399f6d0a62098d5ee4c13d8cca97cdb9adbc6bb56a1c0",
+              "size": 215133357
+            }
+          ]
+        },
+        "source_files": {
+          "crates/vibe-emu-core/Cargo.toml": "f68b065d3d7a2cb8a9a0d8eef725dbf1c3cba303f52cbdfffa72f5b54522039b",
+          "crates/vibe-emu-core/src/apu.rs": "0ecbf02a0a4dc5b717e2216b178e9ce999f4f4f65794d5c5e38b78126aded970",
+          "crates/vibe-emu-core/src/audio_queue.rs": "67759741320219e41efbb2e869b6e250c7befce5b04cfd9bf29efdf634afcb28",
+          "crates/vibe-emu-core/src/cartridge.rs": "31b4df5b4f4089dbc6a249dd43c26d75dd65b88e345b808fe00cf97c4d968331",
+          "crates/vibe-emu-core/src/cgb_post_boot_wram2.bin": "42e1a64fb6f984f0145dfa7a6afbfb3f82db86db3cb0e527b5028e96807358c2",
+          "crates/vibe-emu-core/src/cgb_post_boot_wram2_tail.bin": "2215b7e14e6f7ed0703e815ccfbb40a020f84495c59cd4ab998ac66eac3bb204",
+          "crates/vibe-emu-core/src/cgb_post_boot_wram2_tail2.bin": "915031e9a9dc51c938c262103938139a5853005922ef00e37f4cdc6adaadbaa1",
+          "crates/vibe-emu-core/src/cpu.rs": "b250da0469b3c92bad3e38f82016b767deb9532511031aa5d35e42276b6f14d2",
+          "crates/vibe-emu-core/src/diagnostics.rs": "4f343e04ade8353e52dd4506ef9fa40330ccf19952a7412df103273175411818",
+          "crates/vibe-emu-core/src/gameboy.rs": "5c00e0f6e781972d0fc63d2fb22e2b263e5bf3ea38de37d3ed6605b380df0e15",
+          "crates/vibe-emu-core/src/hardware.rs": "35086e6ef820e2f83e3cd5e80be1939823950fd0604835b1274dda8b3559c9fe",
+          "crates/vibe-emu-core/src/input.rs": "074d0868aa5dd8ff7151cbfe933e888b188e706148bfdef3df7a379a1dfc173e",
+          "crates/vibe-emu-core/src/lib.rs": "598f7dbf3880d6d4f3897fa5985493e63f2fe309266ed6ac1658bd5b7df243ed",
+          "crates/vibe-emu-core/src/mmu.rs": "1b96583739a34d34094de75058debc419dfe19f9eba1b48a79a7725164d57bae",
+          "crates/vibe-emu-core/src/ppu.rs": "89ad670aa5e9a926f0e4f6a24c68d7f8e6e5abb5454470ca916b757920efbfbf",
+          "crates/vibe-emu-core/src/save_state.rs": "ddc1c1901cb6e3667a96f4173817c3ae0e5fe092e01b25e96b585cc74d6f0c26",
+          "crates/vibe-emu-core/src/serial.rs": "4f4f723237f25bbbf800549e4dfc3644300427dd6d93fcc205e2b64d6ee43780",
+          "crates/vibe-emu-core/src/sgb.rs": "bb31b9a6315cc1a53027ab1cd76906d95ede24c5d2e6a2dbbb7d943081c37526",
+          "crates/vibe-emu-core/src/state_store.rs": "12198186e89d4cb7814f94b184eb12fdaf770f070b9c9fdab14f51deece03b77",
+          "crates/vibe-emu-core/src/timer.rs": "a9408b1a82426d3b9b1a718ef104b4e153e7bfac1a6f462d7cf37561e255bcbf",
+          "crates/vibe-emu-core/src/watchpoints.rs": "52bd84934217e654276c087aa0c1c5fbaa1c9a0704e401cb0b9923034039237f",
+          "platform/3ds/Cargo.lock": "aed9932c6fef2a75956b2ef8b4dcad426e0a1febce82addaf11525edba730a0d",
+          "platform/3ds/Cargo.toml": "3bf8a956fc84f9091ee3ac021215bdc9e2a044d80ad884be39e4c1f1228311c3",
+          "platform/3ds/build.rs": "386dc151df2090b2cb76126d1de272a79905413526c72a97fb3934b0ba82402e",
+          "platform/3ds/src/audio_ctru.c": "188d9fd573d6909d8b79f19c27f77e0a4a92b23526a3673d018b2560e335d438",
+          "platform/3ds/src/benchmark.rs": "a64de98df8bfee771bde0eca9995d2059f3ca36ea42a283f97f7f0e75496d276",
+          "platform/3ds/src/bin/launcher.rs": "5172b4b2d625ecbe8859effdc8c3e04b6cdffe89a531cf62481e02692d73f5fd",
+          "platform/3ds/src/console.rs": "491af4046c25e8fde57b4b7e6094163cb5f1e5c9faa730d6fe01e366ce588f39",
+          "platform/3ds/src/device.rs": "a1b4da88f46d29e0b5b17fe4945a26e40013ea79492fbd5d0ed85df6da2c9060",
+          "platform/3ds/src/lib.rs": "cc75487d0fdf93dcd131763c85ac19c14663e3b7becc71ba01e867590c785c41",
+          "platform/3ds/src/loader_ctru.c": "d0fdcb095eebc4cd3e869a4791f8cb071bd95497ff1dd9e3b32115dee05d8148",
+          "platform/3ds/src/main.rs": "12546b9822912dfda51f5f1dd28b8a002853c9f9b65ac2a1730e659b76137932",
+          "platform/3ds/src/network.rs": "2ff9a4820b6610c569346bd102fff8976f37c8ddb261c5bc7fb42c4b537b0a84",
+          "platform/3ds/src/network_ctru.c": "167f11294b116b89fcd16f5ab839a04123d25da6fbe01fb8d13604b0931447db",
+          "platform/3ds/src/playback.rs": "34be7a29a56474986a34313d33f2bd38e5822d37d32aba0e0123c23fa59143c3",
+          "platform/3ds/src/present_ctru.c": "9fe85099342f3fb5bf5288e28673de5809b4c03afbea015a27b835517aa2acfc",
+          "platform/3ds/src/presentation.rs": "1fbc7a8c359e386065a98cd33a630b52c27406b57e16659b63651e2a2c1711c0",
+          "platform/3ds/src/protocol.rs": "52ea21634695f8577dd61fd2a42fbcb2d762c93635e7a8d92700cb4f9ed17e69",
+          "platform/3ds/src/telemetry.rs": "01d7087a1fd03d2bce0a83259523cd70fe4e194d068305090803f945440ef80e",
+          "platform/3ds/src/video.rs": "db465d858847269757422aee4e9070d5f052b6999949cc756da1891e3bc2f414",
+          "scripts/build_3ds_benchmark.sh": "caa14aefa0473da80b5473e0b546ace50d3218dc05de22297c12c8946f7111f1"
+        }
+      }
+    },
+    {
+      "deployment_id": 1794432296302,
+      "label": "final 128 ms prefill acceptance",
+      "accepted": true,
+      "release": {
+        "build": "a3445c2abf1c-496fee02a618",
+        "executable": {
+          "sha256": "8829a184701296fd05aab98177d01e2adb257eb27d11fd56850d54dec4b81505",
+          "bytes": 3070992
+        },
+        "config": {
+          "sha256": "3af93a323f77e6208b79aa2bd9994fd34e69eba2b1b5fe7709a669e03af0f35e",
+          "bytes": 99
+        },
+        "rom": {
+          "sha256": "a8dc269c102152be2bd5eb42cf0f5d13fd8d10dadf6fadd88df802caf26e9c42",
+          "bytes": 2097152
+        },
+        "input": {
+          "sha256": "cf4ec39202ab35e27372506ad11a7c98b94684befc206abe58c5a23fbd9d1bce",
+          "bytes": 900
+        }
+      },
+      "host_reference": {
+        "workload": "intro",
+        "phase": "complete",
+        "frame": 900,
+        "warmup": 300,
+        "frames": 600,
+        "measured": 600,
+        "core_seconds": 0.211063162,
+        "core_fps": 2842.750929695633,
+        "realtime": 47.59534163739912,
+        "instrumented_wall_fps": 2648.3736319870145,
+        "p95_core_ms": 0.476029,
+        "worst_core_ms": 0.89647,
+        "missed_core_deadlines": 0,
+        "dots": 42134398,
+        "video": "186dc800c2a88b6a",
+        "audio_hash": "463a5d5bbb8709b8",
+        "samples": 482190,
+        "pc": "4e65",
+        "housekeeping_ms": 15.433054,
+        "audio_rate": 48000,
+        "audio_mode": "exact_generated_and_hashed"
+      },
+      "device": {
+        "audio_playback": {
+          "backend": "ndsp",
+          "channels": 2,
+          "input_samples": 723284,
+          "measured_pcm_hash": "463a5d5bbb8709b8",
+          "measured_samples": 482190,
+          "played_samples": 723284,
+          "queued_samples": 0,
+          "rate": 48000,
+          "submitted_samples": 723284,
+          "underruns": 0
+        },
+        "audio_write_ms": 2724.016710000002,
+        "build": "a3445c2abf1c-496fee02a618",
+        "config_sha256": "3af93a323f77e6208b79aa2bd9994fd34e69eba2b1b5fe7709a669e03af0f35e",
+        "executable_sha256": "8829a184701296fd05aab98177d01e2adb257eb27d11fd56850d54dec4b81505",
+        "input_sha256": "cf4ec39202ab35e27372506ad11a7c98b94684befc206abe58c5a23fbd9d1bce",
+        "launch_mode": "managed_3dsx",
+        "network_calls": 15,
+        "network_last_ms": 119.823257,
+        "network_max_ms": 119.823257,
+        "network_total_ms": 715.9302560000001,
+        "new_model": true,
+        "paced": true,
+        "pacing_late_frames": 0,
+        "pacing_worst_late_ms": 0.04096246997838458,
+        "paused": false,
+        "phase_maxima_ms_frame": [
+          [
+            0.036806,
+            290
+          ],
+          [
+            23.412161,
+            798
+          ],
+          [
+            16.183955,
+            96
+          ],
+          [
+            5.192027,
+            387
+          ],
+          [
+            1.434357,
+            610
+          ]
+        ],
+        "playback_error": null,
+        "presentation_fps": 59.73429717634029,
+        "presentation_frames": 600,
+        "presentation_ms_total": 373.05459300000024,
+        "presentation_wait_ms": 87.76140899999999,
+        "presented_frames": 900,
+        "report": {
+          "audio_hash": "463a5d5bbb8709b8",
+          "audio_mode": "exact_generated_and_hashed",
+          "audio_rate": 48000,
+          "core_fps": 91.64992615973954,
+          "core_seconds": 6.546650119,
+          "dots": 42134398,
+          "frame": 900,
+          "frames": 600,
+          "housekeeping_ms": 331.36681200000004,
+          "instrumented_wall_fps": 58.35291665726152,
+          "measured": 600,
+          "missed_core_deadlines": 7,
+          "p95_core_ms": 15.910985999999998,
+          "pc": "4e65",
+          "phase": "complete",
+          "realtime": 1.5344677231649864,
+          "samples": 482190,
+          "video": "186dc800c2a88b6a",
+          "warmup": 300,
+          "workload": "intro",
+          "worst_core_ms": 22.858012000000002
+        },
+        "rom_sha256": "a8dc269c102152be2bd5eb42cf0f5d13fd8d10dadf6fadd88df802caf26e9c42",
+        "run_config": {
+          "frames": 600,
+          "presentation": "vblank",
+          "telemetry_ms": 1000,
+          "warmup": 300,
+          "workload": "intro"
+        },
+        "services_ms": 3.3165319999999965,
+        "speedup_requested": true,
+        "telemetry_main_ms": 9.145026999999995,
+        "verification": {
+          "status": "match",
+          "differences": {}
+        }
+      },
+      "returned_launcher": true,
+      "manifest": {
+        "build": "a3445c2abf1c-496fee02a618",
+        "rom_sha256": "a8dc269c102152be2bd5eb42cf0f5d13fd8d10dadf6fadd88df802caf26e9c42",
+        "artifacts": {
+          "benchmark.cia": {
+            "sha256": "42d1849581e8ba6f786ca64f4c3ba76ff9896dab0952888aa2310603345e18dd",
+            "bytes": 2589120
+          },
+          "Cargo.lock": {
+            "sha256": "aed9932c6fef2a75956b2ef8b4dcad426e0a1febce82addaf11525edba730a0d",
+            "bytes": 16865
+          },
+          "vibe-emu-3ds.elf": {
+            "sha256": "47ed813aa3c4c5822d544545bda4fdaaa86866ec3cde64ec898384a86682c955",
+            "bytes": 3474760
+          },
+          "vibe-emu-3ds.3dsx": {
+            "sha256": "8829a184701296fd05aab98177d01e2adb257eb27d11fd56850d54dec4b81505",
+            "bytes": 3070992
+          },
+          "launcher.elf": {
+            "sha256": "31bdbe68c754fedc108f8a0d6fbbe2708930335f1219af8064d92cf239c72083",
+            "bytes": 861840
+          },
+          "launcher.3dsx": {
+            "sha256": "7365e054ed2538acff57c62225427f8fd3fde5fd976f1d4e4d75c8913576bef6",
+            "bytes": 581128
+          }
+        },
+        "rustc": "rustc 1.100.0-nightly (feaadeeac 2026-09-19)\nbinary: rustc\ncommit-hash: feaadeeaca7db0594da854e7c8c07495341c7439\ncommit-date: 2026-09-19\nhost: x86_64-unknown-linux-gnu\nrelease: 1.100.0-nightly\nLLVM version: 23.1.1\n",
+        "title_id": "000400000F1BE000",
+        "audio": "48kHz exact generated/hashed; NDSP playback in managed vblank mode",
+        "sdk": {
+          "image": "devkitpro/devkitarm",
+          "manifest": "sha256:15b79ce75822c289538d8153da5fa7aafe5e6adc32ad8a575a197beca0f0761b",
+          "layers": [
+            {
+              "mediaType": "application/vnd.oci.image.layer.v1.tar+gzip",
+              "digest": "sha256:59e22667830bf04fb35e15ed9c70023e9d121719bb87f0db7f3159ee7c7e0b8d",
+              "size": 28230270
+            },
+            {
+              "mediaType": "application/vnd.oci.image.layer.v1.tar+gzip",
+              "digest": "sha256:74701f26999d7854982cfa51dafd83beeaf644031b943c4cbd0a245139a742a4",
+              "size": 265076006
+            },
+            {
+              "mediaType": "application/vnd.oci.image.layer.v1.tar+gzip",
+              "digest": "sha256:ea5d3216df1fb580c54c016ee13ff58eb965c0a0b0ef08afd8dfd5a1c03e95a8",
+              "size": 28381973
+            },
+            {
+              "mediaType": "application/vnd.oci.image.layer.v1.tar+gzip",
+              "digest": "sha256:3c5026e520aeec9e208399f6d0a62098d5ee4c13d8cca97cdb9adbc6bb56a1c0",
+              "size": 215133357
+            }
+          ]
+        },
+        "source_files": {
+          "crates/vibe-emu-core/Cargo.toml": "f68b065d3d7a2cb8a9a0d8eef725dbf1c3cba303f52cbdfffa72f5b54522039b",
+          "crates/vibe-emu-core/src/apu.rs": "0ecbf02a0a4dc5b717e2216b178e9ce999f4f4f65794d5c5e38b78126aded970",
+          "crates/vibe-emu-core/src/audio_queue.rs": "67759741320219e41efbb2e869b6e250c7befce5b04cfd9bf29efdf634afcb28",
+          "crates/vibe-emu-core/src/cartridge.rs": "31b4df5b4f4089dbc6a249dd43c26d75dd65b88e345b808fe00cf97c4d968331",
+          "crates/vibe-emu-core/src/cgb_post_boot_wram2.bin": "42e1a64fb6f984f0145dfa7a6afbfb3f82db86db3cb0e527b5028e96807358c2",
+          "crates/vibe-emu-core/src/cgb_post_boot_wram2_tail.bin": "2215b7e14e6f7ed0703e815ccfbb40a020f84495c59cd4ab998ac66eac3bb204",
+          "crates/vibe-emu-core/src/cgb_post_boot_wram2_tail2.bin": "915031e9a9dc51c938c262103938139a5853005922ef00e37f4cdc6adaadbaa1",
+          "crates/vibe-emu-core/src/cpu.rs": "b250da0469b3c92bad3e38f82016b767deb9532511031aa5d35e42276b6f14d2",
+          "crates/vibe-emu-core/src/diagnostics.rs": "4f343e04ade8353e52dd4506ef9fa40330ccf19952a7412df103273175411818",
+          "crates/vibe-emu-core/src/gameboy.rs": "5c00e0f6e781972d0fc63d2fb22e2b263e5bf3ea38de37d3ed6605b380df0e15",
+          "crates/vibe-emu-core/src/hardware.rs": "35086e6ef820e2f83e3cd5e80be1939823950fd0604835b1274dda8b3559c9fe",
+          "crates/vibe-emu-core/src/input.rs": "074d0868aa5dd8ff7151cbfe933e888b188e706148bfdef3df7a379a1dfc173e",
+          "crates/vibe-emu-core/src/lib.rs": "598f7dbf3880d6d4f3897fa5985493e63f2fe309266ed6ac1658bd5b7df243ed",
+          "crates/vibe-emu-core/src/mmu.rs": "1b96583739a34d34094de75058debc419dfe19f9eba1b48a79a7725164d57bae",
+          "crates/vibe-emu-core/src/ppu.rs": "89ad670aa5e9a926f0e4f6a24c68d7f8e6e5abb5454470ca916b757920efbfbf",
+          "crates/vibe-emu-core/src/save_state.rs": "ddc1c1901cb6e3667a96f4173817c3ae0e5fe092e01b25e96b585cc74d6f0c26",
+          "crates/vibe-emu-core/src/serial.rs": "4f4f723237f25bbbf800549e4dfc3644300427dd6d93fcc205e2b64d6ee43780",
+          "crates/vibe-emu-core/src/sgb.rs": "bb31b9a6315cc1a53027ab1cd76906d95ede24c5d2e6a2dbbb7d943081c37526",
+          "crates/vibe-emu-core/src/state_store.rs": "12198186e89d4cb7814f94b184eb12fdaf770f070b9c9fdab14f51deece03b77",
+          "crates/vibe-emu-core/src/timer.rs": "a9408b1a82426d3b9b1a718ef104b4e153e7bfac1a6f462d7cf37561e255bcbf",
+          "crates/vibe-emu-core/src/watchpoints.rs": "52bd84934217e654276c087aa0c1c5fbaa1c9a0704e401cb0b9923034039237f",
+          "platform/3ds/Cargo.lock": "aed9932c6fef2a75956b2ef8b4dcad426e0a1febce82addaf11525edba730a0d",
+          "platform/3ds/Cargo.toml": "3bf8a956fc84f9091ee3ac021215bdc9e2a044d80ad884be39e4c1f1228311c3",
+          "platform/3ds/build.rs": "386dc151df2090b2cb76126d1de272a79905413526c72a97fb3934b0ba82402e",
+          "platform/3ds/src/audio_ctru.c": "188d9fd573d6909d8b79f19c27f77e0a4a92b23526a3673d018b2560e335d438",
+          "platform/3ds/src/benchmark.rs": "a64de98df8bfee771bde0eca9995d2059f3ca36ea42a283f97f7f0e75496d276",
+          "platform/3ds/src/bin/launcher.rs": "5172b4b2d625ecbe8859effdc8c3e04b6cdffe89a531cf62481e02692d73f5fd",
+          "platform/3ds/src/console.rs": "491af4046c25e8fde57b4b7e6094163cb5f1e5c9faa730d6fe01e366ce588f39",
+          "platform/3ds/src/device.rs": "a1b4da88f46d29e0b5b17fe4945a26e40013ea79492fbd5d0ed85df6da2c9060",
+          "platform/3ds/src/lib.rs": "cc75487d0fdf93dcd131763c85ac19c14663e3b7becc71ba01e867590c785c41",
+          "platform/3ds/src/loader_ctru.c": "d0fdcb095eebc4cd3e869a4791f8cb071bd95497ff1dd9e3b32115dee05d8148",
+          "platform/3ds/src/main.rs": "12546b9822912dfda51f5f1dd28b8a002853c9f9b65ac2a1730e659b76137932",
+          "platform/3ds/src/network.rs": "2ff9a4820b6610c569346bd102fff8976f37c8ddb261c5bc7fb42c4b537b0a84",
+          "platform/3ds/src/network_ctru.c": "167f11294b116b89fcd16f5ab839a04123d25da6fbe01fb8d13604b0931447db",
+          "platform/3ds/src/playback.rs": "34be7a29a56474986a34313d33f2bd38e5822d37d32aba0e0123c23fa59143c3",
+          "platform/3ds/src/present_ctru.c": "9fe85099342f3fb5bf5288e28673de5809b4c03afbea015a27b835517aa2acfc",
+          "platform/3ds/src/presentation.rs": "1fbc7a8c359e386065a98cd33a630b52c27406b57e16659b63651e2a2c1711c0",
+          "platform/3ds/src/protocol.rs": "52ea21634695f8577dd61fd2a42fbcb2d762c93635e7a8d92700cb4f9ed17e69",
+          "platform/3ds/src/telemetry.rs": "01d7087a1fd03d2bce0a83259523cd70fe4e194d068305090803f945440ef80e",
+          "platform/3ds/src/video.rs": "db465d858847269757422aee4e9070d5f052b6999949cc756da1891e3bc2f414",
+          "scripts/build_3ds_benchmark.sh": "caa14aefa0473da80b5473e0b546ace50d3218dc05de22297c12c8946f7111f1"
+        }
+      }
+    },
+    {
+      "deployment_id": 1794432296303,
+      "label": "final 128 ms prefill acceptance",
+      "accepted": true,
+      "release": {
+        "build": "a3445c2abf1c-496fee02a618",
+        "executable": {
+          "sha256": "8829a184701296fd05aab98177d01e2adb257eb27d11fd56850d54dec4b81505",
+          "bytes": 3070992
+        },
+        "config": {
+          "sha256": "3af93a323f77e6208b79aa2bd9994fd34e69eba2b1b5fe7709a669e03af0f35e",
+          "bytes": 99
+        },
+        "rom": {
+          "sha256": "a8dc269c102152be2bd5eb42cf0f5d13fd8d10dadf6fadd88df802caf26e9c42",
+          "bytes": 2097152
+        },
+        "input": {
+          "sha256": "cf4ec39202ab35e27372506ad11a7c98b94684befc206abe58c5a23fbd9d1bce",
+          "bytes": 900
+        }
+      },
+      "host_reference": {
+        "workload": "intro",
+        "phase": "complete",
+        "frame": 900,
+        "warmup": 300,
+        "frames": 600,
+        "measured": 600,
+        "core_seconds": 0.211063162,
+        "core_fps": 2842.750929695633,
+        "realtime": 47.59534163739912,
+        "instrumented_wall_fps": 2648.3736319870145,
+        "p95_core_ms": 0.476029,
+        "worst_core_ms": 0.89647,
+        "missed_core_deadlines": 0,
+        "dots": 42134398,
+        "video": "186dc800c2a88b6a",
+        "audio_hash": "463a5d5bbb8709b8",
+        "samples": 482190,
+        "pc": "4e65",
+        "housekeeping_ms": 15.433054,
+        "audio_rate": 48000,
+        "audio_mode": "exact_generated_and_hashed"
+      },
+      "device": {
+        "audio_playback": {
+          "backend": "ndsp",
+          "channels": 2,
+          "input_samples": 723284,
+          "measured_pcm_hash": "463a5d5bbb8709b8",
+          "measured_samples": 482190,
+          "played_samples": 723284,
+          "queued_samples": 0,
+          "rate": 48000,
+          "submitted_samples": 723284,
+          "underruns": 0
+        },
+        "audio_write_ms": 2645.263121999996,
+        "build": "a3445c2abf1c-496fee02a618",
+        "config_sha256": "3af93a323f77e6208b79aa2bd9994fd34e69eba2b1b5fe7709a669e03af0f35e",
+        "executable_sha256": "8829a184701296fd05aab98177d01e2adb257eb27d11fd56850d54dec4b81505",
+        "input_sha256": "cf4ec39202ab35e27372506ad11a7c98b94684befc206abe58c5a23fbd9d1bce",
+        "launch_mode": "managed_3dsx",
+        "network_calls": 15,
+        "network_last_ms": 137.04887399999998,
+        "network_max_ms": 142.367669,
+        "network_total_ms": 770.4269379999998,
+        "new_model": true,
+        "paced": true,
+        "pacing_late_frames": 0,
+        "pacing_worst_late_ms": 0.04217086843718424,
+        "paused": false,
+        "phase_maxima_ms_frame": [
+          [
+            0.030599000000000005,
+            598
+          ],
+          [
+            23.130525,
+            136
+          ],
+          [
+            16.199447,
+            757
+          ],
+          [
+            7.20127,
+            736
+          ],
+          [
+            1.4413010000000002,
+            610
+          ]
+        ],
+        "playback_error": null,
+        "presentation_fps": 59.734287372784685,
+        "presentation_frames": 600,
+        "presentation_ms_total": 373.03684500000026,
+        "presentation_wait_ms": 160.143665,
+        "presented_frames": 900,
+        "report": {
+          "audio_hash": "463a5d5bbb8709b8",
+          "audio_mode": "exact_generated_and_hashed",
+          "audio_rate": 48000,
+          "core_fps": 91.55108516747106,
+          "core_seconds": 6.553718057,
+          "dots": 42134398,
+          "frame": 900,
+          "frames": 600,
+          "housekeeping_ms": 330.863678,
+          "instrumented_wall_fps": 58.300888161929585,
+          "measured": 600,
+          "missed_core_deadlines": 7,
+          "p95_core_ms": 15.915275999999999,
+          "pc": "4e65",
+          "phase": "complete",
+          "realtime": 1.5328128575397024,
+          "samples": 482190,
+          "video": "186dc800c2a88b6a",
+          "warmup": 300,
+          "workload": "intro",
+          "worst_core_ms": 22.384919
+        },
+        "rom_sha256": "a8dc269c102152be2bd5eb42cf0f5d13fd8d10dadf6fadd88df802caf26e9c42",
+        "run_config": {
+          "frames": 600,
+          "presentation": "vblank",
+          "telemetry_ms": 1000,
+          "warmup": 300,
+          "workload": "intro"
+        },
+        "services_ms": 3.312283999999999,
+        "speedup_requested": true,
+        "telemetry_main_ms": 9.103476000000004,
+        "verification": {
+          "status": "match",
+          "differences": {}
+        }
+      },
+      "returned_launcher": true,
+      "manifest": {
+        "build": "a3445c2abf1c-496fee02a618",
+        "rom_sha256": "a8dc269c102152be2bd5eb42cf0f5d13fd8d10dadf6fadd88df802caf26e9c42",
+        "artifacts": {
+          "benchmark.cia": {
+            "sha256": "42d1849581e8ba6f786ca64f4c3ba76ff9896dab0952888aa2310603345e18dd",
+            "bytes": 2589120
+          },
+          "Cargo.lock": {
+            "sha256": "aed9932c6fef2a75956b2ef8b4dcad426e0a1febce82addaf11525edba730a0d",
+            "bytes": 16865
+          },
+          "vibe-emu-3ds.elf": {
+            "sha256": "47ed813aa3c4c5822d544545bda4fdaaa86866ec3cde64ec898384a86682c955",
+            "bytes": 3474760
+          },
+          "vibe-emu-3ds.3dsx": {
+            "sha256": "8829a184701296fd05aab98177d01e2adb257eb27d11fd56850d54dec4b81505",
+            "bytes": 3070992
+          },
+          "launcher.elf": {
+            "sha256": "31bdbe68c754fedc108f8a0d6fbbe2708930335f1219af8064d92cf239c72083",
+            "bytes": 861840
+          },
+          "launcher.3dsx": {
+            "sha256": "7365e054ed2538acff57c62225427f8fd3fde5fd976f1d4e4d75c8913576bef6",
+            "bytes": 581128
+          }
+        },
+        "rustc": "rustc 1.100.0-nightly (feaadeeac 2026-09-19)\nbinary: rustc\ncommit-hash: feaadeeaca7db0594da854e7c8c07495341c7439\ncommit-date: 2026-09-19\nhost: x86_64-unknown-linux-gnu\nrelease: 1.100.0-nightly\nLLVM version: 23.1.1\n",
+        "title_id": "000400000F1BE000",
+        "audio": "48kHz exact generated/hashed; NDSP playback in managed vblank mode",
+        "sdk": {
+          "image": "devkitpro/devkitarm",
+          "manifest": "sha256:15b79ce75822c289538d8153da5fa7aafe5e6adc32ad8a575a197beca0f0761b",
+          "layers": [
+            {
+              "mediaType": "application/vnd.oci.image.layer.v1.tar+gzip",
+              "digest": "sha256:59e22667830bf04fb35e15ed9c70023e9d121719bb87f0db7f3159ee7c7e0b8d",
+              "size": 28230270
+            },
+            {
+              "mediaType": "application/vnd.oci.image.layer.v1.tar+gzip",
+              "digest": "sha256:74701f26999d7854982cfa51dafd83beeaf644031b943c4cbd0a245139a742a4",
+              "size": 265076006
+            },
+            {
+              "mediaType": "application/vnd.oci.image.layer.v1.tar+gzip",
+              "digest": "sha256:ea5d3216df1fb580c54c016ee13ff58eb965c0a0b0ef08afd8dfd5a1c03e95a8",
+              "size": 28381973
+            },
+            {
+              "mediaType": "application/vnd.oci.image.layer.v1.tar+gzip",
+              "digest": "sha256:3c5026e520aeec9e208399f6d0a62098d5ee4c13d8cca97cdb9adbc6bb56a1c0",
+              "size": 215133357
+            }
+          ]
+        },
+        "source_files": {
+          "crates/vibe-emu-core/Cargo.toml": "f68b065d3d7a2cb8a9a0d8eef725dbf1c3cba303f52cbdfffa72f5b54522039b",
+          "crates/vibe-emu-core/src/apu.rs": "0ecbf02a0a4dc5b717e2216b178e9ce999f4f4f65794d5c5e38b78126aded970",
+          "crates/vibe-emu-core/src/audio_queue.rs": "67759741320219e41efbb2e869b6e250c7befce5b04cfd9bf29efdf634afcb28",
+          "crates/vibe-emu-core/src/cartridge.rs": "31b4df5b4f4089dbc6a249dd43c26d75dd65b88e345b808fe00cf97c4d968331",
+          "crates/vibe-emu-core/src/cgb_post_boot_wram2.bin": "42e1a64fb6f984f0145dfa7a6afbfb3f82db86db3cb0e527b5028e96807358c2",
+          "crates/vibe-emu-core/src/cgb_post_boot_wram2_tail.bin": "2215b7e14e6f7ed0703e815ccfbb40a020f84495c59cd4ab998ac66eac3bb204",
+          "crates/vibe-emu-core/src/cgb_post_boot_wram2_tail2.bin": "915031e9a9dc51c938c262103938139a5853005922ef00e37f4cdc6adaadbaa1",
+          "crates/vibe-emu-core/src/cpu.rs": "b250da0469b3c92bad3e38f82016b767deb9532511031aa5d35e42276b6f14d2",
+          "crates/vibe-emu-core/src/diagnostics.rs": "4f343e04ade8353e52dd4506ef9fa40330ccf19952a7412df103273175411818",
+          "crates/vibe-emu-core/src/gameboy.rs": "5c00e0f6e781972d0fc63d2fb22e2b263e5bf3ea38de37d3ed6605b380df0e15",
+          "crates/vibe-emu-core/src/hardware.rs": "35086e6ef820e2f83e3cd5e80be1939823950fd0604835b1274dda8b3559c9fe",
+          "crates/vibe-emu-core/src/input.rs": "074d0868aa5dd8ff7151cbfe933e888b188e706148bfdef3df7a379a1dfc173e",
+          "crates/vibe-emu-core/src/lib.rs": "598f7dbf3880d6d4f3897fa5985493e63f2fe309266ed6ac1658bd5b7df243ed",
+          "crates/vibe-emu-core/src/mmu.rs": "1b96583739a34d34094de75058debc419dfe19f9eba1b48a79a7725164d57bae",
+          "crates/vibe-emu-core/src/ppu.rs": "89ad670aa5e9a926f0e4f6a24c68d7f8e6e5abb5454470ca916b757920efbfbf",
+          "crates/vibe-emu-core/src/save_state.rs": "ddc1c1901cb6e3667a96f4173817c3ae0e5fe092e01b25e96b585cc74d6f0c26",
+          "crates/vibe-emu-core/src/serial.rs": "4f4f723237f25bbbf800549e4dfc3644300427dd6d93fcc205e2b64d6ee43780",
+          "crates/vibe-emu-core/src/sgb.rs": "bb31b9a6315cc1a53027ab1cd76906d95ede24c5d2e6a2dbbb7d943081c37526",
+          "crates/vibe-emu-core/src/state_store.rs": "12198186e89d4cb7814f94b184eb12fdaf770f070b9c9fdab14f51deece03b77",
+          "crates/vibe-emu-core/src/timer.rs": "a9408b1a82426d3b9b1a718ef104b4e153e7bfac1a6f462d7cf37561e255bcbf",
+          "crates/vibe-emu-core/src/watchpoints.rs": "52bd84934217e654276c087aa0c1c5fbaa1c9a0704e401cb0b9923034039237f",
+          "platform/3ds/Cargo.lock": "aed9932c6fef2a75956b2ef8b4dcad426e0a1febce82addaf11525edba730a0d",
+          "platform/3ds/Cargo.toml": "3bf8a956fc84f9091ee3ac021215bdc9e2a044d80ad884be39e4c1f1228311c3",
+          "platform/3ds/build.rs": "386dc151df2090b2cb76126d1de272a79905413526c72a97fb3934b0ba82402e",
+          "platform/3ds/src/audio_ctru.c": "188d9fd573d6909d8b79f19c27f77e0a4a92b23526a3673d018b2560e335d438",
+          "platform/3ds/src/benchmark.rs": "a64de98df8bfee771bde0eca9995d2059f3ca36ea42a283f97f7f0e75496d276",
+          "platform/3ds/src/bin/launcher.rs": "5172b4b2d625ecbe8859effdc8c3e04b6cdffe89a531cf62481e02692d73f5fd",
+          "platform/3ds/src/console.rs": "491af4046c25e8fde57b4b7e6094163cb5f1e5c9faa730d6fe01e366ce588f39",
+          "platform/3ds/src/device.rs": "a1b4da88f46d29e0b5b17fe4945a26e40013ea79492fbd5d0ed85df6da2c9060",
+          "platform/3ds/src/lib.rs": "cc75487d0fdf93dcd131763c85ac19c14663e3b7becc71ba01e867590c785c41",
+          "platform/3ds/src/loader_ctru.c": "d0fdcb095eebc4cd3e869a4791f8cb071bd95497ff1dd9e3b32115dee05d8148",
+          "platform/3ds/src/main.rs": "12546b9822912dfda51f5f1dd28b8a002853c9f9b65ac2a1730e659b76137932",
+          "platform/3ds/src/network.rs": "2ff9a4820b6610c569346bd102fff8976f37c8ddb261c5bc7fb42c4b537b0a84",
+          "platform/3ds/src/network_ctru.c": "167f11294b116b89fcd16f5ab839a04123d25da6fbe01fb8d13604b0931447db",
+          "platform/3ds/src/playback.rs": "34be7a29a56474986a34313d33f2bd38e5822d37d32aba0e0123c23fa59143c3",
+          "platform/3ds/src/present_ctru.c": "9fe85099342f3fb5bf5288e28673de5809b4c03afbea015a27b835517aa2acfc",
+          "platform/3ds/src/presentation.rs": "1fbc7a8c359e386065a98cd33a630b52c27406b57e16659b63651e2a2c1711c0",
+          "platform/3ds/src/protocol.rs": "52ea21634695f8577dd61fd2a42fbcb2d762c93635e7a8d92700cb4f9ed17e69",
+          "platform/3ds/src/telemetry.rs": "01d7087a1fd03d2bce0a83259523cd70fe4e194d068305090803f945440ef80e",
+          "platform/3ds/src/video.rs": "db465d858847269757422aee4e9070d5f052b6999949cc756da1891e3bc2f414",
+          "scripts/build_3ds_benchmark.sh": "caa14aefa0473da80b5473e0b546ace50d3218dc05de22297c12c8946f7111f1"
+        }
+      }
+    }
+  ],
+  "original_host_signature_checks": [
+    {
+      "workload": "intro",
+      "baseline_build": "a3445c2abf1c-87cd26a78135",
+      "input_sha256": "cf4ec39202ab35e27372506ad11a7c98b94684befc206abe58c5a23fbd9d1bce",
+      "signature": {
+        "video": "186dc800c2a88b6a",
+        "audio_hash": "463a5d5bbb8709b8",
+        "samples": 482190,
+        "dots": 42134398,
+        "pc": "4e65",
+        "frame": 900,
+        "warmup": 300,
+        "frames": 600
+      },
+      "exact_match": true
+    },
+    {
+      "workload": "room",
+      "baseline_build": "a3445c2abf1c-dd5c28bb0aa6",
+      "input_sha256": "74b01f41787c819d67c387588a52f18213c25330d073df30022ef80fe533f71b",
+      "signature": {
+        "video": "1989c092ba6737ac",
+        "audio_hash": "23fac63cd81b444e",
+        "samples": 482190,
+        "dots": 42134400,
+        "pc": "0db0",
+        "frame": 7200,
+        "warmup": 6600,
+        "frames": 600
+      },
+      "exact_match": true
+    },
+    {
+      "workload": "outdoor",
+      "baseline_build": "a3445c2abf1c-dd5c28bb0aa6",
+      "input_sha256": "ee3677b85077ccd8c4f7645ff2fbf84a569cd7e10ae988783bc1ef9a32f58305",
+      "signature": {
+        "video": "ded384f5085475a5",
+        "audio_hash": "7fbeb2496cc8ec45",
+        "samples": 2893139,
+        "dots": 252806400,
+        "pc": "0db0",
+        "frame": 12600,
+        "warmup": 9000,
+        "frames": 3600
+      },
+      "exact_match": true
+    }
+  ],
+  "pause_check": {
+    "deployment_id": 1794429019842,
+    "frame": 2090,
+    "presented_frames": 2065,
+    "played_samples": 1659904,
+    "observed_hold_seconds": 3.0066890716552734,
+    "stable": true,
+    "resumed_frame": 2149
+  },
+  "validation": {
+    "root_debug": {
+      "passed": 1598,
+      "failed": 0,
+      "ignored": 41,
+      "log_sha256": "dab84ef3031f224f6a4712af4cfe9595bbcfa7c058ce21610d9fceba04cfadd9"
+    },
+    "root_release": {
+      "passed": 1598,
+      "failed": 0,
+      "ignored": 41,
+      "log_sha256": "6a7b95e39a4c2f4e0c78328dd558307b467b24012dfc7d45e0f5e16dda9cb671"
+    },
+    "nested_debug": {
+      "passed": 8,
+      "failed": 0,
+      "ignored": 0,
+      "log_sha256": "de018ad1f851df181a4031e396224ef6c12ccdcf9594a745da47f30789d85bc4"
+    },
+    "nested_release": {
+      "passed": 8,
+      "failed": 0,
+      "ignored": 0,
+      "log_sha256": "b399c380ef32dbd0b5c844bf2b706f7086751c20fb8f771b1d4f1ee156e00aee"
+    },
+    "root_and_nested_fmt": "pass",
+    "root_and_nested_strict_clippy": "pass",
+    "actual_horizon_release_clippy": "pass",
+    "python_native_tests": {
+      "passed": 15,
+      "log_sha256": "69bdd066571df7a4ff51040c35d549708507d84e40ca7828f9b229525dfe33db"
+    },
+    "gambatte": "not run (separate opt-in suite)"
+  },
+  "notes": [
+    "Exact sample counts are stereo PCM frames, not individual interleaved channel values.",
+    "Phase maxima include setup; report.core_fps covers only the measured window.",
+    "Network timing is asynchronous worker wall time, not blocked main-thread time.",
+    "Old host harness left frame_ready set; historical throughput and instruction counts need rebaselining.",
+    "Underrun-free acceptance is checked over setup and gameplay; video/audio signatures cover the measured window.",
+    "Startup-confirmed launcher fallback is not automatically benchmark-validated.",
+    "Unclassified menu flicker remains deferred; physical input latency and wider DMG/CGB coverage remain future work."
+  ],
+  "control_sources": {
+    "crates/vibe-emu-core/examples/capture_input_script.rs": "b500470fa25b341a7b76c0980d48527bafed2f71f388047fc50b8f4baf1d5587",
+    "crates/vibe-emu-core/examples/profile_core.rs": "bc0f63d6670fd92c7f8a4edf0fae8825274a06ac6d99ea137a9c92853b4e105c",
+    "crates/vibe-emu-core/examples/profile_polished_room.rs": "c39cc7a7d61b9c40ced93b36c179aea6da671069068e845f19f0ff009aa59fe6",
+    "scripts/build_3ds_benchmark.sh": "caa14aefa0473da80b5473e0b546ace50d3218dc05de22297c12c8946f7111f1",
+    "scripts/deploy_3ds_release.py": "eba10753659ef7f975c31e62261a1614bf6b0c860d37001e74c1542ab27ab027",
+    "scripts/publish_3ds_release.py": "9310520c2edb92e3a23f60bd1cfa333bb5fba91416d24786a08cbf2e2f199a31",
+    "scripts/run_3ds_benchmarks.py": "4cf084b56d28ad62d13674e9bdc5f5706dd29999dd8e6175414c67cc23126c22",
+    "scripts/serve_3ds_benchmark.py": "b5a760d648564e23429a2c31f01cd5f4a56eda4a06756eeace73653b050b64d9",
+    "scripts/setup_3ds_sdk.py": "74df67cc1fda5d802081288be81fafe5ad805a8c945c8d0c5aee94e2ba523821",
+    "scripts/tests/test_3ds_audio.py": "c223e412d42398410c6347558829176be288e4af307fd639fb8eea23f762271f",
+    "scripts/tests/test_3ds_deploy.py": "c284c30385a812c28765b074bf03d5d5ef8fe80b22658610d34a07cea4fa418f",
+    "scripts/tests/test_3ds_loader.py": "7f3b436dbeb8bb9eaef8c5146555e1d9a97ff1fef90024c4ce86b8ecdabf2caa",
+    "scripts/tests/test_3ds_present.py": "d9ea58407a42f3753e877367fc823c0451dc8e224ac64952f6bbf75fb6fec714",
+    "scripts/tests/test_3ds_server.py": "b0fbcd071734920d2b75185ebe13e795863c5d364e35c8e6338ed26a49d1f2b7",
+    "scripts/tests/test_3ds_workloads.py": "6479f1a97f26fafcd7d868ecf698f28fb900e02553d5e2172b8c7896a9794576",
+    "scripts/three_ds_deploy.py": "afe1b2588f7eb03bc81e5df90f2996f9d770a93124bb95c0abcbc17c6e8f8aec",
+    "scripts/three_ds_workloads.py": "5dd3ba7fec0646d0e0b59ccbbfa9f010a529ce5392d3741193d9854d3ff54738"
+  },
+  "transition_diagnosis": {
+    "room_frame": 4941,
+    "emulated_seconds": 82.72571182250977,
+    "lcdc": "63",
+    "double_speed": true,
+    "pc": "094b",
+    "operation": "LCD-off graphics decompression",
+    "primary_source": "https://github.com/Rangi42/polishedcrystal/blob/master/home/decompress.asm",
+    "fixes": [
+      "guarded LCD-off deadline and aggregate step",
+      "consume frame-ready after each bounded benchmark runner call"
+    ],
+    "host_timing_note": "Illustrative samples only; not isolated paired medians",
+    "host_frame_4941_ms_before": 3.255,
+    "host_frame_4941_ms_after": 0.489,
+    "exact_capture_hashes": {
+      "265": "bc1ad5662419c145e47840cdbe8a89fb87a7f711257bacb3db7929da21c16ddc",
+      "4941": "bc1ad5662419c145e47840cdbe8a89fb87a7f711257bacb3db7929da21c16ddc",
+      "5000": "e4dce7f439b4c19b47c32c277c321f3bb9e2bd6701ca9eddbc64d20559aba22f"
+    }
+  }
+}

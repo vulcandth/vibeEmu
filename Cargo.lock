@@ -4404,6 +4404,16 @@ dependencies = [
 ]
 
 [[package]]
+name = "vibe-emu-link"
+version = "0.1.0"
+dependencies = [
+ "cc",
+ "crossbeam-channel",
+ "log",
+ "vibe-emu-core",
+]
+
+[[package]]
 name = "vibe-emu-mobile"
 version = "0.0.1"
 dependencies = [
@@ -4440,6 +4450,7 @@ dependencies = [
  "toml 1.2.1+spec-1.1.0",
  "vibe-emu-core",
  "vibe-emu-frontend",
+ "vibe-emu-link",
  "vibe-emu-mobile",
  "wgpu",
  "winit",

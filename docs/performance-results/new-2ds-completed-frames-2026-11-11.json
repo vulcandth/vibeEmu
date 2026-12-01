@@ -1,0 +1,319 @@
+{
+  "date": "2026-11-11",
+  "change": "Capture completed LCD images before clearing frame_ready; retain fixed-dot accuracy signatures and add display_video verification.",
+  "cause_evidence": "Palette-changing regression ROM at an offset LCD phase produces mixed working framebuffers; retained images match an independent instruction-stepped VBlank observer.",
+  "manifest": {
+    "build": "a3445c2abf1c-a48c82ba5a2a",
+    "rom_sha256": "a8dc269c102152be2bd5eb42cf0f5d13fd8d10dadf6fadd88df802caf26e9c42",
+    "artifacts": {
+      "benchmark.cia": {
+        "sha256": "9795ec8288b8b6c07e9ade2121d636eb5cf04fb3bcc692b41f731173459b81f7",
+        "bytes": 2812864
+      },
+      "Cargo.lock": {
+        "sha256": "aed9932c6fef2a75956b2ef8b4dcad426e0a1febce82addaf11525edba730a0d",
+        "bytes": 16865
+      },
+      "vibe-emu-3ds.elf": {
+        "sha256": "816be953477b6562f817481094d9e0628a98b4139e9940f45cdedfa51e76ffc0",
+        "bytes": 4117424
+      },
+      "vibe-emu-3ds.3dsx": {
+        "sha256": "5b4ff3f2848facc296248072506b3c3ac816aee4a1b5104db4c736f0ae41f7dd",
+        "bytes": 3495012
+      },
+      "launcher.elf": {
+        "sha256": "03aea8bb601e946a4ce0d023699fac7924eb17e9cdb4ea99cea9c107575c7e66",
+        "bytes": 862208
+      },
+      "launcher.3dsx": {
+        "sha256": "eab15f971d4b2a7dcdaaac8e9d55861db801f49feeaf6a3bb33aa4c0d89ff68f",
+        "bytes": 582400
+      }
+    },
+    "rustc": "rustc 1.100.0-nightly (feaadeeac 2026-09-19)\nbinary: rustc\ncommit-hash: feaadeeaca7db0594da854e7c8c07495341c7439\ncommit-date: 2026-09-19\nhost: x86_64-unknown-linux-gnu\nrelease: 1.100.0-nightly\nLLVM version: 23.1.1\n",
+    "title_id": "000400000F1BE000",
+    "audio": "48kHz exact generated/hashed; NDSP playback in managed vblank mode",
+    "sdk": {
+      "image": "devkitpro/devkitarm",
+      "manifest": "sha256:15b79ce75822c289538d8153da5fa7aafe5e6adc32ad8a575a197beca0f0761b",
+      "layers": [
+        {
+          "mediaType": "application/vnd.oci.image.layer.v1.tar+gzip",
+          "digest": "sha256:59e22667830bf04fb35e15ed9c70023e9d121719bb87f0db7f3159ee7c7e0b8d",
+          "size": 28230270
+        },
+        {
+          "mediaType": "application/vnd.oci.image.layer.v1.tar+gzip",
+          "digest": "sha256:74701f26999d7854982cfa51dafd83beeaf644031b943c4cbd0a245139a742a4",
+          "size": 265076006
+        },
+        {
+          "mediaType": "application/vnd.oci.image.layer.v1.tar+gzip",
+          "digest": "sha256:ea5d3216df1fb580c54c016ee13ff58eb965c0a0b0ef08afd8dfd5a1c03e95a8",
+          "size": 28381973
+        },
+        {
+          "mediaType": "application/vnd.oci.image.layer.v1.tar+gzip",
+          "digest": "sha256:3c5026e520aeec9e208399f6d0a62098d5ee4c13d8cca97cdb9adbc6bb56a1c0",
+          "size": 215133357
+        }
+      ]
+    },
+    "source_files": {
+      "crates/vibe-emu-core/Cargo.toml": "f68b065d3d7a2cb8a9a0d8eef725dbf1c3cba303f52cbdfffa72f5b54522039b",
+      "crates/vibe-emu-core/src/apu.rs": "0ecbf02a0a4dc5b717e2216b178e9ce999f4f4f65794d5c5e38b78126aded970",
+      "crates/vibe-emu-core/src/audio_queue.rs": "67759741320219e41efbb2e869b6e250c7befce5b04cfd9bf29efdf634afcb28",
+      "crates/vibe-emu-core/src/cartridge.rs": "31b4df5b4f4089dbc6a249dd43c26d75dd65b88e345b808fe00cf97c4d968331",
+      "crates/vibe-emu-core/src/cgb_post_boot_wram2.bin": "42e1a64fb6f984f0145dfa7a6afbfb3f82db86db3cb0e527b5028e96807358c2",
+      "crates/vibe-emu-core/src/cgb_post_boot_wram2_tail.bin": "2215b7e14e6f7ed0703e815ccfbb40a020f84495c59cd4ab998ac66eac3bb204",
+      "crates/vibe-emu-core/src/cgb_post_boot_wram2_tail2.bin": "915031e9a9dc51c938c262103938139a5853005922ef00e37f4cdc6adaadbaa1",
+      "crates/vibe-emu-core/src/cpu.rs": "b250da0469b3c92bad3e38f82016b767deb9532511031aa5d35e42276b6f14d2",
+      "crates/vibe-emu-core/src/diagnostics.rs": "4f343e04ade8353e52dd4506ef9fa40330ccf19952a7412df103273175411818",
+      "crates/vibe-emu-core/src/gameboy.rs": "5c00e0f6e781972d0fc63d2fb22e2b263e5bf3ea38de37d3ed6605b380df0e15",
+      "crates/vibe-emu-core/src/hardware.rs": "35086e6ef820e2f83e3cd5e80be1939823950fd0604835b1274dda8b3559c9fe",
+      "crates/vibe-emu-core/src/input.rs": "074d0868aa5dd8ff7151cbfe933e888b188e706148bfdef3df7a379a1dfc173e",
+      "crates/vibe-emu-core/src/lib.rs": "598f7dbf3880d6d4f3897fa5985493e63f2fe309266ed6ac1658bd5b7df243ed",
+      "crates/vibe-emu-core/src/mmu.rs": "1b96583739a34d34094de75058debc419dfe19f9eba1b48a79a7725164d57bae",
+      "crates/vibe-emu-core/src/ppu.rs": "89ad670aa5e9a926f0e4f6a24c68d7f8e6e5abb5454470ca916b757920efbfbf",
+      "crates/vibe-emu-core/src/save_state.rs": "ddc1c1901cb6e3667a96f4173817c3ae0e5fe092e01b25e96b585cc74d6f0c26",
+      "crates/vibe-emu-core/src/serial.rs": "4f4f723237f25bbbf800549e4dfc3644300427dd6d93fcc205e2b64d6ee43780",
+      "crates/vibe-emu-core/src/sgb.rs": "bb31b9a6315cc1a53027ab1cd76906d95ede24c5d2e6a2dbbb7d943081c37526",
+      "crates/vibe-emu-core/src/state_store.rs": "12198186e89d4cb7814f94b184eb12fdaf770f070b9c9fdab14f51deece03b77",
+      "crates/vibe-emu-core/src/timer.rs": "a9408b1a82426d3b9b1a718ef104b4e153e7bfac1a6f462d7cf37561e255bcbf",
+      "crates/vibe-emu-core/src/watchpoints.rs": "52bd84934217e654276c087aa0c1c5fbaa1c9a0704e401cb0b9923034039237f",
+      "platform/3ds/Cargo.lock": "aed9932c6fef2a75956b2ef8b4dcad426e0a1febce82addaf11525edba730a0d",
+      "platform/3ds/Cargo.toml": "2a0362913428a79632e0c3a74d343506f712b5989a2e61bf1759768cf0e542db",
+      "platform/3ds/build.rs": "386dc151df2090b2cb76126d1de272a79905413526c72a97fb3934b0ba82402e",
+      "platform/3ds/src/audio_ctru.c": "e55319122feb0777900e0ec1cf4234b0693f9dacc5c272b56df2410aacecf062",
+      "platform/3ds/src/benchmark.rs": "9d5a25a43205a733aaeb6950b9bb1caf0a6e2e66d145bb0685d2d1a900e37549",
+      "platform/3ds/src/bin/launcher.rs": "5172b4b2d625ecbe8859effdc8c3e04b6cdffe89a531cf62481e02692d73f5fd",
+      "platform/3ds/src/console.rs": "a0b2b3a954ab2edc7fd0288c6b1ff98bf0da9a3bcbafb914103d669aa0fed6d3",
+      "platform/3ds/src/device.rs": "a1b4da88f46d29e0b5b17fe4945a26e40013ea79492fbd5d0ed85df6da2c9060",
+      "platform/3ds/src/frontend.rs": "69dfe6339b63e4a0f764bcc1ba5f815bbf0855095d9d984ae67c70f2e923c818",
+      "platform/3ds/src/frontend_ctru.rs": "eff01b8130c79cf6c67218461d4e9b50322ef39fc0e70d1a576aa01645ec4ec7",
+      "platform/3ds/src/lib.rs": "2f8454a2653454a6e9f260a7fdd00f22477ace19407dea1f7d192c0366e86afb",
+      "platform/3ds/src/loader_ctru.c": "d0fdcb095eebc4cd3e869a4791f8cb071bd95497ff1dd9e3b32115dee05d8148",
+      "platform/3ds/src/main.rs": "53b5472c436948b088cbffbb8a568c587cdada6f9234549f44d09487fbfbfee6",
+      "platform/3ds/src/network.rs": "2ff9a4820b6610c569346bd102fff8976f37c8ddb261c5bc7fb42c4b537b0a84",
+      "platform/3ds/src/network_ctru.c": "167f11294b116b89fcd16f5ab839a04123d25da6fbe01fb8d13604b0931447db",
+      "platform/3ds/src/playback.rs": "b897f55e2b6ac41dea2cfdb199fc9d252954eb1354c2cec7bdd6b2511014c6e2",
+      "platform/3ds/src/present_ctru.c": "c18386aab1da64361509adea1271e1b867ca31f831bd977054a8e857a01f1178",
+      "platform/3ds/src/presentation.rs": "1fbc7a8c359e386065a98cd33a630b52c27406b57e16659b63651e2a2c1711c0",
+      "platform/3ds/src/protocol.rs": "52ea21634695f8577dd61fd2a42fbcb2d762c93635e7a8d92700cb4f9ed17e69",
+      "platform/3ds/src/telemetry.rs": "01d7087a1fd03d2bce0a83259523cd70fe4e194d068305090803f945440ef80e",
+      "platform/3ds/src/video.rs": "db465d858847269757422aee4e9070d5f052b6999949cc756da1891e3bc2f414",
+      "scripts/build_3ds_benchmark.sh": "caa14aefa0473da80b5473e0b546ace50d3218dc05de22297c12c8946f7111f1"
+    }
+  },
+  "release": {
+    "build": "a3445c2abf1c-a48c82ba5a2a",
+    "executable": {
+      "sha256": "5b4ff3f2848facc296248072506b3c3ac816aee4a1b5104db4c736f0ae41f7dd",
+      "bytes": 3495012
+    },
+    "config": {
+      "sha256": "0732688fcf59832379b49d0133ec3d8b7b9684768de9c8331e83c1ab79568145",
+      "bytes": 109
+    },
+    "rom": {
+      "sha256": "a8dc269c102152be2bd5eb42cf0f5d13fd8d10dadf6fadd88df802caf26e9c42",
+      "bytes": 2097152
+    },
+    "input": {
+      "sha256": "ee3677b85077ccd8c4f7645ff2fbf84a569cd7e10ae988783bc1ef9a32f58305",
+      "bytes": 12600
+    }
+  },
+  "host_reference": {
+    "workload": "frontend_test",
+    "phase": "complete",
+    "frame": 12600,
+    "warmup": 9000,
+    "frames": 3600,
+    "measured": 3600,
+    "core_seconds": 3.868440595,
+    "core_fps": 930.6075436838911,
+    "realtime": 15.580888783373252,
+    "instrumented_wall_fps": 881.7488083870253,
+    "p95_core_ms": 1.19894,
+    "worst_core_ms": 4.618113,
+    "missed_core_deadlines": 0,
+    "dots": 252806400,
+    "video": "ded384f5085475a5",
+    "display_video": "b04baa56a50d8c6f",
+    "audio_hash": "7fbeb2496cc8ec45",
+    "samples": 2893139,
+    "pc": "0db0",
+    "housekeeping_ms": 213.56440099999998,
+    "audio_rate": 48000,
+    "audio_mode": "exact_generated_and_hashed"
+  },
+  "hardware_result": {
+    "action_result": "",
+    "active_rom_sha256": "a8dc269c102152be2bd5eb42cf0f5d13fd8d10dadf6fadd88df802caf26e9c42",
+    "audio_playback": {
+      "backend": "ndsp",
+      "channels": 2,
+      "input_samples": 10125988,
+      "measured_pcm_hash": "7fbeb2496cc8ec45",
+      "measured_samples": 2893139,
+      "minimum_queued_after_first_second": 1024,
+      "played_samples": 10125988,
+      "queued_samples": 0,
+      "rate": 48000,
+      "submitted_samples": 10125988,
+      "underruns": 0
+    },
+    "battery_ram_sha256": "2d864c0b789a43214eee8524d3182075125e5ca2cd527f3582ec87ffd94076bc",
+    "bottom_draws": 0,
+    "bottom_mode": "blank",
+    "build": "a3445c2abf1c-a48c82ba5a2a",
+    "command_ack": 0,
+    "config_sha256": "0732688fcf59832379b49d0133ec3d8b7b9684768de9c8331e83c1ab79568145",
+    "deployment_id": 1794437585274,
+    "executable_sha256": "5b4ff3f2848facc296248072506b3c3ac816aee4a1b5104db4c736f0ae41f7dd",
+    "frontend": true,
+    "game_buttons": 247,
+    "input_sha256": "ee3677b85077ccd8c4f7645ff2fbf84a569cd7e10ae988783bc1ef9a32f58305",
+    "launch_mode": "managed_3dsx",
+    "library_count": 4,
+    "machine_cycles": 884822400,
+    "new_model": true,
+    "paced": true,
+    "pacing_late_frames": 0,
+    "pacing_worst_late_ms": 0.055123855620552144,
+    "paused": false,
+    "playback_error": null,
+    "presentation_fps": 59.717705820029735,
+    "presentation_frames": 3600,
+    "presentation_ms_total": 2219.026753999996,
+    "presentation_wait_ms": 8419.772449999993,
+    "presented_frames": 12600,
+    "report": {
+      "audio_hash": "7fbeb2496cc8ec45",
+      "audio_mode": "exact_generated_and_hashed",
+      "audio_rate": 48000,
+      "core_fps": 79.0134536344899,
+      "core_seconds": 45.561861106,
+      "display_video": "b04baa56a50d8c6f",
+      "dots": 252806400,
+      "frame": 12600,
+      "frames": 3600,
+      "housekeeping_ms": 3536.512531,
+      "instrumented_wall_fps": 59.56496518997573,
+      "measured": 3600,
+      "missed_core_deadlines": 22,
+      "p95_core_ms": 15.110223000000001,
+      "pc": "0db0",
+      "phase": "complete",
+      "realtime": 1.322899047858338,
+      "samples": 2893139,
+      "video": "ded384f5085475a5",
+      "warmup": 9000,
+      "workload": "frontend_test",
+      "worst_core_ms": 19.747624
+    },
+    "rom_sha256": "a8dc269c102152be2bd5eb42cf0f5d13fd8d10dadf6fadd88df802caf26e9c42",
+    "run_config": {
+      "frames": 3600,
+      "presentation": "vblank",
+      "telemetry_ms": 1000,
+      "warmup": 9000,
+      "workload": "frontend_test"
+    },
+    "run_id": "frontend-2388721288722-0",
+    "screen": "complete",
+    "speedup_requested": true,
+    "state_sha256": null,
+    "received_at": 1794437903.4707093,
+    "verification": {
+      "status": "match",
+      "differences": {}
+    }
+  },
+  "historical_comparison": {
+    "baseline_deployment": 1794435472999,
+    "unchanged": {
+      "dots": 252806400,
+      "video": "ded384f5085475a5",
+      "audio_hash": "7fbeb2496cc8ec45",
+      "samples": 2893139,
+      "pc": "0db0",
+      "frames": 3600,
+      "warmup": 9000
+    }
+  },
+  "saved_user_position": {
+    "build": "a3445c2abf1c-ec08fa1ea82f",
+    "deployment_id": 1794435473001,
+    "machine_cycles": 2466618000,
+    "state_sha256": "d3cda9e88794e70f1ad985044c9eb1c9ce1def5bacfeda2e8eefdb93635e39f3",
+    "active_rom_sha256": "a8dc269c102152be2bd5eb42cf0f5d13fd8d10dadf6fadd88df802caf26e9c42",
+    "screen": "menu",
+    "action_result": "save_state: ok"
+  },
+  "restored_user_position": {
+    "build": "a3445c2abf1c-a48c82ba5a2a",
+    "deployment_id": 1794437585275,
+    "machine_cycles": 2466618000,
+    "state_sha256": "d3cda9e88794e70f1ad985044c9eb1c9ce1def5bacfeda2e8eefdb93635e39f3",
+    "active_rom_sha256": "a8dc269c102152be2bd5eb42cf0f5d13fd8d10dadf6fadd88df802caf26e9c42",
+    "screen": "menu",
+    "action_result": "load_state: ok"
+  },
+  "validation": {
+    "root-clippy": {
+      "log_sha256": "1b647286a47bd22fd572bb3861e63b168481ecaad027578d080ba17c4233ac10",
+      "passed": true
+    },
+    "host-clippy": {
+      "log_sha256": "be37389332a8dd2c3c9def2a70cc54fc343e0ef0e96554a077a469635a3e2c98",
+      "passed": true
+    },
+    "root-debug": {
+      "log_sha256": "b6d95e6a623267f5741f8af099b5cbd781b3576f80d9f31e9fd6a58ac5429a51",
+      "passed": true,
+      "tests_passed": 1598,
+      "ignored": 41
+    },
+    "root-release": {
+      "log_sha256": "f907ab760278d72340cc82d5e9f163ee8661fe2816f33e11a5f254e5376c9dc0",
+      "passed": true,
+      "tests_passed": 1598,
+      "ignored": 41
+    },
+    "host-debug": {
+      "log_sha256": "de284124d3d87261fda888dd389ca568e6528c74c3a62c95ae622511bbee3f9e",
+      "passed": true,
+      "tests_passed": 15,
+      "ignored": 0
+    },
+    "host-release": {
+      "log_sha256": "1b55f55cef22af8f0f8065db5d8c8de369808c98b6d4a1640b5e3ea50a91e34d",
+      "passed": true,
+      "tests_passed": 15,
+      "ignored": 0
+    },
+    "native": {
+      "log_sha256": "8bcc40d87ec7d13291c59317634babee60ab03f0db90f111e7c01b242ec42d19",
+      "passed": true,
+      "tests_passed": 17
+    },
+    "build": {
+      "log_sha256": "99481b262a731834c00c26d89a95c61373222c44d5e4421e94f1cc64f201a2dd",
+      "passed": true
+    }
+  },
+  "physical_scrolling_check": {
+    "confirmed": true,
+    "tester_feedback": "Tear is gone; audio is smooth",
+    "deployment_id": 1794437585275
+  },
+  "limits": "Completed-image hashes verify content supplied to presentation, not physical LCD scanout. Historical fixed-budget video hashes may include partial frames by design. No core timing or queue-capacity changes.",
+  "control_source_files": {
+    "scripts/serve_3ds_benchmark.py": "5d023a4995e5c892d4fe23c88204e4c6e35027846c33252bccd3f2b910b1782c",
+    "scripts/tests/test_3ds_server.py": "3cba97ea003fe526d7a7ef7806d389362340748a853de27eb8fc533f5bf62a0b",
+    "scripts/deploy_3ds_release.py": "eba10753659ef7f975c31e62261a1614bf6b0c860d37001e74c1542ab27ab027"
+  }
+}

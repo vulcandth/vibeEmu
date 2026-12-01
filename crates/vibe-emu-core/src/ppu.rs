@@ -7288,7 +7288,6 @@ impl Ppu {
     /// or changes to its VRAM/OAM buses.
     pub(crate) fn idle_dots(&self) -> u16 {
         if self.clock_hold_cycles != 0
-            || self.lcdc & 0x80 == 0
             || self.stat_mode_delay != 0
             || self.pending_reg_write_count != 0
             || self.stat_irq_dirty
@@ -7296,6 +7295,14 @@ impl Ppu {
             || (!self.cgb() && self.dmg_startup_cycle.is_some())
         {
             return 0;
+        }
+        if self.lcdc & 0x80 == 0 {
+            // LCD-off scanout has no mode/LY transitions, but still delivers
+            // frames (including SGB transfers). Stop before that boundary;
+            // register/VRAM/OAM observations synchronize queued dots as usual.
+            return FRAME_DOT_CYCLES
+                .saturating_sub(self.lcd_off_frame_cycle_accum + 1)
+                .min(u32::from(u16::MAX)) as u16;
         }
         let event = match self.mode {
             MODE_TRANSFER if !(1..=0xA0).contains(&self.oam_dma_current_dest) => {
@@ -7332,6 +7339,43 @@ impl Ppu {
             if remaining == 0 {
                 return false;
             }
+        }
+
+        if BATCH_TRANSFER
+            && remaining != 0
+            && self.lcdc & 0x80 == 0
+            && self.stat_mode_delay == 0
+            && self.pending_reg_write_count == 0
+            && !self.stat_irq_dirty
+        {
+            // Once pending register/STAT effects have settled, LCD-off dots
+            // repeat the same reset state. Aggregate the frame clock while
+            // retaining each frame delivery (and SGB transfer), then perform
+            // that reset once. The scalar path below remains the reference.
+            self.lcd_off_frame_cycle_accum += u32::from(remaining);
+            while self.lcd_off_frame_cycle_accum >= FRAME_DOT_CYCLES {
+                self.lcd_off_frame_cycle_accum -= FRAME_DOT_CYCLES;
+                self.frame_ready = true;
+                if let Some(sgb) = &mut self.sgb {
+                    sgb.finish_lcd_off_frame(&self.framebuffer);
+                }
+                self.frame_counter = self.frame_counter.wrapping_add(1);
+            }
+            #[cfg(feature = "ppu-trace")]
+            if let Some(timer) = self.debug_lcd_enable_timer.as_mut() {
+                *timer += u64::from(remaining);
+            }
+            self.dmg_hblank_render_pending = false;
+            self.set_mode(MODE_HBLANK);
+            self.ly = 0;
+            self.ly_for_comparison = 0;
+            self.mode_clock = 0;
+            self.win_line_counter = 0;
+            self.dmg_window_triggered = false;
+            self.cgb_lcd_startup = false;
+            self.dmg_mode2_vblank_irq_pending = false;
+            self.refresh_stat_irq_if_dirty(if_reg);
+            return false;
         }
 
         if self.lcdc & 0x80 != 0
@@ -11420,6 +11464,70 @@ mod mode3_timing_tests {
             .unwrap()
             .join()
             .unwrap();
+    }
+
+    #[test]
+    fn lcd_off_idle_batches_preserve_frames_registers_and_restart() {
+        for model in [
+            Model::default(),
+            Model::Mgb,
+            Model::Sgb,
+            Model::Sgb2,
+            Model::Cgb(CgbRevision::Rev0),
+            Model::Cgb(CgbRevision::RevE),
+        ] {
+            for m_dots in [2u16, 4] {
+                let mut fast = Ppu::new(model);
+                let mut reference = Ppu::new(model);
+                let (mut fast_if, mut reference_if) = (0, 0);
+                for ppu in [&mut fast, &mut reference] {
+                    ppu.write_reg(0xff40, 0);
+                }
+                // Include pending STAT state, frame crossings, IRQ-register
+                // writes and re-enabling LCD after a partial off frame.
+                for iteration in 0..24 {
+                    if iteration % 5 == 0 {
+                        for ppu in [&mut fast, &mut reference] {
+                            ppu.write_reg(0xff41, 0x78);
+                            ppu.write_reg(0xff45, iteration as u8);
+                        }
+                    }
+                    let limit = fast.idle_dots();
+                    if limit > 0 {
+                        assert!(
+                            u32::from(limit) < FRAME_DOT_CYCLES - fast.lcd_off_frame_cycle_accum
+                        );
+                    }
+                    let dots = (limit.min(16384) / m_dots * m_dots).max(m_dots);
+                    assert!(!fast.step(dots, &mut fast_if));
+                    for _ in (0..dots).step_by(usize::from(m_dots)) {
+                        assert!(!reference.step_inner::<false>(m_dots, &mut reference_if));
+                    }
+                    assert_eq!(fast_if, reference_if);
+                    assert_eq!(
+                        serde_json::to_value(&fast).unwrap(),
+                        serde_json::to_value(&reference).unwrap()
+                    );
+                    assert_eq!(fast.frame_ready(), reference.frame_ready());
+                    fast.clear_frame_flag();
+                    reference.clear_frame_flag();
+                }
+                for ppu in [&mut fast, &mut reference] {
+                    ppu.write_reg(0xff40, 0x91);
+                }
+                for _ in 0..1024 {
+                    assert_eq!(
+                        fast.step(m_dots, &mut fast_if),
+                        reference.step(m_dots, &mut reference_if)
+                    );
+                }
+                assert_eq!(fast_if, reference_if);
+                assert_eq!(
+                    serde_json::to_value(&fast).unwrap(),
+                    serde_json::to_value(&reference).unwrap()
+                );
+            }
+        }
     }
 
     #[test]

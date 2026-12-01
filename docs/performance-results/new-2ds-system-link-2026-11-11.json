@@ -1,0 +1,777 @@
+{
+  "date": "2026-11-11",
+  "device": "New Nintendo 2DS (New 3DS family)",
+  "final_build": "a3445c2abf1c-cb0e9e6effd3",
+  "executable_sha256": "36164c276adab1fdff7484439188bb92992d659b48f13083ff79e76241e838a4",
+  "pinned_launcher_sha256": "1e1df20beea278f7a49d6fbf87e963c94faad009fff05471b23b44b9f605f1c5",
+  "model_matrix_build": "a3445c2abf1c-34452e78c2d2",
+  "model_matrix": [
+    {
+      "case": "Auto",
+      "model": "Cgb(RevE)",
+      "clock_hz": 4194304,
+      "register_signature": [
+        17,
+        0,
+        0,
+        255,
+        86,
+        0,
+        13
+      ],
+      "matches_host": true
+    },
+    {
+      "case": "Dmg Rev0",
+      "model": "Dmg(Rev0)",
+      "clock_hz": 4194304,
+      "register_signature": [
+        1,
+        255,
+        19,
+        0,
+        193,
+        132,
+        3
+      ],
+      "matches_host": true
+    },
+    {
+      "case": "Dmg RevA",
+      "model": "Dmg(RevA)",
+      "clock_hz": 4194304,
+      "register_signature": [
+        1,
+        0,
+        19,
+        0,
+        216,
+        1,
+        77
+      ],
+      "matches_host": true
+    },
+    {
+      "case": "Dmg RevB",
+      "model": "Dmg(RevB)",
+      "clock_hz": 4194304,
+      "register_signature": [
+        1,
+        0,
+        19,
+        0,
+        216,
+        1,
+        77
+      ],
+      "matches_host": true
+    },
+    {
+      "case": "Dmg RevC",
+      "model": "Dmg(RevC)",
+      "clock_hz": 4194304,
+      "register_signature": [
+        1,
+        0,
+        19,
+        0,
+        216,
+        1,
+        77
+      ],
+      "matches_host": true
+    },
+    {
+      "case": "Mgb",
+      "model": "Mgb",
+      "clock_hz": 4194304,
+      "register_signature": [
+        255,
+        0,
+        19,
+        0,
+        216,
+        1,
+        77
+      ],
+      "matches_host": true
+    },
+    {
+      "case": "Sgb",
+      "model": "Sgb",
+      "clock_hz": 4295454,
+      "register_signature": [
+        1,
+        0,
+        20,
+        0,
+        0,
+        192,
+        96
+      ],
+      "matches_host": true
+    },
+    {
+      "case": "Sgb2",
+      "model": "Sgb2",
+      "clock_hz": 4194304,
+      "register_signature": [
+        255,
+        0,
+        20,
+        0,
+        0,
+        192,
+        96
+      ],
+      "matches_host": true
+    },
+    {
+      "case": "Cgb Rev0",
+      "model": "Cgb(Rev0)",
+      "clock_hz": 4194304,
+      "register_signature": [
+        17,
+        0,
+        0,
+        255,
+        86,
+        0,
+        13
+      ],
+      "matches_host": true
+    },
+    {
+      "case": "Cgb RevA",
+      "model": "Cgb(RevA)",
+      "clock_hz": 4194304,
+      "register_signature": [
+        17,
+        0,
+        0,
+        255,
+        86,
+        0,
+        13
+      ],
+      "matches_host": true
+    },
+    {
+      "case": "Cgb RevB",
+      "model": "Cgb(RevB)",
+      "clock_hz": 4194304,
+      "register_signature": [
+        17,
+        0,
+        0,
+        255,
+        86,
+        0,
+        13
+      ],
+      "matches_host": true
+    },
+    {
+      "case": "Cgb RevC",
+      "model": "Cgb(RevC)",
+      "clock_hz": 4194304,
+      "register_signature": [
+        17,
+        0,
+        0,
+        255,
+        86,
+        0,
+        13
+      ],
+      "matches_host": true
+    },
+    {
+      "case": "Cgb RevD",
+      "model": "Cgb(RevD)",
+      "clock_hz": 4194304,
+      "register_signature": [
+        17,
+        0,
+        0,
+        255,
+        86,
+        0,
+        13
+      ],
+      "matches_host": true
+    },
+    {
+      "case": "Cgb RevE",
+      "model": "Cgb(RevE)",
+      "clock_hz": 4194304,
+      "register_signature": [
+        17,
+        0,
+        0,
+        255,
+        86,
+        0,
+        13
+      ],
+      "matches_host": true
+    },
+    {
+      "case": "Agb0",
+      "model": "Agb0",
+      "clock_hz": 4194304,
+      "register_signature": [
+        17,
+        1,
+        0,
+        255,
+        86,
+        0,
+        13
+      ],
+      "matches_host": true
+    },
+    {
+      "case": "Agb",
+      "model": "Agb",
+      "clock_hz": 4194304,
+      "register_signature": [
+        17,
+        1,
+        0,
+        255,
+        86,
+        0,
+        13
+      ],
+      "matches_host": true
+    }
+  ],
+  "boot_matrix_build": "a3445c2abf1c-34452e78c2d2",
+  "boot_matrix": [
+    {
+      "family": "boot_dmg",
+      "model": "Dmg(RevC)",
+      "mapped_boot_sha256": "727032b91458395a407b8d529b1759c8ad87cbbf9bfa0ded70de748600351502",
+      "boot_unmapped": true,
+      "register_b_marker": 90,
+      "matches_host": true
+    },
+    {
+      "family": "boot_mgb",
+      "model": "Mgb",
+      "mapped_boot_sha256": "727032b91458395a407b8d529b1759c8ad87cbbf9bfa0ded70de748600351502",
+      "boot_unmapped": true,
+      "register_b_marker": 90,
+      "matches_host": true
+    },
+    {
+      "family": "boot_sgb",
+      "model": "Sgb",
+      "mapped_boot_sha256": "727032b91458395a407b8d529b1759c8ad87cbbf9bfa0ded70de748600351502",
+      "boot_unmapped": true,
+      "register_b_marker": 90,
+      "matches_host": true
+    },
+    {
+      "family": "boot_sgb2",
+      "model": "Sgb2",
+      "mapped_boot_sha256": "727032b91458395a407b8d529b1759c8ad87cbbf9bfa0ded70de748600351502",
+      "boot_unmapped": true,
+      "register_b_marker": 90,
+      "matches_host": true
+    },
+    {
+      "family": "boot_cgb",
+      "model": "Cgb(RevE)",
+      "mapped_boot_sha256": "4db945ba6a0d988313caa7d73b5fc3314775df5e8ca0689d07ffdc247c70b520",
+      "boot_unmapped": true,
+      "register_b_marker": 90,
+      "matches_host": true
+    },
+    {
+      "family": "boot_agb0",
+      "model": "Agb0",
+      "mapped_boot_sha256": "4db945ba6a0d988313caa7d73b5fc3314775df5e8ca0689d07ffdc247c70b520",
+      "boot_unmapped": true,
+      "register_b_marker": 90,
+      "matches_host": true
+    },
+    {
+      "family": "boot_agb",
+      "model": "Agb",
+      "mapped_boot_sha256": "4db945ba6a0d988313caa7d73b5fc3314775df5e8ca0689d07ffdc247c70b520",
+      "boot_unmapped": true,
+      "register_b_marker": 90,
+      "matches_host": true
+    }
+  ],
+  "sgb_filter_matrix_build": "a3445c2abf1c-34452e78c2d2",
+  "sgb_filter_matrix": [
+    {
+      "case": "Sgb-True-Nearest",
+      "model": "Sgb",
+      "filter": "Nearest",
+      "border": true,
+      "dimensions": [
+        256,
+        224
+      ],
+      "submitted_bgr_sha256": "49d75588259bb33e11e74316245045d0d1ac316b1ce7b1778d6d685c563d40b3",
+      "core_and_display_match_host": true
+    },
+    {
+      "case": "Sgb-True-HorizontalBlur",
+      "model": "Sgb",
+      "filter": "HorizontalBlur",
+      "border": true,
+      "dimensions": [
+        256,
+        224
+      ],
+      "submitted_bgr_sha256": "b8f202e8804d1247a9164229d600b956e6e304c2918b03e663cbc5e2c1e73939",
+      "core_and_display_match_host": true
+    },
+    {
+      "case": "Sgb-True-Bilinear",
+      "model": "Sgb",
+      "filter": "Bilinear",
+      "border": true,
+      "dimensions": [
+        256,
+        224
+      ],
+      "submitted_bgr_sha256": "e010be90c501a1b2787934abadd54c918c2d7e96d98bdc9c14532ac97e2aeb1d",
+      "core_and_display_match_host": true
+    },
+    {
+      "case": "Sgb-True-Scanlines",
+      "model": "Sgb",
+      "filter": "Scanlines",
+      "border": true,
+      "dimensions": [
+        256,
+        224
+      ],
+      "submitted_bgr_sha256": "79832cac75650e5d643480da4d47cd73b871028937b3e8e8525838f128d9923b",
+      "core_and_display_match_host": true
+    },
+    {
+      "case": "Sgb-True-LcdGrid",
+      "model": "Sgb",
+      "filter": "LcdGrid",
+      "border": true,
+      "dimensions": [
+        256,
+        224
+      ],
+      "submitted_bgr_sha256": "c09de85886f6eb401f344c44cc160b4b167afbc3e3418821208f4fa033865f0b",
+      "core_and_display_match_host": true
+    },
+    {
+      "case": "Sgb-False-Nearest",
+      "model": "Sgb",
+      "filter": "Nearest",
+      "border": false,
+      "dimensions": [
+        256,
+        224
+      ],
+      "submitted_bgr_sha256": "0e89e5d755de20a0a96681c385ffcd1c64e8ae3b7d56d1c7c0c351a81cc46513",
+      "core_and_display_match_host": true
+    },
+    {
+      "case": "Sgb-False-HorizontalBlur",
+      "model": "Sgb",
+      "filter": "HorizontalBlur",
+      "border": false,
+      "dimensions": [
+        256,
+        224
+      ],
+      "submitted_bgr_sha256": "0e89e5d755de20a0a96681c385ffcd1c64e8ae3b7d56d1c7c0c351a81cc46513",
+      "core_and_display_match_host": true
+    },
+    {
+      "case": "Sgb-False-Bilinear",
+      "model": "Sgb",
+      "filter": "Bilinear",
+      "border": false,
+      "dimensions": [
+        256,
+        224
+      ],
+      "submitted_bgr_sha256": "0e89e5d755de20a0a96681c385ffcd1c64e8ae3b7d56d1c7c0c351a81cc46513",
+      "core_and_display_match_host": true
+    },
+    {
+      "case": "Sgb-False-Scanlines",
+      "model": "Sgb",
+      "filter": "Scanlines",
+      "border": false,
+      "dimensions": [
+        256,
+        224
+      ],
+      "submitted_bgr_sha256": "0e89e5d755de20a0a96681c385ffcd1c64e8ae3b7d56d1c7c0c351a81cc46513",
+      "core_and_display_match_host": true
+    },
+    {
+      "case": "Sgb-False-LcdGrid",
+      "model": "Sgb",
+      "filter": "LcdGrid",
+      "border": false,
+      "dimensions": [
+        256,
+        224
+      ],
+      "submitted_bgr_sha256": "0e89e5d755de20a0a96681c385ffcd1c64e8ae3b7d56d1c7c0c351a81cc46513",
+      "core_and_display_match_host": true
+    },
+    {
+      "case": "Sgb2-True-Nearest",
+      "model": "Sgb2",
+      "filter": "Nearest",
+      "border": true,
+      "dimensions": [
+        256,
+        224
+      ],
+      "submitted_bgr_sha256": "49d75588259bb33e11e74316245045d0d1ac316b1ce7b1778d6d685c563d40b3",
+      "core_and_display_match_host": true
+    },
+    {
+      "case": "Sgb2-True-HorizontalBlur",
+      "model": "Sgb2",
+      "filter": "HorizontalBlur",
+      "border": true,
+      "dimensions": [
+        256,
+        224
+      ],
+      "submitted_bgr_sha256": "b8f202e8804d1247a9164229d600b956e6e304c2918b03e663cbc5e2c1e73939",
+      "core_and_display_match_host": true
+    },
+    {
+      "case": "Sgb2-True-Bilinear",
+      "model": "Sgb2",
+      "filter": "Bilinear",
+      "border": true,
+      "dimensions": [
+        256,
+        224
+      ],
+      "submitted_bgr_sha256": "e010be90c501a1b2787934abadd54c918c2d7e96d98bdc9c14532ac97e2aeb1d",
+      "core_and_display_match_host": true
+    },
+    {
+      "case": "Sgb2-True-Scanlines",
+      "model": "Sgb2",
+      "filter": "Scanlines",
+      "border": true,
+      "dimensions": [
+        256,
+        224
+      ],
+      "submitted_bgr_sha256": "79832cac75650e5d643480da4d47cd73b871028937b3e8e8525838f128d9923b",
+      "core_and_display_match_host": true
+    },
+    {
+      "case": "Sgb2-True-LcdGrid",
+      "model": "Sgb2",
+      "filter": "LcdGrid",
+      "border": true,
+      "dimensions": [
+        256,
+        224
+      ],
+      "submitted_bgr_sha256": "c09de85886f6eb401f344c44cc160b4b167afbc3e3418821208f4fa033865f0b",
+      "core_and_display_match_host": true
+    },
+    {
+      "case": "Sgb2-False-Nearest",
+      "model": "Sgb2",
+      "filter": "Nearest",
+      "border": false,
+      "dimensions": [
+        256,
+        224
+      ],
+      "submitted_bgr_sha256": "0e89e5d755de20a0a96681c385ffcd1c64e8ae3b7d56d1c7c0c351a81cc46513",
+      "core_and_display_match_host": true
+    },
+    {
+      "case": "Sgb2-False-HorizontalBlur",
+      "model": "Sgb2",
+      "filter": "HorizontalBlur",
+      "border": false,
+      "dimensions": [
+        256,
+        224
+      ],
+      "submitted_bgr_sha256": "0e89e5d755de20a0a96681c385ffcd1c64e8ae3b7d56d1c7c0c351a81cc46513",
+      "core_and_display_match_host": true
+    },
+    {
+      "case": "Sgb2-False-Bilinear",
+      "model": "Sgb2",
+      "filter": "Bilinear",
+      "border": false,
+      "dimensions": [
+        256,
+        224
+      ],
+      "submitted_bgr_sha256": "0e89e5d755de20a0a96681c385ffcd1c64e8ae3b7d56d1c7c0c351a81cc46513",
+      "core_and_display_match_host": true
+    },
+    {
+      "case": "Sgb2-False-Scanlines",
+      "model": "Sgb2",
+      "filter": "Scanlines",
+      "border": false,
+      "dimensions": [
+        256,
+        224
+      ],
+      "submitted_bgr_sha256": "0e89e5d755de20a0a96681c385ffcd1c64e8ae3b7d56d1c7c0c351a81cc46513",
+      "core_and_display_match_host": true
+    },
+    {
+      "case": "Sgb2-False-LcdGrid",
+      "model": "Sgb2",
+      "filter": "LcdGrid",
+      "border": false,
+      "dimensions": [
+        256,
+        224
+      ],
+      "submitted_bgr_sha256": "0e89e5d755de20a0a96681c385ffcd1c64e8ae3b7d56d1c7c0c351a81cc46513",
+      "core_and_display_match_host": true
+    }
+  ],
+  "link_matrix": [
+    {
+      "case": "device-host-slave-normal",
+      "build": "a3445c2abf1c-0ae61933f50b",
+      "deployment_id": 1794450706753,
+      "model": "Cgb(RevE)",
+      "device_received": [
+        32,
+        33,
+        34,
+        35,
+        36,
+        37,
+        38,
+        39,
+        40,
+        41,
+        42,
+        43,
+        44,
+        45,
+        46,
+        47
+      ],
+      "device_completed": true,
+      "desktop_result": "Connected; internal clock master\nPASS: received [a0, a1, a2, a3, a4, a5, a6, a7, a8, a9, aa, ab, ac, ad, ae, af]; serial IRQ set; double_speed=false",
+      "peer_implementation": "vibe-emu-link (same BGB worker as desktop UI)"
+    },
+    {
+      "case": "device-client-master-normal",
+      "build": "a3445c2abf1c-0ae61933f50b",
+      "deployment_id": 1794450706754,
+      "model": "Cgb(RevE)",
+      "device_received": [
+        160,
+        161,
+        162,
+        163,
+        164,
+        165,
+        166,
+        167,
+        168,
+        169,
+        170,
+        171,
+        172,
+        173,
+        174,
+        175
+      ],
+      "device_completed": true,
+      "desktop_result": "Connected; external clock slave\nPASS: received [20, 21, 22, 23, 24, 25, 26, 27, 28, 29, 2a, 2b, 2c, 2d, 2e, 2f]; serial IRQ set; double_speed=false",
+      "peer_implementation": "vibe-emu-link (same BGB worker as desktop UI)"
+    },
+    {
+      "case": "device-host-slave-fast-double",
+      "build": "a3445c2abf1c-0ae61933f50b",
+      "deployment_id": 1794450706755,
+      "model": "Cgb(RevE)",
+      "device_received": [
+        32,
+        33,
+        34,
+        35,
+        36,
+        37,
+        38,
+        39,
+        40,
+        41,
+        42,
+        43,
+        44,
+        45,
+        46,
+        47
+      ],
+      "device_completed": true,
+      "desktop_result": "Connected; internal clock master\nPASS: received [a0, a1, a2, a3, a4, a5, a6, a7, a8, a9, aa, ab, ac, ad, ae, af]; serial IRQ set; double_speed=true",
+      "peer_implementation": "vibe-emu-link (same BGB worker as desktop UI)"
+    },
+    {
+      "case": "device-client-master-fast-double",
+      "build": "a3445c2abf1c-0ae61933f50b",
+      "deployment_id": 1794450706756,
+      "model": "Cgb(RevE)",
+      "device_received": [
+        160,
+        161,
+        162,
+        163,
+        164,
+        165,
+        166,
+        167,
+        168,
+        169,
+        170,
+        171,
+        172,
+        173,
+        174,
+        175
+      ],
+      "device_completed": true,
+      "desktop_result": "Connected; external clock slave\nPASS: received [20, 21, 22, 23, 24, 25, 26, 27, 28, 29, 2a, 2b, 2c, 2d, 2e, 2f]; serial IRQ set; double_speed=false",
+      "peer_implementation": "vibe-emu-link (same BGB worker as desktop UI)"
+    }
+  ],
+  "validation": {
+    "debug": {
+      "passed": 1599,
+      "failed": 0,
+      "ignored": 41
+    },
+    "release": {
+      "passed": 1599,
+      "failed": 0,
+      "ignored": 41
+    },
+    "platform-debug": {
+      "passed": 26,
+      "failed": 0,
+      "ignored": 0
+    },
+    "platform-release": {
+      "passed": 26,
+      "failed": 0,
+      "ignored": 0
+    },
+    "clippy": "passed, -D warnings",
+    "platform-clippy": "passed, -D warnings",
+    "horizon_clippy_and_build": "passed, -D warnings",
+    "python_native": 20,
+    "format": "both workspaces checked",
+    "gambatte_explicit": "not run separately"
+  },
+  "limitations": [
+    "Commercial game trading/battle sessions remain to be tested; cable acceptance uses self-authored CPU ROMs and the desktop UI shared BGB crate.",
+    "The mobile adapter remains a lower-priority follow-up.",
+    "Software-keyboard entry, physical touch/readability, sleep/resume and broader game coverage need further hands-on coverage.",
+    "Historical intro speaker underrun was not fixed by this feature pass; see the final replay result."
+  ],
+  "boot_selection_survived_relaunch": true,
+  "invalid_boot_size_preserved_machine_and_settings": true,
+  "final_sgb_preference_relaunch": {
+    "build": "a3445c2abf1c-0ae61933f50b",
+    "model": "Sgb2",
+    "scale": "Native",
+    "filter": "LcdGrid",
+    "border": false,
+    "submitted_bgr_sha256": "0e89e5d755de20a0a96681c385ffcd1c64e8ae3b7d56d1c7c0c351a81cc46513",
+    "matches_host": true
+  },
+  "harness_sources": {
+    "scripts/check_3ds_system.py": "a015030a47a2a759ad4221193f18817e918c379b6158a9d31626f8a56b26a580",
+    "scripts/check_3ds_boot.py": "bd4afe6f43424c842df0e2f41a6b8d99d9b7315dde732f6da39c1437b5bb8199",
+    "scripts/check_3ds_link.py": "3318ca8d85e044dca83b45c5595e6b88c687e1897b2c64e42163cb4a0642ff95",
+    "platform/3ds/examples/feature_fixture.rs": "c0fc4aeff29a8e5552ce7b7010c99671a29725d9715695f5ded76e3bc33de9f7",
+    "crates/vibe-emu-link/examples/hardware_peer.rs": "d188648754a8059de78a8357709facf796169eb57951c40d741542ac6948a407",
+    "crates/vibe-emu-core/tests/common/sgb_rom.rs": "e005405dcf2041b8b1f2cebc63033c00ab93afaadc88f3913bd11fe7c1b5429f"
+  },
+  "final_gameplay_replay": {
+    "deployment_id": 1794450706757,
+    "build": "a3445c2abf1c-0ae61933f50b",
+    "workload": "frontend_scaled",
+    "frames": 12600,
+    "core_fps": 76.87725048276866,
+    "presented_frames": 12600,
+    "presentation_fps": 59.75083591181447,
+    "draw_ms_per_measured_frame": 1.4002047855555522,
+    "signature": {
+      "video": "ded384f5085475a5",
+      "display_video": "b04baa56a50d8c6f",
+      "audio_hash": "7fbeb2496cc8ec45",
+      "samples": 2893139,
+      "dots": 252806400,
+      "pc": "0db0"
+    },
+    "host_signature_match": true,
+    "matches_previous_baseline_signature": true,
+    "audio_playback": {
+      "backend": "ndsp",
+      "channels": 2,
+      "input_samples": 10125988,
+      "measured_pcm_hash": "7fbeb2496cc8ec45",
+      "measured_samples": 2893139,
+      "minimum_queued_after_first_second": 0,
+      "played_samples": 10125988,
+      "queued_samples": 0,
+      "rate": 48000,
+      "submitted_samples": 10125988,
+      "underruns": 1
+    },
+    "acceptance": "Exact signatures, all frames, and all PCM accounted for. Zero-underrun acceptance FAILED: one known intro underrun, also present before these feature changes.",
+    "underrun_first_observed_frame_interval": [
+      3893,
+      3948
+    ]
+  },
+  "personal_game_restoration": {
+    "rom_identity_matched": true,
+    "state_sha256_matched": true,
+    "machine_cycles_matched": true,
+    "original_slot_restored": true,
+    "original_preferences_restored": true,
+    "resumed": true
+  },
+  "feature_replay_and_link_build": "a3445c2abf1c-0ae61933f50b",
+  "final_ui_correction": {
+    "from_build": "a3445c2abf1c-0ae61933f50b",
+    "to_build": "a3445c2abf1c-cb0e9e6effd3",
+    "only_changed_executable_source": "platform/3ds/src/frontend_ctru.rs",
+    "change": "Submenus display B Back instead of B Resume; no control, core, transport, or rendering changes.",
+    "previous_source_reconstructed_and_hash_verified": true,
+    "settings_preview": "Host-rendered using the production renderer and current view data."
+  },
+  "final_ui_game_restoration": {
+    "state_and_cycles_match": true,
+    "other_preferences_match": true,
+    "user_changed_filter_between_checkpoint_and_update": "Scanlines",
+    "user_choice_retained": true,
+    "resumed": true
+  }
+}

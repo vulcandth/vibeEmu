@@ -49,10 +49,19 @@ repository is organized as a Cargo workspace with multiple crates:
 
 - `vibe-emu-core` contains the platform-agnostic emulation library.
 - `vibe-emu-ui` provides the desktop frontend built on the core crate.
+- `vibe-emu-link` shares the BGB network link protocol between desktop and 3DS.
 - `vibe-emu-frontend` defines portable preferences, settings categories, and application actions.
 - `vibe-emu-mobile` provides Mobile Adapter GB integration (libmobile wrapper).
 - `vibe-emu-mobile-sys` builds/links libmobile and exposes minimal FFI.
 - `vibe-emu-android` provides the JNI bridge used by the Android app.
+
+An experimental New Nintendo 3DS/2DS frontend lives in the separate workspace
+`platform/3ds/`, with graphical menus, a ROM library, live controls, full-height
+display filters, GB/SGB/AGB hardware and boot-ROM selection, network link cable,
+speaker controls, numbered saves with undo-load, and PNG captures. See
+[playing and remote testing](docs/3DS_FRONTEND.md) and
+[console setup](docs/3DS_BENCHMARK.md) for the Linux toolchain, FBI QR bootstrap
+and wireless development harness. It is not yet a release-ready port.
 
 ## Desktop UI features
 

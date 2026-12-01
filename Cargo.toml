@@ -3,11 +3,13 @@ members = [
     "crates/vibe-emu-frontend",
     "crates/vibe-emu-core",
     "crates/vibe-emu-ui",
+    "crates/vibe-emu-link",
     "crates/vibe-emu-mobile-sys",
     "crates/vibe-emu-mobile",
     "crates/vibe-emu-android",
 ]
 resolver = "2"
+exclude = ["platform/3ds"]
 
 [workspace.dependencies]
 vibe-emu-core = { version = "0.0.2", path = "crates/vibe-emu-core" }

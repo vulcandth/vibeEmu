@@ -1,0 +1,391 @@
+{
+  "date": "2026-11-12",
+  "device": "New Nintendo 2DS (New 3DS family)",
+  "baseline_build": "a3445c2abf1c-cb0e9e6effd3",
+  "final_build": "a3445c2abf1c-29db41ef799f",
+  "executable_sha256": "ba99bc32b353522b0addf42f4444c7a855a548af663cad2c889fe4d80d079479",
+  "pinned_launcher_sha256": "1e1df20beea278f7a49d6fbf87e963c94faad009fff05471b23b44b9f605f1c5",
+  "rom_sha256": "a8dc269c102152be2bd5eb42cf0f5d13fd8d10dadf6fadd88df802caf26e9c42",
+  "effective_model": "Agb",
+  "scale": "FullHeight",
+  "output_dimensions": [
+    267,
+    240
+  ],
+  "method": "Each case restores one checkpoint within its batch; at least 600 frames, controls idle. Core deltas exclude paused time. Before/after checkpoints differ after an overnight session; no pure core speedup claim. Short acceptance samples, not repeated medians.",
+  "cases": [
+    {
+      "case": "Nearest",
+      "before": {
+        "presented_fps": 59.69682867171124,
+        "draw_ms_per_frame": 1.387746078195487,
+        "presentation_frames": 665,
+        "audio_underruns": 0
+      },
+      "after": {
+        "presented_fps": 59.6571664540387,
+        "draw_ms_per_frame": 1.3918527192192187,
+        "presentation_frames": 666,
+        "audio_underruns": 0,
+        "core_delta_fps": 97.22962453813307,
+        "housekeeping_ms_per_frame": 0.08907145864661654
+      }
+    },
+    {
+      "case": "HorizontalBlur",
+      "before": {
+        "presented_fps": 58.314986716425054,
+        "draw_ms_per_frame": 6.570888758865243,
+        "presentation_frames": 705,
+        "audio_underruns": 1
+      },
+      "after": {
+        "presented_fps": 59.712648489095116,
+        "draw_ms_per_frame": 2.9031735255255287,
+        "presentation_frames": 666,
+        "audio_underruns": 0,
+        "core_delta_fps": 97.19493446017682,
+        "housekeeping_ms_per_frame": 0.08894723609022556
+      }
+    },
+    {
+      "case": "Bilinear",
+      "before": {
+        "presented_fps": 41.05278819826498,
+        "draw_ms_per_frame": 13.825341900602416,
+        "presentation_frames": 664,
+        "audio_underruns": 29
+      },
+      "after": {
+        "presented_fps": 59.667178587207076,
+        "draw_ms_per_frame": 4.2779051804511266,
+        "presentation_frames": 665,
+        "audio_underruns": 0,
+        "core_delta_fps": 97.16935430091006,
+        "housekeeping_ms_per_frame": 0.08926108584337347
+      }
+    },
+    {
+      "case": "Scanlines",
+      "before": {
+        "presented_fps": 59.701417265207525,
+        "draw_ms_per_frame": 3.493199739972336,
+        "presentation_frames": 723,
+        "audio_underruns": 0
+      },
+      "after": {
+        "presented_fps": 59.6924047774872,
+        "draw_ms_per_frame": 2.247541966917293,
+        "presentation_frames": 665,
+        "audio_underruns": 0,
+        "core_delta_fps": 97.40775325681923,
+        "housekeeping_ms_per_frame": 0.08928791716867476
+      }
+    },
+    {
+      "case": "LcdGrid",
+      "before": {
+        "presented_fps": 59.69723372127168,
+        "draw_ms_per_frame": 3.732507087349398,
+        "presentation_frames": 664,
+        "audio_underruns": 0
+      },
+      "after": {
+        "presented_fps": 59.64296752921053,
+        "draw_ms_per_frame": 3.3715649683734936,
+        "presentation_frames": 664,
+        "audio_underruns": 0,
+        "core_delta_fps": 97.31049879396097,
+        "housekeeping_ms_per_frame": 0.08884285822021112
+      }
+    },
+    {
+      "case": "Nearest-linked",
+      "before": {
+        "presented_fps": 46.364567553600466,
+        "draw_ms_per_frame": 1.438772517241379,
+        "presentation_frames": 696,
+        "audio_underruns": 20
+      },
+      "after": {
+        "presented_fps": 59.657678845355136,
+        "draw_ms_per_frame": 1.3995557744360905,
+        "presentation_frames": 665,
+        "audio_underruns": 0,
+        "core_delta_fps": 96.47660775375066,
+        "housekeeping_ms_per_frame": 0.08909889006024092
+      }
+    }
+  ],
+  "combined_case": {
+    "case": "Bilinear-linked",
+    "after": {
+      "presented_fps": 59.69942318163217,
+      "draw_ms_per_frame": 4.2078790796529955,
+      "presentation_frames": 1268,
+      "audio_underruns": 0,
+      "core_delta_fps": 101.86188946057177,
+      "housekeeping_ms_per_frame": 0.08928444277821623
+    },
+    "minimum_requested_frames": 1200
+  },
+  "host_validation": {
+    "workspace_debug": {
+      "passed": 1602,
+      "ignored": 41
+    },
+    "workspace_release": {
+      "passed": 1602,
+      "ignored": 41
+    },
+    "three_ds_debug_passed": 28,
+    "three_ds_release_passed": 28,
+    "python_native_passed": 24,
+    "fmt": "pass",
+    "clippy_workspace_all_targets": "pass",
+    "clippy_3ds_host_all_targets": "pass",
+    "horizon_clippy_and_build": "pass",
+    "gambatte_separately_run": false
+  },
+  "accuracy_checks": [
+    "All pixels match frozen scalar filter oracle for five filters, GB/SGB dimensions and native/full-height scaling.",
+    "Idle-link batching agrees with instruction stepping and exact PCM; active transfers retain instruction observations.",
+    "External-clock pacing excludes preceding idle batch dots.",
+    "Live and finite sessions have identical machine snapshots, completed pixels and PCM; finite video hashes independently recomputed.",
+    "Valid envelope timer nine survives save/load and exact continuation on DMG/MGB/CGB/AGB."
+  ],
+  "remaining_validation": [
+    "Eliminate the preexisting intro speaker underrun without weakening the strict acceptance gate.",
+    "Broaden performance and commercial link-game compatibility beyond these short authored/idle-link checks."
+  ],
+  "physical_cable_tests": [
+    {
+      "case": "device-host-slave-normal",
+      "build": "a3445c2abf1c-29db41ef799f",
+      "device_probe": [
+        32,
+        33,
+        34,
+        35,
+        36,
+        37,
+        38,
+        39,
+        40,
+        41,
+        42,
+        43,
+        44,
+        45,
+        46,
+        47,
+        144,
+        79,
+        123,
+        215,
+        124,
+        149,
+        65,
+        242,
+        48,
+        143,
+        38,
+        155,
+        223,
+        48,
+        71,
+        2,
+        66
+      ],
+      "desktop_result": "Connected; internal clock master\nPASS: received [a0, a1, a2, a3, a4, a5, a6, a7, a8, a9, aa, ab, ac, ad, ae, af]; serial IRQ set; double_speed=false"
+    },
+    {
+      "case": "device-client-master-normal",
+      "build": "a3445c2abf1c-29db41ef799f",
+      "device_probe": [
+        160,
+        161,
+        162,
+        163,
+        164,
+        165,
+        166,
+        167,
+        168,
+        169,
+        170,
+        171,
+        172,
+        173,
+        174,
+        175,
+        144,
+        79,
+        123,
+        215,
+        124,
+        149,
+        65,
+        242,
+        48,
+        143,
+        38,
+        155,
+        223,
+        48,
+        71,
+        2,
+        66
+      ],
+      "desktop_result": "Connected; external clock slave\nPASS: received [20, 21, 22, 23, 24, 25, 26, 27, 28, 29, 2a, 2b, 2c, 2d, 2e, 2f]; serial IRQ set; double_speed=false"
+    },
+    {
+      "case": "device-host-slave-fast-double",
+      "build": "a3445c2abf1c-29db41ef799f",
+      "device_probe": [
+        32,
+        33,
+        34,
+        35,
+        36,
+        37,
+        38,
+        39,
+        40,
+        41,
+        42,
+        43,
+        44,
+        45,
+        46,
+        47,
+        144,
+        79,
+        123,
+        215,
+        124,
+        149,
+        65,
+        242,
+        48,
+        143,
+        38,
+        155,
+        223,
+        48,
+        71,
+        2,
+        66
+      ],
+      "desktop_result": "Connected; internal clock master\nPASS: received [a0, a1, a2, a3, a4, a5, a6, a7, a8, a9, aa, ab, ac, ad, ae, af]; serial IRQ set; double_speed=true"
+    },
+    {
+      "case": "device-client-master-fast-double",
+      "build": "a3445c2abf1c-29db41ef799f",
+      "device_probe": [
+        160,
+        161,
+        162,
+        163,
+        164,
+        165,
+        166,
+        167,
+        168,
+        169,
+        170,
+        171,
+        172,
+        173,
+        174,
+        175,
+        144,
+        79,
+        123,
+        215,
+        124,
+        149,
+        65,
+        242,
+        48,
+        143,
+        38,
+        155,
+        223,
+        48,
+        71,
+        2,
+        66
+      ],
+      "desktop_result": "Connected; external clock slave\nPASS: received [20, 21, 22, 23, 24, 25, 26, 27, 28, 29, 2a, 2b, 2c, 2d, 2e, 2f]; serial IRQ set; double_speed=false"
+    }
+  ],
+  "private_raw_evidence_sha256": {
+    "lag-before.json": "dd79e1ed2bdc9d06e0aadbacec23192d13c0518bae9b6cc4853777bf2ba0162e",
+    "lag-after.json": "df9e5d47866abe700679ab1756787619e1479c0b921940914fc1bc27a9e057ce",
+    "lag-combined.json": "9c8c6a84bd217b00bb80f1f1e154b86a99e0b75819c95518af7e6d9a9be61f72",
+    "lag-link-validation/evidence.json": "f726c9c1d857e837243231fa9d409442114b886bba173aeefe4f95080ca25ba8"
+  },
+  "deterministic_replay": {
+    "deployment_id": 1794521022770,
+    "controller_exit": 1,
+    "verification": {
+      "status": "match",
+      "differences": {}
+    },
+    "report": {
+      "audio_hash": "7fbeb2496cc8ec45",
+      "audio_mode": "exact_generated_and_hashed",
+      "audio_rate": 48000,
+      "core_fps": 77.55592135105073,
+      "core_seconds": 46.418119175,
+      "display_video": "b04baa56a50d8c6f",
+      "dots": 252806400,
+      "frame": 12600,
+      "frames": 3600,
+      "housekeeping_ms": 4158.2828389999995,
+      "instrumented_wall_fps": 59.57299995260375,
+      "measured": 3600,
+      "missed_core_deadlines": 22,
+      "p95_core_ms": 15.324492000000001,
+      "pc": "0db0",
+      "phase": "complete",
+      "realtime": 1.2984960129156558,
+      "samples": 2893139,
+      "video": "ded384f5085475a5",
+      "warmup": 9000,
+      "workload": "frontend_scaled",
+      "worst_core_ms": 20.129143
+    },
+    "audio_playback": {
+      "backend": "ndsp",
+      "channels": 2,
+      "input_samples": 10125988,
+      "measured_pcm_hash": "7fbeb2496cc8ec45",
+      "measured_samples": 2893139,
+      "minimum_queued_after_first_second": 0,
+      "played_samples": 10125988,
+      "queued_samples": 0,
+      "rate": 48000,
+      "submitted_samples": 10125988,
+      "underruns": 1
+    },
+    "presented_frames": 12600,
+    "presentation_fps": 59.73426872681525,
+    "draw_ms_per_measured_frame": 1.387713996111113,
+    "first_underrun_frame_interval": [
+      3894,
+      3951
+    ],
+    "acceptance": "failed: known single intro speaker underrun; exact signatures and complete PCM accounting passed"
+  },
+  "player_restoration": {
+    "state_sha256": "d030783de2120eea5961922f119538e0eff2e4311140ec49c3f15d476a28b747",
+    "machine_cycles": 119526585024,
+    "effective_model": "Agb",
+    "original_preferences_verified": true,
+    "original_rom_verified": true,
+    "resumed": true,
+    "backup_sha256": "d030783de2120eea5961922f119538e0eff2e4311140ec49c3f15d476a28b747"
+  }
+}

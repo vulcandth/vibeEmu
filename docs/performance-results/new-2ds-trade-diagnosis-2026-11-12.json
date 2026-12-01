@@ -1,0 +1,130 @@
+{
+  "date": "2026-11-12",
+  "purpose": "Diagnosis only; no emulator timing changes or completed trade acceptance",
+  "device": "New Nintendo 2DS",
+  "device_build": "a3445c2abf1c-29db41ef799f",
+  "device_executable_sha256": "ba99bc32b353522b0addf42f4444c7a855a548af663cad2c889fe4d80d079479",
+  "rom_sha256": "1d152c7f4a9e8f44494a1304b5959d3d5afcec00c1a73120339f711bdb153864",
+  "rom_version": "polishedcrystal-debug-dev-6530424b",
+  "model": "Cgb(RevE)",
+  "display_filter": "Scanlines",
+  "desktop_peer": "vibe-emu-link example trade_peer, shared core/Driver; same ROM and copied checkpoint; not desktop UI",
+  "tcp_directions": [
+    "2DS client -> desktop host",
+    "desktop client -> 2DS host"
+  ],
+  "serial_roles": "In these game runs the desktop negotiated internal clock and the 2DS external clock in both TCP directions.",
+  "windows": {
+    "ordinary_play_disconnected": {
+      "frames": 780,
+      "core_seconds": 11.087443255999915,
+      "report_interval_seconds": 13.019531488418579,
+      "core_fps": 70.349852710895,
+      "wall_fps": 59.90998990200552,
+      "mean_core_ms": 14.214670841025532,
+      "ending_rolling_p95_core_ms": 14.556081,
+      "audio_underruns_delta": 0,
+      "serial_sc_values": [
+        124
+      ],
+      "tcp_connected": false
+    },
+    "external_wait_2ds_client": {
+      "frames": 360,
+      "core_seconds": 23.89242748800001,
+      "report_interval_seconds": 24.786192655563354,
+      "core_fps": 15.067535526928365,
+      "wall_fps": 14.524215356616969,
+      "mean_core_ms": 66.36785413333335,
+      "ending_rolling_p95_core_ms": 69.32537099999999,
+      "audio_underruns_delta": 38,
+      "serial_sc_values": [
+        252
+      ],
+      "tcp_connected": true
+    },
+    "external_wait_2ds_host": {
+      "frames": 375,
+      "core_seconds": 24.84881543199998,
+      "report_interval_seconds": 25.825380086898804,
+      "core_fps": 15.091262640917678,
+      "wall_fps": 14.52059945441954,
+      "mean_core_ms": 66.26350781866661,
+      "ending_rolling_p95_core_ms": 69.50374400000001,
+      "audio_underruns_delta": 40,
+      "serial_sc_values": [
+        252
+      ],
+      "tcp_connected": true
+    },
+    "external_wait_network_removed": {
+      "frames": 144,
+      "core_seconds": 12.275559477000002,
+      "report_interval_seconds": 12.666942834854126,
+      "core_fps": 11.730626230910646,
+      "wall_fps": 11.368173195174787,
+      "mean_core_ms": 85.24694081250001,
+      "ending_rolling_p95_core_ms": 86.27881,
+      "audio_underruns_delta": 16,
+      "serial_sc_values": [
+        252
+      ],
+      "tcp_connected": false
+    }
+  },
+  "completed_dialogue_attempts": {
+    "2ds_client": {
+      "successful_byte_responses": 68,
+      "response_median_ms": 134.041428565979,
+      "response_p95_ms": 174.81303215026855,
+      "retry_acknowledgments": 23,
+      "socket_still_connected_at_final_capture": true
+    },
+    "2ds_host": {
+      "successful_byte_responses": 172,
+      "response_median_ms": 132.93957710266113,
+      "response_p95_ms": 158.64133834838867,
+      "retry_acknowledgments": 15,
+      "socket_still_connected_at_final_capture": true
+    }
+  },
+  "outcome": "Initial negotiation reaches save prompt. After save confirmation the game times out while TCP remains connected; no successful trade. Screenshots and raw personal telemetry remain private.",
+  "method": [
+    "No builds/tests ran during timing samples.",
+    "Both endpoints paused only for setup, never during timed exchange.",
+    "Frame/core seconds are deltas; wall interval uses the timestamps of the corresponding received telemetry reports, not controller poll timestamps.",
+    "TCP_NODELAY enabled on both trace proxy sockets; the proxy adds a local forwarding hop. Response intervals include LAN, SDK and worker scheduling and are not pure wire RTT.",
+    "The network-removed case retains SC=0xfc at the failed game dialogue; ordinary-play control restores SC=0x7c at the original checkpoint. These isolate the armed state, not identical scenes.",
+    "Independent ICMP check during a later waiting run: 8/8 replies, min/mean/max 4.569/13.241/22.861 ms; it does not isolate TCP/SDK delay."
+  ],
+  "restoration": {
+    "same_checkpoint_hash": true,
+    "same_machine_cycles_before_resume": true,
+    "same_model": true,
+    "same_preferences": true,
+    "same_battery_ram_after_explicit_flush": true,
+    "resumed": true,
+    "playback_error": null
+  },
+  "validation": {
+    "status": "passed",
+    "format": "cargo fmt --all",
+    "clippy": "cargo clippy --workspace --all-targets --offline -- -D warnings",
+    "workspace_debug": {
+      "passed": 1602,
+      "failed": 0,
+      "ignored": 41
+    },
+    "workspace_release": {
+      "passed": 1602,
+      "failed": 0,
+      "ignored": 41
+    },
+    "python_native_tests": 24,
+    "python_syntax": "scripts/trace_3ds_trade.py passed py_compile",
+    "diff_check": "passed",
+    "gambatte_separate": "not run",
+    "production_emulation_changed": false,
+    "nested_3ds_rebuilt": "not needed; platform sources and deployed payload unchanged"
+  }
+}

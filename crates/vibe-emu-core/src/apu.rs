@@ -1152,8 +1152,10 @@ impl Apu {
         self.ch1.set_sample_length(self.ch1.sample_length);
         self.ch2.set_sample_length(self.ch2.sample_length);
         self.ch3.set_sample_length(self.ch3.sample_length);
+        // A period-zero trigger reloads eight plus one when the next
+        // sequencer step clocks envelopes. That transient nine is valid.
         let envelope =
-            |e: &Envelope| e.volume < 16 && e.initial < 16 && e.period < 8 && e.timer <= 8;
+            |e: &Envelope| e.volume < 16 && e.initial < 16 && e.period < 8 && e.timer <= 9;
         let square = |c: &SquareChannel| {
             c.duty < 4
                 && c.duty_next < 4

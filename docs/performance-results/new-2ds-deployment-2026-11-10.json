@@ -1,0 +1,874 @@
+{
+  "date": "2026-11-10",
+  "scope": "Managed 3DSX deployment acceptance; no core changes or speaker playback",
+  "acceptance": {
+    "three_distinct_executable_cycles": true,
+    "exact_output_signatures": true,
+    "external_data_same_executable": true,
+    "previous_release_redeployment": true,
+    "final_current_source_hashes_match_manifest": true
+  },
+  "validation": {
+    "workspace_debug": {
+      "passed": 1596,
+      "failed": 0,
+      "ignored": 41
+    },
+    "workspace_release": {
+      "passed": 1596,
+      "failed": 0,
+      "ignored": 41
+    },
+    "platform_debug": {
+      "passed": 5,
+      "failed": 0
+    },
+    "platform_release": {
+      "passed": 5,
+      "failed": 0
+    },
+    "python_and_ipc_tests": {
+      "passed": 12,
+      "failed": 0
+    },
+    "clippy": "workspace and platform all-targets with -D warnings",
+    "format": "workspace and platform",
+    "gambatte": "not run; separate opt-in suite"
+  },
+  "final_build_manifest": {
+    "build": "a3445c2abf1c-2590a9ee019e",
+    "rom_sha256": "a8dc269c102152be2bd5eb42cf0f5d13fd8d10dadf6fadd88df802caf26e9c42",
+    "artifacts": {
+      "benchmark.cia": {
+        "sha256": "70b8fbc844730f08fcfe44bc41b9e17a1226a05fcbc586c2f446a0432c69ebbe",
+        "bytes": 2536896
+      },
+      "Cargo.lock": {
+        "sha256": "aed9932c6fef2a75956b2ef8b4dcad426e0a1febce82addaf11525edba730a0d",
+        "bytes": 16865
+      },
+      "vibe-emu-3ds.elf": {
+        "sha256": "f7c42e8b7f3b0d1b08cd1a7f64c4118784c0ee5ef1182f24d5ece5c472c8e8f9",
+        "bytes": 3340180
+      },
+      "vibe-emu-3ds.3dsx": {
+        "sha256": "be7cfdb9b80dc7072b0810ec4e022cbdf2850b481b26a91eeabebb74660e7076",
+        "bytes": 2983936
+      },
+      "launcher.elf": {
+        "sha256": "3f479fcbc5cf3090b290c1b9639c42b6519154301ecbc383bc09ede65c7ac0d1",
+        "bytes": 861808
+      },
+      "launcher.3dsx": {
+        "sha256": "1e1df20beea278f7a49d6fbf87e963c94faad009fff05471b23b44b9f605f1c5",
+        "bytes": 580940
+      }
+    },
+    "rustc": "rustc 1.100.0-nightly (feaadeeac 2026-09-19)\nbinary: rustc\ncommit-hash: feaadeeaca7db0594da854e7c8c07495341c7439\ncommit-date: 2026-09-19\nhost: x86_64-unknown-linux-gnu\nrelease: 1.100.0-nightly\nLLVM version: 23.1.1\n",
+    "title_id": "000400000F1BE000",
+    "audio": "48kHz generated and hashed, not played",
+    "sdk": {
+      "image": "devkitpro/devkitarm",
+      "manifest": "sha256:15b79ce75822c289538d8153da5fa7aafe5e6adc32ad8a575a197beca0f0761b",
+      "layers": [
+        {
+          "mediaType": "application/vnd.oci.image.layer.v1.tar+gzip",
+          "digest": "sha256:59e22667830bf04fb35e15ed9c70023e9d121719bb87f0db7f3159ee7c7e0b8d",
+          "size": 28230270
+        },
+        {
+          "mediaType": "application/vnd.oci.image.layer.v1.tar+gzip",
+          "digest": "sha256:74701f26999d7854982cfa51dafd83beeaf644031b943c4cbd0a245139a742a4",
+          "size": 265076006
+        },
+        {
+          "mediaType": "application/vnd.oci.image.layer.v1.tar+gzip",
+          "digest": "sha256:ea5d3216df1fb580c54c016ee13ff58eb965c0a0b0ef08afd8dfd5a1c03e95a8",
+          "size": 28381973
+        },
+        {
+          "mediaType": "application/vnd.oci.image.layer.v1.tar+gzip",
+          "digest": "sha256:3c5026e520aeec9e208399f6d0a62098d5ee4c13d8cca97cdb9adbc6bb56a1c0",
+          "size": 215133357
+        }
+      ]
+    },
+    "source_files": {
+      "platform/3ds/Cargo.lock": "aed9932c6fef2a75956b2ef8b4dcad426e0a1febce82addaf11525edba730a0d",
+      "platform/3ds/Cargo.toml": "3bf8a956fc84f9091ee3ac021215bdc9e2a044d80ad884be39e4c1f1228311c3",
+      "platform/3ds/build.rs": "174abfb323a2e9a9ce49897813bee2e55a7cc1fbd7f1e065bcd9f3e3dbb7de5d",
+      "platform/3ds/src/benchmark.rs": "4e2820ff2fbca9abf148f8623ee8b43a600c95a25ac0a0b29fe3b1a934909ea1",
+      "platform/3ds/src/bin/launcher.rs": "5172b4b2d625ecbe8859effdc8c3e04b6cdffe89a531cf62481e02692d73f5fd",
+      "platform/3ds/src/console.rs": "6ba4518884580e715755332ff17e94cd099c31329786c015bdd5466b58172918",
+      "platform/3ds/src/device.rs": "a1b4da88f46d29e0b5b17fe4945a26e40013ea79492fbd5d0ed85df6da2c9060",
+      "platform/3ds/src/lib.rs": "cc314c2a61769bcb9c00b4ffdf33470cbd43937f66313c561be654c0064743cf",
+      "platform/3ds/src/loader_ctru.c": "d0fdcb095eebc4cd3e869a4791f8cb071bd95497ff1dd9e3b32115dee05d8148",
+      "platform/3ds/src/main.rs": "12546b9822912dfda51f5f1dd28b8a002853c9f9b65ac2a1730e659b76137932",
+      "platform/3ds/src/network.rs": "2ff9a4820b6610c569346bd102fff8976f37c8ddb261c5bc7fb42c4b537b0a84",
+      "platform/3ds/src/network_ctru.c": "167f11294b116b89fcd16f5ab839a04123d25da6fbe01fb8d13604b0931447db",
+      "platform/3ds/src/protocol.rs": "52ea21634695f8577dd61fd2a42fbcb2d762c93635e7a8d92700cb4f9ed17e69"
+    }
+  },
+  "runs": [
+    {
+      "id": 1794363409831,
+      "purpose": "first executable",
+      "release": {
+        "build": "a3445c2abf1c-f0ad7acb9ffc",
+        "executable": {
+          "sha256": "1e249a53732ec52aa002a90a1bdab3659478d25ca889d13b34549bb65939a3c3",
+          "bytes": 2983344
+        },
+        "config": {
+          "sha256": "acc8c588253415a8a1b752de072009ea82eba90a79c4f02e5fece5870dc30361",
+          "bytes": 99
+        },
+        "rom": {
+          "sha256": "a8dc269c102152be2bd5eb42cf0f5d13fd8d10dadf6fadd88df802caf26e9c42",
+          "bytes": 2097152
+        },
+        "input": {
+          "sha256": "cf4ec39202ab35e27372506ad11a7c98b94684befc206abe58c5a23fbd9d1bce",
+          "bytes": 900
+        }
+      },
+      "reference": {
+        "workload": "intro",
+        "phase": "complete",
+        "frame": 900,
+        "warmup": 300,
+        "frames": 600,
+        "measured": 600,
+        "core_seconds": 0.26324212,
+        "core_fps": 2279.2705057989956,
+        "realtime": 38.16115484277256,
+        "instrumented_wall_fps": 2154.0505743503013,
+        "p95_core_ms": 0.5676760000000001,
+        "worst_core_ms": 0.833242,
+        "missed_core_deadlines": 0,
+        "dots": 42134398,
+        "video": "186dc800c2a88b6a",
+        "audio_hash": "463a5d5bbb8709b8",
+        "samples": 482190,
+        "pc": "4e65",
+        "audio_rate": 48000,
+        "audio_mode": "generated_and_hashed_not_played"
+      },
+      "startup_accepted": true,
+      "report": {
+        "audio_hash": "463a5d5bbb8709b8",
+        "audio_mode": "generated_and_hashed_not_played",
+        "audio_rate": 48000,
+        "core_fps": 74.11832664060469,
+        "core_seconds": 8.095163871,
+        "dots": 42134398,
+        "frame": 900,
+        "frames": 600,
+        "instrumented_wall_fps": 62.745869565708695,
+        "measured": 600,
+        "missed_core_deadlines": 108,
+        "p95_core_ms": 18.458064,
+        "pc": "4e65",
+        "phase": "complete",
+        "realtime": 1.240941315400299,
+        "samples": 482190,
+        "video": "186dc800c2a88b6a",
+        "warmup": 300,
+        "workload": "intro",
+        "worst_core_ms": 24.958792
+      },
+      "verification": {
+        "status": "match",
+        "differences": {}
+      },
+      "launch_mode": "managed_3dsx",
+      "run_config": {
+        "frames": 600,
+        "presentation": "native",
+        "telemetry_ms": 1000,
+        "warmup": 300,
+        "workload": "intro"
+      },
+      "diagnostics": {
+        "network_last_ms": 13.658546000000001,
+        "network_max_ms": 26.504296
+      },
+      "returned_launcher": {
+        "sha256": "1e1df20beea278f7a49d6fbf87e963c94faad009fff05471b23b44b9f605f1c5",
+        "confirmed": {
+          "build": "a3445c2abf1c-f0ad7acb9ffc",
+          "config": {
+            "bytes": 99,
+            "sha256": "acc8c588253415a8a1b752de072009ea82eba90a79c4f02e5fece5870dc30361"
+          },
+          "executable": {
+            "bytes": 2983344,
+            "sha256": "1e249a53732ec52aa002a90a1bdab3659478d25ca889d13b34549bb65939a3c3"
+          },
+          "input": {
+            "bytes": 900,
+            "sha256": "cf4ec39202ab35e27372506ad11a7c98b94684befc206abe58c5a23fbd9d1bce"
+          },
+          "rom": {
+            "bytes": 2097152,
+            "sha256": "a8dc269c102152be2bd5eb42cf0f5d13fd8d10dadf6fadd88df802caf26e9c42"
+          }
+        },
+        "previous": null
+      },
+      "frame_png_sha256": "4795362b54375e574e4141fa27a2018f1ac324dc7313b0160d86db3abbd524a1"
+    },
+    {
+      "id": 1794363409832,
+      "purpose": "second executable: presentation counters",
+      "release": {
+        "build": "a3445c2abf1c-32c9858616a1",
+        "executable": {
+          "sha256": "c88e12ffe953fef943e3d2e5a9b4490e0eeae3fc0683a536936adc9761dd0b19",
+          "bytes": 2983700
+        },
+        "config": {
+          "sha256": "acc8c588253415a8a1b752de072009ea82eba90a79c4f02e5fece5870dc30361",
+          "bytes": 99
+        },
+        "rom": {
+          "sha256": "a8dc269c102152be2bd5eb42cf0f5d13fd8d10dadf6fadd88df802caf26e9c42",
+          "bytes": 2097152
+        },
+        "input": {
+          "sha256": "cf4ec39202ab35e27372506ad11a7c98b94684befc206abe58c5a23fbd9d1bce",
+          "bytes": 900
+        }
+      },
+      "reference": {
+        "workload": "intro",
+        "phase": "complete",
+        "frame": 900,
+        "warmup": 300,
+        "frames": 600,
+        "measured": 600,
+        "core_seconds": 0.266008069,
+        "core_fps": 2255.5706759406607,
+        "realtime": 37.7643555709572,
+        "instrumented_wall_fps": 2132.019175664735,
+        "p95_core_ms": 0.591275,
+        "worst_core_ms": 0.790365,
+        "missed_core_deadlines": 0,
+        "dots": 42134398,
+        "video": "186dc800c2a88b6a",
+        "audio_hash": "463a5d5bbb8709b8",
+        "samples": 482190,
+        "pc": "4e65",
+        "audio_rate": 48000,
+        "audio_mode": "generated_and_hashed_not_played"
+      },
+      "startup_accepted": true,
+      "report": {
+        "audio_hash": "463a5d5bbb8709b8",
+        "audio_mode": "generated_and_hashed_not_played",
+        "audio_rate": 48000,
+        "core_fps": 74.68141625699879,
+        "core_seconds": 8.034127231,
+        "dots": 42134398,
+        "frame": 900,
+        "frames": 600,
+        "instrumented_wall_fps": 63.14351596790002,
+        "measured": 600,
+        "missed_core_deadlines": 108,
+        "p95_core_ms": 18.457319,
+        "pc": "4e65",
+        "phase": "complete",
+        "realtime": 1.2503689590200016,
+        "samples": 482190,
+        "video": "186dc800c2a88b6a",
+        "warmup": 300,
+        "workload": "intro",
+        "worst_core_ms": 24.552834
+      },
+      "verification": {
+        "status": "match",
+        "differences": {}
+      },
+      "launch_mode": "managed_3dsx",
+      "run_config": {
+        "frames": 600,
+        "presentation": "native",
+        "telemetry_ms": 1000,
+        "warmup": 300,
+        "workload": "intro"
+      },
+      "diagnostics": {
+        "presentation_ms_total": 943.8527899999996,
+        "presentation_frames": 600,
+        "network_last_ms": 17.232353,
+        "network_max_ms": 43.961353
+      },
+      "returned_launcher": {
+        "sha256": "1e1df20beea278f7a49d6fbf87e963c94faad009fff05471b23b44b9f605f1c5",
+        "confirmed": {
+          "build": "a3445c2abf1c-32c9858616a1",
+          "config": {
+            "bytes": 99,
+            "sha256": "acc8c588253415a8a1b752de072009ea82eba90a79c4f02e5fece5870dc30361"
+          },
+          "executable": {
+            "bytes": 2983700,
+            "sha256": "c88e12ffe953fef943e3d2e5a9b4490e0eeae3fc0683a536936adc9761dd0b19"
+          },
+          "input": {
+            "bytes": 900,
+            "sha256": "cf4ec39202ab35e27372506ad11a7c98b94684befc206abe58c5a23fbd9d1bce"
+          },
+          "rom": {
+            "bytes": 2097152,
+            "sha256": "a8dc269c102152be2bd5eb42cf0f5d13fd8d10dadf6fadd88df802caf26e9c42"
+          }
+        },
+        "previous": {
+          "build": "a3445c2abf1c-f0ad7acb9ffc",
+          "config": {
+            "bytes": 99,
+            "sha256": "acc8c588253415a8a1b752de072009ea82eba90a79c4f02e5fece5870dc30361"
+          },
+          "executable": {
+            "bytes": 2983344,
+            "sha256": "1e249a53732ec52aa002a90a1bdab3659478d25ca889d13b34549bb65939a3c3"
+          },
+          "input": {
+            "bytes": 900,
+            "sha256": "cf4ec39202ab35e27372506ad11a7c98b94684befc206abe58c5a23fbd9d1bce"
+          },
+          "rom": {
+            "bytes": 2097152,
+            "sha256": "a8dc269c102152be2bd5eb42cf0f5d13fd8d10dadf6fadd88df802caf26e9c42"
+          }
+        }
+      },
+      "frame_png_sha256": "4795362b54375e574e4141fa27a2018f1ac324dc7313b0160d86db3abbd524a1"
+    },
+    {
+      "id": 1794363409833,
+      "purpose": "third executable: network counters",
+      "release": {
+        "build": "a3445c2abf1c-2590a9ee019e",
+        "executable": {
+          "sha256": "be7cfdb9b80dc7072b0810ec4e022cbdf2850b481b26a91eeabebb74660e7076",
+          "bytes": 2983936
+        },
+        "config": {
+          "sha256": "17770a7686669c920f57eb16d0117c9e71e6abd5a37315a28006155d0a222c0a",
+          "bytes": 99
+        },
+        "rom": {
+          "sha256": "a8dc269c102152be2bd5eb42cf0f5d13fd8d10dadf6fadd88df802caf26e9c42",
+          "bytes": 2097152
+        },
+        "input": {
+          "sha256": "74b01f41787c819d67c387588a52f18213c25330d073df30022ef80fe533f71b",
+          "bytes": 7200
+        }
+      },
+      "reference": {
+        "workload": "room",
+        "phase": "complete",
+        "frame": 7200,
+        "warmup": 6600,
+        "frames": 600,
+        "measured": 600,
+        "core_seconds": 0.54864293,
+        "core_fps": 1093.6074579508388,
+        "realtime": 18.309948474678922,
+        "instrumented_wall_fps": 1062.2940772808213,
+        "p95_core_ms": 1.170606,
+        "worst_core_ms": 1.423999,
+        "missed_core_deadlines": 0,
+        "dots": 42134400,
+        "video": "1989c092ba6737ac",
+        "audio_hash": "23fac63cd81b444e",
+        "samples": 482190,
+        "pc": "0db0",
+        "audio_rate": 48000,
+        "audio_mode": "generated_and_hashed_not_played"
+      },
+      "startup_accepted": true,
+      "report": {
+        "audio_hash": "23fac63cd81b444e",
+        "audio_mode": "generated_and_hashed_not_played",
+        "audio_rate": 48000,
+        "core_fps": 66.88464836559413,
+        "core_seconds": 8.970668376999999,
+        "dots": 42134400,
+        "frame": 7200,
+        "frames": 600,
+        "instrumented_wall_fps": 57.28395899611198,
+        "measured": 600,
+        "missed_core_deadlines": 14,
+        "p95_core_ms": 15.8726,
+        "pc": "0db0",
+        "phase": "complete",
+        "realtime": 1.1198300234855372,
+        "samples": 482190,
+        "video": "1989c092ba6737ac",
+        "warmup": 6600,
+        "workload": "room",
+        "worst_core_ms": 19.044358000000003
+      },
+      "verification": {
+        "status": "match",
+        "differences": {}
+      },
+      "launch_mode": "managed_3dsx",
+      "run_config": {
+        "frames": 600,
+        "presentation": "native",
+        "telemetry_ms": 1000,
+        "warmup": 6600,
+        "workload": "room"
+      },
+      "diagnostics": {
+        "presentation_ms_total": 944.5745790000009,
+        "presentation_frames": 600,
+        "network_total_ms": 1770.4159050000003,
+        "network_calls": 102,
+        "network_last_ms": 136.70744200000001,
+        "network_max_ms": 136.70744200000001
+      },
+      "returned_launcher": {
+        "sha256": "1e1df20beea278f7a49d6fbf87e963c94faad009fff05471b23b44b9f605f1c5",
+        "confirmed": {
+          "build": "a3445c2abf1c-2590a9ee019e",
+          "config": {
+            "bytes": 99,
+            "sha256": "17770a7686669c920f57eb16d0117c9e71e6abd5a37315a28006155d0a222c0a"
+          },
+          "executable": {
+            "bytes": 2983936,
+            "sha256": "be7cfdb9b80dc7072b0810ec4e022cbdf2850b481b26a91eeabebb74660e7076"
+          },
+          "input": {
+            "bytes": 7200,
+            "sha256": "74b01f41787c819d67c387588a52f18213c25330d073df30022ef80fe533f71b"
+          },
+          "rom": {
+            "bytes": 2097152,
+            "sha256": "a8dc269c102152be2bd5eb42cf0f5d13fd8d10dadf6fadd88df802caf26e9c42"
+          }
+        },
+        "previous": {
+          "build": "a3445c2abf1c-32c9858616a1",
+          "config": {
+            "bytes": 99,
+            "sha256": "acc8c588253415a8a1b752de072009ea82eba90a79c4f02e5fece5870dc30361"
+          },
+          "executable": {
+            "bytes": 2983700,
+            "sha256": "c88e12ffe953fef943e3d2e5a9b4490e0eeae3fc0683a536936adc9761dd0b19"
+          },
+          "input": {
+            "bytes": 900,
+            "sha256": "cf4ec39202ab35e27372506ad11a7c98b94684befc206abe58c5a23fbd9d1bce"
+          },
+          "rom": {
+            "bytes": 2097152,
+            "sha256": "a8dc269c102152be2bd5eb42cf0f5d13fd8d10dadf6fadd88df802caf26e9c42"
+          }
+        }
+      },
+      "frame_png_sha256": "6ecd0e6cb39d95cd6c90ffd714e250ff3865950cdd124c9afdf0d1b605d89c96"
+    },
+    {
+      "id": 1794363409834,
+      "purpose": "same executable: external data/config change",
+      "release": {
+        "build": "a3445c2abf1c-2590a9ee019e",
+        "executable": {
+          "sha256": "be7cfdb9b80dc7072b0810ec4e022cbdf2850b481b26a91eeabebb74660e7076",
+          "bytes": 2983936
+        },
+        "config": {
+          "sha256": "59aaa46511cb0f7093a2430cc24f5ad47f4676044048782bbac585cb2074c5bd",
+          "bytes": 96
+        },
+        "rom": {
+          "sha256": "a8dc269c102152be2bd5eb42cf0f5d13fd8d10dadf6fadd88df802caf26e9c42",
+          "bytes": 2097152
+        },
+        "input": {
+          "sha256": "cf4ec39202ab35e27372506ad11a7c98b94684befc206abe58c5a23fbd9d1bce",
+          "bytes": 900
+        }
+      },
+      "reference": {
+        "workload": "intro",
+        "phase": "complete",
+        "frame": 900,
+        "warmup": 300,
+        "frames": 600,
+        "measured": 600,
+        "core_seconds": 0.75218636,
+        "core_fps": 797.6746613698232,
+        "realtime": 13.355231943397266,
+        "instrumented_wall_fps": 758.6468155330822,
+        "p95_core_ms": 3.9182440000000005,
+        "worst_core_ms": 4.902121,
+        "missed_core_deadlines": 0,
+        "dots": 42134398,
+        "video": "186dc800c2a88b6a",
+        "audio_hash": "463a5d5bbb8709b8",
+        "samples": 482190,
+        "pc": "4e65",
+        "audio_rate": 48000,
+        "audio_mode": "generated_and_hashed_not_played"
+      },
+      "startup_accepted": true,
+      "report": {
+        "audio_hash": "463a5d5bbb8709b8",
+        "audio_mode": "generated_and_hashed_not_played",
+        "audio_rate": 48000,
+        "core_fps": 77.33342604683115,
+        "core_seconds": 7.758611388,
+        "dots": 42134398,
+        "frame": 900,
+        "frames": 600,
+        "instrumented_wall_fps": 73.90248798001191,
+        "measured": 600,
+        "missed_core_deadlines": 108,
+        "p95_core_ms": 17.771434,
+        "pc": "4e65",
+        "phase": "complete",
+        "realtime": 1.2947707779251536,
+        "samples": 482190,
+        "video": "186dc800c2a88b6a",
+        "warmup": 300,
+        "workload": "intro",
+        "worst_core_ms": 23.138641
+      },
+      "verification": {
+        "status": "match",
+        "differences": {}
+      },
+      "launch_mode": "managed_3dsx",
+      "run_config": {
+        "frames": 600,
+        "presentation": "off",
+        "telemetry_ms": 5000,
+        "warmup": 300,
+        "workload": "intro"
+      },
+      "diagnostics": {
+        "presentation_ms_total": 1.4309890000000003,
+        "presentation_frames": 600,
+        "network_total_ms": 35.319229,
+        "network_calls": 3,
+        "network_last_ms": 11.246858,
+        "network_max_ms": 14.127895
+      },
+      "returned_launcher": {
+        "sha256": "1e1df20beea278f7a49d6fbf87e963c94faad009fff05471b23b44b9f605f1c5",
+        "confirmed": {
+          "build": "a3445c2abf1c-2590a9ee019e",
+          "config": {
+            "bytes": 96,
+            "sha256": "59aaa46511cb0f7093a2430cc24f5ad47f4676044048782bbac585cb2074c5bd"
+          },
+          "executable": {
+            "bytes": 2983936,
+            "sha256": "be7cfdb9b80dc7072b0810ec4e022cbdf2850b481b26a91eeabebb74660e7076"
+          },
+          "input": {
+            "bytes": 900,
+            "sha256": "cf4ec39202ab35e27372506ad11a7c98b94684befc206abe58c5a23fbd9d1bce"
+          },
+          "rom": {
+            "bytes": 2097152,
+            "sha256": "a8dc269c102152be2bd5eb42cf0f5d13fd8d10dadf6fadd88df802caf26e9c42"
+          }
+        },
+        "previous": {
+          "build": "a3445c2abf1c-32c9858616a1",
+          "config": {
+            "bytes": 99,
+            "sha256": "acc8c588253415a8a1b752de072009ea82eba90a79c4f02e5fece5870dc30361"
+          },
+          "executable": {
+            "bytes": 2983700,
+            "sha256": "c88e12ffe953fef943e3d2e5a9b4490e0eeae3fc0683a536936adc9761dd0b19"
+          },
+          "input": {
+            "bytes": 900,
+            "sha256": "cf4ec39202ab35e27372506ad11a7c98b94684befc206abe58c5a23fbd9d1bce"
+          },
+          "rom": {
+            "bytes": 2097152,
+            "sha256": "a8dc269c102152be2bd5eb42cf0f5d13fd8d10dadf6fadd88df802caf26e9c42"
+          }
+        }
+      },
+      "frame_png_sha256": "4795362b54375e574e4141fa27a2018f1ac324dc7313b0160d86db3abbd524a1"
+    },
+    {
+      "id": 1794363409835,
+      "purpose": "rollback to previous executable",
+      "release": {
+        "build": "a3445c2abf1c-32c9858616a1",
+        "executable": {
+          "sha256": "c88e12ffe953fef943e3d2e5a9b4490e0eeae3fc0683a536936adc9761dd0b19",
+          "bytes": 2983700
+        },
+        "config": {
+          "sha256": "acc8c588253415a8a1b752de072009ea82eba90a79c4f02e5fece5870dc30361",
+          "bytes": 99
+        },
+        "rom": {
+          "sha256": "a8dc269c102152be2bd5eb42cf0f5d13fd8d10dadf6fadd88df802caf26e9c42",
+          "bytes": 2097152
+        },
+        "input": {
+          "sha256": "cf4ec39202ab35e27372506ad11a7c98b94684befc206abe58c5a23fbd9d1bce",
+          "bytes": 900
+        }
+      },
+      "reference": {
+        "workload": "intro",
+        "phase": "complete",
+        "frame": 900,
+        "warmup": 300,
+        "frames": 600,
+        "measured": 600,
+        "core_seconds": 0.266008069,
+        "core_fps": 2255.5706759406607,
+        "realtime": 37.7643555709572,
+        "instrumented_wall_fps": 2132.019175664735,
+        "p95_core_ms": 0.591275,
+        "worst_core_ms": 0.790365,
+        "missed_core_deadlines": 0,
+        "dots": 42134398,
+        "video": "186dc800c2a88b6a",
+        "audio_hash": "463a5d5bbb8709b8",
+        "samples": 482190,
+        "pc": "4e65",
+        "audio_rate": 48000,
+        "audio_mode": "generated_and_hashed_not_played"
+      },
+      "startup_accepted": true,
+      "report": {
+        "audio_hash": "463a5d5bbb8709b8",
+        "audio_mode": "generated_and_hashed_not_played",
+        "audio_rate": 48000,
+        "core_fps": 74.68033573312643,
+        "core_seconds": 8.034243474,
+        "dots": 42134398,
+        "frame": 900,
+        "frames": 600,
+        "instrumented_wall_fps": 63.14297917541421,
+        "measured": 600,
+        "missed_core_deadlines": 108,
+        "p95_core_ms": 18.442445,
+        "pc": "4e65",
+        "phase": "complete",
+        "realtime": 1.2503508681270166,
+        "samples": 482190,
+        "video": "186dc800c2a88b6a",
+        "warmup": 300,
+        "workload": "intro",
+        "worst_core_ms": 24.223433999999997
+      },
+      "verification": {
+        "status": "match",
+        "differences": {}
+      },
+      "launch_mode": "managed_3dsx",
+      "run_config": {
+        "frames": 600,
+        "presentation": "native",
+        "telemetry_ms": 1000,
+        "warmup": 300,
+        "workload": "intro"
+      },
+      "diagnostics": {
+        "presentation_ms_total": 944.000532,
+        "presentation_frames": 600,
+        "network_last_ms": 12.960337,
+        "network_max_ms": 20.101588
+      },
+      "returned_launcher": {
+        "sha256": "1e1df20beea278f7a49d6fbf87e963c94faad009fff05471b23b44b9f605f1c5",
+        "confirmed": {
+          "build": "a3445c2abf1c-32c9858616a1",
+          "config": {
+            "bytes": 99,
+            "sha256": "acc8c588253415a8a1b752de072009ea82eba90a79c4f02e5fece5870dc30361"
+          },
+          "executable": {
+            "bytes": 2983700,
+            "sha256": "c88e12ffe953fef943e3d2e5a9b4490e0eeae3fc0683a536936adc9761dd0b19"
+          },
+          "input": {
+            "bytes": 900,
+            "sha256": "cf4ec39202ab35e27372506ad11a7c98b94684befc206abe58c5a23fbd9d1bce"
+          },
+          "rom": {
+            "bytes": 2097152,
+            "sha256": "a8dc269c102152be2bd5eb42cf0f5d13fd8d10dadf6fadd88df802caf26e9c42"
+          }
+        },
+        "previous": {
+          "build": "a3445c2abf1c-2590a9ee019e",
+          "config": {
+            "bytes": 96,
+            "sha256": "59aaa46511cb0f7093a2430cc24f5ad47f4676044048782bbac585cb2074c5bd"
+          },
+          "executable": {
+            "bytes": 2983936,
+            "sha256": "be7cfdb9b80dc7072b0810ec4e022cbdf2850b481b26a91eeabebb74660e7076"
+          },
+          "input": {
+            "bytes": 900,
+            "sha256": "cf4ec39202ab35e27372506ad11a7c98b94684befc206abe58c5a23fbd9d1bce"
+          },
+          "rom": {
+            "bytes": 2097152,
+            "sha256": "a8dc269c102152be2bd5eb42cf0f5d13fd8d10dadf6fadd88df802caf26e9c42"
+          }
+        }
+      },
+      "frame_png_sha256": "4795362b54375e574e4141fa27a2018f1ac324dc7313b0160d86db3abbd524a1"
+    },
+    {
+      "id": 1794363409836,
+      "purpose": "restore latest executable with native presentation",
+      "release": {
+        "build": "a3445c2abf1c-2590a9ee019e",
+        "executable": {
+          "sha256": "be7cfdb9b80dc7072b0810ec4e022cbdf2850b481b26a91eeabebb74660e7076",
+          "bytes": 2983936
+        },
+        "config": {
+          "sha256": "acc8c588253415a8a1b752de072009ea82eba90a79c4f02e5fece5870dc30361",
+          "bytes": 99
+        },
+        "rom": {
+          "sha256": "a8dc269c102152be2bd5eb42cf0f5d13fd8d10dadf6fadd88df802caf26e9c42",
+          "bytes": 2097152
+        },
+        "input": {
+          "sha256": "cf4ec39202ab35e27372506ad11a7c98b94684befc206abe58c5a23fbd9d1bce",
+          "bytes": 900
+        }
+      },
+      "reference": {
+        "workload": "intro",
+        "phase": "complete",
+        "frame": 900,
+        "warmup": 300,
+        "frames": 600,
+        "measured": 600,
+        "core_seconds": 0.272595194,
+        "core_fps": 2201.065951294798,
+        "realtime": 36.85179901762948,
+        "instrumented_wall_fps": 2082.440306284626,
+        "p95_core_ms": 0.571759,
+        "worst_core_ms": 0.9601149999999999,
+        "missed_core_deadlines": 0,
+        "dots": 42134398,
+        "video": "186dc800c2a88b6a",
+        "audio_hash": "463a5d5bbb8709b8",
+        "samples": 482190,
+        "pc": "4e65",
+        "audio_rate": 48000,
+        "audio_mode": "generated_and_hashed_not_played"
+      },
+      "startup_accepted": true,
+      "report": {
+        "audio_hash": "463a5d5bbb8709b8",
+        "audio_mode": "generated_and_hashed_not_played",
+        "audio_rate": 48000,
+        "core_fps": 74.17342608171381,
+        "core_seconds": 8.08915041,
+        "dots": 42134398,
+        "frame": 900,
+        "frames": 600,
+        "instrumented_wall_fps": 62.75569781619591,
+        "measured": 600,
+        "missed_core_deadlines": 108,
+        "p95_core_ms": 18.423229,
+        "pc": "4e65",
+        "phase": "complete",
+        "realtime": 1.2418638291162294,
+        "samples": 482190,
+        "video": "186dc800c2a88b6a",
+        "warmup": 300,
+        "workload": "intro",
+        "worst_core_ms": 24.657097
+      },
+      "verification": {
+        "status": "match",
+        "differences": {}
+      },
+      "launch_mode": "managed_3dsx",
+      "run_config": {
+        "frames": 600,
+        "presentation": "native",
+        "telemetry_ms": 1000,
+        "warmup": 300,
+        "workload": "intro"
+      },
+      "diagnostics": {
+        "presentation_ms_total": 943.7502200000005,
+        "presentation_frames": 600,
+        "network_total_ms": 347.155845,
+        "network_calls": 16,
+        "network_last_ms": 134.408849,
+        "network_max_ms": 134.408849
+      },
+      "returned_launcher": {
+        "sha256": "1e1df20beea278f7a49d6fbf87e963c94faad009fff05471b23b44b9f605f1c5",
+        "confirmed": {
+          "build": "a3445c2abf1c-2590a9ee019e",
+          "config": {
+            "bytes": 99,
+            "sha256": "acc8c588253415a8a1b752de072009ea82eba90a79c4f02e5fece5870dc30361"
+          },
+          "executable": {
+            "bytes": 2983936,
+            "sha256": "be7cfdb9b80dc7072b0810ec4e022cbdf2850b481b26a91eeabebb74660e7076"
+          },
+          "input": {
+            "bytes": 900,
+            "sha256": "cf4ec39202ab35e27372506ad11a7c98b94684befc206abe58c5a23fbd9d1bce"
+          },
+          "rom": {
+            "bytes": 2097152,
+            "sha256": "a8dc269c102152be2bd5eb42cf0f5d13fd8d10dadf6fadd88df802caf26e9c42"
+          }
+        },
+        "previous": {
+          "build": "a3445c2abf1c-32c9858616a1",
+          "config": {
+            "bytes": 99,
+            "sha256": "acc8c588253415a8a1b752de072009ea82eba90a79c4f02e5fece5870dc30361"
+          },
+          "executable": {
+            "bytes": 2983700,
+            "sha256": "c88e12ffe953fef943e3d2e5a9b4490e0eeae3fc0683a536936adc9761dd0b19"
+          },
+          "input": {
+            "bytes": 900,
+            "sha256": "cf4ec39202ab35e27372506ad11a7c98b94684befc206abe58c5a23fbd9d1bce"
+          },
+          "rom": {
+            "bytes": 2097152,
+            "sha256": "a8dc269c102152be2bd5eb42cf0f5d13fd8d10dadf6fadd88df802caf26e9c42"
+          }
+        }
+      },
+      "frame_png_sha256": "4795362b54375e574e4141fa27a2018f1ac324dc7313b0160d86db3abbd524a1"
+    }
+  ],
+  "known_limits": [
+    "Physical recovery can be necessary after a hard crash or interrupted launcher replacement.",
+    "Speaker playback and paced-gameplay acceptance are unfinished.",
+    "Reported top-screen flicker remains deferred.",
+    "CIA and 3DSX launch environments and instrumented performance must be compared separately."
+  ]
+}

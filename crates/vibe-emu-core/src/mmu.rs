@@ -274,7 +274,9 @@ impl Mmu {
     /// device-local queues already exclude their next observable event.
     #[inline]
     pub(crate) fn cpu_batch_idle_cycles(&self, double_speed: bool) -> u16 {
-        if self.dma_active() || self.gdma_active() || self.serial.transfer_active() {
+        // External serial advances only when the host supplies an edge between
+        // CPU calls. It has no autonomous deadline inside a peripheral batch.
+        if self.dma_active() || self.gdma_active() || self.serial.internal_clock_active() {
             return 0;
         }
         self.peripheral_batch

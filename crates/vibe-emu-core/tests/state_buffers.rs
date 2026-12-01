@@ -64,12 +64,61 @@ fn buffers_restore_hardware_and_audio_without_a_state_store() {
             reference.mmu.ppu.clear_frame_flag();
             restored.mmu.ppu.clear_frame_flag();
         }
-        let before = restored.save_state().unwrap();
+        // Save envelopes contain the current wall-clock second (and its
+        // checksum). Compare every machine field without depending on both
+        // captures happening within the same second.
+        let before = serde_json::to_value(&restored).unwrap();
         assert!(
             restored
                 .load_state(&checkpoint[..checkpoint.len() / 2])
                 .is_err()
         );
-        assert_eq!(restored.save_state().unwrap(), before);
+        assert_eq!(serde_json::to_value(&restored).unwrap(), before);
+    }
+}
+
+#[test]
+fn states_preserve_the_extra_envelope_trigger_tick() {
+    for model in [
+        Model::default(),
+        Model::Mgb,
+        Model::Cgb(Default::default()),
+        Model::Agb,
+    ] {
+        let mut gb = machine(model);
+        let audio = gb.mmu.apu.enable_output(48_000);
+        while gb.mmu.apu.sequencer_step() != 6 {
+            gb.cpu.step(&mut gb.mmu);
+            assert!(gb.cpu.cycles < 100_000);
+        }
+        // Period zero reloads as eight, plus one when triggered immediately
+        // before the envelope sequencer step. Nine is a valid live timer.
+        for (envelope, trigger) in [(0xff12, 0xff14), (0xff17, 0xff19), (0xff21, 0xff23)] {
+            gb.mmu.apu.write_reg(envelope, 0xf0);
+            gb.mmu.apu.write_reg(trigger, 0x80);
+        }
+        assert_eq!(gb.mmu.apu.ch1_envelope_timer(), 9);
+        assert_eq!(gb.mmu.apu.ch2_envelope_timer(), 9);
+        assert_eq!(gb.mmu.apu.ch4_envelope_timer(), 9);
+        while audio.pop_stereo().is_some() {}
+        let state = gb.save_state().unwrap();
+        let mut restored = machine(model);
+        let restored_audio = restored.mmu.apu.enable_output(48_000);
+        restored.load_state(&state).unwrap();
+        for _ in 0..2000 {
+            gb.cpu.step(&mut gb.mmu);
+            restored.cpu.step(&mut restored.mmu);
+            assert_eq!(
+                gb.capture_boot_handoff_snapshot(),
+                restored.capture_boot_handoff_snapshot()
+            );
+            loop {
+                let sample = audio.pop_stereo();
+                assert_eq!(sample, restored_audio.pop_stereo());
+                if sample.is_none() {
+                    break;
+                }
+            }
+        }
     }
 }

@@ -8,3 +8,6 @@
 test_roms/
 bootroms/
 imgui.ini
+
+# Python benchmark tooling caches
+__pycache__/

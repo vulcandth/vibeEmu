@@ -1,0 +1,37 @@
+{
+  "rom_sha256": "a8dc269c102152be2bd5eb42cf0f5d13fd8d10dadf6fadd88df802caf26e9c42",
+  "input_sha256": "ee3677b85077ccd8c4f7645ff2fbf84a569cd7e10ae988783bc1ef9a32f58305",
+  "frames": 12600,
+  "warmup": 9000,
+  "checkpoints": {
+    "upstairs": {
+      "frame": 6240,
+      "png_sha256": "e4dce7f439b4c19b47c32c277c321f3bb9e2bd6701ca9eddbc64d20559aba22f"
+    },
+    "downstairs": {
+      "frame": 6458,
+      "png_sha256": "b76e523adaa2db7331c825cec986b1b742f2299f88a4c4f337bf44cb75aafb73"
+    },
+    "mom_dialogue": {
+      "frame": 6872,
+      "png_sha256": "d2f7fc47766711c671933fa14d4e8a02c096437667cc7ba37844c63a06cc35d4"
+    },
+    "outside": {
+      "frame": 8992,
+      "png_sha256": "692699afb1ad67762069b9bf83225f08afc8ca0ac4ab3b49b48b731ce34372e6"
+    },
+    "walking_west": {
+      "frame": 9600,
+      "png_sha256": "0f70f588b083402f145a8f5bfb440468f7a80bf94af9a3320d4923492fda4b3f"
+    },
+    "walking_town": {
+      "frame": 10200,
+      "png_sha256": "b0a8312ee390288f2aaa118ed0bdced7024a8a3f4336b08006a4d218b4fb635d"
+    },
+    "still_outdoors": {
+      "frame": 12600,
+      "png_sha256": "12874db53fd13ed73f78093c2f5de0ecfc72d5f971a52a17ba619285bd762afd"
+    }
+  },
+  "note": "Host screenshots inspected locally; Mom debug-radio dialogue confirmed; no ROM, save data or screenshot bytes included."
+}

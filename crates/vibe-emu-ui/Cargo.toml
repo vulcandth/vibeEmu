@@ -16,6 +16,7 @@ mobile-system = ["vibe-emu-mobile/system"]
 default = ["mobile-bundled"]
 
 [dependencies]
+vibe-emu-link = { path = "../vibe-emu-link" }
 vibe-emu-frontend = { path = "../vibe-emu-frontend" }
 vibe-emu-core.workspace = true
 vibe-emu-mobile = { path = "../vibe-emu-mobile" }

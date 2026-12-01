@@ -58,6 +58,12 @@ pub trait LinkPort: Send {
         true
     }
 
+    /// Permit batching while SC has no transfer in progress. Hosts opting in
+    /// must observe the instruction that starts a transfer before pacing clocks.
+    fn allows_idle_batching(&self) -> bool {
+        false
+    }
+
     /// Transfer a byte over the link. Returns the byte received from the
     /// partner. Implementations may perform the transfer immediately.
     fn transfer(&mut self, byte: u8) -> u8;
@@ -147,6 +153,9 @@ pub struct Serial {
     dmg_compat: bool,
     // DIV clocks this second divider stage; SC writes restart it low.
     master_clock: bool,
+    // Host observation boundary, not emulated state. Do not change save files.
+    #[serde(skip)]
+    write_epoch: u64,
 }
 
 impl fmt::Debug for Serial {
@@ -231,6 +240,7 @@ impl Serial {
             model,
             dmg_compat: false,
             master_clock: false,
+            write_epoch: 0,
         }
     }
 
@@ -275,6 +285,9 @@ impl Serial {
 
     /// Writes the SB/SC registers.
     pub fn write(&mut self, addr: u16, val: u8) {
+        if matches!(addr, 0xff01 | 0xff02) {
+            self.write_epoch = self.write_epoch.wrapping_add(1);
+        }
         match addr {
             0xFF01 => {
                 self.sb = val;
@@ -374,13 +387,29 @@ impl Serial {
         );
     }
 
+    /// Latch an asynchronous internal-clock reply without advancing guest time.
+    /// Network frontends must yield while this returns false, then retry before
+    /// executing another instruction. External clocks remain host-driven.
+    pub fn prepare_internal_transfer(&mut self, double_speed: bool) -> bool {
+        !self.internal_clock_active() || self.poll_transfer_byte(true, double_speed)
+    }
+
     /// Whether HALT must keep polling a serial transfer at M-cycle granularity.
-    pub(crate) fn transfer_active(&self) -> bool {
+    pub fn transfer_active(&self) -> bool {
         self.transfer.is_some()
+    }
+
+    pub(crate) fn write_epoch(&self) -> u64 {
+        self.write_epoch
+    }
+
+    pub(crate) fn internal_clock_active(&self) -> bool {
+        self.transfer.as_ref().is_some_and(|t| t.internal_clock)
     }
 
     pub(crate) fn requires_instruction_polling(&self) -> bool {
         self.port.requires_instruction_polling()
+            && (self.transfer_active() || !self.port.allows_idle_batching())
     }
 
     /// Advance serial by an explicit number of dot-domain divider `steps`.
@@ -412,17 +441,22 @@ impl Serial {
         double_speed: bool,
         if_reg: &mut u8,
     ) {
-        if !self.transfer.as_ref().is_some_and(|s| s.internal_clock)
-            || !self.poll_transfer_byte(true, double_speed)
-        {
+        if !self.internal_clock_active() {
             return;
         }
+        let ready = self.poll_transfer_byte(true, double_speed);
         let mask = 1 << self.clock_bit();
         let mut div = prev_div;
         for _ in 0..steps {
             let next = div.wrapping_add(1);
             if div & mask != 0 && next & mask == 0 {
-                self.master_edge(if_reg);
+                // SC may be written immediately before the divider's first
+                // falling edge. Preserve that first-stage phase even when the
+                // host must wait for a network reply at the next instruction
+                // boundary. No incoming data bit is consumed on this edge.
+                if ready || !self.master_clock {
+                    self.master_edge(if_reg);
+                }
             }
             div = next;
         }

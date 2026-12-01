@@ -1,0 +1,79 @@
+{
+  "status": "hardware acceptance pending",
+  "date": "2026-11-12",
+  "candidate": {
+    "release_key": "b61e25c32f6dc1fa807402f1da90fa898440232cce960e256c4fdc2dd7b0c4ba",
+    "build": "a3445c2abf1c-2b8abb1607db",
+    "executable_sha256": "ac8de410abd024b28b68ed2848ec31d19420bcf1e9672d3cf9ae2c97a60014c6",
+    "config_sha256": "14e48b4f9245ac13976b0126a9cdca63b75440f0af834ad2d519ffc36ec18e4d"
+  },
+  "checks": {
+    "trade-final-debug": {
+      "passed": 1609,
+      "failed": 0,
+      "ignored": 41
+    },
+    "trade-release-confirm": {
+      "passed": 1609,
+      "failed": 0,
+      "ignored": 41
+    },
+    "trade-platform-debug": {
+      "passed": 30,
+      "failed": 0,
+      "ignored": 0
+    },
+    "trade-platform-release": {
+      "passed": 30,
+      "failed": 0,
+      "ignored": 0
+    }
+  },
+  "strict_clippy": [
+    "workspace all targets",
+    "3DS host all targets",
+    "Horizon release"
+  ],
+  "python_native_tests": {
+    "passed": 24,
+    "failed": 0
+  },
+  "gambatte_serial_including_ignored": {
+    "passed": 45,
+    "failed": 1,
+    "known_failure": "start_wait_trigger_int8_read_if_2_dmg08_outE8_cgb04c_outE0.gbc"
+  },
+  "tcp_stream_test": {
+    "bytes": 1024,
+    "tcp_directions": 2,
+    "serial_roles": 2,
+    "high_speed_modes": 2,
+    "double_speed_modes": 2
+  },
+  "rom_mew_idle_animation": {
+    "end_reached": false,
+    "repeating_command_cycle": 768,
+    "source_commit": "6530424be6959eee696bf57e866acf61fe73e9d9"
+  },
+  "successful_hardware_trade_directions": 1,
+  "desktop_gui_loop_validated": false,
+  "restoration": {
+    "last_confirmed": "Original checkpoint cycles and battery hash restored after the verified clock-phase-client trade",
+    "current_hardware_state": "Unverified after interruption of a later build test",
+    "original_preferences_still_need_restoring": true
+  },
+  "hardware_interruption": "Keyboard interruption resolved. User subsequently paused work during final-candidate hardware testing.",
+  "successful_hardware_trade_direction": "2DS TCP client to shared-library desktop peer",
+  "trade_evidence": "clock-phase-client/trade-success.json in the private active-trade-fix directory",
+  "paused_checkpoint": {
+    "date": "2026-12-01",
+    "latest_candidate": {
+      "release_key": "e51315d9f9abb3fb0c0c83258ba032505342cf2d8cc3cc69a7ffd0a0820c5312",
+      "build": "a3445c2abf1c-2e1118b1a7e0",
+      "executable_sha256": "411d47b33357748b1212de6b1e090a179e418851afe244fe4d83b523dbf2aa86",
+      "config_sha256": "14e48b4f9245ac13976b0126a9cdca63b75440f0af834ad2d519ffc36ec18e4d"
+    },
+    "completed_trade_verification_for_latest_candidate": false,
+    "remaining": "Verify both TCP directions, isolate remaining party-menu slowdown, rerun final hardware replay and authored link checks, restore user state and preferences."
+  }
+}

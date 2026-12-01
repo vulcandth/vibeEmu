@@ -433,3 +433,58 @@ fn cpu_serial_uses_resettable_cpu_div_in_both_speed_modes() {
         );
     }
 }
+
+#[test]
+fn asynchronous_reply_preserves_first_divider_edge_at_every_start_phase() {
+    use std::sync::{
+        Arc,
+        atomic::{AtomicBool, Ordering},
+    };
+    use vibe_emu_core::serial::SerialTransferClock;
+    struct AsyncReply(Arc<AtomicBool>);
+    impl LinkPort for AsyncReply {
+        fn transfer(&mut self, _: u8) -> u8 {
+            0x3c
+        }
+        fn try_transfer_with_clock(&mut self, _: u8, _: SerialTransferClock) -> Option<u8> {
+            self.0.load(Ordering::Acquire).then_some(0x3c)
+        }
+    }
+    for fast in [false, true] {
+        for double in [false, true] {
+            for phase in 0..512u16 {
+                let available = Arc::new(AtomicBool::new(false));
+                let mut actual = Serial::new(Model::from_cgb_flag(true));
+                let mut reference = Serial::new(Model::from_cgb_flag(true));
+                actual.connect(Box::new(AsyncReply(available.clone())));
+                reference.connect(Box::new(RecordingLinkPort::new([0x3c])));
+                for serial in [&mut actual, &mut reference] {
+                    serial.write(0xff01, 0xa5);
+                    serial.write(0xff02, if fast { 0x83 } else { 0x81 });
+                }
+                let (mut irq_a, mut irq_b) = (0, 0);
+                // Final M-cycle of the instruction writing SC: it may contain
+                // the first divider-stage edge before the host can yield.
+                let dots = if double { 2 } else { 4 };
+                actual.step_steps(phase, dots, double, &mut irq_a);
+                reference.step_steps(phase, dots, double, &mut irq_b);
+                for _ in 0..5 {
+                    assert!(!actual.prepare_internal_transfer(double));
+                }
+                available.store(true, Ordering::Release);
+                assert!(actual.prepare_internal_transfer(double));
+                let mut div = phase.wrapping_add(dots);
+                while reference.transfer_active() {
+                    actual.step_steps(div, 1, double, &mut irq_a);
+                    reference.step_steps(div, 1, double, &mut irq_b);
+                    div = div.wrapping_add(1);
+                    assert_eq!(
+                        (actual.read(0xff01), actual.read(0xff02), irq_a),
+                        (reference.read(0xff01), reference.read(0xff02), irq_b),
+                        "fast={fast}, double={double}, phase={phase}, div={div}"
+                    );
+                }
+            }
+        }
+    }
+}

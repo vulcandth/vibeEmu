@@ -1,0 +1,18 @@
+# Third-party Rust dependency licenses for the console benchmark
+
+Generated with cargo-about 0.8.4 from platform/3ds/Cargo.lock. This includes
+build-time dependencies. Native SDK notices and adapted-code attribution are
+listed separately in THIRD_PARTY_NOTICES.md.
+
+{{#each licenses}}
+## {{name}}
+
+Used by:
+{{#each used_by}}
+- {{crate.name}} {{crate.version}}
+{{/each}}
+
+```text
+{{{text}}}
+```
+{{/each}}
