@@ -214,6 +214,27 @@ impl MobileHost for StdMobileHost {
                     return 1;
                 }
 
+                if *state == TcpState::Connecting {
+                    // Winsock and BSD sockets differ on repeated connect(). Check
+                    // the pending error and peer address to observe completion.
+                    return match socket.take_error() {
+                        Ok(None) => match socket.peer_addr() {
+                            Ok(_) => {
+                                *state = TcpState::Connected;
+                                1
+                            }
+                            Err(e)
+                                if e.kind() == io::ErrorKind::NotConnected
+                                    || Self::would_block(&e) =>
+                            {
+                                0
+                            }
+                            Err(_) => -1,
+                        },
+                        _ => -1,
+                    };
+                }
+
                 match socket.connect(&target.into()) {
                     Ok(()) => {
                         *state = TcpState::Connected;
@@ -373,32 +394,12 @@ impl MobileHost for StdMobileHost {
     }
 }
 
-// Minimal libc constants for EINPROGRESS on Windows are different; use libc for portability.
-// This is a small dependency and already widely used.
+#[cfg(windows)]
 mod libc {
-    #[cfg(windows)]
-    pub const EINPROGRESS: i32 = 10036; // WSAEINPROGRESS
-
-    #[cfg(windows)]
-    pub const EWOULDBLOCK: i32 = 10035; // WSAEWOULDBLOCK
-
-    #[cfg(windows)]
-    pub const EALREADY: i32 = 10037; // WSAEALREADY
-
-    #[cfg(windows)]
-    pub const EISCONN: i32 = 10056; // WSAEISCONN
-
-    #[cfg(not(windows))]
-    pub const EINPROGRESS: i32 = 115;
-
-    #[cfg(not(windows))]
-    pub const EWOULDBLOCK: i32 = 11;
-
-    #[cfg(not(windows))]
-    pub const EALREADY: i32 = 114;
-
-    #[cfg(not(windows))]
-    pub const EISCONN: i32 = 106;
+    pub const EINPROGRESS: i32 = 10036;
+    pub const EWOULDBLOCK: i32 = 10035;
+    pub const EALREADY: i32 = 10037;
+    pub const EISCONN: i32 = 10056;
 }
 
 #[cfg(test)]
