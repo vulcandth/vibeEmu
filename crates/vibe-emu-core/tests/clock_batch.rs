@@ -172,6 +172,43 @@ fn run_to(actual: &mut GameBoy, expected: &mut GameBoy, target: u64, split: bool
 }
 
 #[test]
+fn lcd_off_cpu_batches_preserve_frames_audio_and_restart() {
+    let mut program = vec![0x21, 0x00, 0xc0, 0x34, 0x7e];
+    program.extend([0; 8]);
+    program.extend([0xc3, (ENTRY + 3) as u8, ((ENTRY + 3) >> 8) as u8]);
+    for (model, double_speed) in models() {
+        let mut actual = machine(model, double_speed, &program);
+        let mut expected = machine(model, double_speed, &program);
+        for gb in [&mut actual, &mut expected] {
+            gb.mmu.write_byte(0xff40, 0);
+            gb.mmu.write_byte(0xff07, 5);
+        }
+        let audio = actual.mmu.apu.enable_output(48_000);
+        let reference_audio = expected.mmu.apu.enable_output(48_000);
+        for iteration in 0..80 {
+            if iteration == 40 || iteration == 60 {
+                let lcdc = if iteration == 40 { 0x93 } else { 0 };
+                actual.mmu.write_byte(0xff40, lcdc);
+                expected.mmu.write_byte(0xff40, lcdc);
+            }
+            compare_run(
+                &mut actual,
+                &mut expected,
+                [4, 17, 256, 4096, 16384][iteration % 5],
+            );
+            drain_equal(&audio, &reference_audio);
+            assert_eq!(actual.mmu.ppu.frame_ready(), expected.mmu.ppu.frame_ready());
+            if iteration % 8 == 0 {
+                compare_saved_observations(&actual, &expected);
+            }
+            actual.mmu.ppu.clear_frame_flag();
+            expected.mmu.ppu.clear_frame_flag();
+        }
+        compare_saved_observations(&actual, &expected);
+    }
+}
+
+#[test]
 fn opcode_and_operand_fetches_synchronize_device_boundaries() {
     for (model, double_speed) in models() {
         for case in 0..5 {

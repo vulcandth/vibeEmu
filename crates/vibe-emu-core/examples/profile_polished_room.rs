@@ -60,6 +60,8 @@ fn main() -> Result<(), Box<dyn Error>> {
         while gb.cpu.cycles < target {
             gb.cpu
                 .run_for_dots(&mut gb.mmu, (target - gb.cpu.cycles).min(4096) as u16);
+            // Consume the runner's frame notification before the next batch.
+            gb.mmu.ppu.clear_frame_flag();
         }
         if frame % 1200 == 1199
             && let Ok(directory) = env::var("VIBE_PERF_SCREENSHOTS")
