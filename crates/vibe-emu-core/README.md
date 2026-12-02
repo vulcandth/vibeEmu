@@ -1,4 +1,4 @@
-![GitHub License](https://img.shields.io/github/license/vulcandth/vibeEmu)
+[![GitHub License](https://img.shields.io/github/license/vulcandth/vibeEmu)](https://github.com/vulcandth/vibeEmu/blob/main/LICENSE)
 
 # vibe-emu-core
 
