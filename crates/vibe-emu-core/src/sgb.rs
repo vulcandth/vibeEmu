@@ -465,11 +465,11 @@ impl Sgb {
                         }
                         Transfer::Attributes => self.attribute_files.copy_from_slice(&data[..4050]),
                         Transfer::Border => {
-                            for n in 0..1024 {
-                                self.border_map[n] = word(&data, n * 2);
+                            for (n, entry) in self.border_map.iter_mut().enumerate() {
+                                *entry = word(&data, n * 2);
                             }
-                            for n in 0..64 {
-                                self.border_palettes[n] = word(&data, 2048 + n * 2);
+                            for (n, entry) in self.border_palettes.iter_mut().enumerate() {
+                                *entry = word(&data, 2048 + n * 2);
                             }
                             self.border_enabled = true;
                         }

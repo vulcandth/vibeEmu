@@ -72,8 +72,10 @@ taskset -c 1,2 target/release/examples/profile_audio_queue
 
 The queue uses 32-bit frame atomics and pointer-width index atomics on
 `armv6k-nintendo-3ds`. The target build uses the no-default-features recipe
-under [Hardware validation](#hardware-validation). Callback service time and
-underruns during playback still require a physical console.
+under [Hardware validation](#hardware-validation). A smoke executable that
+pushes and pops frames also linked against devkitARM and libctru as an ARM
+EABI5 ELF. Callback service time and underruns during playback still require
+a physical console.
 
 ## Whole-branch comparison against main
 
