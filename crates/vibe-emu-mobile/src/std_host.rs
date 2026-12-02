@@ -1,4 +1,11 @@
-use std::{fs, io, net::SocketAddr, path::PathBuf};
+#![forbid(unsafe_code)]
+
+use std::{
+    fs,
+    io::{self, Read},
+    net::{SocketAddr, UdpSocket},
+    path::PathBuf,
+};
 
 use std::mem::MaybeUninit;
 
@@ -10,7 +17,7 @@ use crate::{MOBILE_CONFIG_SIZE, MOBILE_MAX_CONNECTIONS, MobileAddr, MobileHost, 
 enum ConnState {
     Empty,
     Tcp(Socket, TcpState),
-    Udp(Socket),
+    Udp(UdpSocket),
 }
 
 #[derive(Debug, Copy, Clone, PartialEq, Eq)]
@@ -110,22 +117,6 @@ impl StdMobileHost {
     fn already_connected(err: &io::Error) -> bool {
         matches!(err.raw_os_error(), Some(code) if code == libc::EISCONN)
     }
-
-    fn recv_into(socket: &Socket, out: &mut [u8]) -> io::Result<usize> {
-        let mut buf: Vec<MaybeUninit<u8>> = vec![MaybeUninit::uninit(); out.len()];
-        let n = socket.recv(&mut buf)?;
-        let init = unsafe { std::slice::from_raw_parts(buf.as_ptr() as *const u8, n) };
-        out[..n].copy_from_slice(init);
-        Ok(n)
-    }
-
-    fn recv_from_into(socket: &Socket, out: &mut [u8]) -> io::Result<(usize, socket2::SockAddr)> {
-        let mut buf: Vec<MaybeUninit<u8>> = vec![MaybeUninit::uninit(); out.len()];
-        let (n, addr) = socket.recv_from(&mut buf)?;
-        let init = unsafe { std::slice::from_raw_parts(buf.as_ptr() as *const u8, n) };
-        out[..n].copy_from_slice(init);
-        Ok((n, addr))
-    }
 }
 
 impl MobileHost for StdMobileHost {
@@ -187,7 +178,7 @@ impl MobileHost for StdMobileHost {
                 if Self::bind_any(&socket, addr, bind_port).is_err() {
                     return false;
                 }
-                ConnState::Udp(socket)
+                ConnState::Udp(socket.into())
             }
         };
 
@@ -233,7 +224,7 @@ impl MobileHost for StdMobileHost {
                     Err(_) => -1,
                 }
             }
-            ConnState::Udp(socket) => match socket.connect(&target.into()) {
+            ConnState::Udp(socket) => match socket.connect(target) {
                 Ok(()) => 1,
                 Err(_) => -1,
             },
@@ -295,7 +286,7 @@ impl MobileHost for StdMobileHost {
                         Ok(a) => a,
                         Err(_) => return -1,
                     };
-                    match socket.send_to(data, &target.into()) {
+                    match socket.send_to(data, target) {
                         Ok(n) => n as i32,
                         Err(e) if e.kind() == io::ErrorKind::WouldBlock => 0,
                         Err(_) => -1,
@@ -322,7 +313,7 @@ impl MobileHost for StdMobileHost {
             return -1;
         };
 
-        match &self.conns[idx] {
+        match &mut self.conns[idx] {
             ConnState::Tcp(socket, _state) => match data {
                 None => {
                     let mut one = [MaybeUninit::<u8>::uninit(); 1];
@@ -333,7 +324,7 @@ impl MobileHost for StdMobileHost {
                         Err(_) => -1,
                     }
                 }
-                Some(buf) => match Self::recv_into(socket, buf) {
+                Some(buf) => match socket.read(buf) {
                     Ok(0) => -2,
                     Ok(n) => n as i32,
                     Err(e) if e.kind() == io::ErrorKind::WouldBlock => 0,
@@ -346,31 +337,25 @@ impl MobileHost for StdMobileHost {
                 };
 
                 if let Some(addr_out) = addr_out {
-                    match Self::recv_from_into(socket, buf) {
+                    match socket.recv_from(buf) {
                         Ok((n, addr)) => {
-                            if let Some(sa) = addr.as_socket() {
-                                match sa {
-                                    SocketAddr::V4(v4) => {
-                                        *addr_out = MobileAddr::V4 {
-                                            host: v4.ip().octets(),
-                                            port: v4.port(),
-                                        };
-                                    }
-                                    SocketAddr::V6(v6) => {
-                                        *addr_out = MobileAddr::V6 {
-                                            host: v6.ip().octets(),
-                                            port: v6.port(),
-                                        };
-                                    }
-                                }
-                            }
+                            *addr_out = match addr {
+                                SocketAddr::V4(v4) => MobileAddr::V4 {
+                                    host: v4.ip().octets(),
+                                    port: v4.port(),
+                                },
+                                SocketAddr::V6(v6) => MobileAddr::V6 {
+                                    host: v6.ip().octets(),
+                                    port: v6.port(),
+                                },
+                            };
                             n as i32
                         }
                         Err(e) if e.kind() == io::ErrorKind::WouldBlock => 0,
                         Err(_) => -1,
                     }
                 } else {
-                    match Self::recv_into(socket, buf) {
+                    match socket.recv(buf) {
                         Ok(n) => n as i32,
                         Err(e) if e.kind() == io::ErrorKind::WouldBlock => 0,
                         Err(_) => -1,
@@ -408,4 +393,91 @@ mod libc {
 
     #[cfg(not(windows))]
     pub const EISCONN: i32 = 106;
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use std::{
+        io::Write,
+        net::{Shutdown, TcpStream},
+        time::{Duration, Instant},
+    };
+
+    fn eventually(mut ready: impl FnMut() -> bool) {
+        let deadline = Instant::now() + Duration::from_secs(5);
+        while !ready() {
+            assert!(Instant::now() < deadline, "loopback operation timed out");
+            std::thread::yield_now();
+        }
+    }
+
+    #[test]
+    fn tcp_poll_partial_reads_and_eof() {
+        let mut host = StdMobileHost::new(PathBuf::new());
+        let addr = MobileAddr::V4 {
+            host: [127, 0, 0, 1],
+            port: 0,
+        };
+        assert!(host.sock_open(0, MobileSockType::Tcp, &addr, 0));
+        assert!(host.sock_listen(0));
+        let ConnState::Tcp(listener, _) = &host.conns[0] else {
+            unreachable!()
+        };
+        let port = listener.local_addr().unwrap().as_socket().unwrap().port();
+        let mut peer = TcpStream::connect((std::net::Ipv4Addr::LOCALHOST, port)).unwrap();
+        eventually(|| host.sock_accept(0));
+        let mut out = [0x55; 6];
+        assert_eq!(host.sock_recv(0, Some(&mut out), None), 0);
+        peer.write_all(b"abcd").unwrap();
+        peer.shutdown(Shutdown::Write).unwrap();
+        assert_eq!(host.sock_recv(0, None, None), 0);
+        let mut used = 0;
+        eventually(|| {
+            let end = (used + 2).min(4);
+            let n = host.sock_recv(0, Some(&mut out[used..end]), None);
+            assert!(n >= 0);
+            used += n as usize;
+            used == 4
+        });
+        assert_eq!(&out, b"abcdUU");
+        eventually(|| host.sock_recv(0, None, None) == -2);
+        assert_eq!(host.sock_recv(0, Some(&mut out), None), -2);
+        host.sock_close(0);
+        assert_eq!(host.sock_recv(0, Some(&mut out), None), -1);
+    }
+
+    #[test]
+    fn udp_recv_preserves_datagrams_sender_and_unused_buffer() {
+        let mut host = StdMobileHost::new(PathBuf::new());
+        let peer = UdpSocket::bind("127.0.0.1:0").unwrap();
+        let addr = MobileAddr::V4 {
+            host: [127, 0, 0, 1],
+            port: peer.local_addr().unwrap().port(),
+        };
+        assert!(host.sock_open(0, MobileSockType::Udp, &addr, 0));
+        assert_eq!(host.sock_connect(0, &addr), 1);
+        let ConnState::Udp(socket) = &host.conns[0] else {
+            unreachable!()
+        };
+        let local = socket.local_addr().unwrap();
+        let mut out = [0x55; 4];
+        let mut sender = MobileAddr::None;
+        assert_eq!(host.sock_recv(0, Some(&mut out), Some(&mut sender)), 0);
+        assert!(sender.to_socket_addr().is_none());
+        peer.send_to(b"ab", local).unwrap();
+        assert_eq!(host.sock_recv(0, None, Some(&mut sender)), 0);
+        eventually(|| host.sock_recv(0, Some(&mut out), Some(&mut sender)) == 2);
+        assert_eq!(&out, b"abUU");
+        assert_eq!(sender.to_socket_addr(), Some(peer.local_addr().unwrap()));
+        peer.send_to(b"", local).unwrap();
+        sender = MobileAddr::None;
+        eventually(|| {
+            assert_eq!(host.sock_recv(0, Some(&mut out), Some(&mut sender)), 0);
+            sender.to_socket_addr().is_some()
+        });
+        peer.send_to(b"c", local).unwrap();
+        eventually(|| host.sock_recv(0, Some(&mut out), None) == 1);
+        assert_eq!(&out, b"cbUU");
+    }
 }
