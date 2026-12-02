@@ -546,7 +546,7 @@ pub(super) fn submenu(
     let screen = ui.ctx().content_rect();
     let parent = ui
         .ctx()
-        .read_response(menu::find_menu_root(ui).id)
+        .read_response(menu::find_menu_root(ui).unique_id)
         .map_or(ui.max_rect(), |response| response.rect);
     let margin = egui::Frame::menu(ui.style()).total_margin().sum();
     // Native submenu anchors are inset by half the menu frame; their gap is

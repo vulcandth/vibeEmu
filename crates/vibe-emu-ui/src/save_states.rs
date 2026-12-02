@@ -154,7 +154,7 @@ impl StateUi {
                     .notify_until
                     .is_some_and(|until| Instant::now() < until)
             {
-                egui::Area::new(egui::Id::new("state-notification"))
+                egui::Area::new(egui::Id::unique("state-notification"))
                     .anchor(egui::Align2::RIGHT_TOP, [-12.0, 64.0])
                     .interactable(false)
                     .show(ctx, |ui| {

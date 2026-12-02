@@ -16,7 +16,7 @@ impl TabViewer for Viewer<'_> {
     }
 
     fn id(&mut self, tab: &mut Panel) -> egui::Id {
-        egui::Id::new(("develop-panel", *tab))
+        egui::Id::unique(("develop-panel", *tab))
     }
 
     fn scroll_bars(&self, tab: &Panel) -> [bool; 2] {

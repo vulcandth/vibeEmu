@@ -11,7 +11,7 @@ impl VibeEmuApp {
         let bank = snapshot.debugger.active_rom_bank.min(0xff) as u8;
         // Each viewport follows independently; one panel must not consume another
         // panel's follow request. Manual Go still takes precedence in this frame.
-        let follow_id = ui.id().with("last-disassembly-pc");
+        let follow_id = ui.scope_id().with("last-disassembly-pc");
         let changed = ui.data_mut(|data| {
             let previous = data.get_temp::<(u16, u8)>(follow_id);
             data.insert_temp(follow_id, (pc, bank));
