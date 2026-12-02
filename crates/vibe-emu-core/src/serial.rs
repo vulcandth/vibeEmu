@@ -45,6 +45,9 @@ impl Default for SerialTransferClock {
 /// }
 /// ```
 pub trait LinkPort: Send {
+    /// Advance a host-driven peripheral by elapsed emulated dots.
+    fn advance_time(&mut self, _dots: u32, _clock_hz: u32) {}
+
     /// Return a portable stub configuration, or None for an external session.
     /// Custom endpoints are conservatively excluded from save states.
     fn save_state_stub(&self) -> Option<bool> {
@@ -208,6 +211,9 @@ fn default_port() -> Box<dyn LinkPort + Send> {
 }
 
 impl Serial {
+    pub(crate) fn advance_time(&mut self, dots: u32) {
+        self.port.advance_time(dots, self.model.clock_hz());
+    }
     pub(crate) fn state_supported(&self) -> bool {
         self.port.save_state_stub().is_some()
     }

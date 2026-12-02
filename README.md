@@ -127,6 +127,19 @@ The desktop UI builds with **Mobile Adapter GB** support enabled by default
 using the vendored `crates/vibe-emu-mobile/vendor/libmobile-0.2.2` sources.
 This requires a working C toolchain on your platform.
 
+Select **Mobile Adapter** in the desktop serial menu or Android **Settings → Peripherals**.
+Choose the device color, metering, DNS servers, P2P port (default 1027), and optional relay, then apply the settings.
+DNS and relay fields accept numeric IPv4 or IPv6 addresses with an optional port (for example, `[::1]:31227`).
+Blank fields disable the override. DNS defaults to port 53 and relay to port 31227.
+The assigned phone number appears in the peripheral settings. Headless mode prints it to standard output.
+
+Headless runs require `--mobile` to attach the adapter. For example,
+`vibe-emu-ui game.gbc --headless --mobile --mobile-relay 127.0.0.1:31227` uses a local relay.
+Command-line overrides are stored in the adapter profile selected by `--mobile-config`.
+Android keeps its own profile in app storage. Adapter time advances with the emulated console and pauses with it.
+Reset keeps the external adapter connected. Disconnect it before saving or loading a machine state.
+The bundled backend supports TCP, DNS over UDP, direct P2P calls, and relays. Its general UDP open/close commands are unimplemented.
+
 **License Notice**: The bundled `libmobile` library is licensed under the
 **GNU Lesser General Public License (LGPL) v3**. See
 `crates/vibe-emu-mobile/vendor/libmobile-0.2.2/COPYING.LESSER` for the full

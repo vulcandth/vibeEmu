@@ -411,15 +411,18 @@ fun EmulatorScreen(
 
     var appliedSerial by remember { mutableStateOf<SerialPeripheral?>(null) }
 
-    fun applySerialPeripheral(peripheral: SerialPeripheral) {
-        if (!emulator.isReady() || appliedSerial == peripheral) return
+    var appliedMobile by remember { mutableStateOf<MobileSettings?>(null) }
+
+    fun applySerialPeripheral(peripheral: SerialPeripheral, settings: MobileSettings) {
+        if (!emulator.isReady() || (appliedSerial == peripheral && appliedMobile == settings)) return
         when (peripheral) {
             SerialPeripheral.None -> emulator.disableMobileAdapter()
             SerialPeripheral.MobileAdapterGb -> {
                 val configPath = File(context.filesDir, "mobile_adapter.cfg").absolutePath
-                val ok = emulator.enableMobileAdapter(configPath)
+                val ok = emulator.enableMobileAdapter(configPath, settings)
                 if (!ok) {
-                    // Fall back to None; UI will reflect this on next state update.
+                    emulator.disableMobileAdapter()
+                    states.error = "Unable to connect Mobile Adapter. Check the IP addresses and ports."
                     options = options.copy(serialPeripheral = SerialPeripheral.None)
                     optionsRepository.save(options)
                     appliedSerial = SerialPeripheral.None
@@ -427,6 +430,8 @@ fun EmulatorScreen(
                 }
             }
         }
+        appliedMobile = settings
+        appliedSerial = peripheral
     }
 
     fun applyRuntimeOptions(newOptions: AppOptions) {
@@ -434,10 +439,9 @@ fun EmulatorScreen(
         emulator.outputVolume = if (newOptions.soundEnabled) newOptions.volume else 0
         emulator.monoOutput = newOptions.mono
         emulator.setDmgNeutralPalette(newOptions.dmgNeutralPalette)
-        applySerialPeripheral(newOptions.serialPeripheral)
+        applySerialPeripheral(newOptions.serialPeripheral, newOptions.mobile)
 
         emulator.setShowBorder(newOptions.showSgbBorder)
-        appliedSerial = options.serialPeripheral
     }
 
     var status by rememberSaveable { mutableStateOf("Select an instance to play") }
@@ -722,6 +726,7 @@ fun EmulatorScreen(
 
         if (screen == UiScreen.Options) {
             OptionsScreen(
+                mobilePhoneNumber = emulator::mobilePhoneNumber,
                 options = options,
                 onOptionsChange = { updated ->
                     try {

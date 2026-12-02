@@ -17,9 +17,8 @@ pub struct SerialConfig {
     pub peripheral: SerialPeripheralKind,
     pub link_host: String,
     pub link_port: String,
-    pub mobile_dns1: String,
-    pub mobile_dns2: String,
-    pub mobile_relay: String,
+    #[serde(flatten)]
+    pub mobile: vibe_emu_mobile::MobileSettings,
 }
 
 impl Default for SerialConfig {
@@ -28,9 +27,7 @@ impl Default for SerialConfig {
             peripheral: SerialPeripheralKind::None,
             link_host: "127.0.0.1".to_string(),
             link_port: "5000".to_string(),
-            mobile_dns1: String::new(),
-            mobile_dns2: String::new(),
-            mobile_relay: String::new(),
+            mobile: Default::default(),
         }
     }
 }

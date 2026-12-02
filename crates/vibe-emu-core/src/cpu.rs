@@ -794,7 +794,8 @@ impl Cpu {
             self.step_with_halt_batch(mmu, dots.min(256));
             return;
         }
-        let target = self.cycles + u64::from(dots);
+        let start = self.cycles;
+        let target = start + u64::from(dots);
         mmu.begin_peripheral_batch();
         mmu.apu.begin_cpu_batch();
         mmu.begin_ppu_batch();
@@ -803,7 +804,7 @@ impl Cpu {
         while self.cycles < target {
             let before = self.cycles;
             if self.halted {
-                self.step_with_halt_batch(mmu, (target - self.cycles) as u16);
+                self.step_halt_inner(mmu, (target - self.cycles) as u16);
             } else {
                 self.step_instruction(mmu);
             }
@@ -821,6 +822,7 @@ impl Cpu {
         mmu.end_ppu_batch();
         mmu.apu.end_cpu_batch();
         mmu.end_peripheral_batch();
+        mmu.serial.advance_time((self.cycles - start) as u32);
     }
 
     /// Execute one instruction, or combine HALT cycles within `max_idle_dots`.
@@ -831,6 +833,12 @@ impl Cpu {
     /// the budget just as with [`Self::step`].
     /// Use `step` when observing the machine after every instruction/M-cycle.
     pub fn step_with_halt_batch(&mut self, mmu: &mut crate::mmu::Mmu, max_idle_dots: u16) {
+        let start = self.cycles;
+        self.step_halt_inner(mmu, max_idle_dots);
+        mmu.serial.advance_time((self.cycles - start) as u32);
+    }
+
+    fn step_halt_inner(&mut self, mmu: &mut crate::mmu::Mmu, max_idle_dots: u16) {
         self.synchronize_clocks(mmu);
         mmu.synchronize_ppu();
         mmu.synchronize_timer();
@@ -863,12 +871,14 @@ impl Cpu {
                 return;
             }
         }
-        self.step(mmu);
+        self.step_instruction(mmu);
     }
 
     /// Execute one instruction and update internal state accordingly.
     pub fn step(&mut self, mmu: &mut crate::mmu::Mmu) {
+        let start = self.cycles;
         self.step_instruction(mmu);
+        mmu.serial.advance_time((self.cycles - start) as u32);
     }
 
     // Keep the bounded runner's decoder in its loop, allowing clock-deadline

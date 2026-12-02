@@ -4439,7 +4439,9 @@ dependencies = [
 name = "vibe-emu-mobile"
 version = "0.0.1"
 dependencies = [
+ "serde",
  "socket2",
+ "tempfile",
  "thiserror 2.0.21",
  "vibe-emu-core",
  "vibe-emu-mobile-sys",

@@ -54,8 +54,15 @@ impl StdMobileHost {
         }
     }
 
-    fn save_config(&self) {
-        let _ = fs::write(&self.config_path, self.config);
+    fn save_config(&self) -> io::Result<()> {
+        if let Some(parent) = self
+            .config_path
+            .parent()
+            .filter(|p| !p.as_os_str().is_empty())
+        {
+            fs::create_dir_all(parent)?;
+        }
+        fs::write(&self.config_path, self.config)
     }
 
     fn idx(conn: u32) -> Option<usize> {
@@ -133,8 +140,7 @@ impl MobileHost for StdMobileHost {
             return false;
         }
         self.config[offset..offset + src.len()].copy_from_slice(src);
-        self.save_config();
-        true
+        self.save_config().is_ok()
     }
 
     fn sock_open(

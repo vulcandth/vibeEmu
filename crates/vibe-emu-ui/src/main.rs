@@ -312,11 +312,11 @@ struct Args {
     #[arg(long)]
     mobile_config: Option<std::path::PathBuf>,
 
-    #[arg(long, value_enum, default_value_t = MobileDeviceArg::Blue)]
-    mobile_device: MobileDeviceArg,
+    #[arg(long, value_enum)]
+    mobile_device: Option<MobileDeviceArg>,
 
-    #[arg(long)]
-    mobile_unmetered: bool,
+    #[arg(long, num_args = 0..=1, default_missing_value = "true", require_equals = true)]
+    mobile_unmetered: Option<bool>,
 
     #[arg(long)]
     mobile_dns1: Option<String>,
@@ -1212,9 +1212,8 @@ struct VibeEmuApp {
     mem_edit: Option<(u16, String)>,
 
     // Mobile Adapter state
-    mobile_dns1: String,
-    mobile_dns2: String,
-    mobile_relay: String,
+    mobile_config_path: PathBuf,
+    mobile_error: Option<String>,
     mobile_adapter: Option<Arc<Mutex<MobileAdapter>>>,
 
     // Serial peripheral state
@@ -1463,6 +1462,7 @@ impl VibeEmuApp {
         load_config: LoadConfig,
         ui_config_path: std::path::PathBuf,
         ui_config: UiConfig,
+        mobile_config_path: PathBuf,
         external_clock_pending: Arc<network_link::ExternalClockPending>,
         pending_timestamp: Arc<network_link::PendingTimestamp>,
         local_timestamp: Arc<std::sync::atomic::AtomicU32>,
@@ -1598,9 +1598,8 @@ impl VibeEmuApp {
             mem_viewer_goto: String::new(),
             mem_viewer_scroll_to: None,
             mem_edit: None,
-            mobile_dns1: String::new(),
-            mobile_dns2: String::new(),
-            mobile_relay: String::new(),
+            mobile_config_path,
+            mobile_error: None,
             mobile_adapter: None,
             serial_peripheral: SerialPeripheral::None,
             link_cable_state: LinkCableState::Disconnected,
@@ -1671,9 +1670,6 @@ impl VibeEmuApp {
     }
 
     fn apply_persisted_serial_settings(&mut self) {
-        self.mobile_dns1 = self.ui_config.serial.mobile_dns1.clone();
-        self.mobile_dns2 = self.ui_config.serial.mobile_dns2.clone();
-        self.mobile_relay = self.ui_config.serial.mobile_relay.clone();
         self.link_host = self.ui_config.serial.link_host.clone();
         self.link_port = self.ui_config.serial.link_port.clone();
 
@@ -1698,9 +1694,6 @@ impl VibeEmuApp {
         };
         self.ui_config.serial.link_host = self.link_host.clone();
         self.ui_config.serial.link_port = self.link_port.clone();
-        self.ui_config.serial.mobile_dns1 = self.mobile_dns1.clone();
-        self.ui_config.serial.mobile_dns2 = self.mobile_dns2.clone();
-        self.ui_config.serial.mobile_relay = self.mobile_relay.clone();
         self.save_ui_config();
     }
 
@@ -1930,46 +1923,53 @@ impl VibeEmuApp {
 
         if self.serial_peripheral == SerialPeripheral::MobileAdapter {
             ui.separator();
-            ui.label("Mobile Adapter Settings:");
+            let settings = &mut self.ui_config.serial.mobile;
+            egui::ComboBox::from_label("Device")
+                .selected_text(format!("{:?}", settings.mobile_device))
+                .show_ui(ui, |ui| {
+                    use MobileAdapterDevice::*;
+                    for device in [Blue, Yellow, Green, Red] {
+                        ui.selectable_value(
+                            &mut settings.mobile_device,
+                            device,
+                            format!("{device:?}"),
+                        );
+                    }
+                });
+            ui.checkbox(&mut settings.mobile_unmetered, "Unmetered");
             ui.horizontal(|ui| {
-                ui.label("DNS 1:");
-                if ui
-                    .add(
-                        egui::TextEdit::singleline(&mut self.mobile_dns1)
-                            .desired_width(120.0)
-                            .hint_text("8.8.8.8"),
-                    )
-                    .changed()
-                {
-                    self.persist_serial_settings();
-                }
+                ui.label("P2P port");
+                ui.add(egui::DragValue::new(&mut settings.mobile_p2p_port).range(1..=65535));
             });
-            ui.horizontal(|ui| {
-                ui.label("DNS 2:");
-                if ui
-                    .add(
-                        egui::TextEdit::singleline(&mut self.mobile_dns2)
-                            .desired_width(120.0)
-                            .hint_text("8.8.4.4"),
-                    )
-                    .changed()
-                {
-                    self.persist_serial_settings();
-                }
-            });
-            ui.horizontal(|ui| {
-                ui.label("Relay:");
-                if ui
-                    .add(
-                        egui::TextEdit::singleline(&mut self.mobile_relay)
+            for (label, field) in [
+                ("Primary DNS", &mut settings.mobile_dns1),
+                ("Secondary DNS", &mut settings.mobile_dns2),
+                ("Relay", &mut settings.mobile_relay),
+            ] {
+                ui.horizontal(|ui| {
+                    ui.label(label);
+                    ui.add(
+                        egui::TextEdit::singleline(field)
                             .desired_width(180.0)
-                            .hint_text("relay.example.com:port"),
-                    )
-                    .changed()
-                {
+                            .hint_text("IP or IP:port"),
+                    );
+                });
+            }
+            if ui.button("Apply and reconnect").clicked() {
+                self.connect_mobile_adapter();
+                if self.mobile_error.is_none() {
                     self.persist_serial_settings();
                 }
-            });
+            }
+            if let Some(error) = &self.mobile_error {
+                ui.label(error);
+            }
+            if let Some(adapter) = &self.mobile_adapter
+                && let Ok(adapter) = adapter.lock()
+                && let Some(number) = adapter.phone_number()
+            {
+                ui.label(format!("Phone number: {number}"));
+            }
         }
 
         close_requested
@@ -2222,100 +2222,27 @@ impl VibeEmuApp {
     }
 
     fn connect_mobile_adapter(&mut self) {
-        let config_path = {
-            #[cfg(target_os = "windows")]
-            {
-                if let Some(appdata) = std::env::var_os("APPDATA") {
-                    std::path::PathBuf::from(appdata)
-                        .join("vibeemu")
-                        .join("mobile.config")
-                } else {
-                    std::path::PathBuf::from("mobile.config")
-                }
-            }
-            #[cfg(not(target_os = "windows"))]
-            {
-                if let Some(xdg) = std::env::var_os("XDG_DATA_HOME") {
-                    std::path::PathBuf::from(xdg)
-                        .join("vibeemu")
-                        .join("mobile.config")
-                } else if let Some(home) = std::env::var_os("HOME") {
-                    std::path::PathBuf::from(home)
-                        .join(".local")
-                        .join("share")
-                        .join("vibeemu")
-                        .join("mobile.config")
-                } else {
-                    std::path::PathBuf::from("mobile.config")
-                }
+        let config = match self.ui_config.serial.mobile.config() {
+            Ok(config) => config,
+            Err(error) => {
+                self.mobile_error = Some(error.to_owned());
+                return;
             }
         };
-
-        if let Some(parent) = config_path.parent() {
-            let _ = std::fs::create_dir_all(parent);
-        }
-
-        match MobileAdapter::new_std(config_path) {
-            Ok(mut adapter) => {
-                let dns1 = self
-                    .mobile_dns1
-                    .parse::<std::net::IpAddr>()
-                    .ok()
-                    .map(|ip| match ip {
-                        std::net::IpAddr::V4(v4) => MobileAddr::V4 {
-                            host: v4.octets(),
-                            port: 53,
-                        },
-                        std::net::IpAddr::V6(v6) => MobileAddr::V6 {
-                            host: v6.octets(),
-                            port: 53,
-                        },
-                    });
-
-                let dns2 = self
-                    .mobile_dns2
-                    .parse::<std::net::IpAddr>()
-                    .ok()
-                    .map(|ip| match ip {
-                        std::net::IpAddr::V4(v4) => MobileAddr::V4 {
-                            host: v4.octets(),
-                            port: 53,
-                        },
-                        std::net::IpAddr::V6(v6) => MobileAddr::V6 {
-                            host: v6.octets(),
-                            port: 53,
-                        },
-                    });
-
-                let config = MobileConfig {
-                    device: MobileAdapterDevice::Blue,
-                    unmetered: false,
-                    dns1: dns1.unwrap_or_default(),
-                    dns2: dns2.unwrap_or_default(),
-                    p2p_port: None,
-                    relay: MobileAddr::None,
-                    relay_token: None,
-                };
-
-                if let Err(e) = adapter.apply_config(&config) {
-                    warn!("Failed to apply mobile adapter config: {e}");
-                }
-
-                if let Err(e) = adapter.start() {
-                    warn!("Failed to start mobile adapter: {e}");
-                } else {
-                    info!("Mobile Adapter connected");
-                    let adapter = Arc::new(Mutex::new(adapter));
-                    let link_port = MobileLinkPort::new(Arc::clone(&adapter));
-                    self.mobile_adapter = Some(adapter);
-                    if let Ok(mut gb) = self.gb.lock() {
-                        gb.mmu.serial.connect(Box::new(link_port));
-                    }
-                }
+        self.disconnect_serial_peripheral();
+        match MobileAdapter::connect_std(self.mobile_config_path.clone(), &config) {
+            Ok(adapter) => {
+                let adapter = Arc::new(Mutex::new(adapter));
+                self.gb
+                    .lock()
+                    .unwrap()
+                    .mmu
+                    .serial
+                    .connect(Box::new(MobileLinkPort::new(adapter.clone())));
+                self.mobile_adapter = Some(adapter);
+                self.mobile_error = None;
             }
-            Err(e) => {
-                warn!("Failed to create mobile adapter: {e}");
-            }
+            Err(error) => self.mobile_error = Some(error.to_string()),
         }
     }
 
@@ -5553,6 +5480,33 @@ fn run_headless_frame(gb: &mut GameBoy) -> Result<(), &'static str> {
     Ok(())
 }
 
+fn default_mobile_path() -> PathBuf {
+    #[cfg(target_os = "windows")]
+    {
+        if let Some(appdata) = std::env::var_os("APPDATA") {
+            return std::path::PathBuf::from(appdata)
+                .join("vibeemu")
+                .join("mobile.config");
+        }
+    }
+
+    if let Some(xdg) = std::env::var_os("XDG_DATA_HOME") {
+        return std::path::PathBuf::from(xdg)
+            .join("vibeemu")
+            .join("mobile.config");
+    }
+
+    if let Some(home) = std::env::var_os("HOME") {
+        return std::path::PathBuf::from(home)
+            .join(".local")
+            .join("share")
+            .join("vibeemu")
+            .join("mobile.config");
+    }
+
+    std::path::PathBuf::from("mobile.config")
+}
+
 fn main() {
     crash_report::install(&ui_config::default_ui_config_path());
     let args = Args::parse();
@@ -5564,7 +5518,39 @@ fn main() {
     let _debug_enabled = args.debug;
 
     let ui_config_path = ui_config::default_ui_config_path();
-    let ui_config = ui_config::load_from_file(&ui_config_path);
+    let mut ui_config = ui_config::load_from_file(&ui_config_path);
+    let mobile_config_path = args
+        .mobile_config
+        .clone()
+        .unwrap_or_else(default_mobile_path);
+    if args.mobile {
+        ui_config.serial.peripheral = SerialPeripheralKind::MobileAdapter;
+        let settings = &mut ui_config.serial.mobile;
+        if mobile_config_path.is_file()
+            && let Ok(stored) =
+                MobileAdapter::new_std(mobile_config_path.clone()).and_then(|a| a.settings())
+        {
+            *settings = stored;
+        }
+        if let Some(device) = args.mobile_device {
+            settings.mobile_device = device.into();
+        }
+        if let Some(unmetered) = args.mobile_unmetered {
+            settings.mobile_unmetered = unmetered;
+        }
+        if let Some(port) = args.mobile_p2p_port {
+            settings.mobile_p2p_port = port;
+        }
+        if let Some(addr) = &args.mobile_dns1 {
+            settings.mobile_dns1.clone_from(addr);
+        }
+        if let Some(addr) = &args.mobile_dns2 {
+            settings.mobile_dns2.clone_from(addr);
+        }
+        if let Some(addr) = &args.mobile_relay {
+            settings.mobile_relay.clone_from(addr);
+        }
+    }
 
     let emulation_mode = if let Some(model) = args.model.as_deref() {
         match model {
@@ -5644,6 +5630,33 @@ fn main() {
     crash_report::record(&mut gb, "startup");
     if headless {
         let gb = gb.as_mut();
+        let mobile = if args.mobile {
+            let result = ui_config
+                .serial
+                .mobile
+                .config()
+                .map_err(str::to_owned)
+                .and_then(|config| {
+                    MobileAdapter::connect_std(mobile_config_path.clone(), &config)
+                        .map_err(|e| e.to_string())
+                });
+            match result {
+                Ok(adapter) => {
+                    let adapter = Arc::new(Mutex::new(adapter));
+                    gb.mmu
+                        .serial
+                        .connect(Box::new(MobileLinkPort::new(adapter.clone())));
+                    Some(adapter)
+                }
+                Err(error) => {
+                    error!("Mobile Adapter: {error}");
+                    std::process::exit(1);
+                }
+            }
+        } else {
+            None
+        };
+        let mut last_number = None;
         let target_frames = if let Some(s) = args.seconds {
             let frames = (s as f64 * f64::from(gb.model.clock_hz()) / 70_224.0).ceil() as usize;
             info!("Running headless for {s} seconds (~{frames} frames)");
@@ -5660,6 +5673,15 @@ fn main() {
                 error!("Headless run failed: {err}");
                 std::process::exit(1);
             }
+            if let Some(adapter) = &mobile {
+                let adapter = adapter.lock().unwrap();
+                if adapter.phone_number() != last_number.as_deref() {
+                    last_number = adapter.phone_number().map(str::to_owned);
+                    if let Some(number) = &last_number {
+                        println!("Mobile Adapter phone number: {number}");
+                    }
+                }
+            }
         }
 
         info!("Headless run complete");
@@ -5671,95 +5693,6 @@ fn main() {
         .clone()
         .unwrap_or_else(keybinds::default_keybinds_path);
     let keybinds = KeyBindings::load_from_file(&keybinds_path);
-
-    if args.mobile {
-        let config_path = args.mobile_config.clone().unwrap_or_else(|| {
-            #[cfg(target_os = "windows")]
-            {
-                if let Some(appdata) = std::env::var_os("APPDATA") {
-                    return std::path::PathBuf::from(appdata)
-                        .join("vibeemu")
-                        .join("mobile.config");
-                }
-            }
-
-            if let Some(xdg) = std::env::var_os("XDG_DATA_HOME") {
-                return std::path::PathBuf::from(xdg)
-                    .join("vibeemu")
-                    .join("mobile.config");
-            }
-
-            if let Some(home) = std::env::var_os("HOME") {
-                return std::path::PathBuf::from(home)
-                    .join(".local")
-                    .join("share")
-                    .join("vibeemu")
-                    .join("mobile.config");
-            }
-
-            std::path::PathBuf::from("mobile.config")
-        });
-
-        if let Some(parent) = config_path.parent() {
-            let _ = std::fs::create_dir_all(parent);
-        }
-
-        match MobileAdapter::new_std(config_path) {
-            Ok(mut adapter) => {
-                let dns1 = args.mobile_dns1.as_ref().and_then(|dns| {
-                    dns.parse::<std::net::IpAddr>().ok().map(|ip| match ip {
-                        std::net::IpAddr::V4(v4) => MobileAddr::V4 {
-                            host: v4.octets(),
-                            port: 53,
-                        },
-                        std::net::IpAddr::V6(v6) => MobileAddr::V6 {
-                            host: v6.octets(),
-                            port: 53,
-                        },
-                    })
-                });
-
-                let dns2 = args.mobile_dns2.as_ref().and_then(|dns| {
-                    dns.parse::<std::net::IpAddr>().ok().map(|ip| match ip {
-                        std::net::IpAddr::V4(v4) => MobileAddr::V4 {
-                            host: v4.octets(),
-                            port: 53,
-                        },
-                        std::net::IpAddr::V6(v6) => MobileAddr::V6 {
-                            host: v6.octets(),
-                            port: 53,
-                        },
-                    })
-                });
-
-                let config = MobileConfig {
-                    device: args.mobile_device.into(),
-                    unmetered: args.mobile_unmetered,
-                    dns1: dns1.unwrap_or_default(),
-                    dns2: dns2.unwrap_or_default(),
-                    p2p_port: args.mobile_p2p_port,
-                    relay: MobileAddr::None,
-                    relay_token: None,
-                };
-
-                if let Err(e) = adapter.apply_config(&config) {
-                    warn!("Failed to apply mobile adapter config: {e}");
-                }
-
-                if let Err(e) = adapter.start() {
-                    warn!("Failed to start mobile adapter: {e}");
-                } else {
-                    info!("Mobile Adapter enabled");
-                    let adapter = Arc::new(Mutex::new(adapter));
-                    let link_port = MobileLinkPort::new(Arc::clone(&adapter));
-                    gb.mmu.serial.connect(Box::new(link_port));
-                }
-            }
-            Err(e) => {
-                warn!("Failed to create mobile adapter: {e}");
-            }
-        }
-    }
 
     let gb = Arc::new(Mutex::new(gb));
     let external_clock_pending = Arc::new(network_link::ExternalClockPending::default());
@@ -5981,6 +5914,7 @@ fn main() {
                 load_config.clone(),
                 ui_config_path.clone(),
                 ui_config.clone(),
+                mobile_config_path,
                 external_clock_pending,
                 pending_timestamp,
                 local_timestamp,

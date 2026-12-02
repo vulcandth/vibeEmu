@@ -283,6 +283,22 @@ unsafe extern "C" {
     /// Sets the relay address.
     pub fn mobile_config_set_relay(adapter: *mut mobile_adapter, relay: *const mobile_addr);
 
+    /// Reads the numeric device ID (including unknown IDs in persisted configs) and metering.
+    pub fn mobile_config_get_device(
+        adapter: *mut mobile_adapter,
+        device: *mut c_uint,
+        unmetered: *mut bool,
+    );
+    /// Reads the configured DNS servers.
+    pub fn mobile_config_get_dns(
+        adapter: *mut mobile_adapter,
+        dns1: *mut mobile_addr,
+        dns2: *mut mobile_addr,
+    );
+    /// Reads the peer-to-peer port.
+    pub fn mobile_config_get_p2p_port(adapter: *mut mobile_adapter, port: *mut c_uint);
+    /// Reads the relay endpoint.
+    pub fn mobile_config_get_relay(adapter: *mut mobile_adapter, relay: *mut mobile_addr);
     /// Sets the relay token.
     pub fn mobile_config_set_relay_token(adapter: *mut mobile_adapter, token: *const u8);
 

@@ -66,7 +66,8 @@ class NativeBridge {
     external fun setBootRom(handle: Long, mode: Int, data: ByteArray): Boolean
     external fun clearBootRom(handle: Long, mode: Int)
 
-    external fun enableMobileAdapter(handle: Long, configPath: String): Boolean
+    external fun mobilePhoneNumber(handle: Long): String?
+    external fun enableMobileAdapter(handle: Long, configPath: String, settings: String): Boolean
     external fun disableMobileAdapter(handle: Long)
 }
 
@@ -239,10 +240,14 @@ class Emulator(private val native: NativeBridge = NativeBridge()) {
         }
     }
 
-    fun enableMobileAdapter(configPath: String): Boolean {
+    fun mobilePhoneNumber(): String = synchronized(nativeLock) {
+        if (handle == 0L) "" else native.mobilePhoneNumber(handle).orEmpty()
+    }
+
+    fun enableMobileAdapter(configPath: String, settings: MobileSettings): Boolean {
         synchronized(nativeLock) {
             if (handle == 0L) return false
-            return native.enableMobileAdapter(handle, configPath)
+            return native.enableMobileAdapter(handle, configPath, settings.json())
         }
     }
 

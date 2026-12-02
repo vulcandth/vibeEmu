@@ -2,6 +2,20 @@ package com.example.vibeemua
 
 import android.content.Context
 
+data class MobileSettings(
+    val device: String = "blue",
+    val unmetered: Boolean = false,
+    val dns1: String = "",
+    val dns2: String = "",
+    val relay: String = "",
+    val port: Int = 1027,
+) {
+    fun json() = org.json.JSONObject()
+        .put("mobile_device", device).put("mobile_unmetered", unmetered)
+        .put("mobile_dns1", dns1).put("mobile_dns2", dns2)
+        .put("mobile_relay", relay).put("mobile_p2p_port", port).toString()
+}
+
 data class AppOptions(
     val soundEnabled: Boolean = true,
     val volume: Int = 100,
@@ -10,6 +24,7 @@ data class AppOptions(
     val hideTouchWithController: Boolean = true,
     val emulationMode: EmulationMode = EmulationMode.Auto,
     val dmgNeutralPalette: Boolean = false,
+    val mobile: MobileSettings = MobileSettings(),
     val serialPeripheral: SerialPeripheral = SerialPeripheral.None,
     val enabledBootRoms: Set<BootRomMode> = emptySet(),
     val showSgbBorder: Boolean = true,
@@ -29,6 +44,14 @@ class OptionsRepository(context: Context) {
             hideTouchWithController = prefs.getBoolean("hide_touch_with_controller", true),
             emulationMode = EmulationMode.entries.firstOrNull { it.nativeId == modeId } ?: EmulationMode.Auto,
             dmgNeutralPalette = prefs.getBoolean("dmg_neutral_palette", false),
+            mobile = MobileSettings(
+                device = prefs.getString("mobile_device", "blue") ?: "blue",
+                unmetered = prefs.getBoolean("mobile_unmetered", false),
+                dns1 = prefs.getString("mobile_dns1", "") ?: "",
+                dns2 = prefs.getString("mobile_dns2", "") ?: "",
+                relay = prefs.getString("mobile_relay", "") ?: "",
+                port = prefs.getInt("mobile_p2p_port", 1027),
+            ),
             serialPeripheral = SerialPeripheral.entries.getOrNull(serialOrdinal) ?: SerialPeripheral.None,
             // DMG/CGB keys and filenames remain compatible with existing installs.
             enabledBootRoms = BootRomMode.entries.filterTo(mutableSetOf()) {
@@ -47,6 +70,12 @@ class OptionsRepository(context: Context) {
             .putBoolean("hide_touch_with_controller", options.hideTouchWithController)
             .putInt("emulation_mode", options.emulationMode.nativeId)
             .putBoolean("dmg_neutral_palette", options.dmgNeutralPalette)
+            .putString("mobile_device", options.mobile.device)
+            .putBoolean("mobile_unmetered", options.mobile.unmetered)
+            .putString("mobile_dns1", options.mobile.dns1)
+            .putString("mobile_dns2", options.mobile.dns2)
+            .putString("mobile_relay", options.mobile.relay)
+            .putInt("mobile_p2p_port", options.mobile.port)
             .putInt("serial_peripheral", options.serialPeripheral.ordinal)
             .putBoolean("show_sgb_border", options.showSgbBorder)
         BootRomMode.entries.forEach { editor.putBoolean(it.preferenceKey, it in options.enabledBootRoms) }
