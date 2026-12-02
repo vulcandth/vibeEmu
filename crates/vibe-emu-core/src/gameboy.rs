@@ -298,7 +298,8 @@ impl GameBoy {
 
     /// Resets to the power-on state, preserving cartridge and boot ROM.
     ///
-    /// This is useful when you want to re-run the boot ROM sequence.
+    /// Soft reset keeps the mapper powered. A power cycle resets bank selection,
+    /// RAM enable, and mapper control registers, retaining SRAM and RTC contents.
     pub fn reset_power_on(&mut self) {
         let sgb_extensions = self
             .mmu
@@ -323,7 +324,8 @@ impl GameBoy {
         if let Some(border) = border {
             self.mmu.ppu.set_sgb_border(border);
         }
-        if let Some(c) = cart {
+        if let Some(mut c) = cart {
+            c.power_cycle();
             self.load_cart(c);
         }
         if let Some(b) = boot {

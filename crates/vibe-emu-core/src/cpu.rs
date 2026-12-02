@@ -378,7 +378,7 @@ impl Cpu {
         let prev_dot_div = mmu.dot_div;
         mmu.dot_div = mmu.dot_div.wrapping_add(dot_cycles);
 
-        let prev_cpu_div = mmu.step_cpu_peripherals(cpu_cycles);
+        let prev_cpu_div = mmu.step_cpu_peripherals(cpu_cycles, dot_cycles);
 
         // Advance APU domains in the same order as before (2 MHz -> frame sequencer -> 1 MHz).
         mmu.apu.run_cpu_tick_steps(
@@ -854,7 +854,7 @@ impl Cpu {
                 self.cycles += u64::from(dots);
                 let prev_dot_div = mmu.dot_div;
                 mmu.dot_div = mmu.dot_div.wrapping_add(dots);
-                let prev_cpu_div = mmu.step_cpu_peripherals(cpu_cycles);
+                let prev_cpu_div = mmu.step_cpu_peripherals(cpu_cycles, dots);
                 mmu.apu
                     .run_halt_steps(dots, prev_cpu_div, prev_dot_div, self.double_speed);
                 let hblank = mmu.ppu.step(dots, &mut mmu.if_reg);

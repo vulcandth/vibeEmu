@@ -30,7 +30,7 @@ remains in Git history rather than competing with current guidance.
   bus latches, watchpoints and side-effectful reads retain their behavior.
 - CPU hot paths are inlined into the bounded runner while boundary handling
   stays separate. This helps desktop measurements but expands ARM code size.
-- Filesystem slot storage and `tempfile` are behind the default-enabled
+- Filesystem slot storage is behind the default-enabled
   `state-store` feature. The complete core and buffer save/load APIs remain
   available with `--no-default-features`, allowing the ARM core to compile.
 

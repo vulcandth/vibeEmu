@@ -215,6 +215,6 @@ Start with the hardware checklist in [PERFORMANCE.md](PERFORMANCE.md#hardware-va
 The host gate is already met for the limited corpus; further host-only
 optimization is not the next acceptance test. Rebuild and measure on the target.
 Use buffer save-state APIs and `--no-default-features` if filesystem-backed
-`state-store`/`tempfile` prevents target compilation. A library build does not
+`state-store` prevents target compilation. A library build does not
 prove that an executable links or runs. Revisit the expanded decoder's cache
 cost before assuming desktop inlining gains transfer to ARM11.
