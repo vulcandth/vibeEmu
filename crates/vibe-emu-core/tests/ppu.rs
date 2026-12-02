@@ -410,11 +410,11 @@ fn visible_sprites_are_not_dropped_by_fetch_timing() {
                     } else {
                         0x008BAC0F
                     };
-                    for x in (first_x as usize).saturating_sub(8)
-                        ..(first_x as usize + count * 8 - 8).min(160)
-                    {
+                    let start = (first_x as usize).saturating_sub(8);
+                    let end = (first_x as usize + count * 8 - 8).min(160);
+                    for (x, &pixel) in ppu.framebuffer.iter().enumerate().take(end).skip(start) {
                         assert_eq!(
-                            ppu.framebuffer[x], color,
+                            pixel, color,
                             "{model:?}, SCX={scx}, count={count}, OAM X={first_x}, pixel={x}"
                         );
                     }
