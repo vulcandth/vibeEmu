@@ -80,7 +80,7 @@ Add `vibe-emu-core` to your `Cargo.toml`:
 
 ```toml
 [dependencies]
-vibe-emu-core = "0.0.2"
+vibe-emu-core = "0.0.3"
 ```
 
 The main entry point is `GameBoy`, which holds the `cpu` and `mmu` fields.
@@ -117,6 +117,13 @@ by default; self-contained endpoints can override `requires_instruction_polling`
 For a full integration example, see the
 [vibe-emu-ui](https://github.com/vulcandth/vibeEmu/tree/main/crates/vibe-emu-ui)
 crate in the workspace.
+
+## Audio queue ownership
+
+Starting in 0.0.3, move the `AudioConsumer` returned by `Apu::enable_output`
+into the audio callback. The APU owns the producer. Code using `audio_queue`
+directly should likewise move each endpoint to its owner. Both endpoints
+implement `Send` and have dropped their previous `Clone` and `Sync` implementations.
 
 ## Third-party licenses
 

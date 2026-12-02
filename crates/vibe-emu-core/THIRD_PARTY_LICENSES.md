@@ -479,7 +479,7 @@ DEALINGS IN THE SOFTWARE.
 ### MIT License
 
 Used by:
-- [vibe-emu-core 0.0.2](https://github.com/vulcandth/vibeEmu)
+- [vibe-emu-core 0.0.3](https://github.com/vulcandth/vibeEmu)
 
 ```text
 MIT License
