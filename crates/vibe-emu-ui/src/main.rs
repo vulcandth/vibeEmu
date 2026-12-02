@@ -5537,6 +5537,22 @@ impl VibeEmuApp {
     }
 }
 
+/// Run one complete PPU frame without requiring an observation after each instruction.
+fn run_headless_frame(gb: &mut GameBoy) -> Result<(), &'static str> {
+    gb.mmu.ppu.clear_frame_flag();
+    while !gb.mmu.ppu.frame_ready() {
+        let before = gb.cpu.cycles;
+        gb.cpu.run_for_dots(&mut gb.mmu, 4096);
+        if gb.cpu.faulted {
+            return Err("CPU faulted before completing a frame");
+        }
+        if gb.cpu.cycles == before {
+            return Err("CPU made no progress before completing a frame");
+        }
+    }
+    Ok(())
+}
+
 fn main() {
     crash_report::install(&ui_config::default_ui_config_path());
     let args = Args::parse();
@@ -5628,39 +5644,21 @@ fn main() {
     crash_report::record(&mut gb, "startup");
     if headless {
         let gb = gb.as_mut();
-        enum Limit {
-            Frames(usize),
-            Seconds(u64),
-        }
-
-        let limit = if let Some(s) = args.seconds {
-            Limit::Seconds(s)
+        let target_frames = if let Some(s) = args.seconds {
+            let frames = (s as f64 * f64::from(gb.model.clock_hz()) / 70_224.0).ceil() as usize;
+            info!("Running headless for {s} seconds (~{frames} frames)");
+            frames
         } else {
-            Limit::Frames(args.frames.unwrap_or(600))
+            let frames = args.frames.unwrap_or(600);
+            info!("Running headless for {frames} frames");
+            frames
         };
 
-        match limit {
-            Limit::Frames(n) => {
-                info!("Running headless for {n} frames");
-                for _ in 0..n {
-                    crash_report::record(gb, "headless frame");
-                    gb.mmu.ppu.clear_frame_flag();
-                    while !gb.mmu.ppu.frame_ready() {
-                        gb.cpu.step(&mut gb.mmu);
-                    }
-                }
-            }
-            Limit::Seconds(s) => {
-                let target_frames =
-                    (s as f64 * f64::from(gb.model.clock_hz()) / 70_224.0).ceil() as usize;
-                info!("Running headless for {s} seconds (~{target_frames} frames)");
-                for _ in 0..target_frames {
-                    crash_report::record(gb, "headless frame");
-                    gb.mmu.ppu.clear_frame_flag();
-                    while !gb.mmu.ppu.frame_ready() {
-                        gb.cpu.step(&mut gb.mmu);
-                    }
-                }
+        for _ in 0..target_frames {
+            crash_report::record(gb, "headless frame");
+            if let Err(err) = run_headless_frame(gb) {
+                error!("Headless run failed: {err}");
+                std::process::exit(1);
             }
         }
 
@@ -6006,6 +6004,51 @@ fn main() {
 mod tests {
     use super::{TileUsageSource, TileUsageSummary, VibeEmuApp};
     use crate::ui::snapshot::PpuSnapshot;
+
+    #[test]
+    fn headless_batching_matches_scalar_frame_execution() {
+        use super::run_headless_frame;
+        use vibe_emu_core::{cartridge::Cartridge, gameboy::GameBoy, hardware::Model};
+
+        for model in [Model::default(), Model::Mgb, Model::from_cgb_flag(true)] {
+            for lcdc in [0, 0x91] {
+                let mut rom = vec![0; 0x8000];
+                rom[0x143] = if model.is_cgb() { 0x80 } else { 0 };
+                // Increment WRAM in a loop: LD HL,$C000; INC (HL); JP $0203.
+                rom[0x200..0x207].copy_from_slice(&[0x21, 0x00, 0xc0, 0x34, 0xc3, 0x03, 0x02]);
+                let machine = || {
+                    let mut gb = GameBoy::new(model);
+                    gb.mmu.load_cart(Cartridge::from_bytes(rom.clone()));
+                    gb.cpu.pc = 0x200;
+                    gb.mmu.ie_reg = 0;
+                    gb.mmu.write_byte(0xff40, lcdc);
+                    gb
+                };
+                let mut batched = machine();
+                let mut scalar = machine();
+                for _ in 0..3 {
+                    run_headless_frame(&mut batched).unwrap();
+                    scalar.mmu.ppu.clear_frame_flag();
+                    while !scalar.mmu.ppu.frame_ready() {
+                        scalar.cpu.step(&mut scalar.mmu);
+                    }
+                    assert_eq!(batched.cpu.cycles, scalar.cpu.cycles);
+                    assert_eq!(batched.cpu.debug_state(), scalar.cpu.debug_state());
+                    assert_eq!(batched.mmu.if_reg, scalar.mmu.if_reg);
+                    assert_eq!(batched.mmu.wram, scalar.mmu.wram);
+                    assert_eq!(batched.mmu.ppu.framebuffer(), scalar.mmu.ppu.framebuffer());
+                    assert!(batched.mmu.ppu.frame_ready());
+                }
+            }
+        }
+    }
+
+    #[test]
+    fn headless_fault_returns_error_instead_of_waiting_forever() {
+        let mut gb = vibe_emu_core::gameboy::GameBoy::default();
+        gb.cpu.faulted = true;
+        assert!(super::run_headless_frame(&mut gb).is_err());
+    }
 
     #[test]
     fn hardware_model_cli_selection() {
