@@ -4,6 +4,7 @@
 //! Frontends (desktop UI, mobile) live in separate crates and drive the core via
 //! the [`gameboy`] facade.
 
+#![forbid(unsafe_code)]
 #![allow(non_snake_case)]
 #![allow(dead_code)]
 #![warn(missing_docs)]
@@ -52,7 +53,7 @@ macro_rules! core_warn {
 /// Audio Processing Unit (APU) emulation.
 pub mod apu;
 
-/// Lock-free-ish audio ring buffer used by the APU.
+/// Lock-free audio ring buffer used by the APU.
 pub mod audio_queue;
 
 /// Cartridge mappers (MBC) and ROM/RAM/RTC handling.

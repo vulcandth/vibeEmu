@@ -73,3 +73,20 @@ fn buffers_restore_hardware_and_audio_without_a_state_store() {
         assert_eq!(restored.save_state().unwrap(), before);
     }
 }
+
+#[test]
+fn loading_a_state_keeps_the_live_queue_without_replaying_saved_audio() {
+    let mut gb = machine(Model::Mgb);
+    let audio = gb.mmu.apu.enable_output(48_000);
+    gb.mmu.apu.push_samples(1, -1);
+    let saved = gb.save_state().unwrap();
+    assert_eq!(audio.pop_stereo(), Some((1, -1)));
+
+    gb.mmu.apu.push_samples(2, -2);
+    gb.load_state(&saved).unwrap();
+    gb.mmu.apu.push_samples(3, -3);
+
+    assert_eq!(audio.pop_stereo(), Some((2, -2)));
+    assert_eq!(audio.pop_stereo(), Some((3, -3)));
+    assert_eq!(audio.pop_stereo(), None);
+}

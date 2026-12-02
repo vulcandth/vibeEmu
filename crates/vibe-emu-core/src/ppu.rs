@@ -6328,8 +6328,7 @@ impl Ppu {
             let mut runs: Vec<(usize, usize, bool)> = Vec::new();
             let mut start = 0usize;
             let mut cur = self.dmg_line_obj_size_16[0];
-            for x in 1..SCREEN_WIDTH {
-                let v = self.dmg_line_obj_size_16[x];
+            for (x, &v) in self.dmg_line_obj_size_16.iter().enumerate().skip(1) {
                 if v != cur {
                     runs.push((start, x.saturating_sub(1), cur));
                     start = x;
@@ -6347,8 +6346,7 @@ impl Ppu {
             let mut bgp_runs: Vec<(usize, usize, u8)> = Vec::new();
             let mut bgp_start = 0usize;
             let mut bgp_cur = self.dmg_line_bgp_at_pixel[0];
-            for x in 1..SCREEN_WIDTH {
-                let v = self.dmg_line_bgp_at_pixel[x];
+            for (x, &v) in self.dmg_line_bgp_at_pixel.iter().enumerate().skip(1) {
                 if v != bgp_cur {
                     bgp_runs.push((bgp_start, x.saturating_sub(1), bgp_cur));
                     bgp_start = x;

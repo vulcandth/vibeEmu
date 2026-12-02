@@ -39,6 +39,44 @@ change is introduced. Transient caches and queues are flushed/reconstructed
 at observations and save boundaries. Platform-specific frontend work remains
 outside the core.
 
+## Audio queue throughput and callback latency
+
+Issue #448 replaced the core's manually initialized ring with preallocated
+32-bit atomic stereo frames. Each endpoint owns its cursor and refreshes its
+cached peer cursor at the full or empty boundary. The shared cursors occupy
+separate cache lines. Push and pop each take bounded work.
+
+| Queue on Linux x86-64 | Transfer (million stereo frames/s) | 256-frame drain p50 | 256-frame drain p99 |
+| --- | ---: | ---: | ---: |
+| Baseline `a3445c2` | 67.36 | 3.452 µs | 6.985 µs |
+| Safe queue | 187.05 | 0.686 µs | 1.435 µs |
+
+The table gives the median of seven alternating baseline/candidate runs on an
+i7-4790, with the process restricted to two physical cores (Linux CPUs 1,2).
+Both binaries used the same queue benchmark, rustc 1.98.1, optimization level
+3, thin LTO, and one codegen unit. One thread pushes 8,388,608 frames through
+a 2,048-frame ring. A second thread waits for each 256-frame batch, then
+times the drain into a preallocated output buffer. Throughput includes the
+waits. The percentiles measure the queue portion of a ready callback on a
+saturated producer. Device latency and underruns require frontend measurements.
+
+To reproduce, use the same
+[`profile_audio_queue.rs`](../crates/vibe-emu-core/examples/profile_audio_queue.rs)
+in both checkouts (copy it into the baseline's core examples directory), then
+build and run in each checkout.
+
+```sh
+cargo build --release -p vibe-emu-core --example profile_audio_queue
+taskset -c 1,2 target/release/examples/profile_audio_queue
+```
+
+The queue uses 32-bit frame atomics and pointer-width index atomics on
+`armv6k-nintendo-3ds`. The target build uses the no-default-features recipe
+under [Hardware validation](#hardware-validation). A smoke executable that
+pushes and pops frames also linked against devkitARM and libctru as an ARM
+EABI5 ELF. Callback service time and underruns during playback still require
+a physical console.
+
 ## Whole-branch comparison against main
 
 Direct measurement: fetched `origin/main` at `b7938e4` → core checkpoint
