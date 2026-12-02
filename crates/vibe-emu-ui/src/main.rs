@@ -5093,8 +5093,8 @@ impl VibeEmuApp {
         if needs_update {
             self.vram_viewer.oam_last_frame = frame;
 
-            for i in 0..40 {
-                render_sprite_to_buf(&mut self.vram_viewer.oam_sprite_bufs[i], i, ppu);
+            for (i, buf) in self.vram_viewer.oam_sprite_bufs.iter_mut().enumerate() {
+                render_sprite_to_buf(buf, i, ppu);
             }
 
             for (px_idx, &px) in ppu.framebuffer.iter().enumerate() {
