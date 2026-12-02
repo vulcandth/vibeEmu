@@ -255,3 +255,48 @@ fn running_android_states_validate_each_slot_before_offering_resume() {
     assert_eq!(unreadable["rows"][10]["available"], false);
     std::fs::remove_dir_all(root).unwrap();
 }
+
+#[test]
+fn repeated_handle_lifecycle_preserves_saved_ram_and_rejects_retired_ids() {
+    let root = std::env::temp_dir().join(format!("vibe-handle-lifecycle-{}", std::process::id()));
+    std::fs::create_dir_all(&root).unwrap();
+    let path = root.join("game.gb");
+    let mut data = rom(false, false);
+    data[0x147] = 3;
+    data[0x149] = 3;
+    std::fs::write(&path, data).unwrap();
+
+    let mut previous = 0;
+    for value in 1..=3 {
+        let id = handles::create(EmulationMode::ForceDmg).unwrap();
+        assert!(id > previous);
+        handles::with(id, |handle| {
+            assert!(handle.load_rom_from_file(path.clone()));
+            handle.gb.mmu.cart.as_mut().unwrap().ram.fill(value);
+            assert_eq!(handle.state_operation(&root, 1, 11, &path)["ok"], true);
+            handle.gb.mmu.cart.as_mut().unwrap().ram.fill(0);
+            assert_eq!(handle.state_operation(&root, 2, 11, &path)["ok"], true);
+            assert_eq!(handle.gb.mmu.cart.as_ref().unwrap().ram[0], value);
+        })
+        .unwrap();
+        handles::destroy(id);
+        handles::destroy(id);
+        assert!(handles::with(id, |_| ()).is_none());
+
+        let candidate = handles::create(EmulationMode::ForceDmg).unwrap();
+        assert!(candidate > id);
+        handles::with(candidate, |handle| {
+            assert!(handle.load_rom_from_file(path.clone()));
+            assert_eq!(handle.gb.mmu.cart.as_ref().unwrap().ram[0], value);
+            handle.gb.mmu.cart.as_mut().unwrap().ram.fill(0xff);
+        })
+        .unwrap();
+        handles::discard(candidate);
+        handles::destroy(candidate);
+        assert_eq!(std::fs::read(path.with_extension("sav")).unwrap()[0], value);
+        previous = candidate;
+    }
+    assert!(handles::with(0, |_| ()).is_none());
+    assert!(handles::with(-1, |_| ()).is_none());
+    std::fs::remove_dir_all(root).unwrap();
+}

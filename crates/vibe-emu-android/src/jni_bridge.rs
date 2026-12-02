@@ -1,0 +1,312 @@
+//! Exports for the instance methods declared by com.example.vibeemua.NativeBridge.
+//! The JVM resolves these exact symbol names and supplies the receiver, environment
+//! and local references for the duration of each call. Each name must be unique
+//! and its system ABI signature must match Emulator.kt. The linkage attributes
+//! below are the only unsafe markers needed by the Android crate.
+#![allow(non_snake_case)]
+
+use super::{EmulationMode, EmulatorHandle, handles};
+use jni::{
+    Env, EnvUnowned, Outcome,
+    errors::Result,
+    objects::{JByteArray, JIntArray, JObject, JShortArray, JString},
+    sys::{jboolean, jint, jlong, jstring},
+};
+use std::{
+    panic::{AssertUnwindSafe, catch_unwind},
+    path::PathBuf,
+};
+
+fn protect<T: Default>(f: impl FnOnce() -> T) -> T {
+    catch_unwind(AssertUnwindSafe(f)).unwrap_or_default()
+}
+
+fn with_handle<T: Default>(id: jlong, f: impl FnOnce(&mut EmulatorHandle) -> T) -> T {
+    protect(|| handles::with(id, f)).unwrap_or_default()
+}
+
+// with_env lends the JVM attachment for one call and catches unwinding. Preserve
+// the bridge's false/zero/null results on JNI errors or invalidated handles.
+fn with_env_handle<'local, T: Default>(
+    mut env: EnvUnowned<'local>,
+    id: jlong,
+    f: impl FnOnce(&mut Env<'local>, &mut EmulatorHandle) -> Result<T>,
+) -> T {
+    match env
+        .with_env(|env| handles::with(id, |handle| f(env, handle)).transpose())
+        .into_outcome()
+    {
+        Outcome::Ok(Some(value)) => value,
+        _ => T::default(),
+    }
+}
+
+#[unsafe(no_mangle)]
+pub extern "system" fn Java_com_example_vibeemua_NativeBridge_create(
+    _env: EnvUnowned,
+    _this: JObject,
+    emulationMode: jint,
+) -> jlong {
+    protect(|| handles::create(EmulationMode::from_jint(emulationMode))).unwrap_or_default()
+}
+
+#[unsafe(no_mangle)]
+pub extern "system" fn Java_com_example_vibeemua_NativeBridge_setDmgNeutralPalette(
+    _env: EnvUnowned,
+    _this: JObject,
+    handle: jlong,
+    enabled: jboolean,
+) {
+    with_handle(handle, |h| h.set_dmg_neutral_palette(enabled));
+}
+
+#[unsafe(no_mangle)]
+pub extern "system" fn Java_com_example_vibeemua_NativeBridge_setBootRom(
+    env: EnvUnowned,
+    _this: JObject,
+    handle: jlong,
+    mode: jint,
+    data: JByteArray,
+) -> jboolean {
+    with_env_handle(env, handle, |env, h| {
+        Ok(h.set_boot_rom(mode as usize, env.convert_byte_array(data)?))
+    })
+}
+
+#[unsafe(no_mangle)]
+pub extern "system" fn Java_com_example_vibeemua_NativeBridge_clearBootRom(
+    _env: EnvUnowned,
+    _this: JObject,
+    handle: jlong,
+    mode: jint,
+) {
+    with_handle(handle, |h| h.clear_boot_rom(mode as usize));
+}
+
+#[unsafe(no_mangle)]
+pub extern "system" fn Java_com_example_vibeemua_NativeBridge_discard(
+    _env: EnvUnowned,
+    _this: JObject,
+    handle: jlong,
+) {
+    protect(|| handles::discard(handle));
+}
+
+#[unsafe(no_mangle)]
+pub extern "system" fn Java_com_example_vibeemua_NativeBridge_destroy(
+    _env: EnvUnowned,
+    _this: JObject,
+    handle: jlong,
+) {
+    protect(|| handles::destroy(handle));
+}
+
+#[unsafe(no_mangle)]
+pub extern "system" fn Java_com_example_vibeemua_NativeBridge_enableMobileAdapter(
+    env: EnvUnowned,
+    _this: JObject,
+    handle: jlong,
+    configPath: JString,
+) -> jboolean {
+    with_env_handle(env, handle, |env, h| {
+        let path = configPath.mutf8_chars(env)?;
+        Ok(h.enable_mobile_adapter(PathBuf::from(path.to_str().into_owned())))
+    })
+}
+
+#[unsafe(no_mangle)]
+pub extern "system" fn Java_com_example_vibeemua_NativeBridge_disableMobileAdapter(
+    _env: EnvUnowned,
+    _this: JObject,
+    handle: jlong,
+) {
+    with_handle(handle, EmulatorHandle::disable_mobile_adapter);
+}
+
+#[unsafe(no_mangle)]
+pub extern "system" fn Java_com_example_vibeemua_NativeBridge_loadRom(
+    env: EnvUnowned,
+    _this: JObject,
+    handle: jlong,
+    rom: JByteArray,
+) -> jboolean {
+    with_env_handle(env, handle, |env, h| {
+        Ok(h.load_rom(env.convert_byte_array(rom)?))
+    })
+}
+
+#[unsafe(no_mangle)]
+pub extern "system" fn Java_com_example_vibeemua_NativeBridge_loadRomFile(
+    env: EnvUnowned,
+    _this: JObject,
+    handle: jlong,
+    path: JString,
+) -> jboolean {
+    with_env_handle(env, handle, |env, h| {
+        let path = path.mutf8_chars(env)?;
+        Ok(h.load_rom_from_file(PathBuf::from(path.to_str().into_owned())))
+    })
+}
+
+#[unsafe(no_mangle)]
+pub extern "system" fn Java_com_example_vibeemua_NativeBridge_runFrame(
+    env: EnvUnowned,
+    _this: JObject,
+    handle: jlong,
+    buffer: JIntArray,
+) -> jint {
+    frame_to_java(env, handle, buffer, true)
+}
+
+#[unsafe(no_mangle)]
+pub extern "system" fn Java_com_example_vibeemua_NativeBridge_copyFrame(
+    env: EnvUnowned,
+    _this: JObject,
+    handle: jlong,
+    buffer: JIntArray,
+) -> jint {
+    frame_to_java(env, handle, buffer, false)
+}
+
+fn frame_to_java(env: EnvUnowned, handle: jlong, buffer: JIntArray, advance: bool) -> jint {
+    with_env_handle(env, handle, |env, handle| {
+        if advance {
+            if !handle.run_frame() {
+                return Ok(0);
+            }
+        } else {
+            handle.copy_frame();
+        }
+        if buffer.len(env)? < handle.frame.len() {
+            return Ok(0);
+        }
+        for (dst, src) in handle.argb.iter_mut().zip(handle.frame.iter().copied()) {
+            *dst = (0xFF00_0000u32 | src) as i32;
+        }
+        buffer.set_region(env, 0, &handle.argb)?;
+        let (width, height) = handle.dimensions();
+        Ok(((width << 16) | height) as jint)
+    })
+}
+
+#[unsafe(no_mangle)]
+pub extern "system" fn Java_com_example_vibeemua_NativeBridge_drainAudio(
+    env: EnvUnowned,
+    _this: JObject,
+    handle: jlong,
+    out: JShortArray,
+) -> jint {
+    with_env_handle(env, handle, |env, handle| {
+        let max_len = out.len(env)?;
+        if max_len < 2 {
+            return Ok(0);
+        }
+        let mut samples = Vec::with_capacity(max_len);
+        while samples.len() + 1 < max_len {
+            if let Some((left, right)) = handle.audio.pop_stereo() {
+                samples.push(left);
+                samples.push(right);
+            } else {
+                break;
+            }
+        }
+        if !samples.is_empty() {
+            let _ = out.set_region(env, 0, &samples);
+        }
+        Ok((samples.len() / 2) as jint)
+    })
+}
+
+#[unsafe(no_mangle)]
+pub extern "system" fn Java_com_example_vibeemua_NativeBridge_setInput(
+    _env: EnvUnowned,
+    _this: JObject,
+    handle: jlong,
+    state: jint,
+) {
+    with_handle(handle, |h| h.set_input(state as u8));
+}
+
+#[unsafe(no_mangle)]
+pub extern "system" fn Java_com_example_vibeemua_NativeBridge_saveRam(
+    _env: EnvUnowned,
+    _this: JObject,
+    handle: jlong,
+) {
+    with_handle(handle, EmulatorHandle::save);
+}
+
+#[unsafe(no_mangle)]
+pub extern "system" fn Java_com_example_vibeemua_NativeBridge_reset(
+    _env: EnvUnowned,
+    _this: JObject,
+    handle: jlong,
+) {
+    with_handle(handle, EmulatorHandle::reset);
+}
+
+#[unsafe(no_mangle)]
+pub extern "system" fn Java_com_example_vibeemua_NativeBridge_setPlayerInput(
+    _env: EnvUnowned,
+    _this: JObject,
+    handle: jlong,
+    player: jint,
+    state: jint,
+) {
+    with_handle(handle, |h| h.set_player_input(player as usize, state as u8));
+}
+
+#[unsafe(no_mangle)]
+pub extern "system" fn Java_com_example_vibeemua_NativeBridge_setShowBorder(
+    _env: EnvUnowned,
+    _this: JObject,
+    handle: jlong,
+    show: jboolean,
+) {
+    with_handle(handle, |h| {
+        h.show_border = show;
+        h.copy_frame();
+    });
+}
+
+#[unsafe(no_mangle)]
+pub extern "system" fn Java_com_example_vibeemua_NativeBridge_clockHz(
+    _env: EnvUnowned,
+    _this: JObject,
+    handle: jlong,
+) -> jint {
+    protect(|| handles::with(handle, |h| h.gb.model.clock_hz() as jint)).unwrap_or(4_194_304)
+}
+
+#[unsafe(no_mangle)]
+pub extern "system" fn Java_com_example_vibeemua_NativeBridge_sgbHost(
+    _env: EnvUnowned,
+    _this: JObject,
+    handle: jlong,
+) -> jboolean {
+    with_handle(handle, |h| {
+        h.gb.mmu
+            .ppu
+            .sgb
+            .as_ref()
+            .is_some_and(|sgb| sgb.is_command_host())
+    })
+}
+
+#[unsafe(no_mangle)]
+pub extern "system" fn Java_com_example_vibeemua_NativeBridge_stateOperation(
+    env: EnvUnowned,
+    _this: JObject,
+    handle: jlong,
+    root: JString,
+    operation: jint,
+    slot: jint,
+    path: JString,
+) -> jstring {
+    with_env_handle(env, handle, |env, h| {
+        let root = PathBuf::from(root.mutf8_chars(env)?.to_str().into_owned());
+        let path = PathBuf::from(path.mutf8_chars(env)?.to_str().into_owned());
+        let reply = h.state_operation(&root, operation, slot, &path).to_string();
+        Ok(env.new_string(reply)?.into_raw())
+    })
+}
