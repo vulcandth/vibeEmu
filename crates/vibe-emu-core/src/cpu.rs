@@ -457,10 +457,12 @@ impl Cpu {
             self.stop_prefetch = None;
             self.pc = self.pc.wrapping_add(1);
         }
-        // The wake M-cycle releases the OAM DMA clock even when a retained
-        // prefetch supplies the next opcode without a padding-byte read.
+        // After switching to normal speed, a completed opcode-fetch grant
+        // already supplied the wake cycle. Otherwise OAM resumes on this cycle.
         self.stopped = false;
-        self.tick(mmu, 1);
+        if !dma_granted || self.double_speed {
+            self.tick(mmu, 1);
+        }
     }
 
     #[inline(always)]
@@ -1166,7 +1168,27 @@ impl Cpu {
                         self.stop_prefetch = Some((self.pc, mmu.read_byte(self.pc)));
                     }
                     let was_double_speed = self.double_speed;
-                    self.tick(mmu, 1);
+                    // HDMA that wins the opcode fetch holds STOP at the old
+                    // double speed. A grant on the operand strobe instead
+                    // waits for the new normal-speed clock to resume.
+                    let mut resume_grant = dma_granted;
+                    if was_double_speed && dma_granted {
+                        self.dma_prefetch = self.stop_prefetch;
+                        mmu.hdma_hblank_transfer();
+                        while mmu.gdma_active() {
+                            self.tick(mmu, 1);
+                            mmu.finish_vram_dma_mcycle();
+                        }
+                        self.dma_prefetch = None;
+                        resume_grant = false;
+                    }
+                    if was_double_speed && !dma_granted && mmu.hdma_armed() {
+                        self.tick_clocks(mmu, 2);
+                        resume_grant = mmu.speed_switch_hblank_edge();
+                        self.tick_clocks(mmu, 2);
+                    } else {
+                        self.tick(mmu, 1);
+                    }
                     self.synchronize_clocks(mmu);
                     mmu.reset_div_for_speed_switch();
                     mmu.rescale_dma_for_speed_switch();
@@ -1177,7 +1199,7 @@ impl Cpu {
                     self.synchronize_clocks(mmu);
                     mmu.synchronize_ppu();
                     mmu.ppu.on_speed_switch(self.double_speed);
-                    mmu.enter_speed_switch_dma(dma_granted, was_double_speed);
+                    mmu.enter_speed_switch_dma(resume_grant, was_double_speed);
                     self.stopped = true;
                     self.speed_switch_stall(mmu, dma_granted);
                     self.synchronize_clocks(mmu);

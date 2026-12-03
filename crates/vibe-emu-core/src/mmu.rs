@@ -155,6 +155,9 @@ struct HdmaState {
     /// STOP gates new grants through the oscillator wake M-cycle.
     #[serde(skip)]
     speed_switch_gates_request: bool,
+    /// A late STOP grant waits for the first instruction after wake to retire.
+    #[serde(default)]
+    resume_instruction_owns_bus: bool,
     /// STOP can gate the block-length clock after the bus has been granted.
     #[serde(default)]
     hold_block_count: bool,
@@ -708,6 +711,7 @@ impl Mmu {
                 requested: false,
                 halted_outside_hblank: false,
                 speed_switch_gates_request: false,
+                resume_instruction_owns_bus: false,
                 hold_block_count: false,
                 burst_bytes: 0,
                 dots_until_byte: 0,
@@ -724,6 +728,7 @@ impl Mmu {
                 requested: false,
                 halted_outside_hblank: false,
                 speed_switch_gates_request: false,
+                resume_instruction_owns_bus: false,
                 hold_block_count: false,
                 burst_bytes: 0,
                 dots_until_byte: 0,
@@ -823,6 +828,7 @@ impl Mmu {
                 requested: false,
                 halted_outside_hblank: false,
                 speed_switch_gates_request: false,
+                resume_instruction_owns_bus: false,
                 hold_block_count: false,
                 burst_bytes: 0,
                 dots_until_byte: 0,
@@ -2136,17 +2142,19 @@ impl Mmu {
     pub(crate) fn latch_speed_switch_dma(&mut self) -> bool {
         self.hdma_enter_halt();
         std::mem::take(&mut self.hdma.requested)
-            || (self.key1 & 0x80 != 0
-                && self.hdma_armed()
-                && self.ppu.in_hblank()
-                && self.ppu.mode_clock() == 0)
+            || (self.key1 & 0x80 != 0 && self.speed_switch_hblank_edge())
+    }
+
+    pub(crate) fn speed_switch_hblank_edge(&self) -> bool {
+        self.hdma_armed() && self.ppu.in_hblank() && self.ppu.mode_clock() == 0
     }
 
     pub(crate) fn enter_speed_switch_dma(&mut self, granted: bool, was_double_speed: bool) {
-        // STOP samples the grant on its opcode fetch. A new request during
-        // the following M-cycle is lost when the CPU clock is gated.
+        // Gate new HBlank requests while the oscillator is settling. A grant
+        // sampled on the double-speed operand strobe survives until wake.
         self.hdma.speed_switch_gates_request = true;
         self.hdma.requested = granted && was_double_speed;
+        self.hdma.resume_instruction_owns_bus = self.hdma.requested;
         if granted && !was_double_speed {
             // The byte engine still has the bus, but STOP gates the block
             // counter. The transfer ends with the old length in HDMA5.
@@ -2184,6 +2192,9 @@ impl Mmu {
     }
 
     pub(crate) fn service_hdma_request(&mut self) {
+        if std::mem::take(&mut self.hdma.resume_instruction_owns_bus) {
+            return;
+        }
         if self.hdma.requested && !self.gdma_active() {
             self.hdma.requested = false;
             self.hdma_hblank_transfer();
