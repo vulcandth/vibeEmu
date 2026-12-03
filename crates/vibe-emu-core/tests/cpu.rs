@@ -345,10 +345,10 @@ fn stop_speed_switch() {
 
     assert_eq!(mmu.key1 & 0x81, 0x80);
     assert!(cpu.double_speed);
-    // A speed-switching STOP prefetches the following byte as an opcode.
-    assert_eq!(cpu.pc, 1);
-    cpu.step(&mut mmu);
+    // With no DMA grant or pending IRQ the wake cycle consumes the padding.
     assert_eq!(cpu.pc, 2);
+    cpu.step(&mut mmu);
+    assert_eq!(cpu.pc, 3);
 }
 
 #[test]
@@ -371,15 +371,15 @@ fn speed_switch_stall_runs_timer_with_lcd_disabled() {
 
         assert_eq!(cpu.double_speed, !double_speed);
         // AGE's spsw-tima measures 128 increments during the wait. DIV
-        // returns to zero because it wraps twice, rather than being frozen.
+        // wraps twice and then advances four clocks during the wake M-cycle.
         assert_eq!(mmu.timer.tima, 128);
-        assert_eq!(mmu.timer.div, 0);
+        assert_eq!(mmu.timer.div, 4);
         assert_eq!(
             cpu.cycles,
             if double_speed {
-                0x20000 + 4
+                0x20000 + 8
             } else {
-                0x10000 + 8
+                0x10000 + 10
             }
         );
     }

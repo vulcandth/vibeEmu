@@ -1691,7 +1691,8 @@ impl Mmu {
             0xFF47..=0xFF49
                 if self.ppu.is_cgb_dmg_compat_mode()
                     && self.key1 & 0x80 == 0
-                    && self.ppu.mode == 3
+                    && (self.ppu.mode == 3
+                        || (self.ppu.in_hblank() && self.ppu.mode_clock() < 8))
                     && !matches!(self.cgb_revision(), CgbRevision::RevD | CgbRevision::RevE) =>
             {
                 // Before CGB-D the compatibility palette write strobe reaches
@@ -2108,7 +2109,7 @@ impl Mmu {
         if self.hdma_armed()
             && !self.gdma_active()
             && self.ppu.in_hblank()
-            && self.ppu.mode_clock() == 1
+            && self.ppu.mode_clock() == self.ppu.hblank_dma_request_dot()
         {
             self.hdma.requested = true;
         }
@@ -2118,8 +2119,9 @@ impl Mmu {
         self.ppu.in_hblank() && self.ppu.mode_clock() + 3 < self.ppu.hblank_target_cycles()
     }
 
-    pub(crate) fn hdma_enter_halt(&mut self) {
+    pub(crate) fn hdma_enter_halt(&mut self) -> bool {
         self.hdma.halted_outside_hblank = !self.in_hdma_period();
+        self.hdma.requested
     }
 
     pub(crate) fn latch_speed_switch_dma(&mut self) -> bool {

@@ -421,12 +421,12 @@ impl Cpu {
         }
     }
 
-    fn speed_switch_stall(&mut self, mmu: &mut crate::mmu::Mmu) {
+    fn speed_switch_stall(&mut self, mmu: &mut crate::mmu::Mmu, dma_granted: bool) {
         // AGE measures 128 increments of the 4096 Hz timer during this
         // wait: 0x20000 CPU clocks at the new speed. DIV wraps twice.
         for _ in 0..0x8000 {
             if mmu.if_reg & mmu.ie_reg & 0x1F != 0 {
-                break;
+                return;
             }
             self.tick(mmu, 1);
             if mmu.gdma_active() {
@@ -440,8 +440,17 @@ impl Cpu {
                 // wait. A waking interrupt discards that prefetched byte.
                 self.pc = self.pc.wrapping_add(1);
                 self.stop_prefetch = None;
-                break;
+                return;
             }
+        }
+        if !dma_granted {
+            // At the end of the oscillator wait the CPU consumes STOP's padding
+            // and takes a wake M-cycle. A granted HDMA preserves the prefetched
+            // opcode instead, even if the transfer changed the byte in memory.
+            self.stop_prefetch = None;
+            self.pc = self.pc.wrapping_add(1);
+            self.stopped = false;
+            self.tick(mmu, 1);
         }
     }
 
@@ -696,6 +705,12 @@ impl Cpu {
             if mmu.gdma_active() {
                 return;
             }
+            if self.halt_bug && self.dma_prefetch.is_some() {
+                // HALT's speculative read did not increment PC. Interrupt
+                // entry still backs up the prefetched return address.
+                return_pc = self.pc.wrapping_sub(1);
+                self.halt_bug = false;
+            }
             self.dma_prefetch = None;
             self.ime = false;
 
@@ -935,6 +950,7 @@ impl Cpu {
         if !self.halted {
             mmu.service_hdma_request();
         }
+        let mut opcode_clocked = false;
         if mmu.gdma_active() {
             // The opcode read completes before the CPU yields the bus. Its
             // operands are read after the transfer, even when PC is in VRAM.
@@ -948,10 +964,18 @@ impl Cpu {
             }
             self.tick(mmu, 1);
             mmu.finish_vram_dma_mcycle();
-            if !mmu.gdma_active() && self.ime {
+            if mmu.gdma_active() {
+                return;
+            }
+            if self.ime {
                 self.handle_interrupts(mmu);
             }
-            return;
+            if !self.halt_bug || self.dma_prefetch.is_none() {
+                return;
+            }
+            // A HALT prefetch can decode during the DMA release M-cycle.
+            // Its operand accesses still wait until the bus is free.
+            opcode_clocked = true;
         }
 
         if self.halted {
@@ -999,7 +1023,9 @@ impl Cpu {
             self.synchronize_bus_access(mmu, self.pc, false);
             self.stop_prefetch = Some((self.pc, mmu.read_byte(self.pc)));
         }
-        self.tick(mmu, 1);
+        if !opcode_clocked {
+            self.tick(mmu, 1);
+        }
 
         match opcode {
             0x00 => {}
@@ -1122,6 +1148,11 @@ impl Cpu {
                 mmu.synchronize_ppu();
                 if mmu.key1 & 0x01 != 0 {
                     let dma_granted = mmu.latch_speed_switch_dma();
+                    if dma_granted {
+                        // DMA samples the operand bus at the grant, which can
+                        // already see VRAM released by the LCD on this dot.
+                        self.stop_prefetch = Some((self.pc, mmu.read_byte(self.pc)));
+                    }
                     let was_double_speed = self.double_speed;
                     self.tick(mmu, 1);
                     self.synchronize_clocks(mmu);
@@ -1136,7 +1167,7 @@ impl Cpu {
                     mmu.ppu.on_speed_switch(self.double_speed);
                     mmu.enter_speed_switch_dma(dma_granted, was_double_speed);
                     self.stopped = true;
-                    self.speed_switch_stall(mmu);
+                    self.speed_switch_stall(mmu, dma_granted);
                     self.synchronize_clocks(mmu);
                     self.stopped = false;
                     mmu.hdma_wake();
@@ -1566,12 +1597,14 @@ impl Cpu {
                 self.synchronize_clocks(mmu);
                 mmu.synchronize_ppu();
                 let pending = (mmu.if_reg & mmu.ie_reg) & 0x1F;
-                if self.ime || pending == 0 {
-                    mmu.hdma_enter_halt();
-                    self.enter_halt(self.pc, 0);
-                } else if self.ime_enable_delay > 0 {
-                    mmu.hdma_enter_halt();
-                    self.enter_halt(self.pc, pending);
+                if self.ime || pending == 0 || self.ime_enable_delay > 0 {
+                    if mmu.hdma_enter_halt() && pending == 0 {
+                        // An HBlank grant on the HALT fetch preserves the next
+                        // opcode on the bus without incrementing the counter.
+                        self.dma_prefetch = Some((self.pc, mmu.read_byte(self.pc)));
+                        self.halt_bug = true;
+                    }
+                    self.enter_halt(self.pc, if self.ime { 0 } else { pending });
                 } else {
                     self.halt_bug = true;
                     self.exit_halt();

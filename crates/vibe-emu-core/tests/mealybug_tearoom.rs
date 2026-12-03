@@ -214,21 +214,6 @@ fn run_mealybug_case(
 }
 
 macro_rules! mealybug_test {
-    (ignore $name:ident, $rom:literal, $expected:literal, $cgb:expr, $dmg_rev:expr, $cgb_rev:expr) => {
-        #[test]
-        #[ignore]
-        fn $name() {
-            run_mealybug_case(
-                $rom,
-                $expected,
-                $cgb,
-                $dmg_rev,
-                $cgb_rev,
-                50_000_000,
-                stringify!($name),
-            );
-        }
-    };
     ($name:ident, $rom:literal, $expected:literal, $cgb:expr, $dmg_rev:expr, $cgb_rev:expr) => {
         #[test]
         fn $name() {
@@ -330,7 +315,14 @@ mealybug_test!(
     DmgRevision::default(),
     CgbRevision::default()
 );
-mealybug_test!(ignore ppu_m3_lcdc_bg_en_change_dmg_b, "mealybug-tearoom-tests/ppu/m3_lcdc_bg_en_change.gb", "mealybug-tearoom-tests/ppu/m3_lcdc_bg_en_change_dmg_b.png", false, DmgRevision::RevB, CgbRevision::default());
+mealybug_test!(
+    ppu_m3_lcdc_bg_en_change_dmg_b,
+    "mealybug-tearoom-tests/ppu/m3_lcdc_bg_en_change.gb",
+    "mealybug-tearoom-tests/ppu/m3_lcdc_bg_en_change_dmg_b.png",
+    false,
+    DmgRevision::RevB,
+    CgbRevision::default()
+);
 mealybug_test!(
     ppu_m3_lcdc_bg_en_change_cgb_c,
     "mealybug-tearoom-tests/ppu/m3_lcdc_bg_en_change.gb",
@@ -424,7 +416,14 @@ mealybug_test!(
     DmgRevision::default(),
     CgbRevision::default()
 );
-mealybug_test!(ignore ppu_m3_lcdc_obj_en_change_variant_cgb_c, "mealybug-tearoom-tests/ppu/m3_lcdc_obj_en_change_variant.gb", "mealybug-tearoom-tests/ppu/m3_lcdc_obj_en_change_variant_cgb_c.png", true, DmgRevision::default(), CgbRevision::RevC);
+mealybug_test!(
+    ppu_m3_lcdc_obj_en_change_variant_cgb_c,
+    "mealybug-tearoom-tests/ppu/m3_lcdc_obj_en_change_variant.gb",
+    "mealybug-tearoom-tests/ppu/m3_lcdc_obj_en_change_variant_cgb_c.png",
+    true,
+    DmgRevision::default(),
+    CgbRevision::RevC
+);
 mealybug_test!(
     ppu_m3_lcdc_obj_en_change_variant_cgb_d,
     "mealybug-tearoom-tests/ppu/m3_lcdc_obj_en_change_variant.gb",
@@ -543,7 +542,14 @@ mealybug_test!(
     CgbRevision::RevD
 );
 
-mealybug_test!(ignore ppu_m3_lcdc_tile_sel_win_change2_cgb_c, "mealybug-tearoom-tests/ppu/m3_lcdc_tile_sel_win_change2.gb", "mealybug-tearoom-tests/ppu/m3_lcdc_tile_sel_win_change2_cgb_c.png", true, DmgRevision::default(), CgbRevision::RevC);
+mealybug_test!(
+    ppu_m3_lcdc_tile_sel_win_change2_cgb_c,
+    "mealybug-tearoom-tests/ppu/m3_lcdc_tile_sel_win_change2.gb",
+    "mealybug-tearoom-tests/ppu/m3_lcdc_tile_sel_win_change2_cgb_c.png",
+    true,
+    DmgRevision::default(),
+    CgbRevision::RevC
+);
 
 mealybug_test!(
     ppu_m3_lcdc_win_en_change_multiple_dmg_blob,
@@ -578,7 +584,14 @@ mealybug_test!(
     DmgRevision::default(),
     CgbRevision::default()
 );
-mealybug_test!(ignore ppu_m3_lcdc_win_en_change_multiple_wx_dmg_b, "mealybug-tearoom-tests/ppu/m3_lcdc_win_en_change_multiple_wx.gb", "mealybug-tearoom-tests/ppu/m3_lcdc_win_en_change_multiple_wx_dmg_b.png", false, DmgRevision::RevB, CgbRevision::default());
+mealybug_test!(
+    ppu_m3_lcdc_win_en_change_multiple_wx_dmg_b,
+    "mealybug-tearoom-tests/ppu/m3_lcdc_win_en_change_multiple_wx.gb",
+    "mealybug-tearoom-tests/ppu/m3_lcdc_win_en_change_multiple_wx_dmg_b.png",
+    false,
+    DmgRevision::RevB,
+    CgbRevision::default()
+);
 
 mealybug_test!(
     ppu_m3_lcdc_win_map_change_dmg_blob,
@@ -605,7 +618,14 @@ mealybug_test!(
     CgbRevision::RevD
 );
 
-mealybug_test!(ignore ppu_m3_lcdc_win_map_change2_cgb_c, "mealybug-tearoom-tests/ppu/m3_lcdc_win_map_change2.gb", "mealybug-tearoom-tests/ppu/m3_lcdc_win_map_change2_cgb_c.png", true, DmgRevision::default(), CgbRevision::RevC);
+mealybug_test!(
+    ppu_m3_lcdc_win_map_change2_cgb_c,
+    "mealybug-tearoom-tests/ppu/m3_lcdc_win_map_change2.gb",
+    "mealybug-tearoom-tests/ppu/m3_lcdc_win_map_change2_cgb_c.png",
+    true,
+    DmgRevision::default(),
+    CgbRevision::RevC
+);
 
 mealybug_test!(
     ppu_m3_obp0_change_dmg_blob,
