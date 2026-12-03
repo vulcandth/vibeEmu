@@ -8,7 +8,7 @@ The archive and extracted ROMs remain cached under `test_roms/`.
 `emulator-only` ROMs, and two `misc` boot-DIV ROMs. `mooneye_extended` enumerates
 the remaining ROMs without duplicating those tests. `wilbertpol` independently
 enumerates its entire bundle. Each sprite-priority ROM runs twice, for DMG
-and CGB. Only non-asserting utilities and logic-analysis workloads are ignored.
+and CGB. The three Wilbertpol logic-analysis workloads remain ignored.
 
 ## Completion and hardware selection
 
@@ -29,9 +29,20 @@ and CGB. Only non-asserting utilities and logic-analysis workloads are ignored.
   The older ROM breaks immediately after enabling the LCD, so the runner
   freezes the CPU at completion and lets the PPU reach three VBlanks, ensuring
   two complete frames have rendered even if the first frame is partial.
-- Dump utilities and logic-analyzer workloads have no pass/fail assertions or
-  supplied image expectations. They remain listed and ignored rather than
-  being counted as passing tests.
+- The bundled DMG boot ROM dumper runs from power-on. The harness checks the
+  ordinary boot response after the boot ROM unmaps, including the complete SRAM
+  dump, the surrounding SRAM, the status byte, and all 200 face tiles.
+  [Source for the bundled dumper](https://github.com/Gekkio/mooneye-test-suite/blob/24fe867387ff9931659d12f0ddeda591eb2e0ae2/utils/bootrom_dumper.s)
+- Both HWIO dumpers print eight register values per row, starting at FF00.
+  The harness checks all 128 printed values and the sixteen address labels.
+  References were read from the tilemap after running each ROM in SameBoy
+  v1.0.2 with the DMG boot ROM. The two print routines sample DIV at
+  different times. The test initializes the sixteen variable wave RAM cells
+  before boot so their printed contents can also be checked.
+- Wilbertpol's logic-analysis sources include electrical captures. The two
+  external-bus ROMs measure the SGB2 cartridge address, data and control
+  signals. The SCX ROM measures SGB LCD and VRAM pins.
+  [Assembly and analyzer traces](https://github.com/wilbertpol/mooneye-gb/tree/b78dd21f0b6d00513bdeab20f7950e897a0379b3/tests/logic-analysis)
 
 Ignore lists contain reasons and are checked for stale entries. To investigate
 a specific timing test without running unsupported diagnostics:

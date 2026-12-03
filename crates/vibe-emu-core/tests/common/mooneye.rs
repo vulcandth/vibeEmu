@@ -51,21 +51,101 @@ pub fn model_for_name(name: &str, cgb: bool) -> Model {
     }
 }
 
+/// The dump contains work-RAM-independent I/O readings but also the sixteen
+/// wave RAM cells, whose power-on state varies between individual DMGs.
+const WAVE_RAM_IMAGE: [u8; 16] = [
+    0xee, 0x44, 0xff, 0x11, 0xdf, 0x88, 0xff, 0x40, 0xff, 0xa0, 0xbf, 0x30, 0xff, 0x0c, 0x7f, 0x00,
+];
+
+fn check_hwio_dump(gb: &GameBoy, wilbertpol: bool) -> Result<(), String> {
+    // DMG boot ROM and SameBoy v1.0.2. The older printer samples DIV
+    // earlier; it also sets up the screen before reading the I/O ports.
+    let mut expected = [0xff; 128];
+    let div = if wilbertpol { 0x51 } else { 0x90 };
+    expected[..8].copy_from_slice(&[0xcf, 0, 0x7e, 0xff, div, 0, 0, 0xf8]);
+    expected[0x0f] = 0xe1;
+    expected[0x10..0x18].copy_from_slice(&[0x80, 0xbf, 0xf3, 0xff, 0xbf, 0xff, 0x3f, 0]);
+    expected[0x18..0x20].copy_from_slice(&[0xff, 0xbf, 0x7f, 0xff, 0x9f, 0xff, 0xbf, 0xff]);
+    expected[0x20..0x28].copy_from_slice(&[0xff, 0, 0, 0xbf, 0x77, 0xf3, 0xf1, 0xff]);
+    expected[0x30..0x40].copy_from_slice(&WAVE_RAM_IMAGE);
+    expected[0x40..0x4c].copy_from_slice(&[0x11, 0x80, 0, 0, 0, 0, 0xff, 0xfc, 0xff, 0xff, 0, 0]);
+    for (row, bytes) in expected.chunks_exact(8).enumerate() {
+        use std::fmt::Write;
+        let mut text = format!("{:04X}", 0xff00 + row * 8);
+        for byte in bytes {
+            write!(text, "{byte:02X}").unwrap();
+        }
+        let offset = 0x1800 + row * 32;
+        let actual = &gb.mmu.ppu.vram[0][offset..offset + text.len()];
+        if actual != text.as_bytes() {
+            return Err(format!(
+                "HWIO dump row {row}: expected {text}, got {}",
+                String::from_utf8_lossy(actual)
+            ));
+        }
+    }
+    Ok(())
+}
+
+fn check_bootrom_dumper(gb: &mut GameBoy) -> Result<(), String> {
+    // The v7.0 bundle contains the DMG dumper. On an ordinary boot it
+    // copies the cartridge's first page to SRAM and displays the sad face.
+    let cart = gb.mmu.cart.as_mut().unwrap();
+    cart.ram.fill(0xa5);
+    while gb.cpu.cycles < MAX_CYCLES && !gb.cpu.faulted && !gb.cpu.halted {
+        gb.cpu.step(&mut gb.mmu);
+    }
+    let cart = gb.mmu.cart.as_ref().unwrap();
+    if !gb.cpu.halted
+        || gb.mmu.boot_mapped
+        || gb.mmu.hram[0] != 0
+        || cart.ram[..256] != cart.rom[..256]
+        || cart.ram[256..].iter().any(|&b| b != 0xa5)
+    {
+        return Err(format!("incorrect DMG boot dump at PC={:04X}", gb.cpu.pc));
+    }
+    let face = [
+        "....##........##....",
+        "....##........##....",
+        "....................",
+        "....................",
+        ".........##.........",
+        ".......######.......",
+        "......##....##......",
+        ".....##......##.....",
+        "....##........##....",
+        "...##..........##...",
+    ];
+    for (row, text) in face.iter().enumerate() {
+        let start = 0x1880 + row * 32;
+        for (x, pixel) in text.bytes().enumerate() {
+            if gb.mmu.ppu.vram[0][start + x] != if pixel == b'#' { 0xff } else { 0 } {
+                return Err(format!(
+                    "DMG boot dumper displayed an unexpected tile at ({x},{row})"
+                ));
+            }
+        }
+    }
+    Ok(())
+}
+
 fn run(
     path: &Path,
     name: &str,
     wilbertpol: bool,
     screenshot_model: Option<bool>,
 ) -> Result<(), String> {
-    // Dumpers and electrical logic-analyzer workloads are not assertions.
-    // Keep them visible in the inventory, even when --ignored is requested.
-    if name.starts_with("utils/") || name.starts_with("logic-analysis/") {
+    // These electrical traces need a pin-level bus observation.
+    if name.starts_with("logic-analysis/") {
         return Err("diagnostic workload: no pass/fail assertion or supplied reference".into());
     }
-    let cart = Cartridge::from_bytes(fs::read(path).map_err(|e| e.to_string())?);
+    let image = fs::read(path).map_err(|e| e.to_string())?;
+    let dumper = name == "utils/bootrom_dumper.gb";
+    let hwio_dump = name == "utils/dump_boot_hwio.gb";
+    let cart = Cartridge::from_bytes(image);
     let model = model_for_name(name, screenshot_model.unwrap_or(cart.cgb));
     let cgb = model.is_cgb();
-    let boot = name.contains("/boot_");
+    let boot = name.contains("/boot_") || dumper || hwio_dump;
     let mut gb = if boot {
         GameBoy::new_power_on(model)
     } else {
@@ -77,6 +157,14 @@ fn run(
             .load_boot_rom(fs::read(boot_path).map_err(|e| e.to_string())?);
     }
     gb.load_cart(cart);
+    if dumper {
+        return check_bootrom_dumper(&mut gb);
+    }
+    if hwio_dump {
+        for (offset, value) in WAVE_RAM_IMAGE.iter().enumerate() {
+            gb.mmu.write_byte(0xff30 + offset as u16, *value);
+        }
+    }
     gb.mmu
         .ppu
         .set_dmg_palette([0xffffff, 0xaaaaaa, 0x555555, 0]);
@@ -121,7 +209,13 @@ fn run(
     let completion = if wilbertpol { 0xed } else { 0x40 };
     while gb.cpu.cycles < MAX_CYCLES {
         let pc = gb.cpu.pc;
-        if !gb.cpu.halted && gb.mmu.read_byte(pc) == completion {
+        if !gb.cpu.halted && !gb.mmu.boot_mapped && gb.mmu.peek_byte(pc) == completion {
+            if hwio_dump
+                && (wilbertpol
+                    || [gb.cpu.b, gb.cpu.c, gb.cpu.d, gb.cpu.e, gb.cpu.h, gb.cpu.l] == PASS)
+            {
+                return check_hwio_dump(&gb, wilbertpol);
+            }
             if screenshot_model.is_some() {
                 // The old suite breaks immediately after LCD enable; the new
                 // suite waits two VBlanks first. Freeze CPU execution at the
