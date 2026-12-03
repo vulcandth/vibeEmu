@@ -1654,16 +1654,9 @@ impl Mmu {
                     // DMG LCDC writes during mode 3 are conflict-prone: the
                     // bus first exposes a transitional value, then the target
                     // value is observed one dot later.
-                    let mut transitional = (old & !0x01) | (val & 0x01);
-                    if (old & 0x02) != 0
-                        && (val & 0x02) == 0
-                        && (self.ppu.dmg_mode3_during_object_fetch()
-                            || self.ppu.dmg_mode3_position_in_line() == 0)
-                    {
-                        // OBJ disable can take effect immediately for the
-                        // object-fetch path in this conflict window.
-                        transitional &= !0x02;
-                    }
+                    // OBJ disable releases the fetch bus on the write strobe.
+                    // An enable still propagates with the latched LCDC bits.
+                    let transitional = ((old & !1) | (val & 1)) & (val | !2);
                     self.ppu.write_reg(addr, transitional);
                     if val != transitional {
                         let delay = dmg_mode3_lcdc_delay_dots();

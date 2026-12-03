@@ -481,6 +481,9 @@ pub struct Ppu {
     /// Scheduled WX comparison dot and cost of restarting the tile fetcher.
     #[serde(default)]
     mode3_window_restart: Option<(u16, u16)>,
+    /// OBJ fetches after the horizontal STAT comparator has fired.
+    #[serde(default)]
+    mode3_trailing_sprite_dots: u16,
     #[serde(default)]
     wy_compare_delay: u8,
     /// LCD enable starts with a mode-0 interval instead of an OAM scan.
@@ -576,6 +579,8 @@ pub struct Ppu {
     /// Indicates a completed frame is available in `framebuffer`
     frame_ready: bool,
     stat_irq_line: bool,
+    #[serde(default)]
+    vblank_stat_blocked: bool,
     stat_irq_dirty: bool,
     // One-shot pulse used for the mode-2-on-entering-VBlank STAT quirk.
     // Used on DMG and on CGB when running in DMG-compat mode.
@@ -1070,6 +1075,7 @@ impl Ppu {
             && self.stat_mode < 4
             && self.ly <= 153
             && self.mode_clock <= LINE_CYCLES
+            && self.mode3_trailing_sprite_dots <= self.mode3_target_cycles
             && self.mode3_target_cycles <= LINE_CYCLES
             && self.mode0_target_cycles <= LINE_CYCLES
             && self.wy_compare_delay <= 4
@@ -1136,6 +1142,7 @@ impl Ppu {
             wy_matched: false,
             mode3_wy_match_dot: None,
             mode3_window_restart: None,
+            mode3_trailing_sprite_dots: 0,
             wy_compare_delay: 0,
             cgb_lcd_startup: false,
             lcd_startup_blank: false,
@@ -1198,6 +1205,7 @@ impl Ppu {
             mgb_halted_dma_bus: None,
             frame_ready: false,
             stat_irq_line: false,
+            vblank_stat_blocked: false,
             stat_irq_dirty: true,
             dmg_mode2_vblank_irq_pending: false,
             cgb_line153_ly0_triggered: false,
@@ -4555,7 +4563,8 @@ impl Ppu {
         self.mode0_target_cycles = self.mode0_target_cycles + before - after;
     }
 
-    fn compute_mode3_cycles_for_line(&self) -> u16 {
+    fn compute_mode3_cycles_for_line(&mut self) -> u16 {
+        self.mode3_trailing_sprite_dots = 0;
         if self.is_cgb_dmg_compat_mode() && self.lcdc & 2 != 0 && self.sprite_count > 0 {
             // Compatibility rendering retains its existing OBJ fetch schedule.
             // Translate the CGB fetcher origin to the bus origin on scanned
@@ -4582,12 +4591,14 @@ impl Ppu {
             // (AGE stat-mode-window, in both CPU speed modes).
             cycles += 6 + u16::from(self.wx == 0 && self.scx & 7 != 0);
         }
-        cycles + self.sprite_stall_dots(self.lcdc, &[])
+        let (stalls, trailing) = self.sprite_stall_dots(self.lcdc, &[]);
+        self.mode3_trailing_sprite_dots = trailing;
+        cycles + stalls
     }
 
-    fn sprite_stall_dots(&self, lcdc: u8, events: &[Mode3LcdcEvent]) -> u16 {
+    fn sprite_stall_dots(&self, lcdc: u8, events: &[Mode3LcdcEvent]) -> (u16, u16) {
         if self.sprite_count == 0 || (events.is_empty() && lcdc & 2 == 0 && !self.cgb()) {
-            return 0;
+            return (0, 0);
         }
         let mut positions = [0u16; MAX_SPRITES_PER_LINE];
         let mut count = 0;
@@ -4602,9 +4613,10 @@ impl Ppu {
         let fine = u16::from(self.scx & 7);
         let mut previous_tile = None;
         let mut stalls = 0;
+        let mut trailing = 0;
         for &raw_x in &positions[..count] {
             let position = raw_x + fine;
-            let mut trigger = 4 + position + stalls;
+            let mut trigger = 5 + position + stalls;
             if let Some((window_dot, cost)) = self.mode3_window_restart
                 && window_dot <= trigger
             {
@@ -4618,13 +4630,23 @@ impl Ppu {
             }
             // OBJ waits for the BG high plane. Neighbouring sprites in the
             // same fetch group can use the VRAM bus without a second wait.
-            let tile = if raw_x == 0 { 0 } else { position / 8 };
+            // A window restart begins a fresh tile fetch on the pixel after
+            // the WX match. The sprite wait is relative to that tile's phase.
+            let window_origin = self
+                .mode3_window_restart
+                .map(|(dot, _)| dot.saturating_sub(5) + 1)
+                .filter(|&origin| origin <= position);
+            let fetch_position = position - window_origin.unwrap_or(0);
+            let tile = (
+                window_origin.is_some(),
+                if raw_x == 0 { 0 } else { fetch_position / 8 },
+            );
             let wait = if previous_tile == Some(tile) {
                 0
             } else if raw_x == 0 {
                 5
             } else {
-                5u16.saturating_sub(position & 7)
+                5u16.saturating_sub(fetch_position & 7)
             };
             let mut cost = wait + 6;
             if !self.cgb()
@@ -4634,9 +4656,12 @@ impl Ppu {
                 cost = cost.min(event_dot(off) - trigger);
             }
             stalls += cost;
+            if raw_x > 166 {
+                trailing += cost;
+            }
             previous_tile = Some(tile);
         }
-        stalls
+        (stalls, trailing)
     }
 
     /// Create a PPU in the default post-boot DMG state.
@@ -5173,6 +5198,19 @@ impl Ppu {
         // DMG drives all four enables for one dot before the written value.
         // CGB has separate write strobes for coincidence at normal speed and
         // for HBlank at double speed. Preserve the intervening IRQ edge.
+        // The short line-144 OAM request is still live immediately after
+        // its leading edge. A held coincidence signal masks a late enable.
+        if self.switched_lcd_double_speed()
+            && self.mode == MODE_HBLANK
+            && self.ly == 143
+            && self.lcd_enabled()
+            && (3..=4).contains(&(self.mode0_target_cycles.saturating_sub(self.mode_clock)))
+            && !self.stat_irq_line
+            && self.stat & 0x20 == 0
+            && value & 0x28 == 0x20
+        {
+            *if_reg |= 2;
+        }
         let transient = if !self.cgb() {
             0x78
         } else {
@@ -6003,6 +6041,35 @@ impl Ppu {
                 coincide = self.next_visible_ly() == self.lyc;
             }
         }
+        // The CPU samples the comparator separately from the interrupt
+        // line. At normal speed the old match disappears before a new
+        // line can assert it. At double speed the next result is visible
+        // at the interrupt edge, including the second comparison on LY 153.
+        if self.cgb() && self.lcd_enabled() {
+            if self.mode == MODE_VBLANK {
+                if double_speed {
+                    let lead = self.lyc_irq_lead();
+                    if self.ly < 153 && self.mode_clock + lead >= MODE1_CYCLES {
+                        coincide = self.ly + 1 == self.lyc;
+                    } else if self.ly == 153 && self.mode_clock + lead >= 8 {
+                        coincide = self.lyc == 0;
+                        if self.switched_lcd_double_speed()
+                            && self.mode_clock + lead >= MODE1_CYCLES
+                        {
+                            mode = MODE_OAM;
+                        }
+                    }
+                } else if self.ly == 153 && (6..8).contains(&self.mode_clock) {
+                    coincide = false;
+                }
+            } else if !double_speed
+                && self.mode == MODE_HBLANK
+                && !self.cgb_lcd_startup
+                && self.mode_clock + 2 >= self.mode0_target_cycles
+            {
+                coincide = false;
+            }
+        }
         // DMG and CGB B/C briefly report mode 0 at the end of VBlank.
         // DMG's window is two dots, versus four on B/C; E and double
         // speed retain mode 1 until the next frame starts.
@@ -6128,10 +6195,11 @@ impl Ppu {
                             &ppu.mode3_lcdc_events[..ppu.mode3_lcdc_event_count],
                         )
                     };
-                    let before = if changing_obj { stalls(self) } else { 0 };
+                    let before = if changing_obj { stalls(self).0 } else { 0 };
                     self.record_mode3_lcdc_event(self.mode3_render_clock(), val);
                     if changing_obj {
-                        let after = stalls(self);
+                        let (after, trailing) = stalls(self);
+                        self.mode3_trailing_sprite_dots = trailing;
                         self.mode3_target_cycles = self.mode3_target_cycles + after - before;
                         self.mode0_target_cycles = self.mode0_target_cycles + before - after;
                     }
@@ -6139,6 +6207,18 @@ impl Ppu {
 
                 if (old_lcdc ^ val) & 4 != 0 {
                     self.mode3_obj_size_stable = false;
+                }
+                // WX=166 can leave a window request pending between lines.
+                // Re-enabling a pending request clocks the window row counter,
+                // before the fetcher's separate advance at the start of mode 3.
+                if !self.cgb()
+                    && self.dmg_window_start_pending
+                    && was_on
+                    && old_lcdc & 0x20 == 0
+                    && val & 0x20 != 0
+                    && (self.mode != MODE_TRANSFER || self.mode_clock <= 3)
+                {
+                    self.win_line_counter = self.win_line_counter.wrapping_add(1);
                 }
                 self.lcdc = val;
                 self.schedule_window_y_check();
@@ -6508,19 +6588,34 @@ impl Ppu {
         self.mode0_target_cycles
     }
 
+    fn lyc_irq_lead(&self) -> u16 {
+        if self.switched_lcd_double_speed() {
+            1
+        } else {
+            2
+        }
+    }
+
     fn next_vblank_event(&self) -> u16 {
-        if self.ly != 153 || self.cgb_line153_ly0_triggered {
-            if !self.cgb() && self.ly < 153 && self.mode_clock < MODE1_CYCLES - 4 {
-                MODE1_CYCLES - 4
-            } else {
-                MODE1_CYCLES
-            }
-        } else if self.cgb() {
+        let target = if self.ly == 153 && !self.cgb_line153_ly0_triggered {
             8
-        } else if self.mode_clock < 4 {
+        } else {
+            MODE1_CYCLES
+        };
+        if self.ly == 153 && target == MODE1_CYCLES && !self.cgb_double_speed {
+            return target;
+        }
+        let lead = if self.cgb_double_speed {
+            self.lyc_irq_lead()
+        } else if !self.cgb() {
             4
         } else {
-            8
+            2
+        };
+        if self.mode_clock < target - lead {
+            target - lead
+        } else {
+            target
         }
     }
 
@@ -7183,11 +7278,28 @@ impl Ppu {
         }
     }
 
-    /// Next native-CGB OBJ latch or end-of-transfer housekeeping dot.
+    fn hblank_irq_dot(&self) -> u16 {
+        // The horizontal STAT comparator sees X=166. A window restart or
+        // OBJ at the far right can keep the fetch bus busy beyond that edge.
+        let window = self.mode3_window_restart.map_or(0, |(dot, cost)| {
+            if dot >= 171 + u16::from(self.mode3_scx_base & 7) {
+                cost
+            } else {
+                0
+            }
+        });
+        self.mode3_target_cycles.saturating_sub(
+            self.mode3_trailing_sprite_dots + window + u16::from(self.switched_lcd_double_speed()),
+        )
+    }
+
     fn last_transfer_event(&self) -> u16 {
-        // CGB's HBlank interrupt is driven by pixel output before STAT and
-        // VRAM access switch over. Preserve this edge when batching dots.
-        self.mode3_target_cycles.saturating_sub(1)
+        let irq = self.hblank_irq_dot();
+        if self.mode_clock < irq {
+            irq.min(self.mode3_target_cycles.saturating_sub(1))
+        } else {
+            self.mode3_target_cycles.saturating_sub(1)
+        }
     }
 
     fn next_cgb_transfer_event(&self) -> u16 {
@@ -7781,6 +7893,8 @@ impl Ppu {
                     if BATCH_TRANSFER
                         && self.is_dmg_mode()
                         && remaining != 0
+                        && self.mode_clock.saturating_add(remaining)
+                            < self.last_transfer_event()
                         && remaining <= self.dmg_fifo_run_limit() =>
                 {
                     self.advance_dmg_fifo_run(remaining);
@@ -7790,6 +7904,8 @@ impl Ppu {
                     if BATCH_TRANSFER
                         && self.is_dmg_mode()
                         && remaining != 0
+                        && self.mode_clock.saturating_add(remaining)
+                            < self.last_transfer_event()
                         && remaining <= self.dmg_nonvisible_run_limit() =>
                 {
                     self.advance_dmg_nonvisible_run(remaining);
@@ -7954,15 +8070,35 @@ impl Ppu {
                     if !self.cgb_lcd_startup
                         && self.mode_clock + self.oam_irq_lead() >= self.mode0_target_cycles
                     {
-                        // Line 144 has an OAM interrupt pulse without an OAM
-                        // scan. Sample its enable on the edge. A subsequent
-                        // write during these last two dots cannot replay it.
-                        if self.ly == 143
-                            && self.mode_clock + 2 == self.mode0_target_cycles
-                            && !self.stat_irq_line
-                            && self.stat & 0x20 != 0
-                        {
-                            *if_reg |= 2;
+                        if self.ly == 143 {
+                            let left = self.mode0_target_cycles.saturating_sub(self.mode_clock);
+                            let vblank_lead = u16::from(self.switched_lcd_double_speed());
+                            // Line 144 has an OAM interrupt pulse, without an
+                            // OAM scan. CGB also samples the two sources that
+                            // can inhibit the subsequent mode-1 edge here.
+                            if left == 2 {
+                                self.vblank_stat_blocked = self.stat & 0x28 != 0;
+                            }
+                            if left == self.oam_irq_lead()
+                                && !self.stat_irq_line
+                                && self.stat & 0x20 != 0
+                            {
+                                *if_reg |= 2;
+                            }
+                            if left == vblank_lead {
+                                *if_reg |= 1;
+                                let blocked = if self.cgb() {
+                                    self.vblank_stat_blocked
+                                } else {
+                                    self.stat & 0x28 != 0
+                                };
+                                if self.stat & 0x10 != 0 {
+                                    if !blocked {
+                                        *if_reg |= 2;
+                                    }
+                                    self.stat_irq_line = true;
+                                }
+                            }
                         }
                         self.stat_irq_dirty = true;
                     }
@@ -8008,17 +8144,7 @@ impl Ppu {
                             if let Some(sgb) = &mut self.sgb {
                                 sgb.finish_frame(self.lcdc & 0x80 != 0);
                             }
-                            if !self.cgb() && !self.stat_irq_line && self.stat & 0x20 != 0 {
-                                *if_reg |= 0x02;
-                            }
-                            // The mode-1 pulse has its own edge detector. A held
-                            // LYC match on line 143 does not mask it. Mode 0
-                            // and the line-144 OAM pulse can block that edge.
-                            if self.stat & 0x38 == 0x10 {
-                                *if_reg |= 2;
-                            }
                             self.set_mode(MODE_VBLANK);
-                            *if_reg |= 1;
                             #[cfg(feature = "ppu-trace")]
                             if let Some(after) = debug_cycles_after
                                 && after <= 512
@@ -8042,6 +8168,14 @@ impl Ppu {
                     }
                 }
                 MODE_VBLANK => {
+                    if self.cgb() {
+                        let lead = self.lyc_irq_lead();
+                        if self.mode_clock + lead == MODE1_CYCLES
+                            || (self.ly == 153 && self.mode_clock + lead == 8)
+                        {
+                            self.stat_irq_dirty = true;
+                        }
+                    }
                     self.update_lyc_compare();
                     // The line-153 comparator changes after readable LY has
                     // reset: DMG blanks the match at dot 4 and compares zero
@@ -8128,7 +8262,7 @@ impl Ppu {
                 MODE_TRANSFER => {
                     self.mode3_latch_sprite_attributes::<BATCH_TRANSFER>();
                     let target = self.mode3_target_cycles;
-                    if self.switched_lcd_double_speed() && self.mode_clock + 1 == target {
+                    if self.mode_clock == self.hblank_irq_dot() {
                         self.stat_irq_dirty = true;
                     }
                     if self.mode_clock >= target {
@@ -8616,8 +8750,15 @@ impl Ppu {
         let mut tile_hi_addr = 0usize;
         let mut bg_fetcher_y_latched = self.ly.wrapping_add(scy_cur);
 
-        let carried_window =
-            std::mem::take(&mut self.dmg_window_start_pending) && lcdc_cur & 0x20 != 0;
+        // The transfer-start latch samples WIN_EN three dots into mode 3.
+        let carried_window = std::mem::take(&mut self.dmg_window_start_pending)
+            && self.mode3_lcdc_events[..self.mode3_lcdc_event_count]
+                .iter()
+                .take_while(|e| e.bus_dot.unwrap_or(e.t) <= 3)
+                .last()
+                .map_or(lcdc_cur, |e| e.val)
+                & 0x20
+                != 0;
         let mut wx_triggered = carried_window;
         let mut window_is_being_fetched = carried_window;
         let mut disable_window_pixel_insertion_glitch = false;
@@ -9023,7 +9164,7 @@ impl Ppu {
 
             match fetcher_state {
                 FETCH_GET_TILE_T1 => {
-                    if (lcdc_cur & 0x20) == 0 {
+                    if (lcdc_cur & 0x20) == 0 && !(carried_window && t <= 3) {
                         wx_triggered = false;
                     }
                     let mut fetcher_y = if wx_triggered {
@@ -10351,19 +10492,29 @@ impl Ppu {
     }
 
     fn update_stat_irq(&mut self, if_reg: &mut u8) {
-        let approaching_match = self.cgb_double_speed
+        let match_line = if self.cgb_double_speed
             && self.mode == MODE_HBLANK
             && !self.cgb_lcd_startup
-            && self.mode_clock
-                + if self.switched_lcd_double_speed() {
-                    1
-                } else {
-                    2
-                }
-                >= self.mode0_target_cycles
-            && self.next_visible_ly() == self.lyc;
-        let coincidence = (self.held_lyc_irq_match.unwrap_or(self.lyc_eq_ly) || approaching_match)
-            && self.stat & 0x40 != 0;
+            && self.mode_clock + self.lyc_irq_lead() >= self.mode0_target_cycles
+        {
+            Some(self.next_visible_ly())
+        } else if self.cgb_double_speed && self.mode == MODE_VBLANK {
+            if self.ly < 153 && self.mode_clock + self.lyc_irq_lead() >= MODE1_CYCLES {
+                Some(self.ly + 1)
+            } else if self.ly == 153 && self.mode_clock + self.lyc_irq_lead() >= 8 {
+                Some(0)
+            } else {
+                None
+            }
+        } else {
+            None
+        };
+        let compare = self.held_lyc_irq_match.unwrap_or(self.lyc_eq_ly)
+            && !(self.cgb()
+                && self.mode == MODE_VBLANK
+                && self.ly < 153
+                && self.mode_clock + self.lyc_irq_lead() >= MODE1_CYCLES);
+        let coincidence = (compare || match_line == Some(self.lyc)) && self.stat & 0x40 != 0;
         let mode_signal = match self.mode {
             _ if !self.lcd_enabled() => false,
             MODE_HBLANK => {
@@ -10375,20 +10526,31 @@ impl Ppu {
                 } else if !next_oam {
                     self.stat & 0x08 != 0
                 } else if self.ly == 143 {
-                    // The last visible HBlank has no following OAM scan.
-                    // CGB closes the HBlank gate before VBlank begins.
-                    self.stat & 0x08 != 0 && (!self.cgb() || self.stat_irq_line)
+                    let left = self.mode0_target_cycles.saturating_sub(self.mode_clock);
+                    if self.switched_lcd_double_speed() && left <= 1 {
+                        self.stat & 0x10 != 0
+                    } else {
+                        self.stat & 0x08 != 0 && (!self.cgb() || left > 2 || self.stat_irq_line)
+                    }
                 } else {
                     self.stat & 0x20 != 0
                 }
             }
-            MODE_TRANSFER
+            MODE_TRANSFER if self.mode_clock >= self.hblank_irq_dot() => self.stat & 0x08 != 0,
+            MODE_VBLANK
                 if self.switched_lcd_double_speed()
-                    && self.mode_clock + 1 >= self.mode3_target_cycles =>
+                    && self.ly == 153
+                    && self.mode_clock + self.lyc_irq_lead() >= MODE1_CYCLES =>
             {
-                self.stat & 0x08 != 0
+                self.stat & 0x20 != 0 || (self.stat & 0x10 != 0 && self.stat_irq_line)
             }
-            MODE_VBLANK => self.stat & 0x10 != 0,
+            MODE_VBLANK => {
+                self.stat & 0x10 != 0
+                    && (!self.cgb()
+                        || self.ly != 153
+                        || self.mode_clock + 2 < MODE1_CYCLES
+                        || self.stat_irq_line)
+            }
             // The mode-2 source is an entry pulse, not a level lasting
             // through OAM scan. Enabling it halfway through mode 2 must
             // wait for the next scanline (AGE stat-int).
