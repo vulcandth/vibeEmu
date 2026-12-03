@@ -5167,7 +5167,8 @@ impl Ppu {
             if self.cgb()
                 && ((self.mode == MODE_HBLANK
                     && !self.cgb_lcd_startup
-                    && self.mode_clock + 4 >= self.mode0_target_cycles)
+                    && self.mode_clock + 3 + u16::from(self.cgb_double_speed)
+                        >= self.mode0_target_cycles)
                     || (self.mode == MODE_VBLANK
                         && self.ly < 153
                         && self.mode_clock + 4 >= MODE1_CYCLES)
@@ -5219,7 +5220,7 @@ impl Ppu {
     #[inline]
     fn refresh_stat_irq_if_dirty(&mut self, if_reg: &mut u8) {
         if self.stat_irq_dirty || self.dmg_mode2_vblank_irq_pending {
-            self.update_stat_irq(if_reg);
+            self.sample_stat_irq(if_reg, true);
         }
     }
 
@@ -6003,10 +6004,23 @@ impl Ppu {
         } else {
             4
         };
+        // The CGB counter can briefly drive the intersection of the old
+        // and new line numbers. The counter keeps ticking during VBlank.
+        let glitch_lead = if (double_speed && self.cgb_lcd_started_double_speed)
+            || (!double_speed && self.cgb_revision() == CgbRevision::RevE)
+        {
+            3
+        } else {
+            4
+        };
         if self.mode == MODE_VBLANK && self.lcdc & 0x80 != 0 {
             let phase = self.mode_clock + ahead;
-            if ly < 153 && phase >= MODE1_CYCLES {
-                ly += 1;
+            if ly < 153 {
+                if phase >= MODE1_CYCLES {
+                    ly += 1;
+                } else if cgb && self.mode_clock + glitch_lead >= MODE1_CYCLES {
+                    ly &= ly + 1;
+                }
             } else if ly == 153 {
                 let reset_at = if double_speed {
                     if cgb && switched_double_speed { 5 } else { 6 }
@@ -6031,13 +6045,6 @@ impl Ppu {
             } else if cgb {
                 // During the counter transition both old and new LY bits
                 // drive the read bus. AGE lcd-align-ly samples this window.
-                let glitch_lead = if (double_speed && self.cgb_lcd_started_double_speed)
-                    || (!double_speed && self.cgb_revision() == CgbRevision::RevE)
-                {
-                    3
-                } else {
-                    4
-                };
                 if self.mode_clock + glitch_lead >= self.dmg_hblank_ly_advance_cycle() {
                     ly &= self.next_visible_ly();
                 }
@@ -6053,31 +6060,35 @@ impl Ppu {
         // to double speed retains that origin; starting the LCD in double
         // speed uses the following dot (AGE stat-mode and spsw-mode0).
         let mut coincide = self.lyc_eq_ly;
-        let mut mode = if double_speed {
+        let scan_lead = if self.cgb() && !self.cgb_lcd_started_double_speed {
+            1 + u16::from(double_speed)
+        } else {
+            0
+        };
+        let mut mode = if double_speed || scan_lead != 0 {
             self.mode
         } else {
             self.stat_mode
         };
+        if self.mode == MODE_OAM && self.mode_clock + scan_lead >= MODE2_CYCLES {
+            mode = MODE_TRANSFER;
+        }
         if self.mode == MODE_TRANSFER
             && self.mode_clock + u16::from(!double_speed || !self.cgb_lcd_started_double_speed)
                 >= self.mode3_target_cycles
         {
             mode = MODE_HBLANK;
         }
-        if double_speed
-            && !self.cgb_lcd_started_double_speed
-            && !self.cgb_lcd_startup
-            && self.mode == MODE_HBLANK
-            && self.lcd_enabled()
+        if scan_lead != 0 && !self.cgb_lcd_startup && self.mode == MODE_HBLANK && self.lcd_enabled()
         {
             // The CPU read strobe can see the next scanline before the PPU's
             // internal mode counter rolls over. At VBlank the old LYC drops
             // during the counter transition before STAT begins reporting mode 1.
             let left = self.mode0_target_cycles.saturating_sub(self.mode_clock);
-            if self.ly == 143 && left <= 4 {
+            if double_speed && self.ly == 143 && left <= 4 {
                 coincide = false;
             }
-            if left <= 2 {
+            if left <= scan_lead - u16::from(self.ly == 143) {
                 mode = if self.ly == 143 {
                     MODE_VBLANK
                 } else {
@@ -6098,33 +6109,26 @@ impl Ppu {
                         coincide = self.ly + 1 == self.lyc;
                     } else if self.ly == 153 && self.mode_clock + lead >= 8 {
                         coincide = self.lyc == 0;
-                        if self.switched_lcd_double_speed()
-                            && self.mode_clock + lead >= MODE1_CYCLES
-                        {
-                            mode = MODE_OAM;
-                        }
                     }
-                } else if self.ly == 153 && (6..8).contains(&self.mode_clock) {
-                    coincide = false;
                 }
-            } else if !double_speed
-                && self.mode == MODE_HBLANK
-                && !self.cgb_lcd_startup
-                && self.mode_clock + 2 >= self.mode0_target_cycles
-            {
-                coincide = false;
             }
         }
         // DMG and CGB B/C briefly report mode 0 at the end of VBlank.
-        // DMG's window is two dots, versus four on B/C; E and double
-        // speed retain mode 1 until the next frame starts.
+        // E and double-speed reads proceed directly to mode 2.
         if (!self.cgb() || self.cgb_revision() != CgbRevision::RevE)
             && !double_speed
             && self.mode == MODE_VBLANK
             && self.ly == 153
-            && self.mode_clock >= MODE1_CYCLES - if self.cgb() { 4 } else { 2 }
+            && self.mode_clock >= MODE1_CYCLES - 2
         {
             mode = MODE_HBLANK;
+        }
+        if scan_lead != 0
+            && self.mode == MODE_VBLANK
+            && self.ly == 153
+            && self.mode_clock + scan_lead >= MODE1_CYCLES
+        {
+            mode = MODE_OAM;
         }
         (self.stat & 0x78) | 0x80 | mode | if coincide { 0x04 } else { 0 }
     }
@@ -10597,6 +10601,10 @@ impl Ppu {
     }
 
     fn update_stat_irq(&mut self, if_reg: &mut u8) {
+        self.sample_stat_irq(if_reg, false);
+    }
+
+    fn sample_stat_irq(&mut self, if_reg: &mut u8, lcd_clock: bool) {
         let match_line = if self.cgb_double_speed
             && self.mode == MODE_HBLANK
             && !self.cgb_lcd_startup
@@ -10614,11 +10622,25 @@ impl Ppu {
         } else {
             None
         };
-        let compare = self.held_lyc_irq_match.unwrap_or(self.lyc_eq_ly)
-            && !(self.cgb()
-                && self.mode == MODE_VBLANK
-                && self.ly < 153
-                && self.mode_clock + self.lyc_irq_lead() >= MODE1_CYCLES);
+        // The previous LYC drops out of the interrupt gate before the
+        // physical counter advances. STAT.2 has a separate read latch.
+        let previous_match_closed = self.cgb()
+            && match self.mode {
+                MODE_HBLANK => {
+                    !self.cgb_lcd_startup
+                        && self.mode_clock + 2 >= self.mode0_target_cycles
+                        && self.lyc != self.next_visible_ly()
+                        // FF45 drives the comparator input during the write,
+                        // before the new register value is available for reads.
+                        && !self.pending_reg_writes[..self.pending_reg_write_count].iter().any(|write|
+                            write.addr == 0xff45 && write.val == self.next_visible_ly()
+                        )
+                }
+                MODE_VBLANK if self.ly == 153 => (6..8).contains(&self.mode_clock),
+                MODE_VBLANK => self.mode_clock + self.lyc_irq_lead() >= MODE1_CYCLES,
+                _ => false,
+            };
+        let compare = self.held_lyc_irq_match.unwrap_or(self.lyc_eq_ly) && !previous_match_closed;
         let coincidence = (compare || match_line == Some(self.lyc)) && self.stat & 0x40 != 0;
         let mode_signal = match self.mode {
             _ if !self.lcd_enabled() => false,
@@ -10659,7 +10681,7 @@ impl Ppu {
             // The mode-2 source is an entry pulse, not a level lasting
             // through OAM scan. Enabling it halfway through mode 2 must
             // wait for the next scanline (AGE stat-int).
-            MODE_OAM => self.mode_clock == 0 && self.stat & 0x20 != 0,
+            MODE_OAM => self.mode_clock == 0 && (lcd_clock || !self.cgb()) && self.stat & 0x20 != 0,
             _ => false,
         };
         let glitch_pending = if self.is_cgb_native_mode() {
@@ -11427,10 +11449,13 @@ mod mode3_timing_tests {
                             }
                             let cycles = if observation == 0 {
                                 let available = fast.idle_dots();
-                                assert_eq!(
-                                    available,
-                                    fast.mode3_target_cycles - fast.mode_clock - 2
-                                );
+                                // A right-edge sprite can hold VRAM after the
+                                // HBlank STAT edge. Batching stops before either
+                                // the IRQ observation or transfer finalization.
+                                let next_edge = reference
+                                    .hblank_irq_dot()
+                                    .min(reference.mode3_target_cycles - 1);
+                                assert_eq!(fast.mode_clock + available + 1, next_edge);
                                 assert!(available >= 8);
                                 available
                             } else {
@@ -11838,8 +11863,15 @@ mod mode3_timing_tests {
             let lead = if model.is_cgb() { 2 } else { 4 };
             for line in 144..153 {
                 ppu.ly = line;
-                ppu.mode_clock = MODE1_CYCLES - lead - 1;
+                ppu.mode_clock = MODE1_CYCLES - lead - 2;
                 assert_eq!(ppu.read_ly(false), line);
+                ppu.mode_clock += 1;
+                let transition = if model.is_cgb() {
+                    line & (line + 1)
+                } else {
+                    line
+                };
+                assert_eq!(ppu.read_ly(false), transition);
                 ppu.mode_clock += 1;
                 assert_eq!(ppu.read_ly(false), line + 1);
                 assert_eq!(ppu.ly, line, "read phase must not advance the physical PPU");

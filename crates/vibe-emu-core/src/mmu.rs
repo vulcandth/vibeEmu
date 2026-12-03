@@ -1747,8 +1747,11 @@ impl Mmu {
                     self.hdma.cancelled = false;
                     // The LCD releases the HBlank grant before the next line.
                     // A write in that interval must wait for another HBlank.
+                    // HDMA5 is written at the start of this emulated bus
+                    // cycle. The controller samples the grant at its end.
+                    let write_dots = if self.key1 & 0x80 != 0 { 2 } else { 4 };
                     self.hdma.requested =
-                        granted || !self.ppu.lcd_enabled() || self.in_hdma_period();
+                        granted || !self.ppu.lcd_enabled() || self.in_hdma_period(write_dots);
                 }
             }
             0xFF4D => {
@@ -2108,12 +2111,16 @@ impl Mmu {
         }
     }
 
-    fn in_hdma_period(&self) -> bool {
-        self.ppu.in_hblank() && self.ppu.mode_clock() + 3 < self.ppu.hblank_target_cycles()
+    fn in_hdma_period(&self, elapsed: u16) -> bool {
+        let start = self.ppu.hblank_dma_request_dot();
+        let dot = self.ppu.mode_clock() + elapsed;
+        // The grant closes before the next scan. Switching a running LCD
+        // to double speed advances both edges of the grant by one dot.
+        self.ppu.in_hblank() && dot >= start && dot + 2 - start < self.ppu.hblank_target_cycles()
     }
 
     pub(crate) fn hdma_enter_halt(&mut self) -> bool {
-        self.hdma.halted_outside_hblank = !self.in_hdma_period();
+        self.hdma.halted_outside_hblank = !self.in_hdma_period(0);
         self.hdma.requested
     }
 
@@ -2149,7 +2156,7 @@ impl Mmu {
     }
 
     pub(crate) fn hdma_wake(&mut self) {
-        if self.hdma.active && self.hdma.halted_outside_hblank && self.in_hdma_period() {
+        if self.hdma.active && self.hdma.halted_outside_hblank && self.in_hdma_period(0) {
             self.hdma.requested = true;
         }
         self.hdma.halted_outside_hblank = false;

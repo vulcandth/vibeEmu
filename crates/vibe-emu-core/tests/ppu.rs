@@ -512,7 +512,6 @@ fn step_vblank_interrupt() {
 fn render_sprite_scanline() {
     let mut ppu = Ppu::new(Model::default());
     ppu.write_reg(0xFF40, 0x82); // LCD on, sprites enabled
-    ppu.skip_startup_for_test();
     let mut if_reg = 0u8;
     ppu.write_reg(0xFF48, 0xE4); // palette
     for i in 0..8 {
@@ -523,6 +522,7 @@ fn render_sprite_scanline() {
     ppu.oam[1] = 8; // x
     ppu.oam[2] = 0; // tile
     ppu.oam[3] = 0; // flags
+    ppu.skip_startup_for_test();
     ppu.step(456, &mut if_reg);
     assert_eq!(ppu.framebuffer[0], 0x008BAC0F);
 }
@@ -531,7 +531,6 @@ fn render_sprite_scanline() {
 fn sprite_8x16_tile_offset() {
     let mut ppu = Ppu::new(Model::default());
     ppu.write_reg(0xFF40, 0x86); // LCD on, sprites 8x16
-    ppu.skip_startup_for_test();
     let mut if_reg = 0u8;
     ppu.write_reg(0xFF48, 0xE4);
     // top tile -> color 1
@@ -544,6 +543,7 @@ fn sprite_8x16_tile_offset() {
     ppu.oam[1] = 8;
     ppu.oam[2] = 1; // bit0 ignored
     ppu.oam[3] = 0;
+    ppu.skip_startup_for_test();
     ppu.step(456, &mut if_reg);
     assert_eq!(ppu.framebuffer[0], 0x008BAC0F);
     for _ in 0..8 {
@@ -556,7 +556,6 @@ fn sprite_8x16_tile_offset() {
 fn sprite_x_priority() {
     let mut ppu = Ppu::new(Model::default());
     ppu.write_reg(0xFF40, 0x82); // LCD on, sprites enabled
-    ppu.skip_startup_for_test();
     let mut if_reg = 0u8;
     ppu.write_reg(0xFF48, 0xE4);
     // tile 0 -> color 2
@@ -575,6 +574,7 @@ fn sprite_x_priority() {
     ppu.oam[5] = 8;
     ppu.oam[6] = 1;
     ppu.oam[7] = 0;
+    ppu.skip_startup_for_test();
     ppu.step(456, &mut if_reg);
     assert_eq!(ppu.framebuffer[1], 0x008BAC0F);
 }
@@ -583,7 +583,6 @@ fn sprite_x_priority() {
 fn cgb_obj_priority_mode_cgb() {
     let mut ppu = Ppu::new(Model::Cgb(CgbRevision::default()));
     ppu.write_reg(0xFF40, 0x82); // LCD on, sprites enabled
-    ppu.skip_startup_for_test(); // Test priority on a normal line with OAM scanning.
     ppu.write_reg(0xFF48, 0xE4);
     // two sprite tiles -> color1
     ppu.vram[0][0] = 0xFF;
@@ -609,6 +608,7 @@ fn cgb_obj_priority_mode_cgb() {
     // CGB-style priority: prioritize by OAM order
     ppu.write_reg(0xFF6C, 0);
     let mut if_reg = 0u8;
+    ppu.skip_startup_for_test(); // Test priority on a normal line with OAM scanning.
     ppu.step(456, &mut if_reg);
     // sprite 0 should be visible at x=1
     assert_eq!(ppu.framebuffer[1], 0x000000FF);
@@ -618,7 +618,6 @@ fn cgb_obj_priority_mode_cgb() {
 fn cgb_obj_priority_mode_dmg() {
     let mut ppu = Ppu::new(Model::Cgb(CgbRevision::default()));
     ppu.write_reg(0xFF40, 0x82); // LCD on, sprites enabled
-    ppu.skip_startup_for_test(); // Test priority on a normal line with OAM scanning.
     ppu.write_reg(0xFF48, 0xE4);
     ppu.vram[0][0] = 0xFF;
     ppu.vram[0][1] = 0x00;
@@ -643,6 +642,7 @@ fn cgb_obj_priority_mode_dmg() {
     // DMG-style priority
     ppu.write_reg(0xFF6C, 1);
     let mut if_reg = 0u8;
+    ppu.skip_startup_for_test(); // Test priority on a normal line with OAM scanning.
     ppu.step(456, &mut if_reg);
     // sprite 1 should be visible at x=1
     assert_eq!(ppu.framebuffer[1], 0x000000FF);
@@ -652,7 +652,6 @@ fn cgb_obj_priority_mode_dmg() {
 fn obj_priority_color0() {
     let mut ppu = Ppu::new(Model::default());
     ppu.write_reg(0xFF40, 0x83); // LCD on, BG and OBJ
-    ppu.skip_startup_for_test();
     let mut if_reg = 0u8;
     ppu.write_reg(0xFF47, 0xE4);
     ppu.write_reg(0xFF48, 0xE4);
@@ -667,6 +666,7 @@ fn obj_priority_color0() {
     ppu.oam[1] = 8;
     ppu.oam[2] = 1;
     ppu.oam[3] = 0x80; // behind BG
+    ppu.skip_startup_for_test();
     ppu.step(456, &mut if_reg);
     assert_eq!(ppu.framebuffer[0], 0x008BAC0F);
 }
@@ -675,7 +675,6 @@ fn obj_priority_color0() {
 fn cgb_bg_attr_priority() {
     let mut ppu = Ppu::new(Model::Cgb(CgbRevision::default()));
     ppu.write_reg(0xFF40, 0x93); // BG and OBJ
-    ppu.skip_startup_for_test(); // Exercise rendering after the blank startup frame.
     // BG palette 0 color1 -> red
     ppu.write_reg(0xFF68, 0x80);
     ppu.write_reg(0xFF69, 0x00);
@@ -701,6 +700,7 @@ fn cgb_bg_attr_priority() {
     ppu.oam[2] = 1;
     ppu.oam[3] = 0;
     let mut if_reg = 0u8;
+    ppu.skip_startup_for_test(); // Exercise rendering after the blank startup frame.
     ppu.step(456, &mut if_reg);
     assert_eq!(ppu.framebuffer[0], 0x00FF0000);
 }
@@ -710,7 +710,6 @@ fn cgb_master_priority() {
     let mut ppu = Ppu::new(Model::Cgb(CgbRevision::default()));
     // LCD on, OBJ enabled, master priority cleared
     ppu.write_reg(0xFF40, 0x92);
-    ppu.skip_startup_for_test(); // Test priority on a normal line with OAM scanning.
     // BG palette 0 color1 -> red
     ppu.write_reg(0xFF68, 0x80);
     ppu.write_reg(0xFF69, 0x00);
@@ -736,6 +735,7 @@ fn cgb_master_priority() {
     ppu.oam[2] = 1;
     ppu.oam[3] = 0;
     let mut if_reg = 0u8;
+    ppu.skip_startup_for_test(); // Test priority on a normal line with OAM scanning.
     ppu.step(456, &mut if_reg);
     // sprite should appear on top despite BG priority
     assert_eq!(ppu.framebuffer[0], 0x000000FF);
