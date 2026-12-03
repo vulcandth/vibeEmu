@@ -264,6 +264,14 @@ fn execute_mode(
         // CGB-E has different pulse retrigger and LCD access behavior.
         Mode::Cgb => GameBoy::new(Model::Cgb(CgbRevision::RevC)),
     };
+    if mode == Mode::Dmg {
+        // The upstream runner presents DMG shades 0–3 as exact grayscale
+        // levels. The frontend's green display palette merges two levels
+        // under a luminance conversion.
+        gb.mmu
+            .ppu
+            .set_dmg_palette([0xffffff, 0xaaaaaa, 0x555555, 0]);
+    }
     gb.mmu.load_cart(cart);
 
     // Attach before execution, then drain once per frame to avoid overruns.
@@ -449,8 +457,11 @@ fn sanitize_color(color: u32, mode: Mode) -> u32 {
     match mode {
         Mode::Cgb => color & 0x00F8F8F8,
         Mode::Dmg => {
-            let shade = grayscale_shade(color);
-            if shade >= 128 { 0x00F8F8F8 } else { 0x000000 }
+            if color & 0xff >= 128 {
+                0x00F8F8F8
+            } else {
+                0x000000
+            }
         }
     }
 }
@@ -463,43 +474,15 @@ fn normalize_pixel(pixel: &[u8; 3], mode: Mode) -> [u8; 3] {
             let b = pixel[2] & 0xF8;
             [r, g, b]
         }
-        Mode::Dmg => {
-            let shade = grayscale_from_rgb(pixel[0], pixel[1], pixel[2]);
-            [shade, shade, shade]
-        }
+        Mode::Dmg => *pixel,
     }
 }
 
 fn normalize_color(color: u32, mode: Mode) -> [u8; 3] {
     match mode {
         Mode::Cgb => cgb_png_color(color),
-        Mode::Dmg => {
-            let shade = grayscale_shade(color);
-            [shade, shade, shade]
-        }
+        Mode::Dmg => [(color >> 16) as u8, (color >> 8) as u8, color as u8],
     }
-}
-
-fn grayscale_shade(color: u32) -> u8 {
-    let r = (color >> 16) & 0xFF;
-    let g = (color >> 8) & 0xFF;
-    let b = color & 0xFF;
-    grayscale_from_rgb(r as u8, g as u8, b as u8)
-}
-
-fn grayscale_from_rgb(r: u8, g: u8, b: u8) -> u8 {
-    let brightness = (u32::from(r) * 30 + u32::from(g) * 59 + u32::from(b) * 11) / 100;
-    const SHADES: [u8; 4] = [0, 85, 170, 255];
-    let mut best = SHADES[0];
-    let mut best_diff = u32::MAX;
-    for &shade in &SHADES {
-        let diff = brightness.abs_diff(u32::from(shade));
-        if diff < best_diff {
-            best_diff = diff;
-            best = shade;
-        }
-    }
-    best
 }
 
 #[rustfmt::skip]

@@ -69,7 +69,7 @@ fn check_hwio_dump(gb: &GameBoy, wilbertpol: bool) -> Result<(), String> {
     expected[0x20..0x28].copy_from_slice(&[0xff, 0, 0, 0xbf, 0x77, 0xf3, 0xf1, 0xff]);
     expected[0x30..0x40].copy_from_slice(&WAVE_RAM_IMAGE);
     expected[0x40..0x4c].copy_from_slice(&[0x11, 0x80, 0, 0, 0, 0, 0xff, 0xfc, 0xff, 0xff, 0, 0]);
-    for (row, bytes) in expected.chunks_exact(8).enumerate() {
+    for (row, bytes) in expected.as_chunks::<8>().0.iter().enumerate() {
         use std::fmt::Write;
         let mut text = format!("{:04X}", 0xff00 + row * 8);
         for byte in bytes {

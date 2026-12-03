@@ -652,7 +652,7 @@ impl Mmu {
 
         let mut ppu = Ppu::new(model);
         ppu.apply_boot_state(if cgb { None } else { Some(dmg_revision) });
-        let mut apu = Apu::new(model);
+        let mut apu = Apu::new_power_on(model);
         apu.apply_post_boot_state();
 
         let mut wram = [[0; WRAM_BANK_SIZE]; 8];
@@ -799,7 +799,7 @@ impl Mmu {
             ie_reg: 0,
             serial: Serial::new(model),
             ppu,
-            apu: Apu::new(model),
+            apu: Apu::new_power_on(model),
             timer,
             dot_div,
             input: Input::new(),
@@ -885,9 +885,15 @@ impl Mmu {
         }
         let is_dmg = !cart.cgb;
         if self.post_boot_state {
-            if matches!(self.model, Model::Cgb(_)) {
-                self.timer.div = Self::post_boot_div(self.model, cart.cgb);
-                self.dot_div = self.timer.div;
+            if self.model.is_cgb() && self.cart.is_none() {
+                let (div, extra) = if self.model == Model::Cgb(CgbRevision::Rev0) {
+                    (Self::post_boot_div(self.model, cart.cgb), 0)
+                } else {
+                    crate::cgb_boot::handoff(&cart.rom, cart.cgb, self.model.is_agb())
+                };
+                self.timer.div = div;
+                self.dot_div = div;
+                self.apu.set_cgb_boot_audio_phase(cart.cgb, div, extra);
             }
             if self.model.is_sgb() {
                 self.apply_sgb_header_boot(&cart.rom);

@@ -131,6 +131,11 @@ fn cgb_skipped_boot_div_phase_follows_cartridge_mode() {
         ] {
             let mut rom = vec![0; 0x8000];
             rom[0x143] = if native { 0xc0 } else { 0 };
+            if !native {
+                // Mooneye uses the two-byte licensee "ZZ".
+                rom[0x14b] = 0x33;
+                rom[0x144..0x146].copy_from_slice(b"ZZ");
+            }
             let read_base = if native {
                 rom[0x100..0x103].copy_from_slice(&[0xc3, 0x50, 0x01]);
                 rom[0x150..0x153].copy_from_slice(&[0xc3, 0x00, 0x10]);

@@ -1144,6 +1144,8 @@ pub struct ApuBootSnapshot {
     pub nr51: u8,
     pub nr52: u8,
     pub debug: ApuDebugState,
+    pub pulse_position: u8,
+    pub pulse_countdown: i32,
 }
 
 impl Apu {
@@ -1197,33 +1199,70 @@ impl Apu {
 }
 
 impl Apu {
+    pub(crate) fn new_power_on(model: Model) -> Self {
+        let mut apu = Self::new(model);
+        apu.write_reg(0xff26, 0);
+        apu
+    }
+
     pub(crate) fn apply_post_boot_state(&mut self) {
-        self.synchronize_waveforms();
-        self.quiet_dots = 0;
-        self.regs[0x01] = 0x80;
-        self.regs[0x03] = 0xC1;
-        self.regs[0x04] = 0x87;
-        self.regs[0x16] = 0xF0;
-
-        self.ch1.enabled = !self.model.is_sgb();
-        self.ch1.active = !self.model.is_sgb();
-        self.ch1.dac_enabled = true;
-        self.ch1.length = 64;
-        self.ch1.length_enable = false;
-        self.ch1.duty_pos = 1;
-
-        if self.cgb_mode() {
-            for i in 0..0x10 {
-                let value = if i % 2 == 0 { 0x00 } else { 0xFF };
-                self.wave_ram[i] = value;
-                self.regs[0x20 + i] = value;
-            }
-            self.sequencer.step = 1;
-        } else {
-            self.wave_ram = [0; 0x10];
-            self.regs[0x20..0x30].fill(0);
-            self.sequencer.step = 5;
+        // The boot program enables sound, routes the pulse channel to both
+        // speakers, and plays its second note at $7c1. The envelope has
+        // reached silence by handoff, but the oscillator is still advancing.
+        for (addr, value) in [
+            (0xff26, 0x80),
+            (0xff24, 0x77),
+            (0xff25, 0xf3),
+            (0xff11, 0x80),
+            (0xff12, 0xf3),
+            (0xff13, 0xc1),
+            (0xff14, 7),
+        ] {
+            self.write_reg(addr, value);
         }
+        if !self.model.is_sgb() {
+            self.regs[4] |= 0x80;
+            self.ch1.enabled = true;
+            self.ch1.active = true;
+            self.ch1.did_tick = true;
+            self.ch1.timer = self.ch1.period();
+            self.ch1.envelope.volume = 0;
+            self.ch1_env_clock.locked = true;
+            self.ch1_env_clock.should_lock = true;
+        }
+        if self.cgb_mode() {
+            for i in 0..16 {
+                self.write_reg(0xff30 + i, if i & 1 == 0 { 0 } else { 0xff });
+            }
+            self.ch1.duty_pos = 6;
+            self.ch1_env_countdown = 2;
+            self.ch2_env_countdown = 1;
+            self.ch4.volume_countdown = 1;
+            self.set_cgb_boot_audio_phase(false, 0x267c, 0);
+        } else {
+            self.ch1_env_countdown = if self.model.is_sgb() { 6 } else { 1 };
+            self.ch2_env_countdown = 6;
+            self.ch4.volume_countdown = 6;
+            self.sequencer.step = if self.model.is_sgb() { 2 } else { 1 };
+            self.div_divider = u32::from(self.sequencer.step);
+            self.sweep_countdown = if self.model.is_sgb() { 4 } else { 2 };
+            if !self.model.is_sgb() {
+                self.ch1.duty_pos = 2;
+                self.ch1.sample_countdown = 11;
+            }
+        }
+    }
+
+    pub(crate) fn set_cgb_boot_audio_phase(&mut self, native: bool, div: u16, extra_dots: i32) {
+        // By default the sixth duty step is in progress. Each step of the
+        // final $7c1 note takes 126 APU ticks at 2 MHz.
+        let period = SquareChannel::sample_countdown_from_length(self.ch1.sample_length) + 1;
+        let countdown = if native { 73 } else { 79 };
+        let elapsed = 6 * period + period - 1 - countdown + extra_dots / 2;
+        self.ch1.duty_pos = elapsed.div_euclid(period).rem_euclid(8) as u8;
+        self.ch1.sample_countdown = period - 1 - elapsed.rem_euclid(period);
+        self.sequencer.step = (div >> 13) as u8;
+        self.div_divider = u32::from(self.sequencer.step);
     }
 
     /// Returns a snapshot of APU state relevant to post-boot handoff parity.
@@ -1236,6 +1275,8 @@ impl Apu {
             nr51: self.nr51,
             nr52: self.nr52,
             debug: self.debug_state(),
+            pulse_position: self.ch1.duty_pos,
+            pulse_countdown: self.ch1.sample_countdown - i32::from(self.deferred_waveform_ticks),
         }
     }
 

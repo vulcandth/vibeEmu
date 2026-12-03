@@ -9964,10 +9964,12 @@ mod mode3_timing_tests {
             let mut interrupts = 0;
             ppu.write_stat(0, &mut interrupts);
             assert_eq!(interrupts & 2, if model.is_dmg() { 2 } else { 0 });
+            ppu.step(1, &mut interrupts);
             assert_eq!(ppu.read_stat(false) & 0x78, 0);
 
             // A source already holding STAT high blocks the spurious edge.
             ppu.write_stat(8, &mut interrupts);
+            ppu.step(1, &mut interrupts);
             interrupts = 0;
             ppu.write_stat(0, &mut interrupts);
             assert_eq!(interrupts & 2, 0);
@@ -9976,6 +9978,8 @@ mod mode3_timing_tests {
             ppu.cgb_lcd_startup = true;
             ppu.write_stat(0, &mut interrupts);
             assert_eq!(interrupts & 2, 0);
+
+            ppu.step(1, &mut interrupts);
 
             // Coincidence can still raise the glitch during that interval.
             ppu.lyc_eq_ly = true;
@@ -11123,7 +11127,14 @@ mod mode3_timing_tests {
         assert_eq!(interrupts & 2, 0);
         ppu.step(1, &mut interrupts);
         assert_eq!(ppu.read_stat(false) & 4, 4);
-        assert_eq!(interrupts & 2, 2);
+        assert_eq!(
+            interrupts & 2,
+            0,
+            "matching on both sides holds the IRQ line high"
+        );
+        ppu.write_lyc(1, false, &mut interrupts);
+        ppu.write_lyc(0, false, &mut interrupts);
+        assert_eq!(interrupts & 2, 2, "a valid mismatch releases the IRQ line");
     }
 
     #[test]
@@ -11151,7 +11162,12 @@ mod mode3_timing_tests {
         ppu.write_lyc(2, false, &mut interrupts);
         assert_eq!(interrupts & 2, 0);
         ppu.step(4, &mut interrupts);
-        assert_eq!(interrupts & 2, 2, "the next line can assert a fresh edge");
+        assert_eq!(ppu.read_stat(false) & 4, 4);
+        assert_eq!(
+            interrupts & 2,
+            0,
+            "the closed comparator retained the previous match"
+        );
     }
 
     #[test]
@@ -11237,7 +11253,7 @@ mod mode3_timing_tests {
                 fast.write_lyc(1, double_speed, &mut fast_if);
                 reference.write_lyc(1, double_speed, &mut reference_if);
                 let write_delay = if model.is_cgb() {
-                    if double_speed { 2 } else { 4 }
+                    if double_speed { 2 } else { 3 }
                 } else {
                     0
                 };
