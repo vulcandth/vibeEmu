@@ -152,6 +152,13 @@ struct HdmaState {
     requested: bool,
     #[serde(default)]
     halted_outside_hblank: bool,
+    /// Bytes in the current bus grant, excluding subsequent HBlank requests.
+    #[serde(default)]
+    burst_bytes: u16,
+    #[serde(default)]
+    dots_until_byte: u8,
+    #[serde(default)]
+    latched_byte: Option<u8>,
 }
 
 /// Transient scheduling state, valid only inside `Cpu::run_for_dots`.
@@ -290,6 +297,12 @@ impl Mmu {
             && self.peripheral_batch.rtc_dots == 0
             && self.dma_cycles <= 640
             && self.pending_delay <= 8
+            && self.hdma.blocks <= 128
+            && self.hdma.burst_bytes <= u16::from(self.hdma.blocks) * 16
+            && (self.hdma.burst_bytes == 0
+                || (self.hdma.dst & 15) + self.hdma.burst_bytes <= u16::from(self.hdma.blocks) * 16)
+            && self.hdma.dots_until_byte <= 4
+            && (self.hdma.burst_bytes == 0 || self.hdma.dots_until_byte != 0)
             && self.timer.validate_state()
             && self.serial.validate_state(model)
             && self.ppu.validate_state(model)
@@ -505,10 +518,10 @@ impl Mmu {
         match model {
             // Approximate power-on phase, calibrated with LCD startup timing
             // to reproduce the boot-ROM DIV value checked by BullyGB.
-            Model::Cgb(CgbRevision::RevE) => 8,
+            // Both AGB boot ROMs retain the CGB-E divider phase; their
+            // four extra CPU clocks at handoff give Mooneye boot_div-A $267C.
+            Model::Cgb(CgbRevision::RevE) | Model::Agb0 | Model::Agb => 8,
             Model::Dmg(_) | Model::Mgb | Model::Sgb | Model::Sgb2 => 8,
-            // Power-on phase calibrated against Mooneye boot_div-A on both AGB boots.
-            Model::Agb0 | Model::Agb => 0xfffc,
             _ => 0,
         }
     }
@@ -688,6 +701,9 @@ impl Mmu {
                 cancelled: false,
                 requested: false,
                 halted_outside_hblank: false,
+                burst_bytes: 0,
+                dots_until_byte: 0,
+                latched_byte: None,
             }
         } else {
             HdmaState {
@@ -699,6 +715,9 @@ impl Mmu {
                 cancelled: false,
                 requested: false,
                 halted_outside_hblank: false,
+                burst_bytes: 0,
+                dots_until_byte: 0,
+                latched_byte: None,
             }
         };
 
@@ -793,6 +812,9 @@ impl Mmu {
                 cancelled: false,
                 requested: false,
                 halted_outside_hblank: false,
+                burst_bytes: 0,
+                dots_until_byte: 0,
+                latched_byte: None,
             },
             key1: if cgb { 0x7E } else { 0 },
             rp: 0,
@@ -1213,8 +1235,8 @@ impl Mmu {
                     // Busy flag (bit 7) is cleared while the DMA is running.
                     self.hdma.blocks.saturating_sub(1) & 0x7F
                 } else if self.hdma.cancelled {
-                    // After cancellation the hardware reports bit 7 set with the lower bits cleared.
-                    0x80
+                    // Cancelling also loads the length register from this write.
+                    0x80 | self.hdma.blocks.saturating_sub(1)
                 } else {
                     // Hardware returns 0xFF once HDMA/GDMA has completed or no transfer is pending.
                     0xFF
@@ -1601,6 +1623,7 @@ impl Mmu {
             }
             0xFF40 => {
                 let lcd_was_on = self.ppu.lcd_enabled();
+                let was_hblank = self.ppu.in_hblank();
                 let old = self.ppu.read_reg(0xFF40);
                 if trace_lcdc_enabled() {
                     let pc_str = self
@@ -1644,8 +1667,9 @@ impl Mmu {
                 if !lcd_was_on && self.ppu.lcd_enabled() {
                     self.ppu.on_lcd_enable(self.key1 & 0x80 != 0);
                 }
-                if lcd_was_on && !self.ppu.lcd_enabled() {
-                    self.complete_active_hdma();
+                if lcd_was_on && !self.ppu.lcd_enabled() && !was_hblank && self.hdma_armed() {
+                    // LCD-off enters mode 0 once. Only one block gets a grant.
+                    self.hdma.requested = true;
                 }
             }
             0xFF41 => self.ppu.write_stat(val, &mut self.if_reg),
@@ -1666,24 +1690,24 @@ impl Mmu {
                 .ppu
                 .write_reg_with_boot_access(addr, val, self.boot_mapped),
             0xFF51 => {
-                if self.ppu.is_cgb_native_mode() && !self.hdma.active {
+                if self.ppu.is_cgb_native_mode() {
                     self.hdma.src = (val as u16) << 8 | (self.hdma.src & 0x00FF);
                 }
             }
             0xFF52 => {
-                if self.ppu.is_cgb_native_mode() && !self.hdma.active {
+                if self.ppu.is_cgb_native_mode() {
                     self.hdma.src = (self.hdma.src & 0xFF00) | (val & 0xF0) as u16;
                 }
             }
             0xFF53 => {
-                if self.ppu.is_cgb_native_mode() && !self.hdma.active {
+                if self.ppu.is_cgb_native_mode() {
                     let vram_hi = val as u16;
                     let raw = (vram_hi << 8) | (self.hdma.dst & 0x00F0);
                     self.hdma.dst = raw;
                 }
             }
             0xFF54 => {
-                if self.ppu.is_cgb_native_mode() && !self.hdma.active {
+                if self.ppu.is_cgb_native_mode() {
                     let raw = (self.hdma.dst & 0xFF00) | (val as u16 & 0x00F0);
                     self.hdma.dst = raw;
                 }
@@ -1694,14 +1718,17 @@ impl Mmu {
                 }
                 self.hdma.requested = false;
                 let requested_blocks = (val & 0x7F) + 1;
-                if self.hdma.active && (val & 0x80) == 0 {
-                    // Abort ongoing HDMA. Hardware reports remaining blocks in FF55 when
-                    // polled after cancellation, so keep the current block count.
+                if self.hdma_armed() && (val & 0x80) == 0 {
+                    // FF55 latches bits 0-6 even when bit 7 cancels HBlank DMA.
                     self.hdma.active = false;
-                    self.hdma.blocks = 0;
+                    self.hdma.blocks = requested_blocks;
                     self.hdma.cancelled = true;
                 } else if val & 0x80 == 0 {
-                    self.start_gdma(requested_blocks);
+                    self.hdma.mode = DmaMode::Gdma;
+                    self.hdma.active = true;
+                    self.hdma.cancelled = false;
+                    self.hdma.blocks = requested_blocks;
+                    self.start_vram_dma_burst(requested_blocks);
                 } else {
                     self.hdma.mode = DmaMode::Hdma;
                     self.hdma.blocks = requested_blocks;
@@ -1871,13 +1898,13 @@ impl Mmu {
             return;
         }
 
-        self.dma_step_active(cycles);
+        self.dma_step_active(cycles, false);
     }
 
     // Ordinary CPU ticks only need the idle check above. Keep the byte transfer
     // and bus-conflict machinery out of that frequently inlined path.
     #[inline(never)]
-    fn dma_step_active(&mut self, cycles: u16) {
+    fn dma_step_active(&mut self, cycles: u16, vram_dma_owns_bus: bool) {
         for _ in 0..cycles {
             self.ppu.oam_dma_current_dest = 0xA1;
             if self.pending_delay > 0 {
@@ -1929,7 +1956,7 @@ impl Mmu {
             self.ppu.oam_dma_current_dest = current_dest;
             if elapsed.is_multiple_of(per_byte) {
                 let idx: u16 = elapsed / per_byte;
-                if idx < 0xA0 {
+                if idx < 0xA0 && !vram_dma_owns_bus {
                     // Clear `last_cpu_pc` to avoid attributing DMA-originated reads
                     // to the last CPU instruction that happened to run. DMA
                     // engine operations are independent of the CPU and should
@@ -1965,11 +1992,19 @@ impl Mmu {
         self.gdma_cycles > 0
     }
 
-    /// Advances the GDMA stall countdown by the given number of m-cycles.
+    /// Advance the VRAM DMA engine by CPU machine cycles, without stepping other devices.
     pub fn gdma_step(&mut self, cycles: u16) {
-        if self.gdma_cycles > 0 {
-            self.gdma_cycles = self.gdma_cycles.saturating_sub(cycles as u32);
+        let dots_per_cycle = if self.key1 & 0x80 != 0 { 2 } else { 4 };
+        for _ in 0..u32::from(cycles).min(self.gdma_cycles) {
+            for _ in 0..dots_per_cycle {
+                self.vram_dma_dot();
+            }
+            self.finish_vram_dma_mcycle();
         }
+    }
+
+    pub(crate) fn finish_vram_dma_mcycle(&mut self) {
+        self.gdma_cycles = self.gdma_cycles.saturating_sub(1);
     }
 
     #[inline]
@@ -1977,51 +2012,85 @@ impl Mmu {
         0x8000 | (addr & 0x1FF0)
     }
 
-    /// Perform a General DMA transfer immediately, consuming CPU cycles.
-    fn start_gdma(&mut self, blocks: u8) {
-        let mut transferred = 0;
-        for _ in 0..blocks {
-            self.copy_vram_dma_block();
-            transferred += 1;
-            if self.hdma.dst == 0 {
-                break;
-            }
-        }
-        self.hdma.active = false;
-        self.hdma.blocks = 0;
-        self.hdma.cancelled = false;
-        // GDMA acquires the bus once for the entire contiguous transfer.
-        self.gdma_cycles = 1 + transferred * self.hdma_block_cycle_cost();
+    fn start_vram_dma_burst(&mut self, blocks: u8) {
+        // Only overflowing the full destination counter stops the transfer.
+        // The physical VRAM address wraps independently every 8 KiB.
+        let until_wrap = 0x10000 - u32::from(self.hdma.dst);
+        let bytes = (u32::from(blocks) * 16).min(until_wrap);
+        self.hdma.burst_bytes = bytes as u16;
+        // Two dots acquire the bus, then each byte occupies two dots. Normal
+        // speed also needs two dots at the end to release on an M boundary.
+        self.hdma.dots_until_byte = 2;
+        self.hdma.latched_byte = None;
+        self.gdma_cycles = 1 + if self.key1 & 0x80 != 0 {
+            bytes
+        } else {
+            bytes / 2
+        };
     }
 
-    // GDMA and HDMA use the same source bus and address counters.
-    // Gambatte dma_*_read exercises disconnected sources; ff5*_bits confirms
-    // the address ports are write-only. The destination counter retains its
-    // upper bits: dma_dst_wrap_1/2 distinguish DF:F0 from FF:F0 even though
-    // both address VRAM 9FF0. Only the full counter overflow stops transfer.
-    // OAM DMA has different bus access rules and must keep its own reader.
-    fn copy_vram_dma_block(&mut self) {
-        #[cfg(feature = "ppu-trace")]
-        {
-            self.last_cpu_pc = None;
+    pub(crate) fn step_dma_buses(&mut self) {
+        // Both counters run. The VRAM DMA source drives the bus until its
+        // final byte, preventing the other DMA from driving the OAM write.
+        if self.dma_active() {
+            self.dma_step_active(1, self.hdma.burst_bytes > 1);
         }
-        for _ in 0..0x10 {
-            let byte = match self.hdma.src {
-                0x0000..=0x7fff | 0xa000..=0xdfff => self.read_byte_inner(self.hdma.src, true),
-                _ => 0xff,
-            };
+        self.vram_dma_dot();
+    }
+
+    fn vram_dma_dot(&mut self) {
+        if self.hdma.burst_bytes == 0 {
+            return;
+        }
+        self.hdma.dots_until_byte -= 1;
+        if self.hdma.dots_until_byte != 0 {
+            return;
+        }
+        self.hdma.dots_until_byte = 2;
+        if let Some(byte) = self.hdma.latched_byte.take() {
             self.vram_dma_write(0x8000 | (self.hdma.dst & 0x1fff), byte);
-            self.hdma.src = self.hdma.src.wrapping_add(1);
             self.hdma.dst = self.hdma.dst.wrapping_add(1);
+            self.hdma.burst_bytes -= 1;
+            if self.hdma.dst & 0xf == 0 {
+                self.hdma.blocks -= 1;
+                if self.hdma.blocks == 0 || self.hdma.dst == 0 {
+                    self.hdma.active = false;
+                    self.hdma.cancelled = false;
+                }
+            }
+            if self.hdma.burst_bytes == 0 {
+                return;
+            }
         }
+        let src = self.hdma.src;
+        let byte = match src {
+            0x0000..=0x7fff | 0xa000..=0xdfff => self.read_byte_inner(src, true),
+            _ => 0xff,
+        };
+        self.hdma.latched_byte = Some(byte);
+        // When OAM samples this bus, both the low address and data are
+        // supplied by VRAM DMA. Double speed samples every byte.
+        if self.dma_cycles != 0 && (self.key1 & 0x80 != 0 || self.dma_cycles % 4 == 3) {
+            let addr = src as u8;
+            if addr < 0xa0 {
+                self.ppu.oam[usize::from(addr)] = byte;
+            } else {
+                self.write_cgb_unusable_oam(0xfe00 | u16::from(addr), byte);
+            }
+        }
+        self.hdma.src = src.wrapping_add(1);
     }
 
     pub(crate) fn hdma_armed(&self) -> bool {
-        self.hdma.active
+        self.hdma.active && self.hdma.mode == DmaMode::Hdma
     }
 
     pub(crate) fn observe_hdma_dot(&mut self) {
-        if self.hdma.active && self.ppu.in_hblank() && self.ppu.mode_clock() == 1 {
+        if self.hdma_armed()
+            && !self.gdma_active()
+            && self.ppu.in_hblank()
+            && self.ppu.mode_clock() == 1
+        {
             self.hdma.requested = true;
         }
     }
@@ -2052,35 +2121,13 @@ impl Mmu {
         }
     }
 
-    /// Execute a single 0x10-byte HDMA burst during H-Blank.
+    /// Grant one 16-byte HBlank transfer. The DMA clock copies the bytes
+    /// while the CPU is stalled, and updates FF55 at the end of the block.
     pub fn hdma_hblank_transfer(&mut self) {
-        if !(self.hdma.active && self.hdma.mode == DmaMode::Hdma) {
-            return;
+        if self.hdma_armed() && !self.gdma_active() {
+            self.hdma.requested = false;
+            self.start_vram_dma_burst(1);
         }
-        self.perform_hdma_block();
-    }
-
-    fn perform_hdma_block(&mut self) {
-        self.copy_vram_dma_block();
-
-        self.hdma.blocks = self.hdma.blocks.saturating_sub(1);
-        if self.hdma.blocks == 0 || self.hdma.dst == 0 {
-            self.hdma.active = false;
-            self.hdma.cancelled = false;
-        }
-
-        // Each HBlank burst reacquires the bus for one M-cycle.
-        self.gdma_cycles += self.hdma_block_cycle_cost() + 1;
-    }
-
-    fn complete_active_hdma(&mut self) {
-        while self.hdma.active && self.hdma.mode == DmaMode::Hdma {
-            self.perform_hdma_block();
-        }
-    }
-
-    fn hdma_block_cycle_cost(&self) -> u32 {
-        if self.key1 & 0x80 != 0 { 16 } else { 8 }
     }
 
     /// Write 0 to FF04, resetting the CPU divider and propagating the DIV-reset event.

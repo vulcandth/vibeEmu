@@ -51,7 +51,6 @@ const CYCLES_PER_M_CYCLE_DOUBLE: u16 = 2; // double-speed mode
 
 // DMA step durations (gbdev.io/pandocs/OAM_DMA_Transfer.html)
 const OAM_DMA_STEP_CYCLES: u8 = 4;
-const GDMA_STEP_CYCLES: u8 = 1;
 
 /// One deadline shared by ordinary CPU M-cycles. Device-local clocks may wait
 /// until an observation, but an interrupt or bus-ownership event may not.
@@ -105,6 +104,8 @@ pub struct Cpu {
     pub faulted: bool,
     halt_bug: bool,
     stop_prefetch: Option<(u16, u8)>,
+    #[serde(default)]
+    dma_prefetch: Option<(u16, u8)>,
     ime_enable_delay: u8,
     halt_pc: Option<u16>,
     halt_pending: u8,
@@ -146,6 +147,7 @@ impl Cpu {
                 faulted: false,
                 halt_bug: false,
                 stop_prefetch: None,
+                dma_prefetch: None,
                 ime_enable_delay: 0,
                 halt_pc: None,
                 halt_pending: 0,
@@ -210,6 +212,7 @@ impl Cpu {
                     faulted: false,
                     halt_bug: false,
                     stop_prefetch: None,
+                    dma_prefetch: None,
                     ime_enable_delay: 0,
                     halt_pc: None,
                     halt_pending: 0,
@@ -245,6 +248,7 @@ impl Cpu {
             faulted: false,
             halt_bug: false,
             stop_prefetch: None,
+            dma_prefetch: None,
             ime_enable_delay: 0,
             halt_pc: None,
             halt_pending: 0,
@@ -393,11 +397,16 @@ impl Cpu {
         );
 
         mmu.set_dma_halted(self.halted);
-        if mmu.dma_active() || mmu.hdma_armed() {
+        let vram_dma_running = self.dma_prefetch.is_some() && mmu.gdma_active();
+        if mmu.dma_active() || mmu.hdma_armed() || vram_dma_running {
             mmu.synchronize_ppu();
             for _ in 0..dot_cycles {
                 if !self.halted && !self.stopped {
-                    mmu.dma_step(1);
+                    if vram_dma_running {
+                        mmu.step_dma_buses();
+                    } else {
+                        mmu.dma_step(1);
+                    }
                 }
                 mmu.ppu.step(1, &mut mmu.if_reg);
                 if !self.halted && !self.stopped {
@@ -901,8 +910,18 @@ impl Cpu {
             mmu.service_hdma_request();
         }
         if mmu.gdma_active() {
-            mmu.gdma_step(GDMA_STEP_CYCLES.into());
+            // The opcode read completes before the CPU yields the bus. Its
+            // operands are read after the transfer, even when PC is in VRAM.
+            if self.dma_prefetch.is_none() {
+                self.synchronize_bus_access(mmu, self.pc, false);
+                mmu.last_cpu_pc = Some(self.pc);
+                self.dma_prefetch = self
+                    .stop_prefetch
+                    .take()
+                    .or_else(|| Some((self.pc, mmu.read_byte(self.pc))));
+            }
             self.tick(mmu, 1);
+            mmu.finish_vram_dma_mcycle();
             return;
         }
 
@@ -929,27 +948,29 @@ impl Cpu {
         }
 
         let enable_after = self.ime_enable_delay == 1;
-        let prefetched = self.stop_prefetch.take().filter(|(pc, _)| *pc == self.pc);
+        let prefetched = self
+            .dma_prefetch
+            .take()
+            .or_else(|| self.stop_prefetch.take())
+            .filter(|(pc, _)| *pc == self.pc);
         let opcode = if let Some((_, opcode)) = prefetched {
-            self.pc = self.pc.wrapping_add(1);
-            self.tick(mmu, 1);
             opcode
-        } else if self.halt_bug {
-            self.halt_bug = false;
-            self.read8(mmu, self.pc)
         } else {
             self.synchronize_bus_access(mmu, self.pc, false);
             mmu.last_cpu_pc = Some(self.pc);
-            let opcode = mmu.read_byte(self.pc);
-            self.pc = self.pc.wrapping_add(1);
-            // STOP latches the following opcode before the speed-switch wait.
-            if opcode == 0x10 && mmu.key1 & 1 != 0 {
-                self.synchronize_bus_access(mmu, self.pc, false);
-                self.stop_prefetch = Some((self.pc, mmu.read_byte(self.pc)));
-            }
-            self.tick(mmu, 1);
-            opcode
+            mmu.read_byte(self.pc)
         };
+        if self.halt_bug {
+            self.halt_bug = false;
+        } else {
+            self.pc = self.pc.wrapping_add(1);
+        }
+        // STOP latches the following opcode before the speed-switch wait.
+        if opcode == 0x10 && mmu.key1 & 1 != 0 {
+            self.synchronize_bus_access(mmu, self.pc, false);
+            self.stop_prefetch = Some((self.pc, mmu.read_byte(self.pc)));
+        }
+        self.tick(mmu, 1);
 
         match opcode {
             0x00 => {}

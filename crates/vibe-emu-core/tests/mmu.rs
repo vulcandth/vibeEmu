@@ -172,6 +172,7 @@ fn hdma_wait_loop_observes_idle_ff55() {
 
     // Deliver one H-Blank slot and ensure the transfer completes.
     mmu.hdma_hblank_transfer();
+    mmu.gdma_step(9);
 
     // Hardware returns 0xFF after HDMA completes, which the legacy wait loop relies on.
     assert_eq!(mmu.read_byte(0xFF55), 0xFF);
@@ -515,7 +516,11 @@ fn vram_dma_address_ports_are_write_only_without_losing_transfer_addresses() {
             mmu.write_byte(0xFF55, if hblank { 0x81 } else { 1 });
             if hblank {
                 mmu.hdma_hblank_transfer();
+                mmu.gdma_step(9);
                 mmu.hdma_hblank_transfer();
+                mmu.gdma_step(9);
+            } else {
+                mmu.gdma_step(17);
             }
             mmu.write_byte(0xFF40, 0);
             for i in 0..32u16 {
@@ -546,6 +551,7 @@ fn vram_dma_uses_its_source_bus_for_both_transfer_modes() {
             if hblank {
                 mmu.hdma_hblank_transfer();
             }
+            mmu.gdma_step(9);
             mmu.write_byte(0xFF40, 0);
             for i in 0..16u16 {
                 assert_eq!(mmu.read_byte(0x8000 + i), 0xff, "{source:04x}");
@@ -574,7 +580,11 @@ fn vram_dma_stops_at_counter_overflow_not_at_vram_address_wrap() {
             mmu.write_byte(0xFF55, if hblank { 0x81 } else { 1 });
             if hblank {
                 mmu.hdma_hblank_transfer();
+                mmu.gdma_step(9);
                 mmu.hdma_hblank_transfer();
+                mmu.gdma_step(9);
+            } else {
+                mmu.gdma_step(17);
             }
             mmu.write_byte(0xFF40, 0);
             assert_eq!(mmu.read_byte(0x9fff), 16);
