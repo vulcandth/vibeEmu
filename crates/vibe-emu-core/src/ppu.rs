@@ -558,6 +558,9 @@ pub struct Ppu {
     mode2_x_bus: u8,
     oam_scan_entry_y: i16,
     oam_scan_entry_visible: bool,
+    /// CGB samples OBJ size on both clocks of an OAM selection.
+    #[serde(default)]
+    oam_large_at_entry: bool,
     mode3_sprite_latch_index: usize,
     mode3_position_in_line: i16,
     mode3_lcd_x: u16,
@@ -1188,6 +1191,7 @@ impl Ppu {
             mode2_x_bus: 0,
             oam_scan_entry_y: 0,
             oam_scan_entry_visible: false,
+            oam_large_at_entry: false,
             mode3_sprite_latch_index: 0,
             mode3_position_in_line: -16,
             mode3_lcd_x: 0,
@@ -1420,6 +1424,8 @@ impl Ppu {
             self.oam_scan_phase = 0;
             self.oam_scan_entry_y = 0;
             self.oam_scan_entry_visible = false;
+            self.oam_large_at_entry = self.cgb() && self.lcdc & 4 != 0;
+            self.latch_oam_scan_position();
         }
 
         if new_mode == MODE_TRANSFER {
@@ -3549,6 +3555,14 @@ impl Ppu {
         (1..=0xA0).contains(&self.oam_dma_current_dest)
     }
 
+    #[inline]
+    fn fetch_obj_attributes(&mut self, base: usize) -> (u8, u8) {
+        // The tile number uses the same OAM data latch as the mode-2 Y read.
+        // Its value can survive HBlank if DMA owns OAM at the next scan.
+        self.mode2_y_bus = self.oam_read_for_ppu(base + 2);
+        (self.mode2_y_bus, self.oam_read_for_ppu(base + 3))
+    }
+
     // DMG shares the VRAM address bus between OAM DMA and PPU fetches:
     // competing address bits are ORed and the fetched byte also reaches OAM.
     // CPU VRAM locks must not substitute $FF for this bus value. Only the
@@ -3693,8 +3707,8 @@ impl Ppu {
                 }
 
                 let base = sprite.oam_index * 4;
-                self.line_sprites[idx].tile = self.oam_read_for_ppu(base + 2);
-                self.line_sprites[idx].flags = self.oam_read_for_ppu(base + 3);
+                (self.line_sprites[idx].tile, self.line_sprites[idx].flags) =
+                    self.fetch_obj_attributes(base);
                 self.line_sprites[idx].fetched = true;
                 self.line_sprites[idx].obj_data_valid = false;
                 self.line_sprites[idx].fetch_t_valid = false;
@@ -3756,8 +3770,7 @@ impl Ppu {
                         MODE3_OBJ_FETCH_STAGE_ATTR_0 => {
                             let sprite = self.line_sprites[idx];
                             let base = sprite.oam_index * 4;
-                            let tile = self.oam_read_for_ppu(base + 2);
-                            let flags = self.oam_read_for_ppu(base + 3);
+                            let (tile, flags) = self.fetch_obj_attributes(base);
                             self.line_sprites[idx].tile = tile;
                             self.line_sprites[idx].flags = flags;
                             self.line_sprites[idx].clear_fetch_state();
@@ -4045,14 +4058,18 @@ impl Ppu {
         }
         let limit = self.mode_clock.min(MODE2_CYCLES);
         if self.oam_scan_phase == 0 && !self.oam_dma_contention_active() {
-            let height: i16 = if self.lcdc & 0x04 != 0 { 16 } else { 8 };
+            let large = self.lcdc & 4 != 0;
+            let cgb_large = self.cgb() && large;
             // A complete Y/X scan pair has no intervening observer. Odd dots
             // and DMA contention retain the original phase-by-phase path.
             while self.oam_scan_dot + 1 < limit && self.oam_scan_index < TOTAL_SPRITES {
-                let base = self.oam_scan_index * 4;
-                self.mode2_y_bus = self.oam[base];
-                self.mode2_x_bus = self.oam[base + 1];
                 let y = i16::from(self.mode2_y_bus) - 16;
+                let height = if large || self.oam_large_at_entry {
+                    16
+                } else {
+                    8
+                };
+                self.oam_large_at_entry = cgb_large;
                 self.oam_scan_entry_y = y;
                 self.oam_scan_entry_visible =
                     i16::from(self.ly) >= y && i16::from(self.ly) < y + height;
@@ -4060,6 +4077,7 @@ impl Ppu {
                     self.append_scanned_sprite(i16::from(self.mode2_x_bus) - 8);
                 }
                 self.oam_scan_index += 1;
+                self.latch_oam_scan_position();
                 self.oam_scan_dot += 2;
             }
         }
@@ -4089,30 +4107,45 @@ impl Ppu {
         self.sprite_count += 1;
     }
 
+    #[inline]
+    fn latch_oam_scan_position(&mut self) {
+        // The scanner drives the address at the start of each two-dot entry.
+        // DMA can acquire or release the bus before the height comparison.
+        if self.oam_scan_index < TOTAL_SPRITES
+            && (!self.oam_dma_contention_active() || self.mgb_halted_dma_bus.is_some())
+        {
+            let base = self.oam_scan_index * 4;
+            self.mode2_y_bus = self.oam_read_for_ppu(base);
+            self.mode2_x_bus = self.oam_read_for_ppu(base + 1);
+        }
+    }
+
     fn oam_scan_advance_dots(&mut self) {
         let limit = self.mode_clock.min(MODE2_CYCLES);
-        let sprite_height: i16 = if self.lcdc & 0x04 != 0 { 16 } else { 8 };
+        let large = self.lcdc & 4 != 0;
 
         while self.oam_scan_dot < limit && self.oam_scan_index < TOTAL_SPRITES {
-            let base = self.oam_scan_index * 4;
             match self.oam_scan_phase {
                 0 => {
-                    if !self.oam_dma_contention_active() || self.mgb_halted_dma_bus.is_some() {
-                        self.mode2_y_bus = self.oam_read_for_ppu(base);
-                        self.mode2_x_bus = self.oam_read_for_ppu(base + 1);
-                    }
                     let y = self.mode2_y_bus as i16 - 16;
+                    let sprite_height = if large || self.oam_large_at_entry {
+                        16
+                    } else {
+                        8
+                    };
                     let visible = self.ly as i16 >= y && (self.ly as i16) < y + sprite_height;
                     self.oam_scan_entry_y = y;
                     self.oam_scan_entry_visible = visible;
                     self.oam_scan_phase = 1;
                 }
                 _ => {
+                    self.oam_large_at_entry = self.cgb() && large;
                     let x = self.mode2_x_bus as i16 - 8;
                     if self.oam_scan_entry_visible && self.sprite_count < MAX_SPRITES_PER_LINE {
                         self.append_scanned_sprite(x);
                     }
                     self.oam_scan_index += 1;
+                    self.latch_oam_scan_position();
                     self.oam_scan_phase = 0;
                 }
             }
@@ -4535,18 +4568,25 @@ impl Ppu {
         Some((trigger, cost))
     }
 
-    fn update_window_restart(&mut self) {
+    fn update_window_restart(&mut self, enable_edge: Option<bool>) {
         if self.mode != MODE_TRANSFER || !self.lcd_enabled() {
             return;
         }
         let now = self.mode_clock;
-        // Changes after the comparator has fired cannot refund a fetch.
+        // WX equality precedes the fetch restart. On DMG an enable can
+        // still promote the pending match before the first window tile.
+        let match_lead = if self.cgb() { 2 } else { 1 };
+        let sampled = |dot: u16| match enable_edge {
+            Some(false) if !self.cgb() => now > dot + 1,
+            Some(false) => now >= dot,
+            Some(true) if !self.cgb() => now > dot + 2,
+            _ => now > dot.saturating_sub(match_lead),
+        };
         if let Some((dot, cost)) = self.mode3_window_restart
-            && dot < now
+            && sampled(dot)
         {
-            // On CGB a disabled window continues clocking pixels while
-            // its initial tile fetch finishes. Only dots already stalled
-            // at the output have been lost.
+            // CGB continues output if WIN_EN falls during the initial fetch.
+            // Only the dots already stalled at the output have been lost.
             if self.cgb() && self.lcdc & 0x20 == 0 && now < dot + cost {
                 let remaining = (dot + cost).saturating_sub(now + 1);
                 self.mode3_target_cycles -= remaining;
@@ -4555,7 +4595,9 @@ impl Ppu {
             }
             return;
         }
-        let next = self.window_restart_on_line().filter(|&(dot, _)| dot >= now);
+        let next = self
+            .window_restart_on_line()
+            .filter(|&(dot, _)| !sampled(dot));
         let before = self.mode3_window_restart.map_or(0, |(_, cost)| cost);
         let after = next.map_or(0, |(_, cost)| cost);
         self.mode3_window_restart = next;
@@ -4751,9 +4793,12 @@ impl Ppu {
 
     pub(crate) fn on_speed_switch(&mut self, double_speed: bool) {
         self.cgb_double_speed = double_speed;
-        if double_speed && self.lcd_enabled() && self.is_cgb_native_mode() {
-            // Each switch into double speed shifts the running LCD clock
-            // by one dot relative to the CPU (AGE lcd-align-ly).
+        if double_speed != self.cgb_lcd_started_double_speed
+            && self.lcd_enabled()
+            && self.is_cgb_native_mode()
+        {
+            // Switching away from the speed at LCD enable changes the CPU
+            // strobe phase by one dot (AGE lcd-align-ly and Gambatte speedchange2).
             self.clock_hold_cycles += 1;
         }
     }
@@ -6223,7 +6268,7 @@ impl Ppu {
                 self.lcdc = val;
                 self.schedule_window_y_check();
                 if (old_lcdc ^ val) & 0x20 != 0 {
-                    self.update_window_restart();
+                    self.update_window_restart(Some(val & 0x20 != 0));
                 }
                 // DMG: clearing OBJ enable during an active object fetch aborts
                 // that fetch; the object is skipped for this line.
@@ -6486,7 +6531,7 @@ impl Ppu {
                 }
                 self.wy = val;
                 self.schedule_window_y_check();
-                self.update_window_restart();
+                self.update_window_restart(None);
                 if self.should_trace_lcd_reg_write() {
                     eprintln!(
                         "LCDWR frame={} ly={} mode={} mode_clock={} reg=FF4A old={:02X} new={:02X} scx={} wx={} lcdc={:02X}",
@@ -6508,7 +6553,7 @@ impl Ppu {
                     self.record_mode3_wx_event(self.mode3_render_clock(), val);
                 }
                 self.wx = val;
-                self.update_window_restart();
+                self.update_window_restart(None);
                 if self.should_trace_lcd_reg_write() {
                     eprintln!(
                         "LCDWR frame={} ly={} mode={} mode_clock={} reg=FF4B old={:02X} new={:02X} scx={} wy={} lcdc={:02X}",
@@ -7626,8 +7671,7 @@ impl Ppu {
         let idx = self.mode3_obj_fetch_sprite_index;
         if stage == MODE3_OBJ_FETCH_STAGE_ATTR_0 {
             let base = self.line_sprites[idx].oam_index * 4;
-            let tile = self.oam_read_for_ppu(base + 2);
-            let flags = self.oam_read_for_ppu(base + 3);
+            let (tile, flags) = self.fetch_obj_attributes(base);
             let clock = self.mode3_render_clock() + 1;
             let sprite = &mut self.line_sprites[idx];
             sprite.tile = tile;
@@ -8050,7 +8094,7 @@ impl Ppu {
                 self.wy_compare_delay -= 1;
                 if self.wy_compare_delay == 0 {
                     self.check_window_y();
-                    self.update_window_restart();
+                    self.update_window_restart(None);
                 }
             }
             self.tick_pending_reg_writes();
@@ -8066,6 +8110,18 @@ impl Ppu {
                     {
                         self.ly_for_comparison = self.next_visible_ly();
                         self.update_lyc_compare();
+                    }
+                    // On CGB the next scanline's WY comparison is clocked
+                    // before LY increments. Writes on the following dot
+                    // cannot revoke a vertical match for the new line.
+                    if self.cgb()
+                        && !self.cgb_lcd_startup
+                        && self.ly < 143
+                        && self.mode_clock + 2 == self.mode0_target_cycles
+                        && self.lcdc & 0x20 != 0
+                        && self.wy == self.ly + 1
+                    {
+                        self.wy_matched = true;
                     }
                     if !self.cgb_lcd_startup
                         && self.mode_clock + self.oam_irq_lead() >= self.mode0_target_cycles
@@ -8750,15 +8806,7 @@ impl Ppu {
         let mut tile_hi_addr = 0usize;
         let mut bg_fetcher_y_latched = self.ly.wrapping_add(scy_cur);
 
-        // The transfer-start latch samples WIN_EN three dots into mode 3.
-        let carried_window = std::mem::take(&mut self.dmg_window_start_pending)
-            && self.mode3_lcdc_events[..self.mode3_lcdc_event_count]
-                .iter()
-                .take_while(|e| e.bus_dot.unwrap_or(e.t) <= 3)
-                .last()
-                .map_or(lcdc_cur, |e| e.val)
-                & 0x20
-                != 0;
+        let carried_window = self.take_carried_window();
         let mut wx_triggered = carried_window;
         let mut window_is_being_fetched = carried_window;
         let mut disable_window_pixel_insertion_glitch = false;
@@ -9791,11 +9839,36 @@ impl Ppu {
         }
     }
 
+    fn take_carried_window(&mut self) -> bool {
+        // The transfer-start latch samples WIN_EN three dots into mode 3.
+        std::mem::take(&mut self.dmg_window_start_pending)
+            && self.mode3_lcdc_events[..self.mode3_lcdc_event_count]
+                .iter()
+                .take_while(|e| e.bus_dot.unwrap_or(e.t) <= 3)
+                .last()
+                .map_or(self.mode3_lcdc_base, |e| e.val)
+                & 0x20
+                != 0
+    }
+
     fn needs_dot_fetcher(&self) -> bool {
         let scroll = self.mode3_scx_event_count > 0 || self.mode3_scy_event_count > 0;
-        let palette = self.is_cgb_dmg_compat_mode()
-            && (self.dmg_bgp_event_count != 0 || self.dmg_obp0_event_count != 0)
+        let palette = self.is_dmg_mode()
+            && (self.dmg_bgp_event_count != 0
+                || (self.is_cgb_dmg_compat_mode() && self.dmg_obp0_event_count != 0))
             && (self.mode3_lcdc_event_count == 0 || self.lcdc_events_only_toggled_bit(2));
+        let window_gate = self.mode3_wy_event_count == 0
+            && self.dmg_bgp_event_count == 0
+            && self.lcdc_events_only_toggled_bit(0x20);
+        if window_gate
+            && (self.is_cgb_native_mode() || self.dmg_window_start_pending)
+            && (7..=166).contains(&self.mode3_wx_base)
+            && self.mode3_wx_events[..self.mode3_wx_event_count]
+                .iter()
+                .all(|e| e.val >= 7)
+        {
+            return true;
+        }
         if self.mode3_lcdc_base & 0x20 != 0 {
             return self.mode3_wx_event_count == 0
                 && self.mode3_wy_event_count == 0
@@ -9826,6 +9899,7 @@ impl Ppu {
     /// An OBJ waits for the BG high plane before taking the VRAM bus. The
     /// FIFO cannot advance the LCD while either fetcher is serving that OBJ.
     fn render_scanline_with_dot_fetcher(&mut self) {
+        let mut window = self.take_carried_window();
         let native = self.is_cgb_native_mode();
         let latch_y = self.cgb() && self.cgb_revision().supports_de_window();
         let mut lcdc = self.mode3_lcdc_base;
@@ -9835,6 +9909,10 @@ impl Ppu {
         let gate_events = &self.mode3_lcdc_events[..self.mode3_lcdc_event_count];
         let mut gate_events = gate_events.iter().peekable();
         let mut bg_gate = lcdc & 1 != 0;
+        let mut obj_events = self.mode3_lcdc_events[..self.mode3_lcdc_event_count]
+            .iter()
+            .peekable();
+        let mut obj_enabled = lcdc & 2 != 0;
         let early_rise = !self.cgb()
             && (self.dmg_revision() == DmgRevision::RevB
                 || (self.sprite_count == 0 && self.mode3_lcdc_base & 1 == 0));
@@ -9850,11 +9928,7 @@ impl Ppu {
         }
 
         let mut objects = self.line_sprites;
-        let count = if lcdc & 2 != 0 || self.cgb() {
-            self.sprite_count
-        } else {
-            0
-        };
+        let count = self.sprite_count;
         objects[..count].sort_unstable_by_key(|s| (s.x, s.oam_index));
         let mut next_obj = 0;
         let mut obj_dots = 0;
@@ -9864,9 +9938,10 @@ impl Ppu {
         let mut attr = 0;
         let mut name_y = 0;
         let mut planes = [0; 2];
-        let mut window = false;
-        let mut window_col = 0;
-        let window_x = i16::from(self.mode3_wx_base) - 7;
+        let mut window_col = i16::from(window);
+        let mut window_rows = u8::from(window);
+        let mut window_line = self.win_line_counter;
+        let wx_events = &self.mode3_wx_events[..self.mode3_wx_event_count];
         let line = usize::from(self.ly) * SCREEN_WIDTH;
         for t in 4..LINE_CYCLES {
             while let Some(ev) = lcdc_events.next_if(|ev| {
@@ -9875,6 +9950,9 @@ impl Ppu {
             }) {
                 if self.cgb() && (lcdc ^ ev.val) & 0x10 != 0 {
                     tile_glitch_dot = Some(t);
+                }
+                if ev.val & 0x20 == 0 {
+                    window = false;
                 }
                 lcdc = ev.val;
             }
@@ -9887,23 +9965,43 @@ impl Ppu {
                 bg_gate = ev.val & 1 != 0;
             }
             let scx = Self::scroll_at_dot(self.mode3_scx_base, scx_events, t);
-            if !window
-                && self.wy_matched
-                && lcdc & 0x20 != 0
-                && position == window_x
+            let wx = Self::scroll_at_dot(self.mode3_wx_base, wx_events, t);
+            if self.mode3_wy_match_dot.is_some_and(|start| t >= start)
+                && position == i16::from(wx) - 7
                 && obj_dots == 0
                 && !fifo.is_empty()
             {
-                window = true;
-                fifo.clear();
-                phase = 0;
+                if !self.cgb() && wx == 166 {
+                    self.dmg_window_start_pending = true;
+                    if !window && lcdc & 0x20 != 0 {
+                        window_rows = window_rows.wrapping_add(1);
+                    }
+                } else if !window && lcdc & 0x20 != 0 {
+                    window = true;
+                    window_line = self.win_line_counter.wrapping_add(window_rows);
+                    window_rows = window_rows.wrapping_add(1);
+                    window_col = 0;
+                    fifo.clear();
+                    phase = 0;
+                }
             }
             let y = if window {
-                self.win_line_counter
+                window_line
             } else {
                 self.ly
                     .wrapping_add(Self::scroll_at_dot(self.mode3_scy_base, scy_events, t + 1))
             };
+            // DMG gates the fetcher itself with OBJ_EN. Turning it off
+            // releases the bus and misses objects whose X match passes.
+            while let Some(ev) = obj_events.next_if(|ev| ev.bus_dot.unwrap_or(ev.t) <= t + 1) {
+                obj_enabled = ev.val & 2 != 0;
+            }
+            if !self.cgb() && !obj_enabled {
+                obj_dots = 0;
+                while next_obj < count && position.max(-8) == objects[next_obj].x {
+                    next_obj += 1;
+                }
+            }
             let x_match = next_obj < count && position.max(-8) == objects[next_obj].x;
             if obj_dots == 0 && x_match && phase >= 5 && !fifo.is_empty() {
                 next_obj += 1;
@@ -9945,11 +10043,20 @@ impl Ppu {
                     self.framebuffer[line + x] = if native {
                         self.cgb_bg_color_from_color_id((pixel >> 2) & 7, id)
                     } else {
-                        let bgp = self.dmg_bgp_events[..self.dmg_bgp_event_count]
-                            .iter()
-                            .rev()
-                            .find(|e| e.bus_dot.unwrap_or(e.t) <= t + 1)
-                            .map_or(self.dmg_line_bgp_base, |e| e.val);
+                        let mut bgp = self.dmg_line_bgp_base;
+                        for ev in &self.dmg_bgp_events[..self.dmg_bgp_event_count] {
+                            let strobe = ev.bus_dot.unwrap_or(ev.t);
+                            if strobe > t + 1 {
+                                break;
+                            }
+                            // On DMG the old and new palette bits can both
+                            // drive the LCD on the write dot (AGE m3-bg-bgp).
+                            bgp = if !self.cgb() && x != 0 && strobe == t + 1 {
+                                bgp | ev.val
+                            } else {
+                                ev.val
+                            };
+                        }
                         self.dmg_bg_color_table[usize::from(bgp) * 4 + usize::from(id)]
                     };
                     if self.dmg_obp0_event_count != 0 {
@@ -10050,9 +10157,7 @@ impl Ppu {
             }
             phase += 1;
         }
-        if window {
-            self.win_line_counter = self.win_line_counter.wrapping_add(1);
-        }
+        self.win_line_counter = self.win_line_counter.wrapping_add(window_rows);
         self.tile_data_latch = vram_latch;
     }
 
