@@ -42,6 +42,34 @@ fn halt_samples_interrupts_at_the_model_specific_clock_phase() {
 }
 
 #[test]
+fn dmg_halt_distinguishes_an_irq_during_fetch_from_its_first_idle_cycle() {
+    for irq_after in [4, 6] {
+        let mut cpu = Cpu::new(Model::default());
+        let mut mmu = Mmu::new_power_on(Model::default());
+        let mut rom = vec![0; 0x8000];
+        rom[0x100] = 0x76;
+        mmu.load_cart(Cartridge::from_bytes(rom));
+        mmu.write_byte(0xff40, 0);
+        mmu.write_byte(0xff40, 0x91);
+        mmu.write_byte(0xff41, 8);
+        mmu.ppu.step(252 - irq_after, &mut mmu.if_reg);
+        mmu.if_reg = 0;
+        mmu.ie_reg = 2;
+        cpu.ime = true;
+        cpu.step(&mut mmu);
+        if irq_after == 6 {
+            assert!(cpu.halted);
+            cpu.step(&mut mmu);
+            assert!(cpu.halted, "the first idle cycle sampled before the IRQ");
+            cpu.step(&mut mmu);
+        }
+        assert_eq!(cpu.pc, 0x48);
+        let return_pc = u16::from_le_bytes([mmu.read_byte(cpu.sp), mmu.read_byte(cpu.sp + 1)]);
+        assert_eq!(return_pc, if irq_after == 4 { 0x100 } else { 0x101 });
+    }
+}
+
+#[test]
 fn oam_hl_increment_and_decrement_writes_use_write_corruption() {
     let mut results = Vec::new();
     for opcode in [0x77, 0x22, 0x32] {

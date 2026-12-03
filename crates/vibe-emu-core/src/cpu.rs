@@ -109,6 +109,8 @@ pub struct Cpu {
     ime_enable_delay: u8,
     halt_pc: Option<u16>,
     halt_pending: u8,
+    #[serde(default)]
+    first_halt_cycle: bool,
 }
 
 impl Cpu {
@@ -151,6 +153,7 @@ impl Cpu {
                 ime_enable_delay: 0,
                 halt_pc: None,
                 halt_pending: 0,
+                first_halt_cycle: false,
             },
             Model::Mgb | Model::Sgb | Model::Sgb2 => {
                 let mut cpu = Self::new(Model::default());
@@ -216,6 +219,7 @@ impl Cpu {
                     ime_enable_delay: 0,
                     halt_pc: None,
                     halt_pending: 0,
+                    first_halt_cycle: false,
                 }
             }
         }
@@ -252,6 +256,7 @@ impl Cpu {
             ime_enable_delay: 0,
             halt_pc: None,
             halt_pending: 0,
+            first_halt_cycle: false,
         }
     }
 
@@ -287,12 +292,14 @@ impl Cpu {
         self.halted = true;
         self.halt_pc = Some(next_pc);
         self.halt_pending = buffered;
+        self.first_halt_cycle = true;
     }
 
     fn exit_halt(&mut self) {
         self.halted = false;
         self.halt_pc = None;
         self.halt_pending = 0;
+        self.first_halt_cycle = false;
     }
 
     fn next_interrupt(pending: u8) -> (u8, u16) {
@@ -897,6 +904,7 @@ impl Cpu {
                 .min(mmu.timer.idle_cycles() >> u32::from(self.double_speed));
             let dots = dots / m_dots * m_dots;
             if dots >= m_dots * 2 {
+                self.first_halt_cycle = false;
                 mmu.ppu.set_render_vram_blocked(false);
                 let cpu_cycles = dots << u32::from(self.double_speed);
                 self.cycles += u64::from(dots);
@@ -979,8 +987,9 @@ impl Cpu {
         }
 
         if self.halted {
-            if !mmu.is_cgb() {
-                // DMG samples the HALT wake signal halfway through its idle
+            let first = std::mem::take(&mut self.first_halt_cycle);
+            if !mmu.is_cgb() && !first {
+                // After the first idle M-cycle, DMG samples halfway through its idle
                 // M-cycle. An IRQ raised in the second half waits until the
                 // next cycle; CGB samples at the start of the M-cycle instead.
                 self.tick_clocks(mmu, 2);
@@ -1604,7 +1613,10 @@ impl Cpu {
                         self.dma_prefetch = Some((self.pc, mmu.read_byte(self.pc)));
                         self.halt_bug = true;
                     }
-                    self.enter_halt(self.pc, if self.ime { 0 } else { pending });
+                    // A pending interrupt prevents the HALT prefetch from
+                    // advancing PC. RET resumes at HALT even if IME was
+                    // already set before this instruction.
+                    self.enter_halt(self.pc, pending);
                 } else {
                     self.halt_bug = true;
                     self.exit_halt();
