@@ -501,13 +501,13 @@ fn gdma_stall_advances_cpu_div() {
     mmu.write_byte(0xFF55, 0x00);
     assert!(mmu.gdma_active());
 
-    // In normal speed, each block stalls for 8 M-cycles. Each M-cycle
-    // advances the CPU divider by 4.
-    for _ in 0..8 {
+    // The bus acquisition and sixteen two-dot byte transfers take nine
+    // normal-speed M-cycles. Each M-cycle advances the divider by four.
+    for _ in 0..9 {
         cpu.step(&mut mmu);
     }
     assert!(!mmu.gdma_active());
-    assert_eq!(mmu.timer.div.wrapping_sub(div_before), 8 * 4);
+    assert_eq!(mmu.timer.div.wrapping_sub(div_before), 9 * 4);
 }
 
 #[test]

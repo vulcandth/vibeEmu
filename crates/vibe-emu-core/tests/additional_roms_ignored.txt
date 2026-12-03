@@ -1,2 +1,2 @@
 # Each entry names a test exactly, followed by its reason.
-blargg/oam_bug/rom_singles/7-timing_effect.gb/dmg # Standalone timing-effect probe keeps printing OAM dumps past 60 emulated seconds; no valid final RAM signature or verdict. Aggregate passes.
+blargg/oam_bug/rom_singles/7-timing_effect.gb/dmg # Unbounded OAM dump output overwrites the WRAM program before the final verdict. See rom_inventory.md.

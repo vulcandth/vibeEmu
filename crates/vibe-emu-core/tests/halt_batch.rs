@@ -50,7 +50,7 @@ fn halt_batches_preserve_wakeup_dma_serial_and_frame_boundaries() {
                             (0xff04, 0),
                             (0xff05, 255),
                             (0xff07, 0),
-                            (0xff46, 0xc0), // OAM DMA
+                            (0xff46, 0x80), // VRAM DMA leaves the ROM instruction bus available
                             (0xff02, 0x81), // internal serial clock
                             (0xff02, 0x80), // external serial clock
                             (0xff40, 0),
@@ -314,7 +314,7 @@ fn bounded_runner_preserves_ppu_accesses_dma_and_interrupts() {
                             (0xff45, 0),
                             (0xff40, 0),
                             (0xff40, 0xf7),
-                            (0xff46, 0xc0),
+                            (0xff46, 0x80), // keep the ROM loop executable during DMA
                             (0xff4f, 1),
                             (0xff51, 0xc1),
                             (0xff52, 0),

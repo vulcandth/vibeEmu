@@ -209,14 +209,6 @@ fn run_mealybug_case(
 ) {
     let rom_path = common::rom_path(rom_rel);
     let expected_path = common::rom_path(expected_rel);
-    if !expected_path.exists() {
-        eprintln!(
-            "skipping {debug_stem}: missing reference screenshot {}",
-            expected_path.display()
-        );
-        return;
-    }
-
     let gb = run_until_ld_b_b(&rom_path, cgb, dmg_revision, cgb_revision, max_cycles);
     assert_png_match(&gb, &expected_path, debug_stem, cgb);
 }
@@ -288,7 +280,14 @@ mealybug_test!(
     DmgRevision::default(),
     CgbRevision::default()
 );
-mealybug_test!(ignore ppu_m3_bgp_change_cgb_c, "mealybug-tearoom-tests/ppu/m3_bgp_change.gb", "mealybug-tearoom-tests/ppu/m3_bgp_change_cgb_c.png", true, DmgRevision::default(), CgbRevision::RevC);
+mealybug_test!(
+    ppu_m3_bgp_change_cgb_c,
+    "mealybug-tearoom-tests/ppu/m3_bgp_change.gb",
+    "mealybug-tearoom-tests/ppu/m3_bgp_change_cgb_c.png",
+    true,
+    DmgRevision::default(),
+    CgbRevision::RevC
+);
 mealybug_test!(
     ppu_m3_bgp_change_cgb_d,
     "mealybug-tearoom-tests/ppu/m3_bgp_change.gb",
@@ -342,7 +341,14 @@ mealybug_test!(
     CgbRevision::RevD
 );
 
-mealybug_test!(ignore ppu_m3_lcdc_bg_en_change2_cgb_c, "mealybug-tearoom-tests/ppu/m3_lcdc_bg_en_change2.gb", "mealybug-tearoom-tests/ppu/m3_lcdc_bg_en_change2_cgb_c.png", true, DmgRevision::default(), CgbRevision::RevC);
+mealybug_test!(
+    ppu_m3_lcdc_bg_en_change2_cgb_c,
+    "mealybug-tearoom-tests/ppu/m3_lcdc_bg_en_change2.gb",
+    "mealybug-tearoom-tests/ppu/m3_lcdc_bg_en_change2_cgb_c.png",
+    true,
+    DmgRevision::default(),
+    CgbRevision::RevC
+);
 
 mealybug_test!(
     ppu_m3_lcdc_bg_map_change_dmg_blob,
@@ -499,7 +505,14 @@ mealybug_test!(
     DmgRevision::default(),
     CgbRevision::default()
 );
-mealybug_test!(ignore ppu_m3_lcdc_tile_sel_win_change_cgb_c, "mealybug-tearoom-tests/ppu/m3_lcdc_tile_sel_win_change.gb", "mealybug-tearoom-tests/ppu/m3_lcdc_tile_sel_win_change_cgb_c.png", true, DmgRevision::default(), CgbRevision::RevC);
+mealybug_test!(
+    ppu_m3_lcdc_tile_sel_win_change_cgb_c,
+    "mealybug-tearoom-tests/ppu/m3_lcdc_tile_sel_win_change.gb",
+    "mealybug-tearoom-tests/ppu/m3_lcdc_tile_sel_win_change_cgb_c.png",
+    true,
+    DmgRevision::default(),
+    CgbRevision::RevC
+);
 mealybug_test!(
     ppu_m3_lcdc_tile_sel_win_change_cgb_d,
     "mealybug-tearoom-tests/ppu/m3_lcdc_tile_sel_win_change.gb",
@@ -671,7 +684,14 @@ mealybug_test!(
     DmgRevision::default(),
     CgbRevision::default()
 );
-mealybug_test!(ignore ppu_m3_window_timing_cgb_c, "mealybug-tearoom-tests/ppu/m3_window_timing.gb", "mealybug-tearoom-tests/ppu/m3_window_timing_cgb_c.png", true, DmgRevision::default(), CgbRevision::RevC);
+mealybug_test!(
+    ppu_m3_window_timing_cgb_c,
+    "mealybug-tearoom-tests/ppu/m3_window_timing.gb",
+    "mealybug-tearoom-tests/ppu/m3_window_timing_cgb_c.png",
+    true,
+    DmgRevision::default(),
+    CgbRevision::RevC
+);
 mealybug_test!(
     ppu_m3_window_timing_cgb_d,
     "mealybug-tearoom-tests/ppu/m3_window_timing.gb",
@@ -689,7 +709,14 @@ mealybug_test!(
     DmgRevision::default(),
     CgbRevision::default()
 );
-mealybug_test!(ignore ppu_m3_window_timing_wx_0_cgb_c, "mealybug-tearoom-tests/ppu/m3_window_timing_wx_0.gb", "mealybug-tearoom-tests/ppu/m3_window_timing_wx_0_cgb_c.png", true, DmgRevision::default(), CgbRevision::RevC);
+mealybug_test!(
+    ppu_m3_window_timing_wx_0_cgb_c,
+    "mealybug-tearoom-tests/ppu/m3_window_timing_wx_0.gb",
+    "mealybug-tearoom-tests/ppu/m3_window_timing_wx_0_cgb_c.png",
+    true,
+    DmgRevision::default(),
+    CgbRevision::RevC
+);
 mealybug_test!(
     ppu_m3_window_timing_wx_0_cgb_d,
     "mealybug-tearoom-tests/ppu/m3_window_timing_wx_0.gb",
@@ -750,39 +777,66 @@ mealybug_test!(
     CgbRevision::default()
 );
 
-// This ROM is part of the suite, but the bundle doesn't ship reference screenshots.
-// Keep it present in the harness but ignored until a reference is available.
-mealybug_test!(
-    ppu_win_without_bg,
-    "mealybug-tearoom-tests/ppu/win_without_bg.gb",
-    "mealybug-tearoom-tests/ppu/win_without_bg.png",
-    false,
-    DmgRevision::default(),
-    CgbRevision::default()
-);
+#[test]
+fn ppu_win_without_bg() {
+    let mut gb = run_until_ld_b_b(
+        &common::rom_path("mealybug-tearoom-tests/ppu/win_without_bg.gb"),
+        false,
+        DmgRevision::RevB,
+        CgbRevision::default(),
+        50_000_000,
+    );
+    // The breakpoint follows DMA. Give the PPU one full frame to display
+    // the OAM text, including the ROM's two measured HBlank lengths.
+    let end = gb.cpu.cycles + 70_224 * 2;
+    while gb.cpu.cycles < end {
+        gb.cpu.step(&mut gb.mmu);
+    }
+    assert_png_match(
+        &gb,
+        &common::test_assets_dir().join("mealybug-tearoom-tests/win_without_bg_dmg_b.png"),
+        "ppu_win_without_bg",
+        false,
+    );
+}
 
-// --- DMA/MBC subdirs (ROMs included but no reference screenshots in the bundle) ---
-mealybug_test!(
-    dma_hdma_during_halt_c,
-    "mealybug-tearoom-tests/dma/hdma_during_halt-C.gb",
-    "mealybug-tearoom-tests/dma/hdma_during_halt-C.png",
-    true,
-    DmgRevision::default(),
-    CgbRevision::default()
-);
-mealybug_test!(
-    dma_hdma_timing_c,
-    "mealybug-tearoom-tests/dma/hdma_timing-C.gb",
-    "mealybug-tearoom-tests/dma/hdma_timing-C.png",
-    true,
-    DmgRevision::default(),
-    CgbRevision::default()
-);
-mealybug_test!(
-    mbc_mbc3_rtc,
-    "mealybug-tearoom-tests/mbc/mbc3_rtc.gb",
-    "mealybug-tearoom-tests/mbc/mbc3_rtc.png",
-    false,
-    DmgRevision::default(),
-    CgbRevision::default()
-);
+// These ROMs compare their measurements to embedded hardware results and
+// publish the Mooneye register signature at the LD B,B breakpoint.
+fn assert_result(rom: &str, cgb: bool, max_cycles: u64) {
+    let gb = run_until_ld_b_b(
+        &common::rom_path(rom),
+        cgb,
+        DmgRevision::default(),
+        CgbRevision::default(),
+        max_cycles,
+    );
+    let cpu = &gb.cpu;
+    assert_eq!(
+        [cpu.b, cpu.c, cpu.d, cpu.e, cpu.h, cpu.l],
+        [3, 5, 8, 13, 21, 34],
+        "{rom}"
+    );
+}
+
+#[test]
+fn dma_hdma_during_halt_c() {
+    assert_result(
+        "mealybug-tearoom-tests/dma/hdma_during_halt-C.gb",
+        true,
+        50_000_000,
+    );
+}
+
+#[test]
+fn dma_hdma_timing_c() {
+    assert_result(
+        "mealybug-tearoom-tests/dma/hdma_timing-C.gb",
+        true,
+        50_000_000,
+    );
+}
+
+#[test]
+fn mbc_mbc3_rtc() {
+    assert_result("mealybug-tearoom-tests/mbc/mbc3_rtc.gb", false, 120_000_000);
+}

@@ -108,7 +108,6 @@ pub struct Cpu {
     ime_enable_delay: u8,
     halt_pc: Option<u16>,
     halt_pending: u8,
-    dma_conflict_active: bool,
 }
 
 impl Cpu {
@@ -150,7 +149,6 @@ impl Cpu {
                 ime_enable_delay: 0,
                 halt_pc: None,
                 halt_pending: 0,
-                dma_conflict_active: false,
             },
             Model::Mgb | Model::Sgb | Model::Sgb2 => {
                 let mut cpu = Self::new(Model::default());
@@ -215,7 +213,6 @@ impl Cpu {
                     ime_enable_delay: 0,
                     halt_pc: None,
                     halt_pending: 0,
-                    dma_conflict_active: false,
                 }
             }
         }
@@ -251,7 +248,6 @@ impl Cpu {
             ime_enable_delay: 0,
             halt_pc: None,
             halt_pending: 0,
-            dma_conflict_active: false,
         }
     }
 
@@ -397,20 +393,19 @@ impl Cpu {
         );
 
         mmu.set_dma_halted(self.halted);
-        if mmu.dma_active() {
+        if mmu.dma_active() || mmu.hdma_armed() {
             mmu.synchronize_ppu();
             for _ in 0..dot_cycles {
-                if mmu.ppu.mgb_halted_dma_bus.is_none() {
+                if !self.halted && !self.stopped {
                     mmu.dma_step(1);
                 }
-                if mmu.ppu.step(1, &mut mmu.if_reg) {
-                    mmu.hdma_hblank_transfer();
+                mmu.ppu.step(1, &mut mmu.if_reg);
+                if !self.halted && !self.stopped {
+                    mmu.observe_hdma_dot();
                 }
             }
         } else {
-            if mmu.step_ppu(dot_cycles) {
-                mmu.hdma_hblank_transfer();
-            }
+            mmu.step_ppu(dot_cycles);
             mmu.dma_step(dot_cycles);
         }
     }
@@ -457,13 +452,7 @@ impl Cpu {
     fn read8(&mut self, mmu: &mut crate::mmu::Mmu, addr: u16) -> u8 {
         self.synchronize_bus_access(mmu, addr, false);
         mmu.last_cpu_pc = Some(self.pc);
-        let val = if self.dma_conflict_active
-            && ((0xA000..=0xBFFF).contains(&addr) || (0xC000..=0xFDFF).contains(&addr))
-        {
-            mmu.oam_dma_bus_conflict_byte()
-        } else {
-            mmu.read_byte(addr)
-        };
+        let val = mmu.read_byte(addr);
         self.tick(mmu, 1);
         val
     }
@@ -479,11 +468,7 @@ impl Cpu {
     fn write8(&mut self, mmu: &mut crate::mmu::Mmu, addr: u16, val: u8) {
         self.synchronize_bus_access(mmu, addr, true);
         mmu.last_cpu_pc = Some(self.pc);
-        if !(self.dma_conflict_active
-            && ((0xA000..=0xBFFF).contains(&addr) || (0xC000..=0xFDFF).contains(&addr)))
-        {
-            mmu.write_byte(addr, val);
-        }
+        mmu.write_byte(addr, val);
         self.tick(mmu, 1);
     }
 
@@ -687,6 +672,10 @@ impl Cpu {
                 }
             }
 
+            if self.halted {
+                mmu.dma_leave_halt();
+                self.halted = false;
+            }
             self.ime = false;
 
             // Interrupt entry normally consumes 5 M-cycles total. Two of those cycles are the
@@ -773,6 +762,7 @@ impl Cpu {
                 }
             }
         } else if self.halted {
+            mmu.dma_leave_halt();
             self.exit_halt();
         }
     }
@@ -847,6 +837,7 @@ impl Cpu {
             && !self.faulted
             && (mmu.if_reg & mmu.ie_reg & 0x1f) == 0
             && !mmu.dma_active()
+            && !mmu.hdma_armed()
             && !mmu.gdma_active()
             && !mmu.serial.transfer_active()
         {
@@ -857,7 +848,6 @@ impl Cpu {
             let dots = dots / m_dots * m_dots;
             if dots >= m_dots * 2 {
                 mmu.ppu.set_render_vram_blocked(false);
-                self.dma_conflict_active = false;
                 let cpu_cycles = dots << u32::from(self.double_speed);
                 self.cycles += u64::from(dots);
                 let prev_dot_div = mmu.dot_div;
@@ -897,9 +887,6 @@ impl Cpu {
         // Default: rendering reads VRAM normally.
         mmu.ppu.set_render_vram_blocked(false);
 
-        // DMA bus-conflict handling is assessed per instruction.
-        self.dma_conflict_active = false;
-
         if self.stopped {
             // In CGB mode, STOP keeps the PPU running, but it cannot access VRAM.
             // Force VRAM reads during rendering to return 0x00 so the output
@@ -909,6 +896,9 @@ impl Cpu {
                 self.tick(mmu, 1);
             }
             return;
+        }
+        if !self.halted {
+            mmu.service_hdma_request();
         }
         if mmu.gdma_active() {
             mmu.gdma_step(GDMA_STEP_CYCLES.into());
@@ -939,7 +929,6 @@ impl Cpu {
         }
 
         let enable_after = self.ime_enable_delay == 1;
-        let opcode_pc = self.pc;
         let prefetched = self.stop_prefetch.take().filter(|(pc, _)| *pc == self.pc);
         let opcode = if let Some((_, opcode)) = prefetched {
             self.pc = self.pc.wrapping_add(1);
@@ -962,15 +951,6 @@ impl Cpu {
             opcode
         };
 
-        // DMG: when executing from ROM during a ROM-sourced OAM DMA transfer,
-        // some stack/RAM accesses observe the DMA bus instead of actual RAM.
-        if !mmu.is_cgb()
-            && (0x0000..=0x7FFF).contains(&opcode_pc)
-            && mmu.oam_dma_in_progress()
-            && mmu.oam_dma_source_in_rom()
-        {
-            self.dma_conflict_active = true;
-        }
         match opcode {
             0x00 => {}
             0x01 => {
@@ -1094,6 +1074,7 @@ impl Cpu {
                     self.tick(mmu, 1);
                     self.synchronize_clocks(mmu);
                     mmu.reset_div_for_speed_switch();
+                    mmu.rescale_dma_for_speed_switch();
                     mmu.key1 &= !0x01;
                     mmu.key1 ^= 0x80;
                     self.double_speed = mmu.key1 & 0x80 != 0;
@@ -1101,7 +1082,12 @@ impl Cpu {
                     self.synchronize_clocks(mmu);
                     mmu.synchronize_ppu();
                     mmu.ppu.on_speed_switch(self.double_speed);
+                    mmu.hdma_enter_halt();
+                    self.stopped = true;
                     self.speed_switch_stall(mmu);
+                    self.synchronize_clocks(mmu);
+                    self.stopped = false;
+                    mmu.hdma_wake();
                 } else {
                     let _ = self.fetch8(mmu);
                     self.synchronize_clocks(mmu);
@@ -1525,10 +1511,14 @@ impl Cpu {
                 }
             }
             0x76 => {
+                self.synchronize_clocks(mmu);
+                mmu.synchronize_ppu();
                 let pending = (mmu.if_reg & mmu.ie_reg) & 0x1F;
                 if self.ime || pending == 0 {
+                    mmu.hdma_enter_halt();
                     self.enter_halt(self.pc, 0);
                 } else if self.ime_enable_delay > 0 {
+                    mmu.hdma_enter_halt();
                     self.enter_halt(self.pc, pending);
                 } else {
                     self.halt_bug = true;

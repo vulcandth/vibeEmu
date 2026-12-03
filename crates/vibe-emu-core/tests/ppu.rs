@@ -786,33 +786,21 @@ fn cgb_bg_bank_select() {
 }
 
 #[test]
-fn cgb_obj_palette_autoinc_read() {
-    let mut ppu = Ppu::new(Model::Cgb(CgbRevision::default()));
-    // write two values with auto-increment
-    ppu.write_reg(0xFF6A, 0x80); // index 0, auto inc
-    ppu.write_reg(0xFF6B, 0x11);
-    ppu.write_reg(0xFF6B, 0x22);
-
-    // read back with auto-increment
-    ppu.write_reg(0xFF6A, 0x80); // index 0, auto inc
-    assert_eq!(ppu.read_reg(0xFF6B), 0x11);
-    assert_eq!(ppu.read_reg(0xFF6A) & 0x3F, 1);
-    assert_eq!(ppu.read_reg(0xFF6B), 0x22);
-    assert_eq!(ppu.read_reg(0xFF6A) & 0x3F, 2);
-}
-
-#[test]
-fn cgb_bg_palette_autoinc_read() {
-    let mut ppu = Ppu::new(Model::Cgb(CgbRevision::default()));
-    ppu.write_reg(0xFF68, 0x80); // index 0, auto inc
-    ppu.write_reg(0xFF69, 0x33);
-    ppu.write_reg(0xFF69, 0x44);
-
-    ppu.write_reg(0xFF68, 0x80); // index 0, auto inc
-    assert_eq!(ppu.read_reg(0xFF69), 0x33);
-    assert_eq!(ppu.read_reg(0xFF68) & 0x3F, 1);
-    assert_eq!(ppu.read_reg(0xFF69), 0x44);
-    assert_eq!(ppu.read_reg(0xFF68) & 0x3F, 2);
+fn cgb_palette_indexes_only_advance_on_writes() {
+    for (index, data) in [(0xff68, 0xff69), (0xff6a, 0xff6b)] {
+        let mut ppu = Ppu::new(Model::Cgb(CgbRevision::default()));
+        ppu.write_reg(0xff40, 0);
+        ppu.write_reg(index, 0xbf);
+        ppu.write_reg(data, 0x11);
+        ppu.write_reg(data, 0x22);
+        assert_eq!(ppu.read_reg(index) & 0x3f, 1);
+        ppu.write_reg(index, 0xbf);
+        assert_eq!(ppu.read_reg(data), 0x11);
+        assert_eq!(ppu.read_reg(data), 0x11);
+        assert_eq!(ppu.read_reg(index) & 0x3f, 63);
+        ppu.write_reg(index, 0);
+        assert_eq!(ppu.read_reg(data), 0x22);
+    }
 }
 
 #[test]

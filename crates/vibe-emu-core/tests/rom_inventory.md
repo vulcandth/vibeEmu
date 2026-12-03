@@ -56,14 +56,21 @@ The CGB images reproduce frames zero and three of the author's recording when
 mapped to its four display shades. The DMG reference preserves the left-edge
 window behavior of the monochrome hardware.
 
+The Mealybug HDMA and MBC3 RTC ROMs publish their verdict in the CPU registers
+at the final breakpoint. The harness checks the six-byte Fibonacci signature.
+For Mealybug's `win_without_bg`, the harness allows OAM DMA and the following
+frame to finish drawing the sprite text, then compares all pixels with a DMG-B
+capture from SameBoy v1.0.2.
+
 ### Remaining exceptions
 
-* Standalone Blargg `7-timing_effect` continues printing OAM dumps beyond
-  60 emulated seconds, without a valid final RAM signature/verdict. The
-  aggregate's final screen passes. A separate 240-second probe also found no
-  `Passed` or `Failed` text in either tilemap. This discrepancy needs further
-  investigation; it is not classified as interactive or asserted to be a faulty
-  ROM.
+* Blargg's standalone `7-timing_effect` prints the changed OAM table after
+  each corruption. Its shell appends every character to a buffer starting at
+  `$A004`. The write pointer crosses `$BFFF` and overwrites the program running
+  in WRAM before it reaches its final CRC check. This also occurs on SameBoy
+  v1.0.2 with a DMG boot ROM. The aggregate runs the timing test through its
+  embedded CRC check (`$7D792E7C`) and passes its final screenshot.
+
 Sources inspected alongside each bundled `game-boy-test-roms-howto.md`:
 
 * [Scribbl source and per-ROM README files](https://github.com/Hacktix/scribbltests/tree/96dd2f14bc8cce1fd5df25427056e059a175e9f7)
