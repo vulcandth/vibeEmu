@@ -94,7 +94,16 @@ fn mbc3_and_mbc30_only_timer_headers_create_rtc_files() {
 #[test]
 fn soft_reset_preserves_banks_and_power_cycle_restores_startup_mapping() {
     use vibe_emu_core::gameboy::GameBoy;
-    for (kind, size) in [(3, 3), (6, 0), (0x10, 3), (0x10, 5), (0x1b, 3), (0xbc, 1)] {
+    for (kind, size) in [
+        (3, 3),
+        (6, 0),
+        (0x10, 3),
+        (0x10, 5),
+        (0x13, 3),
+        (0x13, 5),
+        (0x1b, 3),
+        (0xbc, 1),
+    ] {
         let mut gb = GameBoy::default();
         let mut rom = vec![0; 0x10000];
         rom[0x4000] = 1;
@@ -144,4 +153,34 @@ fn failed_rtc_staging_keeps_the_previous_sram() {
     cart.ram[0] = 7;
     assert!(cart.save_ram().is_err());
     assert_eq!(fs::read(path.with_extension("sav")).unwrap()[0], 0xff);
+}
+
+#[test]
+fn missing_save_directory_preserves_battery_files_and_allows_retry() {
+    let dir = tempdir().unwrap();
+    let saves = dir.path().join("saves");
+    let moved = dir.path().join("moved");
+    fs::create_dir(&saves).unwrap();
+    let path = saves.join("game.gb");
+    let mut rom = vec![0; 0x8000];
+    rom[0x147] = 0x10;
+    rom[0x149] = 3;
+    fs::write(&path, rom).unwrap();
+    let mut cart = Cartridge::from_file(&path).unwrap();
+    cart.save_ram().unwrap();
+    let previous_ram = fs::read(path.with_extension("sav")).unwrap();
+    let previous_rtc = fs::read(path.with_extension("rtc")).unwrap();
+
+    fs::rename(&saves, &moved).unwrap();
+    cart.ram[0] = 7;
+    assert_eq!(
+        cart.save_ram().unwrap_err().kind(),
+        std::io::ErrorKind::NotFound
+    );
+    assert!(!saves.exists());
+    fs::rename(&moved, &saves).unwrap();
+    assert_eq!(fs::read(path.with_extension("sav")).unwrap(), previous_ram);
+    assert_eq!(fs::read(path.with_extension("rtc")).unwrap(), previous_rtc);
+    cart.save_ram().unwrap();
+    assert_eq!(Cartridge::from_file(path).unwrap().ram[0], 7);
 }

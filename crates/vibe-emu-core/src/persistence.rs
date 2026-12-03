@@ -19,7 +19,8 @@ impl Drop for StagedFile<'_> {
 
 impl<'a> StagedFile<'a> {
     pub(crate) fn new(path: &'a Path, bytes: &[u8]) -> io::Result<Self> {
-        stage_with(path, |file| file.write_all(bytes))
+        static NEXT: AtomicU32 = AtomicU32::new(0);
+        stage_with(path, &NEXT, |file| file.write_all(bytes))
     }
 
     pub(crate) fn persist(self) -> io::Result<()> {
@@ -36,11 +37,11 @@ fn parent(path: &Path) -> &Path {
         .unwrap_or(Path::new("."))
 }
 
-fn stage_with(
-    path: &Path,
+fn stage_with<'a>(
+    path: &'a Path,
+    next_id: &AtomicU32,
     write: impl FnOnce(&mut File) -> io::Result<()>,
-) -> io::Result<StagedFile<'_>> {
-    static NEXT: AtomicU32 = AtomicU32::new(0);
+) -> io::Result<StagedFile<'a>> {
     if path.is_dir() {
         return Err(io::Error::new(
             io::ErrorKind::IsADirectory,
@@ -56,7 +57,7 @@ fn stage_with(
         options.mode(0o600);
     }
     let (staging, mut file) = loop {
-        let id = NEXT.fetch_add(1, Ordering::Relaxed);
+        let id = next_id.fetch_add(1, Ordering::Relaxed);
         let name = parent.join(format!(".vibeemu-{}-{id}.tmp", std::process::id()));
         if name == path {
             continue;
@@ -90,7 +91,7 @@ mod tests {
             .persist()
             .unwrap();
         assert!(
-            stage_with(&path, |f| {
+            stage_with(&path, &AtomicU32::new(0), |f| {
                 f.write_all(b"partial")?;
                 Err(io::Error::other("injected write failure"))
             })
@@ -103,5 +104,21 @@ mod tests {
             .persist()
             .unwrap();
         assert_eq!(fs::read(path).unwrap(), b"new progress");
+    }
+
+    #[test]
+    fn staging_skips_the_destination_and_preserves_existing_temp_files() {
+        let dir = tempfile::tempdir().unwrap();
+        let pid = std::process::id();
+        let target = dir.path().join(format!(".vibeemu-{pid}-0.tmp"));
+        let occupied = dir.path().join(format!(".vibeemu-{pid}-1.tmp"));
+        fs::write(&occupied, b"another save in progress").unwrap();
+
+        let staged = stage_with(&target, &AtomicU32::new(0), |f| f.write_all(b"new save")).unwrap();
+        assert!(!target.exists());
+        staged.persist().unwrap();
+        assert_eq!(fs::read(&target).unwrap(), b"new save");
+        assert_eq!(fs::read(&occupied).unwrap(), b"another save in progress");
+        assert_eq!(fs::read_dir(dir.path()).unwrap().count(), 2);
     }
 }
