@@ -152,6 +152,9 @@ struct HdmaState {
     requested: bool,
     #[serde(default)]
     halted_outside_hblank: bool,
+    /// STOP gates new grants through the oscillator wake M-cycle.
+    #[serde(skip)]
+    speed_switch_gates_request: bool,
     /// STOP can gate the block-length clock after the bus has been granted.
     #[serde(default)]
     hold_block_count: bool,
@@ -704,6 +707,7 @@ impl Mmu {
                 cancelled: false,
                 requested: false,
                 halted_outside_hblank: false,
+                speed_switch_gates_request: false,
                 hold_block_count: false,
                 burst_bytes: 0,
                 dots_until_byte: 0,
@@ -719,6 +723,7 @@ impl Mmu {
                 cancelled: false,
                 requested: false,
                 halted_outside_hblank: false,
+                speed_switch_gates_request: false,
                 hold_block_count: false,
                 burst_bytes: 0,
                 dots_until_byte: 0,
@@ -817,6 +822,7 @@ impl Mmu {
                 cancelled: false,
                 requested: false,
                 halted_outside_hblank: false,
+                speed_switch_gates_request: false,
                 hold_block_count: false,
                 burst_bytes: 0,
                 dots_until_byte: 0,
@@ -2103,7 +2109,10 @@ impl Mmu {
 
     pub(crate) fn observe_hdma_dot(&mut self) {
         if self.hdma_armed()
-            && !self.gdma_active()
+            && !self.hdma.speed_switch_gates_request
+            // The byte engine can accept the next HBlank grant during the
+            // release clocks of the preceding block, before the CPU resumes.
+            && self.hdma.burst_bytes == 0
             && self.ppu.in_hblank()
             && self.ppu.mode_clock() == self.ppu.hblank_dma_request_dot()
         {
@@ -2136,6 +2145,7 @@ impl Mmu {
     pub(crate) fn enter_speed_switch_dma(&mut self, granted: bool, was_double_speed: bool) {
         // STOP samples the grant on its opcode fetch. A new request during
         // the following M-cycle is lost when the CPU clock is gated.
+        self.hdma.speed_switch_gates_request = true;
         self.hdma.requested = granted && was_double_speed;
         if granted && !was_double_speed {
             // The byte engine still has the bus, but STOP gates the block
@@ -2147,15 +2157,26 @@ impl Mmu {
         }
     }
 
-    pub(crate) fn dma_leave_halt(&mut self) {
-        // The HALT wake M-cycle releases the OAM DMA byte clock.
-        if self.dma_cycles != 0 {
+    pub(crate) fn dma_enter_halt(&mut self) {
+        // The transfer already on the OAM bus finishes as HALT gates the
+        // byte clock. If it was the last byte, the PPU can scan OAM during
+        // HALT; otherwise the bus stays occupied until wakeup.
+        if self.dma_cycles != 0 && self.model != Model::Mgb {
             self.dma_step(if self.key1 & 0x80 != 0 { 2 } else { 4 });
+        }
+    }
+
+    pub(crate) fn dma_leave_halt(&mut self) {
+        // MGB holds both the old word and the incoming byte on the bus
+        // throughout HALT. Its pending write finishes when clocks resume.
+        if self.model == Model::Mgb && self.dma_cycles != 0 {
+            self.dma_step(4);
         }
         self.hdma_wake();
     }
 
     pub(crate) fn hdma_wake(&mut self) {
+        self.hdma.speed_switch_gates_request = false;
         if self.hdma.active && self.hdma.halted_outside_hblank && self.in_hdma_period(0) {
             self.hdma.requested = true;
         }
@@ -2163,7 +2184,7 @@ impl Mmu {
     }
 
     pub(crate) fn service_hdma_request(&mut self) {
-        if self.hdma.requested {
+        if self.hdma.requested && !self.gdma_active() {
             self.hdma.requested = false;
             self.hdma_hblank_transfer();
         }

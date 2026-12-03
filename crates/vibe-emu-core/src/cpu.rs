@@ -456,9 +456,11 @@ impl Cpu {
             // opcode instead, even if the transfer changed the byte in memory.
             self.stop_prefetch = None;
             self.pc = self.pc.wrapping_add(1);
-            self.stopped = false;
-            self.tick(mmu, 1);
         }
+        // The wake M-cycle releases the OAM DMA clock even when a retained
+        // prefetch supplies the next opcode without a padding-byte read.
+        self.stopped = false;
+        self.tick(mmu, 1);
     }
 
     #[inline(always)]
@@ -975,14 +977,15 @@ impl Cpu {
             if mmu.gdma_active() {
                 return;
             }
-            if self.ime {
-                self.handle_interrupts(mmu);
-            }
             if !self.halt_bug || self.dma_prefetch.is_none() {
+                if self.ime {
+                    self.handle_interrupts(mmu);
+                }
                 return;
             }
-            // A HALT prefetch can decode during the DMA release M-cycle.
-            // Its operand accesses still wait until the bus is free.
+            // HALT's prefetched opcode already owns the decode cycle. It
+            // retires before the CPU samples interrupts again; its operands
+            // follow the last DMA byte on the released bus.
             opcode_clocked = true;
         }
 
@@ -1616,6 +1619,7 @@ impl Cpu {
                     // A pending interrupt prevents the HALT prefetch from
                     // advancing PC. RET resumes at HALT even if IME was
                     // already set before this instruction.
+                    mmu.dma_enter_halt();
                     self.enter_halt(self.pc, pending);
                 } else {
                     self.halt_bug = true;
