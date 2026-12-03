@@ -19,7 +19,7 @@ use vibe_emu_core::{
     audio_queue::AudioConsumer, cartridge::Cartridge, gameboy::GameBoy, hardware::Model,
     serial::NullLinkPort,
 };
-use vibe_emu_mobile::{MobileAdapter, MobileLinkPort};
+use vibe_emu_mobile::{MobileAdapter, MobileLinkPort, MobileSettings};
 
 const FB_WIDTH: usize = 160;
 const FB_HEIGHT: usize = 144;
@@ -110,48 +110,15 @@ impl EmulatorHandle {
         }
     }
 
-    fn attach_serial_and_palette(&mut self, cgb: bool) {
-        if let Some(adapter) = &self.mobile {
-            self.gb
-                .mmu
-                .serial
-                .connect(Box::new(MobileLinkPort::new(adapter.clone())));
-        } else {
-            self.gb
-                .mmu
-                .serial
-                .connect(Box::new(NullLinkPort::default()));
-        }
-
-        if !cgb {
-            self.gb
-                .mmu
-                .ppu
-                .set_dmg_palette(if self.dmg_neutral_palette {
-                    NEUTRAL_DMG_PALETTE
-                } else {
-                    DEFAULT_DMG_PALETTE
-                });
-        }
-    }
-
-    fn enable_mobile_adapter(&mut self, config_path: PathBuf) -> bool {
-        let adapter = match MobileAdapter::new_std(config_path) {
-            Ok(adapter) => adapter,
-            Err(_) => return false,
+    fn enable_mobile_adapter(&mut self, config_path: PathBuf, settings: MobileSettings) -> bool {
+        let Ok(config) = settings.config() else {
+            return false;
         };
-
+        self.disable_mobile_adapter();
+        let Ok(adapter) = MobileAdapter::connect_std(config_path, &config) else {
+            return false;
+        };
         let adapter = Arc::new(Mutex::new(adapter));
-        {
-            let mut locked = match adapter.lock() {
-                Ok(locked) => locked,
-                Err(_) => return false,
-            };
-            if locked.start().is_err() {
-                return false;
-            }
-        }
-
         self.gb
             .mmu
             .serial
@@ -177,6 +144,7 @@ impl EmulatorHandle {
         self.save();
         let model = self.emulation_mode.model(&cart.rom);
         let boot = self.bootroms[bootrom_index(model)].clone();
+        let port = self.gb.mmu.serial.take_port();
         self.gb = if boot.is_some() {
             GameBoy::new_power_on(model)
         } else {
@@ -195,7 +163,8 @@ impl EmulatorHandle {
                 .borrow_sgb_border(self.bootroms[bootrom_index(Model::Sgb)].as_deref(), 600);
         }
         self.audio = self.gb.mmu.apu.enable_output(44_100);
-        self.attach_serial_and_palette(model.is_cgb());
+        self.gb.mmu.serial.connect(port);
+        self.set_dmg_neutral_palette(self.dmg_neutral_palette);
         self.copy_frame();
         true
     }
@@ -222,7 +191,7 @@ impl EmulatorHandle {
         }
 
         self.audio = self.gb.mmu.apu.enable_output(44_100);
-        self.attach_serial_and_palette(self.gb.model.is_cgb());
+        self.set_dmg_neutral_palette(self.dmg_neutral_palette);
         self.copy_frame();
     }
 
@@ -302,12 +271,6 @@ impl EmulatorHandle {
             if self.gb.cpu.faulted || self.gb.cpu.cycles == before {
                 return false;
             }
-        }
-
-        if let Some(adapter) = &self.mobile
-            && let Ok(mut locked) = adapter.lock()
-        {
-            let _ = locked.poll(17);
         }
 
         self.copy_frame();

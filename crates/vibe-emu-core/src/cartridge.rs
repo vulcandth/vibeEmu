@@ -126,9 +126,21 @@ struct Mbc3Rtc {
     #[serde(skip, default = "SystemTime::now")]
     last_update: SystemTime,
     subsecond_cycles: u32,
+    #[serde(default)]
+    dot_remainder: u32,
 }
 
 const RTC_CYCLES_PER_SECOND: u32 = 4_194_304;
+
+// Keep the file format in 4 MHz ticks and carry fractional ticks between SGB dots.
+fn rtc_cycles(dots: u32, clock_hz: u32, remainder: &mut u32) -> u64 {
+    if clock_hz == RTC_CYCLES_PER_SECOND {
+        return u64::from(dots);
+    }
+    let numerator = u64::from(dots) * u64::from(RTC_CYCLES_PER_SECOND) + u64::from(*remainder);
+    *remainder = (numerator % u64::from(clock_hz)) as u32;
+    numerator / u64::from(clock_hz)
+}
 
 const RTC_FILE_MAGIC: &[u8; 4] = b"RTC1";
 const RTC_FILE_VERSION: u8 = 1;
@@ -155,6 +167,7 @@ impl Mbc3Rtc {
             latched_active: false,
             last_update: now,
             subsecond_cycles: 0,
+            dot_remainder: 0,
         }
     }
 
@@ -189,6 +202,7 @@ impl Mbc3Rtc {
             0x08 => {
                 self.regs.seconds = value & 0x3F;
                 self.subsecond_cycles = 0;
+                self.dot_remainder = 0;
             }
             0x09 => {
                 self.regs.minutes = value & 0x3F;
@@ -208,12 +222,13 @@ impl Mbc3Rtc {
         }
     }
 
-    fn step(&mut self, cpu_cycles: u64) {
+    fn step(&mut self, dots: u32, clock_hz: u32) {
         if self.regs.halt {
             return;
         }
 
-        self.add_cycles(cpu_cycles);
+        let cycles = rtc_cycles(dots, clock_hz, &mut self.dot_remainder);
+        self.add_cycles(cycles);
     }
 
     fn sync_wall(&mut self, now: SystemTime) {
@@ -304,16 +319,12 @@ impl Mbc3Rtc {
         }
     }
 
-    fn serialize(&self) -> Vec<u8> {
+    fn serialize(&self, now: SystemTime) -> Vec<u8> {
         let mut data = Vec::with_capacity(4 + 1 + 8 + 4 + 1 + 1 + 1 + 2 + 1);
         data.extend_from_slice(RTC_FILE_MAGIC);
         data.push(RTC_FILE_VERSION);
 
-        let saved_time = self
-            .last_update
-            .duration_since(UNIX_EPOCH)
-            .unwrap_or_default()
-            .as_secs();
+        let saved_time = now.duration_since(UNIX_EPOCH).unwrap_or_default().as_secs();
         data.extend_from_slice(&saved_time.to_le_bytes());
 
         let subsecond_nanos = ((self.subsecond_cycles as u128).saturating_mul(1_000_000_000u128)
@@ -386,6 +397,8 @@ struct Tpp1Rtc {
     #[serde(skip, default = "SystemTime::now")]
     last_update: SystemTime,
     subsecond_cycles: u32,
+    #[serde(default)]
+    dot_remainder: u32,
 }
 
 const TPP1_RTC_FILE_MAGIC: &[u8; 4] = b"TPP1";
@@ -418,6 +431,7 @@ impl Tpp1Rtc {
             overflow: false,
             last_update: now,
             subsecond_cycles: 0,
+            dot_remainder: 0,
         }
     }
 
@@ -428,6 +442,7 @@ impl Tpp1Rtc {
     fn set_from_latch(&mut self) {
         self.regs = self.latched;
         self.subsecond_cycles = 0;
+        self.dot_remainder = 0;
     }
 
     fn read_latched(&self, addr: u16) -> u8 {
@@ -461,11 +476,12 @@ impl Tpp1Rtc {
         bits
     }
 
-    fn step(&mut self, cpu_cycles: u64) {
+    fn step(&mut self, dots: u32, clock_hz: u32) {
         if !self.running {
             return;
         }
-        self.add_cycles(cpu_cycles);
+        let cycles = rtc_cycles(dots, clock_hz, &mut self.dot_remainder);
+        self.add_cycles(cycles);
     }
 
     fn sync_wall(&mut self, now: SystemTime) {
@@ -565,16 +581,12 @@ impl Tpp1Rtc {
         }
     }
 
-    fn serialize(&self) -> Vec<u8> {
+    fn serialize(&self, now: SystemTime) -> Vec<u8> {
         let mut data = Vec::with_capacity(22);
         data.extend_from_slice(TPP1_RTC_FILE_MAGIC);
         data.push(TPP1_RTC_FILE_VERSION);
 
-        let saved_time = self
-            .last_update
-            .duration_since(UNIX_EPOCH)
-            .unwrap_or_default()
-            .as_secs();
+        let saved_time = now.duration_since(UNIX_EPOCH).unwrap_or_default().as_secs();
         data.extend_from_slice(&saved_time.to_le_bytes());
 
         let subsecond_nanos = ((self.subsecond_cycles as u128).saturating_mul(1_000_000_000u128)
@@ -638,18 +650,25 @@ impl Cartridge {
         self.save_path.clone_from(&current.save_path);
         self.rtc_path.clone_from(&current.rtc_path);
     }
-    pub(crate) fn validate_state(&self, current: &Self) -> bool {
+    pub(crate) fn validate_state(&mut self, current: &Self, model: crate::hardware::Model) -> bool {
+        // Older states included a synthetic timer for MBC3+RAM+BATTERY.
+        if self.cart_type == 0x13
+            && let MbcState::Mbc3 { rtc, .. } | MbcState::Mbc30 { rtc, .. } = &mut self.mbc_state
+        {
+            *rtc = None;
+        }
         let rtc_valid = match &self.mbc_state {
             MbcState::Mbc3 { rtc, .. } | MbcState::Mbc30 { rtc, .. } => {
                 rtc.as_ref().is_none_or(|r| {
-                    r.subsecond_cycles < RTC_CYCLES_PER_SECOND
+                    r.dot_remainder < model.clock_hz()
+                        && r.subsecond_cycles < RTC_CYCLES_PER_SECOND
                         && r.regs.days < 512
                         && r.latched.days < 512
                 })
             }
-            MbcState::Tpp1 { rtc, .. } => rtc
-                .as_ref()
-                .is_none_or(|r| r.subsecond_cycles < RTC_CYCLES_PER_SECOND),
+            MbcState::Tpp1 { rtc, .. } => rtc.as_ref().is_none_or(|r| {
+                r.dot_remainder < model.clock_hz() && r.subsecond_cycles < RTC_CYCLES_PER_SECOND
+            }),
             _ => true,
         };
         self.mbc == current.mbc
@@ -657,6 +676,7 @@ impl Cartridge {
             && self.cgb == current.cgb
             && self.ram.len() == current.ram.len()
             && std::mem::discriminant(&self.mbc_state) == std::mem::discriminant(&current.mbc_state)
+            && self.has_rtc() == current.has_rtc()
             && rtc_valid
     }
 }
@@ -727,13 +747,17 @@ impl Cartridge {
         }
     }
 
-    /// Advance the real-time clock by `cpu_cycles` CPU cycles (MBC3/MBC30/TPP1 only).
-    pub fn step_rtc(&mut self, cpu_cycles: u16) {
+    /// Advance a cartridge clock by ticks of the nominal 4,194,304 Hz clock.
+    pub fn step_rtc(&mut self, ticks: u16) {
+        self.step_rtc_dots(u32::from(ticks), RTC_CYCLES_PER_SECOND);
+    }
+
+    pub(crate) fn step_rtc_dots(&mut self, dots: u32, clock_hz: u32) {
         match &mut self.mbc_state {
             MbcState::Mbc3 { rtc: Some(rtc), .. } | MbcState::Mbc30 { rtc: Some(rtc), .. } => {
-                rtc.step(cpu_cycles as u64)
+                rtc.step(dots, clock_hz)
             }
-            MbcState::Tpp1 { rtc: Some(rtc), .. } => rtc.step(cpu_cycles as u64),
+            MbcState::Tpp1 { rtc: Some(rtc), .. } => rtc.step(dots, clock_hz),
             _ => {}
         }
     }
@@ -924,6 +948,77 @@ impl Cartridge {
             rom_mapping_len: usize::MAX,
             rom_windows: None,
         }
+    }
+
+    /// Reset mapper control pins and bank registers while keeping cartridge storage.
+    pub(crate) fn power_cycle(&mut self) {
+        match &mut self.mbc_state {
+            MbcState::Mbc1 {
+                rom_bank,
+                ram_bank,
+                mode,
+                ram_enable,
+                ..
+            } => {
+                *rom_bank = 1;
+                *ram_bank = 0;
+                *mode = 0;
+                *ram_enable = false;
+            }
+            MbcState::Mbc2 {
+                rom_bank,
+                ram_enable,
+            } => {
+                *rom_bank = 1;
+                *ram_enable = false;
+            }
+            MbcState::Mbc3 {
+                rom_bank,
+                ram_bank,
+                ram_enable,
+                rtc,
+            }
+            | MbcState::Mbc30 {
+                rom_bank,
+                ram_bank,
+                ram_enable,
+                rtc,
+            } => {
+                *rom_bank = 1;
+                *ram_bank = 0;
+                *ram_enable = false;
+                if let Some(rtc) = rtc {
+                    rtc.latched_active = false;
+                }
+            }
+            MbcState::Mbc5 {
+                rom_bank,
+                ram_bank,
+                ram_enable,
+            } => {
+                *rom_bank = 1;
+                *ram_bank = 0;
+                *ram_enable = false;
+            }
+            MbcState::Tpp1 {
+                mr0,
+                mr1,
+                mr2,
+                mapping,
+                rumble_speed,
+                ..
+            } => {
+                *mr0 = 1;
+                *mr1 = 0;
+                *mr2 = 0;
+                *mapping = Tpp1Mapping::ControlRegisters;
+                *rumble_speed = 0;
+            }
+            MbcState::NoMbc | MbcState::Unknown => {}
+        }
+        self.cart_bus.set(0xff);
+        self.rom_mapping_len = usize::MAX;
+        self.rom_windows = None;
     }
 
     // Mapper changes are infrequent relative to fetches. Keep modulo and the
@@ -1610,7 +1705,8 @@ impl Cartridge {
     fn has_rtc(&self) -> bool {
         match &self.mbc_state {
             MbcState::Tpp1 { rtc, .. } => rtc.is_some(),
-            _ => matches!(self.cart_type, 0x0F | 0x10 | 0x13),
+            MbcState::Mbc3 { rtc, .. } | MbcState::Mbc30 { rtc, .. } => rtc.is_some(),
+            _ => false,
         }
     }
 
@@ -1625,22 +1721,39 @@ impl Cartridge {
 
     /// Persist battery-backed RAM (and RTC state) to disk if a save path is set.
     pub fn save_ram(&mut self) -> io::Result<()> {
-        if let (true, Some(path)) = (self.has_battery(), &self.save_path)
-            && !self.ram.is_empty()
-        {
-            fs::write(path, &self.ram)?;
-        }
+        use crate::persistence::StagedFile;
 
-        if let Some(rtc_path) = self.rtc_path.clone() {
+        let ram = self
+            .save_path
+            .as_deref()
+            .filter(|_| self.has_battery() && !self.ram.is_empty())
+            .map(|path| StagedFile::new(path, &self.ram))
+            .transpose()?;
+        let now = SystemTime::now();
+        let clock = match &self.mbc_state {
+            MbcState::Mbc3 { rtc: Some(rtc), .. } | MbcState::Mbc30 { rtc: Some(rtc), .. } => {
+                Some(rtc.serialize(now))
+            }
+            MbcState::Tpp1 { rtc: Some(rtc), .. } => Some(rtc.serialize(now)),
+            _ => None,
+        };
+        let clock = self
+            .rtc_path
+            .as_deref()
+            .zip(clock)
+            .map(|(path, bytes)| StagedFile::new(path, &bytes))
+            .transpose()?;
+        // Finish both writes before replacing either previous file.
+        if let Some(ram) = ram {
+            ram.persist()?;
+        }
+        if let Some(clock) = clock {
+            clock.persist()?;
             match &mut self.mbc_state {
                 MbcState::Mbc3 { rtc: Some(rtc), .. } | MbcState::Mbc30 { rtc: Some(rtc), .. } => {
-                    rtc.mark_persisted(SystemTime::now());
-                    fs::write(rtc_path, rtc.serialize())?;
+                    rtc.mark_persisted(now)
                 }
-                MbcState::Tpp1 { rtc: Some(rtc), .. } => {
-                    rtc.mark_persisted(SystemTime::now());
-                    fs::write(rtc_path, rtc.serialize())?;
-                }
+                MbcState::Tpp1 { rtc: Some(rtc), .. } => rtc.mark_persisted(now),
                 _ => {}
             }
         }
@@ -1744,7 +1857,7 @@ impl<'a> Header<'a> {
         if self.is_tpp1() {
             return self.tpp1_features() & 0x04 != 0;
         }
-        matches!(self.cart_type(), 0x0F | 0x10 | 0x13)
+        matches!(self.cart_type(), 0x0F | 0x10)
     }
 
     fn ram_size(&self) -> usize {
@@ -1934,13 +2047,13 @@ mod tests {
         rtc.subsecond_cycles = RTC_CYCLES_PER_SECOND - 10_000;
 
         rtc.write_register(0x0C, 0x40);
-        rtc.step(RTC_CYCLES_PER_SECOND as u64 * 2);
+        rtc.step(RTC_CYCLES_PER_SECOND * 2, RTC_CYCLES_PER_SECOND);
         assert_eq!(rtc.regs.seconds, 0);
 
         rtc.write_register(0x0C, 0x00);
-        rtc.step(9_999);
+        rtc.step(9_999, RTC_CYCLES_PER_SECOND);
         assert_eq!(rtc.regs.seconds, 0);
-        rtc.step(1);
+        rtc.step(1, RTC_CYCLES_PER_SECOND);
         assert_eq!(rtc.regs.seconds, 1);
     }
 
@@ -1950,7 +2063,7 @@ mod tests {
         let mut rtc = Mbc3Rtc::new(now);
         rtc.subsecond_cycles = ms_to_cycles(750);
 
-        rtc.step(ms_to_cycles(10) as u64);
+        rtc.step(ms_to_cycles(10), RTC_CYCLES_PER_SECOND);
 
         rtc.write_register(0x09, 0x01);
         assert_eq!(rtc.subsecond_cycles, ms_to_cycles(760));
@@ -2187,7 +2300,7 @@ mod tests {
         rtc.regs.rtcdh = (3 << 5) | 12;
         rtc.regs.rtcm = 30;
         rtc.regs.rtcs = 45;
-        let data = rtc.serialize();
+        let data = rtc.serialize(rtc.last_update);
         let mut rtc2 = Tpp1Rtc::new(SystemTime::UNIX_EPOCH);
         assert!(rtc2.load_from_bytes(&data));
         assert_eq!(rtc2.regs.rtcw, 42);

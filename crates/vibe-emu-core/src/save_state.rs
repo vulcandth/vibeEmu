@@ -169,7 +169,7 @@ impl GameBoy {
             .cart
             .as_mut()
             .ok_or_else(|| invalid("State has no cartridge"))?;
-        if !cart.validate_state(current)
+        if !cart.validate_state(current, self.model)
             || !next.cpu.validate_state()
             || !next.mmu.validate_state(self.model)
         {

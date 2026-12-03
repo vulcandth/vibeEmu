@@ -333,3 +333,35 @@ fn speed_switch_div_resets_and_vram_dma_keep_pending_clocks_ordered() {
         assert!(actual.mmu.ppu.vram[0][..32].iter().all(|&byte| byte != 0));
     }
 }
+
+#[test]
+fn rtc_seconds_follow_elapsed_model_dots() {
+    // Start 1024 nominal ticks before rollover. Observe both sides of the
+    // threshold using an independent conversion from elapsed model dots.
+    for model in [Model::Cgb(CgbRevision::RevE), Model::Sgb] {
+        for (initial_double, switch) in [(false, false), (true, false), (false, true)] {
+            if !model.is_cgb() && (initial_double || switch) {
+                continue;
+            }
+            for batched in [false, true] {
+                let mut gb = machine(model, initial_double, 0x10, 3, &[0xc3, 0x00, 0x02]);
+                prime_rtc(&mut gb, false, 1024);
+                let start = gb.cpu.cycles;
+                while gb.cpu.cycles - start < 1152 {
+                    if switch && gb.cpu.cycles - start >= 512 {
+                        gb.cpu.double_speed = true;
+                        gb.mmu.key1 = 0x80;
+                    }
+                    if batched {
+                        gb.cpu.run_for_dots(&mut gb.mmu, 31);
+                    } else {
+                        gb.cpu.step(&mut gb.mmu);
+                    }
+                    let ticks = (gb.cpu.cycles - start) * u64::from(RTC_SECOND)
+                        / u64::from(model.clock_hz());
+                    assert_eq!(gb.mmu.read_byte(0xa000), u8::from(ticks >= 1024));
+                }
+            }
+        }
+    }
+}

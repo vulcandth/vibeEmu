@@ -54,8 +54,15 @@ impl StdMobileHost {
         }
     }
 
-    fn save_config(&self) {
-        let _ = fs::write(&self.config_path, self.config);
+    fn save_config(&self) -> io::Result<()> {
+        if let Some(parent) = self
+            .config_path
+            .parent()
+            .filter(|p| !p.as_os_str().is_empty())
+        {
+            fs::create_dir_all(parent)?;
+        }
+        fs::write(&self.config_path, self.config)
     }
 
     fn idx(conn: u32) -> Option<usize> {
@@ -133,8 +140,7 @@ impl MobileHost for StdMobileHost {
             return false;
         }
         self.config[offset..offset + src.len()].copy_from_slice(src);
-        self.save_config();
-        true
+        self.save_config().is_ok()
     }
 
     fn sock_open(
@@ -206,6 +212,27 @@ impl MobileHost for StdMobileHost {
             ConnState::Tcp(socket, state) => {
                 if *state == TcpState::Connected {
                     return 1;
+                }
+
+                if *state == TcpState::Connecting {
+                    // Winsock and BSD sockets differ on repeated connect(). Check
+                    // the pending error and peer address to observe completion.
+                    return match socket.take_error() {
+                        Ok(None) => match socket.peer_addr() {
+                            Ok(_) => {
+                                *state = TcpState::Connected;
+                                1
+                            }
+                            Err(e)
+                                if e.kind() == io::ErrorKind::NotConnected
+                                    || Self::would_block(&e) =>
+                            {
+                                0
+                            }
+                            Err(_) => -1,
+                        },
+                        _ => -1,
+                    };
                 }
 
                 match socket.connect(&target.into()) {
@@ -367,32 +394,12 @@ impl MobileHost for StdMobileHost {
     }
 }
 
-// Minimal libc constants for EINPROGRESS on Windows are different; use libc for portability.
-// This is a small dependency and already widely used.
+#[cfg(windows)]
 mod libc {
-    #[cfg(windows)]
-    pub const EINPROGRESS: i32 = 10036; // WSAEINPROGRESS
-
-    #[cfg(windows)]
-    pub const EWOULDBLOCK: i32 = 10035; // WSAEWOULDBLOCK
-
-    #[cfg(windows)]
-    pub const EALREADY: i32 = 10037; // WSAEALREADY
-
-    #[cfg(windows)]
-    pub const EISCONN: i32 = 10056; // WSAEISCONN
-
-    #[cfg(not(windows))]
-    pub const EINPROGRESS: i32 = 115;
-
-    #[cfg(not(windows))]
-    pub const EWOULDBLOCK: i32 = 11;
-
-    #[cfg(not(windows))]
-    pub const EALREADY: i32 = 114;
-
-    #[cfg(not(windows))]
-    pub const EISCONN: i32 = 106;
+    pub const EINPROGRESS: i32 = 10036;
+    pub const EWOULDBLOCK: i32 = 10035;
+    pub const EALREADY: i32 = 10037;
+    pub const EISCONN: i32 = 10056;
 }
 
 #[cfg(test)]

@@ -378,7 +378,7 @@ impl Cpu {
         let prev_dot_div = mmu.dot_div;
         mmu.dot_div = mmu.dot_div.wrapping_add(dot_cycles);
 
-        let prev_cpu_div = mmu.step_cpu_peripherals(cpu_cycles);
+        let prev_cpu_div = mmu.step_cpu_peripherals(cpu_cycles, dot_cycles);
 
         // Advance APU domains in the same order as before (2 MHz -> frame sequencer -> 1 MHz).
         mmu.apu.run_cpu_tick_steps(
@@ -794,7 +794,8 @@ impl Cpu {
             self.step_with_halt_batch(mmu, dots.min(256));
             return;
         }
-        let target = self.cycles + u64::from(dots);
+        let start = self.cycles;
+        let target = start + u64::from(dots);
         mmu.begin_peripheral_batch();
         mmu.apu.begin_cpu_batch();
         mmu.begin_ppu_batch();
@@ -803,7 +804,7 @@ impl Cpu {
         while self.cycles < target {
             let before = self.cycles;
             if self.halted {
-                self.step_with_halt_batch(mmu, (target - self.cycles) as u16);
+                self.step_halt_inner(mmu, (target - self.cycles) as u16);
             } else {
                 self.step_instruction(mmu);
             }
@@ -821,6 +822,7 @@ impl Cpu {
         mmu.end_ppu_batch();
         mmu.apu.end_cpu_batch();
         mmu.end_peripheral_batch();
+        mmu.serial.advance_time((self.cycles - start) as u32);
     }
 
     /// Execute one instruction, or combine HALT cycles within `max_idle_dots`.
@@ -831,6 +833,12 @@ impl Cpu {
     /// the budget just as with [`Self::step`].
     /// Use `step` when observing the machine after every instruction/M-cycle.
     pub fn step_with_halt_batch(&mut self, mmu: &mut crate::mmu::Mmu, max_idle_dots: u16) {
+        let start = self.cycles;
+        self.step_halt_inner(mmu, max_idle_dots);
+        mmu.serial.advance_time((self.cycles - start) as u32);
+    }
+
+    fn step_halt_inner(&mut self, mmu: &mut crate::mmu::Mmu, max_idle_dots: u16) {
         self.synchronize_clocks(mmu);
         mmu.synchronize_ppu();
         mmu.synchronize_timer();
@@ -854,7 +862,7 @@ impl Cpu {
                 self.cycles += u64::from(dots);
                 let prev_dot_div = mmu.dot_div;
                 mmu.dot_div = mmu.dot_div.wrapping_add(dots);
-                let prev_cpu_div = mmu.step_cpu_peripherals(cpu_cycles);
+                let prev_cpu_div = mmu.step_cpu_peripherals(cpu_cycles, dots);
                 mmu.apu
                     .run_halt_steps(dots, prev_cpu_div, prev_dot_div, self.double_speed);
                 let hblank = mmu.ppu.step(dots, &mut mmu.if_reg);
@@ -863,12 +871,14 @@ impl Cpu {
                 return;
             }
         }
-        self.step(mmu);
+        self.step_instruction(mmu);
     }
 
     /// Execute one instruction and update internal state accordingly.
     pub fn step(&mut self, mmu: &mut crate::mmu::Mmu) {
+        let start = self.cycles;
         self.step_instruction(mmu);
+        mmu.serial.advance_time((self.cycles - start) as u32);
     }
 
     // Keep the bounded runner's decoder in its loop, allowing clock-deadline

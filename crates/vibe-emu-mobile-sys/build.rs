@@ -86,6 +86,8 @@ Then rebuild with: cargo build -p vibe-emu-mobile --features bundled\n",
 
     let mut build = cc::Build::new();
     build.include(&vendor_dir);
+    // libmobile debug builds include relay token bytes in diagnostic messages.
+    build.define("NDEBUG", None);
 
     // libmobile is a C library that uses sockets.
     // Link the standard Windows socket libraries when building on Windows.

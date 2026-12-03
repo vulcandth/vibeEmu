@@ -25,7 +25,9 @@ use vibe_emu_core::serial::LinkPort;
 #[cfg(any(feature = "bundled", feature = "system"))]
 use vibe_emu_mobile_sys as sys;
 
+mod settings;
 mod std_host;
+pub use settings::MobileSettings;
 
 pub use std_host::StdMobileHost;
 
@@ -98,7 +100,8 @@ pub const MOBILE_CONFIG_SIZE: usize = 0x200;
 /// Byte value returned by libmobile while the serial line is idle.
 pub const MOBILE_SERIAL_IDLE_BYTE: u8 = 0xD2;
 
-#[derive(Copy, Clone, Debug, PartialEq, Eq, Default)]
+#[derive(Copy, Clone, Debug, PartialEq, Eq, Default, serde::Serialize, serde::Deserialize)]
+#[serde(rename_all = "lowercase")]
 /// Cosmetic device selection for the Mobile Adapter.
 pub enum MobileAdapterDevice {
     #[default]
@@ -273,6 +276,60 @@ impl MobileAdapter {
         Self::new(host)
     }
 
+    /// Read editable host settings from the loaded libmobile configuration.
+    pub fn settings(&self) -> Result<MobileSettings, MobileError> {
+        #[cfg(any(feature = "bundled", feature = "system"))]
+        {
+            let adapter = self
+                .inner
+                .as_ref()
+                .ok_or(MobileError::InvalidState("missing inner"))?
+                .adapter;
+            let empty = || sys::mobile_addr {
+                type_: sys::mobile_addrtype::MOBILE_ADDRTYPE_NONE,
+            };
+            let (mut dns1, mut dns2, mut relay) = (empty(), empty(), empty());
+            let (mut device, mut unmetered, mut port) = (0, false, 0);
+            unsafe {
+                sys::mobile_config_get_device(adapter, &mut device, &mut unmetered);
+                sys::mobile_config_get_p2p_port(adapter, &mut port);
+                sys::mobile_config_get_dns(adapter, &mut dns1, &mut dns2);
+                sys::mobile_config_get_relay(adapter, &mut relay);
+            }
+            let format = |addr| {
+                decode_addr(addr)
+                    .to_socket_addr()
+                    .map(|a| a.to_string())
+                    .unwrap_or_default()
+            };
+            Ok(MobileSettings {
+                mobile_device: match device {
+                    9 => MobileAdapterDevice::Yellow,
+                    10 => MobileAdapterDevice::Green,
+                    11 => MobileAdapterDevice::Red,
+                    _ => MobileAdapterDevice::Blue,
+                },
+                mobile_unmetered: unmetered,
+                mobile_p2p_port: u16::try_from(port).unwrap_or(1027),
+                mobile_dns1: format(&dns1),
+                mobile_dns2: format(&dns2),
+                mobile_relay: format(&relay),
+            })
+        }
+        #[cfg(not(any(feature = "bundled", feature = "system")))]
+        {
+            Err(MobileError::Unavailable)
+        }
+    }
+
+    /// Open the stored adapter configuration, apply frontend settings, and start the adapter.
+    pub fn connect_std(path: PathBuf, config: &MobileConfig) -> Result<Self, MobileError> {
+        let mut adapter = Self::new_std(path)?;
+        adapter.apply_config(config)?;
+        adapter.start()?;
+        Ok(adapter)
+    }
+
     pub fn start(&mut self) -> Result<(), MobileError> {
         #[cfg(any(feature = "bundled", feature = "system"))]
         {
@@ -373,6 +430,18 @@ impl MobileAdapter {
         }
     }
 
+    /// The user number most recently assigned by the relay.
+    pub fn phone_number(&self) -> Option<&str> {
+        #[cfg(any(feature = "bundled", feature = "system"))]
+        {
+            self.inner.as_ref()?.phone_number.as_deref()
+        }
+        #[cfg(not(any(feature = "bundled", feature = "system")))]
+        {
+            None
+        }
+    }
+
     /// Returns the idle filler byte used by the mobile serial protocol.
     pub fn idle_byte() -> u8 {
         MOBILE_SERIAL_IDLE_BYTE
@@ -384,20 +453,48 @@ impl MobileAdapter {
 /// Note: `transfer()` is synchronous by design (matches `LinkPort`). libmobile itself
 /// is designed for this; its broader networking/event processing is driven by `MobileAdapter::poll()`.
 pub struct MobileLinkPort {
+    next_byte: u8,
+    millisecond_fraction: u64,
     adapter: std::sync::Arc<std::sync::Mutex<MobileAdapter>>,
 }
 
 impl MobileLinkPort {
     /// Wraps a [`MobileAdapter`] behind a mutex and exposes it as a `LinkPort`.
     pub fn new(adapter: std::sync::Arc<std::sync::Mutex<MobileAdapter>>) -> Self {
-        Self { adapter }
+        Self {
+            adapter,
+            next_byte: MOBILE_SERIAL_IDLE_BYTE,
+            millisecond_fraction: 0,
+        }
     }
 }
 
 impl LinkPort for MobileLinkPort {
+    fn requires_instruction_polling(&self) -> bool {
+        false
+    }
+
+    fn advance_time(&mut self, dots: u32, clock_hz: u32) {
+        self.millisecond_fraction += u64::from(dots) * 1000;
+        let hz = u64::from(clock_hz);
+        if self.millisecond_fraction >= hz {
+            let elapsed = self.millisecond_fraction / hz;
+            self.millisecond_fraction %= hz;
+            let _ = self
+                .adapter
+                .lock()
+                .expect("mobile adapter mutex poisoned")
+                .poll(elapsed as u32);
+        }
+    }
+
     fn transfer(&mut self, byte: u8) -> u8 {
         let mut adapter = self.adapter.lock().expect("mobile adapter mutex poisoned");
-        adapter.transfer_byte(byte).unwrap_or(0xFF)
+        // libmobile returns the byte for the following serial exchange.
+        let next = adapter
+            .transfer_byte(byte)
+            .unwrap_or(MOBILE_SERIAL_IDLE_BYTE);
+        std::mem::replace(&mut self.next_byte, next)
     }
 }
 
@@ -407,6 +504,7 @@ struct MobileAdapterInner {
     host: Box<dyn MobileHost>,
     emulated_time_ms: u64,
     timers_latched_ms: [u64; MOBILE_MAX_TIMERS],
+    phone_number: Option<String>,
     serial_enabled: bool,
     mode_32bit: bool,
 }
@@ -425,6 +523,7 @@ impl MobileAdapterInner {
             host,
             emulated_time_ms: 0,
             timers_latched_ms: [0; MOBILE_MAX_TIMERS],
+            phone_number: None,
             serial_enabled: false,
             mode_32bit: false,
         });
@@ -516,7 +615,14 @@ impl MobileAdapterInner {
                 sys::mobile_config_set_p2p_port(self.adapter, port as u32);
             }
 
-            sys::mobile_config_set_relay(self.adapter, &relay);
+            let mut previous = sys::mobile_addr {
+                type_: sys::mobile_addrtype::MOBILE_ADDRTYPE_NONE,
+            };
+            sys::mobile_config_get_relay(self.adapter, &mut previous);
+            if decode_addr(&previous) != config.relay {
+                sys::mobile_config_set_relay_token(self.adapter, std::ptr::null());
+                sys::mobile_config_set_relay(self.adapter, &relay);
+            }
 
             if let Some(token) = config.relay_token {
                 sys::mobile_config_set_relay_token(self.adapter, token.as_ptr());
@@ -866,13 +972,13 @@ unsafe extern "C" fn cb_update_number(
         sys::mobile_number::MOBILE_NUMBER_PEER => MobileNumber::Peer,
     };
 
-    if number.is_null() {
-        inner.host.update_number(which, None);
-        return;
-    }
-
-    let Ok(s) = CStr::from_ptr(number).to_str() else {
-        return;
+    let value = if number.is_null() {
+        None
+    } else {
+        CStr::from_ptr(number).to_str().ok()
     };
-    inner.host.update_number(which, Some(s));
+    if which == MobileNumber::User {
+        inner.phone_number = value.map(str::to_owned);
+    }
+    inner.host.update_number(which, value);
 }

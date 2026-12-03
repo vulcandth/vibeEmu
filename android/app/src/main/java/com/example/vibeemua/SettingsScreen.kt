@@ -71,6 +71,7 @@ fun OptionsScreen(
     canReload: Boolean,
     onReload: () -> Unit,
     modifier: Modifier = Modifier,
+    mobilePhoneNumber: () -> String = { "" },
     pendingMachineChanges: Boolean = false,
     onDiscardMachineChanges: () -> Unit = {},
     bootRomFiles: Map<BootRomMode, File> = emptyMap(),
@@ -241,6 +242,35 @@ fun OptionsScreen(
                                         RadioButton(options.serialPeripheral == peripheral, { onOptionsChange(options.copy(serialPeripheral = peripheral)) })
                                         Text(peripheral.label)
                                     }
+                                }
+                                var draft by remember(options.mobile) { mutableStateOf(options.mobile) }
+                                var port by remember(options.mobile.port) { mutableStateOf(options.mobile.port.toString()) }
+                                Text("Adapter device")
+                                Row {
+                                    listOf("blue", "yellow", "green", "red").forEach { device ->
+                                        TextButton(onClick = { draft = draft.copy(device = device) }) {
+                                            Text(if (draft.device == device) "✓ $device" else device)
+                                        }
+                                    }
+                                }
+                                SettingSwitch("Unmetered", draft.unmetered) { draft = draft.copy(unmetered = it) }
+                                OutlinedTextField(draft.dns1, { draft = draft.copy(dns1 = it) }, label = { Text("Primary DNS IP") }, singleLine = true)
+                                OutlinedTextField(draft.dns2, { draft = draft.copy(dns2 = it) }, label = { Text("Secondary DNS IP") }, singleLine = true)
+                                OutlinedTextField(draft.relay, { draft = draft.copy(relay = it) }, label = { Text("Relay IP or IP:port") }, singleLine = true)
+                                OutlinedTextField(port, { port = it }, label = { Text("P2P port") }, singleLine = true)
+                                val validPort = port.toIntOrNull()?.takeIf { it in 1..65535 }
+                                OutlinedButton(enabled = validPort != null, onClick = {
+                                    validPort?.let { onOptionsChange(options.copy(mobile = draft.copy(port = it))) }
+                                }) { Text("Apply adapter settings") }
+                                if (options.serialPeripheral == SerialPeripheral.MobileAdapterGb) {
+                                    var number by remember { mutableStateOf("") }
+                                    androidx.compose.runtime.LaunchedEffect(Unit) {
+                                        while (true) {
+                                            number = mobilePhoneNumber()
+                                            kotlinx.coroutines.delay(1000)
+                                        }
+                                    }
+                                    if (number.isNotEmpty()) Text("Phone number: $number")
                                 }
                             }
                         }

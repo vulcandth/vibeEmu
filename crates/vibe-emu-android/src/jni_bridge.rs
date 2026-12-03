@@ -107,10 +107,31 @@ pub extern "system" fn Java_com_example_vibeemua_NativeBridge_enableMobileAdapte
     _this: JObject,
     handle: jlong,
     configPath: JString,
+    settings: JString,
 ) -> jboolean {
     with_env_handle(env, handle, |env, h| {
         let path = configPath.mutf8_chars(env)?;
-        Ok(h.enable_mobile_adapter(PathBuf::from(path.to_str().into_owned())))
+        let json = settings.mutf8_chars(env)?;
+        let Ok(settings) = serde_json::from_str(&json.to_str()) else {
+            return Ok(false);
+        };
+        Ok(h.enable_mobile_adapter(PathBuf::from(path.to_str().into_owned()), settings))
+    })
+}
+
+#[unsafe(no_mangle)]
+pub extern "system" fn Java_com_example_vibeemua_NativeBridge_mobilePhoneNumber(
+    env: EnvUnowned,
+    _this: JObject,
+    handle: jlong,
+) -> jstring {
+    with_env_handle(env, handle, |env, h| {
+        let adapter = h.mobile.as_ref().and_then(|adapter| adapter.lock().ok());
+        let number = adapter
+            .as_deref()
+            .and_then(|adapter| adapter.phone_number())
+            .unwrap_or("");
+        Ok(env.new_string(number)?.into_raw())
     })
 }
 

@@ -588,3 +588,25 @@ fn lcd_restart_and_boot_mapped_states_roundtrip() {
         assert!(gb.load_state(&bytes).is_err());
     }
 }
+
+#[test]
+fn legacy_timerless_mbc3_state_keeps_ram_and_discards_synthetic_clock() {
+    for (size, mapper) in [(3, "Mbc3"), (5, "Mbc30")] {
+        let mut gb = machine(Model::default(), 0x13, size);
+        let timer = machine(Model::default(), 0x10, size).save_state().unwrap();
+        let json: serde_json::Value = serde_json::from_slice(&timer[44..]).unwrap();
+        let mut clock = json["machine"]["mmu"]["cart"]["mbc_state"][mapper]["rtc"].clone();
+        // This field did not exist in the original save-state format.
+        clock.as_object_mut().unwrap().remove("dot_remainder");
+        let legacy = edited_state(&gb.save_state().unwrap(), |json| {
+            let cart = &mut json["machine"]["mmu"]["cart"];
+            cart["mbc_state"][mapper]["rtc"] = clock;
+            cart["ram"][0] = 42.into();
+        });
+        gb.load_state(&legacy).unwrap();
+        assert_eq!(gb.mmu.cart.as_ref().unwrap().ram[0], 42);
+        gb.mmu.write_byte(0, 0x0a);
+        gb.mmu.write_byte(0x4000, 8);
+        assert_eq!(gb.mmu.read_byte(0xa000), 0xff);
+    }
+}

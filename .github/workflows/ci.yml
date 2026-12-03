@@ -161,6 +161,10 @@ jobs:
         if: matrix.crate != 'vibe-emu-core' || runner.os != 'Linux'
         run: cargo clippy -p ${{ matrix.crate }} --all-targets -- -D warnings
 
+      - name: Test bundled Mobile Adapter
+        if: matrix.crate == 'vibe-emu-ui'
+        run: cargo test --locked -p vibe-emu-mobile --features bundled
+
       - name: Test debug
         run: cargo test --verbose -p ${{ matrix.crate }}
 

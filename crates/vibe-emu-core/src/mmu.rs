@@ -134,7 +134,7 @@ struct PeripheralBatch {
     active: bool,
     timer_cycles: u16,
     timer_limit: u16,
-    rtc_cycles: u32,
+    rtc_dots: u32,
 }
 
 /// Memory management unit: the full Game Boy memory map and hardware plumbing.
@@ -259,7 +259,7 @@ impl Mmu {
             && self.pending_ppu_dots == 0
             && !self.peripheral_batch.active
             && self.peripheral_batch.timer_cycles == 0
-            && self.peripheral_batch.rtc_cycles == 0
+            && self.peripheral_batch.rtc_dots == 0
             && self.dma_cycles <= 640
             && self.pending_delay <= 8
             && self.timer.validate_state()
@@ -315,7 +315,7 @@ impl Mmu {
         let dot_div = self.dot_div;
         self.dot_div = dot_div.wrapping_add(dots);
         self.peripheral_batch.timer_cycles += cycles;
-        self.peripheral_batch.rtc_cycles += u32::from(cycles);
+        self.peripheral_batch.rtc_dots += u32::from(dots);
         self.pending_ppu_dots += dots;
         self.ppu_idle_remaining -= dots;
         // Preserve a sequence of single-M-cycle APU calls. One long CPU tick
@@ -348,17 +348,17 @@ impl Mmu {
     /// APU and serial use this logical divider even when TIMA can wait. An
     /// overflow/reload still runs at its original CPU tick, before IRQ polling.
     #[inline]
-    pub(crate) fn step_cpu_peripherals(&mut self, cycles: u16) -> u16 {
+    pub(crate) fn step_cpu_peripherals(&mut self, cycles: u16, dots: u16) -> u16 {
         if !self.peripheral_batch.active {
             let prev_div = self.timer.div;
             if let Some(cart) = self.cart.as_mut() {
-                cart.step_rtc(cycles);
+                cart.step_rtc_dots(u32::from(dots), self.model.clock_hz());
             }
             self.timer.step(cycles, &mut self.if_reg);
             prev_div
         } else {
             let prev_div = self.cpu_div();
-            self.peripheral_batch.rtc_cycles += u32::from(cycles);
+            self.peripheral_batch.rtc_dots += u32::from(dots);
             let pending = u32::from(self.peripheral_batch.timer_cycles) + u32::from(cycles);
             if pending <= u32::from(self.peripheral_batch.timer_limit) {
                 self.peripheral_batch.timer_cycles = pending as u16;
@@ -381,15 +381,9 @@ impl Mmu {
     }
 
     fn synchronize_rtc(&mut self) {
-        let mut cycles = std::mem::take(&mut self.peripheral_batch.rtc_cycles);
+        let dots = std::mem::take(&mut self.peripheral_batch.rtc_dots);
         if let Some(cart) = self.cart.as_mut() {
-            // Double-speed runs and STOP's settling interval can exceed a
-            // u16 CPU-cycle budget. Keep the public cartridge API unchanged.
-            while cycles != 0 {
-                let part = cycles.min(u32::from(u16::MAX)) as u16;
-                cart.step_rtc(part);
-                cycles -= u32::from(part);
-            }
+            cart.step_rtc_dots(dots, self.model.clock_hz());
         }
     }
 

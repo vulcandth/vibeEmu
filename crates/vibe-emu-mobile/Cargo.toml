@@ -17,7 +17,14 @@ system = ["dep:vibe-emu-mobile-sys", "vibe-emu-mobile-sys/system"]
 default = []
 
 [dependencies]
+serde = { version = "1", features = ["derive"] }
 vibe-emu-core.workspace = true
 vibe-emu-mobile-sys = { path = "../vibe-emu-mobile-sys", optional = true }
 thiserror = "2.0.18"
 socket2 = "0.6"
+
+[target.'cfg(unix)'.dependencies]
+libc = "0.2"
+
+[dev-dependencies]
+tempfile = "3"
