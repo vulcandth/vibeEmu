@@ -778,8 +778,8 @@ impl WaveChannel {
         self.timer = self.sample_countdown;
     }
     fn clock_length(&mut self) {
-        if self.length_enable && self.length > 0 {
-            self.length -= 1;
+        if self.length_enable && (self.length > 0 || self.enabled) {
+            self.length = self.length.saturating_sub(1);
             if self.length == 0 {
                 self.enabled = false;
                 self.sample_suppressed.set(true);
@@ -3678,31 +3678,35 @@ impl Apu {
         new_length_enable: bool,
         triggered: bool,
     ) {
-        let bugged = self.cgb_early_length_bug();
-        let should_clock = {
-            let tick = !prev_length_enable
-                && (new_length_enable || bugged)
-                && self.ch3.length > 0
-                && (self.div_divider & 1) != 0;
-            if tick {
-                self.ch3.length = self.ch3.length.saturating_sub(1);
-                if self.ch3.length == 0 {
-                    if triggered {
-                        self.ch3.length = 255;
-                        self.ch3.enabled = self.ch3.dac_enabled;
-                    } else {
-                        self.ch3.enabled = false;
-                        self.ch3.sample_suppressed.set(true);
-                        self.ch3.set_pipeline_sample(0);
-                    }
-                }
-            }
-            tick
-        };
+        let tick = !prev_length_enable
+            && (new_length_enable || self.cgb_early_length_bug())
+            && (self.div_divider & 1) != 0;
         self.ch3.length_enable = new_length_enable;
-        if should_clock {
-            self.mark_pcm_dirty();
+        if !tick {
+            return;
         }
+
+        let was_zero = self.ch3.length == 0;
+        // On CGB-B, a spurious NR34 clock with length disabled advances
+        // the counter, but the channel observes its *previous* terminal
+        // count. SameSuite measures two clocks at length 1, three at 2.
+        let delayed_expiry =
+            self.model == Model::Cgb(CgbRevision::RevB) && !new_length_enable && !triggered;
+        if was_zero && !self.ch3.enabled {
+            return;
+        }
+        self.ch3.length = self.ch3.length.saturating_sub(1);
+        if self.ch3.length == 0 && (!delayed_expiry || was_zero) {
+            if triggered {
+                self.ch3.length = 255;
+                self.ch3.enabled = self.ch3.dac_enabled;
+            } else {
+                self.ch3.enabled = false;
+                self.ch3.sample_suppressed.set(true);
+                self.ch3.set_pipeline_sample(0);
+            }
+        }
+        self.mark_pcm_dirty();
     }
 
     fn extra_length_clock_noise(

@@ -340,7 +340,6 @@ fn same_suite__apu__channel_1__channel_1_freq_change_gb() {
 }
 
 #[test]
-#[ignore]
 fn same_suite__apu__channel_1__channel_1_freq_change_timing_A_gb() {
     let passed = run_same_suite(
         common::rom_path("same-suite/apu/channel_1/channel_1_freq_change_timing-A.gb"),
@@ -350,7 +349,6 @@ fn same_suite__apu__channel_1__channel_1_freq_change_timing_A_gb() {
 }
 
 #[test]
-#[ignore]
 fn same_suite__apu__channel_1__channel_1_freq_change_timing_cgb0BC_gb() {
     let passed = run_same_suite(
         common::rom_path("same-suite/apu/channel_1/channel_1_freq_change_timing-cgb0BC.gb"),
@@ -360,7 +358,6 @@ fn same_suite__apu__channel_1__channel_1_freq_change_timing_cgb0BC_gb() {
 }
 
 #[test]
-#[ignore]
 fn same_suite__apu__channel_1__channel_1_freq_change_timing_cgbDE_gb() {
     let passed = run_same_suite(
         common::rom_path("same-suite/apu/channel_1/channel_1_freq_change_timing-cgbDE.gb"),
@@ -647,7 +644,6 @@ fn same_suite__apu__channel_3__channel_3_extra_length_clocking_cgb0_gb() {
 }
 
 #[test]
-#[ignore]
 fn same_suite__apu__channel_3__channel_3_extra_length_clocking_cgbB_gb() {
     let passed = run_same_suite(
         common::rom_path("same-suite/apu/channel_3/channel_3_extra_length_clocking-cgbB.gb"),
@@ -762,7 +758,6 @@ fn same_suite__apu__channel_3__channel_3_wave_ram_locked_write_gb() {
 }
 
 #[test]
-#[ignore]
 fn same_suite__apu__channel_3__channel_3_wave_ram_sync_gb() {
     let passed = run_same_suite(
         common::rom_path("same-suite/apu/channel_3/channel_3_wave_ram_sync.gb"),
