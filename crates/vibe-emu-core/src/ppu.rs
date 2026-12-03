@@ -260,6 +260,15 @@ const TOTAL_SPRITES: usize = 40;
 // Internal memory sizes
 const VRAM_BANK_SIZE: usize = 0x2000;
 const OAM_SIZE: usize = 0xA0;
+// OBJ palette SRAM is not cleared by the native CGB bootstrap. Use a
+// reproducible power-on sample, as with WRAM. Source: Gambatte's hardware
+// capture in libgambatte/src/initstate.cpp (cgbObjpDump).
+const CGB_POWER_ON_OBPD: [u8; PAL_RAM_SIZE] = [
+    0x00, 0x00, 0xf2, 0xab, 0x61, 0xc2, 0xd9, 0xba, 0x88, 0x6e, 0xdd, 0x63, 0x28, 0x27, 0xfb, 0x9f,
+    0x35, 0x42, 0xd6, 0xd4, 0x50, 0x48, 0x57, 0x5e, 0x23, 0x3e, 0x3d, 0xca, 0x71, 0x21, 0x37, 0xc0,
+    0xc6, 0xb3, 0xfb, 0xf9, 0x08, 0x00, 0x8d, 0x29, 0xa3, 0x20, 0xdb, 0x87, 0x62, 0x05, 0x5d, 0xd4,
+    0x0e, 0x08, 0xfe, 0xaf, 0x20, 0x02, 0xd7, 0xff, 0x07, 0x6a, 0x55, 0xec, 0x83, 0x40, 0x0b, 0x77,
+];
 const PAL_RAM_SIZE: usize = 0x40;
 const PAL_INDEX_MASK: u8 = 0x3F;
 const PAL_UNUSED_BIT: u8 = 0x40;
@@ -459,6 +468,9 @@ pub struct Ppu {
 
     /// Internal window line counter
     win_line_counter: u8,
+    /// DMG can match WX on the last output dot and start fetching on the next line.
+    #[serde(default)]
+    dmg_window_start_pending: bool,
     /// Once WY matches an enabled window, subsequent lines can start the
     /// window at WX even if software moves WY or hides the window.
     #[serde(alias = "dmg_window_triggered")]
@@ -609,6 +621,8 @@ pub struct Ppu {
     // CGB relies on this for TILE_SEL bit mixing/glitches; DMG relies on this
     // for per-pixel BG enable behavior when bit 0 changes during mode 3.
     mode3_lcdc_base: u8,
+    #[serde(default)]
+    tile_data_latch: u8,
     mode3_lcdc_event_count: usize,
     #[serde(with = "crate::save_state::arrays")]
     mode3_lcdc_events: [Mode3LcdcEvent; MODE3_LCDC_EVENTS_MAX],
@@ -662,6 +676,8 @@ impl std::fmt::Debug for Ppu {
 #[derive(Copy, Clone, Default, serde::Serialize, serde::Deserialize)]
 struct DmgBgpEvent {
     t: u16,
+    #[serde(default)]
+    bus_dot: Option<u16>,
     x: u8,
     val: u8,
 }
@@ -991,6 +1007,8 @@ define_trace_line_filter!(
 #[derive(Copy, Clone, Default, serde::Serialize, serde::Deserialize)]
 struct Mode3LcdcEvent {
     t: u16,
+    #[serde(default)]
+    bus_dot: Option<u16>,
     x: u8,
     val: u8,
     bg_fifo: u8,
@@ -1000,6 +1018,8 @@ struct Mode3LcdcEvent {
 #[derive(Copy, Clone, Default, serde::Serialize, serde::Deserialize)]
 struct Mode3RegEvent {
     t: u16,
+    #[serde(default)]
+    bus_dot: Option<u16>,
     val: u8,
 }
 
@@ -1112,6 +1132,7 @@ impl Ppu {
             wy: 0,
             wx: 0,
             win_line_counter: 0,
+            dmg_window_start_pending: false,
             wy_matched: false,
             mode3_wy_match_dot: None,
             mode3_window_restart: None,
@@ -1121,7 +1142,11 @@ impl Ppu {
             bgpi: PAL_UNUSED_BIT,
             bgpd: [0; PAL_RAM_SIZE],
             obpi: PAL_UNUSED_BIT,
-            obpd: [0; PAL_RAM_SIZE],
+            obpd: if model.is_cgb() {
+                CGB_POWER_ON_OBPD
+            } else {
+                [0; PAL_RAM_SIZE]
+            },
             cgb_bg_color_table: [0; 32],
             tile_row_cache: [DecodedTileRow::EMPTY; TILE_ROW_CACHE_LEN],
             cgb_obj_color_table: [0; 32],
@@ -1193,6 +1218,7 @@ impl Ppu {
             dmg_hblank_render_pending: false,
 
             mode3_lcdc_base: 0,
+            tile_data_latch: 0,
             mode3_lcdc_event_count: 0,
             mode3_lcdc_events: [Mode3LcdcEvent::default(); MODE3_LCDC_EVENTS_MAX],
             mode3_scx_base: 0,
@@ -1496,6 +1522,7 @@ impl Ppu {
         if let Some((old, val)) = self.mode2_scy_write.take() {
             self.mode3_scy_base = old;
             self.record_mode3_scy_event(0, val);
+            self.mode3_scy_events[0].bus_dot = Some(0);
         }
     }
 
@@ -1706,6 +1733,7 @@ impl Ppu {
         }
         if self.mode3_lcdc_event_count >= MODE3_LCDC_EVENTS_MAX {
             self.mode3_lcdc_events[MODE3_LCDC_EVENTS_MAX - 1] = Mode3LcdcEvent {
+                bus_dot: Some(self.mode_clock),
                 t,
                 x,
                 val,
@@ -1715,6 +1743,7 @@ impl Ppu {
             return;
         }
         self.mode3_lcdc_events[self.mode3_lcdc_event_count] = Mode3LcdcEvent {
+            bus_dot: Some(self.mode_clock),
             t,
             x,
             val,
@@ -1743,10 +1772,18 @@ impl Ppu {
             t
         };
         if *count >= MODE3_REG_EVENTS_MAX {
-            events[MODE3_REG_EVENTS_MAX - 1] = Mode3RegEvent { t, val };
+            events[MODE3_REG_EVENTS_MAX - 1] = Mode3RegEvent {
+                t,
+                val,
+                bus_dot: None,
+            };
             return;
         }
-        events[*count] = Mode3RegEvent { t, val };
+        events[*count] = Mode3RegEvent {
+            t,
+            val,
+            bus_dot: None,
+        };
         *count += 1;
     }
 
@@ -1762,10 +1799,18 @@ impl Ppu {
             t
         };
         if *count >= MODE3_REG_EVENTS_MAX {
-            events[MODE3_REG_EVENTS_MAX - 1] = Mode3RegEvent { t, val };
+            events[MODE3_REG_EVENTS_MAX - 1] = Mode3RegEvent {
+                t,
+                val,
+                bus_dot: None,
+            };
             return;
         }
-        events[*count] = Mode3RegEvent { t, val };
+        events[*count] = Mode3RegEvent {
+            t,
+            val,
+            bus_dot: None,
+        };
         *count += 1;
     }
 
@@ -2409,12 +2454,27 @@ impl Ppu {
             // DMG-oriented projection used for event-map sampling.
             x = x.saturating_add(5);
         }
+        let bus_dot = Some(if self.mode == MODE_HBLANK {
+            self.mode3_target_cycles + self.mode_clock
+        } else {
+            self.mode_clock
+        });
         if self.dmg_bgp_event_count >= DMG_BGP_EVENTS_MAX {
             // Saturate; keep the newest event so behavior remains stable.
-            self.dmg_bgp_events[DMG_BGP_EVENTS_MAX - 1] = DmgBgpEvent { t: mode3_t, x, val };
+            self.dmg_bgp_events[DMG_BGP_EVENTS_MAX - 1] = DmgBgpEvent {
+                t: mode3_t,
+                bus_dot,
+                x,
+                val,
+            };
             return;
         }
-        self.dmg_bgp_events[self.dmg_bgp_event_count] = DmgBgpEvent { t: mode3_t, x, val };
+        self.dmg_bgp_events[self.dmg_bgp_event_count] = DmgBgpEvent {
+            t: mode3_t,
+            bus_dot,
+            x,
+            val,
+        };
         self.dmg_bgp_event_count += 1;
     }
 
@@ -4674,7 +4734,12 @@ impl Ppu {
             self.lyc = 0;
             self.bgpi = 0xC0;
             self.obpi = 0xC1;
-            self.bgpd[0] = 0xFF;
+            // The native bootstrap fills all eight BG palettes with white.
+            self.bgpd
+                .as_chunks_mut::<2>()
+                .0
+                .fill(0x7fffu16.to_le_bytes());
+            self.refresh_cgb_bg_color_table();
             self.clock_hold_cycles = 0;
         } else {
             self.stat = 0x80;
@@ -6011,6 +6076,7 @@ impl Ppu {
                     self.mode0_target_cycles = MODE0_CYCLES;
                     self.lcd_off_frame_cycle_accum = 0;
                     self.win_line_counter = 0;
+                    self.dmg_window_start_pending = false;
                     self.wy_matched = false;
                     self.cgb_lcd_startup = false;
                     self.ly = 0;
@@ -6086,6 +6152,8 @@ impl Ppu {
                 }
                 if self.should_record_mode3_reg_event() {
                     self.record_mode3_scy_event(self.mode3_render_clock(), val);
+                    self.mode3_scy_events[self.mode3_scy_event_count - 1].bus_dot =
+                        Some(self.mode_clock + self.cgb_register_phase());
                 }
                 self.scy = val;
                 if self.should_trace_lcd_reg_write() {
@@ -6110,7 +6178,27 @@ impl Ppu {
                 // repeated scroll writes must not turn a static sprite-heavy
                 // scanline into a different background fetch schedule.
                 if self.scx != val && self.should_record_mode3_reg_event() {
+                    // During startup, the fine SCX comparator is still
+                    // running. Moving its target behind the current phase
+                    // holds the LCD until the three-bit counter wraps.
+                    if self.mode == MODE_TRANSFER && self.sprite_count == 0 {
+                        // LCD startup skips the first DMG fetcher dot.
+                        let first_pop =
+                            4 - u16::from(!self.cgb() && self.lcd_startup_blank && self.ly == 0);
+                        let elapsed = self.mode_clock.saturating_sub(first_pop);
+                        let discard = self.mode3_target_cycles.saturating_sub(
+                            MODE3_CYCLES + self.mode3_window_restart.map_or(0, |(_, n)| n),
+                        );
+                        if elapsed <= discard + u16::from(!self.cgb()) && (self.scx ^ val) & 7 != 0
+                        {
+                            let next = elapsed + ((u16::from(val & 7).wrapping_sub(elapsed)) & 7);
+                            self.mode3_target_cycles = self.mode3_target_cycles + next - discard;
+                            self.mode0_target_cycles = self.mode0_target_cycles + discard - next;
+                        }
+                    }
                     self.record_mode3_scx_event(self.mode3_render_clock(), val);
+                    self.mode3_scx_events[self.mode3_scx_event_count - 1].bus_dot =
+                        Some(self.mode_clock);
                 }
                 if trace_scx_writes_enabled()
                     && trace_frame_window_enabled(self.frame_counter)
@@ -6198,6 +6286,8 @@ impl Ppu {
                             t,
                             val,
                         );
+                        self.dmg_obp0_events[self.dmg_obp0_event_count - 1].bus_dot =
+                            Some(self.mode_clock);
                     }
                 }
                 self.obp0 = val;
@@ -6568,6 +6658,10 @@ impl Ppu {
             }
         }
 
+        let physical_obp = self.is_cgb_dmg_compat_mode()
+            && self.dmg_obp0_event_count != 0
+            && self.scrolled_background()
+            && bg_enabled;
         let mut window_line_active_for_continuity = false;
         let prev1_window_active = self.dmg_prev_line_window_active;
         if bg_enabled {
@@ -6594,7 +6688,23 @@ impl Ppu {
             let has_mode3_reg_events = self.mode3_scx_event_count > 0
                 || self.mode3_scy_event_count > 0
                 || (window_event_activity && window_possible_this_line);
-            let use_fetcher = has_mode3_reg_events
+            let right_edge_wx = self.mode3_wx_base == 166
+                || self.mode3_wx_events[..self.mode3_wx_event_count]
+                    .iter()
+                    .any(|ev| ev.val == 166);
+            let window_enabled = self.mode3_lcdc_base & 0x20 != 0
+                || self.mode3_lcdc_events[..self.mode3_lcdc_event_count]
+                    .iter()
+                    .any(|ev| ev.val & 0x20 != 0);
+            let right_edge_window = !self.cgb()
+                && window_enabled
+                && (self.dmg_window_start_pending
+                    || (self.mode3_wy_match_dot.is_some() && right_edge_wx));
+            if !window_enabled && !self.cgb() {
+                self.dmg_window_start_pending = self.wy_matched && self.wx == 166;
+            }
+            let use_fetcher = right_edge_window
+                || has_mode3_reg_events
                 || (!cgb_render
                     && ((window_line_active
                         && self.mode3_lcdc_events[..self.mode3_lcdc_event_count]
@@ -6663,19 +6773,8 @@ impl Ppu {
                     self.mode3_wy_event_count
                 );
             }
-            if !cgb_render
-                && self.mode3_scx_events[..self.mode3_scx_event_count]
-                    .iter()
-                    .any(|ev| (ev.val ^ self.mode3_scx_base) & 0xf8 != 0)
-                && !self.mode3_scx_events[..self.mode3_scx_event_count]
-                    .iter()
-                    .any(|ev| ev.t < 16 && (ev.val ^ self.mode3_scx_base) & 7 != 0)
-                && self.mode3_scy_event_count == 0
-                && self.mode3_lcdc_base & 0x20 == 0
-                && self.mode3_lcdc_event_count == 0
-                && (self.mode3_lcdc_base & 2 == 0 || self.sprite_count == 0)
-            {
-                self.render_bg_window_scanline_lcdc_fetcher();
+            if self.scrolled_background() {
+                self.render_scrolled_background();
             } else if use_fetcher {
                 self.render_bg_window_scanline_with_mode3_fifo();
             } else if cgb_render {
@@ -6930,6 +7029,15 @@ impl Ppu {
                         // DMG and CGB DMG-compat both use OBP0/OBP1 mapping.
                         let (pal_reg, pal_idx) = if s.flags & 0x10 != 0 {
                             (self.obp1, 1usize)
+                        } else if physical_obp {
+                            (
+                                Self::scroll_at_dot(
+                                    self.dmg_line_obp0_base,
+                                    &self.dmg_obp0_events[..self.dmg_obp0_event_count],
+                                    self.dmg_line_mode3_t_at_pixel[sx as usize],
+                                ),
+                                0,
+                            )
                         } else {
                             let sample_x = if first_nonzero_obj_pixel && sx >= 7 {
                                 (sx + 1).min((SCREEN_WIDTH - 1) as i16) as usize
@@ -7733,7 +7841,7 @@ impl Ppu {
                             && !self.stat_irq_line
                             && self.stat & 0x20 != 0
                         {
-                            *if_reg |= 0x02;
+                            *if_reg |= 2;
                         }
                         self.stat_irq_dirty = true;
                     }
@@ -7782,8 +7890,14 @@ impl Ppu {
                             if !self.cgb() && !self.stat_irq_line && self.stat & 0x20 != 0 {
                                 *if_reg |= 0x02;
                             }
+                            // The mode-1 pulse has its own edge detector. A held
+                            // LYC match on line 143 does not mask it. Mode 0
+                            // and the line-144 OAM pulse can block that edge.
+                            if self.stat & 0x38 == 0x10 {
+                                *if_reg |= 2;
+                            }
                             self.set_mode(MODE_VBLANK);
-                            *if_reg |= 0x01;
+                            *if_reg |= 1;
                             #[cfg(feature = "ppu-trace")]
                             if let Some(after) = debug_cycles_after
                                 && after <= 512
@@ -8378,12 +8492,14 @@ impl Ppu {
         let mut tile_hi_addr = 0usize;
         let mut bg_fetcher_y_latched = self.ly.wrapping_add(scy_cur);
 
-        let mut wx_triggered = false;
-        let mut window_is_being_fetched = false;
+        let carried_window =
+            std::mem::take(&mut self.dmg_window_start_pending) && lcdc_cur & 0x20 != 0;
+        let mut wx_triggered = carried_window;
+        let mut window_is_being_fetched = carried_window;
         let mut disable_window_pixel_insertion_glitch = false;
-        let mut window_tile_x = 0u8;
+        let mut window_tile_x = u8::from(carried_window);
         let mut window_line = self.win_line_counter;
-        let mut window_activations = 0u8;
+        let mut window_activations = u8::from(carried_window);
         let trace_win_map_fetch =
             trace_win_map_fetch_enabled() && trace_obj_debug_line_enabled(self.ly);
         let suppress_wx0_previsible_shortcuts = self.mode3_wx_base == 0
@@ -8436,7 +8552,7 @@ impl Ppu {
                         // Left-edge window start cases (WX<=5) are sensitive to how
                         // pre-visible dots interact with SCX fine-scroll on DMG.
                         if !suppress_wx0_previsible_shortcuts
-                            && (wx_cur as i16) <= self.tuning.dmg_wx_previsible_phase_max
+                            && (carried_window || (wx_cur as i16) <= self.tuning.dmg_wx_previsible_phase_max)
                             && (position_in_line + 16) < 8
                         {
                             if position_in_line == -17 {
@@ -8607,6 +8723,19 @@ impl Ppu {
                 wx_just_changed = true;
             }
             let wy_triggered = self.mode3_wy_match_dot.is_some_and(|start| t >= start);
+            // The last DMG WX comparison leaves a start request on the bus.
+            // The next line consumes it before checking its own WX or WY.
+            if !self.cgb()
+                && wx_cur == 166
+                && position_in_line == 159
+                && wy_triggered
+                && !self.dmg_window_start_pending
+            {
+                self.dmg_window_start_pending = true;
+                if !wx_triggered && lcdc_cur & 0x20 != 0 {
+                    window_activations = window_activations.wrapping_add(1);
+                }
+            }
             if !wx_triggered && wy_triggered && (lcdc_cur & 0x20) != 0 {
                 let mut should_activate_window = false;
                 if wx_cur == 0 {
@@ -9366,6 +9495,230 @@ impl Ppu {
         if window_active {
             self.win_line_counter = self.win_line_counter.wrapping_add(1);
         }
+    }
+
+    // The CPU and LCD retain their relative dot phase across STOP.
+    // Restarting the LCD in double speed aligns it to the new M-cycle.
+    fn cgb_register_phase(&self) -> u16 {
+        if !self.cgb() {
+            0
+        } else if !self.cgb_double_speed {
+            2
+        } else {
+            u16::from(self.cgb_lcd_started_double_speed)
+        }
+    }
+
+    fn scrolled_background(&self) -> bool {
+        let scroll = self.mode3_scx_event_count > 0 || self.mode3_scy_event_count > 0;
+        let palette = self.is_cgb_dmg_compat_mode()
+            && (self.dmg_bgp_event_count != 0 || self.dmg_obp0_event_count != 0)
+            && (self.mode3_lcdc_event_count == 0 || self.lcdc_events_only_toggled_bit(2));
+        self.mode3_lcdc_base & 0x20 == 0
+            && (palette
+                || (self.dmg_bgp_event_count == 0
+                    && ((scroll && self.mode3_lcdc_event_count == 0)
+                        || self.lcdc_events_only_toggled_bit(0x18))))
+    }
+
+    fn scroll_at_dot(base: u8, events: &[Mode3RegEvent], dot: u16) -> u8 {
+        events
+            .iter()
+            .rev()
+            .find(|e| e.bus_dot.unwrap_or(e.t) <= dot)
+            .map_or(base, |e| e.val)
+    }
+
+    /// Replay the background fetch and pixel clocks for writes to SCX/SCY.
+    /// An OBJ waits for the BG high plane before taking the VRAM bus. The
+    /// FIFO cannot advance the LCD while either fetcher is serving that OBJ.
+    fn render_scrolled_background(&mut self) {
+        let native = self.is_cgb_native_mode();
+        let latch_y = self.cgb() && self.cgb_revision().supports_de_window();
+        let mut lcdc = self.mode3_lcdc_base;
+        let mut lcdc_events = self.mode3_lcdc_events[..self.mode3_lcdc_event_count]
+            .iter()
+            .peekable();
+        let mut tile_glitch_dot = None;
+        let mut plane_address = 0;
+        let mut plane_tileset = false;
+        let mut vram_latch = self.tile_data_latch;
+        let scx_events = &self.mode3_scx_events[..self.mode3_scx_event_count];
+        let scy_events = &self.mode3_scy_events[..self.mode3_scy_event_count];
+        let mut fifo = PixelFifo::<u8>::new();
+        for _ in 0..8 {
+            fifo.push_back(0);
+        }
+
+        let mut objects = self.line_sprites;
+        let count = if lcdc & 2 != 0 || self.cgb() {
+            self.sprite_count
+        } else {
+            0
+        };
+        objects[..count].sort_unstable_by_key(|s| (s.x, s.oam_index));
+        let mut next_obj = 0;
+        let mut obj_dots = 0;
+        let mut position: i16 = -16;
+        let mut phase = 0;
+        let mut tile = 0;
+        let mut attr = 0;
+        let mut name_y = 0;
+        let mut planes = [0; 2];
+        let line = usize::from(self.ly) * SCREEN_WIDTH;
+        for t in 4..LINE_CYCLES {
+            while let Some(ev) = lcdc_events.next_if(|ev| {
+                ev.bus_dot.unwrap_or(ev.t) + self.cgb_register_phase()
+                    <= t + 1 + u16::from(!self.cgb())
+            }) {
+                if self.cgb() && (lcdc ^ ev.val) & 0x10 != 0 {
+                    tile_glitch_dot = Some(t);
+                }
+                lcdc = ev.val;
+            }
+            let scx = Self::scroll_at_dot(self.mode3_scx_base, scx_events, t);
+            let y =
+                self.ly
+                    .wrapping_add(Self::scroll_at_dot(self.mode3_scy_base, scy_events, t + 1));
+            let x_match = next_obj < count && position.max(-8) == objects[next_obj].x;
+            if obj_dots == 0 && x_match && phase >= 5 && !fifo.is_empty() {
+                next_obj += 1;
+                obj_dots = 6;
+            }
+            if obj_dots != 0 {
+                obj_dots -= 1;
+                // The two initial OBJ clocks overlap the end of a BG fetch.
+                if obj_dots < 4 {
+                    if obj_dots == 0 {
+                        let sprite = objects[next_obj - 1];
+                        let addr = self.compute_obj_row_addr_from_lcdc(
+                            sprite.y,
+                            sprite.tile,
+                            sprite.flags,
+                            lcdc,
+                        );
+                        vram_latch = self.vram_read_for_render(
+                            usize::from(native && sprite.flags & 8 != 0),
+                            addr + 1,
+                        );
+                    }
+                    continue;
+                }
+            } else if !x_match && let Some(pixel) = fifo.pop_front() {
+                if position < -8 {
+                    let next_scx = Self::scroll_at_dot(self.mode3_scx_base, scx_events, t + 1);
+                    if position & 7 == i16::from(scx & 7)
+                        && (self.cgb() || (scx ^ next_scx) & 7 == 0)
+                    {
+                        position = -8;
+                    } else if position == -9 {
+                        position = -17;
+                    }
+                }
+                if position >= 0 {
+                    let x = position as usize;
+                    let id = pixel & 3;
+                    self.framebuffer[line + x] = if native {
+                        self.cgb_bg_color_from_color_id((pixel >> 2) & 7, id)
+                    } else {
+                        let bgp = self.dmg_bgp_events[..self.dmg_bgp_event_count]
+                            .iter()
+                            .rev()
+                            .find(|e| e.bus_dot.unwrap_or(e.t) <= t + 1)
+                            .map_or(self.dmg_line_bgp_base, |e| e.val);
+                        self.dmg_bg_color_table[usize::from(bgp) * 4 + usize::from(id)]
+                    };
+                    if self.dmg_obp0_event_count != 0 {
+                        // Palette RAM drives the LCD on the dot after the FIFO pop.
+                        self.dmg_line_mode3_t_at_pixel[x] = t + 1;
+                    }
+                    self.line_color_zero[x] = id == 0;
+                    self.line_priority[x] = pixel & 0x80 != 0;
+                    self.cgb_line_obj_enabled[x] = lcdc & 2 != 0;
+                }
+                position += 1;
+                if position == SCREEN_WIDTH as i16 {
+                    break;
+                }
+            }
+
+            match phase {
+                0 => {
+                    name_y = y;
+                    let scx = Self::scroll_at_dot(
+                        self.mode3_scx_base,
+                        scx_events,
+                        (t + 1).saturating_sub(self.cgb_register_phase()),
+                    );
+                    let col = if position < -8 {
+                        i16::from(scx >> 3)
+                    } else {
+                        (i16::from(scx) + position + 8
+                            - i16::from(self.cgb() && !x_match && obj_dots == 0))
+                            >> 3
+                    };
+                    let base = if lcdc & 8 == 0 {
+                        BG_MAP_0_BASE
+                    } else {
+                        BG_MAP_1_BASE
+                    };
+                    let addr = base + usize::from(y >> 3) * 32 + (col & 31) as usize;
+                    tile = self.vram_read_for_render(0, addr);
+                    attr = if native {
+                        self.vram_read_for_render(1, addr)
+                    } else {
+                        0
+                    };
+                }
+                2 | 4 => {
+                    let row = if latch_y { name_y } else { y };
+                    let row = usize::from((if attr & 0x40 != 0 { !row } else { row }) & 7);
+                    let high = phase == 4;
+                    plane_tileset = lcdc & 0x10 != 0;
+                    plane_address = Self::bg_tile_row_plane_addr(tile, row, plane_tileset, high);
+                }
+                _ => {}
+            }
+            if matches!(phase, 3 | 5) {
+                let high = phase == 5;
+                let bank = usize::from(attr & 8 != 0);
+                let data = self.vram_read_for_render(bank, plane_address);
+                let conflict = tile_glitch_dot == Some(t);
+                planes[usize::from(high)] = if !conflict {
+                    data
+                } else if !plane_tileset {
+                    vram_latch
+                } else if self.cgb_revision() == CgbRevision::RevD {
+                    // On revision D the data bus stays on VRAM. The
+                    // new pattern table drives A12 and both plane strobes
+                    // read the low byte when TILE_SEL falls.
+                    let signed_base = if tile < 0x80 { 0x1000 } else { 0 };
+                    self.vram_read_for_render(bank, (plane_address | signed_base) & !1)
+                } else if tile & 0x80 == 0 {
+                    tile
+                } else {
+                    data
+                };
+                if plane_tileset && (high || conflict) {
+                    vram_latch = data;
+                }
+            }
+            if phase >= 5 {
+                if !fifo.is_empty() {
+                    phase = 6;
+                    continue;
+                }
+                for i in 0..8 {
+                    let bit = if attr & 0x20 == 0 { 7 - i } else { i };
+                    let id = ((planes[0] >> bit) & 1) | (((planes[1] >> bit) & 1) << 1);
+                    fifo.push_back(id | ((attr & 7) << 2) | (attr & 0x80));
+                }
+                phase = 0;
+                continue;
+            }
+            phase += 1;
+        }
+        self.tile_data_latch = vram_latch;
     }
 
     fn render_bg_window_scanline_lcdc_fetcher_dots(&mut self) {
@@ -11515,10 +11868,12 @@ mod mode3_timing_tests {
                             ppu.mode3_scx_base = scx;
                             ppu.mode3_scx_event_count = 2;
                             ppu.mode3_scx_events[0] = Mode3RegEvent {
+                                bus_dot: None,
                                 t: first_event,
                                 val: scx.wrapping_add(117),
                             };
                             ppu.mode3_scx_events[1] = Mode3RegEvent {
+                                bus_dot: None,
                                 t: first_event + 5,
                                 val: 255 - scx,
                             };

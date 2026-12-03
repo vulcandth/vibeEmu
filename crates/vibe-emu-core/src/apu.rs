@@ -87,9 +87,8 @@ fn round_pcm_sample(sample: f32) -> i16 {
 
 /// Three byte-wide sample latches, newest in the low byte. Packing them makes
 /// each pipeline advance a single word load/store on 32-bit hosts as well.
-#[derive(Default)]
-#[cfg_attr(test, derive(Debug, PartialEq, Clone))]
-#[derive(serde::Serialize, serde::Deserialize)]
+#[derive(Clone, Default, serde::Serialize, serde::Deserialize)]
+#[cfg_attr(test, derive(Debug, PartialEq))]
 struct OutputPipeline(u32);
 
 impl OutputPipeline {
@@ -213,10 +212,9 @@ impl Envelope {
     }
 }
 
-#[derive(Default)]
 // Handles Channel 1 frequency sweep logic. See TODO.md #257.
-#[cfg_attr(test, derive(Debug, PartialEq, Clone))]
-#[derive(serde::Serialize, serde::Deserialize)]
+#[derive(Clone, Default, serde::Serialize, serde::Deserialize)]
+#[cfg_attr(test, derive(Debug, PartialEq))]
 struct Sweep {
     period: u8,
     negate: bool,
@@ -311,9 +309,8 @@ const NOISE_PERIOD_RECIPROCALS: [PeriodReciprocal<2>; 8] = {
     table
 };
 
-#[derive(Default)]
-#[cfg_attr(test, derive(Debug, PartialEq, Clone))]
-#[derive(serde::Serialize, serde::Deserialize)]
+#[derive(Clone, Default, serde::Serialize, serde::Deserialize)]
+#[cfg_attr(test, derive(Debug, PartialEq))]
 struct SquareChannel {
     enabled: bool,
     dac_enabled: bool,
@@ -1268,6 +1265,10 @@ impl Apu {
     /// Returns a snapshot of APU state relevant to post-boot handoff parity.
     #[doc(hidden)]
     pub fn debug_boot_snapshot(&self) -> ApuBootSnapshot {
+        let mut pulse = self.ch1.clone();
+        if self.deferred_waveform_ticks != 0 {
+            pulse.clock_2mhz(i32::from(self.deferred_waveform_ticks));
+        }
         ApuBootSnapshot {
             regs: self.regs,
             wave_ram: self.wave_ram,
@@ -1275,8 +1276,8 @@ impl Apu {
             nr51: self.nr51,
             nr52: self.nr52,
             debug: self.debug_state(),
-            pulse_position: self.ch1.duty_pos,
-            pulse_countdown: self.ch1.sample_countdown - i32::from(self.deferred_waveform_ticks),
+            pulse_position: pulse.duty_pos,
+            pulse_countdown: pulse.sample_countdown,
         }
     }
 
@@ -1623,6 +1624,17 @@ impl Apu {
         self.frame_seq_pending_clocks = 0;
         self.skip_div_event = SkipDivEvent::Inactive;
         self.sweep_dot_countdown = 1;
+        self.sweep_countdown = 0;
+        self.sweep_calc_countdown = 0;
+        self.sweep_calc_reload_timer = 0;
+        self.sweep_shadow_freq = 0;
+        self.sweep_addend = 0;
+        self.sweep_completed_addend = 0;
+        self.sweep_unshifted = false;
+        self.sweep_instant_calc_done = false;
+        self.ch1_restart_hold = 0;
+        self.ch1_restart_hold_skip = false;
+        self.sweep_neg_used = false;
     }
 
     /// Update envelope clock state, handling lock conditions.
@@ -2046,7 +2058,11 @@ impl Apu {
 
     pub(crate) fn on_speed_switch(&mut self, double_speed: bool) {
         self.flush_cpu_ticks();
-        if self.nr52 & 0x80 != 0 && double_speed {
+        if double_speed && self.nr52 & 0x80 != 0 {
+            // STOP releases the double-speed CPU one LCD dot before the
+            // running peripheral clock resumes its old phase.
+            self.mhz2_residual -= 1;
+            self.quiet_dots = 0;
             self.frame_seq_ds_delay = !self.frame_seq_ds_delay;
         }
     }
@@ -2177,8 +2193,8 @@ impl Apu {
 
     /// Write an APU register with knowledge of the current DIV state.
     /// The `div` parameter should be the 16-bit internal divider value (timer.div).
-    /// This is needed for NR52 writes where the APU needs to know if the DIV
-    /// APU bit is already set when powering on.
+    /// NR52 samples the divider on power-up. Pulse triggers can also overlap
+    /// a divider edge that clocks the envelope or sweep counter.
     pub fn write_reg_with_div(&mut self, addr: u16, val: u8, div: u16, double_speed: bool) {
         self.flush_cpu_ticks();
         if addr == 0xFF26 && val & 0x80 != 0 && self.nr52 & 0x80 == 0 {
@@ -2186,7 +2202,9 @@ impl Apu {
             // In normal speed, bit 12 drives the frame sequencer.
             // In double speed, bit 13 drives the frame sequencer.
             let bit = if double_speed { 13 } else { 12 };
-            if (div >> bit) & 1 == 1 {
+            // The CPU presents the write before ticking its M-cycle. NR52
+            // sees the rising divider edge on the release of that strobe.
+            if ((div | div.wrapping_add(4)) >> bit) & 1 == 1 {
                 // The DIV APU bit is already set, so we should skip the first
                 // falling edge event that would otherwise occur.
                 self.skip_div_event = SkipDivEvent::Skip;
@@ -2197,6 +2215,29 @@ impl Apu {
             }
         }
         self.write_reg(addr, val);
+        // Trigger loads take priority over the counter clock at the end of
+        // the write. Sweep has an additional two 2-MHz ticks of hold on CGB.
+        if matches!(addr, 0xff14 | 0xff19)
+            && val & 0x80 != 0
+            && self.nr52 & 0x80 != 0
+            && self.skip_div_event == SkipDivEvent::Inactive
+        {
+            let span = 8192u16 << u32::from(double_speed);
+            let until_clock = span - (div & (span - 1));
+            let reload_hold = 4u16 << u32::from(double_speed);
+            if until_clock <= reload_hold && self.div_divider & 7 == 6 {
+                let count = if addr == 0xff14 {
+                    &mut self.ch1_env_countdown
+                } else {
+                    &mut self.ch2_env_countdown
+                };
+                *count = (*count + 1) & 7;
+            }
+            let sweep_hold = reload_hold << u32::from(self.cgb_mode());
+            if addr == 0xff14 && until_clock <= sweep_hold && self.div_divider & 3 == 2 {
+                self.sweep_countdown = self.sweep_countdown.wrapping_sub(1) & 7;
+            }
+        }
     }
 
     /// Write an APU register at `addr`.
@@ -2590,31 +2631,27 @@ impl Apu {
             }
             ch.did_tick = false;
 
+            // A running oscillator can finish the current 1-MHz interval
+            // before the retrigger takes ownership of its frequency counter.
+            let reload_phase = match (was_active, self.double_speed) {
+                (false, _) => 0,
+                (true, true) => lf_div * 2,
+                // A return from double speed can leave the CPU between
+                // two APU ticks. A reload just past the 1-MHz edge then
+                // waits a complete interval instead of taking that edge.
+                (true, false) if lf_div == 1 => 2 * self.mhz2_residual.rem_euclid(2),
+                (true, false) => 1,
+            };
+            if reload_phase != 0 {
+                ch.clock_2mhz(reload_phase);
+            }
             let force_unsurpressed = false;
             let mut extra_delay = 0;
 
             if !was_active {
-                // Pre-CGB-D revisions in double-speed invert the lf_div
-                // contribution; all other models/speeds use 6 - lf_div.
-                let pre_cgb_d = model.is_cgb()
-                    && matches!(
-                        model.cgb_revision(),
-                        Some(
-                            CgbRevision::Rev0
-                                | CgbRevision::RevA
-                                | CgbRevision::RevB
-                                | CgbRevision::RevC
-                        )
-                    );
-                let mut delay = if pre_cgb_d && self.double_speed {
-                    6 + lf_div
-                } else {
-                    6 - lf_div
-                };
-                if delay < 0 {
-                    delay = 0;
-                }
-
+                // The trigger synchronizes with the APU's low-frequency
+                // divider regardless of the CPU's current bus speed.
+                let delay = 6 - lf_div;
                 ch.delay = delay;
                 ch.sample_countdown = ((ch.sample_length ^ 0x07FF) as i32) * 2 + ch.delay;
                 ch.sample_surpressed = ch.dac_enabled && !force_unsurpressed;
@@ -2634,7 +2671,7 @@ impl Apu {
                     }
                 }
 
-                let mut delay = 4 - lf_div + extra_delay;
+                let mut delay = 4 - lf_div + extra_delay + reload_phase;
                 if delay < 0 {
                     delay = 0;
                 }

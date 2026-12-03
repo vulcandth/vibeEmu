@@ -152,6 +152,9 @@ struct HdmaState {
     requested: bool,
     #[serde(default)]
     halted_outside_hblank: bool,
+    /// STOP can gate the block-length clock after the bus has been granted.
+    #[serde(default)]
+    hold_block_count: bool,
     /// Bytes in the current bus grant, excluding subsequent HBlank requests.
     #[serde(default)]
     burst_bytes: u16,
@@ -701,6 +704,7 @@ impl Mmu {
                 cancelled: false,
                 requested: false,
                 halted_outside_hblank: false,
+                hold_block_count: false,
                 burst_bytes: 0,
                 dots_until_byte: 0,
                 latched_byte: None,
@@ -715,6 +719,7 @@ impl Mmu {
                 cancelled: false,
                 requested: false,
                 halted_outside_hblank: false,
+                hold_block_count: false,
                 burst_bytes: 0,
                 dots_until_byte: 0,
                 latched_byte: None,
@@ -812,6 +817,7 @@ impl Mmu {
                 cancelled: false,
                 requested: false,
                 halted_outside_hblank: false,
+                hold_block_count: false,
                 burst_bytes: 0,
                 dots_until_byte: 0,
                 latched_byte: None,
@@ -1621,12 +1627,12 @@ impl Mmu {
             }
             // IF: only bits 0-4 are writable; bits 5-7 remain set.
             0xFF0F => self.if_reg = (val & 0x1F) | 0xE0,
-            0xFF10..=0xFF25 | 0xFF27..=0xFF3F => self.apu.write_reg(addr, val),
-            0xFF26 => {
+            0xFF14 | 0xFF19 | 0xFF26 => {
                 let double_speed = self.key1 & 0x80 != 0;
                 let div = self.cpu_div();
                 self.apu.write_reg_with_div(addr, val, div, double_speed);
             }
+            0xFF10..=0xFF3F => self.apu.write_reg(addr, val),
             0xFF40 => {
                 let lcd_was_on = self.ppu.lcd_enabled();
                 let was_hblank = self.ppu.in_hblank();
@@ -1722,13 +1728,18 @@ impl Mmu {
                 if !self.ppu.is_cgb_native_mode() {
                     return;
                 }
-                self.hdma.requested = false;
+                let granted = std::mem::take(&mut self.hdma.requested);
                 let requested_blocks = (val & 0x7F) + 1;
                 if self.hdma_armed() && (val & 0x80) == 0 {
                     // FF55 latches bits 0-6 even when bit 7 cancels HBlank DMA.
                     self.hdma.active = false;
                     self.hdma.blocks = requested_blocks;
                     self.hdma.cancelled = true;
+                    // Clearing HDMA5 prevents future requests. A block
+                    // already granted by the LCD still owns the bus.
+                    if granted {
+                        self.start_vram_dma_burst(1);
+                    }
                 } else if val & 0x80 == 0 {
                     self.hdma.mode = DmaMode::Gdma;
                     self.hdma.active = true;
@@ -1740,9 +1751,10 @@ impl Mmu {
                     self.hdma.blocks = requested_blocks;
                     self.hdma.active = true;
                     self.hdma.cancelled = false;
-                    if !self.ppu.lcd_enabled() || self.ppu.in_hblank() {
-                        self.hdma.requested = true;
-                    }
+                    // The LCD releases the HBlank grant before the next line.
+                    // A write in that interval must wait for another HBlank.
+                    self.hdma.requested =
+                        granted || !self.ppu.lcd_enabled() || self.in_hdma_period();
                 }
             }
             0xFF4D => {
@@ -2044,7 +2056,7 @@ impl Mmu {
         self.vram_dma_dot();
     }
 
-    fn vram_dma_dot(&mut self) {
+    pub(crate) fn vram_dma_dot(&mut self) {
         if self.hdma.burst_bytes == 0 {
             return;
         }
@@ -2057,7 +2069,7 @@ impl Mmu {
             self.vram_dma_write(0x8000 | (self.hdma.dst & 0x1fff), byte);
             self.hdma.dst = self.hdma.dst.wrapping_add(1);
             self.hdma.burst_bytes -= 1;
-            if self.hdma.dst & 0xf == 0 {
+            if self.hdma.dst & 0xf == 0 && !self.hdma.hold_block_count {
                 self.hdma.blocks -= 1;
                 if self.hdma.blocks == 0 || self.hdma.dst == 0 {
                     self.hdma.active = false;
@@ -2065,6 +2077,7 @@ impl Mmu {
                 }
             }
             if self.hdma.burst_bytes == 0 {
+                self.hdma.hold_block_count = false;
                 return;
             }
         }
@@ -2101,8 +2114,35 @@ impl Mmu {
         }
     }
 
+    fn in_hdma_period(&self) -> bool {
+        self.ppu.in_hblank() && self.ppu.mode_clock() + 3 < self.ppu.hblank_target_cycles()
+    }
+
     pub(crate) fn hdma_enter_halt(&mut self) {
-        self.hdma.halted_outside_hblank = !self.ppu.in_hblank();
+        self.hdma.halted_outside_hblank = !self.in_hdma_period();
+    }
+
+    pub(crate) fn latch_speed_switch_dma(&mut self) -> bool {
+        self.hdma_enter_halt();
+        std::mem::take(&mut self.hdma.requested)
+            || (self.key1 & 0x80 != 0
+                && self.hdma_armed()
+                && self.ppu.in_hblank()
+                && self.ppu.mode_clock() == 0)
+    }
+
+    pub(crate) fn enter_speed_switch_dma(&mut self, granted: bool, was_double_speed: bool) {
+        // STOP samples the grant on its opcode fetch. A new request during
+        // the following M-cycle is lost when the CPU clock is gated.
+        self.hdma.requested = granted && was_double_speed;
+        if granted && !was_double_speed {
+            // The byte engine still has the bus, but STOP gates the block
+            // counter. The transfer ends with the old length in HDMA5.
+            self.start_vram_dma_burst(1);
+            self.hdma.hold_block_count = true;
+            self.hdma.active = false;
+            self.hdma.cancelled = true;
+        }
     }
 
     pub(crate) fn dma_leave_halt(&mut self) {
@@ -2114,7 +2154,7 @@ impl Mmu {
     }
 
     pub(crate) fn hdma_wake(&mut self) {
-        if self.hdma.active && self.hdma.halted_outside_hblank && self.ppu.in_hblank() {
+        if self.hdma.active && self.hdma.halted_outside_hblank && self.in_hdma_period() {
             self.hdma.requested = true;
         }
         self.hdma.halted_outside_hblank = false;

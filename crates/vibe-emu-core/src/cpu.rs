@@ -397,7 +397,7 @@ impl Cpu {
         );
 
         mmu.set_dma_halted(self.halted);
-        let vram_dma_running = self.dma_prefetch.is_some() && mmu.gdma_active();
+        let vram_dma_running = (self.dma_prefetch.is_some() || self.stopped) && mmu.gdma_active();
         if mmu.dma_active() || mmu.hdma_armed() || vram_dma_running {
             mmu.synchronize_ppu();
             for _ in 0..dot_cycles {
@@ -407,6 +407,8 @@ impl Cpu {
                     } else {
                         mmu.dma_step(1);
                     }
+                } else if self.stopped && vram_dma_running {
+                    mmu.vram_dma_dot();
                 }
                 mmu.ppu.step(1, &mut mmu.if_reg);
                 if !self.halted && !self.stopped {
@@ -427,6 +429,9 @@ impl Cpu {
                 break;
             }
             self.tick(mmu, 1);
+            if mmu.gdma_active() {
+                mmu.finish_vram_dma_mcycle();
+            }
             if mmu.if_reg & mmu.ie_reg & 0x1F != 0 {
                 // An interrupt that arrives during STOP's settling wait
                 // takes one additional M-cycle to release the CPU.
@@ -685,6 +690,13 @@ impl Cpu {
                 mmu.dma_leave_halt();
                 self.halted = false;
             }
+            // The LCD bus grant wins arbitration before interrupt entry.
+            // The stack writes must wait until VRAM DMA releases the CPU.
+            mmu.service_hdma_request();
+            if mmu.gdma_active() {
+                return;
+            }
+            self.dma_prefetch = None;
             self.ime = false;
 
             // Interrupt entry normally consumes 5 M-cycles total. Two of those cycles are the
@@ -741,10 +753,24 @@ impl Cpu {
             // Lower byte push.
             self.dmg_oam_bug_idu_if_needed(mmu, self.sp, OamBugAccess::Write);
             self.sp = self.sp.wrapping_sub(1);
-            self.write8(mmu, self.sp, return_pc as u8);
+            self.synchronize_bus_access(mmu, self.sp, true);
+            mmu.last_cpu_pc = Some(self.pc);
+            mmu.write_byte(self.sp, return_pc as u8);
+            // IF acknowledge shares the last stack write. A source that
+            // rises after its acknowledge strobe remains pending on exit.
+            let ack_clock = match bit {
+                0x01 | 0x02 => 2,
+                0x04 if !mmu.is_cgb() => 2,
+                0x08 if !mmu.is_cgb() => 3,
+                _ => 4,
+            };
+            self.tick_clocks(mmu, ack_clock);
+            mmu.if_reg &= !bit;
+            if ack_clock < 4 {
+                self.tick_clocks(mmu, 4 - ack_clock);
+            }
 
             if bit != 0 {
-                mmu.if_reg &= !bit;
                 // EI; HALT can push the HALT address for re-execution, but
                 // interrupt dispatch still leaves HALT immediately. Keeping
                 // the CPU halted here delays the handler until another IRQ
@@ -922,6 +948,9 @@ impl Cpu {
             }
             self.tick(mmu, 1);
             mmu.finish_vram_dma_mcycle();
+            if !mmu.gdma_active() && self.ime {
+                self.handle_interrupts(mmu);
+            }
             return;
         }
 
@@ -1092,6 +1121,8 @@ impl Cpu {
                 self.synchronize_clocks(mmu);
                 mmu.synchronize_ppu();
                 if mmu.key1 & 0x01 != 0 {
+                    let dma_granted = mmu.latch_speed_switch_dma();
+                    let was_double_speed = self.double_speed;
                     self.tick(mmu, 1);
                     self.synchronize_clocks(mmu);
                     mmu.reset_div_for_speed_switch();
@@ -1103,7 +1134,7 @@ impl Cpu {
                     self.synchronize_clocks(mmu);
                     mmu.synchronize_ppu();
                     mmu.ppu.on_speed_switch(self.double_speed);
-                    mmu.hdma_enter_halt();
+                    mmu.enter_speed_switch_dma(dma_granted, was_double_speed);
                     self.stopped = true;
                     self.speed_switch_stall(mmu);
                     self.synchronize_clocks(mmu);
