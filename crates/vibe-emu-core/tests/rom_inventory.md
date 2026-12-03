@@ -7,15 +7,16 @@ in `additional_roms_ignored.txt`. Unknown or duplicate ignore entries are errors
 
 ## Added cases
 
-The harness registers 46 cases: 39 passing, three initially failing, and four
-diagnostic entries without a supplied automated verdict. Models are DMG-C and
-CGB-D; DMG cartridges run in CGB compatibility mode on the latter.
+The harness registers 46 cases on DMG-C and CGB-D. DMG cartridges run in CGB
+compatibility mode on the latter.
 
 | ROMs | Check |
 | --- | --- |
 | Scribbl lycscx, lycscy, palettely, scxly | Complete frame against bundled PNG after 30 frames' worth of dots, on both models |
 | Scribbl statcount-auto | Bundled PNG after 300 frames' worth of dots, covering all 255 NOP counts |
 | Scribbl statcount | Script Start, then require the ROM's `OK` result for its default one-NOP probe, on both models |
+| Scribbl WinPos | Script the D-pad to the register values in the upstream recording and compare the complete frame |
+| Scribbl Fairylake | Compare two completed frames at the cloud and ripple phases in the upstream recording |
 | Turtle window_y_trigger and window_y_trigger_wx_offscreen | Bundled PNG after 40 frames' worth of dots, on both models |
 | MBC3 Bank Tester | Bundled PNG after 60 frames' worth of dots, on both models |
 | RTC3test | Script A, Down/A, or Down/Down/A; check each of the three bundled result screens on both models |
@@ -43,28 +44,26 @@ files and colors: Scribbl `scxly-cgb.png` uses green black/white shades
 on its last row. Pixel locations must still match exactly; no general image
 tolerance or ignored region is used.
 
+Turtle's window trigger tests check the supplied screenshots on both models.
+WinPos starts at WX/WY = $07/$00. The harness presses Right nine times and
+Down sixteen times and compares the result with frame zero of the author's
+recording, using the model's palette.
+
+Fairylake checks two completed frames selected by the cloud and ripple counters
+in the ROM. The reference PNGs were captured in SameBoy v1.0.2 with the DMG-B
+and CGB-D models, the grayscale DMG palette and CGB color correction disabled.
+The CGB images reproduce frames zero and three of the author's recording when
+mapped to its four display shades. The DMG reference preserves the left-edge
+window behavior of the monochrome hardware.
+
 ### Remaining exceptions
 
-* Turtle's `window_y_trigger` fails on both models: its source sets WY to 144
-  in VBlank, then to zero at LY=56. This must not trigger the window. The
-  rendered screen differs from the reference by 1,716 pixels. The separate
-  offscreen-WX test passes.
 * Standalone Blargg `7-timing_effect` continues printing OAM dumps beyond
   60 emulated seconds, without a valid final RAM signature/verdict. The
   aggregate's final screen passes. A separate 240-second probe also found no
   `Passed` or `Failed` text in either tilemap. This discrepancy needs further
   investigation; it is not classified as interactive or asserted to be a faulty
   ROM.
-* Scribbl `fairylake` is an animated graphics demo, **not interactive**. Neither
-  an assertion nor a fixed reference frame is supplied.
-* Scribbl `winpos` is a visual debugger whose arrow buttons change WX/WY. Its
-  source has no pass/fail assertion and the bundle supplies no reference image.
-  Merely scripting buttons would not validate the displayed window behavior.
-
-The last two ROMs remain visible as ignored diagnostics on each model. Running
-them explicitly reports the missing validation criterion rather than a false
-pass. Manual `statcount` and RTC3test do have verifiable results and are automated.
-
 Sources inspected alongside each bundled `game-boy-test-roms-howto.md`:
 
 * [Scribbl source and per-ROM README files](https://github.com/Hacktix/scribbltests/tree/96dd2f14bc8cce1fd5df25427056e059a175e9f7)

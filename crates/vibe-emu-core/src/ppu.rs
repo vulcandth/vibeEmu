@@ -456,8 +456,13 @@ pub struct Ppu {
 
     /// Internal window line counter
     win_line_counter: u8,
-    /// A window start has occurred in this frame (retained when WIN_EN is cleared).
-    dmg_window_triggered: bool,
+    /// Once WY matches an enabled window, subsequent lines can start the
+    /// window at WX even if software moves WY or hides the window.
+    #[serde(alias = "dmg_window_triggered")]
+    wy_matched: bool,
+    /// First transfer dot eligible for a window start on this line.
+    #[serde(default)]
+    mode3_wy_match_dot: Option<u16>,
     /// LCD enable starts with a mode-0 interval instead of an OAM scan.
     cgb_lcd_startup: bool,
     /// The LCD stays white during the first frame after it is enabled.
@@ -1092,7 +1097,8 @@ impl Ppu {
             wy: 0,
             wx: 0,
             win_line_counter: 0,
-            dmg_window_triggered: false,
+            wy_matched: false,
+            mode3_wy_match_dot: None,
             cgb_lcd_startup: false,
             lcd_startup_blank: false,
             bgpi: PAL_UNUSED_BIT,
@@ -1301,11 +1307,27 @@ impl Ppu {
         self.refresh_dmg_obj_color_table();
     }
 
+    fn check_window_y(&mut self) {
+        if !self.wy_matched
+            && self.lcdc & 0xa0 == 0xa0
+            && self.ly < SCREEN_HEIGHT as u8
+            && self.ly == self.wy
+        {
+            self.wy_matched = true;
+            if self.mode == MODE_TRANSFER {
+                self.mode3_wy_match_dot = Some(self.mode3_render_clock());
+            }
+        }
+    }
+
     fn set_mode(&mut self, new_mode: u8) {
         let old_mode = self.mode;
         self.mode = new_mode;
         self.stat_irq_dirty = true;
 
+        if new_mode == MODE_VBLANK {
+            self.wy_matched = false;
+        }
         if new_mode == MODE_OAM {
             self.sprite_count = 0;
             self.oam_scan_index = 0;
@@ -1399,6 +1421,7 @@ impl Ppu {
         self.mode3_wx_base = self.wx;
         self.mode3_wx_event_count = 0;
         self.mode3_wy_base = self.wy;
+        self.mode3_wy_match_dot = self.wy_matched.then_some(0);
         self.mode3_wy_event_count = 0;
         self.mode3_obj_fetch_base = 0;
         self.mode3_obj_data_stable = !self.render_vram_blocked;
@@ -3904,6 +3927,11 @@ impl Ppu {
     }
 
     fn oam_scan_advance(&mut self) {
+        // The line comparison becomes active during the first OAM entry.
+        // A WY write before that sample can still prevent a match.
+        if self.oam_scan_dot < 2 && self.mode_clock >= 2 {
+            self.check_window_y();
+        }
         let limit = self.mode_clock.min(MODE2_CYCLES);
         if self.oam_scan_phase == 0 && !self.dmg_oam_dma_contention_active() {
             let height: i16 = if self.lcdc & 0x04 != 0 { 16 } else { 8 };
@@ -4145,7 +4173,7 @@ impl Ppu {
         }
 
         let window_line_possible =
-            (self.lcdc & 0x20) != 0 && self.ly >= self.wy && self.wx <= WINDOW_X_MAX;
+            (self.lcdc & 0x20) != 0 && self.wy_matched && self.wx <= WINDOW_X_MAX;
 
         // Discard exactly SCX & 7 pixels, rather than rounding the delay to
         // CPU M-cycles. AGE probes each fine-scroll value at the bus boundary.
@@ -4396,7 +4424,7 @@ impl Ppu {
         // fetches then wait for the BG fetch phase and take six dots.
         let mut cycles = MODE3_CYCLES + u16::from(self.scx & 7);
         if self.lcdc & 0x20 != 0
-            && self.ly >= self.wy
+            && self.wy_matched
             && self.wx <= if self.cgb() { WINDOW_X_MAX } else { 165 }
         {
             // Restarting the BG fetcher for the window costs six dots.
@@ -4560,7 +4588,7 @@ impl Ppu {
         self.dma = if self.cgb() { 0 } else { 0xff };
         self.bgp = 0xFC;
         self.win_line_counter = 0;
-        self.dmg_window_triggered = false;
+        self.wy_matched = false;
         self.cgb_lcd_startup = false;
 
         if self.cgb() {
@@ -5848,6 +5876,7 @@ impl Ppu {
                     self.mode3_obj_size_stable = false;
                 }
                 self.lcdc = val;
+                self.check_window_y();
                 // DMG: clearing OBJ enable during an active object fetch aborts
                 // that fetch; the object is skipped for this line.
                 if !self.cgb()
@@ -5879,7 +5908,7 @@ impl Ppu {
                     self.mode0_target_cycles = MODE0_CYCLES;
                     self.lcd_off_frame_cycle_accum = 0;
                     self.win_line_counter = 0;
-                    self.dmg_window_triggered = false;
+                    self.wy_matched = false;
                     self.cgb_lcd_startup = false;
                     self.ly = 0;
                     self.ly_for_comparison = 0;
@@ -6077,6 +6106,7 @@ impl Ppu {
                     self.record_mode3_wy_event(self.mode3_render_clock(), val);
                 }
                 self.wy = val;
+                self.check_window_y();
                 if self.should_trace_lcd_reg_write() {
                     eprintln!(
                         "LCDWR frame={} ly={} mode={} mode_clock={} reg=FF4A old={:02X} new={:02X} scx={} wx={} lcdc={:02X}",
@@ -6196,12 +6226,10 @@ impl Ppu {
     fn mode3_window_activation_possible_this_line(&self) -> bool {
         let mut lcdc = self.mode3_lcdc_base;
         let mut wx = self.mode3_wx_base;
-        let mut wy = self.mode3_wy_base;
         let mut scx = self.mode3_scx_base;
 
         let mut lcdc_idx = 0usize;
         let mut wx_idx = 0usize;
-        let mut wy_idx = 0usize;
         let mut scx_idx = 0usize;
 
         // Approximate fetcher activation timing to reject late WX/WY writes
@@ -6217,16 +6245,12 @@ impl Ppu {
                 wx = self.mode3_wx_events[wx_idx].val;
                 wx_idx += 1;
             }
-            while wy_idx < self.mode3_wy_event_count && self.mode3_wy_events[wy_idx].t == t {
-                wy = self.mode3_wy_events[wy_idx].val;
-                wy_idx += 1;
-            }
             while scx_idx < self.mode3_scx_event_count && self.mode3_scx_events[scx_idx].t == t {
                 scx = self.mode3_scx_events[scx_idx].val;
                 scx_idx += 1;
             }
 
-            if (lcdc & 0x20) == 0 || self.ly < wy {
+            if (lcdc & 0x20) == 0 || self.mode3_wy_match_dot.is_none_or(|start| t < start) {
                 continue;
             }
 
@@ -6431,7 +6455,7 @@ impl Ppu {
         let prev1_window_active = self.dmg_prev_line_window_active;
         if bg_enabled {
             let window_line_active = (self.mode3_lcdc_base & 0x20) != 0
-                && self.ly >= self.mode3_wy_base
+                && self.mode3_wy_match_dot == Some(0)
                 && self.mode3_wx_base <= WINDOW_X_MAX;
             window_line_active_for_continuity = window_line_active;
             // Keep static left-edge continuity to the immediately previous
@@ -6603,7 +6627,7 @@ impl Ppu {
                     }
                     sprite_xs[..sprite_len].sort_unstable();
                     let window_line_possible = (self.mode3_lcdc_base & 0x20) != 0
-                        && self.ly >= self.wy
+                        && self.wy_matched
                         && self.wx <= WINDOW_X_MAX;
                     let sprites_enabled = (self.mode3_lcdc_base & 0x02) != 0;
                     let fast_m = if !window_line_possible && sprites_enabled {
@@ -7339,7 +7363,7 @@ impl Ppu {
         self.ly_for_comparison = 0;
         self.mode_clock = 0;
         self.win_line_counter = 0;
-        self.dmg_window_triggered = false;
+        self.wy_matched = false;
         self.cgb_lcd_startup = false;
         self.dmg_mode2_vblank_irq_pending = false;
         self.refresh_stat_irq_if_dirty(if_reg);
@@ -7672,7 +7696,7 @@ impl Ppu {
                             self.ly = 0;
                             self.frame_ready = false;
                             self.win_line_counter = 0;
-                            self.dmg_window_triggered = false;
+                            self.wy_matched = false;
                             self.cgb_lcd_startup = false;
                             self.frame_counter = self.frame_counter.wrapping_add(1);
                             self.set_mode(MODE_OAM);
@@ -7689,7 +7713,7 @@ impl Ppu {
                                 self.ly_for_comparison = 0;
                                 self.frame_ready = false;
                                 self.win_line_counter = 0;
-                                self.dmg_window_triggered = false;
+                                self.wy_matched = false;
                                 self.cgb_lcd_startup = false;
                                 self.frame_counter = self.frame_counter.wrapping_add(1);
                                 self.set_mode(MODE_OAM);
@@ -7812,7 +7836,7 @@ impl Ppu {
         // happens left of the visible screen. This latch lasts for the frame.
         // See nitro2k01/little-things-gb's windesync-validate hardware capture.
         let glitch_x = (!self.cgb()
-            && self.dmg_window_triggered
+            && self.wy_matched
             && self.mode3_lcdc_base & 0x20 == 0
             && self.mode3_wx_base <= 166
             && (self.mode3_wx_base & 7) == 7 - (self.mode3_scx_base & 7))
@@ -7880,7 +7904,7 @@ impl Ppu {
 
             let mut window_drawn = false;
             if (lcdc & 0x20) != 0
-                && self.ly >= self.mode3_wy_base
+                && self.mode3_wy_match_dot == Some(0)
                 && self.mode3_wx_base <= WINDOW_X_MAX
             {
                 let window_map_base = if (lcdc & 0x40) != 0 {
@@ -7913,7 +7937,6 @@ impl Ppu {
 
             if window_drawn {
                 self.win_line_counter = self.win_line_counter.wrapping_add(1);
-                self.dmg_window_triggered = true;
             }
             return;
         }
@@ -7993,7 +8016,7 @@ impl Ppu {
         // window
         let mut window_drawn = false;
         if (self.mode3_lcdc_base & 0x20) != 0
-            && self.ly >= self.mode3_wy_base
+            && self.mode3_wy_match_dot == Some(0)
             && self.mode3_wx_base <= WINDOW_X_MAX
         {
             let wx_reg = self.mode3_wx_base;
@@ -8043,7 +8066,6 @@ impl Ppu {
         }
         if window_drawn {
             self.win_line_counter = self.win_line_counter.wrapping_add(1);
-            self.dmg_window_triggered = true;
         }
     }
 
@@ -8134,7 +8156,7 @@ impl Ppu {
             .iter()
             .any(|ev| ((self.mode3_lcdc_base ^ ev.val) & 0x20) != 0);
         let base_window_line_active = (self.mode3_lcdc_base & 0x20) != 0
-            && self.ly >= self.mode3_wy_base
+            && self.mode3_wy_match_dot == Some(0)
             && self.mode3_wx_base <= WINDOW_X_MAX;
         let has_window_activity = self.mode3_wx_event_count > 0
             || self.mode3_wy_event_count > 0
@@ -8187,13 +8209,12 @@ impl Ppu {
         let mut scx_cur = self.mode3_scx_base;
         let mut scy_cur = self.mode3_scy_base;
         let mut wx_cur = self.mode3_wx_base;
-        let mut wy_cur = self.mode3_wy_base;
 
         let mut lcdc_event_idx = 0usize;
         let mut scx_event_idx = 0usize;
         let mut scy_event_idx = 0usize;
         let mut wx_event_idx = 0usize;
-        let mut wy_event_idx = 0usize;
+
         let use_stage_scy_sampling = (!self.cgb() && self.tuning.dmg_mode3_scy_use_stage_sample_t)
             || (self.is_cgb_dmg_compat_mode());
         let max_mode3_t_i16 = self.mode3_target_cycles.saturating_sub(1) as i16;
@@ -8445,15 +8466,7 @@ impl Ppu {
                 wx_event_idx += 1;
                 wx_just_changed = true;
             }
-            while wy_event_idx < self.mode3_wy_event_count
-                && self.mode3_wy_events[wy_event_idx].t == t
-            {
-                wy_cur = self.mode3_wy_events[wy_event_idx].val;
-                wy_event_idx += 1;
-            }
-
-            let wy_triggered = self.ly >= wy_cur;
-
+            let wy_triggered = self.mode3_wy_match_dot.is_some_and(|start| t >= start);
             if !wx_triggered && wy_triggered && (lcdc_cur & 0x20) != 0 {
                 let mut should_activate_window = false;
                 if wx_cur == 0 {
@@ -8764,9 +8777,6 @@ impl Ppu {
                     if bg_fifo.is_empty() {
                         if !self.cgb()
                             && wy_triggered
-                            // LY >= WY alone does not arm this glitch: the
-                            // window must have been enabled to latch WY.
-                            && (has_window_activity || self.dmg_window_triggered)
                             && (lcdc_cur & 0x20) == 0
                             && !disable_window_pixel_insertion_glitch
                         {
@@ -8816,7 +8826,6 @@ impl Ppu {
 
         if window_activations > 0 {
             self.win_line_counter = self.win_line_counter.wrapping_add(window_activations);
-            self.dmg_window_triggered = true;
         }
 
         if trace_dmg_bg_output_enabled()
@@ -8868,7 +8877,7 @@ impl Ppu {
     fn render_cgb_static_scanline<const TRACK_PRIORITY: bool>(&mut self) {
         let lcdc = self.mode3_lcdc_base;
         let row_base = self.ly as usize * SCREEN_WIDTH;
-        let window_start = if lcdc & 0x20 != 0 && self.ly >= self.wy && self.wx <= WINDOW_X_MAX {
+        let window_start = if lcdc & 0x20 != 0 && self.wy_matched && self.wx <= WINDOW_X_MAX {
             usize::from(self.wx.saturating_sub(7))
         } else {
             SCREEN_WIDTH
@@ -8904,7 +8913,6 @@ impl Ppu {
                 self.win_line_counter,
             );
             self.win_line_counter = self.win_line_counter.wrapping_add(1);
-            self.dmg_window_triggered = true;
         }
     }
 
@@ -9001,7 +9009,7 @@ impl Ppu {
 
     fn render_bg_window_scanline_lcdc_fetcher(&mut self) {
         if self.is_cgb_native_mode() {
-            let window_possible = self.ly >= self.wy
+            let window_possible = self.wy_matched
                 && self.wx <= WINDOW_X_MAX
                 && (self.mode3_lcdc_base & 0x20 != 0
                     || self.mode3_lcdc_events[..self.mode3_lcdc_event_count]
@@ -9023,7 +9031,7 @@ impl Ppu {
     // where both WX and LCDC.5 permit a restart, consuming same-dot writes
     // together. Once started, this renderer keeps the window active.
     fn cgb_window_activation_dot(&self, first_bg_pixel: u16, max_dots: u16) -> Option<u16> {
-        if self.ly < self.wy || self.wx > WINDOW_X_MAX {
+        if !self.wy_matched || self.wx > WINDOW_X_MAX {
             return None;
         }
         let x = u16::from(self.wx.saturating_sub(7));
@@ -9197,7 +9205,6 @@ impl Ppu {
         }
         if window_active {
             self.win_line_counter = self.win_line_counter.wrapping_add(1);
-            self.dmg_window_triggered = true;
         }
     }
 
@@ -9246,8 +9253,7 @@ impl Ppu {
         let mut window_active = false;
         let mut window_drawn = false;
         let wx = self.wx;
-        let wy = self.wy;
-        let window_eligible = ly >= wy && wx <= WINDOW_X_MAX;
+        let window_eligible = self.wy_matched && wx <= WINDOW_X_MAX;
         let window_tile_y_raw = (self.win_line_counter & 7) as usize;
         let window_tile_row = ((self.win_line_counter / 8) & 31) as usize;
 
@@ -9470,7 +9476,6 @@ impl Ppu {
 
         if window_drawn {
             self.win_line_counter = self.win_line_counter.wrapping_add(1);
-            self.dmg_window_triggered = true;
         }
     }
 
@@ -10579,6 +10584,7 @@ mod mode3_timing_tests {
                 ppu.scy = (iteration >> 3) as u8;
                 ppu.wx = (iteration % 168) as u8;
                 ppu.wy = 0;
+                ppu.wy_matched = true;
                 ppu.win_line_counter = (iteration >> 1) as u8;
                 ppu.sprite_count = iteration % 2;
                 ppu.line_sprites[0].x = 40;
@@ -11239,6 +11245,7 @@ mod mode3_timing_tests {
                             ppu.scy = scx.wrapping_mul(17).wrapping_add(wx);
                             ppu.wx = wx;
                             ppu.ly = scx % 144;
+                            ppu.wy_matched = window_visible;
                             ppu.wy = if window_visible { ppu.ly } else { ppu.ly + 1 };
                             ppu.win_line_counter = wx.wrapping_add(scx);
                             ppu.sprite_count = usize::from(scx & 1);
@@ -11337,7 +11344,7 @@ mod mode3_timing_tests {
                             };
                             ppu.wy = if pattern == 7 { ppu.ly + 1 } else { 0 };
                             ppu.win_line_counter = 37;
-                            ppu.dmg_window_triggered = false;
+                            ppu.wy_matched = pattern != 7;
                             ppu.sprite_count = sprites;
                             ppu.line_sprites[0].x = if sprites == 1 { -4 } else { 40 };
                             ppu.line_sprites[1].x = 100;
@@ -11361,7 +11368,7 @@ mod mode3_timing_tests {
                         assert_eq!(actual.line_color_zero, expected.line_color_zero);
                         assert_eq!(actual.cgb_line_obj_enabled, expected.cgb_line_obj_enabled);
                         assert_eq!(actual.win_line_counter, expected.win_line_counter);
-                        assert_eq!(actual.dmg_window_triggered, expected.dmg_window_triggered);
+                        assert_eq!(actual.wy_matched, expected.wy_matched);
                     }
                 }
             }

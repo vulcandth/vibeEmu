@@ -19,9 +19,10 @@ enum Check {
     Screenshot { png: String, dots: u64 },
     Rtc { menu: u8, seconds: u64, png: String },
     Statcount,
+    WinPos,
     Blargg { seconds: u64 },
     Bully,
-    Diagnostic(&'static str),
+    Fairylake,
 }
 
 struct Case {
@@ -64,6 +65,10 @@ fn press(gb: &mut GameBoy, bit: u8) -> Result<(), String> {
 }
 
 fn screenshot(gb: &mut GameBoy, png: &str) -> Result<(), String> {
+    screenshot_from(gb, png, common::rom_path(png))
+}
+
+fn screenshot_from(gb: &mut GameBoy, png: &str, path: std::path::PathBuf) -> Result<(), String> {
     // Capture a completed frame, never the partially rendered working buffer.
     gb.mmu.ppu.clear_frame_flag();
     let deadline = gb.cpu.cycles + 2 * FRAME;
@@ -73,7 +78,11 @@ fn screenshot(gb: &mut GameBoy, png: &str) -> Result<(), String> {
     if !gb.mmu.ppu.frame_ready() {
         return Err("LCD produced no complete frame".into());
     }
-    let (w, h, pixels) = common::load_png_rgb(common::rom_path(png));
+    compare_frame(gb, png, path)
+}
+
+fn compare_frame(gb: &GameBoy, png: &str, path: std::path::PathBuf) -> Result<(), String> {
+    let (w, h, pixels) = common::load_png_rgb(path);
     assert_eq!((w, h), (160, 144), "invalid reference dimensions");
     let differences: Vec<_> = gb
         .mmu
@@ -110,9 +119,6 @@ fn screenshot(gb: &mut GameBoy, png: &str) -> Result<(), String> {
 }
 
 fn run(case: Case) -> Result<(), String> {
-    if let Check::Diagnostic(reason) = case.check {
-        return Err(reason.into());
-    }
     let model = if case.cgb {
         Model::Cgb(CgbRevision::RevD)
     } else {
@@ -152,6 +158,20 @@ fn run(case: Case) -> Result<(), String> {
             press(&mut gb, 4)?;
             run_dots(&mut gb, seconds * SECOND)?;
             screenshot(&mut gb, &png)
+        }
+        Check::WinPos => {
+            // The first frame of the upstream recording shows WX/WY = $10/$10.
+            // The ROM boots at $07/$00 and accepts one D-pad step per press.
+            run_dots(&mut gb, 30 * FRAME)?;
+            for _ in 7..16 {
+                press(&mut gb, 0)?;
+            }
+            for _ in 0..16 {
+                press(&mut gb, 3)?;
+            }
+            let model = if case.cgb { "cgb" } else { "dmg" };
+            let png = format!("scribbltests/winpos-10-10-{model}.png");
+            screenshot_from(&mut gb, &png, common::test_assets_dir().join(&png))
         }
         Check::Statcount => {
             run_dots(&mut gb, 30 * FRAME)?;
@@ -249,7 +269,32 @@ fn run(case: Case) -> Result<(), String> {
                 String::from_utf8_lossy(gb.mmu.serial.peek_sb_output())
             ))
         }
-        Check::Diagnostic(_) => unreachable!(),
+        Check::Fairylake => {
+            let model = if case.cgb { "cgb" } else { "dmg" };
+            let deadline = gb.cpu.cycles + 600 * FRAME;
+            // Cloud scroll, frame divider, ripple index and direction identify
+            // frames 0 and 3 of the author’s animation before its VBlank ISR.
+            for (frame, counters) in [(0, [83, 1, 5, 1]), (3, [86, 1, 0, 1])] {
+                loop {
+                    if gb.cpu.cycles >= deadline {
+                        return Err(format!("Fairylake never reached frame {frame}"));
+                    }
+                    gb.cpu.step(&mut gb.mmu);
+                    if gb.mmu.ppu.frame_ready() {
+                        gb.mmu.ppu.clear_frame_flag();
+                        if gb.mmu.read_byte(0xff4a) == 96
+                            && [0xc000, 0xc005, 0xc006, 0xc007].map(|a| gb.mmu.read_byte(a))
+                                == counters
+                        {
+                            let png = format!("scribbltests/fairylake-{frame}-{model}.png");
+                            compare_frame(&gb, &png, common::test_assets_dir().join(&png))?;
+                            break;
+                        }
+                    }
+                }
+            }
+            Ok(())
+        }
     }
 }
 
@@ -360,22 +405,16 @@ fn cases() -> Vec<Case> {
             cgb,
             check: Check::Bully,
         });
-        for (name, reason) in [
-            (
-                "fairylake",
-                "animated graphics demo; no assertion or fixed reference frame",
-            ),
-            (
-                "winpos",
-                "interactive window-position debugger; no assertion or supplied reference image",
-            ),
-        ] {
-            cases.push(Case {
-                rom: format!("scribbltests/{name}/{name}.gb"),
-                cgb,
-                check: Check::Diagnostic(reason),
-            });
-        }
+        cases.push(Case {
+            rom: "scribbltests/winpos/winpos.gb".into(),
+            cgb,
+            check: Check::WinPos,
+        });
+        cases.push(Case {
+            rom: "scribbltests/fairylake/fairylake.gb".into(),
+            cgb,
+            check: Check::Fairylake,
+        });
     }
     for rom in ["oam_bug.gb", "rom_singles/7-timing_effect.gb"] {
         cases.push(Case {
