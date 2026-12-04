@@ -238,8 +238,13 @@ fn cgb_lcd_enable_draws_line_zero_before_advancing_ly() {
         assert_eq!(ppu.ly(), 1);
         assert_eq!(ppu.mode(), 2);
         ppu.step(80, &mut interrupts);
-        assert_eq!(ppu.ly(), 1);
+        assert_eq!((ppu.ly(), ppu.mode()), (1, 3));
+        // At normal speed, the CGB locks VRAM one dot after mode 3 begins.
+        assert!(ppu.vram_read_accessible());
+        assert!(ppu.vram_write_accessible());
+        ppu.step(1, &mut interrupts);
         assert!(!ppu.vram_read_accessible());
+        assert!(!ppu.vram_write_accessible());
 
         // Restarting the LCD must repeat the initial drawing period.
         ppu.write_reg(0xFF40, 0);
