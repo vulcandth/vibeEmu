@@ -1,3 +1,0 @@
-[alias]
-# Run just the Gambatte compatibility suite.
-gambatte_test = "test -p vibe-emu-core --test gambatte"

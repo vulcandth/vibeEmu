@@ -1,0 +1,4 @@
+# The DMG-CPU-08 board used upstream could contain either DMG-B or DMG-C.
+temp.gb # The unfinished ROM contains one NOP and has no success condition.
+halt_op_dupe_delay.gb # The ROM expects DIV=$55 after about 256 dots. The observed value is $01 in both vibeEmu and SameBoy.
+stat_write_glitch_l154_d.gb # The ROM expects IF=$E0 after a full frame without clearing the pending VBlank interrupt. Both emulators read $E1.

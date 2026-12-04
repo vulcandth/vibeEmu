@@ -2198,3 +2198,7 @@ impl Default for Cpu {
         Self::new(Model::default())
     }
 }
+
+#[cfg(test)]
+#[path = "../tests/unit/cpu/cpu.rs"]
+mod cpu_tests;

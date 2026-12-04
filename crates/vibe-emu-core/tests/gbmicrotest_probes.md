@@ -7,7 +7,7 @@ of the `$FF82` completion store is not evidence of interactivity.
 
 Sources: [GBMicrotest at 463eb6b](https://github.com/aappleby/gbmicrotest/tree/463eb6bc0fe31d61781ef63060ad6d74090c0255/tests),
 including `header.inc` and `macros.inc`. The ROMs are from the pinned c-sp v7.0
-bundle. `gbmicrotest/probes.rs` automates the observations below on DMG revision C.
+bundle. `roms/gbmicrotest/probes.rs` automates the observations below on DMG revisions B and C.
 
 ## Observations
 
@@ -73,7 +73,7 @@ were also run independently. They provide reproducible regression coverage;
 a hardware capture can further validate revision-sensitive pixels. They must
 not be regenerated from vibeEmu output just to accept a mismatch.
 
-`gbmicrotest/reference.c` is the independent capture runner. Compile it with the
+`roms/gbmicrotest/reference.c` is the independent capture runner. Compile it with the
 SameBoy 1.0.2 Core sources (excluding standalone test programs), `-std=gnu11`,
 `-DGB_INTERNAL`, `-D_GNU_SOURCE`, `-DGB_VERSION=\"1.0.2\"`, and the
 `GB_DISABLE_TIMEKEEPING`, `GB_DISABLE_DEBUGGER`, `GB_DISABLE_CHEATS`,

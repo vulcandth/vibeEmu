@@ -1,14 +1,14 @@
 # Downloaded ROM coverage
 
-`additional_roms.rs` covers the remaining runnable ROMs from the pinned c-sp
-v7.0 bundle. Run it with `cargo test -p vibe-emu-core --test additional_roms`.
-Use `-- --ignored` to investigate the exceptions listed with individual reasons
-in `additional_roms_ignored.txt`. Unknown or duplicate ignore entries are errors.
+The suites under `tests/roms/` use ROMs from the pinned c-sp v7.0 bundle.
+Run a developer's static and discovered cases together with a suite filter,
+for example `cargo test -p vibe-emu-core blargg::`. Add `-- --ignored` to
+rerun its documented exceptions. The Comments column in `TEST_STATUS.md`
+records the reason for each exception.
 
 ## Added cases
 
-The harness registers 46 cases on DMG-C and CGB-D. DMG cartridges run in CGB
-compatibility mode on the latter.
+The bundled cases select hardware by suite. Color hardware runs monochrome cartridges in compatibility mode.
 
 | ROMs | Check |
 | --- | --- |
@@ -104,24 +104,24 @@ Sources inspected alongside each bundled `game-boy-test-roms-howto.md`:
 
 | Download directory | Harness or disposition |
 | --- | --- |
-| age-test-roms | `age.rs` |
-| blargg | Existing `*_rom.rs`, `*_sound_roms.rs`, `oam_bug_rom_singles.rs`, plus `additional_roms.rs` |
+| age-test-roms | `roms/age/` |
+| blargg | `roms/blargg/` |
 | bootroms | Firmware fixtures used by boot/hardware tests; not standalone test ROMs |
-| bully | `additional_roms.rs`; distinct older binary from BullyGB v1.2 |
-| bullygb | `bullygb_hacktix.rs`; `bully.gb` and `bullygb-v1.2.gb` are byte-identical |
+| bully | `roms/ashiepaws/bundled.rs`; distinct older binary from BullyGB v1.2 |
+| bullygb | `roms/ashiepaws/bullygb_hacktix.rs`; `bully.gb` and `bullygb-v1.2.gb` are byte-identical |
 | cgb-acid-hell, cgb-acid2, dmg-acid2 | Corresponding acid ROM harnesses |
-| daid | `daid.rs` |
-| gambatte | `gambatte.rs` runs by default with `cargo test` |
+| daid | `roms/daid/` |
+| gambatte | `roms/gambatte/` |
 | gameboy_cpu_tests_v2 | JSON CPU vectors, not ROMs; require a separate flat-memory, prefetched-CPU adapter |
-| gbeshootout | `rtc_invalid_banks_test.rs`, `latch_rtc_test.rs` |
-| gbmicrotest | `gbmicrotest.rs` |
-| hacktix, strikethrough | `strikethrough.rs`; both downloaded ROM copies are byte-identical |
-| little-things-gb | `little_things.rs`, `pinobatch.rs` (firstwhite/tellinglys) |
-| mbc3-tester, rtc3test, scribbltests, turtle-tests | `additional_roms.rs` |
-| mealybug-tearoom-tests | `mealybug_tearoom.rs`, including DMA and MBC3 RTC cases |
-| mooneye-test-suite | `mooneye_acceptance.rs`, `mooneye_extended.rs` |
-| mooneye-test-suite-wilbertpol | `wilbertpol.rs` |
-| same-suite | `same_suite.rs` |
+| gbeshootout | `roms/cpp/` |
+| gbmicrotest | `roms/gbmicrotest/` |
+| hacktix, strikethrough | `roms/ashiepaws/`; both downloaded ROM copies are byte-identical |
+| little-things-gb | `roms/pinobatch/` (firstwhite/tellinglys) |
+| mbc3-tester, rtc3test, scribbltests, turtle-tests | Suite-specific `bundled.rs` under `roms/` |
+| mealybug-tearoom-tests | `roms/mealybug/`, including DMA and MBC3 RTC cases |
+| mooneye-test-suite | `roms/mooneye/` |
+| mooneye-test-suite-wilbertpol | `roms/wilbertpol/` |
+| same-suite | `roms/same_suite/` |
 
 Existing suites retain their documented model and diagnostic exclusions. The
 duplicate downloads do not need duplicate tests. The root `actual_output.png`
@@ -181,7 +181,7 @@ a C compiler, Python 3 and Pillow installed. The script verifies the assembler
 downloads and all three ROM hashes. The resulting `test_roms/shootout/` fixtures
 are portable. Linux core CI runs this step before the debug and release suites.
 
-`cargo test --test shootout_source` runs the prepared cases. A missing source
+`cargo test -p vibe-emu-core --test rom_catalog shootout::` runs the prepared cases. A missing source
 ROM is listed as ignored. To require every source fixture, including on a fresh
-checkout, use `cargo test --test shootout_source -- --include-ignored`. The
+checkout, use `cargo test -p vibe-emu-core --test rom_catalog shootout:: -- --include-ignored`. The
 status generator also uses that mode.

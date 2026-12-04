@@ -207,7 +207,7 @@ impl GameBoy {
     }
 
     /// Load a cartridge and apply header-dependent CPU state when skipping boot.
-    /// Prefer this to loading directly into the MMU for AGB compatibility mode.
+    /// Prefer this to loading directly into the MMU for header-dependent boot registers.
     pub fn load_cart(&mut self, cart: Cartridge) {
         if !self.mmu.boot_mapped && self.cpu.pc == 0x100 && self.cpu.cycles == 0 {
             if self.model == Model::Mgb {
@@ -217,7 +217,7 @@ impl GameBoy {
                     0xb0
                 };
             }
-            if self.model.is_agb() && !cart.cgb {
+            if self.model.is_cgb() && !cart.cgb {
                 let nintendo = cart.rom.get(0x14b) == Some(&1)
                     || (cart.rom.get(0x14b) == Some(&0x33)
                         && cart.rom.get(0x144..0x146) == Some(b"01"));
@@ -230,9 +230,14 @@ impl GameBoy {
                 } else {
                     0
                 };
-                self.cpu.b = checksum.wrapping_add(1);
-                self.cpu.f = (if self.cpu.b == 0 { 0x80 } else { 0 })
-                    | (if checksum & 0xf == 0xf { 0x20 } else { 0 });
+                // CGB leaves the title checksum in B and clears A with XOR.
+                // The AGB boot ROM follows that instruction with INC B.
+                self.cpu.b = checksum;
+                if self.model.is_agb() {
+                    self.cpu.b = checksum.wrapping_add(1);
+                    self.cpu.f = (if self.cpu.b == 0 { 0x80 } else { 0 })
+                        | (if checksum & 0xf == 0xf { 0x20 } else { 0 });
+                }
                 self.cpu.d = 0;
                 self.cpu.e = 8;
                 let hl: u16 = if matches!(checksum, 0x43 | 0x58) {
@@ -344,73 +349,5 @@ impl Default for GameBoy {
 }
 
 #[cfg(test)]
-mod tests {
-    use super::*;
-    use crate::hardware::{CgbRevision, DmgRevision};
-
-    #[test]
-    fn resets_preserve_the_external_serial_device_but_clear_transfers() {
-        let mut gb = GameBoy::new(Model::Sgb);
-        gb.mmu
-            .ppu
-            .set_dmg_palette([0xffffff, 0xaaaaaa, 0x555555, 0]);
-        gb.mmu
-            .serial
-            .connect(Box::new(crate::serial::NullLinkPort::new(true)));
-        for power_on in [false, true] {
-            gb.mmu.serial.write(0xff01, 0x12);
-            gb.mmu.serial.write(0xff02, 0x81);
-            if power_on {
-                gb.reset_power_on();
-            } else {
-                gb.reset();
-            }
-            assert_eq!(gb.mmu.serial.read(0xff02) & 0x80, 0);
-            assert_eq!(gb.mmu.ppu.dmg_palette(), [0xffffff, 0xaaaaaa, 0x555555, 0]);
-            gb.mmu.serial.write(0xff01, 0x42);
-            gb.mmu.serial.write(0xff02, 0x81);
-            gb.mmu.serial.step(0, 4096, false, &mut gb.mmu.if_reg);
-            assert_eq!(gb.mmu.serial.read(0xff01), 0x42);
-        }
-    }
-
-    fn dummy_rom(cgb: bool) -> Vec<u8> {
-        let mut rom = vec![0; 0x8000];
-        rom[0x0147] = 0x00;
-        rom[0x0148] = 0x00;
-        rom[0x0149] = 0x00;
-        rom[0x0143] = if cgb { 0x80 } else { 0x00 };
-        rom
-    }
-
-    #[test]
-    fn reset_preserves_cart_and_boot_rom() {
-        let mut gb = GameBoy::new(Model::Cgb(CgbRevision::RevC));
-        gb.mmu
-            .load_cart(Cartridge::from_bytes_with_ram(dummy_rom(true), 0));
-        gb.mmu.load_boot_rom(vec![0xEA; 0x900]);
-
-        gb.reset();
-
-        assert!(gb.mmu.cart.is_some());
-        assert!(gb.mmu.boot_rom.is_some());
-        assert!(!gb.mmu.boot_mapped);
-        assert_eq!(gb.cpu.pc, 0x0100);
-        assert!(gb.mmu.is_cgb());
-    }
-
-    #[test]
-    fn reset_power_on_preserves_cart_and_boot_rom() {
-        let mut gb = GameBoy::new(Model::Dmg(DmgRevision::RevA));
-        gb.mmu
-            .load_cart(Cartridge::from_bytes_with_ram(dummy_rom(false), 0));
-        gb.mmu.load_boot_rom(vec![0x00; 0x100]);
-
-        gb.reset_power_on();
-
-        assert!(gb.mmu.cart.is_some());
-        assert!(gb.mmu.boot_rom.is_some());
-        assert_eq!(gb.cpu.pc, 0x0000);
-        assert!(!gb.mmu.is_cgb());
-    }
-}
+#[path = "../tests/unit/gameboy/tests.rs"]
+mod tests;

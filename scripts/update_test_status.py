@@ -103,56 +103,9 @@ class CategorySummary:
         return (passed / total) * 100.0
 
 
-@dataclass
-class CommandRun:
-    command: List[str]
-    hint: str
-    exit_code: int
-    output: List[str]
-
-
-def gather_integration_modules() -> Dict[str, str]:
-    modules: Dict[str, str] = {}
-    if not TESTS_DIR.exists():
-        return modules
-
-    for path in TESTS_DIR.glob("*.rs"):
-        if path.stem == "common":
-            continue
-        try:
-            text = path.read_text(encoding="utf-8")
-        except OSError:
-            continue
-        # Most ROM-based tests call `rom_path` to locate the test ROMs.
-        # As a safe fallback, treat any test whose filename mentions
-        # "interrupt_time" or other known blargg suites as a ROM test.
-        if "rom_path" in text:
-            category = "rom"
-        elif "interrupt_time" in path.stem or "blargg" in path.stem:
-            category = "rom"
-        else:
-            category = "integration"
-        modules[path.stem] = category
-    return modules
-
-
-def build_test_commands(integration_modules: Dict[str, str]) -> List[Tuple[List[str], str]]:
-    commands: List[Tuple[List[str], str]] = []
-    commands.append((["cargo", "test", "--release", "--lib", "--", "--include-ignored"], "lib"))
-
-    bin_target = REPO_ROOT.name
-    if (REPO_ROOT / "src" / "main.rs").exists():
-        commands.append((["cargo", "test", "--release", "--bin", bin_target, "--", "--include-ignored"], f"bin:{bin_target}"))
-
-    commands.append((["cargo", "test", "--release", "--doc"], "doc"))
-
-    for module in sorted(integration_modules):
-        commands.append((["cargo", "test", "--release", "--test", module, "--", "--include-ignored"], f"test:{module}"))
-    # Ensure the gambatte test is always executed (some repos keep it out of discovery).
-    if not any("gambatte" in cmd for cmd, _ in commands):
-        commands.append((["cargo", "test", "--release", "--test", "gambatte", "--", "--include-ignored"], "test:gambatte"))
-
-    return commands
+# Cargo prints these headers before each test binary, including on Windows.
+UNIT_HEADER = re.compile(r"^Running unittests .+ \((?:.*[/\\])?([^/\\]+)-[a-f0-9]+(?:\.exe)?\)$")
+INTEGRATION_HEADER = re.compile(r"^Running tests[/\\]([^/\\]+)\.rs \(")
 
 
 def run_command(cmd: List[str]) -> Tuple[int, List[str]]:
@@ -177,17 +130,6 @@ def run_command(cmd: List[str]) -> Tuple[int, List[str]]:
     return return_code, output_lines
 
 
-def run_cargo_tests(commands: List[Tuple[List[str], str]]) -> Tuple[int, List[CommandRun]]:
-    runs: List[CommandRun] = []
-    overall_exit = 0
-    for cmd, hint in commands:
-        code, output = run_command(cmd)
-        runs.append(CommandRun(command=cmd, hint=hint, exit_code=code, output=output))
-        if code != 0:
-            overall_exit = code
-    return overall_exit, runs
-
-
 def normalize_status(raw_status: str) -> str:
     status = raw_status.strip().upper()
     if status == "OK":
@@ -201,73 +143,45 @@ def normalize_status(raw_status: str) -> str:
     return "other"
 
 
-def collect_test_results(runs: Iterable[CommandRun]) -> Dict[Tuple[str, str], str]:
-    # Different ROM suites can contain the same relative filename. Keep the
-    # command's suite in the identity so one suite cannot overwrite another.
-    results: Dict[Tuple[str, str], str] = {}
-    for run in runs:
-        for raw_line in run.output:
-            line = raw_line.strip()
-            match = TEST_RESULT_RE.match(line)
-            if not match:
-                continue
-            test_name = match.group("name").strip()
-            raw_status = match.group("status")
-            status_key = normalize_status(raw_status)
-            key = (run.hint, test_name)
-            previous = results.get(key)
-            if previous and previous != status_key:
-                print(
-                    f"Warning: conflicting results for {run.hint}/{test_name}: {previous} vs {status_key}",
-                    file=sys.stderr,
-                )
-            results[key] = status_key
+def collect_test_results(output: Iterable[str]) -> Dict[Tuple[str, str], str]:
+    results = {}
+    target = None
+    for raw_line in output:
+        line = raw_line.strip()
+        if match := UNIT_HEADER.match(line):
+            target = f"unit/{match[1]}"
+        elif match := INTEGRATION_HEADER.match(line):
+            target = match[1]
+        elif line.startswith("Doc-tests "):
+            target = f"doc/{line.split()[1]}"
+        elif match := TEST_RESULT_RE.match(line):
+            if target is None:
+                raise ValueError(f"Cargo test result before a target header: {line}")
+            key = (target, match["name"].strip())
+            result = normalize_status(match["status"])
+            if results.setdefault(key, result) != result:
+                raise ValueError(f"Conflicting results for {key}")
     return results
 
 
 def categorize_tests(
     tests: Dict[Tuple[str, str], str],
-    integration_modules: Dict[str, str],
 ) -> Dict[str, CategorySummary]:
-    categories: Dict[str, CategorySummary] = {
-        "ROM Test Suites": CategorySummary("ROM Test Suites"),
-        "Integration Tests": CategorySummary("Integration Tests"),
-        "Unit Tests": CategorySummary("Unit Tests"),
-        "Doc Tests": CategorySummary("Doc Tests"),
-        "Other": CategorySummary("Other"),
-    }
-
-    rom_modules = {name for name, cat in integration_modules.items() if cat == "rom"}
-    integration_only = set(integration_modules)
-
+    categories = {name: CategorySummary(name) for name in
+                  ("ROM Test Suites", "Integration Tests", "Unit Tests", "Doc Tests")}
     for (hint, full_name), status_key in tests.items():
-        if hint == "doc" or full_name.startswith("src/"):
-            module_name = full_name.split(" - ", 1)[0]
-            categories["Doc Tests"].add(module_name, full_name, status_key)
-            continue
-
-        if hint == "lib" or hint.startswith("bin:") or "::tests::" in full_name:
-            module_name = full_name.split("::tests::", 1)[0]
-            categories["Unit Tests"].add(module_name, full_name, status_key)
-            continue
-
-        if hint.startswith("test:"):
-            target = hint.split(":", 1)[1]
-            if target in rom_modules:
-                categories["ROM Test Suites"].add(target, full_name, status_key)
-            elif target in integration_only:
-                categories["Integration Tests"].add(target, full_name, status_key)
-            else:
-                categories["Unit Tests"].add(target, full_name, status_key)
-            continue
-
-        primary = full_name.split("::", 1)[0]
-        if primary in rom_modules:
-            categories["ROM Test Suites"].add(primary, full_name, status_key)
-        elif primary in integration_only:
-            categories["Integration Tests"].add(primary, full_name, status_key)
+        module = full_name.split("::", 1)[0]
+        if hint.startswith("doc/"):
+            category = "Doc Tests"
+            module = full_name.split(" - ", 1)[0]
+        elif hint.startswith("unit/"):
+            category = "Unit Tests"
+            module = f"{hint[5:]} / {module}"
+        elif hint in ("roms", "rom_catalog"):
+            category = "ROM Test Suites"
         else:
-            categories["Unit Tests"].add(primary, full_name, status_key)
+            category = "Integration Tests"
+        categories[category].add(module, full_name, status_key)
 
     # Remove empty categories to avoid clutter
     return {name: cat for name, cat in categories.items() if cat.modules}
@@ -311,23 +225,43 @@ def build_summary_table(categories: Dict[str, CategorySummary]) -> str:
     return "\n".join(lines)
 
 
-def format_module_section(module: ModuleSummary) -> str:
+def exception_comments() -> Dict[str, str]:
+    comments = {
+        "daid::daid_ppu_scanline_bgp_gbc": "The published PNG matches late CGBs. The early CGB reference checks the different BGP sampling dot.",
+        "mattcurrie::cgb_acid_hell::cgb_acid_hell": "CGB-D has its own reference frame. [Author’s hardware report](https://github.com/mattcurrie/cgb-acid-hell/issues/1).",
+        "ashiepaws::bullygb_hacktix::bullygb_serial": "BullyGB v1.2 assumes one initial DIV per family. DMG0, CGB0 and SGB1/2 check the exact diagnostic after actual boot.",
+        "mealybug::mbc_mbc3_rtc": "The ROM times a second as 1,048,576 M-cycles. SGB1 runs outside its 128-cycle tolerance.",
+    }
+    for path in sorted((TESTS_DIR / "roms").glob("*/ignored.txt")):
+        suite = path.parent.name
+        for line in path.read_text().splitlines():
+            if not line.strip() or line.startswith("#"):
+                continue
+            name, reason = line.split(" # ", 1)
+            key = name.replace("/", "::", 1) if suite == "bundled" else f"{suite}::{name}"
+            comments[key] = reason
+    return comments
+
+
+def format_module_section(module: ModuleSummary, comments: Dict[str, str]) -> str:
     heading = f"#### {module.name} ({module.passed}/{module.total} passing, {module.pass_percentage:.1f}%)"
-    lines = [heading, "", "| Test | Result |", "| --- | --- |"]
+    lines = [heading, "", "| Test | Result | Comments |", "| --- | --- | --- |"]
     for test_name, status_key in sorted(module.tests, key=lambda item: (STATUS_ORDER.get(item[1], 99), item[0])):
         display = STATUS_DISPLAY.get(status_key, STATUS_DISPLAY["other"])
-        lines.append(f"| `{test_name}` | {display} |")
+        comment = comments.get(test_name, "")
+        lines.append(f"| `{test_name}` | {display} | {comment} |")
     lines.append("")
     return "\n".join(lines)
 
 
 def build_category_sections(categories: Dict[str, CategorySummary]) -> str:
+    comments = exception_comments()
     sections: List[str] = []
     for category_name, category in categories.items():
         sections.append(f"### {category_name}\n")
         for module_name in sorted(category.modules):
             module = category.modules[module_name]
-            sections.append(format_module_section(module))
+            sections.append(format_module_section(module, comments))
         sections.append("")
     return "\n".join(sections).strip() + "\n"
 
@@ -358,18 +292,17 @@ def render_markdown(
 
 def main() -> int:
     os.chdir(REPO_ROOT)
-    integration_modules = gather_integration_modules()
-    commands_with_hints = build_test_commands(integration_modules)
-    cargo_exit_code, runs = run_cargo_tests(commands_with_hints)
-    results = collect_test_results(runs)
+    command = ["cargo", "test", "--release", "--workspace", "--no-fail-fast", "--", "--include-ignored"]
+    cargo_exit_code, output = run_command(command)
+    results = collect_test_results(output)
 
     if not results:
         print("Warning: No test results were parsed.", file=sys.stderr)
 
-    categories = categorize_tests(results, integration_modules)
+    categories = categorize_tests(results)
     markdown = render_markdown(
         categories,
-        [run.command for run in runs],
+        [command],
         cargo_exit_code,
     )
     TEST_STATUS_FILE.write_text(markdown, encoding="utf-8")

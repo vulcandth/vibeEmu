@@ -4,12 +4,11 @@ Both suites come from the existing `game-boy-test-roms` v7.0 archive. The shared
 runner follows the `game-boy-test-roms-howto.md` bundled in each directory.
 The archive and extracted ROMs remain cached under `test_roms/`.
 
-`mooneye_acceptance` already covers the acceptance directory, seven
-`emulator-only` ROMs, and two `misc` boot-DIV ROMs. `mooneye_extended` enumerates
-the remaining ROMs without duplicating those tests. `wilbertpol` independently
-enumerates its entire bundle. Each sprite-priority ROM runs twice, for DMG
-and CGB. All three Wilbertpol logic-analysis workloads are checked against
-their upstream hardware captures.
+The shared catalog enumerates both bundles, including the acceptance ROMs.
+Each case name includes its suite and hardware revision. Boot tests can
+exercise the actual boot ROM as well as the emulator's skip-boot state.
+The three Wilbertpol logic-analysis workloads use the matching SGB or SGB2
+hardware capture.
 
 ## Completion and hardware selection
 
@@ -19,10 +18,12 @@ their upstream hardware captures.
   success registers. The runner intercepts the opcode before CPU execution.
 - Both runners allow 120 emulated seconds. A timeout, CPU fault, or unexpected
   STOP is a failure, never a successful completion.
-- Filename hardware restrictions take precedence over the cartridge header.
-  Supported profiles use DMG C and CGB E, with CGB 0 selected where requested.
-  MGB, SGB, SGB2, and AGB restrictions select their respective models.
-  Acceptance tests also run both SGB versions and both AGB boot revisions.
+- Filename suffixes select individual SoCs or the upstream G, S, C and A
+  hardware groups. Unqualified CPU and cartridge tests run on all 15 profiles.
+  Dump utilities and bus traces select the model that produced the reference.
+- Six Wilbertpol LY/STAT register dumps match the late CGB D/E latches.
+  AGE's `lcd-align-ly` and `stat-mode` probes supply the early B/C expectations.
+  Both timings run in the normal suite.
 - Boot-state ROMs execute the real boot ROM from power-on. This matters for
   CGB compatibility-mode registers and palettes at handoff.
 - `manual-only/sprite_priority.gb` does not require user interaction. Its two
@@ -62,7 +63,7 @@ Ignore lists contain reasons and are checked for stale entries. To investigate
 a specific timing test without running unsupported diagnostics:
 
 ```text
-cargo test -p vibe-emu-core --test wilbertpol -- --exact acceptance/gpu/ly_lyc_write-C.gb
+cargo test -p vibe-emu-core wilbertpol::acceptance/gpu/ly_lyc_write-C.gb
 ```
 
 ## Initial failures and fixes
@@ -144,7 +145,7 @@ unit-dependent behavior, so this is the tested MGB profile rather than a claim
 that every Pocket exhibits the same corruption. The ROM remains halted;
 success is determined by pixels, not by treating HALT as a pass.
 
-AGB uses late CGB timing with separate compatibility sprite timing and active
+AGB uses late CGB timing with active
 wave RAM access restrictions. Its approximate initial divider phase is
 calibrated against `misc/boot_div-A` using both AGB boot images. The AGB wave
 RAM rule and initial registers follow

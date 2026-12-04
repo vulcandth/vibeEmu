@@ -188,14 +188,12 @@ cargo clippy --workspace --all-targets -- -D warnings
 cargo test
 cargo test --release
 cargo check -p vibe-emu-core --all-features
-cargo test -p vibe-emu-core --no-default-features --lib --test state_buffers
+cargo test -p vibe-emu-core --no-default-features --lib --test integration
 git diff --check
 ```
 
 Loopback-network tests need permission to bind local sockets. Investigate
 third-party ROM failures; never remove or ignore them to retain an optimization.
-Both workspace test runs include Gambatte. Use `cargo gambatte_test` for a
-focused run. `TEST_STATUS.md` is a generated compatibility
 report, not proof that a new optimization passed. Record commands, exit status,
 counts and ignored tests from actual logs; the nested tuning subprocess has
 its own summary and must not be accidentally omitted or double-counted.

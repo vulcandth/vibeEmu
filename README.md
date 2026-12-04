@@ -305,19 +305,10 @@ settings and any captured initial border. Window Scale offers integer-scaled and
 fit-to-screen fullscreen. Speed defaults to 100%, with a 2× fast-forward cap. Altered-speed audio
 is muted at the output; the emulated APU continues running.
 
-See [SGB modes and UI review](docs/SGB.md) for the BGB/SameBoy research, behavior,
-settings coverage, and test strategy.
-
 ## Testing
 
-For core profiling, repeatable performance comparisons, and the 3DS optimization
-results, see [PERFORMANCE.md](docs/PERFORMANCE.md). The
-[performance workflow](docs/PERFORMANCE_WORKFLOW.md) documents baseline builds,
-benchmarks, accuracy checks, and how to resume New 3DS validation.
-
-Run the workspace tests, including the Gambatte ROM suite, with `cargo test`.
-Use `cargo test -p vibe-emu-core` to run all core tests or `cargo gambatte_test`
-to run Gambatte alone.
+Run the workspace tests with `cargo test`. To select a core suite, use its
+module name as a filter, for example `cargo test -p vibe-emu-core blargg::`.
 
 If you are iterating on the frontend, run its tests with:
 

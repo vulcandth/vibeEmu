@@ -347,4 +347,3 @@ platform-dependent file selection and preserves both copyright notices.
 
 Run `cargo fmt --all`, `cargo clippy --workspace --all-targets -- -D warnings`,
 `cargo test`, and `cargo test --release` before submitting dependency updates.
-Both test runs include the Gambatte ROMs. Use `cargo gambatte_test` to run that suite alone.

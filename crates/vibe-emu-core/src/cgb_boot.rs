@@ -122,99 +122,94 @@ fn title_phase_deltas(sum: u8, fourth: u8) -> (i32, i32) {
     }
 }
 
-// These are the two palette offsets left by each iteration at $D900 in bank 2
-// after a native-color boot. Both sprite slots receive the object offset.
-const SCRATCH_PAIRS: [(u8, u8); 30] = [
-    (0x80, 0x40),
-    (0x88, 0x68),
-    (0xde, 0x70),
-    (0xde, 0x78),
-    (0x20, 0x38),
-    (0x20, 0x90),
-    (0x20, 0xa0),
-    (0xe0, 0xc0),
-    (0x98, 0x48),
-    (0x80, 0x50),
-    (0x1e, 0x58),
-    (0x20, 0xe0),
-    (0x88, 0x10),
-    (0x20, 0x10),
-    (0x20, 0x18),
-    (0xe0, 0x00),
-    (0x18, 0x20),
-    (0xa8, 0x20),
-    (0x18, 0x00),
-    (0x20, 0xd8),
-    (0xc8, 0xe0),
-    (0x00, 0x40),
-    (0x28, 0x28),
-    (0x18, 0x60),
-    (0x20, 0xe0),
-    (0x00, 0x08),
-    (0xe0, 0x30),
-    (0xd0, 0xd0),
-    (0x20, 0xe8),
-    (0xff, 0xbf),
-];
-
-// RGB555 values adapted from SameBoy v1.0.2, BootROMs/cgb_boot.asm (Palettes).
+// Each entry stores the byte offset and four RGB555 colors observed in the
+// CGB boot palette work area. Some windows straddle two source palettes.
+// Colors adapted from SameBoy v1.0.2, BootROMs/cgb_boot.asm (Palettes).
 // Copyright (c) 2015-2025 Lior Halphon. MIT (Expat).
-// Offsets are byte addresses, so some four-color windows straddle palettes.
-fn scratch_colors(offset: u8) -> [u16; 4] {
-    match offset {
-        0x00 => [0x7fff, 0x32bf, 0x00d0, 0x0000],
-        0x08 => [0x639f, 0x4279, 0x15b0, 0x04cb],
-        0x10 => [0x7fff, 0x6e31, 0x454a, 0x0000],
-        0x18 => [0x7fff, 0x1bef, 0x0200, 0x0000],
-        0x1e => [0x0000, 0x7fff, 0x421f, 0x1cf2],
-        0x20 => [0x7fff, 0x421f, 0x1cf2, 0x0000],
-        0x28 => [0x7fff, 0x5294, 0x294a, 0x0000],
-        0x30 => [0x7fff, 0x03ff, 0x012f, 0x0000],
-        0x38 => [0x7fff, 0x03ef, 0x01d6, 0x0000],
-        0x40 => [0x7fff, 0x42b5, 0x3dc8, 0x0000],
-        0x48 => [0x7e74, 0x03ff, 0x0180, 0x0000],
-        0x50 => [0x67ff, 0x77ac, 0x1a13, 0x2d6b],
-        0x58 => [0x7ed6, 0x4bff, 0x2175, 0x0000],
-        0x60 => [0x53ff, 0x4a5f, 0x7e52, 0x0000],
-        0x68 => [0x4fff, 0x7ed2, 0x3a4c, 0x1ce0],
-        0x70 => [0x03ed, 0x7fff, 0x255f, 0x0000],
-        0x78 => [0x036a, 0x021f, 0x03ff, 0x7fff],
-        0x80 => [0x7fff, 0x01df, 0x0112, 0x0000],
-        0x88 => [0x231f, 0x035f, 0x00f2, 0x0009],
-        0x90 => [0x7fff, 0x03ea, 0x011f, 0x0000],
-        0x98 => [0x299f, 0x001a, 0x000c, 0x0000],
-        0xa0 => [0x7fff, 0x027f, 0x001f, 0x0000],
-        0xa8 => [0x7fff, 0x03e0, 0x0206, 0x0120],
-        0xbf => [0xff00, 0xff7f, 0x1f03, 0x0000],
-        0xc0 => [0x7fff, 0x03ff, 0x001f, 0x0000],
-        0xc8 => [0x03ff, 0x001f, 0x000c, 0x0000],
-        0xd0 => [0x7fff, 0x033f, 0x0193, 0x0000],
-        0xd8 => [0x0000, 0x4200, 0x037f, 0x7fff],
-        0xde => [0x7fff, 0x7fff, 0x7e8c, 0x7c00],
-        0xe0 => [0x7fff, 0x7e8c, 0x7c00, 0x0000],
-        0xe8 => [0x7fff, 0x1bef, 0x6180, 0x0000],
-        // The final object offset falls past the palette table. These are the
-        // four words observed at $DCB8 in the cartridge handoff snapshot.
-        0xff => [0x2120, 0x8022, 0x8281, 0x1110],
-        _ => unreachable!("unexpected CGB boot palette offset"),
-    }
-}
+type ScratchPalette = (u8, [u16; 4]);
 
-/// Populate the palette work area in zero-initialized WRAM bank 2.
+const PAL_00: ScratchPalette = (0x00, [0x7fff, 0x32bf, 0x00d0, 0x0000]);
+const PAL_08: ScratchPalette = (0x08, [0x639f, 0x4279, 0x15b0, 0x04cb]);
+const PAL_10: ScratchPalette = (0x10, [0x7fff, 0x6e31, 0x454a, 0x0000]);
+const PAL_18: ScratchPalette = (0x18, [0x7fff, 0x1bef, 0x0200, 0x0000]);
+const PAL_1E: ScratchPalette = (0x1e, [0x0000, 0x7fff, 0x421f, 0x1cf2]);
+const PAL_20: ScratchPalette = (0x20, [0x7fff, 0x421f, 0x1cf2, 0x0000]);
+const PAL_28: ScratchPalette = (0x28, [0x7fff, 0x5294, 0x294a, 0x0000]);
+const PAL_30: ScratchPalette = (0x30, [0x7fff, 0x03ff, 0x012f, 0x0000]);
+const PAL_38: ScratchPalette = (0x38, [0x7fff, 0x03ef, 0x01d6, 0x0000]);
+const PAL_40: ScratchPalette = (0x40, [0x7fff, 0x42b5, 0x3dc8, 0x0000]);
+const PAL_48: ScratchPalette = (0x48, [0x7e74, 0x03ff, 0x0180, 0x0000]);
+const PAL_50: ScratchPalette = (0x50, [0x67ff, 0x77ac, 0x1a13, 0x2d6b]);
+const PAL_58: ScratchPalette = (0x58, [0x7ed6, 0x4bff, 0x2175, 0x0000]);
+const PAL_60: ScratchPalette = (0x60, [0x53ff, 0x4a5f, 0x7e52, 0x0000]);
+const PAL_68: ScratchPalette = (0x68, [0x4fff, 0x7ed2, 0x3a4c, 0x1ce0]);
+const PAL_70: ScratchPalette = (0x70, [0x03ed, 0x7fff, 0x255f, 0x0000]);
+const PAL_78: ScratchPalette = (0x78, [0x036a, 0x021f, 0x03ff, 0x7fff]);
+const PAL_80: ScratchPalette = (0x80, [0x7fff, 0x01df, 0x0112, 0x0000]);
+const PAL_88: ScratchPalette = (0x88, [0x231f, 0x035f, 0x00f2, 0x0009]);
+const PAL_90: ScratchPalette = (0x90, [0x7fff, 0x03ea, 0x011f, 0x0000]);
+const PAL_98: ScratchPalette = (0x98, [0x299f, 0x001a, 0x000c, 0x0000]);
+const PAL_A0: ScratchPalette = (0xa0, [0x7fff, 0x027f, 0x001f, 0x0000]);
+const PAL_A8: ScratchPalette = (0xa8, [0x7fff, 0x03e0, 0x0206, 0x0120]);
+const PAL_BF: ScratchPalette = (0xbf, [0xff00, 0xff7f, 0x1f03, 0x0000]);
+const PAL_C0: ScratchPalette = (0xc0, [0x7fff, 0x03ff, 0x001f, 0x0000]);
+const PAL_C8: ScratchPalette = (0xc8, [0x03ff, 0x001f, 0x000c, 0x0000]);
+const PAL_D0: ScratchPalette = (0xd0, [0x7fff, 0x033f, 0x0193, 0x0000]);
+const PAL_D8: ScratchPalette = (0xd8, [0x0000, 0x4200, 0x037f, 0x7fff]);
+const PAL_DE: ScratchPalette = (0xde, [0x7fff, 0x7fff, 0x7e8c, 0x7c00]);
+const PAL_E0: ScratchPalette = (0xe0, [0x7fff, 0x7e8c, 0x7c00, 0x0000]);
+const PAL_E8: ScratchPalette = (0xe8, [0x7fff, 0x1bef, 0x6180, 0x0000]);
+// The final object selector reads beyond the palette table (WRAM $DCB8).
+const PAL_FF: ScratchPalette = (0xff, [0x2120, 0x8022, 0x8281, 0x1110]);
+
+/// Populate the palette selectors at $D900 and their RGB555 copies at $DA00.
 pub(super) fn init_palette_scratch(wram: &mut [u8; 0x1000]) {
-    let (selectors, colors) = wram[0x900..0xd00].split_at_mut(0x100);
-    for (slot, (obj, bg)) in SCRATCH_PAIRS.iter().copied().enumerate() {
-        selectors[slot * 3..slot * 3 + 3].copy_from_slice(&[obj, obj, bg]);
-    }
-    // The last six slots read the zero-filled selectors after the 30 triples.
-    for (&offset, slot) in selectors.iter().zip(colors.as_chunks_mut::<8>().0) {
-        for (dst, rgb) in slot
+    // Both sprite slots get the object palette. The last six slots use palette zero.
+    const PAIRS: [(ScratchPalette, ScratchPalette); 32] = [
+        (PAL_80, PAL_40),
+        (PAL_88, PAL_68),
+        (PAL_DE, PAL_70),
+        (PAL_DE, PAL_78),
+        (PAL_20, PAL_38),
+        (PAL_20, PAL_90),
+        (PAL_20, PAL_A0),
+        (PAL_E0, PAL_C0),
+        (PAL_98, PAL_48),
+        (PAL_80, PAL_50),
+        (PAL_1E, PAL_58),
+        (PAL_20, PAL_E0),
+        (PAL_88, PAL_10),
+        (PAL_20, PAL_10),
+        (PAL_20, PAL_18),
+        (PAL_E0, PAL_00),
+        (PAL_18, PAL_20),
+        (PAL_A8, PAL_20),
+        (PAL_18, PAL_00),
+        (PAL_20, PAL_D8),
+        (PAL_C8, PAL_E0),
+        (PAL_00, PAL_40),
+        (PAL_28, PAL_28),
+        (PAL_18, PAL_60),
+        (PAL_20, PAL_E0),
+        (PAL_00, PAL_08),
+        (PAL_E0, PAL_30),
+        (PAL_D0, PAL_D0),
+        (PAL_20, PAL_E8),
+        (PAL_FF, PAL_BF),
+        (PAL_00, PAL_00),
+        (PAL_00, PAL_00),
+    ];
+    let slots = PAIRS.into_iter().flat_map(|(obj, bg)| [obj, obj, bg]);
+    for (index, (offset, colors)) in slots.enumerate() {
+        wram[0x900 + index] = offset;
+        let start = 0xa00 + index * 8;
+        for (word, rgb) in wram[start..start + 8]
             .as_chunks_mut::<2>()
             .0
             .iter_mut()
-            .zip(scratch_colors(offset))
+            .zip(colors)
         {
-            *dst = rgb.to_le_bytes();
+            *word = rgb.to_le_bytes();
         }
     }
 }
@@ -245,61 +240,5 @@ pub(crate) fn handoff(rom: &[u8], native: bool, agb: bool) -> (u16, i32) {
 }
 
 #[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn all_title_paths_reproduce_boot_rom_divider_measurements() {
-        use sha2::{Digest, Sha256};
-
-        // Oracle from PC=$0100 in SameBoy CGB-E with the external CGB boot
-        // ROM: 256 checksums at fourth byte zero and the 29 disambiguated
-        // titles. Other fourth bytes use the unmatched measurement for that
-        // checksum. Each pair is two little-endian DIVs, native then compat.
-        let mut hash = Sha256::new();
-        let mut rom = [0; 0x150];
-        rom[0x14b] = 1;
-        for sum in 0..=u8::MAX {
-            for fourth in 0..=u8::MAX {
-                rom[0x137] = fourth;
-                for native in [true, false] {
-                    rom[0x143] = if native { 0x80 } else { 0 };
-                    rom[0x134] = sum.wrapping_sub(fourth).wrapping_sub(rom[0x143]);
-                    hash.update(handoff(&rom, native, false).0.to_le_bytes());
-                }
-            }
-        }
-        let actual: String = hash.finalize().iter().map(|b| format!("{b:02x}")).collect();
-        assert_eq!(
-            actual,
-            "5d7a718d505f83098688a5692862b0995c7284a98c180c43fa5a2306eca5ca6d"
-        );
-    }
-
-    #[test]
-    fn title_lookup_changes_divider_before_and_after_the_last_note() {
-        // Values at PC=$0100 after executing the CGB boot ROM with the
-        // indicated licensee, title checksum, and disambiguation letter.
-        for (licensee, sum, letter, native, expected_div, extra_chime_dots) in [
-            (0, 0, 0, true, 0x1ea0, 0),
-            (0x33, 0, 0, true, 0x2118, 0),
-            (1, 0x88, 0, false, 0x2c24, -640),
-            (1, 0xb3, b'R', false, 0x3cfc, -736),
-            // Same checksum, but no matching fourth letter in any row.
-            (1, 0xb3, b'Z', false, 0x3638, 0),
-            (1, 0x58, 0, false, 0x356c, 1208),
-            (1, 0x43, 0, false, 0x34b4, 1024),
-        ] {
-            let mut rom = [0; 0x150];
-            rom[0x14b] = licensee;
-            rom[0x144..0x146].copy_from_slice(b"01");
-            rom[0x143] = if native { 0x80 } else { 0 };
-            rom[0x137] = letter;
-            rom[0x134] = u8::wrapping_sub(sum, letter).wrapping_sub(rom[0x143]);
-            assert_eq!(
-                handoff(&rom, native, false),
-                (expected_div, extra_chime_dots)
-            );
-        }
-    }
-}
+#[path = "../tests/unit/cgb_boot/tests.rs"]
+mod tests;

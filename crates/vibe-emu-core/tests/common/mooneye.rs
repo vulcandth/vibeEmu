@@ -1,5 +1,5 @@
 //! Shared Mooneye runner. See mooneye_suites.md and each bundle's how-to.
-use libtest_mimic::{Arguments, Failed, Trial};
+use libtest_mimic::{Failed, Trial};
 use std::{
     collections::BTreeMap,
     fs,
@@ -35,21 +35,79 @@ fn collect(root: &Path, directory: &Path, files: &mut Vec<String>) {
     }
 }
 
-pub fn model_for_name(name: &str, cgb: bool) -> Model {
-    if name.contains("mgb_") || name.ends_with("-mgb.gb") {
-        Model::Mgb
-    } else if name.ends_with("-sgb2.gb") {
-        Model::Sgb2
-    } else if name.ends_with("-sgb.gb") || name.ends_with("-S.gb") {
-        Model::Sgb
-    } else if name.ends_with("-A.gb") {
-        Model::Agb
-    } else if name.contains("-cgb0") {
-        Model::Cgb(CgbRevision::Rev0)
-    } else if name.contains("-cgb") || name.ends_with("-C.gb") || cgb {
-        Model::Cgb(CgbRevision::RevE)
-    } else {
-        Model::Dmg(DmgRevision::RevC)
+// Mooneye names individual SoCs or hardware groups in a suffix.
+// https://github.com/Gekkio/mooneye-test-suite#test-naming
+fn applies(name: &str, model: Model, wilbertpol: bool) -> bool {
+    if name.ends_with("/stat_irq_blocking.gb") && model == Model::Dmg(DmgRevision::Rev0) {
+        // The modern ROM's hardware results explicitly list DMG 0 as a failure.
+        return false;
+    }
+    if wilbertpol && name.ends_with("/boot_regs-dmg.gb") {
+        // This predates discovery of the DMG0 bootstrap (different F, BC, DE and HL).
+        return matches!(
+            model,
+            Model::Dmg(DmgRevision::RevA | DmgRevision::RevB | DmgRevision::RevC)
+        );
+    }
+    if wilbertpol
+        && matches!(
+            model,
+            Model::Cgb(
+                CgbRevision::Rev0 | CgbRevision::RevA | CgbRevision::RevB | CgbRevision::RevC
+            )
+        )
+        && matches!(
+            name.rsplit('/').next(),
+            Some(
+                "ly_lyc-C.gb"
+                    | "ly_lyc_0-C.gb"
+                    | "ly_lyc_144-C.gb"
+                    | "ly_lyc_153-C.gb"
+                    | "ly_new_frame-C.gb"
+                    | "ly00_mode1_2-C.gb"
+            )
+        )
+    {
+        // The reference register dumps assume the late CGB LY/STAT latches.
+        // AGE's lcd-align-ly and stat-mode report the earlier B/C latches on hardware.
+        return false;
+    }
+    if name.starts_with("utils/") {
+        return model == Model::Dmg(DmgRevision::RevC); // Bundled DMG capture.
+    }
+    if name.starts_with("logic-analysis/external-bus/") {
+        return model == Model::Sgb2;
+    }
+    if name.starts_with("logic-analysis/ppu/") {
+        return model == Model::Sgb;
+    }
+    if name.contains("/mgb_") {
+        return model == Model::Mgb;
+    }
+    let stem = name.rsplit('/').next().unwrap().trim_end_matches(".gb");
+    let suffix = stem.rsplit_once('-').map(|(_, suffix)| suffix);
+    match suffix {
+        Some("G") => matches!(model, Model::Dmg(_) | Model::Mgb),
+        Some("S") => model.is_sgb(),
+        Some("GS") => model.is_dmg(),
+        Some("A") => model.is_agb(),
+        Some("C") => model.is_cgb(),
+        Some("sgb") => model == Model::Sgb,
+        Some("sgb2") => model == Model::Sgb2,
+        Some("mgb") => model == Model::Mgb,
+        Some("dmg") => matches!(model, Model::Dmg(_)),
+        Some("dmg0") => model == Model::Dmg(DmgRevision::Rev0),
+        Some("dmgABC" | "dmgABCmgb") => {
+            matches!(
+                model,
+                Model::Dmg(DmgRevision::RevA | DmgRevision::RevB | DmgRevision::RevC)
+            ) || (suffix == Some("dmgABCmgb") && model == Model::Mgb)
+        }
+        Some("cgb") => matches!(model, Model::Cgb(_)),
+        Some("cgb0") => model == Model::Cgb(CgbRevision::Rev0),
+        Some("cgbABCDE") => matches!(model, Model::Cgb(rev) if rev != CgbRevision::Rev0),
+        Some(other) => panic!("unknown hardware suffix {other} in {name}"),
+        None => true,
     }
 }
 
@@ -254,12 +312,7 @@ fn check_sgb_scx(image: Vec<u8>) -> Result<(), String> {
     Err("the SGB ROM did not produce the triggered LCD transfer".into())
 }
 
-fn run(
-    path: &Path,
-    name: &str,
-    wilbertpol: bool,
-    screenshot_model: Option<bool>,
-) -> Result<(), String> {
+fn run(path: &Path, name: &str, wilbertpol: bool, model: Model, boot: bool) -> Result<(), String> {
     let image = fs::read(path).map_err(|e| e.to_string())?;
     if name.starts_with("logic-analysis/external-bus/") {
         return check_sgb2_cartridge_bus(image, name);
@@ -270,9 +323,7 @@ fn run(
     let dumper = name == "utils/bootrom_dumper.gb";
     let hwio_dump = name == "utils/dump_boot_hwio.gb";
     let cart = Cartridge::from_bytes(image);
-    let model = model_for_name(name, screenshot_model.unwrap_or(cart.cgb));
     let cgb = model.is_cgb();
-    let boot = name.contains("/boot_") || dumper || hwio_dump;
     let mut gb = if boot {
         GameBoy::new_power_on(model)
     } else {
@@ -343,7 +394,7 @@ fn run(
             {
                 return check_hwio_dump(&gb, wilbertpol);
             }
-            if screenshot_model.is_some() {
+            if name == "manual-only/sprite_priority.gb" {
                 // The old suite breaks immediately after LCD enable; the new
                 // suite waits two VBlanks first. Freeze CPU execution at the
                 // marker and give the PPU two complete frames in either case.
@@ -412,7 +463,8 @@ fn run(
     ))
 }
 
-pub fn main(wilbertpol: bool, ignores: &str, already_covered: &[&str]) {
+pub fn trials(wilbertpol: bool, ignores: &str) -> Vec<Trial> {
+    let suite = if wilbertpol { "wilbertpol" } else { "mooneye" };
     let root: PathBuf = crate::common::rom_path(if wilbertpol {
         "mooneye-test-suite-wilbertpol"
     } else {
@@ -429,33 +481,38 @@ pub fn main(wilbertpol: bool, ignores: &str, already_covered: &[&str]) {
     files.sort();
     let mut trials = Vec::new();
     for name in files {
-        if !wilbertpol
-            && (name.starts_with("acceptance/") || already_covered.contains(&name.as_str()))
-        {
-            continue;
-        }
-        let profiles = if name == "manual-only/sprite_priority.gb" {
-            vec![Some(false), Some(true)]
-        } else {
-            vec![None]
-        };
-        for profile in profiles {
-            let case = match profile {
-                Some(cgb) => format!("{name}/{}", if cgb { "cgb" } else { "dmg" }),
-                None => name.clone(),
+        for (model, label) in crate::common::models::ALL {
+            if !applies(&name, model, wilbertpol) {
+                continue;
+            }
+            let boot_test = name.contains("/boot_")
+                || name.starts_with("utils/")
+                || (wilbertpol && name.ends_with("/stat_irq_blocking.gb"));
+            // Check skip-boot initialization against the real handoff on modern boot tests.
+            let modes: &[bool] = if !wilbertpol
+                && (name.contains("/boot_") || name.ends_with("/unused_hwio-GS.gb"))
+            {
+                &[false, true]
+            } else if boot_test {
+                &[true]
+            } else {
+                &[false]
             };
-            let skip = ignored.remove(case.as_str()).is_some();
-            let path = root.join(&name);
-            let name = name.clone();
-            trials.push(
-                Trial::test(case, move || {
-                    run(&path, &name, wilbertpol, profile).map_err(Failed::from)
-                })
-                .with_ignored_flag(skip),
-            );
+            for &boot in modes {
+                let case = format!("{name}/{label}{}", if boot { "/boot" } else { "" });
+                let skip = ignored.remove(case.as_str()).is_some();
+                let path = root.join(&name);
+                let name = name.clone();
+                trials.push(
+                    Trial::test(format!("{suite}::{case}"), move || {
+                        run(&path, &name, wilbertpol, model, boot).map_err(Failed::from)
+                    })
+                    .with_ignored_flag(skip),
+                );
+            }
         }
     }
     assert!(!trials.is_empty(), "no Mooneye ROMs found");
     assert!(ignored.is_empty(), "stale ignore entries: {ignored:?}");
-    libtest_mimic::run(&Arguments::from_args(), trials).exit();
+    trials
 }

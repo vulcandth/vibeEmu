@@ -7,6 +7,7 @@ live in `gfx/`, test-only reference screenshots live under `crates/vibe-emu-core
 copy of `libmobile` is vendored under `crates/vibe-emu-mobile/vendor/`.
 
 ## Before you write code
+- Prefer original implementations. When adapting code, verify its license is compatible, credit the author and license beside the adapted section, and update the relevant `about.hbs` templates and generated `THIRD_PARTY_LICENSES.md` reports.
 - Read `README.md`, the relevant modules, and existing tests to understand the current architecture and command-line options.
 - For performance work, read [the current results](docs/PERFORMANCE.md) and
   [the reproducible workflow and resume guide](docs/PERFORMANCE_WORKFLOW.md).
@@ -18,7 +19,7 @@ copy of `libmobile` is vendored under `crates/vibe-emu-mobile/vendor/`.
 ## Coding guidelines
 - Use idiomatic Rust (edition 2024). Document new public APIs with Rustdoc where it clarifies hardware behaviour and annotate
   tricky timing or hardware quirks with inline comments.
-- If you add dependencies, update `Cargo.toml`, `Cargo.lock`, and any related documentation. Changes to vendored crates should be
+- If you add dependencies, update `Cargo.toml`, `Cargo.lock`, and any related documentation. Prefer upstream dependencies. Vendor a crate only when a necessary patch cannot be consumed upstream. Changes to vendored crates should be
   isolated to `vendor/` with a clear explanation of why the patch is necessary.
 - Update documentation or CLI help when you change user-facing behaviour.
 
@@ -28,9 +29,6 @@ Run the full suite whenever you touch Rust code or modify build configuration:
 2. `cargo clippy --workspace --all-targets -- -D warnings`
 3. `cargo test`
 4. `cargo test --release`
-
-Both workspace test runs include the Gambatte compatibility suite. Use
-`cargo gambatte_test` to run that suite alone.
 
 Note: The `TEST_STATUS.md` report can be regenerated with `python scripts/update_test_status.py` but is not required for CI.
 
