@@ -69,9 +69,9 @@ Combined exit code: 101
 | --- | --- | --- | --- | --- | --- | --- |
 | ROM Test Suites | 4471 | 5 | 0 | 0 | 4476 | 99.9% |
 | Integration Tests | 390 | 0 | 0 | 0 | 390 | 100.0% |
-| Unit Tests | 170 | 0 | 0 | 0 | 170 | 100.0% |
+| Unit Tests | 171 | 0 | 0 | 0 | 171 | 100.0% |
 | Doc Tests | 16 | 0 | 0 | 0 | 16 | 100.0% |
-| **Overall** | 5047 | 5 | 0 | 0 | 5052 | 99.9% |
+| **Overall** | 5048 | 5 | 0 | 0 | 5053 | 99.9% |
 
 ## Detailed Results
 
@@ -5276,10 +5276,11 @@ Combined exit code: 101
 | `cartridge::tests::tpp1_rumble_speed_clamped` | ✅ Pass |
 | `cartridge::tests::tpp1_sram_read_write` | ✅ Pass |
 
-#### cgb_boot (1/1 passing, 100.0%)
+#### cgb_boot (2/2 passing, 100.0%)
 
 | Test | Result |
 | --- | --- |
+| `cgb_boot::tests::all_title_paths_reproduce_boot_rom_divider_measurements` | ✅ Pass |
 | `cgb_boot::tests::title_lookup_changes_divider_before_and_after_the_last_note` | ✅ Pass |
 
 #### gameboy (3/3 passing, 100.0%)
@@ -5831,7 +5832,7 @@ Combined exit code: 101
 
 | Test | Result |
 | --- | --- |
-| `crates/vibe-emu-core/src/apu.rs - apu::Apu::enable_output (line 1347)` | ✅ Pass |
+| `crates/vibe-emu-core/src/apu.rs - apu::Apu::enable_output (line 1349)` | ✅ Pass |
 
 #### crates/vibe-emu-core/src/audio_queue.rs (1/1 passing, 100.0%)
 
@@ -5859,7 +5860,7 @@ Combined exit code: 101
 | Test | Result |
 | --- | --- |
 | `crates/vibe-emu-core/src/gameboy.rs - gameboy::GameBoy::new (line 114)` | ✅ Pass |
-| `crates/vibe-emu-core/src/gameboy.rs - gameboy::GameBoy::reset (line 251)` | ✅ Pass |
+| `crates/vibe-emu-core/src/gameboy.rs - gameboy::GameBoy::reset (line 254)` | ✅ Pass |
 
 #### crates/vibe-emu-core/src/input.rs (1/1 passing, 100.0%)
 
@@ -5877,7 +5878,7 @@ Combined exit code: 101
 
 | Test | Result |
 | --- | --- |
-| `crates/vibe-emu-core/src/mmu.rs - mmu::Mmu::load_cart (line 923)` | ✅ Pass |
+| `crates/vibe-emu-core/src/mmu.rs - mmu::Mmu::load_cart (line 914)` | ✅ Pass |
 
 #### crates/vibe-emu-core/src/serial.rs (2/2 passing, 100.0%)
 
