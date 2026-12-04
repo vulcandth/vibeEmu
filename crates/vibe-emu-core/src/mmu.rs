@@ -10,6 +10,9 @@ use crate::{
 
 use crate::ppu::OamBugAccess;
 
+mod sgb2_bus;
+pub use sgb2_bus::{Sgb2BusCycle, Sgb2BusPins};
+
 fn env_bool_or_false(var: &str) -> bool {
     std::env::var_os(var)
         .map(|v| {
@@ -259,6 +262,8 @@ pub struct Mmu {
     /// from this bus specifically rather than the most recent internal I/O/HRAM
     /// access.
     main_bus: u8,
+    #[serde(skip)]
+    last_sgb2_bus_cycle: Option<Sgb2BusCycle>,
 
     /// One-shot override for the next OAM access' corruption classification.
     ///
@@ -780,6 +785,7 @@ impl Mmu {
             last_cpu_pc: None,
             data_bus: 0xFF,
             main_bus: 0xFF,
+            last_sgb2_bus_cycle: None,
             watchpoints: crate::watchpoints::WatchpointEngine::default(),
         }
     }
@@ -855,12 +861,38 @@ impl Mmu {
             last_cpu_pc: None,
             data_bus: 0xFF,
             main_bus: 0xFF,
+            last_sgb2_bus_cycle: None,
             watchpoints: crate::watchpoints::WatchpointEngine::default(),
         }
     }
 
     fn updates_main_bus(addr: u16) -> bool {
         addr < 0xFF00 && !(0x8000..=0x9FFF).contains(&addr)
+    }
+
+    /// Last SGB2 CPU memory cycle available at the cartridge connector.
+    /// Boot mapping and DMA bus ownership are outside this CPU trace.
+    pub fn last_sgb2_bus_cycle(&self) -> Option<Sgb2BusCycle> {
+        self.last_sgb2_bus_cycle
+    }
+
+    #[inline]
+    fn latch_cpu_bus(&mut self, addr: u16, value: u8, write: bool) {
+        self.data_bus = value;
+        let drives_main_bus = if self.model == Model::Sgb2 {
+            let cycle = Sgb2BusCycle {
+                address: addr,
+                value,
+                write,
+            };
+            self.last_sgb2_bus_cycle = (!self.boot_mapped && self.dma_cycles == 0).then_some(cycle);
+            cycle.uses_external_data()
+        } else {
+            Self::updates_main_bus(addr)
+        };
+        if drives_main_bus {
+            self.main_bus = value;
+        }
     }
 
     pub(crate) fn reset_post_boot_in_place(&mut self, model: Model) {
@@ -1394,16 +1426,10 @@ impl Mmu {
             0xd000..=0xdfff | 0xf000..=0xfdff if self.dma_cycles == 0 => {
                 self.wram[self.wram_bank][usize::from(addr & 0xfff)]
             }
-            0xff80..=0xfffe => {
-                let value = self.hram[usize::from(addr - 0xff80)];
-                self.data_bus = value;
-                self.watchpoints.note_read(self.last_cpu_pc, addr, value);
-                return value;
-            }
+            0xff80..=0xfffe => self.hram[usize::from(addr - 0xff80)],
             _ => return self.read_byte_observed(addr),
         };
-        self.data_bus = value;
-        self.main_bus = value;
+        self.latch_cpu_bus(addr, value, false);
         self.watchpoints.note_read(self.last_cpu_pc, addr, value);
         value
     }
@@ -1415,10 +1441,7 @@ impl Mmu {
             self.synchronize_timer();
         }
         let value = self.read_byte_inner(addr, false);
-        self.data_bus = value;
-        if Self::updates_main_bus(addr) {
-            self.main_bus = value;
-        }
+        self.latch_cpu_bus(addr, value, false);
         self.watchpoints.note_read(self.last_cpu_pc, addr, value);
         value
     }
@@ -1453,10 +1476,7 @@ impl Mmu {
     /// Write a byte to the memory map.
     pub fn write_byte(&mut self, addr: u16, val: u8) {
         self.synchronize_ppu_access(addr);
-        self.data_bus = val;
-        if Self::updates_main_bus(addr) {
-            self.main_bus = val;
-        }
+        self.latch_cpu_bus(addr, val, true);
         self.watchpoints.note_write(self.last_cpu_pc, addr, val);
         if self.dma_cycles > 0 {
             match self.oam_dma_access(addr) {

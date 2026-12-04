@@ -9,6 +9,7 @@ use vibe_emu_core::{
     cartridge::Cartridge,
     gameboy::GameBoy,
     hardware::{CgbRevision, DmgRevision, Model},
+    mmu::Sgb2BusCycle,
 };
 
 const PASS: [u8; 6] = [3, 5, 8, 13, 21, 34];
@@ -129,17 +130,100 @@ fn check_bootrom_dumper(gb: &mut GameBoy) -> Result<(), String> {
     Ok(())
 }
 
+fn cartridge_bus_samples(cycle: Sgb2BusCycle) -> String {
+    use std::fmt::Write;
+    let mut result = String::new();
+    for half in 0..8 {
+        let p = cycle.pins_at(half).unwrap();
+        if half > 0 {
+            result.push(' ');
+        }
+        if let Some(low) = p.address_low_15 {
+            write!(result, "{:04X}", (u16::from(p.a15) << 15) | low).unwrap();
+        } else {
+            write!(result, "{}---", u8::from(p.a15)).unwrap();
+        }
+        if let Some(data) = p.data {
+            write!(result, "/{data:02X}").unwrap();
+        } else {
+            result.push_str("/--");
+        }
+        let control = u8::from(p.clk) << 3
+            | u8::from(!p.rd_low) << 2
+            | u8::from(!p.wr_low) << 1
+            | u8::from(!p.mreq_low);
+        write!(result, "/{control:X}").unwrap();
+    }
+    result
+}
+
+fn check_sgb2_cartridge_bus(image: Vec<u8>, name: &str) -> Result<(), String> {
+    let (reference, write) = match name {
+        "logic-analysis/external-bus/read_timing/read_timing.gb" => (
+            include_str!("../reference_data/wilbertpol/read_timing.txt"),
+            false,
+        ),
+        "logic-analysis/external-bus/write_timing/write_timing.gb" => (
+            include_str!("../reference_data/wilbertpol/write_timing.txt"),
+            true,
+        ),
+        _ => return Err(format!("unknown cartridge bus capture for {name}")),
+    };
+    let mut gb = GameBoy::new(Model::Sgb2);
+    // The EMS flash cartridge in the capture has SRAM at A000-BFFF.
+    gb.load_cart(Cartridge::from_bytes_with_ram(image, 0x2000));
+    let mut expected = reference.lines();
+    let mut sampling = false;
+    while gb.cpu.cycles < 2 * 70_224 {
+        let start = gb.cpu.cycles;
+        gb.cpu.step(&mut gb.mmu);
+        let Some(cycle) = gb.mmu.last_sgb2_bus_cycle() else {
+            continue;
+        };
+        let pins = cycle.pins_at(5).unwrap();
+        if !sampling {
+            // The original analyzer triggers on the data cycle at $3FFF.
+            sampling = !pins.a15 && pins.address_low_15 == Some(0x3fff) && pins.wr_low == write;
+        }
+        if sampling {
+            if gb.cpu.cycles - start != 16 {
+                return Err(format!("expected four bus cycles at PC={:04X}", gb.cpu.pc));
+            }
+            let samples = cartridge_bus_samples(cycle);
+            let row = expected
+                .next()
+                .ok_or("capture ended before the ROM reached HALT")?;
+            if samples != row {
+                return Err(format!(
+                    "PC={:04X}\nexpected {row}\n  actual {samples}",
+                    gb.cpu.pc
+                ));
+            }
+            if gb.mmu.peek_byte(gb.cpu.pc) == 0x76 {
+                return if expected.next().is_none() {
+                    Ok(())
+                } else {
+                    Err("incomplete bus capture".into())
+                };
+            }
+        }
+    }
+    Err("cartridge bus trigger or final HALT timed out".into())
+}
+
 fn run(
     path: &Path,
     name: &str,
     wilbertpol: bool,
     screenshot_model: Option<bool>,
 ) -> Result<(), String> {
-    // These electrical traces need a pin-level bus observation.
+    let image = fs::read(path).map_err(|e| e.to_string())?;
+    if name.starts_with("logic-analysis/external-bus/") {
+        return check_sgb2_cartridge_bus(image, name);
+    }
     if name.starts_with("logic-analysis/") {
         return Err("diagnostic workload: no pass/fail assertion or supplied reference".into());
     }
-    let image = fs::read(path).map_err(|e| e.to_string())?;
     let dumper = name == "utils/bootrom_dumper.gb";
     let hwio_dump = name == "utils/dump_boot_hwio.gb";
     let cart = Cartridge::from_bytes(image);

@@ -39,9 +39,17 @@ and CGB. The three Wilbertpol logic-analysis workloads remain ignored.
   v1.0.2 with the DMG boot ROM. The two print routines sample DIV at
   different times. The test initializes the sixteen variable wave RAM cells
   before boot so their printed contents can also be checked.
-- Wilbertpol's logic-analysis sources include electrical captures. The two
-  external-bus ROMs measure the SGB2 cartridge address, data and control
-  signals. The SCX ROM measures SGB LCD and VRAM pins.
+- Wilbertpol's two external-bus ROMs run on SGB2 with SRAM matching the EMS
+  cartridge. The harness triggers on the access to $3FFF and checks all eight
+  half-clock samples for each of the 21 tested addresses through $FFFF.
+  The reference files sample the midpoint of each half clock in the upstream
+  VCDs. Undriven address/data bits follow the author's timing diagrams.
+  The final hex digit gives CLK, RD, WR and MREQ levels, most significant first.
+  The captured read build stored $00. In the distributed read ROM the last
+  instruction that changes A before the stores is its LY read at $90. The
+  three SRAM/WRAM/echo payloads are therefore $90, with their address,
+  control, drive intervals and every other payload taken from the capture.
+  The write ROM drives $00 itself. The SCX ROM measures SGB LCD and VRAM pins.
   [Assembly and analyzer traces](https://github.com/wilbertpol/mooneye-gb/tree/b78dd21f0b6d00513bdeab20f7950e897a0379b3/tests/logic-analysis)
 
 Ignore lists contain reasons and are checked for stale entries. To investigate

@@ -1,4 +1,2 @@
 # Non-asserting utilities are separate from failures.
-logic-analysis/external-bus/read_timing/read_timing.gb # Requires comparison with the upstream SGB2 cartridge-pin trace
-logic-analysis/external-bus/write_timing/write_timing.gb # Requires comparison with the upstream SGB2 cartridge-pin trace
 logic-analysis/ppu/simple_scx/simple_scx.gb # Requires comparison with the upstream SGB LCD and VRAM pin traces
