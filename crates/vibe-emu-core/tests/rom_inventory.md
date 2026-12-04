@@ -116,3 +116,62 @@ Sources inspected alongside each bundled `game-boy-test-roms-howto.md`:
 Existing suites retain their documented model and diagnostic exclusions. The
 duplicate downloads do not need duplicate tests. The root `actual_output.png`
 is generated output, not an additional ROM.
+
+## GBEmulatorShootout
+
+The audited Shootout revision registers 264 cases across nine collections.
+Four programs were missing from the harness. The startup calibration image is
+also useful independently of the Shootout's wall-clock runner.
+[Published manifest](https://github.com/gbdev/GBEmulatorShootout/blob/e7e6d80768bfea8139bfe1fb51e53acb508ab27a/main.py#L183)
+
+| Published program | Automated check in `shootout.rs` |
+| --- | --- |
+| `which.gb` | Identifies the emulated DMG-C and CGB-E revisions on screen |
+| `rom_and_ram.gb` | Reports always-enabled 2 KiB mirrored SRAM for cartridge type $08. The author describes this as a compatibility convention for an unofficial configuration |
+| `ramg-mbc3-test.gb` | All 256 writes to the RAM gate produce the published result image, including every high nibble |
+| `sgb-ext-test.gb` | The complete packet-protocol result image matches the SGB reference |
+| `startup_time_test.gb` | Displays the runner's published two-color startup pattern |
+
+### Issue proposals
+
+| Proposal | Coverage |
+| --- | --- |
+| [Whichboot](https://github.com/gbdev/GBEmulatorShootout/issues/11) | Runs the real DMG and CGB boot ROMs. Checks the program's register, fractional DIV, LY and logo reports |
+| [Windesync](https://github.com/gbdev/GBEmulatorShootout/issues/16), [Blargg standalone OAM](https://github.com/gbdev/GBEmulatorShootout/issues/22) | Existing hardware-image test and documented standalone ROM defect, respectively |
+| [RTC3 on DMG](https://github.com/gbdev/GBEmulatorShootout/issues/25), [RTC3 v4](https://github.com/gbdev/GBEmulatorShootout/issues/51) | The existing fixture is byte-identical to the author's v4 release. The harness operates the menu and checks all three pages on both DMG and CGB |
+| [Wilbert Pol](https://github.com/gbdev/GBEmulatorShootout/issues/28) | All 50 test program names in the linked fork occur in the existing Wilbert Pol ROM suite |
+| [Game and demo scenes](https://github.com/gbdev/GBEmulatorShootout/issues/39) | GBVideoPlayer compares consecutive native LCD subframes with the encoder's source image. Demotronic compares the greetings and raster checkerboard scenes with the first two panels of the published image. Both run without input. Prehistorik Man remains a manual probe |
+| [MBC30](https://github.com/gbdev/GBEmulatorShootout/issues/45), [SRAM128](https://github.com/gbdev/GBEmulatorShootout/issues/79) | Checks both MBC30 success screens (256 ROM banks and eight SRAM banks) and all sixteen individual SRAM128 bank results |
+| [TPP1](https://github.com/gbdev/GBEmulatorShootout/issues/50) | Selects “Run all tests” and checks completion and the 24-bit error count. The fixture has 256 KiB ROM, 16 KiB SRAM, RTC and multispeed rumble |
+| [SGB packet protocol](https://github.com/gbdev/GBEmulatorShootout/issues/80) | Covered by the published CPP image above. The author's [receiver change](https://github.com/pokemon-speedrunning/gambatte-core/commit/8c4ca7b4263c014ca8c9da9890824ba37d399e2f) describes the JOYP strobes |
+| [C-SP collections](https://github.com/gbdev/GBEmulatorShootout/issues/82) | AGE, Scribbltests, Gambatte, GBMicrotest, MBC3 Bank Tester, TurtleTests, firstwhite and tellinglys already have harnesses. Added Red from OAM, uaflag, all 16 TRN Stress graphics scrambling methods and its transfer-timing readout, and three SGB border timing cases from The Three Bears |
+| [Sketchtests](https://github.com/gbdev/GBEmulatorShootout/issues/84) | All three release ROMs run. Checks DAA, interrupt priority and model identification |
+| [DMG capture variants](https://github.com/gbdev/GBEmulatorShootout/issues/9), [hardware-dependent DMG tests](https://github.com/gbdev/GBEmulatorShootout/issues/101) | These proposals concern the interpretation of existing Daid and Mealybug results. The harness already selects model-specific references |
+
+For The Three Bears, the final border is compared with the author's palette-converted
+art after all transfers finish. The selected delays exercise each of the three
+outcomes measured on the original SGB. The host uses the approximately 105-frame
+transition measured on SGB2, which carries an uncertainty of about two frames.
+Additional little-things programs discussed
+in issue 82 require physical measurements, cartridge swaps, live controller or
+audio observations, or have no fixed completion image. Source-code demonstrations
+in that collection do not specify a hardware test result.
+[Hardware timing observations](https://github.com/pinobatch/little-things-gb/blob/3fea6a7d4bc4426da948f470f7ae93a8e8fa3ef7/sgbears/docs/long_story.md)
+· [SameBoy’s SGB2 measurement](https://github.com/LIJI32/SameBoy/blob/5b883465370bc7ad5a3576d26e7cee2ec553d3a0/Core/sgb.c#L650)
+· [TRN Stress methods](https://github.com/pinobatch/little-things-gb/blob/3fea6a7d4bc4426da948f470f7ae93a8e8fa3ef7/trnstress/docs/spec.md)
+· [Demo encoder](https://github.com/LIJI32/GBVideoPlayer/blob/0055595ec55e2252f06da40fda4385a3e2d56642/convert.py)
+· [Demotronic release and screenshot](https://files.scene.org/view/parties/2002/lcp02/demo/mb-dtrnc.zip)
+
+### Running the source-built ROMs
+
+`cargo test` downloads the published fixtures as needed. TPP1, Red from OAM
+and The Three Bears are built from pinned upstream assembly sources. On Linux
+x86-64, run `bash scripts/prepare_shootout_roms.sh` once with Git, curl, make,
+a C compiler, Python 3 and Pillow installed. The script verifies the assembler
+downloads and all three ROM hashes. The resulting `test_roms/shootout/` fixtures
+are portable. Linux core CI runs this step before the debug and release suites.
+
+`cargo test --test shootout_source` runs the prepared cases. A missing source
+ROM is listed as ignored. To require every source fixture, including on a fresh
+checkout, use `cargo test --test shootout_source -- --include-ignored`. The
+status generator also uses that mode.

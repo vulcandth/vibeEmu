@@ -79,3 +79,8 @@ harness = false
 name = "save_states"
 path = "tests/save_states.rs"
 required-features = ["state-store"]
+
+[[test]]
+name = "shootout_source"
+path = "tests/shootout_source.rs"
+harness = false

@@ -218,7 +218,7 @@ fn ensure_c_sp_test_rom_bundle(dir: &Path) {
     archive.extract(dir).expect("failed to extract test roms");
 }
 
-fn download_file(url: &str, dest: &Path) {
+pub(super) fn download_file(url: &str, dest: &Path) {
     let bytes = download_bytes(url);
     write_downloaded_bytes(&bytes, dest);
 }
@@ -566,4 +566,29 @@ pub fn serial_contains_result(serial: &[u8], checked_up_to: &mut usize) -> bool 
 
     *checked_up_to = serial.len();
     found
+}
+
+/// Advance a bounded amount of emulated time, even when the ROM disables the LCD.
+#[allow(dead_code)]
+pub fn run_frames(gb: &mut vibe_emu_core::gameboy::GameBoy, frames: u32) {
+    let end = gb.cpu.cycles + u64::from(frames) * 70_224;
+    while gb.cpu.cycles < end {
+        let before = gb.cpu.cycles;
+        gb.mmu.ppu.clear_frame_flag();
+        gb.cpu
+            .run_for_dots(&mut gb.mmu, (end - before).min(u64::from(u16::MAX)) as u16);
+        assert!(
+            gb.cpu.cycles > before && !gb.cpu.faulted && !gb.cpu.stopped,
+            "CPU stopped at {:04x}",
+            gb.cpu.pc
+        );
+    }
+}
+
+#[allow(dead_code)]
+pub fn press(gb: &mut vibe_emu_core::gameboy::GameBoy, mask: u8) {
+    gb.mmu.input.update_state(!mask, &mut gb.mmu.if_reg);
+    run_frames(gb, 2);
+    gb.mmu.input.update_state(0xff, &mut gb.mmu.if_reg);
+    run_frames(gb, 2);
 }
