@@ -51,6 +51,8 @@ Commands executed:
 - `cargo test --release --test save_states -- --include-ignored`
 - `cargo test --release --test serial -- --include-ignored`
 - `cargo test --release --test sgb -- --include-ignored`
+- `cargo test --release --test shootout -- --include-ignored`
+- `cargo test --release --test shootout_source -- --include-ignored`
 - `cargo test --release --test state_buffers -- --include-ignored`
 - `cargo test --release --test strikethrough -- --include-ignored`
 - `cargo test --release --test timer -- --include-ignored`
@@ -65,11 +67,11 @@ Combined exit code: 101
 
 | Category | Passed | Failed | Ignored | Measured | Total | Pass % |
 | --- | --- | --- | --- | --- | --- | --- |
-| ROM Test Suites | 4449 | 5 | 0 | 0 | 4454 | 99.9% |
+| ROM Test Suites | 4469 | 5 | 0 | 0 | 4474 | 99.9% |
 | Integration Tests | 387 | 0 | 0 | 0 | 387 | 100.0% |
-| Unit Tests | 169 | 0 | 0 | 0 | 169 | 100.0% |
+| Unit Tests | 170 | 0 | 0 | 0 | 170 | 100.0% |
 | Doc Tests | 16 | 0 | 0 | 0 | 16 | 100.0% |
-| **Overall** | 5021 | 5 | 0 | 0 | 5026 | 99.9% |
+| **Overall** | 5042 | 5 | 0 | 0 | 5047 | 99.9% |
 
 ## Detailed Results
 
@@ -4673,6 +4675,36 @@ Combined exit code: 101
 | `same_suite__sgb__command_mlt_req_1_incrementing_gb` | ✅ Pass |
 | `same_suite__sgb__command_mlt_req_gb` | ✅ Pass |
 
+#### shootout (15/15 passing, 100.0%)
+
+| Test | Result |
+| --- | --- |
+| `demotronic_greetings_and_checkerboard` | ✅ Pass |
+| `gb_video_player_raster_subframes` | ✅ Pass |
+| `mbc30_rom_and_sram` | ✅ Pass |
+| `ramg_mbc3` | ✅ Pass |
+| `rom_and_ram` | ✅ Pass |
+| `sgb_ext` | ✅ Pass |
+| `shootout_startup_screen` | ✅ Pass |
+| `sketch_daa` | ✅ Pass |
+| `sketch_interrupt_priority` | ✅ Pass |
+| `sketch_model_detector` | ✅ Pass |
+| `sram128_all_banks` | ✅ Pass |
+| `trn_stress_sgb_scrambles` | ✅ Pass |
+| `uaflag_cgb_and_sgb` | ✅ Pass |
+| `which_dmg_and_cgb` | ✅ Pass |
+| `whichboot_dmg_and_cgb` | ✅ Pass |
+
+#### shootout_source (5/5 passing, 100.0%)
+
+| Test | Result |
+| --- | --- |
+| `redfromoam_dmg` | ✅ Pass |
+| `sgbears_cubby` | ✅ Pass |
+| `sgbears_mama` | ✅ Pass |
+| `sgbears_papa` | ✅ Pass |
+| `tpp1_run_all` | ✅ Pass |
+
 #### strikethrough (1/1 passing, 100.0%)
 
 | Test | Result |
@@ -5690,7 +5722,7 @@ Combined exit code: 101
 | --- | --- |
 | `settings::tests::endpoints_accept_explicit_or_default_ports_and_reject_invalid_input` | ✅ Pass |
 
-#### sgb (7/7 passing, 100.0%)
+#### sgb (8/8 passing, 100.0%)
 
 | Test | Result |
 | --- | --- |
@@ -5698,9 +5730,10 @@ Combined exit code: 101
 | `sgb::tests::boot_packets_zero_length_and_disabled_commands_do_not_execute` | ✅ Pass |
 | `sgb::tests::border_planes_banks_flips_and_window_overlay` | ✅ Pass |
 | `sgb::tests::masks_lcd_off_and_transfer_delay` | ✅ Pass |
-| `sgb::tests::multi_packet_attributes_and_invalid_stop_recovery` | ✅ Pass |
+| `sgb::tests::multi_packet_attributes_and_interrupted_packet_recovery` | ✅ Pass |
 | `sgb::tests::palette_and_attribute_file_transfers` | ✅ Pass |
 | `sgb::tests::palette_pairs_share_color_zero` | ✅ Pass |
+| `sgb::tests::restoring_a_legacy_packet_requires_a_new_data_strobe` | ✅ Pass |
 
 #### std_host (2/2 passing, 100.0%)
 
