@@ -243,7 +243,7 @@ impl Sgb {
             }
             self.receiving = false;
             self.stop = false;
-        } else if value == 0x30 {
+        } else if value == 0x30 && previous != 0x30 {
             if previous == 0 {
                 self.receiving = true;
             } else if self.receiving && self.data_pending {
@@ -668,6 +668,27 @@ mod tests {
             assert_eq!(sgb.palettes[a], [1, 2, 3, 4]);
             assert_eq!(sgb.palettes[b], [1, 5, 6, 7]);
             assert!(sgb.palettes.iter().all(|p| p[0] == 1));
+        }
+    }
+
+    #[test]
+    fn restoring_a_legacy_packet_requires_a_new_data_strobe() {
+        // The old receiver had already clocked the low pulse, or was waiting
+        // with both lines high. Releasing either snapshot must preserve bit 1.
+        for (joyp, pulse) in [(0x10, false), (0x30, true)] {
+            let mut sgb = Sgb {
+                bit: 1,
+                joyp,
+                data_pending: pulse,
+                receiving: true,
+                ..Sgb::default()
+            };
+            sgb.write_joyp(0x30);
+            assert_eq!(sgb.bit, 1);
+            sgb.write_joyp(0x10);
+            sgb.write_joyp(0x30);
+            assert_eq!(sgb.bit, 2);
+            assert_eq!(sgb.command[0], 2);
         }
     }
 
