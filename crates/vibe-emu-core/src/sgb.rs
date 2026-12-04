@@ -8,6 +8,23 @@ pub const WIDTH: usize = 256;
 /// Height of the visible SNES output.
 pub const HEIGHT: usize = 224;
 
+/// An observable event in the SGB background transfer, timestamped in LCD
+/// dots from the first VRAM request of the scanline.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum SgbLcdEvent {
+    /// Start of a two-dot VRAM read (13-bit address on the VRAM chip).
+    VramRead {
+        /// Dot on which the address starts driving the VRAM bus.
+        dot: u16,
+        /// Address within the 8 KiB VRAM chip.
+        address: u16,
+    },
+    /// The first LCD clock pulse, with the opposite polarity to a shift.
+    StartClock(u16),
+    /// An LCD shift clock for a subsequent pixel.
+    ShiftClock(u16),
+}
+
 /// A game-supplied border, independent of the SGB command host and game state.
 #[derive(Debug, Clone)]
 pub struct SgbBorder {

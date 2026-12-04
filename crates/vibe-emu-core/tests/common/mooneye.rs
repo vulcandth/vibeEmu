@@ -10,6 +10,7 @@ use vibe_emu_core::{
     gameboy::GameBoy,
     hardware::{CgbRevision, DmgRevision, Model},
     mmu::Sgb2BusCycle,
+    sgb::SgbLcdEvent,
 };
 
 const PASS: [u8; 6] = [3, 5, 8, 13, 21, 34];
@@ -211,6 +212,48 @@ fn check_sgb2_cartridge_bus(image: Vec<u8>, name: &str) -> Result<(), String> {
     Err("cartridge bus trigger or final HALT timed out".into())
 }
 
+fn check_sgb_scx(image: Vec<u8>) -> Result<(), String> {
+    let mut gb = GameBoy::new(Model::Sgb);
+    gb.load_cart(Cartridge::from_bytes(image));
+    while gb.cpu.cycles < 16 * 70_224 {
+        gb.cpu.step(&mut gb.mmu);
+        if gb.cpu.halted && gb.mmu.ppu.ly() == 8 && gb.mmu.peek_byte(0xff41) & 0x78 == 8 {
+            gb.mmu.ppu.trace_sgb_background_line(8);
+            break;
+        }
+    }
+    let deadline = gb.cpu.cycles + 456;
+    while gb.cpu.cycles < deadline {
+        gb.cpu.step(&mut gb.mmu);
+        if let Some(events) = gb.mmu.ppu.take_sgb_lcd_trace() {
+            let mut samples: Vec<_> = events
+                .into_iter()
+                .map(|event| match event {
+                    SgbLcdEvent::VramRead { dot, address } => {
+                        format!("{dot:03} VRAM {:04X}", address & 0x107f)
+                    }
+                    SgbLcdEvent::StartClock(dot) => format!("{dot:03} LCD start"),
+                    SgbLcdEvent::ShiftClock(dot) => format!("{dot:03} LCD shift"),
+                })
+                .collect();
+            samples.sort_unstable();
+            let expected = include_str!("../reference_data/wilbertpol/simple_scx_00.txt");
+            let mut actual = samples.iter().map(String::as_str);
+            for row in expected.lines() {
+                let sample = actual.next();
+                if sample != Some(row) {
+                    return Err(format!("SGB scanline 8: expected {row}, got {sample:?}"));
+                }
+            }
+            return match actual.next() {
+                Some(extra) => Err(format!("unexpected SGB LCD event {extra}")),
+                None => Ok(()),
+            };
+        }
+    }
+    Err("the SGB ROM did not produce the triggered LCD transfer".into())
+}
+
 fn run(
     path: &Path,
     name: &str,
@@ -221,8 +264,8 @@ fn run(
     if name.starts_with("logic-analysis/external-bus/") {
         return check_sgb2_cartridge_bus(image, name);
     }
-    if name.starts_with("logic-analysis/") {
-        return Err("diagnostic workload: no pass/fail assertion or supplied reference".into());
+    if name == "logic-analysis/ppu/simple_scx/simple_scx.gb" {
+        return check_sgb_scx(image);
     }
     let dumper = name == "utils/bootrom_dumper.gb";
     let hwio_dump = name == "utils/dump_boot_hwio.gb";

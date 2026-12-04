@@ -1,2 +1,1 @@
-# Non-asserting utilities are separate from failures.
-logic-analysis/ppu/simple_scx/simple_scx.gb # Requires comparison with the upstream SGB LCD and VRAM pin traces
+# All bundled Wilbertpol cases have a verified result or hardware capture.

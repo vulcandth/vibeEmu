@@ -8,7 +8,8 @@ The archive and extracted ROMs remain cached under `test_roms/`.
 `emulator-only` ROMs, and two `misc` boot-DIV ROMs. `mooneye_extended` enumerates
 the remaining ROMs without duplicating those tests. `wilbertpol` independently
 enumerates its entire bundle. Each sprite-priority ROM runs twice, for DMG
-and CGB. The three Wilbertpol logic-analysis workloads remain ignored.
+and CGB. All three Wilbertpol logic-analysis workloads are checked against
+their upstream hardware captures.
 
 ## Completion and hardware selection
 
@@ -49,7 +50,12 @@ and CGB. The three Wilbertpol logic-analysis workloads remain ignored.
   instruction that changes A before the stores is its LY read at $90. The
   three SRAM/WRAM/echo payloads are therefore $90, with their address,
   control, drive intervals and every other payload taken from the capture.
-  The write ROM drives $00 itself. The SCX ROM measures SGB LCD and VRAM pins.
+  The write ROM drives $00 itself.
+- The SGB SCX ROM programs a checkerboard and halts on line 8 while waiting
+  for HBlank. Its bundled SCX is zero. The harness compares 66 two-dot VRAM
+  reads, the initial positive LCD clock pulse and 159 shift clocks against
+  `simple_scx_00.vcd`. Times are relative to the first VRAM chip-select.
+  The reference uses the recorded VRAM address pins MA0–MA6 and MA12.
   [Assembly and analyzer traces](https://github.com/wilbertpol/mooneye-gb/tree/b78dd21f0b6d00513bdeab20f7950e897a0379b3/tests/logic-analysis)
 
 Ignore lists contain reasons and are checked for stale entries. To investigate

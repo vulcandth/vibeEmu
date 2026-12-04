@@ -1,4 +1,5 @@
 use crate::hardware::{CgbRevision, DmgBgpWriteSample, DmgRevision, Model};
+use crate::sgb::SgbLcdEvent;
 
 #[inline]
 fn env_flag_from_str(value: &str) -> bool {
@@ -442,6 +443,10 @@ pub struct Ppu {
     render_vram_blocked: bool,
 
     model: Model,
+    #[serde(skip)]
+    sgb_trace_line: Option<u8>,
+    #[serde(skip)]
+    sgb_lcd_trace: Option<Vec<SgbLcdEvent>>,
     /// True when running a DMG cartridge on CGB hardware (DMG compatibility mode).
     dmg_compat: bool,
 
@@ -1096,6 +1101,9 @@ impl Ppu {
             && self.mode_clock <= LINE_CYCLES
             && self.mode3_trailing_sprite_dots <= self.mode3_target_cycles
             && self.mode3_target_cycles <= LINE_CYCLES
+            && self
+                .mode3_fine_discard
+                .is_none_or(|discard| discard <= LINE_CYCLES)
             && self.mode0_target_cycles <= LINE_CYCLES
             && self.wy_compare_delay <= 4
             && self.lyc_write_irq_delay <= 2
@@ -1142,6 +1150,8 @@ impl Ppu {
 
             render_vram_blocked: false,
             model,
+            sgb_trace_line: None,
+            sgb_lcd_trace: None,
             dmg_compat: false,
             lcdc: 0,
             stat: 0,
@@ -3489,6 +3499,20 @@ impl Ppu {
     /// pixel latched during a write. Subsequent pixels use the written value.
     pub fn set_dmg_bgp_write_sample(&mut self, sample: DmgBgpWriteSample) {
         self.dmg_bgp_write_sample = sample;
+    }
+
+    /// Request the next background-only transfer on a visible SGB scanline.
+    /// The dot renderer records VRAM reads and LCD clocks while producing
+    /// the frame. A single completed scanline is retained for inspection.
+    pub fn trace_sgb_background_line(&mut self, line: u8) {
+        self.sgb_trace_line =
+            (self.model == Model::Sgb && usize::from(line) < SCREEN_HEIGHT).then_some(line);
+        self.sgb_lcd_trace = None;
+    }
+
+    /// Take the requested SGB transfer once the scanline has finished.
+    pub fn take_sgb_lcd_trace(&mut self) -> Option<Vec<SgbLcdEvent>> {
+        self.sgb_lcd_trace.take()
     }
 
     pub(crate) fn copy_dmg_lcd_settings(&mut self, previous: &Self) {
@@ -7033,7 +7057,7 @@ impl Ppu {
             return;
         }
 
-        self.dmg_final_bg_color = Some(0);
+        self.dmg_final_bg_color = (!self.cgb()).then_some(0);
         let row_base = self.ly as usize * SCREEN_WIDTH;
         let line_has_sprites = self.sprite_count > 0;
 
@@ -7194,8 +7218,16 @@ impl Ppu {
                     self.mode3_wy_event_count
                 );
             }
-            if self.needs_dot_fetcher() {
-                self.render_scanline_with_dot_fetcher();
+            if self.sgb_trace_line == Some(self.ly)
+                && self.mode3_lcdc_base & 0x22 == 0
+                && self.mode3_lcdc_event_count == 0
+            {
+                let mut trace = Vec::new();
+                self.render_scanline_with_dot_fetcher::<true>(&mut trace);
+                self.sgb_lcd_trace = Some(trace);
+                self.sgb_trace_line = None;
+            } else if self.needs_dot_fetcher() {
+                self.render_scanline_with_dot_fetcher::<false>(&mut Vec::new());
             } else if use_fetcher {
                 self.render_bg_window_scanline_with_mode3_fifo();
             } else if cgb_render {
@@ -8669,7 +8701,7 @@ impl Ppu {
                     );
                     if x >= 0 {
                         if x as usize == SCREEN_WIDTH - 1 {
-                            self.dmg_final_bg_color = Some(0);
+                            self.dmg_final_bg_color = (!self.cgb()).then_some(0);
                         }
                         self.framebuffer[row_base + x as usize] =
                             self.dmg_bg_color_for_pixel(x as usize, 0);
@@ -8786,7 +8818,7 @@ impl Ppu {
             let color = self.dmg_bg_color_for_pixel(x as usize, color_id);
             self.framebuffer[row_base + x as usize] = color;
             if x as usize == SCREEN_WIDTH - 1 {
-                self.dmg_final_bg_color = Some(color_id);
+                self.dmg_final_bg_color = (!self.cgb()).then_some(color_id);
             }
             if track_bg_zero {
                 // OBJ priority compares against raw BG color ID zero, not BGP-mapped shade.
@@ -8839,7 +8871,7 @@ impl Ppu {
                 let color = self.dmg_bg_color_for_pixel(x as usize, color_id);
                 self.framebuffer[row_base + x as usize] = color;
                 if x as usize == SCREEN_WIDTH - 1 {
-                    self.dmg_final_bg_color = Some(color_id);
+                    self.dmg_final_bg_color = (!self.cgb()).then_some(color_id);
                 }
                 if track_bg_zero && (x as usize) < SCREEN_WIDTH {
                     // Same rule for window pixels: priority uses raw color ID.
@@ -8888,7 +8920,8 @@ impl Ppu {
             let run_len = (8 - tile_x).min(screen_end - screen_x);
             if screen_x + run_len == SCREEN_WIDTH {
                 let bit = 8 - tile_x - run_len;
-                self.dmg_final_bg_color = Some(((hi >> bit) & 1) * 2 + ((lo >> bit) & 1));
+                self.dmg_final_bg_color =
+                    (!self.cgb()).then_some(((hi >> bit) & 1) * 2 + ((lo >> bit) & 1));
             }
             // BGP is part of the tag; runtime DMG/compatibility colors are
             // invalidated when their color table changes. Bit 24 separates
@@ -9171,7 +9204,7 @@ impl Ppu {
                             };
                             self.framebuffer[row_base + out_x] = color;
                             if out_x == SCREEN_WIDTH - 1 {
-                                self.dmg_final_bg_color = Some(color_id);
+                                self.dmg_final_bg_color = (!self.cgb()).then_some(color_id);
                             }
                             if track_bg_zero {
                                 // Sprite priority compares against the raw BG color ID
@@ -10126,7 +10159,10 @@ impl Ppu {
     /// Replay tile fetches and pixel output when CPU writes change the scanline.
     /// An OBJ waits for the BG high plane before taking the VRAM bus. The
     /// FIFO cannot advance the LCD while either fetcher is serving that OBJ.
-    fn render_scanline_with_dot_fetcher(&mut self) {
+    fn render_scanline_with_dot_fetcher<const TRACE: bool>(
+        &mut self,
+        trace: &mut Vec<SgbLcdEvent>,
+    ) {
         let mut window = self.take_carried_window();
         let native = self.is_cgb_native_mode();
         let latch_y = self.cgb() && self.cgb_revision().supports_de_window();
@@ -10151,9 +10187,39 @@ impl Ppu {
         let scx_events = &self.mode3_scx_events[..self.mode3_scx_event_count];
         let scy_events = &self.mode3_scy_events[..self.mode3_scy_event_count];
         let mut fifo = PixelFifo::<u8>::new();
-        for _ in 0..8 {
-            fifo.push_back(0);
+        if !self.cgb() {
+            // The first name and both bitplanes are fetched twice. Pixels
+            // from the initial fetch fill the FIFO during the hidden SCX
+            // discard, before the visible copy of the first tile is fetched.
+            let y = self.ly.wrapping_add(self.mode3_scy_base);
+            let map = if lcdc & 8 == 0 {
+                BG_MAP_0_BASE
+            } else {
+                BG_MAP_1_BASE
+            } + usize::from(y / 8) * 32
+                + usize::from(self.mode3_scx_base / 8);
+            let tile = self.vram_read_for_render(0, map);
+            let plane =
+                Self::bg_tile_row_plane_addr(tile, usize::from(y & 7), lcdc & 0x10 != 0, false);
+            let lo = self.vram_read_for_render(0, plane);
+            let hi = self.vram_read_for_render(0, plane + 1);
+            for bit in (0..8).rev() {
+                fifo.push_back(((hi >> bit) & 1) * 2 + ((lo >> bit) & 1));
+            }
+            if TRACE {
+                for (dot, address) in [(0, map), (2, plane), (4, plane + 1)] {
+                    trace.push(SgbLcdEvent::VramRead {
+                        dot,
+                        address: address as u16,
+                    });
+                }
+            }
+        } else {
+            for _ in 0..8 {
+                fifo.push_back(0);
+            }
         }
+        let mut first_pop = true;
 
         let mut objects = self.line_sprites;
         let count = self.sprite_count;
@@ -10255,6 +10321,14 @@ impl Ppu {
                     continue;
                 }
             } else if !x_match && let Some(pixel) = fifo.pop_front() {
+                if TRACE {
+                    if first_pop {
+                        trace.push(SgbLcdEvent::StartClock(t + 2));
+                        first_pop = false;
+                    } else if position > 0 {
+                        trace.push(SgbLcdEvent::ShiftClock(t + 2));
+                    }
+                }
                 if position < -8 {
                     let next_scx = Self::scroll_at_dot(self.mode3_scx_base, scx_events, t + 1);
                     if position & 7 == i16::from(scx & 7)
@@ -10269,7 +10343,8 @@ impl Ppu {
                     let x = position as usize;
                     let id = if !native && !bg_gate { 0 } else { pixel & 3 };
                     if x == SCREEN_WIDTH - 1 {
-                        self.dmg_final_bg_color = (t + 1 >= self.mode3_target_cycles).then_some(id);
+                        self.dmg_final_bg_color =
+                            (!self.cgb() && t + 1 >= self.mode3_target_cycles).then_some(id);
                     }
                     self.framebuffer[line + x] = if native {
                         self.cgb_bg_color_from_color_id((pixel >> 2) & 7, id)
@@ -10331,6 +10406,12 @@ impl Ppu {
                     };
                     let addr = base + usize::from(y >> 3) * 32 + (col & 31) as usize;
                     tile = self.vram_read_for_render(0, addr);
+                    if TRACE {
+                        trace.push(SgbLcdEvent::VramRead {
+                            dot: t + 2,
+                            address: addr as u16,
+                        });
+                    }
                     attr = if native {
                         self.vram_read_for_render(1, addr)
                     } else {
@@ -10343,6 +10424,12 @@ impl Ppu {
                     let high = phase == 4;
                     plane_tileset = lcdc & 0x10 != 0;
                     plane_address = Self::bg_tile_row_plane_addr(tile, row, plane_tileset, high);
+                    if TRACE {
+                        trace.push(SgbLcdEvent::VramRead {
+                            dot: t + 2,
+                            address: plane_address as u16,
+                        });
+                    }
                 }
                 _ => {}
             }
@@ -10653,7 +10740,7 @@ impl Ppu {
                     };
                     self.framebuffer[row_base + out_x] = color;
                     if out_x == SCREEN_WIDTH - 1 {
-                        self.dmg_final_bg_color = Some(pix.color_id);
+                        self.dmg_final_bg_color = (!self.cgb()).then_some(pix.color_id);
                     }
                     if track_sprite_priority {
                         self.line_priority[out_x] = pix.priority;
@@ -12403,6 +12490,7 @@ mod mode3_timing_tests {
                     ppu.write_reg(0xff40, 0);
                     ppu.write_reg(0xff40, 0x91);
                     // Start on the first ordinary line, after LCD-enable timing.
+                    ppu.on_lcd_enable(double_speed);
                     ppu.step_inner::<false>(454 + 80, &mut 0);
                     assert_eq!((ppu.ly, ppu.mode, ppu.mode_clock), (1, MODE_TRANSFER, 0));
                     // A harmless OBJ-enable event forces transfer onto the dot
@@ -12427,11 +12515,20 @@ mod mode3_timing_tests {
                 // this test is not only a comparison of shared implementation.
                 assert_eq!(fast.read_stat(double_speed) & 4 != 0, write_delay == 0);
                 assert_eq!(fast_if & 2 != 0, write_delay == 0);
-                for dot in 1..=4 {
+                let irq_delay = if model.is_cgb() && !double_speed {
+                    5
+                } else {
+                    write_delay
+                };
+                for dot in 1..=5 {
                     fast.step(1, &mut fast_if);
                     reference.step_inner::<false>(1, &mut reference_if);
                     assert_eq!(fast.read_stat(double_speed) & 4 != 0, dot >= write_delay);
-                    assert_eq!(fast_if & 2 != 0, dot >= write_delay);
+                    assert_eq!(
+                        fast_if & 2 != 0,
+                        dot >= irq_delay,
+                        "{model:?} double_speed={double_speed} dot={dot}"
+                    );
                     assert_eq!(fast_if, reference_if);
                 }
                 // Cross transfer/HBlank and HBlank/OAM with writes on adjacent
