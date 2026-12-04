@@ -13,7 +13,7 @@ use libtest_mimic::{Arguments, Failed, Trial};
 use vibe_emu_core::{
     cartridge::Cartridge,
     gameboy::GameBoy,
-    hardware::{CgbRevision, Model},
+    hardware::{CgbRevision, DmgBgpWriteSample, Model},
 };
 
 const GB_WIDTH: usize = 160;
@@ -265,6 +265,11 @@ fn execute_mode(
         Mode::Cgb => GameBoy::new(Model::Cgb(CgbRevision::RevC)),
     };
     if mode == Mode::Dmg {
+        // The DMG-08 reference unit samples the written BGP on the write
+        // dot. AGE's photographed DMG-C instead samples the bitwise OR.
+        gb.mmu
+            .ppu
+            .set_dmg_bgp_write_sample(DmgBgpWriteSample::Written);
         // The upstream runner presents DMG shades 0–3 as exact grayscale
         // levels. The frontend's green display palette merges two levels
         // under a luminance conversion.

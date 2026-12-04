@@ -16,6 +16,29 @@ pub enum DmgRevision {
     RevC,
 }
 
+/// Value a monochrome LCD samples when a pixel and a BGP write share a dot.
+/// The relative latch timing varies between individual Game Boys.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
+pub enum DmgBgpWriteSample {
+    /// Both values can drive the palette lines during the write.
+    #[default]
+    BitwiseOr,
+    /// The LCD samples before the new palette bits arrive.
+    Previous,
+    /// The written bits have settled when the LCD samples.
+    Written,
+}
+
+impl DmgBgpWriteSample {
+    pub(crate) fn sample(self, old: u8, written: u8) -> u8 {
+        match self {
+            Self::BitwiseOr => old | written,
+            Self::Previous => old,
+            Self::Written => written,
+        }
+    }
+}
+
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, Default)]
 /// CGB hardware revision.
 ///

@@ -502,8 +502,17 @@ impl Cpu {
     fn write8(&mut self, mmu: &mut crate::mmu::Mmu, addr: u16, val: u8) {
         self.synchronize_bus_access(mmu, addr, true);
         mmu.last_cpu_pc = Some(self.pc);
-        mmu.write_byte(addr, val);
-        self.tick(mmu, 1);
+        if addr == 0xff0f {
+            // The CPU write wins over an IRQ asserted on the first LCD
+            // dot of this M-cycle. Later requests survive the write.
+            let strobe = 1 + u16::from(self.double_speed);
+            self.tick_clocks(mmu, strobe);
+            mmu.write_byte(addr, val);
+            self.tick_clocks(mmu, 4 - strobe);
+        } else {
+            mmu.write_byte(addr, val);
+            self.tick(mmu, 1);
+        }
     }
 
     #[inline(always)]

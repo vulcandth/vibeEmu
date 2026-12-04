@@ -868,7 +868,7 @@ impl Mmu {
         let mut replacement = Box::new(Self::new(model));
         replacement.apu.restore_output_state(output_state);
         replacement.serial.connect(self.serial.take_port());
-        replacement.ppu.set_dmg_palette(self.ppu.dmg_palette());
+        replacement.ppu.copy_dmg_lcd_settings(&self.ppu);
         *self = *replacement;
     }
 
@@ -877,7 +877,7 @@ impl Mmu {
         let mut replacement = Box::new(Self::new_power_on(model));
         replacement.apu.restore_output_state(output_state);
         replacement.serial.connect(self.serial.take_port());
-        replacement.ppu.set_dmg_palette(self.ppu.dmg_palette());
+        replacement.ppu.copy_dmg_lcd_settings(&self.ppu);
         *self = *replacement;
     }
 

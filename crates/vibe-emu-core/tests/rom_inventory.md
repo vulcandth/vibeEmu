@@ -62,6 +62,15 @@ For Mealybug's `win_without_bg`, the harness allows OAM DMA and the following
 frame to finish drawing the sprite text, then compares all pixels with a DMG-B
 capture from SameBoy v1.0.2.
 
+The DMG palette references record two physical write-dot behaviors. In AGE's
+photographed `m3-bg-bgp` test, writes twelve dots apart produce a thirteen-pixel
+black stripe. The DMG-08 Gambatte captures change to the written palette on
+the write dot. The Gambatte harness selects that sampling behavior for its DMG
+unit across the suite. The core defaults to the mixed-bit behavior seen by AGE.
+The reference pixels are compared exactly in both suites.
+[AGE measurement and photo](https://github.com/c-sp/age-test-roms/tree/1f5bc10e2cb60b86c19f8d0287ff78f410c4f639/src/m3-bg-bgp)
+and [CasualPokePlayer's description of between-unit variation](https://tasvideos.org/9604S).
+
 ### Remaining exceptions
 
 * Blargg's standalone `7-timing_effect` prints the changed OAM table after

@@ -418,11 +418,15 @@ impl Sgb {
             self.native_screen = None;
         }
         for (x, pixel) in pixels.iter_mut().enumerate() {
-            self.screen[y * 160 + x] = (*pixel >> 24) as u8 & 3;
+            self.capture_pixel(y * 160 + x, *pixel);
             *pixel &= 0xffffff;
-            if let Some(screen) = &mut self.native_screen {
-                screen[y * 160 + x] = *pixel;
-            }
+        }
+    }
+
+    pub(crate) fn capture_pixel(&mut self, index: usize, pixel: u32) {
+        self.screen[index] = (pixel >> 24) as u8 & 3;
+        if let Some(screen) = &mut self.native_screen {
+            screen[index] = pixel & 0xffffff;
         }
     }
 
