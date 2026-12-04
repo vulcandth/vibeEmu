@@ -79,6 +79,9 @@ and [CasualPokePlayer's description of between-unit variation](https://tasvideos
   in WRAM before it reaches its final CRC check. This also occurs on SameBoy
   v1.0.2 with a DMG boot ROM. The aggregate runs the timing test through its
   embedded CRC check (`$7D792E7C`) and passes its final screenshot.
+  [Timing loop and expected CRC](https://github.com/retrio/gb-test-roms/blob/c240dd7d700e5c0b00a7bbba52b53e4ee67b5f15/oam_bug/source/7-timing_effect.s),
+  [WRAM entry point](https://github.com/retrio/gb-test-roms/blob/c240dd7d700e5c0b00a7bbba52b53e4ee67b5f15/oam_bug/source/common/shell.s#L29-L63),
+  [text output routine](https://github.com/retrio/gb-test-roms/blob/c240dd7d700e5c0b00a7bbba52b53e4ee67b5f15/oam_bug/source/common/shell.s#L193-L225).
 
 Sources inspected alongside each bundled `game-boy-test-roms-howto.md`:
 

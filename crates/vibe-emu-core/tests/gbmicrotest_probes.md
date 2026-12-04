@@ -91,12 +91,23 @@ for `dma_basic` and VRAM for `flood_vram`.
 
 ## Remaining suspected test defects
 
-`halt_op_dupe_delay` expects DIV `$55` after roughly 256 dots; both emulators
-produce `$01`. `stat_write_glitch_l154_d` expects IF `$E0`, but never clears the
-VBlank request after a full frame; both produce `$E1`. These two remain ignored
-pending hardware/source reconciliation, in addition to unfinished `temp`.
-An independent investigation of the DIV result is open in
-[GBMicrotest issue 3](https://github.com/aappleby/gbmicrotest/issues/3).
+* The entire body of `temp` is one NOP. Execution falls through into ROM
+  padding without publishing a result. [Upstream assembly](https://github.com/aappleby/gbmicrotest/blob/463eb6bc0fe31d61781ef63060ad6d74090c0255/tests/temp.s).
+* `halt_op_dupe_delay` resets DIV with a STAT interrupt already pending and
+  enabled. With IME clear, HALT duplicates the following NOP. The ROM then
+  executes 58 NOPs and reads DIV. Its expected `$55` would take 21,760 dots
+  since reset. vibeEmu, SameBoy and Cartouche read `$01`. The upstream issue
+  remains open for hardware confirmation. [ROM source](https://github.com/aappleby/gbmicrotest/blob/463eb6bc0fe31d61781ef63060ad6d74090c0255/tests/halt_op_dupe_delay.s),
+  [DIV register](https://gbdev.io/pandocs/Timer_and_Divider_Registers.html#ff04--div-divider-register),
+  [GBMicrotest issue 3](https://github.com/aappleby/gbmicrotest/issues/3).
+* `stat_write_glitch_l154_d` disables interrupts, clears IF, turns on the
+  LCD and waits 154 scanlines. VBlank sets IF bit 0 at line 144. The passing
+  sibling `l154_c` explicitly clears IF after this wait. Case D omits that
+  write, clears STAT and expects the same IF value, `$E0`. Both vibeEmu and
+  SameBoy read `$E1`. [Case C](https://github.com/aappleby/gbmicrotest/blob/463eb6bc0fe31d61781ef63060ad6d74090c0255/tests/stat_write_glitch_l154_c.s),
+  [case D](https://github.com/aappleby/gbmicrotest/blob/463eb6bc0fe31d61781ef63060ad6d74090c0255/tests/stat_write_glitch_l154_d.s),
+  [upstream macros](https://github.com/aappleby/gbmicrotest/blob/463eb6bc0fe31d61781ef63060ad6d74090c0255/tests/macros.inc),
+  [interrupt request behavior](https://gbdev.io/pandocs/Interrupts.html#ff0f--if-interrupt-flag).
 
 [GBMicrotest PR #2](https://github.com/aappleby/gbmicrotest/pull/2) correctly fixes
 the assembled delays in `line_153_lyc_a/b/c`. The cached and freshly downloaded
