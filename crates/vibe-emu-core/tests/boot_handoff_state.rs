@@ -1,14 +1,12 @@
 mod common;
 
-use vibe_emu_core::{cartridge::Cartridge, gameboy::GameBoy, hardware::Model};
+use vibe_emu_core::{
+    cartridge::Cartridge,
+    gameboy::{BootHandoffSnapshot, GameBoy},
+    hardware::Model,
+};
 
-const NINTENDO_LOGO: [u8; 48] = [
-    0xCE, 0xED, 0x66, 0x66, 0xCC, 0x0D, 0x00, 0x0B, 0x03, 0x73, 0x00, 0x83, 0x00, 0x0C, 0x00, 0x0D,
-    0x00, 0x08, 0x11, 0x1F, 0x88, 0x89, 0x00, 0x0E, 0xDC, 0xCC, 0x6E, 0xE6, 0xDD, 0xDD, 0xD9, 0x99,
-    0xBB, 0xBB, 0x67, 0x63, 0x6E, 0x0E, 0xEC, 0xCC, 0xDD, 0xDC, 0x99, 0x9F, 0xBB, 0xB9, 0x33, 0x3E,
-];
-
-fn build_minimal_bootable_rom(cgb: bool) -> Vec<u8> {
+fn build_minimal_bootable_rom(cgb: bool, boot: &[u8]) -> Vec<u8> {
     let mut rom = vec![0u8; 0x8000];
 
     rom[0x0100] = 0x00;
@@ -16,7 +14,9 @@ fn build_minimal_bootable_rom(cgb: bool) -> Vec<u8> {
     rom[0x0102] = 0x00;
     rom[0x0103] = 0x01;
 
-    rom[0x0104..0x0134].copy_from_slice(&NINTENDO_LOGO);
+    // The header must match the comparison bytes in the selected boot ROM.
+    let logo = if cgb { 0x42 } else { 0xa8 };
+    rom[0x0104..0x0134].copy_from_slice(&boot[logo..logo + 48]);
 
     let title = if cgb {
         b"BOOTSTATE-CGB"
@@ -45,7 +45,7 @@ fn build_minimal_bootable_rom(cgb: bool) -> Vec<u8> {
     rom
 }
 
-fn capture_bootrom_handoff_snapshot(cgb: bool) -> vibe_emu_core::gameboy::BootHandoffSnapshot {
+fn handoff_snapshots(cgb: bool) -> (BootHandoffSnapshot, BootHandoffSnapshot) {
     let boot_rom_path = if cgb {
         common::cgb_boot_rom_path()
     } else {
@@ -53,17 +53,22 @@ fn capture_bootrom_handoff_snapshot(cgb: bool) -> vibe_emu_core::gameboy::BootHa
     };
     let boot_rom = std::fs::read(boot_rom_path).expect("failed to read boot ROM");
 
-    let mut gb = GameBoy::new_power_on(Model::from_cgb_flag(cgb));
+    let cart = build_minimal_bootable_rom(cgb, &boot_rom);
+    let model = Model::from_cgb_flag(cgb);
+    let skipped = {
+        let mut gb = GameBoy::new(model);
+        gb.mmu
+            .load_cart(Cartridge::from_bytes_with_ram(cart.clone(), 0));
+        gb.capture_boot_handoff_snapshot()
+    };
+    let mut gb = GameBoy::new_power_on(model);
     gb.mmu.load_boot_rom(boot_rom);
-    gb.mmu.load_cart(Cartridge::from_bytes_with_ram(
-        build_minimal_bootable_rom(cgb),
-        0,
-    ));
+    gb.mmu.load_cart(Cartridge::from_bytes_with_ram(cart, 0));
 
     let max_steps = 20_000_000usize;
     for _ in 0..max_steps {
         if !gb.mmu.boot_mapped {
-            return gb.capture_boot_handoff_snapshot();
+            return (gb.capture_boot_handoff_snapshot(), skipped);
         }
         gb.cpu.step(&mut gb.mmu);
     }
@@ -72,15 +77,6 @@ fn capture_bootrom_handoff_snapshot(cgb: bool) -> vibe_emu_core::gameboy::BootHa
         "boot ROM did not hand off within step limit (pc={:04X}, a={:02X}, f={:02X}, div={:04X})",
         gb.cpu.pc, gb.cpu.a, gb.cpu.f, gb.mmu.timer.div
     );
-}
-
-fn capture_no_boot_snapshot(cgb: bool) -> vibe_emu_core::gameboy::BootHandoffSnapshot {
-    let mut gb = GameBoy::new(Model::from_cgb_flag(cgb));
-    gb.mmu.load_cart(Cartridge::from_bytes_with_ram(
-        build_minimal_bootable_rom(cgb),
-        0,
-    ));
-    gb.capture_boot_handoff_snapshot()
 }
 
 fn first_diff_indices<const N: usize>(left: &[u8; N], right: &[u8; N], limit: usize) -> Vec<usize> {
@@ -272,8 +268,7 @@ fn assert_snapshot_eq(
 
 #[test]
 fn dmg_no_boot_matches_bootrom_handoff() {
-    let bootrom_handoff = capture_bootrom_handoff_snapshot(false);
-    let no_boot = capture_no_boot_snapshot(false);
+    let (bootrom_handoff, no_boot) = handoff_snapshots(false);
 
     assert_snapshot_eq(&bootrom_handoff, &no_boot);
     assert_eq!(
@@ -287,8 +282,7 @@ fn dmg_no_boot_matches_bootrom_handoff() {
 
 #[test]
 fn cgb_no_boot_matches_bootrom_handoff() {
-    let bootrom_handoff = capture_bootrom_handoff_snapshot(true);
-    let no_boot = capture_no_boot_snapshot(true);
+    let (bootrom_handoff, no_boot) = handoff_snapshots(true);
 
     assert_snapshot_eq(&bootrom_handoff, &no_boot);
 }

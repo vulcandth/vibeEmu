@@ -59,9 +59,8 @@ in the assembled program.
 
 ## Reference provenance and limits
 
-The nine PNGs in `reference_screenshots/gbmicrotest/`, the 160-byte OAM snapshot
-`reference_data/gbmicrotest/dma_basic.bin`, and the 8192-byte VRAM snapshot
-`reference_data/gbmicrotest/flood_vram.bin` were generated independently with
+The nine frame digests and the digests of the 160-byte OAM and 8192-byte VRAM
+captures come from the original reference files generated independently with
 [SameBoy 1.0.2](https://github.com/LIJI32/SameBoy/tree/v1.0.2), using its DMG-B model,
 a real DMG boot ROM, the GREY palette and six normal VBlank callbacks after boot.
 OAM is zeroed once at boot handoff to match vibeEmu's deterministic initial RAM;
@@ -86,8 +85,10 @@ reference <rom.gb> <dmg_boot.bin> <output-prefix>
 ```
 
 It writes `.gray` (160x144 row-major 8-bit grayscale), `.vram` and `.oam` files.
-The PNGs encode the `.gray` bytes without scaling or filtering. Retain only OAM
-for `dma_basic` and VRAM for `flood_vram`.
+For frame digests, expand each grayscale byte G to four bytes (0, G, G, G)
+and hash the resulting stream with SHA-256. For `dma_basic` and `flood_vram`,
+hash the raw OAM and VRAM files respectively. These probes can leave the
+boot logo visible or present in memory, so only the digests are distributed.
 
 ## Remaining suspected test defects
 

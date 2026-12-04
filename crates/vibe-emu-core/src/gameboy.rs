@@ -164,6 +164,9 @@ impl GameBoy {
     /// A 600-frame limit matches SameBoy's border-borrowing window. The dot
     /// budget also bounds broken ROMs that never reach a frame boundary.
     /// Returns false for an ineligible ROM, timeout or CPU fault.
+    ///
+    /// Adapted from SameBoy v1.0.2, Core/gb.c (GB_borrow_sgb_border).
+    /// Copyright (c) 2015-2025 Lior Halphon. MIT (Expat).
     pub fn borrow_sgb_border(&mut self, boot_rom: Option<&[u8]>, max_frames: u32) -> bool {
         let Some(cart) = self.mmu.cart.as_ref() else {
             return false;

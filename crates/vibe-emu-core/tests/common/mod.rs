@@ -357,6 +357,24 @@ pub fn rom_path<P: AsRef<Path>>(relative: P) -> PathBuf {
 }
 
 #[allow(dead_code)]
+pub fn hex_digest(bytes: &[u8]) -> String {
+    bytes.iter().map(|b| format!("{b:02x}")).collect()
+}
+
+// Each pixel is a big-endian 0x00RRGGBB word in display order. A digest
+// checks the complete reference image without shipping ROM artwork.
+#[allow(dead_code)]
+pub fn frame_digest(pixels: &[u32]) -> String {
+    use sha2::{Digest, Sha256};
+
+    let mut hash = Sha256::new();
+    for pixel in pixels {
+        hash.update(pixel.to_be_bytes());
+    }
+    hex_digest(&hash.finalize())
+}
+
+#[allow(dead_code)]
 pub fn test_assets_dir() -> PathBuf {
     Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/reference_screenshots")
 }

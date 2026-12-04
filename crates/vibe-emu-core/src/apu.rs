@@ -28,7 +28,8 @@ use crate::hardware::{CgbRevision, DmgRevision, Model};
 /// effectively delaying all frame sequencer-based effects by one event.
 ///
 /// This behavior is derived from SameBoy's `skip_div_event` handling.
-/// See: <https://github.com/LIJI32/SameBoy/blob/master/Core/apu.c>
+/// Copyright (c) 2015-2025 Lior Halphon. MIT (Expat).
+/// <https://github.com/LIJI32/SameBoy/blob/v1.0.2/Core/apu.c>
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default, serde::Serialize, serde::Deserialize)]
 enum SkipDivEvent {
     #[default]
@@ -145,7 +146,8 @@ const NR44_IDX: usize = (0xFF23 - 0xFF10) as usize;
 /// Envelope clock/lock state for square and noise channels.
 ///
 /// This mechanism is derived from SameBoy's envelope clock implementation.
-/// See: <https://github.com/LIJI32/SameBoy/blob/master/Core/apu.c>
+/// Copyright (c) 2015-2025 Lior Halphon. MIT (Expat).
+/// <https://github.com/LIJI32/SameBoy/blob/v1.0.2/Core/apu.c>
 #[derive(Default, Clone, Copy)]
 #[cfg_attr(test, derive(Debug, PartialEq))]
 #[derive(serde::Serialize, serde::Deserialize)]
@@ -1640,7 +1642,8 @@ impl Apu {
     /// Update envelope clock state, handling lock conditions.
     ///
     /// Derived from SameBoy's `set_envelope_clock` function.
-    /// See: <https://github.com/LIJI32/SameBoy/blob/master/Core/apu.c>
+    /// Copyright (c) 2015-2025 Lior Halphon. MIT (Expat).
+    /// <https://github.com/LIJI32/SameBoy/blob/v1.0.2/Core/apu.c>
     #[inline]
     fn set_envelope_clock(clock: &mut EnvelopeClock, value: bool, direction_add: bool, volume: u8) {
         if clock.clock == value {
@@ -1663,7 +1666,8 @@ impl Apu {
     /// This "zombie mode" implementation is derived from SameBoy's `_nrx2_glitch` function.
     /// The complex envelope behavior when NRX2 is written while the channel is active
     /// was reverse-engineered and documented by LIJI32 in SameBoy.
-    /// See: <https://github.com/LIJI32/SameBoy/blob/master/Core/apu.c>
+    /// Copyright (c) 2015-2025 Lior Halphon. MIT (Expat).
+    /// <https://github.com/LIJI32/SameBoy/blob/v1.0.2/Core/apu.c>
     fn nrx2_glitch_step(mut vol: u8, new_v: u8, old_v: u8, lock: &mut EnvelopeClock) -> u8 {
         let old_period = old_v & 0x07;
         let new_period = new_v & 0x07;
@@ -1708,6 +1712,8 @@ impl Apu {
     }
 
     /// Apply the NRX2 write glitch ("zombie mode") to the given current volume for a square channel.
+    // Adapted from SameBoy v1.0.2, Core/apu.c (nrx2_glitch).
+    // Copyright (c) 2015-2025 Lior Halphon. MIT (Expat).
     fn apply_nrx2_glitch_square(&mut self, ch: u8, vol: u8, old_val: u8, new_val: u8) -> u8 {
         let model = self.model;
         let lock = if ch == 1 {
@@ -1729,6 +1735,8 @@ impl Apu {
         }
     }
 
+    // Adapted from SameBoy v1.0.2, Core/apu.c (_nrx2_glitch).
+    // Copyright (c) 2015-2025 Lior Halphon. MIT (Expat).
     fn nrx2_glitch_noise_step(&mut self, new_val: u8, old_val: u8) {
         let lock = &mut self.ch4_env_clock;
         if lock.clock {
@@ -1769,6 +1777,8 @@ impl Apu {
         self.ch4.envelope.volume = self.ch4.current_volume;
     }
 
+    // Adapted from SameBoy v1.0.2, Core/apu.c (nrx2_glitch).
+    // Copyright (c) 2015-2025 Lior Halphon. MIT (Expat).
     fn apply_nrx2_glitch_noise(&mut self, old_val: u8, new_val: u8) {
         if self.is_pre_de_revision() {
             self.nrx2_glitch_noise_step(0xFF, old_val);
@@ -2592,6 +2602,8 @@ impl Apu {
         }
     }
 
+    // Adapted from SameBoy v1.0.2, Core/apu.c (GB_apu_write, NR14/NR24).
+    // Copyright (c) 2015-2025 Lior Halphon. MIT (Expat).
     fn trigger_square(&mut self, idx: u8, prev_length_enable: bool) {
         let model = self.model;
         let reg_idx = if idx == 1 { 0x04 } else { 0x09 };
@@ -2823,6 +2835,8 @@ impl Apu {
         }
         self.mark_pcm_dirty();
     }
+    // Adapted from SameBoy v1.0.2, Core/apu.c (GB_apu_write, NR34).
+    // Copyright (c) 2015-2025 Lior Halphon. MIT (Expat).
     fn trigger_wave(&mut self, was_enabled: bool, prev_length_enable: bool, length_enable: bool) {
         let prev_sample = self.ch3.compute_output();
         let retrigger_bug = !self.cgb_mode() && was_enabled && self.ch3.sample_countdown == 0;
@@ -2929,6 +2943,8 @@ impl Apu {
         self.trace_noise_state("trigger", None);
     }
 
+    // Adapted from SameBoy v1.0.2, Core/apu.c (GB_apu_div_event).
+    // Copyright (c) 2015-2025 Lior Halphon. MIT (Expat).
     fn handle_div_event(&mut self) {
         // Skip mechanism for when APU was powered on while the DIV APU bit was already set.
         // Uses a 3-state machine:
@@ -3023,7 +3039,8 @@ impl Apu {
     ///
     /// The timing and behavior of sweep calculations, including the "APU bug" where
     /// the frequency is checked after adding the delta twice, is derived from SameBoy.
-    /// See: <https://github.com/LIJI32/SameBoy/blob/master/Core/apu.c>
+    /// Copyright (c) 2015-2025 Lior Halphon. MIT (Expat).
+    /// <https://github.com/LIJI32/SameBoy/blob/v1.0.2/Core/apu.c>
     fn sweep_calculation_done(&mut self) {
         let nr10 = self.regs[0x00];
         let negate = nr10 & 0x08 != 0;
@@ -3049,6 +3066,8 @@ impl Apu {
     }
 
     /// Called when (div_divider & 3) == 3 to potentially trigger a sweep calculation.
+    // Adapted from SameBoy v1.0.2, Core/apu.c (trigger_sweep_calculation).
+    // Copyright (c) 2015-2025 Lior Halphon. MIT (Expat).
     fn trigger_sweep_calculation(&mut self) {
         let nr10 = self.regs[0x00];
         let period = (nr10 >> 4) & 0x07;
@@ -3362,6 +3381,8 @@ impl Apu {
 
     // Preserve the general event loop for delayed starts, disable boundaries,
     // and divisor glitches.
+    // Adapted from SameBoy v1.0.2, Core/apu.c (GB_apu_run, noise channel).
+    // Copyright (c) 2015-2025 Lior Halphon. MIT (Expat).
     fn clock_noise_channel_2mhz_slow(&mut self, mut cycles: i32) {
         if cycles <= 0 {
             return;
@@ -3461,6 +3482,8 @@ impl Apu {
             )
     }
 
+    // Adapted from SameBoy v1.0.2, Core/apu.c (GB_apu_write, NR43/NR44).
+    // Copyright (c) 2015-2025 Lior Halphon. MIT (Expat).
     fn noise_alignment_offset(&self, divisor: i32) -> i32 {
         if divisor == 2 {
             return 0;
@@ -3600,6 +3623,8 @@ impl Apu {
         counter
     }
 
+    // Adapted from SameBoy v1.0.2, Core/apu.c (GB_apu_write, NR44).
+    // Copyright (c) 2015-2025 Lior Halphon. MIT (Expat).
     fn start_noise_channel(&mut self, from_delay: bool) {
         let was_active = self.ch4.enabled && self.ch4.dac_enabled && !self.ch4.sample_suppressed;
 

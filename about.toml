@@ -56,3 +56,12 @@ checksum = "65fc947f4bac882a2cd104ef73c246b1b037059df9f2b3a58b7f77f0b9e56071"
 path = "src/backend/xdg_desktop_portal/window_identifier/LICENSE"
 license = "MIT"
 checksum = "ae26bc7b1bc91fb8648f6a298decbb1a77090a56c9d04e2c23b8365e5f54acb5"
+
+# Reference fixtures carry upstream notices. The core crate has its own MIT license.
+[vibe-emu-core.clarify]
+license = "MIT"
+
+[[vibe-emu-core.clarify.files]]
+path = "LICENSE"
+license = "MIT"
+checksum = "061693fbddb4f6c67f2cda54fd123dd1c0151ffaf926f0dca9230d2b5285749f"

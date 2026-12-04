@@ -62,10 +62,6 @@ fn dmg_mode3_lcdc_delay_dots() -> u8 {
 
 const WRAM_BANK_SIZE: usize = 0x1000;
 
-const CGB_POST_BOOT_WRAM2_BLOCK_0900_0B7F: &[u8] = include_bytes!("cgb_post_boot_wram2.bin");
-const CGB_POST_BOOT_WRAM2_BLOCK_0B80_0C8F: &[u8] = include_bytes!("cgb_post_boot_wram2_tail.bin");
-const CGB_POST_BOOT_WRAM2_BLOCK_0C90_0CFF: &[u8] = include_bytes!("cgb_post_boot_wram2_tail2.bin");
-
 fn power_on_wram_seed(model: Model) -> u32 {
     let mut seed: u32 = 0xC0DE_1BAD;
     seed ^= if model.is_cgb() {
@@ -679,12 +675,7 @@ impl Mmu {
             for i in 0..64 {
                 wram[2][2112 + i] = if i % 2 == 0 { 0xFF } else { 0x7F };
             }
-            let end = 2304 + CGB_POST_BOOT_WRAM2_BLOCK_0900_0B7F.len();
-            wram[2][2304..end].copy_from_slice(CGB_POST_BOOT_WRAM2_BLOCK_0900_0B7F);
-            let tail_end = 2944 + CGB_POST_BOOT_WRAM2_BLOCK_0B80_0C8F.len();
-            wram[2][2944..tail_end].copy_from_slice(CGB_POST_BOOT_WRAM2_BLOCK_0B80_0C8F);
-            let tail2_end = 3216 + CGB_POST_BOOT_WRAM2_BLOCK_0C90_0CFF.len();
-            wram[2][3216..tail2_end].copy_from_slice(CGB_POST_BOOT_WRAM2_BLOCK_0C90_0CFF);
+            crate::cgb_boot::init_palette_scratch(&mut wram[2]);
         }
 
         let mut hram = [0; 0x7F];

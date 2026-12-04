@@ -60,7 +60,17 @@ The Mealybug HDMA and MBC3 RTC ROMs publish their verdict in the CPU registers
 at the final breakpoint. The harness checks the six-byte Fibonacci signature.
 For Mealybug's `win_without_bg`, the harness allows OAM DMA and the following
 frame to finish drawing the sprite text, then compares all pixels with a DMG-B
-capture from SameBoy v1.0.2.
+capture from SameBoy v1.0.2. The notice alongside the image credits Eldred
+Habert for the ROM and Matt Currie for the shared font-loading utilities.
+
+Gambatte's hexadecimal screen checks read the reference font from the downloaded
+`div/start_inc_1_dmg08_outAB.gb`. Its printer copies 16 tiles from ROM address
+`$7A00` to VRAM. The harness reads those tiles from the ROM file independently
+of the emulator's VRAM and framebuffer.
+
+The 24 Blargg sound singles compare a SHA-256 digest of the complete frame.
+Their reference digests come from the earlier DMG and CGB screenshots, using
+the same pixel palettes. The test ROMs and their font are loaded externally.
 
 The DMG palette references record two physical write-dot behaviors. In AGE's
 photographed `m3-bg-bgp` test, writes twelve dots apart produce a thirteen-pixel

@@ -11,13 +11,19 @@ readme = "README.md"
 keywords = ["gameboy", "emulator", "gbc", "dmg", "emulation"]
 categories = ["emulators", "game-development"]
 include = [
-    "src/**",
-    "tests/**",
-    "tests/reference_screenshots/**",
+    "src/**/*.rs",
+    "tests/**/*.rs",
+    "tests/**/*.txt",
+    "tests/**/*.md",
+    "tests/gbmicrotest/reference.c",
+    # These reference images carry their upstream notices alongside the PNGs.
+    "tests/reference_screenshots/mealybug-tearoom-tests/*.png",
+    "tests/reference_screenshots/mealybug-tearoom-tests/LICENSE",
+    "tests/reference_screenshots/scribbltests/*.png",
+    "tests/reference_screenshots/scribbltests/LICENSE",
     "Cargo.toml",
     "LICENSE",
     "README.md",
-    "!test_roms/**/README*",
     "THIRD_PARTY_LICENSES.md",
     "about.toml",
     "about.hbs",

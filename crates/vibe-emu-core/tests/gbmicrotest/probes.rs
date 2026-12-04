@@ -1,6 +1,6 @@
 //! Source-specific adapters for ROMs predating the FF80..FF82 protocol.
 //! None of these ROMs reads joypad input. See ../gbmicrotest_probes.md.
-use std::path::Path;
+use sha2::{Digest, Sha256};
 use vibe_emu_core::{
     cartridge::Cartridge,
     gameboy::GameBoy,
@@ -9,7 +9,7 @@ use vibe_emu_core::{
 
 pub fn handles(name: &str) -> bool {
     vram_result(name).is_some()
-        || screenshot(name).is_some()
+        || frame_digest(name).is_some()
         || matches!(
             name,
             "001-vram_unlocked.gb"
@@ -39,19 +39,38 @@ fn vram_result(name: &str) -> Option<u8> {
     })
 }
 
-fn screenshot(name: &str) -> Option<&str> {
-    match name {
-        "800-ppu-latch-scx.gb"
-        | "801-ppu-latch-scy.gb"
-        | "802-ppu-latch-tileselect.gb"
-        | "803-ppu-latch-bgdisplay.gb"
-        | "oam_sprite_trashing.gb"
-        | "ppu_scx_vs_bgp.gb"
-        | "ppu_sprite_testbench.gb"
-        | "ppu_win_vs_wx.gb"
-        | "ppu_wx_early.gb" => name.strip_suffix(".gb"),
-        _ => None,
+fn frame_digest(name: &str) -> Option<&'static str> {
+    Some(match name {
+        "800-ppu-latch-scx.gb" => {
+            "b6e13d2d7183c9f2d16c3115cb0b502fbe1184bc8c1856659f98c3145c3db55d"
+        }
+        "801-ppu-latch-scy.gb" => {
+            "425e35e9a514f297561bbec5366c6af6a333d9946ba6f4a9b53338409c99efa9"
+        }
+        "802-ppu-latch-tileselect.gb" => {
+            "a110b3f320f9823df84ac4d33a520b9403dc102e7967983e1bc085c4b679d395"
+        }
+        "803-ppu-latch-bgdisplay.gb" => {
+            "eba58964cd642faee5cf2a050fa3fe5c1259085b7de8b9e2ee888940c64fec38"
+        }
+        "oam_sprite_trashing.gb" => {
+            "bbe3016016c6f99aeff3b2697631c3e5993b89b6fe4041318b651af5bd360a2d"
+        }
+        "ppu_scx_vs_bgp.gb" => "a2da4a6d4b7704be9c03d09181bd697f08d00525c744b7f1cc8d64b536499e10",
+        "ppu_sprite_testbench.gb" => {
+            "59535865ce3e4179101661a1ba1e3416efe759545f62f4adf85316ce9b94e78b"
+        }
+        "ppu_win_vs_wx.gb" => "003aa3c249b6e2bc565f9b07e386add0149c29b8e3707fadba2f5f15640943b9",
+        "ppu_wx_early.gb" => "89d5e16a8afb5a55ea57544f6043df9dff0b46b25dffd1cad17209113020d2e9",
+        _ => return None,
+    })
+}
+
+fn compare_digest(name: &str, actual: String, expected: &str) -> Result<(), String> {
+    if actual != expected {
+        return Err(format!("{name}: expected SHA-256 {expected}, got {actual}"));
     }
+    Ok(())
 }
 
 fn equal_bytes(label: &str, actual: &[u8], expected: &[u8]) -> Result<(), String> {
@@ -122,30 +141,12 @@ pub fn run(name: &str, rom: Vec<u8>) -> Result<(), String> {
             gb.cpu.pc
         ));
     }
-    if let Some(image) = screenshot(name) {
-        let path = Path::new(env!("CARGO_MANIFEST_DIR"))
-            .join("tests/reference_screenshots/gbmicrotest")
-            .join(format!("{image}.png"));
-        let (w, h, expected) = super::common::load_png_rgb(path);
-        assert_eq!((w, h), (160, 144));
-        for (i, (&actual, &[r, g, b])) in gb
-            .mmu
-            .ppu
-            .framebuffer()
-            .iter()
-            .zip(expected.iter())
-            .enumerate()
-        {
-            let color = u32::from(r) << 16 | u32::from(g) << 8 | u32::from(b);
-            if actual != color {
-                return Err(format!(
-                    "pixel ({},{}): actual={actual:06X}, expected={color:06X}",
-                    i % 160,
-                    i / 160
-                ));
-            }
-        }
-        return Ok(());
+    if let Some(expected) = frame_digest(name) {
+        return compare_digest(
+            name,
+            super::common::frame_digest(gb.mmu.ppu.framebuffer()),
+            expected,
+        );
     }
     match name {
         "001-vram_unlocked.gb" => {
@@ -162,15 +163,15 @@ pub fn run(name: &str, rom: Vec<u8>) -> Result<(), String> {
             )
         }
         "400-dma.gb" => equal_bytes("ROM DMA", &gb.mmu.ppu.oam, &dma_rom_source),
-        "dma_basic.gb" => equal_bytes(
-            "VRAM DMA",
-            &gb.mmu.ppu.oam,
-            include_bytes!("../reference_data/gbmicrotest/dma_basic.bin"),
+        "dma_basic.gb" => compare_digest(
+            name,
+            super::common::hex_digest(&Sha256::digest(gb.mmu.ppu.oam.as_slice())),
+            "d33fb7f1a9c8c0e34bc8ba43d2833d084647ea93eada0150b70080027ab1059f",
         ),
-        "flood_vram.gb" => equal_bytes(
-            "VRAM write sweep",
-            &gb.mmu.ppu.vram[0],
-            include_bytes!("../reference_data/gbmicrotest/flood_vram.bin"),
+        "flood_vram.gb" => compare_digest(
+            name,
+            super::common::hex_digest(&Sha256::digest(gb.mmu.ppu.vram[0].as_slice())),
+            "737750910df1899c831bdb0d90ab580a435e507fefa06372bd489655bdf29fc5",
         ),
         "cpu_bus_1.gb" => equal_bytes("HRAM write loop", &gb.mmu.hram[..1], &[0x55]),
         "wave_write_to_0xC003.gb" => equal_bytes("WRAM write loop", &gb.mmu.wram[0][3..4], &[0x55]),

@@ -263,7 +263,8 @@ const VRAM_BANK_SIZE: usize = 0x2000;
 const OAM_SIZE: usize = 0xA0;
 // OBJ palette SRAM is not cleared by the native CGB bootstrap. Use a
 // reproducible power-on sample, as with WRAM. Source: Gambatte's hardware
-// capture in libgambatte/src/initstate.cpp (cgbObjpDump).
+// capture (cgbObjpDump), in FF6B auto-increment address order.
+// https://github.com/pokemon-speedrunning/gambatte-core/blob/5a41a68c25402421fb1983ddadc9faf2418ddb0f/libgambatte/src/initstate.cpp#L32
 const CGB_POWER_ON_OBPD: [u8; PAL_RAM_SIZE] = [
     0x00, 0x00, 0xf2, 0xab, 0x61, 0xc2, 0xd9, 0xba, 0x88, 0x6e, 0xdd, 0x63, 0x28, 0x27, 0xfb, 0x9f,
     0x35, 0x42, 0xd6, 0xd4, 0x50, 0x48, 0x57, 0x5e, 0x23, 0x3e, 0x3d, 0xca, 0x71, 0x21, 0x37, 0xc0,
@@ -3634,6 +3635,8 @@ impl Ppu {
         (self.mode2_y_bus, self.oam_read_for_ppu(base + 3))
     }
 
+    // Adapted from SameBoy v1.0.2, Core/display.c (vram_read).
+    // Copyright (c) 2015-2025 Lior Halphon. MIT (Expat).
     // DMG shares the VRAM address bus between OAM DMA and PPU fetches:
     // competing address bits are ORed and the fetched byte also reaches OAM.
     // CPU VRAM locks must not substitute $FF for this bus value. Only the
@@ -4464,6 +4467,8 @@ impl Ppu {
             // Window activation restarts the BG fetcher and adds the
             // corresponding mode-3 stall on DMG lines.
             if !wx_triggered && window_line_possible {
+                // Adapted from SameBoy v1.0.2, Core/display.c (GB_display_run, WX comparison).
+                // Copyright (c) 2015-2025 Lior Halphon. MIT (Expat).
                 let mut should_activate_window = false;
                 let mut activated_on_pos6 = false;
                 if wx == 0 {
@@ -5466,7 +5471,7 @@ impl Ppu {
 
     /// Commit an accessible CPU write, including DMG scan-boundary corruption.
     ///
-    /// The boundary contention algorithm follows SameBoy Core/memory.c,
+    /// The boundary contention algorithm follows SameBoy v1.0.2, Core/memory.c,
     /// Copyright (c) 2015-2025 Lior Halphon, MIT/Expat. See THIRD_PARTY_LICENSES.md.
     pub(crate) fn write_oam_byte(&mut self, addr: u16, value: u8) {
         let index = usize::from(addr - 0xFE00);
@@ -5616,6 +5621,8 @@ impl Ppu {
         Some(accessed_oam_row)
     }
 
+    // Adapted from SameBoy v1.0.2, Core/memory.c (bitwise_glitch family).
+    // Copyright (c) 2015-2025 Lior Halphon. MIT (Expat).
     #[inline]
     fn oam_bug_bitwise_glitch(a: u16, b: u16, c: u16) -> u16 {
         ((a ^ c) & (b ^ c)) ^ c
@@ -5806,6 +5813,8 @@ impl Ppu {
         }
     }
 
+    // Adapted from SameBoy v1.0.2, Core/memory.c (GB_trigger_oam_bug).
+    // Copyright (c) 2015-2025 Lior Halphon. MIT (Expat).
     fn oam_bug_trigger_write(&mut self, accessed_oam_row: usize) {
         // Trigger write corruption for the common DMG path.
         // accessed_oam_row is a byte offset within OAM and must be >= 8.
@@ -5832,6 +5841,8 @@ impl Ppu {
         }
     }
 
+    // Adapted from SameBoy v1.0.2, Core/memory.c (GB_trigger_oam_bug_read and its row corruption helpers).
+    // Copyright (c) 2015-2025 Lior Halphon. MIT (Expat).
     fn oam_bug_trigger_read(&mut self, accessed_oam_row: usize) {
         // Trigger read corruption for the common DMG path, including the
         // secondary corruption case.
@@ -9311,6 +9322,8 @@ impl Ppu {
                 }
             }
             if !wx_triggered && wy_triggered && (lcdc_cur & 0x20) != 0 {
+                // Adapted from SameBoy v1.0.2, Core/display.c (GB_display_run, WX comparison).
+                // Copyright (c) 2015-2025 Lior Halphon. MIT (Expat).
                 let mut should_activate_window = false;
                 if wx_cur == 0 {
                     if position_in_line == -7

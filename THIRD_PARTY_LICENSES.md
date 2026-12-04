@@ -37,7 +37,7 @@ For the authoritative license texts see:
 ### SameBoy (reference implementation)
 
 Used by:
-- [SameBoy](https://github.com/LIJI32/SameBoy) - APU implementation and DMG PPU/DMA contention algorithms
+- [SameBoy](https://github.com/LIJI32/SameBoy) - audio, display and Super Game Boy emulation in vibe-emu-core
 
 License text:
 ```text
@@ -64,13 +64,17 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
 ```
 
-vibeEmu's APU implementation (`crates/vibe-emu-core/src/apu.rs`) incorporates
-code and algorithms derived from SameBoy's `Core/apu.c`. DMG PPU/OAM contention
-and VRAM-to-OAM DMA bus-conflict handling in `crates/vibe-emu-core/src/ppu.rs`
-also use algorithms from SameBoy's `Core/memory.c` and `Core/display.c`.
+The following core routines adapt SameBoy v1.0.2. The source comments identify
+the corresponding upstream functions.
 
-For the authoritative full license text and source code, see:
-- <https://github.com/LIJI32/SameBoy>
+| vibe-emu-core module | Adapted behavior | SameBoy source |
+| --- | --- | --- |
+| `apu.rs` | Channel triggers, envelope writes, noise timing and DIV/sweep clocks | [Core/apu.c](https://github.com/LIJI32/SameBoy/blob/v1.0.2/Core/apu.c) |
+| `ppu.rs` | DMG OAM corruption, VRAM/DMA contention and window activation | [Core/memory.c](https://github.com/LIJI32/SameBoy/blob/v1.0.2/Core/memory.c), [Core/display.c](https://github.com/LIJI32/SameBoy/blob/v1.0.2/Core/display.c) |
+| `cgb_boot.rs` | RGB555 colors for the boot palette work area | [BootROMs/cgb_boot.asm](https://github.com/LIJI32/SameBoy/blob/v1.0.2/BootROMs/cgb_boot.asm) |
+| `sgb.rs`, `gameboy.rs` | Border transition, color fade and border borrowing | [Core/sgb.c](https://github.com/LIJI32/SameBoy/blob/v1.0.2/Core/sgb.c), [Core/gb.c](https://github.com/LIJI32/SameBoy/blob/v1.0.2/Core/gb.c) |
+
+[Upstream license](https://github.com/LIJI32/SameBoy/blob/v1.0.2/LICENSE)
 
 ## Cargo dependency license texts
 

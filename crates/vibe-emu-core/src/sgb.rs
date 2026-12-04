@@ -516,6 +516,8 @@ impl Sgb {
                 self.native_displayed.clone_from(&self.native_screen);
             }
         }
+        // Adapted from SameBoy v1.0.2, Core/sgb.c (GB_sgb_render, PCT_TRN border latch).
+        // Copyright (c) 2015-2025 Lior Halphon. MIT (Expat).
         if self.border_animation > 0 {
             self.border_animation -= 1;
             if self.border_animation == 32
@@ -542,6 +544,8 @@ impl Sgb {
     }
 
     fn render(&mut self) {
+        // Adapted from SameBoy v1.0.2, Core/sgb.c (GB_sgb_render and convert_rgb15_with_fade).
+        // Copyright (c) 2015-2025 Lior Halphon. MIT (Expat).
         let fade = u16::from(
             self.border_animation
                 .min(64u8.saturating_sub(self.border_animation)),
