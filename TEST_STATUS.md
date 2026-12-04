@@ -66,10 +66,10 @@ Combined exit code: 101
 | Category | Passed | Failed | Ignored | Measured | Total | Pass % |
 | --- | --- | --- | --- | --- | --- | --- |
 | ROM Test Suites | 4449 | 5 | 0 | 0 | 4454 | 99.9% |
-| Integration Tests | 385 | 2 | 0 | 0 | 387 | 99.5% |
+| Integration Tests | 387 | 0 | 0 | 0 | 387 | 100.0% |
 | Unit Tests | 169 | 0 | 0 | 0 | 169 | 100.0% |
 | Doc Tests | 16 | 0 | 0 | 0 | 16 | 100.0% |
-| **Overall** | 5019 | 7 | 0 | 0 | 5026 | 99.9% |
+| **Overall** | 5021 | 5 | 0 | 0 | 5026 | 99.9% |
 
 ## Detailed Results
 
@@ -4804,14 +4804,14 @@ Combined exit code: 101
 | `failed_or_corrupt_backup_is_never_accepted` | ✅ Pass |
 | `primary_success_does_not_contact_backup` | ✅ Pass |
 
-#### channel_activation (2/4 passing, 50.0%)
+#### channel_activation (4/4 passing, 100.0%)
 
 | Test | Result |
 | --- | --- |
+| `channel1_disabled_by_length_timer` | ✅ Pass |
 | `channel1_trigger_ignored_when_dac_off` | ✅ Pass |
 | `channel1_triggers_when_dac_on` | ✅ Pass |
-| `channel1_disabled_by_length_timer` | ❌ Fail |
-| `sweep_overflow_disables_channel1` | ❌ Fail |
+| `sweep_overflow_disables_channel1` | ✅ Pass |
 
 #### clock_batch (6/6 passing, 100.0%)
 
