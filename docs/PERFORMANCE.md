@@ -172,9 +172,6 @@ boot behavior and test expectations are unchanged. Three additional fixture
 regressions check primary preference, verified fallback and corrupt-data
 rejection. Empty-cache BullyGB and model-boot tests pass using the fallback.
 
-Gambatte is separate and was not rerun in this pass. The existing
-[Gambatte review](GAMBATTE_REVIEW.md) and failure inventory remain useful
-accuracy work; passing default tests does not erase those known failures.
 Windows behavior is checked by PR CI; the recorded speed measurements are
 Linux-only. Exact benchmark signatures strengthen regression evidence but do
 not establish exhaustive hardware accuracy.

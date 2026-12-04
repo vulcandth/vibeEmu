@@ -1,4 +1,5 @@
-use crate::hardware::{CgbRevision, DmgRevision, Model};
+use crate::hardware::{CgbRevision, DmgBgpWriteSample, DmgRevision, Model};
+use crate::sgb::SgbLcdEvent;
 
 #[inline]
 fn env_flag_from_str(value: &str) -> bool {
@@ -260,6 +261,16 @@ const TOTAL_SPRITES: usize = 40;
 // Internal memory sizes
 const VRAM_BANK_SIZE: usize = 0x2000;
 const OAM_SIZE: usize = 0xA0;
+// OBJ palette SRAM is not cleared by the native CGB bootstrap. Use a
+// reproducible power-on sample, as with WRAM. Source: Gambatte's hardware
+// capture (cgbObjpDump), in FF6B auto-increment address order.
+// https://github.com/pokemon-speedrunning/gambatte-core/blob/5a41a68c25402421fb1983ddadc9faf2418ddb0f/libgambatte/src/initstate.cpp#L32
+const CGB_POWER_ON_OBPD: [u8; PAL_RAM_SIZE] = [
+    0x00, 0x00, 0xf2, 0xab, 0x61, 0xc2, 0xd9, 0xba, 0x88, 0x6e, 0xdd, 0x63, 0x28, 0x27, 0xfb, 0x9f,
+    0x35, 0x42, 0xd6, 0xd4, 0x50, 0x48, 0x57, 0x5e, 0x23, 0x3e, 0x3d, 0xca, 0x71, 0x21, 0x37, 0xc0,
+    0xc6, 0xb3, 0xfb, 0xf9, 0x08, 0x00, 0x8d, 0x29, 0xa3, 0x20, 0xdb, 0x87, 0x62, 0x05, 0x5d, 0xd4,
+    0x0e, 0x08, 0xfe, 0xaf, 0x20, 0x02, 0xd7, 0xff, 0x07, 0x6a, 0x55, 0xec, 0x83, 0x40, 0x0b, 0x77,
+];
 const PAL_RAM_SIZE: usize = 0x40;
 const PAL_INDEX_MASK: u8 = 0x3F;
 const PAL_UNUSED_BIT: u8 = 0x40;
@@ -433,6 +444,10 @@ pub struct Ppu {
     render_vram_blocked: bool,
 
     model: Model,
+    #[serde(skip)]
+    sgb_trace_line: Option<u8>,
+    #[serde(skip)]
+    sgb_lcd_trace: Option<Vec<SgbLcdEvent>>,
     /// True when running a DMG cartridge on CGB hardware (DMG compatibility mode).
     dmg_compat: bool,
 
@@ -443,6 +458,9 @@ pub struct Ppu {
     ly: u8,
     lyc: u8,
     lyc_eq_ly: bool,
+    /// The IRQ comparator retains its last valid result while STAT.2 is blanked.
+    #[serde(default)]
+    held_lyc_irq_match: Option<bool>,
     /// CGB: separate value used for LYC comparison, differs from LY during
     /// line 153 quirk (LY becomes 0 early but comparison uses different timing)
     ly_for_comparison: u8,
@@ -456,8 +474,27 @@ pub struct Ppu {
 
     /// Internal window line counter
     win_line_counter: u8,
-    /// A window start has occurred in this frame (retained when WIN_EN is cleared).
-    dmg_window_triggered: bool,
+    /// DMG can match WX on the last output dot and start fetching on the next line.
+    #[serde(default)]
+    dmg_window_start_pending: bool,
+    /// Once WY matches an enabled window, subsequent lines can start the
+    /// window at WX even if software moves WY or hides the window.
+    #[serde(alias = "dmg_window_triggered")]
+    wy_matched: bool,
+    /// First transfer dot eligible for a window start on this line.
+    #[serde(default)]
+    mode3_wy_match_dot: Option<u16>,
+    /// Scheduled WX comparison dot and cost of restarting the tile fetcher.
+    #[serde(default)]
+    mode3_window_restart: Option<(u16, u16)>,
+    /// OBJ fetches after the horizontal STAT comparator has fired.
+    #[serde(default)]
+    mode3_trailing_sprite_dots: u16,
+    #[serde(default)]
+    wy_compare_delay: u8,
+    /// Delay from a normal-speed CGB LYC write reaching the comparator to IF.1.
+    #[serde(default)]
+    lyc_write_irq_delay: u8,
     /// LCD enable starts with a mode-0 interval instead of an OAM scan.
     cgb_lcd_startup: bool,
     /// The LCD stays white during the first frame after it is enabled.
@@ -530,6 +567,9 @@ pub struct Ppu {
     mode2_x_bus: u8,
     oam_scan_entry_y: i16,
     oam_scan_entry_visible: bool,
+    /// CGB samples OBJ size on both clocks of an OAM selection.
+    #[serde(default)]
+    oam_large_at_entry: bool,
     mode3_sprite_latch_index: usize,
     mode3_position_in_line: i16,
     mode3_lcd_x: u16,
@@ -551,6 +591,12 @@ pub struct Ppu {
     /// Indicates a completed frame is available in `framebuffer`
     frame_ready: bool,
     stat_irq_line: bool,
+    #[serde(default)]
+    vblank_stat_blocked: bool,
+    #[serde(default)]
+    hblank_stat_blocked: bool,
+    #[serde(default)]
+    first_oam_masked_by_vblank: bool,
     stat_irq_dirty: bool,
     // One-shot pulse used for the mode-2-on-entering-VBlank STAT quirk.
     // Used on DMG and on CGB when running in DMG-compat mode.
@@ -571,6 +617,8 @@ pub struct Ppu {
     /// Runtime DMG palette (allows choosing alternate non-green palettes)
     #[serde(with = "crate::save_state::arrays")]
     dmg_palette: [u32; 4],
+    #[serde(default)]
+    dmg_bgp_write_sample: DmgBgpWriteSample,
 
     // --- DMG timing quirks ---
     //
@@ -589,6 +637,9 @@ pub struct Ppu {
     #[serde(with = "crate::save_state::arrays")]
     dmg_obp0_events: [Mode3RegEvent; MODE3_REG_EVENTS_MAX],
     dmg_hblank_render_pending: bool,
+    /// Unmapped BG/window color still connected to BGP on the last LCD dot.
+    #[serde(default)]
+    dmg_final_bg_color: Option<u8>,
 
     // --- Mode3 LCDC timing quirks ---
     //
@@ -596,10 +647,16 @@ pub struct Ppu {
     // CGB relies on this for TILE_SEL bit mixing/glitches; DMG relies on this
     // for per-pixel BG enable behavior when bit 0 changes during mode 3.
     mode3_lcdc_base: u8,
+    #[serde(default)]
+    tile_data_latch: u8,
     mode3_lcdc_event_count: usize,
     #[serde(with = "crate::save_state::arrays")]
     mode3_lcdc_events: [Mode3LcdcEvent; MODE3_LCDC_EVENTS_MAX],
     mode3_scx_base: u8,
+    // The initial SCX comparator can wrap if software moves its target
+    // behind the discard counter before the first pixel is accepted.
+    #[serde(default)]
+    mode3_fine_discard: Option<u16>,
     mode3_scx_event_count: usize,
     #[serde(with = "crate::save_state::arrays")]
     mode3_scx_events: [Mode3RegEvent; MODE3_REG_EVENTS_MAX],
@@ -649,6 +706,8 @@ impl std::fmt::Debug for Ppu {
 #[derive(Copy, Clone, Default, serde::Serialize, serde::Deserialize)]
 struct DmgBgpEvent {
     t: u16,
+    #[serde(default)]
+    bus_dot: Option<u16>,
     x: u8,
     val: u8,
 }
@@ -978,6 +1037,8 @@ define_trace_line_filter!(
 #[derive(Copy, Clone, Default, serde::Serialize, serde::Deserialize)]
 struct Mode3LcdcEvent {
     t: u16,
+    #[serde(default)]
+    bus_dot: Option<u16>,
     x: u8,
     val: u8,
     bg_fifo: u8,
@@ -987,6 +1048,8 @@ struct Mode3LcdcEvent {
 #[derive(Copy, Clone, Default, serde::Serialize, serde::Deserialize)]
 struct Mode3RegEvent {
     t: u16,
+    #[serde(default)]
+    bus_dot: Option<u16>,
     val: u8,
 }
 
@@ -1030,19 +1093,31 @@ impl Sprite {
 }
 
 impl Ppu {
-    pub(crate) fn validate_state(&self, model: Model) -> bool {
-        self.model == model
+    pub(crate) fn validate_state(&mut self, model: Model) -> bool {
+        let valid = self.model == model
             && self.vram_bank < 2
             && self.mode < 4
             && self.stat_mode < 4
             && self.ly <= 153
-            && self.mode_clock <= 456
+            && self.mode_clock <= LINE_CYCLES
+            && self.mode3_trailing_sprite_dots <= self.mode3_target_cycles
+            && self.mode3_target_cycles <= LINE_CYCLES
+            && self
+                .mode3_fine_discard
+                .is_none_or(|discard| discard <= LINE_CYCLES)
+            && self.mode0_target_cycles <= LINE_CYCLES
+            && self.wy_compare_delay <= 4
+            && self.lyc_write_irq_delay <= 2
+            && self.mode3_window_restart.is_none_or(|(dot, cost)| {
+                dot <= LINE_CYCLES && (1..=7).contains(&cost) && cost <= self.mode3_target_cycles
+            })
             && self.sprite_count <= MAX_SPRITES_PER_LINE
             && self.oam_scan_index <= TOTAL_SPRITES
             && self.mode3_sprite_latch_index <= MAX_SPRITES_PER_LINE
             && self.mode3_obj_fetch_sprite_index < MAX_SPRITES_PER_LINE
             && self.mode3_lcd_x <= SCREEN_WIDTH as u16
             && self.dmg_bgp_event_count <= DMG_BGP_EVENTS_MAX
+            && self.dmg_final_bg_color.is_none_or(|id| id < 4)
             && self.dmg_obp0_event_count <= MODE3_REG_EVENTS_MAX
             && self.mode3_lcdc_event_count <= MODE3_LCDC_EVENTS_MAX
             && self.mode3_scx_event_count <= MODE3_REG_EVENTS_MAX
@@ -1058,7 +1133,18 @@ impl Ppu {
                     && (-8..=247).contains(&s.x)
                     && (-16..=239).contains(&s.y)
             })
-            && self.sgb.as_ref().is_none_or(|s| s.validate_state())
+            && self.sgb.as_ref().is_none_or(|s| s.validate_state());
+        if valid
+            && self.is_cgb_native_mode()
+            && self.mode == MODE_TRANSFER
+            && self.line_sprites[..self.sprite_count]
+                .iter()
+                .any(|s| !s.fetched && s.fetch_t == 0)
+        {
+            // Earlier v1 snapshots left the pending native-CGB fetch clocks at zero.
+            self.schedule_sprite_fetches(self.mode3_scx_base, self.mode3_lcdc_base);
+        }
+        valid
     }
 }
 
@@ -1076,6 +1162,8 @@ impl Ppu {
 
             render_vram_blocked: false,
             model,
+            sgb_trace_line: None,
+            sgb_lcd_trace: None,
             dmg_compat: false,
             lcdc: 0,
             stat: 0,
@@ -1084,6 +1172,7 @@ impl Ppu {
             ly: 0,
             lyc: 0,
             lyc_eq_ly: false,
+            held_lyc_irq_match: None,
             ly_for_comparison: 0,
             dma: if model.is_dmg() { 0xff } else { 0 },
             bgp: 0,
@@ -1092,13 +1181,23 @@ impl Ppu {
             wy: 0,
             wx: 0,
             win_line_counter: 0,
-            dmg_window_triggered: false,
+            dmg_window_start_pending: false,
+            wy_matched: false,
+            mode3_wy_match_dot: None,
+            mode3_window_restart: None,
+            mode3_trailing_sprite_dots: 0,
+            wy_compare_delay: 0,
+            lyc_write_irq_delay: 0,
             cgb_lcd_startup: false,
             lcd_startup_blank: false,
             bgpi: PAL_UNUSED_BIT,
             bgpd: [0; PAL_RAM_SIZE],
             obpi: PAL_UNUSED_BIT,
-            obpd: [0; PAL_RAM_SIZE],
+            obpd: if model.is_cgb() {
+                CGB_POWER_ON_OBPD
+            } else {
+                [0; PAL_RAM_SIZE]
+            },
             cgb_bg_color_table: [0; 32],
             tile_row_cache: [DecodedTileRow::EMPTY; TILE_ROW_CACHE_LEN],
             cgb_obj_color_table: [0; 32],
@@ -1133,6 +1232,7 @@ impl Ppu {
             mode2_x_bus: 0,
             oam_scan_entry_y: 0,
             oam_scan_entry_visible: false,
+            oam_large_at_entry: false,
             mode3_sprite_latch_index: 0,
             mode3_position_in_line: -16,
             mode3_lcd_x: 0,
@@ -1150,6 +1250,9 @@ impl Ppu {
             mgb_halted_dma_bus: None,
             frame_ready: false,
             stat_irq_line: false,
+            vblank_stat_blocked: false,
+            hblank_stat_blocked: false,
+            first_oam_masked_by_vblank: false,
             stat_irq_dirty: true,
             dmg_mode2_vblank_irq_pending: false,
             cgb_line153_ly0_triggered: false,
@@ -1159,6 +1262,7 @@ impl Ppu {
             dmg_startup_stage: None,
             dmg_post_startup_line2: false,
             dmg_palette: DMG_PALETTE,
+            dmg_bgp_write_sample: DmgBgpWriteSample::default(),
 
             dmg_line_bgp_base: 0,
             dmg_line_bgp_at_pixel: [0; SCREEN_WIDTH],
@@ -1168,11 +1272,14 @@ impl Ppu {
             dmg_obp0_event_count: 0,
             dmg_obp0_events: [Mode3RegEvent::default(); MODE3_REG_EVENTS_MAX],
             dmg_hblank_render_pending: false,
+            dmg_final_bg_color: None,
 
             mode3_lcdc_base: 0,
+            tile_data_latch: 0,
             mode3_lcdc_event_count: 0,
             mode3_lcdc_events: [Mode3LcdcEvent::default(); MODE3_LCDC_EVENTS_MAX],
             mode3_scx_base: 0,
+            mode3_fine_discard: None,
             mode3_scx_event_count: 0,
             mode3_scx_events: [Mode3RegEvent::default(); MODE3_REG_EVENTS_MAX],
             mode3_scy_base: 0,
@@ -1301,11 +1408,58 @@ impl Ppu {
         self.refresh_dmg_obj_color_table();
     }
 
+    fn schedule_window_y_check(&mut self) {
+        if self.wy_matched || self.lcdc & 0xa0 != 0xa0 {
+            return;
+        }
+        // At normal speed WY/LCDC writes reach the comparator on the
+        // four-dot clock. At double speed the write strobe is one LCD dot.
+        let line_dot = self.mode_clock
+            + match self.mode {
+                MODE_TRANSFER => MODE2_CYCLES,
+                MODE_HBLANK if !self.cgb_lcd_startup => MODE2_CYCLES + self.mode3_target_cycles,
+                _ => 0,
+            };
+        let phase = if !self.cgb() { 1 } else { 2 };
+        self.wy_compare_delay = if self.cgb_double_speed {
+            1
+        } else {
+            4 - ((line_dot as u8).wrapping_add(phase) & 3)
+        };
+    }
+
+    fn check_window_y(&mut self) {
+        let comparison = if self.cgb()
+            && self.mode == MODE_HBLANK
+            && !self.cgb_lcd_startup
+            && self.mode_clock + 4 + u16::from(self.cgb_double_speed) >= self.mode0_target_cycles
+        {
+            self.next_visible_ly()
+        } else if !self.cgb() {
+            self.ly_for_comparison
+        } else {
+            self.ly
+        };
+        if !self.wy_matched
+            && self.lcdc & 0xa0 == 0xa0
+            && comparison < SCREEN_HEIGHT as u8
+            && comparison == self.wy
+        {
+            self.wy_matched = true;
+            if self.mode == MODE_TRANSFER {
+                self.mode3_wy_match_dot = Some(self.mode3_render_clock());
+            }
+        }
+    }
+
     fn set_mode(&mut self, new_mode: u8) {
         let old_mode = self.mode;
         self.mode = new_mode;
         self.stat_irq_dirty = true;
 
+        if new_mode == MODE_VBLANK {
+            self.wy_matched = false;
+        }
         if new_mode == MODE_OAM {
             self.sprite_count = 0;
             self.oam_scan_index = 0;
@@ -1313,6 +1467,8 @@ impl Ppu {
             self.oam_scan_phase = 0;
             self.oam_scan_entry_y = 0;
             self.oam_scan_entry_visible = false;
+            self.oam_large_at_entry = self.cgb() && self.lcdc & 4 != 0;
+            self.latch_oam_scan_position();
         }
 
         if new_mode == MODE_TRANSFER {
@@ -1386,6 +1542,8 @@ impl Ppu {
     }
 
     fn begin_mode3_line(&mut self) {
+        self.dmg_final_bg_color = None;
+        self.hblank_stat_blocked = false;
         if self.ly == 0 && !self.cgb() {
             self.dmg_prev_line_window_active = false;
             self.dmg_prev2_line_window_active = false;
@@ -1393,12 +1551,15 @@ impl Ppu {
         self.mode3_lcdc_base = self.lcdc;
         self.mode3_lcdc_event_count = 0;
         self.mode3_scx_base = self.scx;
+        self.mode3_fine_discard = Some(u16::from(self.scx & 7));
         self.mode3_scx_event_count = 0;
         self.mode3_scy_base = self.scy;
         self.mode3_scy_event_count = 0;
         self.mode3_wx_base = self.wx;
         self.mode3_wx_event_count = 0;
         self.mode3_wy_base = self.wy;
+        self.mode3_wy_match_dot = self.wy_matched.then_some(0);
+        self.mode3_window_restart = self.window_restart_on_line();
         self.mode3_wy_event_count = 0;
         self.mode3_obj_fetch_base = 0;
         self.mode3_obj_data_stable = !self.render_vram_blocked;
@@ -1428,6 +1589,7 @@ impl Ppu {
         if let Some((old, val)) = self.mode2_scy_write.take() {
             self.mode3_scy_base = old;
             self.record_mode3_scy_event(0, val);
+            self.mode3_scy_events[0].bus_dot = Some(0);
         }
     }
 
@@ -1442,7 +1604,7 @@ impl Ppu {
     }
 
     #[inline]
-    fn is_cgb_dmg_compat_mode(&self) -> bool {
+    pub(crate) fn is_cgb_dmg_compat_mode(&self) -> bool {
         self.cgb() && self.dmg_compat
     }
 
@@ -1638,6 +1800,7 @@ impl Ppu {
         }
         if self.mode3_lcdc_event_count >= MODE3_LCDC_EVENTS_MAX {
             self.mode3_lcdc_events[MODE3_LCDC_EVENTS_MAX - 1] = Mode3LcdcEvent {
+                bus_dot: Some(self.mode_clock),
                 t,
                 x,
                 val,
@@ -1647,6 +1810,7 @@ impl Ppu {
             return;
         }
         self.mode3_lcdc_events[self.mode3_lcdc_event_count] = Mode3LcdcEvent {
+            bus_dot: Some(self.mode_clock),
             t,
             x,
             val,
@@ -1675,10 +1839,18 @@ impl Ppu {
             t
         };
         if *count >= MODE3_REG_EVENTS_MAX {
-            events[MODE3_REG_EVENTS_MAX - 1] = Mode3RegEvent { t, val };
+            events[MODE3_REG_EVENTS_MAX - 1] = Mode3RegEvent {
+                t,
+                val,
+                bus_dot: None,
+            };
             return;
         }
-        events[*count] = Mode3RegEvent { t, val };
+        events[*count] = Mode3RegEvent {
+            t,
+            val,
+            bus_dot: None,
+        };
         *count += 1;
     }
 
@@ -1694,10 +1866,18 @@ impl Ppu {
             t
         };
         if *count >= MODE3_REG_EVENTS_MAX {
-            events[MODE3_REG_EVENTS_MAX - 1] = Mode3RegEvent { t, val };
+            events[MODE3_REG_EVENTS_MAX - 1] = Mode3RegEvent {
+                t,
+                val,
+                bus_dot: None,
+            };
             return;
         }
-        events[*count] = Mode3RegEvent { t, val };
+        events[*count] = Mode3RegEvent {
+            t,
+            val,
+            bus_dot: None,
+        };
         *count += 1;
     }
 
@@ -2199,7 +2379,17 @@ impl Ppu {
         //
         // Otherwise, keep the linear timing model that works well for no-OBJ
         // DMG lines and CGB DMG-compat behavior.
-        let mut x = if dmg_mode && (self.lcdc & 0x02) != 0 {
+        let uncontended_compat = self.is_cgb_dmg_compat_mode()
+            && self.lcdc & 0x20 == 0
+            && (self.sprite_count == 0 || self.lcdc & 0x02 == 0);
+        let mut x = if uncontended_compat {
+            // With no window restart or OBJ fetch, pixels leave the FIFO on
+            // successive dots after startup and the fine-scroll discard.
+            mode3_t
+                .saturating_add_signed(self.mode3_render_offset())
+                .saturating_sub(13 + u16::from(self.scx & 7))
+                .min(SCREEN_WIDTH as u16) as u8
+        } else if dmg_mode && (self.lcdc & 0x02) != 0 {
             if self.sprite_count > 0 {
                 let phase = (mode3_t >> 2) & 1;
                 let raw = self
@@ -2227,9 +2417,6 @@ impl Ppu {
                 // FIFO startup, fine-scroll discard, and the palette latch
                 // place an uncontended DMG BGP edge 15 dots behind the bus.
                 15u16
-            } else if self.dmg_compat && self.lcdc & 0x20 == 0 {
-                (12 + i16::from(self.cgb_revision() == CgbRevision::RevE)
-                    - self.mode3_render_offset()) as u16
             } else if self.dmg_compat {
                 3
             } else {
@@ -2334,28 +2521,27 @@ impl Ppu {
             // DMG-oriented projection used for event-map sampling.
             x = x.saturating_add(5);
         }
-        if self.cgb()
-            && self.dmg_compat
-            && self.ly != 0
-            && self.cgb_revision() == CgbRevision::RevD
-            && (self.lcdc & 0x02) != 0
-            && self.sprite_count == 0
-            && self.dmg_bgp_event_count > 0
-        {
-            let prev = self.dmg_bgp_events[self.dmg_bgp_event_count - 1];
-            if mode3_t.saturating_sub(prev.t) <= 12 {
-                // On CGB DMG-compat OBJ-enabled lines without sprite fetch
-                // contention, tightly spaced BGP writes (12T apart) latch one
-                // pixel earlier than the baseline x projection.
-                x = x.saturating_sub(1);
-            }
-        }
+        let bus_dot = Some(if self.mode == MODE_HBLANK {
+            self.mode3_target_cycles + self.mode_clock
+        } else {
+            self.mode_clock
+        });
         if self.dmg_bgp_event_count >= DMG_BGP_EVENTS_MAX {
             // Saturate; keep the newest event so behavior remains stable.
-            self.dmg_bgp_events[DMG_BGP_EVENTS_MAX - 1] = DmgBgpEvent { t: mode3_t, x, val };
+            self.dmg_bgp_events[DMG_BGP_EVENTS_MAX - 1] = DmgBgpEvent {
+                t: mode3_t,
+                bus_dot,
+                x,
+                val,
+            };
             return;
         }
-        self.dmg_bgp_events[self.dmg_bgp_event_count] = DmgBgpEvent { t: mode3_t, x, val };
+        self.dmg_bgp_events[self.dmg_bgp_event_count] = DmgBgpEvent {
+            t: mode3_t,
+            bus_dot,
+            x,
+            val,
+        };
         self.dmg_bgp_event_count += 1;
     }
 
@@ -2504,7 +2690,7 @@ impl Ppu {
                     && x == transition_x
                     && !(self.ly == 0 && phase == 1 && self.sprite_count == 0)
                 {
-                    return current | ev.val;
+                    return self.dmg_bgp_write_sample.sample(current, ev.val);
                 }
                 if ev.x <= x {
                     current = ev.val;
@@ -3321,6 +3507,31 @@ impl Ppu {
         self.refresh_dmg_obj_color_table();
     }
 
+    /// Select an individual DMG's BGP write-dot behavior. This affects the
+    /// pixel latched during a write. Subsequent pixels use the written value.
+    pub fn set_dmg_bgp_write_sample(&mut self, sample: DmgBgpWriteSample) {
+        self.dmg_bgp_write_sample = sample;
+    }
+
+    /// Request the next background-only transfer on a visible SGB scanline.
+    /// The dot renderer records VRAM reads and LCD clocks while producing
+    /// the frame. A single completed scanline is retained for inspection.
+    pub fn trace_sgb_background_line(&mut self, line: u8) {
+        self.sgb_trace_line =
+            (self.model == Model::Sgb && usize::from(line) < SCREEN_HEIGHT).then_some(line);
+        self.sgb_lcd_trace = None;
+    }
+
+    /// Take the requested SGB transfer once the scanline has finished.
+    pub fn take_sgb_lcd_trace(&mut self) -> Option<Vec<SgbLcdEvent>> {
+        self.sgb_lcd_trace.take()
+    }
+
+    pub(crate) fn copy_dmg_lcd_settings(&mut self, previous: &Self) {
+        self.set_dmg_palette(previous.dmg_palette);
+        self.dmg_bgp_write_sample = previous.dmg_bgp_write_sample;
+    }
+
     /// Schedule a delayed PPU register write to take effect after `delay_dots` dot cycles.
     pub fn queue_reg_write(&mut self, addr: u16, value: u8, delay_dots: u8) {
         let delay = delay_dots.max(1);
@@ -3375,8 +3586,9 @@ impl Ppu {
         self.mode3_obj_fetch_stage = 0;
     }
 
-    fn tick_pending_reg_writes(&mut self) {
+    fn tick_pending_reg_writes(&mut self) -> bool {
         let mut i = 0usize;
+        let mut new_lyc_match = false;
         while i < self.pending_reg_write_count {
             let delay = self.pending_reg_writes[i].delay;
             if delay <= 1 {
@@ -3386,12 +3598,23 @@ impl Ppu {
                     self.pending_reg_writes[j - 1] = self.pending_reg_writes[j];
                 }
                 self.pending_reg_write_count -= 1;
+                let lyc_was_different = addr == 0xff45 && !self.lyc_eq_ly && self.lyc != val;
                 self.write_reg(addr, val);
+                if lyc_was_different
+                    && self.cgb()
+                    && !self.cgb_double_speed
+                    && self.lyc_eq_ly
+                    && self.stat & 0x40 != 0
+                    && !self.stat_irq_line
+                {
+                    new_lyc_match = true;
+                }
                 continue;
             }
             self.pending_reg_writes[i].delay = delay - 1;
             i += 1;
         }
+        new_lyc_match
     }
 
     #[inline]
@@ -3402,7 +3625,7 @@ impl Ppu {
         }
         // DMG models expose OAM DMA word-level contention on the PPU OAM read
         // path during active transfers.
-        if self.dmg_oam_dma_contention_active() {
+        if self.oam_dma_contention_active() {
             let dest = self.oam_dma_current_dest;
             let mux = ((dest & !1) | ((addr as u8) & 1)).min(0x9F);
             return self.oam[mux as usize];
@@ -3411,10 +3634,20 @@ impl Ppu {
     }
 
     #[inline]
-    fn dmg_oam_dma_contention_active(&self) -> bool {
-        !self.cgb() && (1..=0xA0).contains(&self.oam_dma_current_dest)
+    fn oam_dma_contention_active(&self) -> bool {
+        (1..=0xA0).contains(&self.oam_dma_current_dest)
     }
 
+    #[inline]
+    fn fetch_obj_attributes(&mut self, base: usize) -> (u8, u8) {
+        // The tile number uses the same OAM data latch as the mode-2 Y read.
+        // Its value can survive HBlank if DMA owns OAM at the next scan.
+        self.mode2_y_bus = self.oam_read_for_ppu(base + 2);
+        (self.mode2_y_bus, self.oam_read_for_ppu(base + 3))
+    }
+
+    // Adapted from SameBoy v1.0.2, Core/display.c (vram_read).
+    // Copyright (c) 2015-2025 Lior Halphon. MIT (Expat).
     // DMG shares the VRAM address bus between OAM DMA and PPU fetches:
     // competing address bits are ORed and the fetched byte also reaches OAM.
     // CPU VRAM locks must not substitute $FF for this bus value. Only the
@@ -3425,7 +3658,7 @@ impl Ppu {
             || self.mode != MODE_TRANSFER
             || self.mode_clock < 5
             || !self.lcd_enabled()
-            || !self.dmg_oam_dma_contention_active()
+            || !self.oam_dma_contention_active()
         {
             return;
         }
@@ -3540,27 +3773,15 @@ impl Ppu {
         }
 
         if self.is_cgb_native_mode() {
-            // Both hardware families use FIFOs. This native-CGB live timing
-            // path currently uses a simplified attribute-latch schedule; its
-            // raster-effect renderer replays a separate pixel fetcher later.
-            // Do not import the DMG-specific fetch/DMA quirks into this schedule.
-            let match_raw_x: u8 = if self.mode_clock < 8 {
-                0
-            } else {
-                (self.mode_clock - 8) as u8
-            };
-
-            while self.mode3_sprite_latch_index < self.sprite_count {
-                let idx = self.mode3_sprite_latch_index;
+            // OPRI controls pixel priority. The fetcher always visits sprites by X.
+            for idx in 0..self.sprite_count {
                 let sprite = self.line_sprites[idx];
-                let raw_x = (sprite.x + 8).clamp(0, 255) as u8;
-                if raw_x > match_raw_x {
-                    break;
+                if sprite.fetched || sprite.fetch_t > self.mode_clock {
+                    continue;
                 }
-
                 let base = sprite.oam_index * 4;
-                self.line_sprites[idx].tile = self.oam_read_for_ppu(base + 2);
-                self.line_sprites[idx].flags = self.oam_read_for_ppu(base + 3);
+                (self.line_sprites[idx].tile, self.line_sprites[idx].flags) =
+                    self.fetch_obj_attributes(base);
                 self.line_sprites[idx].fetched = true;
                 self.line_sprites[idx].obj_data_valid = false;
                 self.line_sprites[idx].fetch_t_valid = false;
@@ -3622,8 +3843,7 @@ impl Ppu {
                         MODE3_OBJ_FETCH_STAGE_ATTR_0 => {
                             let sprite = self.line_sprites[idx];
                             let base = sprite.oam_index * 4;
-                            let tile = self.oam_read_for_ppu(base + 2);
-                            let flags = self.oam_read_for_ppu(base + 3);
+                            let (tile, flags) = self.fetch_obj_attributes(base);
                             self.line_sprites[idx].tile = tile;
                             self.line_sprites[idx].flags = flags;
                             self.line_sprites[idx].clear_fetch_state();
@@ -3863,21 +4083,22 @@ impl Ppu {
         // latched remaining sprite attributes. This keeps non-fetched sprites
         // from rendering with placeholder tile/flags values.
         if self.mode_clock + 1 >= self.mode3_target_cycles {
-            while self.mode3_sprite_latch_index < self.sprite_count {
-                if self.mode3_obj_fetch_active
-                    && self.mode3_sprite_latch_index == self.mode3_obj_fetch_sprite_index
-                {
-                    self.mode3_sprite_latch_index += 1;
+            // DMG advances a cursor when a fetch starts or a sprite is skipped.
+            // Native CGB can fetch a later OAM entry first when OPRI is clear.
+            let first = if self.is_cgb_native_mode() {
+                0
+            } else {
+                self.mode3_sprite_latch_index
+            };
+            for idx in first..self.sprite_count {
+                if self.line_sprites[idx].fetched {
                     continue;
                 }
-                let sprite = self.line_sprites[self.mode3_sprite_latch_index];
-                let base = sprite.oam_index * 4;
-                self.line_sprites[self.mode3_sprite_latch_index].tile =
-                    self.oam_read_for_ppu(base + 2);
-                self.line_sprites[self.mode3_sprite_latch_index].flags =
-                    self.oam_read_for_ppu(base + 3);
-                self.line_sprites[self.mode3_sprite_latch_index].obj_data_valid = false;
-                self.line_sprites[self.mode3_sprite_latch_index].fetch_t_valid = false;
+                let base = self.line_sprites[idx].oam_index * 4;
+                self.line_sprites[idx].tile = self.oam_read_for_ppu(base + 2);
+                self.line_sprites[idx].flags = self.oam_read_for_ppu(base + 3);
+                self.line_sprites[idx].obj_data_valid = false;
+                self.line_sprites[idx].fetch_t_valid = false;
                 if obj_size_tuning.use_fetch_latch {
                     let size_16 = self.dmg_sample_obj_size_for_fetch_dot(obj_size_tuning);
                     let lcdc_for_obj = if size_16 {
@@ -3886,34 +4107,43 @@ impl Ppu {
                         self.lcdc & !0x04
                     };
                     let row_addr = self.compute_obj_row_addr_from_lcdc(
-                        self.line_sprites[self.mode3_sprite_latch_index].y,
-                        self.line_sprites[self.mode3_sprite_latch_index].tile,
-                        self.line_sprites[self.mode3_sprite_latch_index].flags,
+                        self.line_sprites[idx].y,
+                        self.line_sprites[idx].tile,
+                        self.line_sprites[idx].flags,
                         lcdc_for_obj,
                     );
-                    self.line_sprites[self.mode3_sprite_latch_index].obj_row_addr = row_addr as u16;
-                    self.line_sprites[self.mode3_sprite_latch_index].obj_row_valid = true;
-                    self.line_sprites[self.mode3_sprite_latch_index].obj_size16_low = size_16;
+                    self.line_sprites[idx].obj_row_addr = row_addr as u16;
+                    self.line_sprites[idx].obj_row_valid = true;
+                    self.line_sprites[idx].obj_size16_low = size_16;
                 } else {
-                    self.line_sprites[self.mode3_sprite_latch_index].obj_row_valid = false;
-                    self.line_sprites[self.mode3_sprite_latch_index].obj_size16_low = false;
+                    self.line_sprites[idx].obj_row_valid = false;
+                    self.line_sprites[idx].obj_size16_low = false;
                 }
-                self.mode3_sprite_latch_index += 1;
             }
+            self.mode3_sprite_latch_index = self.sprite_count;
         }
     }
 
     fn oam_scan_advance(&mut self) {
+        // The line comparison becomes active during the first OAM entry.
+        // A WY write before that sample can still prevent a match.
+        if self.oam_scan_dot < 2 && self.mode_clock >= 2 {
+            self.check_window_y();
+        }
         let limit = self.mode_clock.min(MODE2_CYCLES);
-        if self.oam_scan_phase == 0 && !self.dmg_oam_dma_contention_active() {
-            let height: i16 = if self.lcdc & 0x04 != 0 { 16 } else { 8 };
+        if self.oam_scan_phase == 0 && !self.oam_dma_contention_active() {
+            let large = self.lcdc & 4 != 0;
+            let cgb_large = self.cgb() && large;
             // A complete Y/X scan pair has no intervening observer. Odd dots
             // and DMA contention retain the original phase-by-phase path.
             while self.oam_scan_dot + 1 < limit && self.oam_scan_index < TOTAL_SPRITES {
-                let base = self.oam_scan_index * 4;
-                self.mode2_y_bus = self.oam[base];
-                self.mode2_x_bus = self.oam[base + 1];
                 let y = i16::from(self.mode2_y_bus) - 16;
+                let height = if large || self.oam_large_at_entry {
+                    16
+                } else {
+                    8
+                };
+                self.oam_large_at_entry = cgb_large;
                 self.oam_scan_entry_y = y;
                 self.oam_scan_entry_visible =
                     i16::from(self.ly) >= y && i16::from(self.ly) < y + height;
@@ -3921,6 +4151,7 @@ impl Ppu {
                     self.append_scanned_sprite(i16::from(self.mode2_x_bus) - 8);
                 }
                 self.oam_scan_index += 1;
+                self.latch_oam_scan_position();
                 self.oam_scan_dot += 2;
             }
         }
@@ -3950,30 +4181,45 @@ impl Ppu {
         self.sprite_count += 1;
     }
 
+    #[inline]
+    fn latch_oam_scan_position(&mut self) {
+        // The scanner drives the address at the start of each two-dot entry.
+        // DMA can acquire or release the bus before the height comparison.
+        if self.oam_scan_index < TOTAL_SPRITES
+            && (!self.oam_dma_contention_active() || self.mgb_halted_dma_bus.is_some())
+        {
+            let base = self.oam_scan_index * 4;
+            self.mode2_y_bus = self.oam_read_for_ppu(base);
+            self.mode2_x_bus = self.oam_read_for_ppu(base + 1);
+        }
+    }
+
     fn oam_scan_advance_dots(&mut self) {
         let limit = self.mode_clock.min(MODE2_CYCLES);
-        let sprite_height: i16 = if self.lcdc & 0x04 != 0 { 16 } else { 8 };
+        let large = self.lcdc & 4 != 0;
 
         while self.oam_scan_dot < limit && self.oam_scan_index < TOTAL_SPRITES {
-            let base = self.oam_scan_index * 4;
             match self.oam_scan_phase {
                 0 => {
-                    if !self.dmg_oam_dma_contention_active() || self.mgb_halted_dma_bus.is_some() {
-                        self.mode2_y_bus = self.oam_read_for_ppu(base);
-                        self.mode2_x_bus = self.oam_read_for_ppu(base + 1);
-                    }
                     let y = self.mode2_y_bus as i16 - 16;
+                    let sprite_height = if large || self.oam_large_at_entry {
+                        16
+                    } else {
+                        8
+                    };
                     let visible = self.ly as i16 >= y && (self.ly as i16) < y + sprite_height;
                     self.oam_scan_entry_y = y;
                     self.oam_scan_entry_visible = visible;
                     self.oam_scan_phase = 1;
                 }
                 _ => {
+                    self.oam_large_at_entry = self.cgb() && large;
                     let x = self.mode2_x_bus as i16 - 8;
                     if self.oam_scan_entry_visible && self.sprite_count < MAX_SPRITES_PER_LINE {
                         self.append_scanned_sprite(x);
                     }
                     self.oam_scan_index += 1;
+                    self.latch_oam_scan_position();
                     self.oam_scan_phase = 0;
                 }
             }
@@ -4145,7 +4391,7 @@ impl Ppu {
         }
 
         let window_line_possible =
-            (self.lcdc & 0x20) != 0 && self.ly >= self.wy && self.wx <= WINDOW_X_MAX;
+            (self.lcdc & 0x20) != 0 && self.wy_matched && self.wx <= WINDOW_X_MAX;
 
         // Discard exactly SCX & 7 pixels, rather than rounding the delay to
         // CPU M-cycles. AGE probes each fine-scroll value at the bus boundary.
@@ -4221,6 +4467,8 @@ impl Ppu {
             // Window activation restarts the BG fetcher and adds the
             // corresponding mode-3 stall on DMG lines.
             if !wx_triggered && window_line_possible {
+                // Adapted from SameBoy v1.0.2, Core/display.c (GB_display_run, WX comparison).
+                // Copyright (c) 2015-2025 Lior Halphon. MIT (Expat).
                 let mut should_activate_window = false;
                 let mut activated_on_pos6 = false;
                 if wx == 0 {
@@ -4377,26 +4625,77 @@ impl Ppu {
         cycles.clamp(MODE3_CYCLES + scx_fine, DMG_MODE3_MAX_CYCLES)
     }
 
-    fn compute_mode3_cycles_for_line(&self) -> u16 {
-        if self.is_cgb_dmg_compat_mode() && self.lcdc & 2 != 0 && self.sprite_count > 0 {
-            // Compatibility rendering retains its existing OBJ fetch schedule.
-            // Translate the CGB fetcher origin to the bus origin on scanned
-            // lines. AGB retains the full compatibility-mode OBJ duration
-            // measured by Mooneye intr_2_mode0_timing_sprites.
-            return self.dmg_compute_mode3_cycles_for_line().saturating_sub(
-                if self.ly == 0 || self.model.is_agb() {
-                    0
-                } else {
-                    2
-                },
-            );
+    fn window_restart_on_line(&self) -> Option<(u16, u16)> {
+        if self.lcdc & 0x20 == 0
+            || !self.wy_matched
+            || self.wx > if self.cgb() { WINDOW_X_MAX } else { 165 }
+        {
+            return None;
         }
+        let fine = u16::from(self.mode3_scx_base & 7);
+        // The WX comparator sees the internal X coordinate seven pixels
+        // ahead of LCD output, including the pipeline startup and SCX discard.
+        let trigger = 5 + fine + u16::from(self.wx);
+        let cost = 6 + u16::from(self.wx == 0 && fine != 0);
+        Some((trigger, cost))
+    }
 
+    fn update_window_restart(&mut self, enable_edge: Option<bool>) {
+        if self.mode != MODE_TRANSFER || !self.lcd_enabled() {
+            return;
+        }
+        let now = self.mode_clock;
+        // WX equality precedes the fetch restart. On DMG an enable can
+        // still promote the pending match before the first window tile.
+        let match_lead = if self.cgb() { 2 } else { 1 };
+        let sampled = |dot: u16| match enable_edge {
+            Some(false) if !self.cgb() => now > dot + 1,
+            Some(false) => now >= dot,
+            Some(true) if !self.cgb() => now > dot + 2,
+            _ => now > dot.saturating_sub(match_lead),
+        };
+        if let Some((dot, cost)) = self.mode3_window_restart
+            && sampled(dot)
+        {
+            // CGB continues output if WIN_EN falls during the initial fetch.
+            // Only the dots already stalled at the output have been lost.
+            if self.cgb() && self.lcdc & 0x20 == 0 && now < dot + cost {
+                let remaining = (dot + cost).saturating_sub(now + 1);
+                self.mode3_target_cycles -= remaining;
+                self.mode0_target_cycles += remaining;
+                self.set_window_restart(Some((dot, cost - remaining)));
+            }
+            return;
+        }
+        let next = self
+            .window_restart_on_line()
+            .filter(|&(dot, _)| !sampled(dot));
+        let before = self.mode3_window_restart.map_or(0, |(_, cost)| cost);
+        let after = next.map_or(0, |(_, cost)| cost);
+        self.set_window_restart(next);
+        self.mode3_target_cycles = self.mode3_target_cycles + after - before;
+        self.mode0_target_cycles = self.mode0_target_cycles + before - after;
+    }
+
+    fn set_window_restart(&mut self, restart: Option<(u16, u16)>) {
+        if self.mode3_window_restart != restart {
+            self.mode3_window_restart = restart;
+            if self.is_cgb_native_mode() && self.sprite_count > 0 {
+                let fine = self
+                    .mode3_fine_discard
+                    .unwrap_or(u16::from(self.mode3_scx_base & 7));
+                self.schedule_sprite_fetches(fine as u8, self.lcdc);
+            }
+        }
+    }
+
+    fn compute_mode3_cycles_for_line(&mut self) -> u16 {
+        self.mode3_trailing_sprite_dots = 0;
         // Fine-scroll pixels are discarded before visible output. OBJ
         // fetches then wait for the BG fetch phase and take six dots.
         let mut cycles = MODE3_CYCLES + u16::from(self.scx & 7);
         if self.lcdc & 0x20 != 0
-            && self.ly >= self.wy
+            && self.wy_matched
             && self.wx <= if self.cgb() { WINDOW_X_MAX } else { 165 }
         {
             // Restarting the BG fetcher for the window costs six dots.
@@ -4404,36 +4703,106 @@ impl Ppu {
             // (AGE stat-mode-window, in both CPU speed modes).
             cycles += 6 + u16::from(self.wx == 0 && self.scx & 7 != 0);
         }
-        if (self.lcdc & 0x02) != 0 {
-            let mut positions = [0i16; MAX_SPRITES_PER_LINE];
-            let mut count = 0;
-            for sprite in &self.line_sprites[..self.sprite_count] {
-                let raw_x = sprite.x + 8;
-                if (0..168).contains(&raw_x) {
-                    positions[count] = raw_x;
-                    count += 1;
-                }
-            }
-            positions[..count].sort_unstable();
-            let mut previous_tile = None;
-            for &raw_x in &positions[..count] {
-                if raw_x == 0 {
-                    // The first hidden X=0 fetch incurs the full wait;
-                    // subsequent objects reuse that BG-fetch alignment.
-                    cycles += if previous_tile == Some(0) { 6 } else { 11 };
-                    previous_tile = Some(0);
-                } else {
-                    let position = raw_x as u16 + u16::from(self.scx & 7);
-                    let tile = position / 8;
-                    if previous_tile != Some(tile) {
-                        cycles += 5u16.saturating_sub(position & 7);
-                    }
-                    cycles += 6;
-                    previous_tile = Some(tile);
+        let (stalls, trailing) = self.schedule_sprite_fetches(self.scx, self.lcdc);
+        self.mode3_trailing_sprite_dots = trailing;
+        cycles + stalls
+    }
+
+    fn schedule_sprite_fetches(&mut self, scx: u8, lcdc: u8) -> (u16, u16) {
+        let (stalls, trailing, attribute_dots) = self.sprite_fetch_timing(scx, lcdc, &[]);
+        if self.is_cgb_native_mode() {
+            for (sprite, dot) in self.line_sprites[..self.sprite_count]
+                .iter_mut()
+                .zip(attribute_dots)
+            {
+                if !sprite.fetched {
+                    sprite.fetch_t = dot;
                 }
             }
         }
-        cycles
+        (stalls, trailing)
+    }
+
+    fn sprite_stall_dots(&self, scx: u8, lcdc: u8, events: &[Mode3LcdcEvent]) -> (u16, u16) {
+        let (stalls, trailing, _) = self.sprite_fetch_timing(scx, lcdc, events);
+        (stalls, trailing)
+    }
+
+    fn sprite_fetch_timing(
+        &self,
+        scx: u8,
+        lcdc: u8,
+        events: &[Mode3LcdcEvent],
+    ) -> (u16, u16, [u16; MAX_SPRITES_PER_LINE]) {
+        let mut attribute_dots = [u16::MAX; MAX_SPRITES_PER_LINE];
+        if self.sprite_count == 0 || (events.is_empty() && lcdc & 2 == 0 && !self.cgb()) {
+            return (0, 0, attribute_dots);
+        }
+        let mut positions = [(0u16, 0usize); MAX_SPRITES_PER_LINE];
+        let mut count = 0;
+        for (i, sprite) in self.line_sprites[..self.sprite_count].iter().enumerate() {
+            let raw_x = sprite.x + 8;
+            if (0..168).contains(&raw_x) {
+                positions[count] = (raw_x as u16, i);
+                count += 1;
+            }
+        }
+        positions[..count].sort_unstable();
+        let fine = u16::from(scx & 7);
+        let mut previous_tile = None;
+        let mut stalls = 0;
+        let mut trailing = 0;
+        for &(raw_x, idx) in &positions[..count] {
+            let position = raw_x + fine;
+            let mut trigger = 5 + position + stalls;
+            if let Some((window_dot, cost)) = self.mode3_window_restart
+                && window_dot <= trigger
+            {
+                trigger += cost;
+            }
+            let event_dot = |e: &Mode3LcdcEvent| e.bus_dot.unwrap_or(e.t);
+            let at_trigger = events.partition_point(|e| event_dot(e) <= trigger);
+            let control = events[..at_trigger].last().map_or(lcdc, |e| e.val);
+            if !self.cgb() && control & 2 == 0 {
+                continue;
+            }
+            // OBJ waits for the BG high plane. Neighbouring sprites in the
+            // same fetch group can use the VRAM bus without a second wait.
+            // A window restart begins a fresh tile fetch on the pixel after
+            // the WX match. The sprite wait is relative to that tile's phase.
+            let window_origin = self
+                .mode3_window_restart
+                .map(|(dot, _)| dot.saturating_sub(5) + 1)
+                .filter(|&origin| origin <= position);
+            let fetch_position = position - window_origin.unwrap_or(0);
+            let tile = (
+                window_origin.is_some(),
+                if raw_x == 0 { 0 } else { fetch_position / 8 },
+            );
+            let wait = if previous_tile == Some(tile) {
+                0
+            } else if raw_x == 0 {
+                5
+            } else {
+                5u16.saturating_sub(fetch_position & 7)
+            };
+            // OAM supplies tile and flags after BG releases the fetcher and
+            // before either tile-data plane is read from VRAM.
+            attribute_dots[idx] = trigger + wait + 2;
+            let mut cost = wait + 6;
+            if !self.cgb()
+                && let Some(off) = events[at_trigger..].iter().find(|e| e.val & 2 == 0)
+            {
+                // Removing OBJ enable on DMG releases a fetch in progress.
+                cost = cost.min(event_dot(off) - trigger);
+            }
+            stalls += cost;
+            if raw_x > 166 {
+                trailing += cost;
+            }
+            previous_tile = Some(tile);
+        }
+        (stalls, trailing, attribute_dots)
     }
 
     /// Create a PPU in the default post-boot DMG state.
@@ -4523,9 +4892,12 @@ impl Ppu {
 
     pub(crate) fn on_speed_switch(&mut self, double_speed: bool) {
         self.cgb_double_speed = double_speed;
-        if double_speed && self.lcd_enabled() && self.is_cgb_native_mode() {
-            // Each switch into double speed shifts the running LCD clock
-            // by one dot relative to the CPU (AGE lcd-align-ly).
+        if double_speed != self.cgb_lcd_started_double_speed
+            && self.lcd_enabled()
+            && self.is_cgb_native_mode()
+        {
+            // Switching away from the speed at LCD enable changes the CPU
+            // strobe phase by one dot (AGE lcd-align-ly and Gambatte speedchange2).
             self.clock_hold_cycles += 1;
         }
     }
@@ -4560,7 +4932,7 @@ impl Ppu {
         self.dma = if self.cgb() { 0 } else { 0xff };
         self.bgp = 0xFC;
         self.win_line_counter = 0;
-        self.dmg_window_triggered = false;
+        self.wy_matched = false;
         self.cgb_lcd_startup = false;
 
         if self.cgb() {
@@ -4574,7 +4946,12 @@ impl Ppu {
             self.lyc = 0;
             self.bgpi = 0xC0;
             self.obpi = 0xC1;
-            self.bgpd[0] = 0xFF;
+            // The native bootstrap fills all eight BG palettes with white.
+            self.bgpd
+                .as_chunks_mut::<2>()
+                .0
+                .fill(0x7fffu16.to_le_bytes());
+            self.refresh_cgb_bg_color_table();
             self.clock_hold_cycles = 0;
         } else {
             self.stat = 0x80;
@@ -4695,9 +5072,12 @@ impl Ppu {
         let (bg0, _) = self.bgpd.split_at_mut(8);
         Self::write_palette(bg0, BG_PAL);
 
-        self.bgp = 0xE4;
-        self.obp0 = 0xD0;
-        self.obp1 = 0xE0;
+        // The boot ROM wrote four BG and eight OBJ colors with auto-increment.
+        self.bgpi = 0x88;
+        self.obpi = 0x90;
+        self.bgp = 0xfc;
+        self.obp0 = 0;
+        self.obp1 = 0;
 
         self.dmg_compat = true;
         self.refresh_palette_color_tables();
@@ -4820,11 +5200,16 @@ impl Ppu {
         *index = auto | PAL_UNUSED_BIT | next_idx;
     }
 
-    #[inline]
-    fn read_palette_data_port(data: &[u8; 64], index: &mut u8) -> u8 {
-        let val = data[Self::palette_ram_index(*index)];
-        Self::step_palette_index(index);
-        val
+    fn palette_bus_blocked(&self) -> bool {
+        self.lcd_enabled()
+            && match self.mode {
+                // The palette RAM bus changes owner independently of STAT.
+                MODE_TRANSFER => self.mode_clock >= self.cgb_register_phase(),
+                MODE_HBLANK => {
+                    !self.cgb_lcd_startup && self.mode_clock < 1 + self.cgb_register_phase()
+                }
+                _ => false,
+            }
     }
 
     #[inline]
@@ -4884,40 +5269,47 @@ impl Ppu {
             if self.cgb()
                 && ((self.mode == MODE_HBLANK
                     && !self.cgb_lcd_startup
-                    && self.mode_clock + 4 >= self.mode0_target_cycles)
+                    && self.mode_clock + 3 + u16::from(self.cgb_double_speed)
+                        >= self.mode0_target_cycles)
                     || (self.mode == MODE_VBLANK
                         && self.ly < 153
                         && self.mode_clock + 4 >= MODE1_CYCLES)
                     || (self.mode == MODE_VBLANK
                         && self.ly == 153
-                        && (4..8).contains(&self.mode_clock)))
+                        && self.mode_clock < 8
+                        && self.mode_clock
+                            >= if !self.cgb_double_speed
+                                && !matches!(
+                                    self.cgb_revision(),
+                                    CgbRevision::RevD | CgbRevision::RevE
+                                )
+                            {
+                                5
+                            } else {
+                                4
+                            }))
             {
                 return;
             }
             // Use ly_for_comparison for the LYC check (differs from LY during
             // CGB line 153 quirk)
             let mut coincide = self.ly_for_comparison == self.lyc;
-            // DMG drops the line-153 match before comparing against zero.
-            if !self.cgb()
-                && self.mode == MODE_VBLANK
-                && self.ly == 153
-                && (4..8).contains(&self.mode_clock)
-            {
+            // The pin feeding the IRQ gate holds its charge while LY is
+            // changing. STAT.2 can read zero during the same interval.
+            let blank = !self.cgb()
+                && match self.mode {
+                    MODE_VBLANK if self.ly == 153 => (4..8).contains(&self.mode_clock),
+                    MODE_VBLANK => self.mode_clock + 4 >= MODE1_CYCLES,
+                    MODE_HBLANK => {
+                        !self.cgb_lcd_startup && self.mode_clock + 4 >= self.mode0_target_cycles
+                    }
+                    _ => false,
+                };
+            if blank {
+                self.held_lyc_irq_match.get_or_insert(self.lyc_eq_ly);
                 coincide = false;
-            }
-            if !self.cgb()
-                && self.mode == MODE_HBLANK
-                && !self.cgb_lcd_startup
-                && self.mode_clock + 4 >= self.mode0_target_cycles
-            {
-                coincide = false;
-            }
-            if !self.cgb()
-                && self.mode == MODE_VBLANK
-                && self.ly < 153
-                && self.mode_clock + 4 >= MODE1_CYCLES
-            {
-                coincide = false;
+            } else if self.held_lyc_irq_match.take().is_some() {
+                self.stat_irq_dirty = true;
             }
             if coincide
                 && !self.cgb()
@@ -4941,16 +5333,25 @@ impl Ppu {
     #[inline]
     fn refresh_stat_irq_if_dirty(&mut self, if_reg: &mut u8) {
         if self.stat_irq_dirty || self.dmg_mode2_vblank_irq_pending {
-            self.update_stat_irq(if_reg);
+            self.sample_stat_irq(if_reg, true);
         }
     }
 
     pub(crate) fn write_lyc(&mut self, value: u8, double_speed: bool, if_reg: &mut u8) {
+        if value != self.lyc {
+            // The horizontal comparator samples LYC before its interrupt
+            // reaches IF. A late FF45 write can change STAT.2 independently.
+            self.capture_hblank_stat_mask(if self.cgb() {
+                if double_speed { 2 } else { 6 }
+            } else {
+                1
+            });
+        }
         if self.cgb() && self.lcd_enabled() {
             // CPU writes enter the MMU at the beginning of the M-cycle.
-            // CGB's LYC comparator sees the value at the end of that cycle;
+            // The comparator has its own write strobe;
             // a line transition during the write can still match the old LYC.
-            self.queue_reg_write(0xff45, value, if double_speed { 2 } else { 4 });
+            self.queue_reg_write(0xff45, value, if double_speed { 2 } else { 3 });
             return;
         }
         self.write_reg(0xff45, value);
@@ -4962,14 +5363,74 @@ impl Ppu {
     }
 
     pub(crate) fn write_stat(&mut self, value: u8, if_reg: &mut u8) {
-        // On physical DMG, STAT's interrupt enables briefly read as all ones
-        // on the write bus. The shared IRQ line still suppresses a new edge
-        // if another STAT source is already asserted. CGB has no write glitch.
-        if !self.cgb() && self.lcd_enabled() {
-            self.stat |= 0x78;
+        if self.cgb() && value & 0x40 == 0 {
+            self.capture_hblank_stat_mask(if self.cgb_double_speed { 1 } else { 2 });
+        }
+        // DMG drives all four enables for one dot before the written value.
+        // CGB has separate write strobes for coincidence at normal speed and
+        // for HBlank at double speed. Preserve the intervening IRQ edge.
+        // The short line-144 OAM request is still live immediately after
+        // its leading edge. A held coincidence signal masks a late enable.
+        if self.switched_lcd_double_speed()
+            && self.mode == MODE_HBLANK
+            && self.ly == 143
+            && self.lcd_enabled()
+            && (3..=4).contains(&(self.mode0_target_cycles.saturating_sub(self.mode_clock)))
+            && !self.stat_irq_line
+            && self.stat & 0x20 == 0
+            && value & 0x28 == 0x20
+        {
+            *if_reg |= 2;
+        }
+        let transient = if !self.cgb() {
+            0x78
+        } else {
+            let held = if self.cgb_double_speed {
+                0x08
+            } else if self.mode == MODE_VBLANK {
+                0x58
+            } else {
+                0x48
+            };
+            value | (self.stat & held)
+        };
+        if !self.lcd_enabled() && !self.cgb() {
+            // The comparator holds its last result while the LCD is off.
+            // The DMG STAT write pulse still reaches this gate.
+            self.write_reg(0xff41, transient);
             self.update_stat_irq(if_reg);
         }
-        self.write_reg(0xff41, value);
+        if self.lcd_enabled() && (transient ^ value) & 0x78 != 0 {
+            self.write_reg(0xff41, transient);
+            if !self.cgb() {
+                // On DMG the bus briefly enables all sources. Its falling
+                // edge precedes the next LCD dot, which may raise a new source.
+                self.update_stat_irq(if_reg);
+                self.write_reg(0xff41, value);
+                self.update_stat_irq(if_reg);
+                return;
+            }
+            // A CGB HBlank request already in the output pipeline survives
+            // clearing its enable in the last two dots of the transfer.
+            let falling = transient ^ value;
+            let delay = if self.cgb()
+                && !self.cgb_double_speed
+                && ((self.mode == MODE_TRANSFER && falling & 8 != 0)
+                    // The coincidence enable and the VBlank source reach
+                    // the comparator through the normal-speed write strobe.
+                    || (self.mode != MODE_TRANSFER && falling & 0x40 != 0)
+                    || (self.mode == MODE_VBLANK && falling & 0x10 != 0))
+            {
+                3
+            } else if self.cgb_double_speed && self.mode == MODE_TRANSFER && falling & 8 != 0 {
+                2
+            } else {
+                1
+            };
+            self.queue_reg_write(0xff41, value, delay);
+        } else {
+            self.write_reg(0xff41, value);
+        }
         self.update_stat_irq(if_reg);
     }
 
@@ -4981,13 +5442,22 @@ impl Ppu {
     pub(crate) fn oam_read_accessible_at_speed(&self, double_speed: bool) -> bool {
         // AGE's OAM reads distinguish the normal-speed read strobe from
         // the double-speed strobe, which locks earlier only on CGB E.
-        let early_lock = if !double_speed || self.cgb_revision() == CgbRevision::RevE {
+        let early_lock = if !double_speed
+            || self.cgb_revision() == CgbRevision::RevE
+            || self.switched_lcd_double_speed()
+        {
             2
         } else {
             0
         };
         if self.in_oam_pre_scan_window(early_lock, false) {
             return false;
+        }
+        if self.switched_lcd_double_speed()
+            && self.mode == MODE_TRANSFER
+            && self.mode_clock + 1 >= self.mode3_target_cycles
+        {
+            return true;
         }
         if !double_speed
             && (!self.cgb() || self.cgb_revision() != CgbRevision::RevE)
@@ -5016,10 +5486,10 @@ impl Ppu {
         if self.cgb() {
             // The write lock also covers the end of the LCD-enable mode-0
             // interval. Unlike reads, every tested CGB revision uses this edge.
-            if self.in_oam_pre_scan_window(2, true) {
+            if self.in_oam_pre_scan_window(self.oam_irq_lead(), true) {
                 return false;
             }
-            if !double_speed
+            if (!double_speed || self.switched_lcd_double_speed())
                 && self.mode == MODE_TRANSFER
                 && self.mode_clock + 1 >= self.mode3_target_cycles
             {
@@ -5031,7 +5501,7 @@ impl Ppu {
 
     /// Commit an accessible CPU write, including DMG scan-boundary corruption.
     ///
-    /// The boundary contention algorithm follows SameBoy Core/memory.c,
+    /// The boundary contention algorithm follows SameBoy v1.0.2, Core/memory.c,
     /// Copyright (c) 2015-2025 Lior Halphon, MIT/Expat. See THIRD_PARTY_LICENSES.md.
     pub(crate) fn write_oam_byte(&mut self, addr: u16, value: u8) {
         let index = usize::from(addr - 0xFE00);
@@ -5181,6 +5651,8 @@ impl Ppu {
         Some(accessed_oam_row)
     }
 
+    // Adapted from SameBoy v1.0.2, Core/memory.c (bitwise_glitch family).
+    // Copyright (c) 2015-2025 Lior Halphon. MIT (Expat).
     #[inline]
     fn oam_bug_bitwise_glitch(a: u16, b: u16, c: u16) -> u16 {
         ((a ^ c) & (b ^ c)) ^ c
@@ -5371,6 +5843,8 @@ impl Ppu {
         }
     }
 
+    // Adapted from SameBoy v1.0.2, Core/memory.c (GB_trigger_oam_bug).
+    // Copyright (c) 2015-2025 Lior Halphon. MIT (Expat).
     fn oam_bug_trigger_write(&mut self, accessed_oam_row: usize) {
         // Trigger write corruption for the common DMG path.
         // accessed_oam_row is a byte offset within OAM and must be >= 8.
@@ -5397,6 +5871,8 @@ impl Ppu {
         }
     }
 
+    // Adapted from SameBoy v1.0.2, Core/memory.c (GB_trigger_oam_bug_read and its row corruption helpers).
+    // Copyright (c) 2015-2025 Lior Halphon. MIT (Expat).
     fn oam_bug_trigger_read(&mut self, accessed_oam_row: usize) {
         // Trigger read corruption for the common DMG path, including the
         // secondary corruption case.
@@ -5560,10 +6036,7 @@ impl Ppu {
         }
         if !double_speed && self.mode == MODE_TRANSFER {
             // The normal-speed read strobe overlaps the last transfer dot.
-            // On the LCD-enable line it also precedes the first VRAM lock.
-            if self.mode_clock + 1 >= self.mode3_target_cycles
-                || (self.cgb() && self.mode_clock == 0 && self.ly == 0 && self.lcd_startup_blank)
-            {
+            if self.mode_clock + 1 >= self.mode3_target_cycles {
                 return true;
             }
         }
@@ -5572,6 +6045,14 @@ impl Ppu {
 
     /// Returns `true` if VRAM is accessible for CPU writes in the current PPU mode.
     pub fn vram_write_accessible(&self) -> bool {
+        // At normal speed the write strobe reaches VRAM after the fetcher
+        // releases it on the final transfer dot.
+        if !self.cgb_double_speed
+            && self.mode == MODE_TRANSFER
+            && self.mode_clock + 1 >= self.mode3_target_cycles
+        {
+            return true;
+        }
         self.vram_accessible_internal(false)
     }
 
@@ -5582,6 +6063,23 @@ impl Ppu {
     }
 
     fn vram_accessible_internal(&self, is_read: bool) -> bool {
+        // At normal speed the CGB's VRAM lock follows the mode transition.
+        // A CPU access aligned with dot zero can still reach the bus.
+        if self.cgb()
+            && !self.cgb_double_speed
+            && self.mode == MODE_TRANSFER
+            && self.mode_clock == 0
+        {
+            return true;
+        }
+        if self.switched_lcd_double_speed() {
+            if self.mode == MODE_OAM && self.mode_clock + 1 >= MODE2_CYCLES {
+                return false;
+            }
+            if self.mode == MODE_TRANSFER && self.mode_clock + 1 >= self.mode3_target_cycles {
+                return true;
+            }
+        }
         if self.mode == MODE_TRANSFER {
             #[cfg(feature = "ppu-trace")]
             {
@@ -5664,14 +6162,30 @@ impl Ppu {
         } else {
             4
         };
+        // The CGB counter can briefly drive the intersection of the old
+        // and new line numbers. The counter keeps ticking during VBlank.
+        let glitch_lead = if (double_speed && self.cgb_lcd_started_double_speed)
+            || (!double_speed
+                && matches!(self.cgb_revision(), CgbRevision::RevD | CgbRevision::RevE))
+        {
+            3
+        } else {
+            4
+        };
         if self.mode == MODE_VBLANK && self.lcdc & 0x80 != 0 {
             let phase = self.mode_clock + ahead;
-            if ly < 153 && phase >= MODE1_CYCLES {
-                ly += 1;
+            if ly < 153 {
+                if phase >= MODE1_CYCLES {
+                    ly += 1;
+                } else if cgb && self.mode_clock + glitch_lead >= MODE1_CYCLES {
+                    ly &= ly + 1;
+                }
             } else if ly == 153 {
                 let reset_at = if double_speed {
                     if cgb && switched_double_speed { 5 } else { 6 }
-                } else if cgb && self.cgb_revision() == CgbRevision::RevE {
+                } else if cgb
+                    && matches!(self.cgb_revision(), CgbRevision::RevD | CgbRevision::RevE)
+                {
                     5
                 } else {
                     4
@@ -5692,13 +6206,6 @@ impl Ppu {
             } else if cgb {
                 // During the counter transition both old and new LY bits
                 // drive the read bus. AGE lcd-align-ly samples this window.
-                let glitch_lead = if (double_speed && self.cgb_lcd_started_double_speed)
-                    || (!double_speed && self.cgb_revision() == CgbRevision::RevE)
-                {
-                    3
-                } else {
-                    4
-                };
                 if self.mode_clock + glitch_lead >= self.dmg_hblank_ly_advance_cycle() {
                     ly &= self.next_visible_ly();
                 }
@@ -5713,29 +6220,93 @@ impl Ppu {
         // transfer dot to a normal-speed read. Switching a running LCD
         // to double speed retains that origin; starting the LCD in double
         // speed uses the following dot (AGE stat-mode and spsw-mode0).
-        let mut mode = if double_speed {
+        let mut coincide = self.lyc_eq_ly;
+        let scan_lead = if self.cgb() && !self.cgb_lcd_started_double_speed {
+            1 + u16::from(double_speed)
+        } else {
+            0
+        };
+        let mut mode = if double_speed || scan_lead != 0 {
             self.mode
         } else {
             self.stat_mode
         };
+        if self.mode == MODE_OAM && self.mode_clock + scan_lead >= MODE2_CYCLES {
+            mode = MODE_TRANSFER;
+        }
         if self.mode == MODE_TRANSFER
             && self.mode_clock + u16::from(!double_speed || !self.cgb_lcd_started_double_speed)
                 >= self.mode3_target_cycles
         {
             mode = MODE_HBLANK;
         }
+        if scan_lead != 0 && !self.cgb_lcd_startup && self.mode == MODE_HBLANK && self.lcd_enabled()
+        {
+            // The CPU read strobe can see the next scanline before the PPU's
+            // internal mode counter rolls over. At VBlank the old LYC drops
+            // during the counter transition before STAT begins reporting mode 1.
+            let left = self.mode0_target_cycles.saturating_sub(self.mode_clock);
+            if double_speed && self.ly == 143 && left <= 4 {
+                coincide = false;
+            }
+            if left <= scan_lead - u16::from(self.ly == 143) {
+                mode = if self.ly == 143 {
+                    MODE_VBLANK
+                } else {
+                    MODE_OAM
+                };
+                coincide = self.next_visible_ly() == self.lyc;
+            }
+        }
+        // The CPU samples the comparator separately from the interrupt
+        // line. At normal speed the old match disappears before a new
+        // line can assert it. At double speed the next result is visible
+        // at the interrupt edge, including the second comparison on LY 153.
+        if self.cgb() && self.lcd_enabled() {
+            if double_speed && self.mode == MODE_VBLANK {
+                let lead = self.lyc_irq_lead();
+                if self.ly < 153 && self.mode_clock + lead >= MODE1_CYCLES {
+                    coincide = self.ly + 1 == self.lyc;
+                } else if self.ly == 153 && self.mode_clock + lead >= 8 {
+                    coincide = self.lyc == 0;
+                }
+            } else if !double_speed
+                && !matches!(self.cgb_revision(), CgbRevision::RevD | CgbRevision::RevE)
+            {
+                // Before revision D the normal-speed STAT read latch clears
+                // while neither LY drives the comparator. D/E hold the
+                // preceding result, as measured by Wilbert Pol's LY/LYC ROMs.
+                let between_lines = self.mode == MODE_HBLANK
+                    && !self.cgb_lcd_startup
+                    && self.mode_clock + 2 >= self.mode0_target_cycles;
+                let between_vblank_lines = self.mode == MODE_VBLANK
+                    && self.ly < 153
+                    && self.mode_clock + 2 >= MODE1_CYCLES;
+                let ly153_reset =
+                    self.mode == MODE_VBLANK && self.ly == 153 && (6..8).contains(&self.mode_clock);
+                if between_lines || between_vblank_lines || ly153_reset {
+                    coincide = false;
+                }
+            }
+        }
         // DMG and CGB B/C briefly report mode 0 at the end of VBlank.
-        // DMG's window is two dots, versus four on B/C; E and double
-        // speed retain mode 1 until the next frame starts.
-        if (!self.cgb() || self.cgb_revision() != CgbRevision::RevE)
+        // E and double-speed reads proceed directly to mode 2.
+        if (!self.cgb() || !matches!(self.cgb_revision(), CgbRevision::RevD | CgbRevision::RevE))
             && !double_speed
             && self.mode == MODE_VBLANK
             && self.ly == 153
-            && self.mode_clock >= MODE1_CYCLES - if self.cgb() { 4 } else { 2 }
+            && self.mode_clock >= MODE1_CYCLES - 2
         {
             mode = MODE_HBLANK;
         }
-        (self.stat & 0x78) | 0x80 | mode | if self.lyc_eq_ly { 0x04 } else { 0 }
+        if scan_lead != 0
+            && self.mode == MODE_VBLANK
+            && self.ly == 153
+            && self.mode_clock + scan_lead >= MODE1_CYCLES
+        {
+            mode = MODE_OAM;
+        }
+        (self.stat & 0x78) | 0x80 | mode | if coincide { 0x04 } else { 0 }
     }
 
     /// Inspect palette data without advancing the auto-increment index.
@@ -5776,8 +6347,8 @@ impl Ppu {
                 }
             }
             0xFF69 => {
-                if self.cgb() {
-                    Self::read_palette_data_port(&self.bgpd, &mut self.bgpi)
+                if self.cgb() && !self.palette_bus_blocked() {
+                    self.bgpd[Self::palette_ram_index(self.bgpi)]
                 } else {
                     0xFF
                 }
@@ -5790,8 +6361,8 @@ impl Ppu {
                 }
             }
             0xFF6B => {
-                if self.cgb() {
-                    Self::read_palette_data_port(&self.obpd, &mut self.obpi)
+                if self.cgb() && !self.palette_bus_blocked() {
+                    self.obpd[Self::palette_ram_index(self.obpi)]
                 } else {
                     0xFF
                 }
@@ -5841,13 +6412,45 @@ impl Ppu {
                     && was_on
                     && self.mode_clock <= self.mode3_target_cycles
                 {
+                    let changing_obj =
+                        !self.cgb() && self.sprite_count != 0 && (old_lcdc ^ val) & 2 != 0;
+                    let stalls = |ppu: &Self| {
+                        ppu.sprite_stall_dots(
+                            ppu.scx,
+                            ppu.mode3_lcdc_base,
+                            &ppu.mode3_lcdc_events[..ppu.mode3_lcdc_event_count],
+                        )
+                    };
+                    let before = if changing_obj { stalls(self).0 } else { 0 };
                     self.record_mode3_lcdc_event(self.mode3_render_clock(), val);
+                    if changing_obj {
+                        let (after, trailing) = stalls(self);
+                        self.mode3_trailing_sprite_dots = trailing;
+                        self.mode3_target_cycles = self.mode3_target_cycles + after - before;
+                        self.mode0_target_cycles = self.mode0_target_cycles + before - after;
+                    }
                 }
 
                 if (old_lcdc ^ val) & 4 != 0 {
                     self.mode3_obj_size_stable = false;
                 }
+                // WX=166 can leave a window request pending between lines.
+                // Re-enabling a pending request clocks the window row counter,
+                // before the fetcher's separate advance at the start of mode 3.
+                if !self.cgb()
+                    && self.dmg_window_start_pending
+                    && was_on
+                    && old_lcdc & 0x20 == 0
+                    && val & 0x20 != 0
+                    && (self.mode != MODE_TRANSFER || self.mode_clock <= 3)
+                {
+                    self.win_line_counter = self.win_line_counter.wrapping_add(1);
+                }
                 self.lcdc = val;
+                self.schedule_window_y_check();
+                if (old_lcdc ^ val) & 0x20 != 0 {
+                    self.update_window_restart(Some(val & 0x20 != 0));
+                }
                 // DMG: clearing OBJ enable during an active object fetch aborts
                 // that fetch; the object is skipped for this line.
                 if !self.cgb()
@@ -5871,6 +6474,7 @@ impl Ppu {
                     }
                     self.framebuffer.fill(0xFFFFFF);
                     self.lcd_startup_blank = false;
+                    self.dmg_final_bg_color = None;
                     self.mode2_scy_write = None;
                     self.dmg_lcd_restarted = false;
                     self.set_mode(MODE_HBLANK);
@@ -5879,7 +6483,8 @@ impl Ppu {
                     self.mode0_target_cycles = MODE0_CYCLES;
                     self.lcd_off_frame_cycle_accum = 0;
                     self.win_line_counter = 0;
-                    self.dmg_window_triggered = false;
+                    self.dmg_window_start_pending = false;
+                    self.wy_matched = false;
                     self.cgb_lcd_startup = false;
                     self.ly = 0;
                     self.ly_for_comparison = 0;
@@ -5954,6 +6559,14 @@ impl Ppu {
                 }
                 if self.should_record_mode3_reg_event() {
                     self.record_mode3_scy_event(self.mode3_render_clock(), val);
+                    self.mode3_scy_events[self.mode3_scy_event_count - 1].bus_dot = Some(
+                        self.mode_clock
+                            + if self.switched_lcd_double_speed() {
+                                1
+                            } else {
+                                self.cgb_register_phase()
+                            },
+                    );
                 }
                 self.scy = val;
                 if self.should_trace_lcd_reg_write() {
@@ -5978,7 +6591,45 @@ impl Ppu {
                 // repeated scroll writes must not turn a static sprite-heavy
                 // scanline into a different background fetch schedule.
                 if self.scx != val && self.should_record_mode3_reg_event() {
+                    // During startup, the fine SCX comparator is still
+                    // running. Moving its target behind the current phase
+                    // holds the LCD until the three-bit counter wraps.
+                    if self.mode == MODE_TRANSFER
+                        && (self.scx ^ val) & 7 != 0
+                        && (self.sprite_count == 0 || self.is_cgb_native_mode())
+                    {
+                        // LCD startup skips the first DMG fetcher dot.
+                        let first_pop =
+                            4 - u16::from(!self.cgb() && self.lcd_startup_blank && self.ly == 0);
+                        let compare_dot =
+                            self.mode_clock + u16::from(self.cgb() && !self.cgb_double_speed);
+                        let elapsed = compare_dot.saturating_sub(first_pop);
+                        let discard = self.mode3_fine_discard.unwrap_or_else(|| {
+                            self.mode3_target_cycles.saturating_sub(
+                                MODE3_CYCLES
+                                    + self.mode3_window_restart.map_or(0, |(_, n)| n)
+                                    + self.sprite_stall_dots(self.scx, self.lcdc, &[]).0,
+                            )
+                        });
+                        if elapsed <= discard + u16::from(!self.cgb()) {
+                            let next = elapsed + ((u16::from(val & 7).wrapping_sub(elapsed)) & 7);
+                            self.mode3_fine_discard = Some(next);
+                            // OBJ fetch waits are relative to the tile phase
+                            // established by the initial fine-scroll discard.
+                            let old_stalls = self.sprite_stall_dots(self.scx, self.lcdc, &[]).0;
+                            let (stalls, trailing) = self.schedule_sprite_fetches(val, self.lcdc);
+                            self.mode3_trailing_sprite_dots = trailing;
+                            let remaining_line =
+                                self.mode3_target_cycles + self.mode0_target_cycles;
+                            self.mode3_target_cycles =
+                                self.mode3_target_cycles + next + stalls - discard - old_stalls;
+                            self.mode0_target_cycles =
+                                remaining_line.saturating_sub(self.mode3_target_cycles);
+                        }
+                    }
                     self.record_mode3_scx_event(self.mode3_render_clock(), val);
+                    self.mode3_scx_events[self.mode3_scx_event_count - 1].bus_dot =
+                        Some(self.mode_clock);
                 }
                 if trace_scx_writes_enabled()
                     && trace_frame_window_enabled(self.frame_counter)
@@ -6009,13 +6660,30 @@ impl Ppu {
             0xFF46 => self.dma = val,
             0xFF47 => {
                 if self.is_dmg_mode() && self.ly < SCREEN_HEIGHT as u8 && self.lcdc & 0x80 != 0 {
-                    // Capture BGP changes during MODE3 for mid-scanline effects.
-                    // Compatibility rendering also captures early HBlank
-                    // writes. On physical DMG, the palette is already latched
-                    // for this line when the bus enters HBlank.
+                    let last_lcd_dot = !self.cgb()
+                        && self.mode == MODE_HBLANK
+                        && self.mode_clock == 0
+                        && !self.cgb_lcd_startup;
+                    if last_lcd_dot
+                        && !self.dmg_hblank_render_pending
+                        && let Some(id) = self.dmg_final_bg_color
+                    {
+                        // The pixel data is latched, but the physical DMG
+                        // palette still drives the LCD on the release dot.
+                        let palette = self.dmg_bgp_write_sample.sample(self.bgp, val);
+                        let color =
+                            self.dmg_bg_color_table[usize::from(palette) * 4 + usize::from(id)];
+                        let index = (usize::from(self.ly) + 1) * SCREEN_WIDTH - 1;
+                        self.framebuffer[index] = color & 0xffffff;
+                        if let Some(sgb) = &mut self.sgb {
+                            sgb.capture_pixel(index, color);
+                        }
+                    }
+                    // Deferred rendering samples the same release dot. CGB
+                    // compatibility mode has a longer palette write interval.
                     let mode3_t = if self.mode == MODE_TRANSFER {
                         self.mode3_render_clock()
-                    } else if self.is_cgb_dmg_compat_mode()
+                    } else if (self.is_cgb_dmg_compat_mode() || last_lcd_dot)
                         && self.mode == MODE_HBLANK
                         && self.mode_clock <= 8
                         && (self.dmg_hblank_render_pending
@@ -6066,6 +6734,8 @@ impl Ppu {
                             t,
                             val,
                         );
+                        self.dmg_obp0_events[self.dmg_obp0_event_count - 1].bus_dot =
+                            Some(self.mode_clock);
                     }
                 }
                 self.obp0 = val;
@@ -6077,6 +6747,8 @@ impl Ppu {
                     self.record_mode3_wy_event(self.mode3_render_clock(), val);
                 }
                 self.wy = val;
+                self.schedule_window_y_check();
+                self.update_window_restart(None);
                 if self.should_trace_lcd_reg_write() {
                     eprintln!(
                         "LCDWR frame={} ly={} mode={} mode_clock={} reg=FF4A old={:02X} new={:02X} scx={} wx={} lcdc={:02X}",
@@ -6098,6 +6770,7 @@ impl Ppu {
                     self.record_mode3_wx_event(self.mode3_render_clock(), val);
                 }
                 self.wx = val;
+                self.update_window_restart(None);
                 if self.should_trace_lcd_reg_write() {
                     eprintln!(
                         "LCDWR frame={} ly={} mode={} mode_clock={} reg=FF4B old={:02X} new={:02X} scx={} wy={} lcdc={:02X}",
@@ -6120,6 +6793,12 @@ impl Ppu {
             }
             0xFF69 => {
                 if self.cgb() {
+                    if self.palette_bus_blocked() {
+                        // The index counter receives the write strobe even while
+                        // the FIFO owns palette RAM and discards the data.
+                        Self::step_palette_index(&mut self.bgpi);
+                        return;
+                    }
                     Self::write_palette_data_port(&mut self.bgpd, &mut self.bgpi, val);
                     self.refresh_cgb_bg_color_table();
                     if self.dmg_compat {
@@ -6134,6 +6813,12 @@ impl Ppu {
             }
             0xFF6B => {
                 if self.cgb() {
+                    if self.palette_bus_blocked() {
+                        // The index counter receives the write strobe even while
+                        // the FIFO owns palette RAM and discards the data.
+                        Self::step_palette_index(&mut self.obpi);
+                        return;
+                    }
                     Self::write_palette_data_port(&mut self.obpd, &mut self.obpi, val);
                     self.refresh_cgb_obj_color_table();
                     if self.dmg_compat {
@@ -6165,19 +6850,45 @@ impl Ppu {
         self.mode0_target_cycles
     }
 
+    fn lyc_irq_lead(&self) -> u16 {
+        if self.switched_lcd_double_speed() {
+            1
+        } else {
+            2
+        }
+    }
+
     fn next_vblank_event(&self) -> u16 {
-        if self.ly != 153 || self.cgb_line153_ly0_triggered {
-            if !self.cgb() && self.ly < 153 && self.mode_clock < MODE1_CYCLES - 4 {
-                MODE1_CYCLES - 4
-            } else {
-                MODE1_CYCLES
-            }
-        } else if self.cgb() {
+        let target = if self.ly == 153 && !self.cgb_line153_ly0_triggered {
             8
-        } else if self.mode_clock < 4 {
+        } else {
+            MODE1_CYCLES
+        };
+        if self.ly == 153 && target == MODE1_CYCLES {
+            if self.cgb() {
+                if self.mode_clock + 2 < target {
+                    return target - 2;
+                }
+                let release = target - 1 - u16::from(self.switched_lcd_double_speed());
+                if self.mode_clock < release {
+                    return release;
+                }
+            }
+            if !self.cgb_double_speed {
+                return target;
+            }
+        }
+        let lead = if self.cgb_double_speed {
+            self.lyc_irq_lead()
+        } else if !self.cgb() {
             4
         } else {
-            8
+            2
+        };
+        if self.mode_clock < target - lead {
+            target - lead
+        } else {
+            target
         }
     }
 
@@ -6186,8 +6897,17 @@ impl Ppu {
         let mode2_at = self.mode0_target_cycles.saturating_sub(2);
         if !self.cgb_lcd_startup && self.mode_clock < compare_at {
             compare_at
+        } else if !self.cgb_lcd_startup
+            && self.switched_lcd_double_speed()
+            && self.mode_clock + self.oam_irq_lead() < self.mode0_target_cycles
+        {
+            self.mode0_target_cycles - self.oam_irq_lead()
         } else if !self.cgb_lcd_startup && self.mode_clock < mode2_at {
             mode2_at
+        } else if (self.switched_lcd_double_speed() || !self.cgb())
+            && self.mode_clock + 1 < self.mode0_target_cycles
+        {
+            self.mode0_target_cycles - 1
         } else {
             self.mode0_target_cycles
         }
@@ -6196,12 +6916,10 @@ impl Ppu {
     fn mode3_window_activation_possible_this_line(&self) -> bool {
         let mut lcdc = self.mode3_lcdc_base;
         let mut wx = self.mode3_wx_base;
-        let mut wy = self.mode3_wy_base;
         let mut scx = self.mode3_scx_base;
 
         let mut lcdc_idx = 0usize;
         let mut wx_idx = 0usize;
-        let mut wy_idx = 0usize;
         let mut scx_idx = 0usize;
 
         // Approximate fetcher activation timing to reject late WX/WY writes
@@ -6217,16 +6935,12 @@ impl Ppu {
                 wx = self.mode3_wx_events[wx_idx].val;
                 wx_idx += 1;
             }
-            while wy_idx < self.mode3_wy_event_count && self.mode3_wy_events[wy_idx].t == t {
-                wy = self.mode3_wy_events[wy_idx].val;
-                wy_idx += 1;
-            }
             while scx_idx < self.mode3_scx_event_count && self.mode3_scx_events[scx_idx].t == t {
                 scx = self.mode3_scx_events[scx_idx].val;
                 scx_idx += 1;
             }
 
-            if (lcdc & 0x20) == 0 || self.ly < wy {
+            if (lcdc & 0x20) == 0 || self.mode3_wy_match_dot.is_none_or(|start| t < start) {
                 continue;
             }
 
@@ -6381,11 +7095,13 @@ impl Ppu {
 
     fn render_scanline(&mut self) {
         if self.lcdc & 0x80 == 0 || self.ly as usize >= SCREEN_HEIGHT {
+            self.dmg_final_bg_color = None;
             self.dmg_prev_line_window_active = false;
             self.dmg_prev2_line_window_active = false;
             return;
         }
 
+        self.dmg_final_bg_color = (!self.cgb()).then_some(0);
         let row_base = self.ly as usize * SCREEN_WIDTH;
         let line_has_sprites = self.sprite_count > 0;
 
@@ -6409,7 +7125,11 @@ impl Ppu {
             || self.mode3_lcdc_events[..self.mode3_lcdc_event_count]
                 .iter()
                 .any(|ev| ev.val & 1 != 0);
-        let master_priority = !cgb_render || (self.lcdc & 0x01 != 0);
+        let master_priority = !cgb_render
+            || self.mode3_lcdc_base & 1 != 0
+            || self.mode3_lcdc_events[..self.mode3_lcdc_event_count]
+                .iter()
+                .any(|e| e.val & 1 != 0);
 
         // Pre-fill the scanline. When the background is disabled via LCDC bit 0
         // in DMG mode, the Game Boy outputs color 0 for every pixel and sprites
@@ -6427,11 +7147,15 @@ impl Ppu {
             }
         }
 
+        let physical_obp = self.is_cgb_dmg_compat_mode()
+            && self.dmg_obp0_event_count != 0
+            && self.needs_dot_fetcher()
+            && bg_enabled;
         let mut window_line_active_for_continuity = false;
         let prev1_window_active = self.dmg_prev_line_window_active;
         if bg_enabled {
             let window_line_active = (self.mode3_lcdc_base & 0x20) != 0
-                && self.ly >= self.mode3_wy_base
+                && self.mode3_wy_match_dot == Some(0)
                 && self.mode3_wx_base <= WINDOW_X_MAX;
             window_line_active_for_continuity = window_line_active;
             // Keep static left-edge continuity to the immediately previous
@@ -6453,29 +7177,36 @@ impl Ppu {
             let has_mode3_reg_events = self.mode3_scx_event_count > 0
                 || self.mode3_scy_event_count > 0
                 || (window_event_activity && window_possible_this_line);
-            let cgb_has_mode3_reg_events = self.mode3_scx_event_count > 0
-                || self.mode3_scy_event_count > 0
-                || (window_event_activity && window_line_active);
-            let use_fetcher = if cgb_render {
-                // CGB scanline rendering handles static lines well, but WX/WY
-                // mid-line writes need the dot fetcher to model re-activation
-                // color-0 window pixels correctly.
-                cgb_has_mode3_reg_events
-            } else {
-                has_mode3_reg_events
-                    || (window_line_active
+            let right_edge_wx = self.mode3_wx_base == 166
+                || self.mode3_wx_events[..self.mode3_wx_event_count]
+                    .iter()
+                    .any(|ev| ev.val == 166);
+            let window_enabled = self.mode3_lcdc_base & 0x20 != 0
+                || self.mode3_lcdc_events[..self.mode3_lcdc_event_count]
+                    .iter()
+                    .any(|ev| ev.val & 0x20 != 0);
+            let right_edge_window = !self.cgb()
+                && window_enabled
+                && (self.dmg_window_start_pending
+                    || (self.mode3_wy_match_dot.is_some() && right_edge_wx));
+            if !window_enabled && !self.cgb() {
+                self.dmg_window_start_pending = self.wy_matched && self.wx == 166;
+            }
+            let use_fetcher = right_edge_window
+                || has_mode3_reg_events
+                || (!cgb_render
+                    && ((window_line_active
                         && self.mode3_lcdc_events[..self.mode3_lcdc_event_count]
                             .iter()
                             .any(|ev| (ev.val ^ self.mode3_lcdc_base) & 0x20 != 0))
-                    || (window_line_active && self.mode3_wx_base <= 7)
-                    || (prev_static_window_active
-                        && self.mode3_wx_base <= 7
-                        && self.mode3_lcdc_base & 0x20 != 0)
-                    || (prev_dynamic_window_active && self.mode3_wx_event_count > 0)
-                    || (prev_dynamic_window_active
-                        && window_possible_this_line
-                        && self.mode3_wy_event_count > 0)
-            };
+                        || (window_line_active && self.mode3_wx_base <= 7)
+                        || (prev_static_window_active
+                            && self.mode3_wx_base <= 7
+                            && self.mode3_lcdc_base & 0x20 != 0)
+                        || (prev_dynamic_window_active && self.mode3_wx_event_count > 0)
+                        || (prev_dynamic_window_active
+                            && window_possible_this_line
+                            && self.mode3_wy_event_count > 0)));
             if trace_window_event_gate_enabled() && window_event_activity && !window_line_active {
                 eprintln!(
                     "WINGATE frame={} ly={} cgb_render={} use_fetcher={} win_possible={} wx_base={} wy_base={} lcdc_base={:02X} scx_ev={} scy_ev={} wx_ev={} wy_ev={} target={}",
@@ -6531,21 +7262,18 @@ impl Ppu {
                     self.mode3_wy_event_count
                 );
             }
-            if self.is_dmg_mode()
-                && self.mode3_scx_events[..self.mode3_scx_event_count]
-                    .iter()
-                    .any(|ev| (ev.val ^ self.mode3_scx_base) & 0xf8 != 0)
-                && !self.mode3_scx_events[..self.mode3_scx_event_count]
-                    .iter()
-                    .any(|ev| ev.t < 16 && (ev.val ^ self.mode3_scx_base) & 7 != 0)
-                && self.mode3_scy_event_count == 0
-                && self.mode3_lcdc_base & 0x20 == 0
+            if self.sgb_trace_line == Some(self.ly)
+                && self.mode3_lcdc_base & 0x22 == 0
                 && self.mode3_lcdc_event_count == 0
-                && (self.mode3_lcdc_base & 2 == 0 || self.sprite_count == 0)
             {
-                self.render_bg_window_scanline_lcdc_fetcher();
+                let mut trace = Vec::new();
+                self.render_scanline_with_dot_fetcher::<true>(&mut trace);
+                self.sgb_lcd_trace = Some(trace);
+                self.sgb_trace_line = None;
+            } else if self.needs_dot_fetcher() {
+                self.render_scanline_with_dot_fetcher::<false>(&mut Vec::new());
             } else if use_fetcher {
-                self.render_dmg_bg_window_scanline_with_mode3_fetcher();
+                self.render_bg_window_scanline_with_mode3_fifo();
             } else if cgb_render {
                 self.render_cgb_bg_window_scanline_with_mode3_lcdc();
             } else if self.mode3_lcdc_base & 0x20 == 0
@@ -6603,7 +7331,7 @@ impl Ppu {
                     }
                     sprite_xs[..sprite_len].sort_unstable();
                     let window_line_possible = (self.mode3_lcdc_base & 0x20) != 0
-                        && self.ly >= self.wy
+                        && self.wy_matched
                         && self.wx <= WINDOW_X_MAX;
                     let sprites_enabled = (self.mode3_lcdc_base & 0x02) != 0;
                     let fast_m = if !window_line_possible && sprites_enabled {
@@ -6798,6 +7526,15 @@ impl Ppu {
                         // DMG and CGB DMG-compat both use OBP0/OBP1 mapping.
                         let (pal_reg, pal_idx) = if s.flags & 0x10 != 0 {
                             (self.obp1, 1usize)
+                        } else if physical_obp {
+                            (
+                                Self::scroll_at_dot(
+                                    self.dmg_line_obp0_base,
+                                    &self.dmg_obp0_events[..self.dmg_obp0_event_count],
+                                    self.dmg_line_mode3_t_at_pixel[sx as usize],
+                                ),
+                                0,
+                            )
                         } else {
                             let sample_x = if first_nonzero_obj_pixel && sx >= 7 {
                                 (sx + 1).min((SCREEN_WIDTH - 1) as i16) as usize
@@ -6811,11 +7548,15 @@ impl Ppu {
                         self.dmg_obj_color_from_shade(pal_idx, shade)
                     };
                     self.framebuffer[row_base + sx as usize] = color;
+                    if sx as usize == SCREEN_WIDTH - 1 {
+                        self.dmg_final_bg_color = None;
+                    }
                     drawn[sx as usize] = true;
                 }
             }
         }
         if self.lcd_startup_blank {
+            self.dmg_final_bg_color = None;
             // LCD output is suppressed, but fetches, window counters, STAT,
             // VRAM access and frame delivery still run for the first frame.
             self.framebuffer[row_base..row_base + SCREEN_WIDTH].fill(0xFFFFFF);
@@ -6830,17 +7571,52 @@ impl Ppu {
         }
     }
 
-    /// Next native-CGB OBJ latch or end-of-transfer housekeeping dot.
+    fn hblank_irq_dot(&self) -> u16 {
+        // The horizontal STAT comparator sees X=166. A window restart or
+        // OBJ at the far right can keep the fetch bus busy beyond that edge.
+        let window = self.mode3_window_restart.map_or(0, |(dot, cost)| {
+            if dot >= 171 + u16::from(self.mode3_scx_base & 7) {
+                cost
+            } else {
+                0
+            }
+        });
+        self.mode3_target_cycles.saturating_sub(
+            self.mode3_trailing_sprite_dots + window + u16::from(self.switched_lcd_double_speed()),
+        )
+    }
+
+    fn capture_hblank_stat_mask(&mut self, lead: u16) {
+        if self.mode == MODE_TRANSFER
+            && self.stat & 0x48 == 0x48
+            && self.lyc_eq_ly
+            && self.mode_clock + lead >= self.hblank_irq_dot()
+        {
+            self.hblank_stat_blocked = true;
+        }
+    }
+
+    fn last_transfer_event(&self) -> u16 {
+        let irq = self.hblank_irq_dot();
+        if self.mode_clock < irq {
+            irq.min(self.mode3_target_cycles.saturating_sub(1))
+        } else {
+            self.mode3_target_cycles.saturating_sub(1)
+        }
+    }
+
     fn next_cgb_transfer_event(&self) -> u16 {
-        let end = self.mode3_target_cycles.saturating_sub(1);
+        let end = self.last_transfer_event();
         if self.mode3_sprite_latch_index >= self.sprite_count {
             return end;
         }
-        // OPRI can leave sprites in OAM order rather than X order. Consult
-        // exactly the next entry the dot path would inspect, without sorting.
-        let sprite = self.line_sprites[self.mode3_sprite_latch_index];
-        let raw_x = (sprite.x + 8).clamp(0, 255) as u16;
-        if raw_x == 0 { 1 } else { (raw_x + 8).min(end) }
+        self.line_sprites[..self.sprite_count]
+            .iter()
+            .filter(|sprite| !sprite.fetched)
+            .map(|sprite| sprite.fetch_t)
+            .min()
+            .unwrap_or(end)
+            .min(end)
     }
 
     // The live DMG timing FIFO and the line renderer are separate. During an
@@ -7155,8 +7931,7 @@ impl Ppu {
         let idx = self.mode3_obj_fetch_sprite_index;
         if stage == MODE3_OBJ_FETCH_STAGE_ATTR_0 {
             let base = self.line_sprites[idx].oam_index * 4;
-            let tile = self.oam_read_for_ppu(base + 2);
-            let flags = self.oam_read_for_ppu(base + 3);
+            let (tile, flags) = self.fetch_obj_attributes(base);
             let clock = self.mode3_render_clock() + 1;
             let sprite = &mut self.line_sprites[idx];
             sprite.tile = tile;
@@ -7288,6 +8063,8 @@ impl Ppu {
         if self.clock_hold_cycles != 0
             || self.stat_mode_delay != 0
             || self.pending_reg_write_count != 0
+            || self.wy_compare_delay != 0
+            || self.lyc_write_irq_delay != 0
             || self.stat_irq_dirty
             || self.dmg_mode2_vblank_irq_pending
             || (!self.cgb() && self.dmg_startup_cycle.is_some())
@@ -7304,7 +8081,7 @@ impl Ppu {
         }
         let event = match self.mode {
             MODE_TRANSFER if !(1..=0xA0).contains(&self.oam_dma_current_dest) => {
-                self.mode3_target_cycles.saturating_sub(1)
+                self.last_transfer_event()
             }
             MODE_HBLANK => {
                 if self.dmg_hblank_render_pending {
@@ -7315,7 +8092,7 @@ impl Ppu {
                 }
             }
             MODE_VBLANK => self.next_vblank_event(),
-            MODE_OAM if !self.dmg_oam_dma_contention_active() => MODE2_CYCLES,
+            MODE_OAM if !self.oam_dma_contention_active() => MODE2_CYCLES,
             _ => return 0,
         };
         event.saturating_sub(self.mode_clock.saturating_add(1))
@@ -7324,6 +8101,7 @@ impl Ppu {
     /// Advance LCD-off frame delivery and preserve the reset scanout state.
     /// Callers must settle STAT latency before batching multiple dots.
     fn advance_lcd_off(&mut self, dots: u16, if_reg: &mut u8) {
+        self.wy_compare_delay = 0;
         self.lcd_off_frame_cycle_accum += u32::from(dots);
         while self.lcd_off_frame_cycle_accum >= FRAME_DOT_CYCLES {
             self.lcd_off_frame_cycle_accum -= FRAME_DOT_CYCLES;
@@ -7339,7 +8117,7 @@ impl Ppu {
         self.ly_for_comparison = 0;
         self.mode_clock = 0;
         self.win_line_counter = 0;
-        self.dmg_window_triggered = false;
+        self.wy_matched = false;
         self.cgb_lcd_startup = false;
         self.dmg_mode2_vblank_irq_pending = false;
         self.refresh_stat_irq_if_dirty(if_reg);
@@ -7368,6 +8146,8 @@ impl Ppu {
             && self.lcdc & 0x80 == 0
             && self.stat_mode_delay == 0
             && self.pending_reg_write_count == 0
+            && self.wy_compare_delay == 0
+            && self.lyc_write_irq_delay == 0
             && !self.stat_irq_dirty
         {
             // Once pending register/STAT effects have settled, LCD-off dots
@@ -7385,6 +8165,8 @@ impl Ppu {
         if self.lcdc & 0x80 != 0
             && self.stat_mode_delay == 0
             && self.pending_reg_write_count == 0
+            && self.wy_compare_delay == 0
+            && self.lyc_write_irq_delay == 0
             && !self.stat_irq_dirty
             && !self.dmg_mode2_vblank_irq_pending
             && (self.cgb() || self.dmg_startup_cycle.is_none())
@@ -7418,6 +8200,8 @@ impl Ppu {
                     if BATCH_TRANSFER
                         && self.is_dmg_mode()
                         && remaining != 0
+                        && self.mode_clock.saturating_add(remaining)
+                            < self.last_transfer_event()
                         && remaining <= self.dmg_fifo_run_limit() =>
                 {
                     self.advance_dmg_fifo_run(remaining);
@@ -7427,6 +8211,8 @@ impl Ppu {
                     if BATCH_TRANSFER
                         && self.is_dmg_mode()
                         && remaining != 0
+                        && self.mode_clock.saturating_add(remaining)
+                            < self.last_transfer_event()
                         && remaining <= self.dmg_nonvisible_run_limit() =>
                 {
                     self.advance_dmg_nonvisible_run(remaining);
@@ -7437,7 +8223,7 @@ impl Ppu {
                         && remaining >= 8
                         && !(1..=0xA0).contains(&self.oam_dma_current_dest)
                         && self.mode_clock.saturating_add(remaining)
-                            < self.mode3_target_cycles.saturating_sub(1) =>
+                            < self.last_transfer_event() =>
                 {
                     self.advance_transfer_run(remaining);
                     return false;
@@ -7464,7 +8250,7 @@ impl Ppu {
                     }
                 }
                 MODE_OAM
-                    if !self.dmg_oam_dma_contention_active()
+                    if !self.oam_dma_contention_active()
                         && self.mode_clock.saturating_add(remaining) < MODE2_CYCLES =>
                 {
                     self.mode_clock += remaining;
@@ -7483,7 +8269,11 @@ impl Ppu {
         while remaining > 0 {
             let mut increment = 1u16;
 
-            if self.stat_mode_delay == 0 && self.pending_reg_write_count == 0 {
+            if self.stat_mode_delay == 0
+                && self.pending_reg_write_count == 0
+                && self.wy_compare_delay == 0
+                && self.lyc_write_irq_delay == 0
+            {
                 match self.mode {
                     MODE_HBLANK => {
                         let mut next_event =
@@ -7504,7 +8294,7 @@ impl Ppu {
                             increment = next_event.min(remaining);
                         }
                     }
-                    MODE_OAM if !self.dmg_oam_dma_contention_active() => {
+                    MODE_OAM if !self.oam_dma_contention_active() => {
                         let next_event = MODE2_CYCLES.saturating_sub(self.mode_clock);
                         if next_event > 0 {
                             increment = next_event.min(remaining);
@@ -7515,6 +8305,12 @@ impl Ppu {
             }
 
             remaining -= increment;
+            if self.lyc_write_irq_delay > 0 {
+                self.lyc_write_irq_delay -= 1;
+                if self.lyc_write_irq_delay == 0 {
+                    *if_reg |= 2;
+                }
+            }
 
             // Apply STAT mode-bit latency (one tick per dot).
             self.tick_stat_mode_delay();
@@ -7564,7 +8360,14 @@ impl Ppu {
             }
 
             self.mode_clock += increment;
-            self.tick_pending_reg_writes();
+            if self.wy_compare_delay > 0 {
+                self.wy_compare_delay -= 1;
+                if self.wy_compare_delay == 0 {
+                    self.check_window_y();
+                    self.update_window_restart(None);
+                }
+            }
+            let new_lyc_match = self.tick_pending_reg_writes();
 
             match self.mode {
                 MODE_HBLANK => {
@@ -7578,7 +8381,51 @@ impl Ppu {
                         self.ly_for_comparison = self.next_visible_ly();
                         self.update_lyc_compare();
                     }
-                    if !self.cgb_lcd_startup && self.mode_clock + 2 >= self.mode0_target_cycles {
+                    // On CGB the next scanline's WY comparison is clocked
+                    // before LY increments. Writes on the following dot
+                    // cannot revoke a vertical match for the new line.
+                    if self.cgb()
+                        && !self.cgb_lcd_startup
+                        && self.ly < 143
+                        && self.mode_clock + 2 == self.mode0_target_cycles
+                        && self.lcdc & 0x20 != 0
+                        && self.wy == self.ly + 1
+                    {
+                        self.wy_matched = true;
+                    }
+                    if !self.cgb_lcd_startup
+                        && self.mode_clock + self.oam_irq_lead() >= self.mode0_target_cycles
+                    {
+                        if self.ly == 143 {
+                            let left = self.mode0_target_cycles.saturating_sub(self.mode_clock);
+                            let vblank_lead = u16::from(self.switched_lcd_double_speed());
+                            // Line 144 has an OAM interrupt pulse, without an
+                            // OAM scan. CGB also samples the two sources that
+                            // can inhibit the subsequent mode-1 edge here.
+                            if left == 2 {
+                                self.vblank_stat_blocked = self.stat & 0x28 != 0;
+                            }
+                            if left == self.oam_irq_lead()
+                                && !self.stat_irq_line
+                                && self.stat & 0x20 != 0
+                            {
+                                *if_reg |= 2;
+                            }
+                            if left == vblank_lead {
+                                *if_reg |= 1;
+                                let blocked = if self.cgb() {
+                                    self.vblank_stat_blocked
+                                } else {
+                                    self.stat & 0x28 != 0
+                                };
+                                if self.stat & 0x10 != 0 {
+                                    if !blocked {
+                                        *if_reg |= 2;
+                                    }
+                                    self.stat_irq_line = true;
+                                }
+                            }
+                        }
                         self.stat_irq_dirty = true;
                     }
                     if self.dmg_hblank_render_pending
@@ -7624,7 +8471,6 @@ impl Ppu {
                                 sgb.finish_frame(self.lcdc & 0x80 != 0);
                             }
                             self.set_mode(MODE_VBLANK);
-                            *if_reg |= 0x01;
                             #[cfg(feature = "ppu-trace")]
                             if let Some(after) = debug_cycles_after
                                 && after <= 512
@@ -7648,6 +8494,24 @@ impl Ppu {
                     }
                 }
                 MODE_VBLANK => {
+                    if self.cgb() {
+                        let lead = self.lyc_irq_lead();
+                        if self.ly == 153 && self.mode_clock + 2 == MODE1_CYCLES {
+                            // Sample the outgoing VBlank enable before the
+                            // final dot's STAT write and the first OAM pulse.
+                            self.first_oam_masked_by_vblank = self.stat & 0x10 != 0;
+                        }
+                        if self.mode_clock + lead == MODE1_CYCLES
+                            || (self.ly == 153
+                                && self.mode_clock
+                                    + 1
+                                    + u16::from(self.switched_lcd_double_speed())
+                                    == MODE1_CYCLES)
+                            || (self.ly == 153 && self.mode_clock + lead == 8)
+                        {
+                            self.stat_irq_dirty = true;
+                        }
+                    }
                     self.update_lyc_compare();
                     // The line-153 comparator changes after readable LY has
                     // reset: DMG blanks the match at dot 4 and compares zero
@@ -7672,7 +8536,7 @@ impl Ppu {
                             self.ly = 0;
                             self.frame_ready = false;
                             self.win_line_counter = 0;
-                            self.dmg_window_triggered = false;
+                            self.wy_matched = false;
                             self.cgb_lcd_startup = false;
                             self.frame_counter = self.frame_counter.wrapping_add(1);
                             self.set_mode(MODE_OAM);
@@ -7689,7 +8553,7 @@ impl Ppu {
                                 self.ly_for_comparison = 0;
                                 self.frame_ready = false;
                                 self.win_line_counter = 0;
-                                self.dmg_window_triggered = false;
+                                self.wy_matched = false;
                                 self.cgb_lcd_startup = false;
                                 self.frame_counter = self.frame_counter.wrapping_add(1);
                                 self.set_mode(MODE_OAM);
@@ -7734,6 +8598,9 @@ impl Ppu {
                 MODE_TRANSFER => {
                     self.mode3_latch_sprite_attributes::<BATCH_TRANSFER>();
                     let target = self.mode3_target_cycles;
+                    if self.mode_clock == self.hblank_irq_dot() {
+                        self.stat_irq_dirty = true;
+                    }
                     if self.mode_clock >= target {
                         // Complete the deferred renderer dots before replaying
                         // this line, without advancing the bus or IRQ clocks.
@@ -7798,7 +8665,17 @@ impl Ppu {
                 }
             }
 
-            self.refresh_stat_irq_if_dirty(if_reg);
+            if new_lyc_match && self.lyc_eq_ly && self.ly_for_comparison == self.lyc {
+                // Sample after the line transition on this dot. A newly
+                // written match reaches IF two dots after the register latch.
+                let mut request = 0;
+                self.refresh_stat_irq_if_dirty(&mut request);
+                if request != 0 {
+                    self.lyc_write_irq_delay = 2;
+                }
+            } else {
+                self.refresh_stat_irq_if_dirty(if_reg);
+            }
         }
         hblank_triggered
     }
@@ -7812,7 +8689,7 @@ impl Ppu {
         // happens left of the visible screen. This latch lasts for the frame.
         // See nitro2k01/little-things-gb's windesync-validate hardware capture.
         let glitch_x = (!self.cgb()
-            && self.dmg_window_triggered
+            && self.wy_matched
             && self.mode3_lcdc_base & 0x20 == 0
             && self.mode3_wx_base <= 166
             && (self.mode3_wx_base & 7) == 7 - (self.mode3_scx_base & 7))
@@ -7869,6 +8746,9 @@ impl Ppu {
                         track_bg_zero,
                     );
                     if x >= 0 {
+                        if x as usize == SCREEN_WIDTH - 1 {
+                            self.dmg_final_bg_color = (!self.cgb()).then_some(0);
+                        }
                         self.framebuffer[row_base + x as usize] =
                             self.dmg_bg_color_for_pixel(x as usize, 0);
                         if track_bg_zero {
@@ -7880,7 +8760,7 @@ impl Ppu {
 
             let mut window_drawn = false;
             if (lcdc & 0x20) != 0
-                && self.ly >= self.mode3_wy_base
+                && self.mode3_wy_match_dot == Some(0)
                 && self.mode3_wx_base <= WINDOW_X_MAX
             {
                 let window_map_base = if (lcdc & 0x40) != 0 {
@@ -7913,7 +8793,6 @@ impl Ppu {
 
             if window_drawn {
                 self.win_line_counter = self.win_line_counter.wrapping_add(1);
-                self.dmg_window_triggered = true;
             }
             return;
         }
@@ -7984,6 +8863,9 @@ impl Ppu {
             };
             let color = self.dmg_bg_color_for_pixel(x as usize, color_id);
             self.framebuffer[row_base + x as usize] = color;
+            if x as usize == SCREEN_WIDTH - 1 {
+                self.dmg_final_bg_color = (!self.cgb()).then_some(color_id);
+            }
             if track_bg_zero {
                 // OBJ priority compares against raw BG color ID zero, not BGP-mapped shade.
                 self.line_color_zero[x as usize] = color_id == 0;
@@ -7993,7 +8875,7 @@ impl Ppu {
         // window
         let mut window_drawn = false;
         if (self.mode3_lcdc_base & 0x20) != 0
-            && self.ly >= self.mode3_wy_base
+            && self.mode3_wy_match_dot == Some(0)
             && self.mode3_wx_base <= WINDOW_X_MAX
         {
             let wx_reg = self.mode3_wx_base;
@@ -8034,6 +8916,9 @@ impl Ppu {
                 let color_id = ((hi >> bit) & 1) << 1 | ((lo >> bit) & 1);
                 let color = self.dmg_bg_color_for_pixel(x as usize, color_id);
                 self.framebuffer[row_base + x as usize] = color;
+                if x as usize == SCREEN_WIDTH - 1 {
+                    self.dmg_final_bg_color = (!self.cgb()).then_some(color_id);
+                }
                 if track_bg_zero && (x as usize) < SCREEN_WIDTH {
                     // Same rule for window pixels: priority uses raw color ID.
                     self.line_color_zero[x as usize] = color_id == 0;
@@ -8043,7 +8928,6 @@ impl Ppu {
         }
         if window_drawn {
             self.win_line_counter = self.win_line_counter.wrapping_add(1);
-            self.dmg_window_triggered = true;
         }
     }
 
@@ -8080,6 +8964,11 @@ impl Ppu {
             let lo = self.vram_read_for_render(0, addr_lo);
             let hi = self.vram_read_for_render(0, addr_hi);
             let run_len = (8 - tile_x).min(screen_end - screen_x);
+            if screen_x + run_len == SCREEN_WIDTH {
+                let bit = 8 - tile_x - run_len;
+                self.dmg_final_bg_color =
+                    (!self.cgb()).then_some(((hi >> bit) & 1) * 2 + ((lo >> bit) & 1));
+            }
             // BGP is part of the tag; runtime DMG/compatibility colors are
             // invalidated when their color table changes. Bit 24 separates
             // this interpretation from CGB's palette/flip tag bits.
@@ -8094,7 +8983,8 @@ impl Ppu {
         }
     }
 
-    fn render_dmg_bg_window_scanline_with_mode3_fetcher(&mut self) {
+    fn render_bg_window_scanline_with_mode3_fifo(&mut self) {
+        let native = self.is_cgb_native_mode();
         let row_base = self.ly as usize * SCREEN_WIDTH;
         let track_bg_zero = self.sprite_count > 0;
         let bg_en_const = if self.mode3_lcdc_event_count == 0 {
@@ -8134,7 +9024,7 @@ impl Ppu {
             .iter()
             .any(|ev| ((self.mode3_lcdc_base ^ ev.val) & 0x20) != 0);
         let base_window_line_active = (self.mode3_lcdc_base & 0x20) != 0
-            && self.ly >= self.mode3_wy_base
+            && self.mode3_wy_match_dot == Some(0)
             && self.mode3_wx_base <= WINDOW_X_MAX;
         let has_window_activity = self.mode3_wx_event_count > 0
             || self.mode3_wy_event_count > 0
@@ -8187,13 +9077,12 @@ impl Ppu {
         let mut scx_cur = self.mode3_scx_base;
         let mut scy_cur = self.mode3_scy_base;
         let mut wx_cur = self.mode3_wx_base;
-        let mut wy_cur = self.mode3_wy_base;
 
         let mut lcdc_event_idx = 0usize;
         let mut scx_event_idx = 0usize;
         let mut scy_event_idx = 0usize;
         let mut wx_event_idx = 0usize;
-        let mut wy_event_idx = 0usize;
+
         let use_stage_scy_sampling = (!self.cgb() && self.tuning.dmg_mode3_scy_use_stage_sample_t)
             || (self.is_cgb_dmg_compat_mode());
         let max_mode3_t_i16 = self.mode3_target_cycles.saturating_sub(1) as i16;
@@ -8213,6 +9102,7 @@ impl Ppu {
         let mut visible_written = 0usize;
 
         let mut current_tile = 0u8;
+        let mut attr = 0u8;
         let mut current_lo = 0u8;
         let mut current_hi = 0u8;
         let mut tile_index_addr = 0usize;
@@ -8220,12 +9110,13 @@ impl Ppu {
         let mut tile_hi_addr = 0usize;
         let mut bg_fetcher_y_latched = self.ly.wrapping_add(scy_cur);
 
-        let mut wx_triggered = false;
-        let mut window_is_being_fetched = false;
+        let carried_window = self.take_carried_window();
+        let mut wx_triggered = carried_window;
+        let mut window_is_being_fetched = carried_window;
         let mut disable_window_pixel_insertion_glitch = false;
-        let mut window_tile_x = 0u8;
+        let mut window_tile_x = u8::from(carried_window);
         let mut window_line = self.win_line_counter;
-        let mut window_activations = 0u8;
+        let mut window_activations = u8::from(carried_window);
         let trace_win_map_fetch =
             trace_win_map_fetch_enabled() && trace_obj_debug_line_enabled(self.ly);
         let suppress_wx0_previsible_shortcuts = self.mode3_wx_base == 0
@@ -8264,12 +9155,13 @@ impl Ppu {
 
                 if should_pop {
                     let had_fifo_pixel = !bg_fifo.is_empty();
-                    let color_id_raw = if had_fifo_pixel {
+                    let fifo_pixel = if had_fifo_pixel {
                         bg_fifo.pop_front().unwrap_or(0)
                     } else {
                         0
                     };
 
+                    let color_id_raw = fifo_pixel & 3;
                     if use_pop_schedule {
                         position_in_line = self.mode3_pop_events[pop_event_idx].position_in_line;
                         pop_event_idx += 1;
@@ -8277,7 +9169,7 @@ impl Ppu {
                         // Left-edge window start cases (WX<=5) are sensitive to how
                         // pre-visible dots interact with SCX fine-scroll on DMG.
                         if !suppress_wx0_previsible_shortcuts
-                            && (wx_cur as i16) <= self.tuning.dmg_wx_previsible_phase_max
+                            && (carried_window || (wx_cur as i16) <= self.tuning.dmg_wx_previsible_phase_max)
                             && (position_in_line + 16) < 8
                         {
                             if position_in_line == -17 {
@@ -8315,7 +9207,7 @@ impl Ppu {
                             } else {
                                 self.dmg_bg_en_for_pixel(out_x)
                             };
-                            let color_id = if bg_en {
+                            let color_id = if native || bg_en {
                                 color_id_raw
                             } else {
                                 0
@@ -8348,13 +9240,18 @@ impl Ppu {
                                 }
                             }
                             let sample_t = sample_t.clamp(0, max_t) as u16;
-                            let color = if self.is_cgb_native_mode() {
-                                self.cgb_bg_color_from_color_id(0, color_id)
+                            let color = if native {
+                                self.line_priority[out_x] = fifo_pixel & 0x80 != 0;
+                                self.cgb_line_obj_enabled[out_x] = lcdc_cur & 2 != 0;
+                                self.cgb_bg_color_from_color_id((fifo_pixel >> 2) & 7, color_id)
                             } else {
                                 let bgp = self.dmg_bgp_for_mode3_t(sample_t);
                                 self.dmg_bg_color_table[((bgp as usize) << 2) | color_id as usize]
                             };
                             self.framebuffer[row_base + out_x] = color;
+                            if out_x == SCREEN_WIDTH - 1 {
+                                self.dmg_final_bg_color = (!self.cgb()).then_some(color_id);
+                            }
                             if track_bg_zero {
                                 // Sprite priority compares against the raw BG color ID
                                 // (color-0 test), not the post-BGP mapped shade.
@@ -8445,16 +9342,23 @@ impl Ppu {
                 wx_event_idx += 1;
                 wx_just_changed = true;
             }
-            while wy_event_idx < self.mode3_wy_event_count
-                && self.mode3_wy_events[wy_event_idx].t == t
+            let wy_triggered = self.mode3_wy_match_dot.is_some_and(|start| t >= start);
+            // The last DMG WX comparison leaves a start request on the bus.
+            // The next line consumes it before checking its own WX or WY.
+            if !self.cgb()
+                && wx_cur == 166
+                && position_in_line == 159
+                && wy_triggered
+                && !self.dmg_window_start_pending
             {
-                wy_cur = self.mode3_wy_events[wy_event_idx].val;
-                wy_event_idx += 1;
+                self.dmg_window_start_pending = true;
+                if !wx_triggered && lcdc_cur & 0x20 != 0 {
+                    window_activations = window_activations.wrapping_add(1);
+                }
             }
-
-            let wy_triggered = self.ly >= wy_cur;
-
             if !wx_triggered && wy_triggered && (lcdc_cur & 0x20) != 0 {
+                // Adapted from SameBoy v1.0.2, Core/display.c (GB_display_run, WX comparison).
+                // Copyright (c) 2015-2025 Lior Halphon. MIT (Expat).
                 let mut should_activate_window = false;
                 if wx_cur == 0 {
                     if position_in_line == -7
@@ -8516,6 +9420,7 @@ impl Ppu {
                     if activated_on_pos6
                         && !self.cgb()
                         && (!win_en_just_enabled
+                            || self.dmg_revision() == DmgRevision::RevB
                             || (self.sprite_count == 0 && self.mode3_wx_event_count == 0))
                         && lcd_x > 0
                     {
@@ -8552,8 +9457,8 @@ impl Ppu {
                 ($scy_offset:ident, $is_high:expr, $out_addr:ident, $tag:literal, $next_state:expr) => {{
                     let fetcher_y = if wx_triggered {
                         window_line
-                    } else if self.is_cgb_dmg_compat_mode() {
-                        if self.sprite_count > 0
+                    } else if self.cgb() && matches!(self.cgb_revision(), CgbRevision::RevD | CgbRevision::RevE) {
+                        if !native && self.sprite_count > 0
                             && position_in_line < self.tuning.cgb_dmg_mode3_scy_latch_start_pos
                         {
                             let sample_t = (t as i16 + self.tuning.$scy_offset)
@@ -8598,7 +9503,7 @@ impl Ppu {
                     };
                     let tile_base =
                         Self::bg_tile_row_base_addr(current_tile, (lcdc_fetch & 0x10) != 0);
-                    $out_addr = tile_base + ((fetcher_y as usize & 0x07) * 2)
+                    $out_addr = tile_base + (usize::from(if attr & 0x40 != 0 { !fetcher_y } else { fetcher_y }) & 7) * 2
                         + if $is_high { 1 } else { 0 };
                     if trace_win_map_fetch
                         && wx_triggered
@@ -8616,7 +9521,7 @@ impl Ppu {
 
             match fetcher_state {
                 FETCH_GET_TILE_T1 => {
-                    if (lcdc_cur & 0x20) == 0 {
+                    if (lcdc_cur & 0x20) == 0 && !(carried_window && t <= 3) {
                         wx_triggered = false;
                     }
                     let mut fetcher_y = if wx_triggered {
@@ -8640,12 +9545,7 @@ impl Ppu {
                     {
                         fetcher_y = fetcher_y.wrapping_sub(1);
                     }
-                    if self.is_cgb_dmg_compat_mode() && !wx_triggered {
-                        // CGB DMG-compat keeps SCY Y-source stable for the
-                        // whole tile fetch (index + data), instead of
-                        // resampling independently at LO/HI stage boundaries.
-                        bg_fetcher_y_latched = fetcher_y;
-                    }
+                    bg_fetcher_y_latched = fetcher_y;
                     let cgb_dmg_compat_use_win_map_pos = self.cgb()
                         && self.dmg_compat
                         && wx_triggered
@@ -8713,6 +9613,9 @@ impl Ppu {
                 }
                 FETCH_GET_TILE_T2 => {
                     current_tile = self.vram_read_for_render(0, tile_index_addr);
+                    if native {
+                        attr = self.vram_read_for_render(1, tile_index_addr);
+                    }
                     if trace_win_map_fetch
                         && wx_triggered
                         && window_tile_x < 6
@@ -8741,7 +9644,8 @@ impl Ppu {
                     );
                 }
                 FETCH_GET_LO_T2 => {
-                    current_lo = self.vram_read_for_render(0, tile_lo_addr);
+                    current_lo =
+                        self.vram_read_for_render(usize::from(attr & 8 != 0), tile_lo_addr);
                     fetcher_state = FETCH_GET_HI_T1;
                 }
                 FETCH_GET_HI_T1 => {
@@ -8754,7 +9658,8 @@ impl Ppu {
                     );
                 }
                 FETCH_GET_HI_T2 => {
-                    current_hi = self.vram_read_for_render(0, tile_hi_addr);
+                    current_hi =
+                        self.vram_read_for_render(usize::from(attr & 8 != 0), tile_hi_addr);
                     if wx_triggered {
                         window_tile_x = window_tile_x.wrapping_add(1) & 0x1F;
                     }
@@ -8764,9 +9669,6 @@ impl Ppu {
                     if bg_fifo.is_empty() {
                         if !self.cgb()
                             && wy_triggered
-                            // LY >= WY alone does not arm this glitch: the
-                            // window must have been enabled to latch WY.
-                            && (has_window_activity || self.dmg_window_triggered)
                             && (lcdc_cur & 0x20) == 0
                             && !disable_window_pixel_insertion_glitch
                         {
@@ -8787,10 +9689,10 @@ impl Ppu {
                             }
                         }
                         for i in 0..8u8 {
-                            let bit = 7 - i;
+                            let bit = if attr & 0x20 != 0 { i } else { 7 - i };
                             let color_id =
                                 (((current_hi >> bit) & 1) << 1) | ((current_lo >> bit) & 1);
-                            bg_fifo.push_back(color_id);
+                            bg_fifo.push_back(color_id | ((attr & 7) << 2) | (attr & 0x80));
                         }
                         fetcher_state = FETCH_GET_TILE_T1;
                     }
@@ -8816,7 +9718,6 @@ impl Ppu {
 
         if window_activations > 0 {
             self.win_line_counter = self.win_line_counter.wrapping_add(window_activations);
-            self.dmg_window_triggered = true;
         }
 
         if trace_dmg_bg_output_enabled()
@@ -8868,7 +9769,7 @@ impl Ppu {
     fn render_cgb_static_scanline<const TRACK_PRIORITY: bool>(&mut self) {
         let lcdc = self.mode3_lcdc_base;
         let row_base = self.ly as usize * SCREEN_WIDTH;
-        let window_start = if lcdc & 0x20 != 0 && self.ly >= self.wy && self.wx <= WINDOW_X_MAX {
+        let window_start = if lcdc & 0x20 != 0 && self.wy_matched && self.wx <= WINDOW_X_MAX {
             usize::from(self.wx.saturating_sub(7))
         } else {
             SCREEN_WIDTH
@@ -8904,7 +9805,6 @@ impl Ppu {
                 self.win_line_counter,
             );
             self.win_line_counter = self.win_line_counter.wrapping_add(1);
-            self.dmg_window_triggered = true;
         }
     }
 
@@ -9001,7 +9901,7 @@ impl Ppu {
 
     fn render_bg_window_scanline_lcdc_fetcher(&mut self) {
         if self.is_cgb_native_mode() {
-            let window_possible = self.ly >= self.wy
+            let window_possible = self.wy_matched
                 && self.wx <= WINDOW_X_MAX
                 && (self.mode3_lcdc_base & 0x20 != 0
                     || self.mode3_lcdc_events[..self.mode3_lcdc_event_count]
@@ -9023,7 +9923,7 @@ impl Ppu {
     // where both WX and LCDC.5 permit a restart, consuming same-dot writes
     // together. Once started, this renderer keeps the window active.
     fn cgb_window_activation_dot(&self, first_bg_pixel: u16, max_dots: u16) -> Option<u16> {
-        if self.ly < self.wy || self.wx > WINDOW_X_MAX {
+        if !self.wy_matched || self.wx > WINDOW_X_MAX {
             return None;
         }
         let x = u16::from(self.wx.saturating_sub(7));
@@ -9067,9 +9967,6 @@ impl Ppu {
         } else {
             self.scx
         };
-        let bg_y = self.ly.wrapping_add(self.scy);
-        let bg_tile_row = usize::from(bg_y >> 3) * 32;
-        let bg_tile_y = usize::from(bg_y & 7);
         let row_base = usize::from(self.ly) * SCREEN_WIDTH;
         let left_obj = self.mode3_lcdc_base & 2 != 0
             && self.line_sprites[..self.sprite_count]
@@ -9129,12 +10026,20 @@ impl Ppu {
             } else {
                 BG_MAP_0_BASE
             };
-            let (tile_row, tile_y, pixel) = if window_active {
-                (
-                    usize::from(self.win_line_counter >> 3) * 32,
-                    usize::from(self.win_line_counter & 7),
-                    tile_index * 8,
-                )
+            let y_at = |t| {
+                if window_active {
+                    self.win_line_counter
+                } else {
+                    self.ly.wrapping_add(if self.mode3_scy_event_count == 0 {
+                        self.scy
+                    } else {
+                        self.dmg_scy_for_mode3_t(t)
+                    })
+                }
+            };
+            let name_y = y_at(name_t);
+            let pixel = if window_active {
+                tile_index * 8
             } else {
                 let fetch_scx = Self::mode3_reg_value_at_t(
                     scx,
@@ -9142,23 +10047,33 @@ impl Ppu {
                     self.mode3_scx_event_count,
                     name_t,
                 );
-                (
-                    bg_tile_row,
-                    bg_tile_y,
-                    i32::from(fetch_scx) - i32::from(scx & 7) + tile_index * 8,
-                )
+                i32::from(fetch_scx) - i32::from(scx & 7) + tile_index * 8
             };
-            let map_addr = map + tile_row + ((pixel >> 3) & 31) as usize;
+            let map_addr = map + usize::from(name_y >> 3) * 32 + ((pixel >> 3) & 31) as usize;
             let tile = self.vram_read_for_render(0, map_addr);
             let attr = self.vram_read_for_render(1, map_addr);
             let bank = usize::from(attr & 8 != 0);
-            let row = if attr & 0x40 != 0 { 7 - tile_y } else { tile_y };
+            // Through CGB-C each bitplane separately samples SCY. CGB-D
+            // and later latch the row when the tile map is addressed.
+            let row_at = |t| {
+                let y = if matches!(self.cgb_revision(), CgbRevision::RevD | CgbRevision::RevE) {
+                    name_y
+                } else {
+                    y_at(t)
+                };
+                usize::from((if attr & 0x40 != 0 { !y } else { y }) & 7)
+            };
             let lo_glitch =
                 self.advance_raster_lcdc_sample(&mut fetch_event, &mut fetch_lcdc, name_t + 2);
             let lo = if lo_glitch {
                 tile
             } else {
-                let addr = Self::bg_tile_row_plane_addr(tile, row, fetch_lcdc & 0x10 != 0, false);
+                let addr = Self::bg_tile_row_plane_addr(
+                    tile,
+                    row_at(name_t + 2),
+                    fetch_lcdc & 0x10 != 0,
+                    false,
+                );
                 self.vram_read_for_render(bank, addr)
             };
             let hi_glitch =
@@ -9166,7 +10081,12 @@ impl Ppu {
             let hi = if hi_glitch {
                 tile
             } else {
-                let addr = Self::bg_tile_row_plane_addr(tile, row, fetch_lcdc & 0x10 != 0, true);
+                let addr = Self::bg_tile_row_plane_addr(
+                    tile,
+                    row_at(name_t + 4),
+                    fetch_lcdc & 0x10 != 0,
+                    true,
+                );
                 self.vram_read_for_render(bank, addr)
             };
             let key = u32::from(lo)
@@ -9197,8 +10117,426 @@ impl Ppu {
         }
         if window_active {
             self.win_line_counter = self.win_line_counter.wrapping_add(1);
-            self.dmg_window_triggered = true;
         }
+    }
+
+    fn switched_lcd_double_speed(&self) -> bool {
+        self.cgb_double_speed && !self.cgb_lcd_started_double_speed
+    }
+
+    fn oam_irq_lead(&self) -> u16 {
+        if self.cgb_double_speed && !self.cgb_lcd_started_double_speed {
+            3
+        } else {
+            2
+        }
+    }
+
+    pub(crate) fn hblank_dma_request_dot(&self) -> u16 {
+        u16::from(!self.cgb_double_speed || self.cgb_lcd_started_double_speed)
+    }
+
+    // The CPU and LCD retain their relative dot phase across STOP.
+    // Restarting the LCD in double speed aligns it to the new M-cycle.
+    fn cgb_register_phase(&self) -> u16 {
+        if !self.cgb() {
+            0
+        } else if !self.cgb_double_speed {
+            2
+        } else {
+            u16::from(self.cgb_lcd_started_double_speed)
+        }
+    }
+
+    fn take_carried_window(&mut self) -> bool {
+        // The transfer-start latch samples WIN_EN three dots into mode 3.
+        std::mem::take(&mut self.dmg_window_start_pending)
+            && self.mode3_lcdc_events[..self.mode3_lcdc_event_count]
+                .iter()
+                .take_while(|e| e.bus_dot.unwrap_or(e.t) <= 3)
+                .last()
+                .map_or(self.mode3_lcdc_base, |e| e.val)
+                & 0x20
+                != 0
+    }
+
+    fn needs_dot_fetcher(&self) -> bool {
+        let scroll = self.mode3_scx_event_count > 0 || self.mode3_scy_event_count > 0;
+        let palette = self.is_dmg_mode()
+            && (self.dmg_bgp_event_count != 0
+                || (self.is_cgb_dmg_compat_mode() && self.dmg_obp0_event_count != 0))
+            && (self.mode3_lcdc_event_count == 0 || self.lcdc_events_only_toggled_bit(2));
+        let window_gate = self.mode3_wy_event_count == 0
+            && self.dmg_bgp_event_count == 0
+            && self.lcdc_events_only_toggled_bit(0x20);
+        if window_gate
+            && (self.is_cgb_native_mode() || self.dmg_window_start_pending)
+            && (7..=166).contains(&self.mode3_wx_base)
+            && self.mode3_wx_events[..self.mode3_wx_event_count]
+                .iter()
+                .all(|e| e.val >= 7)
+        {
+            return true;
+        }
+        if self.mode3_lcdc_base & 0x20 != 0 {
+            return self.mode3_wx_event_count == 0
+                && self.mode3_wy_event_count == 0
+                && (7..=165).contains(&self.mode3_wx_base)
+                && self.dmg_bgp_event_count == 0
+                && self.lcdc_events_only_toggled_bit(if self.is_cgb_native_mode() {
+                    0x59
+                } else {
+                    0x58
+                });
+        }
+        palette
+            || ((!self.cgb() || self.is_cgb_native_mode()) && self.lcdc_events_only_toggled_bit(1))
+            || (self.dmg_bgp_event_count == 0
+                && ((scroll && self.mode3_lcdc_event_count == 0)
+                    || self.lcdc_events_only_toggled_bit(0x18)))
+    }
+
+    fn scroll_at_dot(base: u8, events: &[Mode3RegEvent], dot: u16) -> u8 {
+        events
+            .iter()
+            .rev()
+            .find(|e| e.bus_dot.unwrap_or(e.t) <= dot)
+            .map_or(base, |e| e.val)
+    }
+
+    /// Replay tile fetches and pixel output when CPU writes change the scanline.
+    /// An OBJ waits for the BG high plane before taking the VRAM bus. The
+    /// FIFO cannot advance the LCD while either fetcher is serving that OBJ.
+    fn render_scanline_with_dot_fetcher<const TRACE: bool>(
+        &mut self,
+        trace: &mut Vec<SgbLcdEvent>,
+    ) {
+        let mut window = self.take_carried_window();
+        let native = self.is_cgb_native_mode();
+        let latch_y = self.cgb() && self.cgb_revision().supports_de_window();
+        let mut lcdc = self.mode3_lcdc_base;
+        let mut lcdc_events = self.mode3_lcdc_events[..self.mode3_lcdc_event_count]
+            .iter()
+            .peekable();
+        let gate_events = &self.mode3_lcdc_events[..self.mode3_lcdc_event_count];
+        let mut gate_events = gate_events.iter().peekable();
+        let mut bg_gate = lcdc & 1 != 0;
+        let mut obj_events = self.mode3_lcdc_events[..self.mode3_lcdc_event_count]
+            .iter()
+            .peekable();
+        let mut obj_enabled = lcdc & 2 != 0;
+        let early_rise = !self.cgb()
+            && (self.dmg_revision() == DmgRevision::RevB
+                || (self.sprite_count == 0 && self.mode3_lcdc_base & 1 == 0));
+        let mut tile_glitch_dot = None;
+        let mut plane_address = 0;
+        let mut plane_tileset = false;
+        let mut vram_latch = self.tile_data_latch;
+        let scx_events = &self.mode3_scx_events[..self.mode3_scx_event_count];
+        let scy_events = &self.mode3_scy_events[..self.mode3_scy_event_count];
+        let mut fifo = PixelFifo::<u8>::new();
+        if !self.cgb() {
+            // The first name and both bitplanes are fetched twice. Pixels
+            // from the initial fetch fill the FIFO during the hidden SCX
+            // discard, before the visible copy of the first tile is fetched.
+            let y = self.ly.wrapping_add(self.mode3_scy_base);
+            let map = if lcdc & 8 == 0 {
+                BG_MAP_0_BASE
+            } else {
+                BG_MAP_1_BASE
+            } + usize::from(y / 8) * 32
+                + usize::from(self.mode3_scx_base / 8);
+            let tile = self.vram_read_for_render(0, map);
+            let plane =
+                Self::bg_tile_row_plane_addr(tile, usize::from(y & 7), lcdc & 0x10 != 0, false);
+            let lo = self.vram_read_for_render(0, plane);
+            let hi = self.vram_read_for_render(0, plane + 1);
+            for bit in (0..8).rev() {
+                fifo.push_back(((hi >> bit) & 1) * 2 + ((lo >> bit) & 1));
+            }
+            if TRACE {
+                for (dot, address) in [(0, map), (2, plane), (4, plane + 1)] {
+                    trace.push(SgbLcdEvent::VramRead {
+                        dot,
+                        address: address as u16,
+                    });
+                }
+            }
+        } else {
+            for _ in 0..8 {
+                fifo.push_back(0);
+            }
+        }
+        let mut first_pop = true;
+
+        let mut objects = self.line_sprites;
+        let count = self.sprite_count;
+        objects[..count].sort_unstable_by_key(|s| (s.x, s.oam_index));
+        let mut next_obj = 0;
+        let mut obj_dots = 0;
+        let mut position: i16 = -16;
+        let mut phase = 0;
+        let mut tile = 0;
+        let mut attr = 0;
+        let mut name_y = 0;
+        let mut planes = [0; 2];
+        let mut window_col = i16::from(window);
+        let mut window_rows = u8::from(window);
+        let mut window_line = self.win_line_counter;
+        let wx_events = &self.mode3_wx_events[..self.mode3_wx_event_count];
+        let line = usize::from(self.ly) * SCREEN_WIDTH;
+        for t in 4..LINE_CYCLES {
+            while let Some(ev) = lcdc_events.next_if(|ev| {
+                ev.bus_dot.unwrap_or(ev.t) + self.cgb_register_phase()
+                    <= t + 1 + u16::from(!self.cgb())
+            }) {
+                if self.cgb() && (lcdc ^ ev.val) & 0x10 != 0 {
+                    tile_glitch_dot = Some(t);
+                }
+                if ev.val & 0x20 == 0 {
+                    window = false;
+                }
+                lcdc = ev.val;
+            }
+            // The DMG output gate samples LCDC separately from the tile address
+            // bus. On CPU B a rising edge reaches this gate one dot early.
+            while let Some(ev) = gate_events.next_if(|ev| {
+                ev.bus_dot.unwrap_or(ev.t)
+                    <= t + u16::from(position == 0 || (early_rise && ev.val & 1 != 0))
+            }) {
+                bg_gate = ev.val & 1 != 0;
+            }
+            let scx = Self::scroll_at_dot(self.mode3_scx_base, scx_events, t);
+            let wx = Self::scroll_at_dot(self.mode3_wx_base, wx_events, t);
+            if self.mode3_wy_match_dot.is_some_and(|start| t >= start)
+                && position == i16::from(wx) - 7
+                && obj_dots == 0
+                && !fifo.is_empty()
+            {
+                if !self.cgb() && wx == 166 {
+                    self.dmg_window_start_pending = true;
+                    if !window && lcdc & 0x20 != 0 {
+                        window_rows = window_rows.wrapping_add(1);
+                    }
+                } else if !window && lcdc & 0x20 != 0 {
+                    window = true;
+                    window_line = self.win_line_counter.wrapping_add(window_rows);
+                    window_rows = window_rows.wrapping_add(1);
+                    window_col = 0;
+                    fifo.clear();
+                    phase = 0;
+                }
+            }
+            let y = if window {
+                window_line
+            } else {
+                self.ly
+                    .wrapping_add(Self::scroll_at_dot(self.mode3_scy_base, scy_events, t + 1))
+            };
+            // DMG gates the fetcher itself with OBJ_EN. Turning it off
+            // releases the bus and misses objects whose X match passes.
+            while let Some(ev) = obj_events.next_if(|ev| ev.bus_dot.unwrap_or(ev.t) <= t + 1) {
+                obj_enabled = ev.val & 2 != 0;
+            }
+            if !self.cgb() && !obj_enabled {
+                obj_dots = 0;
+                while next_obj < count && position.max(-8) == objects[next_obj].x {
+                    next_obj += 1;
+                }
+            }
+            let x_match = next_obj < count && position.max(-8) == objects[next_obj].x;
+            if obj_dots == 0 && x_match && phase >= 5 && !fifo.is_empty() {
+                next_obj += 1;
+                obj_dots = 6;
+            }
+            if obj_dots != 0 {
+                obj_dots -= 1;
+                // The two initial OBJ clocks overlap the end of a BG fetch.
+                if obj_dots < 4 {
+                    if obj_dots == 0 {
+                        let sprite = objects[next_obj - 1];
+                        let addr = self.compute_obj_row_addr_from_lcdc(
+                            sprite.y,
+                            sprite.tile,
+                            sprite.flags,
+                            lcdc,
+                        );
+                        vram_latch = self.vram_read_for_render(
+                            usize::from(native && sprite.flags & 8 != 0),
+                            addr + 1,
+                        );
+                    }
+                    continue;
+                }
+            } else if !x_match && let Some(pixel) = fifo.pop_front() {
+                if TRACE {
+                    if first_pop {
+                        trace.push(SgbLcdEvent::StartClock(t + 2));
+                        first_pop = false;
+                    } else if position > 0 {
+                        trace.push(SgbLcdEvent::ShiftClock(t + 2));
+                    }
+                }
+                if position < -8 {
+                    let next_scx = Self::scroll_at_dot(self.mode3_scx_base, scx_events, t + 1);
+                    if position & 7 == i16::from(scx & 7)
+                        && (self.cgb() || (scx ^ next_scx) & 7 == 0)
+                    {
+                        position = -8;
+                    } else if position == -9 {
+                        position = -17;
+                    }
+                }
+                if position >= 0 {
+                    let x = position as usize;
+                    let id = if !native && !bg_gate { 0 } else { pixel & 3 };
+                    if x == SCREEN_WIDTH - 1 {
+                        self.dmg_final_bg_color =
+                            (!self.cgb() && t + 1 >= self.mode3_target_cycles).then_some(id);
+                    }
+                    self.framebuffer[line + x] = if native {
+                        self.cgb_bg_color_from_color_id((pixel >> 2) & 7, id)
+                    } else {
+                        let mut bgp = self.dmg_line_bgp_base;
+                        for ev in &self.dmg_bgp_events[..self.dmg_bgp_event_count] {
+                            let strobe = ev.bus_dot.unwrap_or(ev.t);
+                            if strobe > t + 1 {
+                                break;
+                            }
+                            // On DMG the old and new palette bits can both
+                            // drive the LCD on the write dot (AGE m3-bg-bgp).
+                            bgp = if !self.cgb() && x != 0 && strobe == t + 1 {
+                                self.dmg_bgp_write_sample.sample(bgp, ev.val)
+                            } else {
+                                ev.val
+                            };
+                        }
+                        self.dmg_bg_color_table[usize::from(bgp) * 4 + usize::from(id)]
+                    };
+                    if self.dmg_obp0_event_count != 0 {
+                        // Palette RAM drives the LCD on the dot after the FIFO pop.
+                        self.dmg_line_mode3_t_at_pixel[x] = t + 1;
+                    }
+                    // In native CGB mode LCDC.0 drops BG priority at the
+                    // pixel mux, leaving the actual color on the LCD.
+                    self.line_color_zero[x] = id == 0 || (native && lcdc & 1 == 0);
+                    self.line_priority[x] = pixel & 0x80 != 0;
+                    self.cgb_line_obj_enabled[x] = lcdc & 2 != 0;
+                }
+                position += 1;
+                if position == SCREEN_WIDTH as i16 {
+                    break;
+                }
+            }
+
+            match phase {
+                0 => {
+                    name_y = y;
+                    let scx = Self::scroll_at_dot(
+                        self.mode3_scx_base,
+                        scx_events,
+                        (t + 1).saturating_sub(self.cgb_register_phase()),
+                    );
+                    let col = if window {
+                        window_col
+                    } else if position < -8 {
+                        i16::from(scx >> 3)
+                    } else {
+                        (i16::from(scx) + position + 8
+                            - i16::from(self.cgb() && !x_match && obj_dots == 0))
+                            >> 3
+                    };
+                    let map_bit = if window { 0x40 } else { 0x08 };
+                    let base = if lcdc & map_bit == 0 {
+                        BG_MAP_0_BASE
+                    } else {
+                        BG_MAP_1_BASE
+                    };
+                    let addr = base + usize::from(y >> 3) * 32 + (col & 31) as usize;
+                    tile = self.vram_read_for_render(0, addr);
+                    if TRACE {
+                        trace.push(SgbLcdEvent::VramRead {
+                            dot: t + 2,
+                            address: addr as u16,
+                        });
+                    }
+                    attr = if native {
+                        self.vram_read_for_render(1, addr)
+                    } else {
+                        0
+                    };
+                }
+                2 | 4 => {
+                    let row = if latch_y { name_y } else { y };
+                    let row = usize::from((if attr & 0x40 != 0 { !row } else { row }) & 7);
+                    let high = phase == 4;
+                    plane_tileset = lcdc & 0x10 != 0;
+                    plane_address = Self::bg_tile_row_plane_addr(tile, row, plane_tileset, high);
+                    if TRACE {
+                        trace.push(SgbLcdEvent::VramRead {
+                            dot: t + 2,
+                            address: plane_address as u16,
+                        });
+                    }
+                }
+                _ => {}
+            }
+            if matches!(phase, 3 | 5) {
+                let high = phase == 5;
+                let bank = usize::from(attr & 8 != 0);
+                let data = self.vram_read_for_render(bank, plane_address);
+                let conflict = tile_glitch_dot == Some(t);
+                planes[usize::from(high)] = if !conflict {
+                    data
+                } else if !plane_tileset {
+                    vram_latch
+                } else if self.cgb_revision() == CgbRevision::RevD {
+                    // On revision D the data bus stays on VRAM. The
+                    // new pattern table drives A12 and both plane strobes
+                    // read the low byte when TILE_SEL falls.
+                    let signed_base = if tile < 0x80 { 0x1000 } else { 0 };
+                    self.vram_read_for_render(bank, (plane_address | signed_base) & !1)
+                } else if tile & 0x80 == 0 {
+                    tile
+                } else {
+                    data
+                };
+                if plane_tileset && (high || conflict) {
+                    vram_latch = data;
+                }
+            }
+            if phase >= 5 {
+                if !fifo.is_empty() {
+                    phase = 6;
+                    continue;
+                }
+                // On DMG a latched WY match still reaches the FIFO push
+                // comparator with WIN_EN clear. If WX matches the next
+                // output position, one color-zero pixel precedes this tile.
+                if !self.cgb()
+                    && lcdc & 0x20 == 0
+                    && self.mode3_wy_match_dot.is_some_and(|start| t >= start)
+                    && position == i16::from(wx) - 7
+                {
+                    fifo.push_back(0);
+                    phase = 6;
+                    continue;
+                }
+                if window {
+                    window_col += 1;
+                }
+                for i in 0..8 {
+                    let bit = if attr & 0x20 == 0 { 7 - i } else { i };
+                    let id = ((planes[0] >> bit) & 1) | (((planes[1] >> bit) & 1) << 1);
+                    fifo.push_back(id | ((attr & 7) << 2) | (attr & 0x80));
+                }
+                phase = 0;
+                continue;
+            }
+            phase += 1;
+        }
+        self.win_line_counter = self.win_line_counter.wrapping_add(window_rows);
+        self.tile_data_latch = vram_latch;
     }
 
     fn render_bg_window_scanline_lcdc_fetcher_dots(&mut self) {
@@ -9246,8 +10584,7 @@ impl Ppu {
         let mut window_active = false;
         let mut window_drawn = false;
         let wx = self.wx;
-        let wy = self.wy;
-        let window_eligible = ly >= wy && wx <= WINDOW_X_MAX;
+        let window_eligible = self.wy_matched && wx <= WINDOW_X_MAX;
         let window_tile_y_raw = (self.win_line_counter & 7) as usize;
         let window_tile_row = ((self.win_line_counter / 8) & 31) as usize;
 
@@ -9450,6 +10787,9 @@ impl Ppu {
                         self.dmg_bg_color_for_pixel(out_x, pix.color_id)
                     };
                     self.framebuffer[row_base + out_x] = color;
+                    if out_x == SCREEN_WIDTH - 1 {
+                        self.dmg_final_bg_color = (!self.cgb()).then_some(pix.color_id);
+                    }
                     if track_sprite_priority {
                         self.line_priority[out_x] = pix.priority;
                         self.line_color_zero[out_x] = pix.color_id == 0;
@@ -9470,7 +10810,6 @@ impl Ppu {
 
         if window_drawn {
             self.win_line_counter = self.win_line_counter.wrapping_add(1);
-            self.dmg_window_triggered = true;
         }
     }
 
@@ -9639,21 +10978,114 @@ impl Ppu {
     }
 
     fn update_stat_irq(&mut self, if_reg: &mut u8) {
-        let coincidence = self.lyc_eq_ly && self.stat & 0x40 != 0;
+        self.sample_stat_irq(if_reg, false);
+    }
+
+    fn sample_stat_irq(&mut self, if_reg: &mut u8, lcd_clock: bool) {
+        let match_line = if self.cgb_double_speed
+            && self.mode == MODE_HBLANK
+            && !self.cgb_lcd_startup
+            && self.mode_clock + self.lyc_irq_lead() >= self.mode0_target_cycles
+        {
+            Some(self.next_visible_ly())
+        } else if self.cgb_double_speed && self.mode == MODE_VBLANK {
+            if self.ly < 153 && self.mode_clock + self.lyc_irq_lead() >= MODE1_CYCLES {
+                Some(self.ly + 1)
+            } else if self.ly == 153 && self.mode_clock + self.lyc_irq_lead() >= 8 {
+                Some(0)
+            } else {
+                None
+            }
+        } else {
+            None
+        };
+        // The previous LYC drops out of the interrupt gate before the
+        // physical counter advances. STAT.2 has a separate read latch.
+        let previous_match_closed = self.cgb()
+            && match self.mode {
+                MODE_HBLANK => {
+                    !self.cgb_lcd_startup
+                        && self.mode_clock + 2 >= self.mode0_target_cycles
+                        && self.lyc != self.next_visible_ly()
+                        // FF45 drives the comparator input during the write,
+                        // before the new register value is available for reads.
+                        && !self.pending_reg_writes[..self.pending_reg_write_count].iter().any(|write|
+                            write.addr == 0xff45 && write.val == self.next_visible_ly()
+                        )
+                }
+                MODE_VBLANK if self.ly == 153 => (6..8).contains(&self.mode_clock),
+                MODE_VBLANK => self.mode_clock + self.lyc_irq_lead() >= MODE1_CYCLES,
+                _ => false,
+            };
+        let compare = self.held_lyc_irq_match.unwrap_or(self.lyc_eq_ly) && !previous_match_closed;
+        let coincidence = (compare || match_line == Some(self.lyc)) && self.stat & 0x40 != 0;
         let mode_signal = match self.mode {
+            _ if !self.lcd_enabled() => false,
             MODE_HBLANK => {
                 // The LCD-enable interval reads as mode 0, but does not
                 // assert the HBlank source. Coincidence can still assert STAT.
-                !self.cgb_lcd_startup
-                    && (self.stat & 0x08 != 0
-                        || (self.mode_clock + 2 >= self.mode0_target_cycles
-                            && self.stat & 0x20 != 0))
+                let next_oam = self.mode_clock + self.oam_irq_lead() >= self.mode0_target_cycles;
+                if self.cgb_lcd_startup {
+                    false
+                } else if !next_oam {
+                    self.stat & 0x08 != 0
+                } else if self.ly == 143 {
+                    let left = self.mode0_target_cycles.saturating_sub(self.mode_clock);
+                    if self.switched_lcd_double_speed() && left <= 1 {
+                        self.stat & 0x10 != 0
+                    } else {
+                        self.stat & 0x08 != 0 && (!self.cgb() || left > 2 || self.stat_irq_line)
+                    }
+                } else {
+                    // On DMG the HBlank source still drives the shared STAT
+                    // line on the first dot of the OAM pulse. Switching the
+                    // enabled source on this dot leaves the line high.
+                    self.stat & 0x20 != 0
+                        || (!self.cgb()
+                            && self.mode_clock + 2 == self.mode0_target_cycles
+                            && self.stat_irq_line
+                            && self.stat & 0x08 != 0)
+                }
             }
-            MODE_VBLANK => self.stat & 0x10 != 0,
+            MODE_TRANSFER if self.mode_clock >= self.hblank_irq_dot() => self.stat & 0x08 != 0,
+            MODE_VBLANK
+                if self.cgb()
+                    && self.ly == 153
+                    && self.mode_clock + 1 + u16::from(self.switched_lcd_double_speed())
+                        >= MODE1_CYCLES =>
+            {
+                let oam = self.switched_lcd_double_speed()
+                    && self.stat & 0x20 != 0
+                    && (self.mode_clock + 1 >= MODE1_CYCLES || self.stat_irq_line);
+                // The comparator input sees a pending write on the dot
+                // before FF45 latches. A simultaneous VBlank release leaves
+                // the shared line high until the new coincidence takes over.
+                let lyc_handoff = self.stat_irq_line
+                    && self.stat & 0x50 == 0x50
+                    && self.pending_reg_writes[..self.pending_reg_write_count]
+                        .iter()
+                        .any(|w| w.addr == 0xff45 && w.val == 0 && w.delay == 1);
+                oam || lyc_handoff
+            }
+            MODE_VBLANK => {
+                self.stat & 0x10 != 0
+                    && (!self.cgb()
+                        || self.ly != 153
+                        || self.mode_clock + 2 < MODE1_CYCLES
+                        || self.stat_irq_line)
+            }
             // The mode-2 source is an entry pulse, not a level lasting
             // through OAM scan. Enabling it halfway through mode 2 must
             // wait for the next scanline (AGE stat-int).
-            MODE_OAM => self.mode_clock == 0 && self.stat & 0x20 != 0,
+            MODE_OAM => {
+                self.mode_clock == 0
+                    && (lcd_clock || !self.cgb())
+                    && self.stat & 0x20 != 0
+                    && (!self.cgb()
+                        || self.ly != 0
+                        || self.stat & 0x10 == 0
+                        || (!self.cgb_double_speed && !self.first_oam_masked_by_vblank))
+            }
             _ => false,
         };
         let glitch_pending = if self.is_cgb_native_mode() {
@@ -9664,7 +11096,12 @@ impl Ppu {
         let glitch = glitch_pending && self.stat & 0x20 != 0;
         self.dmg_mode2_vblank_irq_pending = false;
         let current = coincidence || mode_signal;
-        if (current && !self.stat_irq_line) || glitch {
+        let masked_hblank = self.hblank_stat_blocked
+            && lcd_clock
+            && self.stat & 8 != 0
+            && ((self.mode == MODE_HBLANK && self.mode_clock == 0)
+                || (self.mode == MODE_TRANSFER && self.mode_clock == self.hblank_irq_dot()));
+        if (current && !self.stat_irq_line && !masked_hblank) || glitch {
             *if_reg |= 0x02;
         }
         self.stat_irq_line = (current && self.mode != MODE_OAM) || coincidence || glitch;
@@ -9679,2470 +11116,17 @@ impl Default for Ppu {
 }
 
 #[cfg(test)]
-mod mode3_timing_tests {
-    use super::*;
-
-    #[test]
-    fn palette_inspection_only_reads_data_ports_without_changing_indices() {
-        let mut ppu = Ppu::new(Model::Cgb(CgbRevision::RevE));
-        ppu.bgpi = 0x85;
-        ppu.obpi = 0xbf;
-        ppu.bgpd[5] = 0x25;
-        ppu.obpd[63] = 0x37;
-        for addr in 0xff00..=0xffff {
-            let expected = match addr {
-                0xff69 => 0x25,
-                0xff6b => 0x37,
-                _ => 0xff,
-            };
-            assert_eq!(ppu.peek_palette_data(addr), expected, "{addr:#06x}");
-        }
-        assert_eq!((ppu.bgpi, ppu.obpi), (0x85, 0xbf));
-        assert_eq!((ppu.bgpd[5], ppu.obpd[63]), (0x25, 0x37));
-        ppu.dmg_compat = true;
-        assert_eq!(ppu.peek_palette_data(0xff69), 0xff);
-        assert_eq!(ppu.peek_palette_data(0xff6b), 0xff);
-        assert_eq!((ppu.bgpi, ppu.obpi), (0x85, 0xbf));
-        let dmg = Ppu::new(Model::default());
-        assert_eq!(dmg.peek_palette_data(0xff69), 0xff);
-        assert_eq!(dmg.peek_palette_data(0xff6b), 0xff);
-    }
-
-    #[test]
-    fn lcd_restart_discards_boot_hold() {
-        for model in [
-            Model::Dmg(DmgRevision::Rev0),
-            Model::Dmg(DmgRevision::RevC),
-            Model::Cgb(CgbRevision::RevE),
-        ] {
-            let mut ppu = Ppu::new(model);
-            ppu.apply_boot_state(model.dmg_revision());
-            ppu.write_reg(0xff40, 0);
-            ppu.write_reg(0xff40, 0x91);
-            let mut interrupts = 0;
-            ppu.step(79, &mut interrupts);
-            assert_eq!((ppu.mode, ppu.mode_clock), (MODE_HBLANK, 79));
-            ppu.step(1, &mut interrupts);
-            assert_eq!((ppu.mode, ppu.mode_clock), (MODE_TRANSFER, 0));
-        }
-    }
-
-    #[test]
-    fn lcd_restart_preserves_all_ten_vblank_lines() {
-        let mut ppu = Ppu::default();
-        ppu.apply_boot_state(Some(DmgRevision::RevC));
-        assert!(ppu.cgb_line153_ly0_triggered);
-        ppu.write_reg(0xff40, 0);
-        ppu.write_reg(0xff40, 0x91);
-        let mut interrupts = 0;
-        for _ in 0..456 * 145 {
-            ppu.step(1, &mut interrupts);
-            if ppu.mode == MODE_VBLANK {
-                break;
-            }
-        }
-        assert_eq!((ppu.mode, ppu.ly), (MODE_VBLANK, 144));
-        ppu.step(456 * 9, &mut interrupts);
-        assert_eq!((ppu.mode, ppu.ly), (MODE_VBLANK, 153));
-        ppu.step(456, &mut interrupts);
-        assert_eq!((ppu.mode, ppu.ly), (MODE_OAM, 0));
-    }
-
-    #[test]
-    fn dmg_dma_vram_conflict_uses_the_combined_address() {
-        let mut ppu = Ppu {
-            lcdc: 0x91,
-            mode: MODE_TRANSFER,
-            mode_clock: 9,
-            mode3_fetcher_state: 1,
-            mode3_position_in_line: -8,
-            oam_dma_current_dest: 1,
-            ..Ppu::default()
-        };
-        ppu.vram[0][0x1800] = 0x12;
-        ppu.vram[0][0x1820] = 0x34;
-        ppu.dmg_oam_dma_vram_conflict(0x8020);
-        assert_eq!(ppu.oam[0], 0x34);
-        ppu.mode_clock = 1; // CPU-locked, but no PPU VRAM read yet.
-        ppu.oam[0] = 0x56;
-        ppu.dmg_oam_dma_vram_conflict(0x8020);
-        assert_eq!(ppu.oam[0], 0x56);
-        ppu.mode_clock = 9;
-        ppu.mode3_fetcher_state = 6; // PUSH cannot overwrite DMA data.
-        ppu.dmg_oam_dma_vram_conflict(0x8020);
-        assert_eq!(ppu.oam[0], 0x56);
-    }
-
-    #[test]
-    fn stat_write_glitch_uses_the_shared_dmg_interrupt_line() {
-        for model in [Model::Dmg(DmgRevision::RevC), Model::Cgb(CgbRevision::RevE)] {
-            let mut ppu = Ppu::new(model);
-            ppu.lcdc = 0x91;
-            ppu.mode = MODE_HBLANK;
-            ppu.mode_clock = 10;
-            ppu.stat = 0;
-            ppu.lyc_eq_ly = false;
-            let mut interrupts = 0;
-            ppu.write_stat(0, &mut interrupts);
-            assert_eq!(interrupts & 2, if model.is_dmg() { 2 } else { 0 });
-            assert_eq!(ppu.read_stat(false) & 0x78, 0);
-
-            // A source already holding STAT high blocks the spurious edge.
-            ppu.write_stat(8, &mut interrupts);
-            interrupts = 0;
-            ppu.write_stat(0, &mut interrupts);
-            assert_eq!(interrupts & 2, 0);
-
-            // The LCD-enable interval reads as mode 0 but isn't HBlank.
-            ppu.cgb_lcd_startup = true;
-            ppu.write_stat(0, &mut interrupts);
-            assert_eq!(interrupts & 2, 0);
-
-            // Coincidence can still raise the glitch during that interval.
-            ppu.lyc_eq_ly = true;
-            ppu.write_stat(0, &mut interrupts);
-            assert_eq!(interrupts & 2, if model.is_dmg() { 2 } else { 0 });
-        }
-    }
-
-    #[test]
-    fn tuning_environment_is_captured_at_construction() {
-        // A subprocess supplies environment before any PPU exists, without
-        // mutating the environment of the multithreaded test harness.
-        const CHILD: &str = "VIBEEMU_TEST_TUNING_SNAPSHOT_CHILD";
-        if std::env::var_os(CHILD).is_none() {
-            let status = std::process::Command::new(std::env::current_exe().unwrap())
-                .args([
-                    "--exact",
-                    "ppu::mode3_timing_tests::tuning_environment_is_captured_at_construction",
-                ])
-                .env(CHILD, "1")
-                .env("VIBEEMU_DMG_MODE3_SCX_EVENT_T_BIAS", " -12 ")
-                .env("VIBEEMU_DMG_HBLANK_RENDER_DELAY", "7")
-                .env("VIBEEMU_DMG_BGP_USE_EVENT_MAP", "true")
-                .env("VIBEEMU_DMG_WX_ACTIVATE_ON_POS6", "false")
-                .env("VIBEEMU_DMG_MODE3_OBJECT_MATCH_BIAS", "3")
-                .env("VIBEEMU_DMG_MODE3_OBJ_FETCH_SIM_DOTS", "20")
-                .status()
-                .unwrap();
-            assert!(status.success());
-            return;
-        }
-        let ppu = Ppu::new(Model::default());
-        let other = Ppu::new(Model::Cgb(CgbRevision::RevE));
-        assert!(std::ptr::eq(ppu.tuning, other.tuning));
-        assert_eq!(ppu.tuning.dmg_mode3_scx_event_t_bias, -12);
-        assert_eq!(ppu.tuning.dmg_hblank_render_delay, 7);
-        assert!(ppu.tuning.dmg_bgp_use_event_map);
-        assert!(!ppu.tuning.dmg_wx_activate_on_pos6);
-        assert_eq!(ppu.tuning.dmg_mode3_obj_fetch_sim_dots, 16);
-        assert_eq!(ppu.dmg_sprite_match_x(8), 19);
-    }
-
-    fn assert_fifo_timing_equal(a: &Ppu, b: &Ppu) {
-        assert_eq!(
-            (
-                a.mode3_position_in_line,
-                a.mode3_lcd_x,
-                a.mode3_bg_fifo,
-                a.mode3_fetcher_state,
-                a.mode3_render_delay,
-                a.mode3_last_match_x,
-                a.mode3_same_x_toggle
-            ),
-            (
-                b.mode3_position_in_line,
-                b.mode3_lcd_x,
-                b.mode3_bg_fifo,
-                b.mode3_fetcher_state,
-                b.mode3_render_delay,
-                b.mode3_last_match_x,
-                b.mode3_same_x_toggle
-            )
-        );
-        assert_eq!(
-            (
-                a.mode3_obj_fetch_active,
-                a.mode3_obj_fetch_stage,
-                a.mode3_obj_fetch_sprite_index
-            ),
-            (
-                b.mode3_obj_fetch_active,
-                b.mode3_obj_fetch_stage,
-                b.mode3_obj_fetch_sprite_index
-            )
-        );
-        assert_eq!(a.dmg_line_obj_size_16, b.dmg_line_obj_size_16);
-        assert_eq!(a.dmg_line_bgp_at_pixel, b.dmg_line_bgp_at_pixel);
-        assert_eq!(a.dmg_line_lcdc_at_pixel, b.dmg_line_lcdc_at_pixel);
-        assert_eq!(a.dmg_line_mode3_t_at_pixel, b.dmg_line_mode3_t_at_pixel);
-        assert_eq!(a.mode3_pop_event_count, b.mode3_pop_event_count);
-        for (a, b) in a.mode3_pop_events.iter().zip(&b.mode3_pop_events) {
-            assert_eq!((a.t, a.position_in_line), (b.t, b.position_in_line));
-        }
-    }
-
-    #[test]
-    fn dmg_fifo_projection_matches_each_fetcher_phase() {
-        let mut actual = Ppu::new(Model::default());
-        let mut reference = Ppu::new(Model::default());
-        for fifo in 1..=8u8 {
-            for phase in 0..=6u8 {
-                for scx in 0..8 {
-                    for requested in [1, 2, 4, 7, 8, 9, 16, 31, 64, 128] {
-                        for ppu in [&mut actual, &mut reference] {
-                            ppu.lcdc = 0x93;
-                            ppu.scx = scx;
-                            ppu.bgp = scx * 31;
-                            ppu.begin_mode3_line();
-                            ppu.dmg_begin_transfer_line();
-                            ppu.mode = MODE_TRANSFER;
-                            ppu.mode_clock = 24;
-                            ppu.mode3_target_cycles = 252;
-                            ppu.mode3_position_in_line = 8;
-                            ppu.mode3_lcd_x = 9;
-                            ppu.mode3_render_delay = 0;
-                            ppu.mode3_bg_fifo = fifo;
-                            ppu.mode3_fetcher_state = phase;
-                        }
-                        let dots = requested.min(actual.dmg_fifo_run_limit());
-                        assert!(dots != 0);
-                        actual.advance_dmg_fifo_run(dots);
-                        for _ in 0..dots {
-                            reference.mode_clock += 1;
-                            reference.mode3_latch_sprite_attributes::<false>();
-                        }
-                        assert_fifo_timing_equal(&actual, &reference);
-                        assert_eq!(actual.mode_clock, reference.mode_clock);
-                    }
-                }
-            }
-        }
-    }
-
-    #[test]
-    fn batched_pop_events_preserve_capacity_overwrite() {
-        for count in [
-            0,
-            MODE3_POP_EVENTS_MAX - 6,
-            MODE3_POP_EVENTS_MAX - 1,
-            MODE3_POP_EVENTS_MAX,
-        ] {
-            for requested in [1, 2, 7, 8, 16, 64] {
-                let mut fast = Ppu::new(Model::default());
-                let mut reference = Ppu::new(Model::default());
-                for ppu in [&mut fast, &mut reference] {
-                    ppu.lcdc = 0x93;
-                    ppu.begin_mode3_line();
-                    ppu.dmg_begin_transfer_line();
-                    ppu.mode = MODE_TRANSFER;
-                    ppu.mode_clock = 24;
-                    ppu.mode3_target_cycles = 252;
-                    ppu.mode3_position_in_line = 8;
-                    ppu.mode3_lcd_x = 9;
-                    ppu.mode3_render_delay = 0;
-                    ppu.mode3_bg_fifo = 8;
-                    ppu.mode3_fetcher_state = 0;
-                    ppu.mode3_pop_event_count = count;
-                }
-                let dots = requested.min(fast.dmg_fifo_run_limit());
-                fast.advance_dmg_fifo_run(dots);
-                for _ in 0..dots {
-                    reference.mode_clock += 1;
-                    reference.mode3_latch_sprite_attributes::<false>();
-                }
-                assert_fifo_timing_equal(&fast, &reference);
-                assert_eq!(fast.mode_clock, reference.mode_clock);
-            }
-        }
-    }
-
-    #[test]
-    fn stable_obj_size_captures_match_original_with_nondefault_tuning() {
-        for capture_use_position in [false, true] {
-            for (capture_bias, capture_phase_weight) in [(-5, 11), (5, -11)] {
-                let mut tuning = PpuTuning::process_default().clone();
-                tuning.dmg_obj_size_tuning.capture_use_position = capture_use_position;
-                tuning.dmg_obj_size_tuning.capture_bias = capture_bias;
-                tuning.dmg_obj_size_tuning.capture_phase_weight = capture_phase_weight;
-                let tuning: &'static PpuTuning = Box::leak(Box::new(tuning));
-                for (model, compat) in [
-                    (Model::Dmg(DmgRevision::RevC), false),
-                    (Model::Cgb(CgbRevision::RevB), false),
-                    (Model::Cgb(CgbRevision::RevB), true),
-                    (Model::Cgb(CgbRevision::RevE), true),
-                ] {
-                    for line in [0, 1] {
-                        for lcdc in [0x93, 0x97] {
-                            let make_ppu = || {
-                                let mut ppu = Ppu::new(model);
-                                ppu.tuning = tuning;
-                                ppu.set_dmg_compat_mode(compat);
-                                ppu.write_reg(0xff40, 0);
-                                for (sprite, x) in ppu
-                                    .oam
-                                    .as_chunks_mut::<4>()
-                                    .0
-                                    .iter_mut()
-                                    .zip([0, 16, 88, 168])
-                                {
-                                    sprite.copy_from_slice(&[16, x, x, 0]);
-                                }
-                                ppu.write_reg(0xff40, lcdc);
-                                let mut interrupts = 0;
-                                ppu.step_inner::<false>(454 * line + 80, &mut interrupts);
-                                assert_eq!(
-                                    (ppu.ly, ppu.mode, ppu.mode_clock),
-                                    (line as u8, MODE_TRANSFER, 0)
-                                );
-                                ppu
-                            };
-                            let mut fast = make_ppu();
-                            let mut reference = make_ppu();
-                            for dot in 1..=fast.mode3_target_cycles {
-                                // Start with the initialized captures, switch
-                                // native/compat rendering while still stable,
-                                // then exercise actual LCDC.2 transitions.
-                                if model.is_cgb() && matches!(dot, 24 | 96) {
-                                    let compatible = if dot == 24 { !compat } else { compat };
-                                    fast.set_dmg_compat_mode(compatible);
-                                    reference.set_dmg_compat_mode(compatible);
-                                }
-                                if matches!(dot, 8 | 16 | 32 | 64) {
-                                    fast.write_reg(0xff40, fast.lcdc ^ 8);
-                                    reference.write_reg(0xff40, reference.lcdc ^ 8);
-                                }
-                                if dot == 20 {
-                                    assert!(fast.mode3_obj_size_stable);
-                                    let saved = serde_json::to_vec(&fast).unwrap();
-                                    fast = serde_json::from_slice(&saved).unwrap();
-                                    // Keep the same injected process tuning.
-                                    fast.tuning = tuning;
-                                    assert!(!fast.mode3_obj_size_stable);
-                                }
-                                if matches!(dot, 48 | 112) {
-                                    fast.write_reg(0xff40, fast.lcdc ^ 4);
-                                    reference.write_reg(0xff40, reference.lcdc ^ 4);
-                                }
-                                fast.mode_clock += 1;
-                                reference.mode_clock += 1;
-                                fast.mode3_latch_sprite_attributes::<true>();
-                                reference.mode3_latch_sprite_attributes::<false>();
-                                assert_fifo_timing_equal(&fast, &reference);
-                            }
-                        }
-                    }
-                }
-            }
-        }
-    }
-
-    #[test]
-    fn stationary_obj_captures_match_every_phase_and_clamped_position() {
-        for capture_use_position in [false, true] {
-            for (capture_bias, capture_phase_weight) in [(2, 0), (-5, 11), (5, -11)] {
-                let mut tuning = PpuTuning::process_default().clone();
-                tuning.dmg_obj_size_tuning.capture_use_position = capture_use_position;
-                tuning.dmg_obj_size_tuning.capture_bias = capture_bias;
-                tuning.dmg_obj_size_tuning.capture_phase_weight = capture_phase_weight;
-                let tuning: &'static PpuTuning = Box::leak(Box::new(tuning));
-                let mut fast = Ppu::new(Model::Cgb(CgbRevision::RevE));
-                let mut reference = Ppu::new(Model::Cgb(CgbRevision::RevE));
-                for clock in 24..32 {
-                    for base in [-1, 0, 1, 7, 151, 158, 159, 160] {
-                        for dots in [0, 1, 2, 3, 4, 7, 8, 9, 31, 255] {
-                            for size in [false, true] {
-                                for ppu in [&mut fast, &mut reference] {
-                                    ppu.tuning = tuning;
-                                    ppu.lcdc = 0x91 | (u8::from(size) << 2);
-                                    ppu.mode_clock = clock;
-                                    ppu.mode3_position_in_line = base - 8;
-                                    ppu.mode3_lcd_x = base as u16;
-                                    for (x, value) in
-                                        ppu.dmg_line_obj_size_16.iter_mut().enumerate()
-                                    {
-                                        *value = x & 1 != 0;
-                                    }
-                                }
-                                fast.capture_obj_sizes_for_run::<false>(dots);
-                                for _ in 0..dots {
-                                    reference.mode_clock += 1;
-                                    reference.mode3_latch_sprite_attributes::<false>();
-                                }
-                                assert_eq!(
-                                    fast.dmg_line_obj_size_16, reference.dmg_line_obj_size_16,
-                                    "position={capture_use_position}, bias={capture_bias}, weight={capture_phase_weight}, clock={clock}, base={base}, dots={dots}, size={size}"
-                                );
-                            }
-                        }
-                    }
-                }
-            }
-        }
-    }
-
-    #[test]
-    fn raster_transfer_runs_preserve_tuned_captures_and_pixel_events() {
-        for capture_use_position in [false, true] {
-            for (capture_bias, capture_phase_weight) in [(2, 0), (-5, 11), (5, -11)] {
-                let mut tuning = PpuTuning::process_default().clone();
-                tuning.dmg_obj_size_tuning.capture_use_position = capture_use_position;
-                tuning.dmg_obj_size_tuning.capture_bias = capture_bias;
-                tuning.dmg_obj_size_tuning.capture_phase_weight = capture_phase_weight;
-                let tuning: &'static PpuTuning = Box::leak(Box::new(tuning));
-                for (model, compat) in [
-                    (Model::Dmg(DmgRevision::RevC), false),
-                    (Model::Cgb(CgbRevision::RevE), false),
-                    (Model::Cgb(CgbRevision::RevB), true),
-                ] {
-                    let mut fast = Ppu::new(model);
-                    let mut reference = Ppu::new(model);
-                    for clock in 24..32 {
-                        for position in [0, 7, 143, 151, 158] {
-                            for requested in [1, 2, 4, 7, 13, 64] {
-                                for ppu in [&mut fast, &mut reference] {
-                                    ppu.tuning = tuning;
-                                    ppu.set_dmg_compat_mode(compat);
-                                    ppu.lcdc = 0x91;
-                                    ppu.begin_mode3_line();
-                                    ppu.dmg_begin_transfer_line();
-                                    ppu.mode = MODE_TRANSFER;
-                                    ppu.stat_mode = MODE_TRANSFER;
-                                    ppu.stat_mode_delay = 0;
-                                    ppu.clock_hold_cycles = 0;
-                                    ppu.dmg_startup_cycle = None;
-                                    ppu.mode_clock = clock;
-                                    ppu.mode3_target_cycles = 400;
-                                    ppu.mode3_position_in_line = position;
-                                    ppu.mode3_lcd_x = (position + 1) as u16;
-                                    ppu.mode3_render_delay = 0;
-                                    ppu.mode3_bg_fifo = 8;
-                                    ppu.mode3_fetcher_state = 0;
-                                    // Leave distinct previous captures so an
-                                    // over-wide fill cannot pass unnoticed.
-                                    for (x, size) in ppu.dmg_line_obj_size_16.iter_mut().enumerate()
-                                    {
-                                        *size = x & 1 != 0;
-                                    }
-                                    ppu.write_reg(0xff40, 0x95);
-                                    ppu.stat_irq_dirty = false;
-                                }
-                                let dots = requested.min(fast.idle_dots());
-                                assert_ne!(dots, 0, "raster runs must be certified");
-                                let mut fast_if = 0;
-                                let mut reference_if = 0;
-                                assert!(!fast.step(dots, &mut fast_if));
-                                assert!(!reference.step_inner::<false>(dots, &mut reference_if));
-                                assert_eq!(fast_if, reference_if);
-                                assert_eq!(fast.mode_clock, reference.mode_clock);
-                                assert_fifo_timing_equal(&fast, &reference);
-                            }
-                        }
-                    }
-                }
-            }
-        }
-    }
-
-    #[test]
-    fn nonvisible_transfer_runs_match_dot_state_and_event_capacity() {
-        for capture_use_position in [false, true] {
-            let mut tuning = PpuTuning::process_default().clone();
-            tuning.dmg_obj_size_tuning.capture_use_position = capture_use_position;
-            tuning.dmg_obj_size_tuning.capture_bias = -3;
-            tuning.dmg_obj_size_tuning.capture_phase_weight = 9;
-            let tuning: &'static PpuTuning = Box::leak(Box::new(tuning));
-            for model in [Model::Dmg(DmgRevision::RevC), Model::Cgb(CgbRevision::RevB)] {
-                let mut fast = Ppu::new(model);
-                let mut reference = Ppu::new(model);
-                for position in [-16, -8, -7, -2, -1, 159] {
-                    for fifo in [0, 1, 4, 8] {
-                        for phase in 0..=6 {
-                            for delay in [0, 1, 4, 7] {
-                                for count in [0, MODE3_POP_EVENTS_MAX - 1, MODE3_POP_EVENTS_MAX] {
-                                    for ppu in [&mut fast, &mut reference] {
-                                        ppu.tuning = tuning;
-                                        ppu.dmg_compat = model.is_cgb();
-                                        ppu.lcdc = 0x91;
-                                        ppu.begin_mode3_line();
-                                        ppu.dmg_begin_transfer_line();
-                                        ppu.mode = MODE_TRANSFER;
-                                        ppu.stat_mode = MODE_TRANSFER;
-                                        ppu.stat_mode_delay = 0;
-                                        ppu.clock_hold_cycles = 0;
-                                        ppu.dmg_startup_cycle = None;
-                                        ppu.mode_clock = 24 + phase as u16;
-                                        ppu.mode3_target_cycles = 400;
-                                        ppu.mode3_position_in_line = position;
-                                        ppu.mode3_lcd_x = if position < 0 { 0 } else { 160 };
-                                        ppu.mode3_render_delay = delay;
-                                        ppu.mode3_bg_fifo = fifo;
-                                        ppu.mode3_fetcher_state = phase;
-                                        ppu.mode3_pop_event_count = count;
-                                        ppu.mode3_last_match_x = 255;
-                                        for (x, size) in
-                                            ppu.dmg_line_obj_size_16.iter_mut().enumerate()
-                                        {
-                                            *size = x & 1 != 0;
-                                        }
-                                        ppu.write_reg(0xff40, 0x95);
-                                        ppu.stat_irq_dirty = false;
-                                    }
-                                    let dots = fast.dmg_nonvisible_run_limit().min(31);
-                                    if dots == 0 {
-                                        continue;
-                                    }
-                                    let mut fast_if = 0;
-                                    let mut reference_if = 0;
-                                    assert!(!fast.step(dots, &mut fast_if));
-                                    assert!(
-                                        !reference.step_inner::<false>(dots, &mut reference_if)
-                                    );
-                                    assert_eq!(fast_if, reference_if);
-                                    assert_eq!(fast.mode_clock, reference.mode_clock);
-                                    assert_fifo_timing_equal(&fast, &reference);
-                                }
-                            }
-                        }
-                    }
-                }
-            }
-        }
-    }
-
-    #[test]
-    fn obj_fetch_runs_preserve_each_partial_stage_and_bus_observation() {
-        for model in [
-            Model::Dmg(DmgRevision::RevC),
-            Model::Mgb,
-            Model::Cgb(CgbRevision::RevB),
-            Model::Agb,
-        ] {
-            for live_lcdc in [false, true] {
-                let mut tuning = PpuTuning::process_default().clone();
-                tuning.dmg_obj_size_tuning.fetch_use_live_lcdc = live_lcdc;
-                tuning.dmg_obj_size_tuning.fetch_t_bias = -11;
-                tuning.dmg_obj_size_tuning.fetch_hi_t_delta = 19;
-                tuning.dmg_obj_size_tuning.object_match_bias = 2;
-                let tuning: &'static PpuTuning = Box::leak(Box::new(tuning));
-                let mut fast = Ppu::new(model);
-                let mut reference = Ppu::new(model);
-                for lcdc in [0x93, 0x97] {
-                    for fine in 0..8 {
-                        for stage in MODE3_OBJ_FETCH_STAGE_ATTR_0..=MODE3_OBJ_FETCH_STAGE_HIGH {
-                            for requested in [1, 2, 5] {
-                                for phase in [0, 4, 6] {
-                                    for fifo in [0, 1, 8] {
-                                        for ppu in [&mut fast, &mut reference] {
-                                            ppu.tuning = tuning;
-                                            ppu.dmg_compat = model.is_cgb();
-                                            ppu.lcdc = lcdc;
-                                            ppu.scx = fine;
-                                            ppu.ly = 9;
-                                            ppu.begin_mode3_line();
-                                            ppu.dmg_begin_transfer_line();
-                                            ppu.mode = MODE_TRANSFER;
-                                            ppu.mode_clock = 48;
-                                            ppu.mode3_target_cycles = 300;
-                                            ppu.mode3_position_in_line = 8;
-                                            ppu.mode3_lcd_x = 9;
-                                            ppu.mode3_obj_fetch_active = true;
-                                            ppu.mode3_obj_fetch_stage =
-                                                MODE3_OBJ_FETCH_STAGE_ATTR_0;
-                                            ppu.mode3_obj_fetch_sprite_index = 1;
-                                            ppu.line_sprites[1] = Sprite {
-                                                x: 8,
-                                                y: 0,
-                                                oam_index: 1,
-                                                ..Sprite::default()
-                                            };
-                                            ppu.oam[6] = 3;
-                                            ppu.oam[7] = 0x40;
-                                            ppu.render_vram_blocked = false;
-                                            ppu.mgb_halted_dma_bus = None;
-                                            ppu.vram[0].fill(0x5a);
-                                            for _ in MODE3_OBJ_FETCH_STAGE_ATTR_0..stage {
-                                                ppu.mode_clock += 1;
-                                                ppu.mode3_latch_sprite_attributes::<false>();
-                                            }
-                                            // Observe between stages, then change each bus
-                                            // before resuming. Earlier reads must remain latched.
-                                            ppu.oam[6] = 5;
-                                            ppu.oam[7] = 0;
-                                            ppu.vram[0].fill(0xa5);
-                                            ppu.set_render_vram_blocked(fine == 7);
-                                            if model == Model::Mgb && fine == 3 {
-                                                ppu.mgb_halted_dma_bus = Some([9, 0x40]);
-                                            }
-                                            ppu.mode3_bg_fifo = fifo;
-                                            ppu.mode3_fetcher_state = phase;
-                                            ppu.mode3_render_delay = u16::from(fine);
-                                        }
-                                        let dots = fast.advance_dmg_obj_fetch_run(requested);
-                                        assert_eq!(dots, requested.min(u16::from(6 - stage)));
-                                        for _ in 0..dots {
-                                            reference.mode_clock += 1;
-                                            reference.mode3_latch_sprite_attributes::<false>();
-                                        }
-                                        assert_fifo_timing_equal(&fast, &reference);
-                                        assert_eq!(fast.line_sprites, reference.line_sprites);
-                                        assert_eq!(fast.mode_clock, reference.mode_clock);
-                                        assert_eq!(
-                                            fast.mode3_obj_fetch_event_count,
-                                            reference.mode3_obj_fetch_event_count
-                                        );
-                                        for (a, b) in fast
-                                            .mode3_obj_fetch_events
-                                            .iter()
-                                            .zip(&reference.mode3_obj_fetch_events)
-                                        {
-                                            assert_eq!((a.t, a.val), (b.t, b.val));
-                                        }
-                                    }
-                                }
-                            }
-                        }
-                    }
-                }
-            }
-        }
-    }
-
-    #[test]
-    fn transfer_observation_deadlines_preserve_complete_state() {
-        fn assert_complete_state(fast: &Ppu, reference: &Ppu) {
-            let fast = serde_json::to_value(fast).unwrap();
-            let reference = serde_json::to_value(reference).unwrap();
-            for (field, expected) in reference.as_object().unwrap() {
-                assert!(fast.get(field) == Some(expected), "PPU field {field}");
-            }
-        }
-
-        for custom_tuning in [false, true] {
-            let mut tuning = PpuTuning::process_default().clone();
-            if custom_tuning {
-                tuning.dmg_obj_size_tuning.capture_use_position = true;
-                tuning.dmg_obj_size_tuning.capture_bias = -5;
-                tuning.dmg_obj_size_tuning.capture_phase_weight = 11;
-                tuning.dmg_obj_size_tuning.object_match_bias = 1;
-                tuning.dmg_mode3_scx_start_delay_bias = 2;
-            }
-            let tuning: &'static PpuTuning = Box::leak(Box::new(tuning));
-            for (model, compat) in [
-                (Model::Dmg(DmgRevision::Rev0), false),
-                (Model::Dmg(DmgRevision::RevC), false),
-                (Model::Mgb, false),
-                (Model::Sgb, false),
-                (Model::Sgb2, false),
-                (Model::Cgb(CgbRevision::Rev0), false),
-                (Model::Cgb(CgbRevision::RevB), false),
-                (Model::Cgb(CgbRevision::RevE), false),
-                (Model::Cgb(CgbRevision::RevB), true),
-                (Model::Cgb(CgbRevision::RevE), true),
-                (Model::Agb0, false),
-                (Model::Agb, true),
-            ] {
-                for line in [0, 1] {
-                    for fine_scroll in [0, 7] {
-                        let make_ppu = || {
-                            let mut ppu = Ppu::new(model);
-                            ppu.tuning = tuning;
-                            ppu.set_dmg_compat_mode(compat);
-                            ppu.write_reg(0xff40, 0);
-                            ppu.write_reg(0xff43, fine_scroll);
-                            ppu.write_reg(0xff4a, 0);
-                            ppu.write_reg(0xff4b, 79);
-                            ppu.write_reg(0xff41, 0x78);
-                            for (i, sprite) in ppu.oam.as_chunks_mut::<4>().0.iter_mut().enumerate()
-                            {
-                                sprite.copy_from_slice(&[
-                                    16 + (i / 10) as u8 * 8,
-                                    [0, 8, 8, 24, 79, 80, 128, 160, 167, 255][i % 10],
-                                    i as u8,
-                                    (i as u8).wrapping_mul(37),
-                                ]);
-                            }
-                            for (i, byte) in ppu.vram.iter_mut().flatten().enumerate() {
-                                *byte = (i as u8).wrapping_mul(19).wrapping_add((i >> 8) as u8);
-                            }
-                            ppu.write_reg(0xff40, 0xf7);
-                            ppu.step_inner::<false>(454 * line + 84, &mut 0);
-                            if custom_tuning {
-                                ppu.write_reg(0xff40, 0xf3);
-                            }
-                            ppu
-                        };
-                        let mut fast = make_ppu();
-                        let mut reference = make_ppu();
-                        let mut fast_if = 0;
-                        let mut reference_if = 0;
-                        for observation in 0..8 {
-                            match observation {
-                                1 => {
-                                    let value = fast.ly.wrapping_add(1);
-                                    fast.write_lyc(value, custom_tuning, &mut fast_if);
-                                    reference.write_lyc(value, custom_tuning, &mut reference_if);
-                                    assert_eq!(fast.idle_dots(), 0);
-                                }
-                                2 => {
-                                    fast.write_stat(0x78, &mut fast_if);
-                                    reference.write_stat(0x78, &mut reference_if);
-                                }
-                                3 => {
-                                    fast.queue_lcdc_write(fast.lcdc ^ 4, 2);
-                                    reference.queue_lcdc_write(reference.lcdc ^ 4, 2);
-                                    fast.write_reg(0xff43, 3);
-                                    reference.write_reg(0xff43, 3);
-                                    assert_eq!(fast.idle_dots(), 0);
-                                }
-                                4 => {
-                                    fast.write_reg(0xff4b, 0);
-                                    reference.write_reg(0xff4b, 0);
-                                }
-                                5 => {
-                                    fast.oam_dma_current_dest = 1;
-                                    reference.oam_dma_current_dest = 1;
-                                    fast.oam[2] = 0x77;
-                                    reference.oam[2] = 0x77;
-                                }
-                                6 => {
-                                    fast.oam_dma_current_dest = 0xa1;
-                                    reference.oam_dma_current_dest = 0xa1;
-                                    if model.is_cgb() {
-                                        fast.set_dmg_compat_mode(!compat);
-                                        reference.set_dmg_compat_mode(!compat);
-                                    }
-                                }
-                                _ => {}
-                            }
-                            let cycles = if observation == 0 {
-                                let available = fast.idle_dots();
-                                assert_eq!(
-                                    available,
-                                    fast.mode3_target_cycles - fast.mode_clock - 2
-                                );
-                                assert!(available >= 8);
-                                available
-                            } else {
-                                [0, 4, 7, 128, 257, 7, 456, 511][observation]
-                            };
-                            let hblank = fast.step(cycles, &mut fast_if);
-                            let reference_hblank =
-                                reference.step_inner::<false>(cycles, &mut reference_if);
-                            assert_eq!(hblank, reference_hblank);
-                            assert_eq!(fast_if, reference_if);
-                            assert_complete_state(&fast, &reference);
-                            #[cfg(feature = "ppu-trace")]
-                            assert_eq!(
-                                fast.debug_lcd_enable_timer,
-                                reference.debug_lcd_enable_timer
-                            );
-                        }
-                    }
-                }
-            }
-        }
-    }
-
-    #[test]
-    fn transfer_batches_match_single_dots_across_lines() {
-        for model in [
-            Model::default(),
-            Model::Cgb(CgbRevision::Rev0),
-            Model::Cgb(CgbRevision::RevE),
-        ] {
-            let make_ppu = || {
-                let mut ppu = Ppu::new(model);
-                ppu.write_reg(0xFF40, 0xF7);
-                ppu.write_reg(0xFF41, 0x78);
-                ppu.write_reg(0xFF45, 2);
-                ppu.write_reg(0xFF4B, 79);
-                for (i, sprite) in ppu.oam.as_chunks_mut::<4>().0.iter_mut().enumerate() {
-                    sprite.copy_from_slice(&[
-                        16 + (i / 10) as u8 * 8,
-                        [0, 1, 8, 8, 31, 72, 80, 160, 167, 255][i % 10],
-                        i as u8,
-                        (i as u8).wrapping_mul(37),
-                    ]);
-                }
-                for (i, byte) in ppu.vram.iter_mut().flatten().enumerate() {
-                    *byte = (i as u8).wrapping_mul(19).wrapping_add((i >> 8) as u8);
-                }
-                ppu.skip_startup_for_test();
-                ppu
-            };
-            let mut fast = make_ppu();
-            let mut reference = make_ppu();
-            let mut fast_if = 0;
-            let mut reference_if = 0;
-            for cycles in [79, 2, 170, 2, 456, 1000, 60000, 10000, 65535] {
-                let hblank = fast.step(cycles, &mut fast_if);
-                let mut reference_hblank = false;
-                for _ in 0..cycles {
-                    reference_hblank |= reference.step_inner::<false>(1, &mut reference_if);
-                }
-                assert_eq!(hblank, reference_hblank);
-                assert_eq!(fast_if, reference_if);
-                assert_eq!(fast.mode_clock, reference.mode_clock);
-                assert_eq!(fast.frame_counter, reference.frame_counter);
-                assert_eq!(fast.frame_ready(), reference.frame_ready());
-                assert_eq!(fast.framebuffer(), reference.framebuffer());
-                assert_fifo_timing_equal(&fast, &reference);
-                for addr in [0xFF40, 0xFF41, 0xFF44, 0xFF45] {
-                    assert_eq!(fast.read_reg(addr), reference.read_reg(addr));
-                }
-            }
-        }
-    }
-
-    #[test]
-    fn shared_pixel_fifo_matches_deque_through_wraps() {
-        use std::collections::VecDeque;
-        let mut actual = PixelFifo::<u32>::new();
-        let mut reference = VecDeque::new();
-        for i in 0..10_000 {
-            match i % 113 {
-                0 => {
-                    actual.clear();
-                    reference.clear();
-                }
-                1..=64 => {
-                    actual.push_back(i);
-                    if reference.len() < 32 {
-                        reference.push_back(i);
-                    }
-                }
-                65..=88 => assert_eq!(actual.pop_front(), reference.pop_front()),
-                _ => {
-                    actual.push_front(i);
-                    if reference.len() < 32 {
-                        reference.push_front(i);
-                    }
-                }
-            }
-            assert_eq!(actual.len(), reference.len());
-            assert_eq!(actual.is_empty(), reference.is_empty());
-        }
-        while !reference.is_empty() {
-            assert_eq!(actual.pop_front(), reference.pop_front());
-        }
-        assert_eq!(actual.pop_front(), None);
-    }
-
-    #[test]
-    fn shared_tile_rows_preserve_dmg_palettes_and_cgb_tags() {
-        let mut ppu = Ppu::new(Model::Cgb(CgbRevision::RevE));
-        for compat in [false, true] {
-            ppu.set_dmg_compat_mode(compat);
-            for bgp in 0..=255u8 {
-                for data in 0..256u16 {
-                    let lo = data as u8;
-                    let hi = lo.wrapping_mul(53).wrapping_add(bgp);
-                    // Alternate the two tag formats, including overlapping
-                    // palette bits, then change underlying palette colors.
-                    let cgb_key = u32::from(lo) | (u32::from(hi) << 8) | (u32::from(bgp & 7) << 16);
-                    ppu.copy_cached_tile_row::<true>(cgb_key, 0, 0, 0, 8);
-                    let key =
-                        u32::from(lo) | (u32::from(hi) << 8) | (u32::from(bgp) << 16) | (1 << 24);
-                    if data % 47 == 0 {
-                        ppu.set_dmg_palette([u32::from(bgp), 0xabcdef, u32::from(data), 0x123456]);
-                        ppu.write_reg(0xff68, 0x80);
-                        ppu.write_reg(0xff69, bgp);
-                        ppu.write_reg(0xff69, data as u8);
-                    }
-                    let first = usize::from(bgp & 7);
-                    ppu.copy_cached_tile_row::<true>(key, 0, 0, first, 8 - first);
-                    for x in 0..8 - first {
-                        let bit = 7 - first - x;
-                        let id = ((hi >> bit) & 1) << 1 | ((lo >> bit) & 1);
-                        assert_eq!(
-                            ppu.framebuffer[x],
-                            ppu.dmg_bg_color_table[usize::from(bgp) * 4 + usize::from(id)]
-                        );
-                        assert_eq!(ppu.line_color_zero[x], id == 0);
-                    }
-                }
-            }
-        }
-    }
-
-    #[test]
-    fn cached_rows_follow_palette_and_direct_vram_changes() {
-        let mut actual = Ppu::new(Model::Cgb(CgbRevision::RevE));
-        let mut reference = Ppu::new(Model::Cgb(CgbRevision::RevE));
-        for iteration in 0..2048usize {
-            for ppu in [&mut actual, &mut reference] {
-                ppu.lcdc = 0xf3;
-                ppu.mode3_lcdc_base = 0xf3;
-                ppu.ly = (iteration % 144) as u8;
-                ppu.scx = iteration as u8;
-                ppu.scy = (iteration >> 3) as u8;
-                ppu.wx = (iteration % 168) as u8;
-                ppu.wy = 0;
-                ppu.win_line_counter = (iteration >> 1) as u8;
-                ppu.sprite_count = iteration % 2;
-                ppu.line_sprites[0].x = 40;
-                ppu.render_vram_blocked = iteration % 17 == 0;
-                // Direct writes deliberately bypass any dirty-address tracking.
-                // Repeated plane patterns exercise cache hits; palette updates
-                // and colliding tags must never retain old pixels or zero flags.
-                for (i, byte) in ppu.vram.iter_mut().flatten().enumerate() {
-                    *byte = (i as u8)
-                        .wrapping_mul(13)
-                        .wrapping_add((iteration / 8) as u8);
-                }
-                if iteration % 5 == 0 {
-                    ppu.write_reg(0xff68, 0x80 | (iteration as u8 & 0x3f));
-                    ppu.write_reg(0xff69, iteration as u8);
-                    ppu.write_reg(0xff69, (iteration >> 3) as u8);
-                }
-            }
-            actual.render_cgb_bg_window_scanline_with_mode3_lcdc();
-            reference.render_bg_window_scanline_lcdc_fetcher_dots();
-            assert_eq!(
-                actual.framebuffer, reference.framebuffer,
-                "iteration={iteration}"
-            );
-            assert_eq!(actual.line_color_zero, reference.line_color_zero);
-            assert_eq!(actual.line_priority, reference.line_priority);
-            assert_eq!(actual.cgb_line_obj_enabled, reference.cgb_line_obj_enabled);
-            assert_eq!(actual.win_line_counter, reference.win_line_counter);
-        }
-    }
-
-    #[test]
-    fn paired_oam_scan_matches_dot_phases() {
-        for model in [
-            Model::Dmg(DmgRevision::Rev0),
-            Model::default(),
-            Model::Cgb(CgbRevision::RevC),
-            Model::Cgb(CgbRevision::RevE),
-        ] {
-            for seed in 0..512usize {
-                let make = || {
-                    let mut ppu = Ppu::new(model);
-                    ppu.ly = (seed % 154) as u8;
-                    ppu.lcdc = 0x80 | (seed as u8 & 4);
-                    for (i, byte) in ppu.oam.iter_mut().enumerate() {
-                        *byte = (i as u8).wrapping_mul(29).wrapping_add(seed as u8);
-                    }
-                    if seed % 4 == 0 {
-                        // Saturate the ten-OBJ limit while retaining the final
-                        // bus/scan state for the remaining invisible selections.
-                        for sprite in ppu.oam.as_chunks_mut::<4>().0 {
-                            sprite[0] = ppu.ly + 16;
-                        }
-                    }
-                    ppu
-                };
-                let mut actual = make();
-                let mut reference = make();
-                let mut clock = 0;
-                let mut iteration = 0;
-                while clock < 80 {
-                    clock = (clock + [1, 2, 4, 7, 16, 33][(iteration + seed) % 6]).min(80);
-                    for ppu in [&mut actual, &mut reference] {
-                        ppu.mode_clock = clock;
-                        ppu.oam_dma_current_dest = if (iteration + seed) % 7 == 0 {
-                            (clock % 160 + 1) as u8
-                        } else {
-                            0xa1
-                        };
-                        if (iteration + seed) % 3 == 0 {
-                            ppu.lcdc ^= 4;
-                        }
-                        ppu.oam[iteration % OAM_SIZE] = iteration as u8;
-                    }
-                    actual.oam_scan_advance();
-                    reference.oam_scan_advance_dots();
-                    assert_eq!(
-                        (
-                            actual.oam_scan_dot,
-                            actual.oam_scan_index,
-                            actual.oam_scan_phase
-                        ),
-                        (
-                            reference.oam_scan_dot,
-                            reference.oam_scan_index,
-                            reference.oam_scan_phase
-                        )
-                    );
-                    assert_eq!(
-                        (
-                            actual.mode2_y_bus,
-                            actual.mode2_x_bus,
-                            actual.oam_scan_entry_y,
-                            actual.oam_scan_entry_visible
-                        ),
-                        (
-                            reference.mode2_y_bus,
-                            reference.mode2_x_bus,
-                            reference.oam_scan_entry_y,
-                            reference.oam_scan_entry_visible
-                        )
-                    );
-                    assert_eq!(actual.sprite_count, reference.sprite_count);
-                    for (a, b) in actual.line_sprites.iter().zip(&reference.line_sprites) {
-                        assert_eq!((a.x, a.y, a.oam_index), (b.x, b.y, b.oam_index));
-                    }
-                    iteration += 1;
-                }
-            }
-        }
-    }
-
-    #[test]
-    fn dmg_palette_transition_mixes_values_except_at_pixel_zero() {
-        for fine_scroll in 0..8 {
-            let mut ppu = Ppu::new(Model::Dmg(DmgRevision::RevC));
-            ppu.lcdc = 0x91;
-            ppu.mode3_lcdc_base = 0x91;
-            ppu.mode = MODE_TRANSFER;
-            ppu.mode3_target_cycles = MODE3_CYCLES + fine_scroll;
-            ppu.scx = fine_scroll as u8;
-            ppu.dmg_line_bgp_base = 0xe4;
-            ppu.bgp = 0xe4;
-            // Renderer dots 30 and 15 under the regular-line fetch origin,
-            // which leads the bus-visible mode-3 origin by two dots.
-            ppu.mode_clock = 28 + fine_scroll;
-            ppu.write_reg(0xff47, 0x1b);
-            assert_eq!(ppu.dmg_bgp_for_pixel(14), 0xe4);
-            assert_eq!(ppu.dmg_bgp_for_pixel(15), 0xff);
-            assert_eq!(ppu.dmg_bgp_for_pixel(16), 0x1b);
-
-            ppu.dmg_bgp_event_count = 0;
-            ppu.mode_clock = 13 + fine_scroll;
-            ppu.write_reg(0xff47, 0x1b);
-            assert_eq!(ppu.dmg_bgp_for_pixel(0), 0x1b);
-        }
-    }
-
-    #[test]
-    fn lcd_enable_uses_a_short_first_line_without_oam_scan() {
-        for model in [Model::Dmg(DmgRevision::RevC), Model::Cgb(CgbRevision::RevE)] {
-            for fine_scroll in 0..8 {
-                let mut ppu = Ppu::new(model);
-                ppu.write_reg(0xff40, 0);
-                ppu.write_reg(0xff43, fine_scroll);
-                ppu.oam[..4].copy_from_slice(&[16, 8, 0, 0]);
-                ppu.write_reg(0xff40, 0x91);
-                let mut interrupts = 0;
-                ppu.step(79, &mut interrupts);
-                assert_eq!((ppu.ly, ppu.mode), (0, MODE_HBLANK));
-                ppu.step(1, &mut interrupts);
-                assert_eq!((ppu.ly, ppu.mode), (0, MODE_TRANSFER));
-                assert_eq!(ppu.sprite_count, 0);
-                ppu.step(172 + u16::from(fine_scroll), &mut interrupts);
-                assert_eq!(ppu.mode, MODE_HBLANK);
-                ppu.step(202 - u16::from(fine_scroll), &mut interrupts);
-                assert_eq!((ppu.ly, ppu.mode, ppu.mode_clock), (1, MODE_OAM, 0));
-                ppu.step(456, &mut interrupts);
-                assert_eq!((ppu.ly, ppu.mode, ppu.mode_clock), (2, MODE_OAM, 0));
-            }
-        }
-    }
-
-    #[test]
-    fn dmg_bus_locks_and_stat_change_on_different_dots() {
-        let mut ppu = Ppu::new(Model::Dmg(DmgRevision::RevC));
-        ppu.lcdc = 0x91;
-        ppu.skip_startup_for_test();
-        let mut interrupts = 0;
-        ppu.step(77, &mut interrupts);
-        assert!(ppu.vram_read_accessible());
-        assert!(!ppu.oam_write_accessible());
-        ppu.step(1, &mut interrupts);
-        assert_eq!(ppu.read_stat(false) & 3, MODE_OAM);
-        assert!(!ppu.vram_read_accessible());
-        assert!(!ppu.oam_read_accessible());
-        assert!(ppu.oam_write_accessible());
-        ppu.step(2 + 170, &mut interrupts);
-        assert_eq!(ppu.read_stat(false) & 3, MODE_TRANSFER);
-        assert!(!ppu.vram_read_accessible());
-        assert!(!ppu.oam_read_accessible());
-        ppu.step(1, &mut interrupts);
-        assert_eq!(ppu.mode, MODE_TRANSFER);
-        assert_eq!(ppu.read_stat(false) & 3, MODE_HBLANK);
-        assert!(ppu.vram_read_accessible());
-        assert!(ppu.oam_read_accessible());
-    }
-
-    #[test]
-    fn accessible_oam_write_at_scan_entry_corrupts_row_zero() {
-        for model in [Model::Dmg(DmgRevision::RevC), Model::Cgb(CgbRevision::RevE)] {
-            for mode in [MODE_HBLANK, MODE_VBLANK] {
-                for lead in [1, 2, 3] {
-                    let mut ppu = Ppu::new(model);
-                    ppu.lcdc = 0x91;
-                    ppu.mode = mode;
-                    ppu.ly = if mode == MODE_VBLANK { 153 } else { 10 };
-                    ppu.mode0_target_cycles = 204;
-                    ppu.mode_clock = if mode == MODE_VBLANK { 456 } else { 204 } - lead;
-                    let first = [0x0f, 0xf0, 0x11, 0x22, 0x33, 0x44, 0x55, 0x66];
-                    ppu.oam[..8].copy_from_slice(&first);
-                    ppu.oam[8..16]
-                        .copy_from_slice(&[0x3c, 0xc3, 0x56, 0x65, 0x78, 0x87, 0x9a, 0xa9]);
-                    ppu.write_oam_byte(0xfe0a, 0x96);
-                    assert_eq!(ppu.oam[10], 0x96);
-                    let expected = if model.is_dmg() && lead <= 2 {
-                        [0x1e, 0xe1, 0x96, 0x65, 0x78, 0x87, 0x9a, 0xa9]
-                    } else {
-                        first
-                    };
-                    assert_eq!(
-                        &ppu.oam[..8],
-                        &expected,
-                        "{model:?}, mode {mode}, lead {lead}"
-                    );
-                }
-            }
-        }
-    }
-
-    #[test]
-    fn accessible_oam_write_at_scan_end_uses_last_row() {
-        for model in [Model::Dmg(DmgRevision::RevC), Model::Cgb(CgbRevision::RevE)] {
-            let mut ppu = Ppu::new(model);
-            ppu.lcdc = 0x91;
-            ppu.mode = MODE_OAM;
-            ppu.mode_clock = 78;
-            ppu.oam[8..16].fill(0xff);
-            ppu.oam[0x98..0xa0].copy_from_slice(&[0x11, 0x22, 0x33, 0x44, 0x55, 0x66, 0x77, 0x88]);
-            ppu.write_oam_byte(0xfe0a, 0xab);
-            let expected = if model.is_dmg() {
-                [0x11, 0x22, 0xab, 0x55, 0x55, 0x66, 0x77, 0x88]
-            } else {
-                [0xff, 0xff, 0xab, 0xff, 0xff, 0xff, 0xff, 0xff]
-            };
-            assert_eq!(&ppu.oam[8..16], &expected);
-        }
-    }
-
-    #[test]
-    fn vblank_ly_reads_advance_before_each_physical_scanline() {
-        for model in [Model::Dmg(DmgRevision::RevC), Model::Cgb(CgbRevision::RevE)] {
-            let mut ppu = Ppu::new(model);
-            ppu.lcdc = 0x91;
-            ppu.mode = MODE_VBLANK;
-            let lead = if model.is_cgb() { 2 } else { 4 };
-            for line in 144..153 {
-                ppu.ly = line;
-                ppu.mode_clock = MODE1_CYCLES - lead - 1;
-                assert_eq!(ppu.read_ly(false), line);
-                ppu.mode_clock += 1;
-                assert_eq!(ppu.read_ly(false), line + 1);
-                assert_eq!(ppu.ly, line, "read phase must not advance the physical PPU");
-            }
-        }
-    }
-
-    #[test]
-    fn dmg_line_comparator_blanks_before_the_mode2_interrupt() {
-        let mut ppu = Ppu::new(Model::Dmg(DmgRevision::RevC));
-        ppu.lcdc = 0x91;
-        ppu.mode = MODE_HBLANK;
-        ppu.mode_clock = 199;
-        ppu.mode0_target_cycles = 204;
-        ppu.ly = 5;
-        ppu.ly_for_comparison = 5;
-        ppu.lyc = 5;
-        ppu.stat = 0x20;
-        ppu.update_lyc_compare();
-        assert_ne!(ppu.read_stat(false) & 4, 0);
-        let mut interrupts = 0;
-        ppu.step(1, &mut interrupts);
-        assert_eq!(ppu.read_stat(false) & 4, 0);
-        ppu.write_reg(0xff45, 6);
-        assert_eq!(ppu.read_stat(false) & 4, 0);
-        assert_eq!(interrupts & 2, 0);
-        ppu.step(2, &mut interrupts);
-        assert_eq!(ppu.mode, MODE_HBLANK);
-        assert_eq!(interrupts & 2, 2);
-        ppu.step(2, &mut interrupts);
-        assert_eq!((ppu.mode, ppu.ly), (MODE_OAM, 6));
-        assert_ne!(ppu.read_stat(false) & 4, 0);
-
-        ppu.set_mode(MODE_VBLANK);
-        ppu.ly = 153;
-        ppu.mode_clock = 452;
-        assert_eq!(ppu.read_stat(false) & 3, MODE_VBLANK);
-        ppu.step(2, &mut interrupts);
-        assert_eq!(ppu.read_stat(false) & 3, MODE_HBLANK);
-    }
-
-    #[test]
-    fn restarted_dmg_fetcher_batches_match_single_dots() {
-        for model in [
-            Model::Dmg(DmgRevision::RevC),
-            Model::Cgb(CgbRevision::RevB),
-            Model::Cgb(CgbRevision::RevE),
-        ] {
-            for fine_scroll in 0..8 {
-                let make_ppu = || {
-                    let mut ppu = Ppu::new(model);
-                    if model.is_cgb() {
-                        ppu.apply_dmg_compatibility_palettes();
-                    }
-                    ppu.write_reg(0xff40, 0);
-                    ppu.write_reg(0xff43, fine_scroll);
-                    ppu.write_reg(0xff40, 0x91);
-                    ppu
-                };
-                let mut fast = make_ppu();
-                let mut reference = make_ppu();
-                let mut fast_if = 0;
-                let mut reference_if = 0;
-                // Cross both first-line and ordinary fetcher origins, and
-                // write SCY in the two-dot window preceding STAT mode 3.
-                for cycles in [454 + 78, 2, 170, 2, 456, 2048] {
-                    let hblank = fast.step(cycles, &mut fast_if);
-                    let mut reference_hblank = false;
-                    for _ in 0..cycles {
-                        reference_hblank |= reference.step_inner::<false>(1, &mut reference_if);
-                    }
-                    assert_eq!(hblank, reference_hblank);
-                    assert_eq!(fast_if, reference_if);
-                    assert_eq!(
-                        (fast.mode, fast.mode_clock),
-                        (reference.mode, reference.mode_clock)
-                    );
-                    assert_fifo_timing_equal(&fast, &reference);
-                    assert_eq!(fast.framebuffer(), reference.framebuffer());
-                    if cycles == 454 + 78 {
-                        fast.write_reg(0xff42, 8);
-                        reference.write_reg(0xff42, 8);
-                    }
-                }
-            }
-        }
-    }
-
-    #[test]
-    fn dmg_line_153_blanks_coincidence_between_matches() {
-        let mut ppu = Ppu::new(Model::Dmg(DmgRevision::RevC));
-        ppu.skip_startup_for_test();
-        ppu.lcdc = 0x91;
-        ppu.mode = MODE_VBLANK;
-        ppu.ly = 153;
-        ppu.ly_for_comparison = 153;
-        ppu.lyc = 153;
-        ppu.stat = 0x40;
-        ppu.update_lyc_compare();
-        let mut interrupts = 0;
-        ppu.step(3, &mut interrupts);
-        assert_eq!(ppu.read_stat(false) & 4, 4);
-        interrupts = 0;
-        ppu.step(1, &mut interrupts);
-        assert_eq!(ppu.read_stat(false) & 4, 0);
-        ppu.write_lyc(153, false, &mut interrupts);
-        assert_eq!(interrupts & 2, 0, "LYC=153 cannot retrigger in the gap");
-        ppu.write_lyc(0, false, &mut interrupts);
-        assert_eq!(ppu.read_stat(false) & 4, 0);
-        assert_eq!(interrupts & 2, 0, "LYC=0 must wait for the comparator");
-        ppu.step(3, &mut interrupts);
-        assert_eq!(interrupts & 2, 0);
-        ppu.step(1, &mut interrupts);
-        assert_eq!(ppu.read_stat(false) & 4, 4);
-        assert_eq!(interrupts & 2, 2);
-    }
-
-    #[test]
-    fn lyc_write_latches_an_edge_before_hblank_comparison_ends() {
-        let mut ppu = Ppu::new(Model::Dmg(DmgRevision::RevC));
-        ppu.skip_startup_for_test();
-        ppu.lcdc = 0x91;
-        ppu.mode = MODE_HBLANK;
-        ppu.ly = 1;
-        ppu.ly_for_comparison = 1;
-        ppu.lyc = 255;
-        ppu.stat = 0x40;
-        ppu.mode0_target_cycles = 204;
-        ppu.mode_clock = 198;
-        ppu.update_lyc_compare();
-        let mut interrupts = 0;
-        ppu.write_lyc(1, false, &mut interrupts);
-        assert_eq!(interrupts & 2, 2, "write asserts IRQ before the next dot");
-        ppu.step(2, &mut interrupts);
-        assert_eq!(ppu.read_stat(false) & 4, 0);
-        assert_eq!(interrupts & 2, 2, "blanking must not erase a latched IRQ");
-        interrupts = 0;
-        ppu.write_lyc(1, false, &mut interrupts);
-        assert_eq!(interrupts & 2, 0);
-        ppu.write_lyc(2, false, &mut interrupts);
-        assert_eq!(interrupts & 2, 0);
-        ppu.step(4, &mut interrupts);
-        assert_eq!(interrupts & 2, 2, "the next line can assert a fresh edge");
-    }
-
-    #[test]
-    fn cgb_lyc_write_conflicts_match_in_batched_and_single_dot_steps() {
-        // These are the three boundary cases in Wilbertpol's ly_lyc_write-C:
-        // establish a match before the latch closes, write during the closed
-        // interval, and remove a match while the new line is being latched.
-        for (clock, old_lyc, new_lyc, expected_irq) in
-            [(194, 240, 1, 2), (198, 240, 1, 0), (202, 2, 240, 2)]
-        {
-            for batched in [false, true] {
-                let mut ppu = Ppu::new(Model::Cgb(CgbRevision::RevE));
-                ppu.skip_startup_for_test();
-                ppu.lcdc = 0x91;
-                ppu.mode = MODE_HBLANK;
-                ppu.mode_clock = clock;
-                ppu.mode0_target_cycles = 204;
-                ppu.ly = 1;
-                ppu.ly_for_comparison = 1;
-                ppu.lyc = old_lyc;
-                ppu.stat = 0x40;
-                ppu.update_lyc_compare();
-                let mut interrupts = 0;
-                ppu.write_lyc(new_lyc, false, &mut interrupts);
-                assert_eq!(interrupts & 2, 0, "the write has not settled yet");
-                if batched {
-                    ppu.step(12, &mut interrupts);
-                } else {
-                    for _ in 0..12 {
-                        ppu.step(1, &mut interrupts);
-                    }
-                }
-                assert_eq!(ppu.lyc, new_lyc);
-                assert_eq!(interrupts & 2, expected_irq, "write at HBlank dot {clock}");
-            }
-        }
-    }
-
-    #[test]
-    fn transfer_comparator_matches_dot_reference_with_pending_writes() {
-        for model in [
-            Model::Dmg(DmgRevision::Rev0),
-            Model::Dmg(DmgRevision::RevA),
-            Model::Dmg(DmgRevision::RevB),
-            Model::Dmg(DmgRevision::RevC),
-            Model::Mgb,
-            Model::Sgb,
-            Model::Sgb2,
-            Model::Cgb(CgbRevision::Rev0),
-            Model::Cgb(CgbRevision::RevA),
-            Model::Cgb(CgbRevision::RevB),
-            Model::Cgb(CgbRevision::RevC),
-            Model::Cgb(CgbRevision::RevD),
-            Model::Cgb(CgbRevision::RevE),
-            Model::Agb0,
-            Model::Agb,
-        ] {
-            for (compat, double_speed) in
-                [(false, false), (false, true), (true, false), (true, true)]
-            {
-                if !model.is_cgb() && (compat || double_speed) {
-                    continue;
-                }
-                let make_ppu = || {
-                    let mut ppu = Ppu::new(model);
-                    ppu.set_dmg_compat_mode(compat);
-                    ppu.write_reg(0xff40, 0);
-                    ppu.write_reg(0xff40, 0x91);
-                    // Start on the first ordinary line, after LCD-enable timing.
-                    ppu.step_inner::<false>(454 + 80, &mut 0);
-                    assert_eq!((ppu.ly, ppu.mode, ppu.mode_clock), (1, MODE_TRANSFER, 0));
-                    // A harmless OBJ-enable event forces transfer onto the dot
-                    // fallback, where the comparator optimization is exercised.
-                    ppu.write_reg(0xff40, 0x93);
-                    ppu.write_reg(0xff45, 255);
-                    ppu.write_reg(0xff41, 0x40);
-                    ppu
-                };
-                let mut fast = make_ppu();
-                let mut reference = make_ppu();
-                let mut fast_if = 0;
-                let mut reference_if = 0;
-                fast.write_lyc(1, double_speed, &mut fast_if);
-                reference.write_lyc(1, double_speed, &mut reference_if);
-                let write_delay = if model.is_cgb() {
-                    if double_speed { 2 } else { 4 }
-                } else {
-                    0
-                };
-                // Check the externally observable write latency explicitly, so
-                // this test is not only a comparison of shared implementation.
-                assert_eq!(fast.read_stat(double_speed) & 4 != 0, write_delay == 0);
-                assert_eq!(fast_if & 2 != 0, write_delay == 0);
-                for dot in 1..=4 {
-                    fast.step(1, &mut fast_if);
-                    reference.step_inner::<false>(1, &mut reference_if);
-                    assert_eq!(fast.read_stat(double_speed) & 4 != 0, dot >= write_delay);
-                    assert_eq!(fast_if & 2 != 0, dot >= write_delay);
-                    assert_eq!(fast_if, reference_if);
-                }
-                // Cross transfer/HBlank and HBlank/OAM with writes on adjacent
-                // dots, including overlapping queued writes and STAT changes.
-                for dot in 0..456 {
-                    fast_if = 0;
-                    reference_if = 0;
-                    if matches!(dot, 0..=8 | 163..=177 | 366..=378) {
-                        let lyc = match dot % 3 {
-                            0 => fast.ly,
-                            1 => fast.ly.wrapping_add(1),
-                            _ => 255,
-                        };
-                        fast.write_lyc(lyc, double_speed, &mut fast_if);
-                        reference.write_lyc(lyc, double_speed, &mut reference_if);
-                    }
-                    if matches!(dot, 16..=19 | 168..=171 | 368..=371) {
-                        let stat = if dot & 1 == 0 { 0 } else { 0x78 };
-                        fast.write_stat(stat, &mut fast_if);
-                        reference.write_stat(stat, &mut reference_if);
-                    }
-                    let fast_hblank = fast.step(1, &mut fast_if);
-                    let reference_hblank = reference.step_inner::<false>(1, &mut reference_if);
-                    assert_eq!(fast_hblank, reference_hblank);
-                    assert_eq!(fast_if, reference_if, "{model:?}, dot={dot}");
-                    assert_eq!(
-                        (
-                            fast.mode,
-                            fast.mode_clock,
-                            fast.ly,
-                            fast.ly_for_comparison,
-                            fast.lyc,
-                            fast.lyc_eq_ly,
-                            fast.stat_irq_line,
-                            fast.stat_irq_dirty,
-                            fast.pending_reg_write_count,
-                            fast.read_stat(double_speed),
-                        ),
-                        (
-                            reference.mode,
-                            reference.mode_clock,
-                            reference.ly,
-                            reference.ly_for_comparison,
-                            reference.lyc,
-                            reference.lyc_eq_ly,
-                            reference.stat_irq_line,
-                            reference.stat_irq_dirty,
-                            reference.pending_reg_write_count,
-                            reference.read_stat(double_speed),
-                        ),
-                        "{model:?}, compat={compat}, double_speed={double_speed}, dot={dot}"
-                    );
-                }
-            }
-        }
-    }
-
-    #[test]
-    fn line_153_zero_comparison_uses_model_timing() {
-        for model in [Model::Dmg(DmgRevision::RevC), Model::Cgb(CgbRevision::RevE)] {
-            for batched in [false, true] {
-                let mut ppu = Ppu::new(model);
-                ppu.skip_startup_for_test();
-                ppu.lcdc = 0x91;
-                ppu.mode = MODE_VBLANK;
-                ppu.ly = 153;
-                ppu.ly_for_comparison = 153;
-                ppu.lyc = 0;
-                ppu.stat = 0x40;
-                ppu.update_lyc_compare();
-                let mut interrupts = 0;
-                let compare_at = 8;
-                if batched {
-                    ppu.step(compare_at - 1, &mut interrupts);
-                } else {
-                    for _ in 0..compare_at - 1 {
-                        ppu.step(1, &mut interrupts);
-                    }
-                }
-                assert_eq!(ppu.read_ly(false), 0);
-                assert_eq!(ppu.read_stat(false) & 4, 0);
-                assert_eq!(interrupts & 2, 0);
-                ppu.step(1, &mut interrupts);
-                assert_eq!(ppu.read_stat(false) & 4, 4);
-                assert_eq!(interrupts & 2, 2);
-                interrupts = 0;
-                ppu.step(MODE1_CYCLES - compare_at, &mut interrupts);
-                assert_eq!(ppu.ly, 0);
-                assert_eq!(
-                    interrupts & 2,
-                    0,
-                    "line zero must not trigger a second edge"
-                );
-            }
-        }
-    }
-
-    #[test]
-    fn native_lcdc_tile_select_corrupts_only_the_bitplane_being_read() {
-        for revision in [CgbRevision::RevB, CgbRevision::RevC, CgbRevision::RevE] {
-            for double_speed in [false, true] {
-                // First tile: name at dot 5, low plane at 7, high plane at 9.
-                // Unsigned data is blank; signed data is solid color 3. The
-                // tile number 0x55 makes a corrupted plane alternate its bits.
-                for (fetch_dot, expected) in [
-                    (5, [3; 8]),
-                    (6, [3; 8]),
-                    (7, [2, 3, 2, 3, 2, 3, 2, 3]),
-                    (8, [2; 8]),
-                    (9, [0, 2, 0, 2, 0, 2, 0, 2]),
-                    (10, [0; 8]),
-                ] {
-                    let mut ppu = Ppu::new(Model::Cgb(revision));
-                    ppu.lcdc = 0x91;
-                    ppu.mode3_lcdc_base = 0x91;
-                    ppu.mode = MODE_TRANSFER;
-                    ppu.scx = 0;
-                    ppu.scy = 0;
-                    ppu.ly = 0;
-                    ppu.vram[0][BG_MAP_0_BASE..BG_MAP_1_BASE].fill(0x55);
-                    ppu.vram[0][0x1550..0x1560].fill(0xff);
-                    ppu.cgb_bg_color_table[..4].copy_from_slice(&[0, 1, 2, 3]);
-                    ppu.on_lcd_enable(false);
-                    // Change CPU speed after LCD enable to ensure write phase
-                    // follows the current speed, not the LCD's startup phase.
-                    ppu.on_speed_switch(double_speed);
-                    ppu.mode_clock = fetch_dot - u16::from(!double_speed);
-                    ppu.write_reg(0xff40, 0x81);
-                    ppu.render_bg_window_scanline_lcdc_fetcher();
-                    assert_eq!(
-                        ppu.framebuffer[..8],
-                        expected,
-                        "{revision:?}, double_speed={double_speed}, fetch_dot={fetch_dot}"
-                    );
-                }
-            }
-        }
-    }
-
-    #[test]
-    fn cgb_static_spans_match_dot_fetcher() {
-        let mut actual = Ppu::new(Model::Cgb(CgbRevision::RevE));
-        let mut expected = Ppu::new(Model::Cgb(CgbRevision::RevE));
-        let mut random = 0x12345678u32;
-        for byte in actual.vram.iter_mut().flatten() {
-            random ^= random << 13;
-            random ^= random >> 17;
-            random ^= random << 5;
-            *byte = random as u8;
-        }
-        expected.vram = actual.vram;
-        for ppu in [&mut actual, &mut expected] {
-            for (i, color) in ppu.cgb_bg_color_table.iter_mut().enumerate() {
-                *color = (i as u32 + 1) * 0x010203;
-            }
-        }
-        // Every SCX/WX combination, both tile addressing modes and maps,
-        // all palette/flip/priority attributes, VRAM banks, and blocked VRAM.
-        for lcdc in [0x83, 0xb3, 0xe7, 0xff] {
-            for window_visible in [false, true] {
-                for scx in 0..=255u8 {
-                    for wx in 0..=255u8 {
-                        for ppu in [&mut actual, &mut expected] {
-                            ppu.mode3_lcdc_base = lcdc;
-                            ppu.lcdc = lcdc;
-                            ppu.scx = scx;
-                            ppu.scy = scx.wrapping_mul(17).wrapping_add(wx);
-                            ppu.wx = wx;
-                            ppu.ly = scx % 144;
-                            ppu.wy = if window_visible { ppu.ly } else { ppu.ly + 1 };
-                            ppu.win_line_counter = wx.wrapping_add(scx);
-                            ppu.sprite_count = usize::from(scx & 1);
-                            ppu.line_sprites[0].x = -4;
-                            ppu.render_vram_blocked = scx % 17 == 0;
-                            ppu.mode3_target_cycles = MODE3_CYCLES;
-                            ppu.line_priority.fill(true);
-                            ppu.line_color_zero.fill(false);
-                            ppu.cgb_line_obj_enabled.fill(false);
-                            let row = usize::from(ppu.ly) * SCREEN_WIDTH;
-                            ppu.framebuffer[row..row + SCREEN_WIDTH].fill(0xdeadbeef);
-                        }
-                        actual.render_cgb_bg_window_scanline_with_mode3_lcdc();
-                        expected.render_bg_window_scanline_lcdc_fetcher_dots();
-                        let row = usize::from(actual.ly) * SCREEN_WIDTH;
-                        assert_eq!(
-                            actual.framebuffer[row..row + SCREEN_WIDTH],
-                            expected.framebuffer[row..row + SCREEN_WIDTH],
-                            "LCDC={lcdc:02x} SCX={scx} WX={wx}"
-                        );
-                        assert_eq!(actual.line_priority, expected.line_priority);
-                        assert_eq!(actual.line_color_zero, expected.line_color_zero);
-                        assert_eq!(actual.cgb_line_obj_enabled, expected.cgb_line_obj_enabled);
-                        assert_eq!(actual.win_line_counter, expected.win_line_counter);
-                    }
-                }
-            }
-        }
-    }
-
-    #[test]
-    fn cgb_raster_transactions_match_dot_fetcher() {
-        let mut actual = Ppu::new(Model::Cgb(CgbRevision::RevE));
-        let mut expected = Ppu::new(Model::Cgb(CgbRevision::RevE));
-        let mut random = 0x9a367fe1u32;
-        for byte in actual.vram.iter_mut().flatten() {
-            random ^= random << 13;
-            random ^= random >> 17;
-            random ^= random << 5;
-            *byte = random as u8;
-        }
-        expected.vram = actual.vram;
-        for ppu in [&mut actual, &mut expected] {
-            for (i, color) in ppu.cgb_bg_color_table.iter_mut().enumerate() {
-                *color = (i as u32 + 1) * 0x020103;
-            }
-        }
-        // Sweep every event dot through both bitplane reads and pixel output,
-        // including duplicate-time edges, map/OBJ changes, SCX tile-address
-        // changes, offscreen windows, flips, both banks and blocked VRAM.
-        for scx in 0..8u8 {
-            for sprites in 0..3 {
-                for first_event in 0..224u16 {
-                    for pattern in 0..8 {
-                        for ppu in [&mut actual, &mut expected] {
-                            let lcdc = if matches!(pattern, 3 | 4 | 6 | 7) {
-                                0xb3
-                            } else {
-                                0x93
-                            };
-                            ppu.lcdc = lcdc;
-                            ppu.mode3_lcdc_base = lcdc;
-                            ppu.mode3_lcdc_event_count = if pattern == 2 { 64 } else { 4 };
-                            for (i, event) in ppu.mode3_lcdc_events[..ppu.mode3_lcdc_event_count]
-                                .iter_mut()
-                                .enumerate()
-                            {
-                                event.t = first_event + i as u16 * if pattern == 1 { 0 } else { 3 };
-                                event.val = lcdc
-                                    ^ if pattern >= 4 {
-                                        [0x30, 0x48, 0x7a, 0][i & 3]
-                                    } else {
-                                        [0x10, 0x08, 0x1a, 0][i & 3]
-                                    };
-                            }
-                            ppu.scx = scx;
-                            ppu.mode3_scx_base = scx;
-                            ppu.mode3_scx_event_count = 2;
-                            ppu.mode3_scx_events[0] = Mode3RegEvent {
-                                t: first_event,
-                                val: scx.wrapping_add(117),
-                            };
-                            ppu.mode3_scx_events[1] = Mode3RegEvent {
-                                t: first_event + 5,
-                                val: 255 - scx,
-                            };
-                            ppu.scy = first_event as u8;
-                            ppu.ly = scx * 17;
-                            ppu.wx = if pattern >= 4 {
-                                [0, 1, 6, 7, 8, 15, 87, 166, 167, 255]
-                                    [usize::from(first_event) % 10]
-                            } else if pattern == 3 {
-                                255
-                            } else {
-                                0
-                            };
-                            ppu.wy = if pattern == 7 { ppu.ly + 1 } else { 0 };
-                            ppu.win_line_counter = 37;
-                            ppu.dmg_window_triggered = false;
-                            ppu.sprite_count = sprites;
-                            ppu.line_sprites[0].x = if sprites == 1 { -4 } else { 40 };
-                            ppu.line_sprites[1].x = 100;
-                            ppu.render_vram_blocked = first_event % 31 == 0;
-                            ppu.mode3_target_cycles = 172 + first_event;
-                            ppu.line_priority.fill(true);
-                            ppu.line_color_zero.fill(false);
-                            ppu.cgb_line_obj_enabled.fill(false);
-                            let row = usize::from(ppu.ly) * SCREEN_WIDTH;
-                            ppu.framebuffer[row..row + SCREEN_WIDTH].fill(0xdeadbeef);
-                        }
-                        actual.render_bg_window_scanline_lcdc_fetcher();
-                        expected.render_bg_window_scanline_lcdc_fetcher_dots();
-                        let row = usize::from(actual.ly) * SCREEN_WIDTH;
-                        assert_eq!(
-                            actual.framebuffer[row..row + SCREEN_WIDTH],
-                            expected.framebuffer[row..row + SCREEN_WIDTH],
-                            "SCX={scx} sprites={sprites} event={first_event} pattern={pattern}"
-                        );
-                        assert_eq!(actual.line_priority, expected.line_priority);
-                        assert_eq!(actual.line_color_zero, expected.line_color_zero);
-                        assert_eq!(actual.cgb_line_obj_enabled, expected.cgb_line_obj_enabled);
-                        assert_eq!(actual.win_line_counter, expected.win_line_counter);
-                        assert_eq!(actual.dmg_window_triggered, expected.dmg_window_triggered);
-                    }
-                }
-            }
-        }
-    }
-
-    #[test]
-    fn raster_cache_state_restores_and_continues_exactly() {
-        // Match the save-state decoder's stack: PPU deserialization constructs
-        // its fixed framebuffer and cache arrays by value before boxing them.
-        std::thread::Builder::new()
-            .stack_size(16 * 1024 * 1024)
-            .spawn(|| {
-                let model = Model::Cgb(CgbRevision::RevE);
-                let mut initial = Ppu::new(model);
-                initial.lcdc = 0x93;
-                initial.ly = 12;
-                initial.scx = 3;
-                initial.scy = 29;
-                initial.begin_mode3_line();
-                initial.sprite_count = 1;
-                initial.line_sprites[0].x = 0;
-                initial.mode3_lcdc_event_count = 4;
-                for (event, (t, val)) in initial.mode3_lcdc_events.iter_mut().zip([
-                    (7, 0x83),
-                    (9, 0x9b),
-                    (23, 0x81),
-                    (97, 0x93),
-                ]) {
-                    *event = Mode3LcdcEvent {
-                        t,
-                        val,
-                        ..Mode3LcdcEvent::default()
-                    };
-                }
-                for (i, byte) in initial.vram.iter_mut().flatten().enumerate() {
-                    *byte = (i as u8).wrapping_mul(19).wrapping_add((i >> 8) as u8);
-                }
-                for (i, color) in initial.cgb_bg_color_table.iter_mut().enumerate() {
-                    *color = (i as u32 + 1) * 0x020103;
-                }
-                initial.render_bg_window_scanline_lcdc_fetcher();
-                assert!(initial.tile_row_cache.iter().any(|row| row.key != u32::MAX));
-                let bytes = serde_json::to_vec(&initial).unwrap();
-                let mut restored: Box<Ppu> = serde_json::from_slice(&bytes).unwrap();
-                let mut reference: Box<Ppu> = serde_json::from_slice(&bytes).unwrap();
-                assert!(restored.validate_state(model));
-                assert_eq!(serde_json::to_vec(&restored).unwrap(), bytes);
-
-                for observation in 0..8 {
-                    for ppu in [&mut restored, &mut reference] {
-                        match observation {
-                            1 => ppu.vram[0][..0x1800].fill(0x69),
-                            2 => {
-                                ppu.write_reg(0xff68, 0x80);
-                                ppu.write_reg(0xff69, 0xff);
-                                ppu.write_reg(0xff69, 0x1f);
-                            }
-                            3 => ppu.vram[1][0x1800..].fill(0xe9),
-                            4 => ppu.set_render_vram_blocked(true),
-                            5 => ppu.set_render_vram_blocked(false),
-                            6 => {
-                                ppu.set_dmg_compat_mode(true);
-                                ppu.dmg_line_bgp_base = 0xe4;
-                            }
-                            7 => ppu.set_dmg_compat_mode(false),
-                            _ => {}
-                        }
-                    }
-                    restored.render_bg_window_scanline_lcdc_fetcher();
-                    reference.render_bg_window_scanline_lcdc_fetcher_dots();
-                    let actual = serde_json::to_value(&restored).unwrap();
-                    let expected = serde_json::to_value(&reference).unwrap();
-                    for (field, value) in expected.as_object().unwrap() {
-                        // Cache entries describe host work already performed;
-                        // every emulated/observable field must remain exact.
-                        if field != "tile_row_cache" {
-                            assert!(
-                                actual.get(field) == Some(value),
-                                "observation={observation} field={field}"
-                            );
-                        }
-                    }
-                }
-            })
-            .unwrap()
-            .join()
-            .unwrap();
-    }
-
-    #[test]
-    fn lcd_off_idle_batches_preserve_frames_registers_and_restart() {
-        for model in [
-            Model::default(),
-            Model::Mgb,
-            Model::Sgb,
-            Model::Sgb2,
-            Model::Cgb(CgbRevision::Rev0),
-            Model::Cgb(CgbRevision::RevE),
-        ] {
-            for m_dots in [2u16, 4] {
-                let mut fast = Ppu::new(model);
-                let mut reference = Ppu::new(model);
-                let (mut fast_if, mut reference_if) = (0, 0);
-                for ppu in [&mut fast, &mut reference] {
-                    ppu.write_reg(0xff40, 0);
-                }
-                // Include pending STAT state, frame crossings, IRQ-register
-                // writes and re-enabling LCD after a partial off frame.
-                for iteration in 0..24 {
-                    if iteration % 5 == 0 {
-                        for ppu in [&mut fast, &mut reference] {
-                            ppu.write_reg(0xff41, 0x78);
-                            ppu.write_reg(0xff45, iteration as u8);
-                        }
-                    }
-                    let limit = fast.idle_dots();
-                    if limit > 0 {
-                        assert!(
-                            u32::from(limit) < FRAME_DOT_CYCLES - fast.lcd_off_frame_cycle_accum
-                        );
-                    }
-                    let dots = (limit.min(16384) / m_dots * m_dots).max(m_dots);
-                    assert!(!fast.step(dots, &mut fast_if));
-                    for _ in (0..dots).step_by(usize::from(m_dots)) {
-                        assert!(!reference.step_inner::<false>(m_dots, &mut reference_if));
-                    }
-                    assert_eq!(fast_if, reference_if);
-                    assert_eq!(
-                        serde_json::to_value(&fast).unwrap(),
-                        serde_json::to_value(&reference).unwrap()
-                    );
-                    assert_eq!(fast.frame_ready(), reference.frame_ready());
-                    fast.clear_frame_flag();
-                    reference.clear_frame_flag();
-                }
-                for ppu in [&mut fast, &mut reference] {
-                    ppu.write_reg(0xff40, 0x91);
-                }
-                for _ in 0..1024 {
-                    assert_eq!(
-                        fast.step(m_dots, &mut fast_if),
-                        reference.step(m_dots, &mut reference_if)
-                    );
-                }
-                assert_eq!(fast_if, reference_if);
-                assert_eq!(
-                    serde_json::to_value(&fast).unwrap(),
-                    serde_json::to_value(&reference).unwrap()
-                );
-            }
-        }
-    }
-
-    #[test]
-    fn transfer_batches_match_original_dot_path() {
-        compare_transfer_batches(false, PpuTuning::process_default());
-    }
-
-    #[test]
-    fn idle_batches_match_machine_cycles() {
-        compare_transfer_batches(true, PpuTuning::process_default());
-    }
-
-    #[test]
-    fn nondefault_tuning_batches_match_original_dot_path() {
-        let mut tuning = PpuTuning::process_default().clone();
-        tuning.dmg_obj_size_tuning.object_match_bias = 1;
-        tuning.dmg_mode3_scx_event_t_bias = -5;
-        tuning.dmg_hblank_render_delay = 3;
-        let tuning = Box::leak(Box::new(tuning));
-        compare_transfer_batches(false, tuning);
-        compare_transfer_batches(true, tuning);
-    }
-
-    fn compare_transfer_batches(idle_batch: bool, tuning: &'static PpuTuning) {
-        for (model, compat) in [
-            (Model::Cgb(CgbRevision::Rev0), false),
-            (Model::Cgb(CgbRevision::RevA), false),
-            (Model::Cgb(CgbRevision::RevB), false),
-            (Model::Cgb(CgbRevision::RevC), false),
-            (Model::Cgb(CgbRevision::RevD), false),
-            (Model::Cgb(CgbRevision::RevE), false),
-            (Model::Cgb(CgbRevision::Rev0), true),
-            (Model::Cgb(CgbRevision::RevC), true),
-            (Model::Cgb(CgbRevision::RevE), true),
-            (Model::Dmg(DmgRevision::Rev0), false),
-            (Model::Dmg(DmgRevision::RevA), false),
-            (Model::Dmg(DmgRevision::RevB), false),
-            (Model::Dmg(DmgRevision::RevC), false),
-        ] {
-            for opri in [0, 1] {
-                let make_ppu = || {
-                    let mut ppu = Ppu::new(model);
-                    ppu.tuning = tuning;
-                    if compat {
-                        ppu.apply_dmg_compatibility_palettes();
-                    }
-                    ppu.write_reg(0xFF40, 0xF7);
-                    ppu.write_reg(0xFF6C, opri);
-                    // Include offscreen OBJs and deliberately unsorted X values.
-                    for (i, sprite) in ppu.oam.as_chunks_mut::<4>().0.iter_mut().enumerate() {
-                        sprite.copy_from_slice(&[
-                            16 + (i / 10) as u8 * 8,
-                            [167, 0, 8, 80, 16, 255, 1, 80, 160, 32][i % 10],
-                            i as u8,
-                            (i as u8).wrapping_mul(37),
-                        ]);
-                    }
-                    for (i, byte) in ppu.vram.iter_mut().flatten().enumerate() {
-                        *byte = (i as u8).wrapping_mul(19).wrapping_add((i >> 8) as u8);
-                    }
-                    ppu.skip_startup_for_test();
-                    ppu
-                };
-                let mut fast = make_ppu();
-                let mut reference = make_ppu();
-                let mut fast_if = 0;
-                let mut reference_if = 0;
-                let mut dots = 0u32;
-                let mut iteration = 0usize;
-                while dots < 70_224 * 3 {
-                    // Stable periods exercise batching; bursts of writes and
-                    // DMA overlap exercise its guards, at varying dot phases.
-                    if iteration.is_multiple_of(113) {
-                        let addr = [0xFF41, 0xFF45, 0xFF43, 0xFF42, 0xFF4A, 0xFF4B, 0xFF40]
-                            [(iteration / 113) % 7];
-                        let value = if addr == 0xFF40 {
-                            0x80 | (iteration as u8 & 0x7F)
-                        } else {
-                            iteration as u8
-                        };
-                        fast.write_reg(addr, value);
-                        reference.write_reg(addr, value);
-                    }
-                    if model.is_cgb() && iteration.is_multiple_of(307) {
-                        let compatible = (iteration / 307).is_multiple_of(2);
-                        fast.set_dmg_compat_mode(compatible);
-                        reference.set_dmg_compat_mode(compatible);
-                    }
-                    let dma = iteration % 251 < 40;
-                    let dest = if dma {
-                        (iteration % 160 + 1) as u8
-                    } else {
-                        0xA1
-                    };
-                    fast.oam_dma_current_dest = dest;
-                    reference.oam_dma_current_dest = dest;
-                    if dma {
-                        let index = iteration % 160;
-                        fast.oam[index] = iteration as u8;
-                        reference.oam[index] = iteration as u8;
-                    }
-                    let m_dots = if iteration.is_multiple_of(2) { 2 } else { 4 };
-                    let cycles = if idle_batch {
-                        (fast.idle_dots().min(512) / m_dots * m_dots).max(m_dots)
-                    } else {
-                        [1, 2, 4, 3, 8, 7, 16, 80, 255, 456][iteration % 10]
-                    };
-                    let fast_hblank = fast.step(cycles, &mut fast_if);
-                    let reference_hblank = if idle_batch {
-                        let mut hblank = false;
-                        for _ in (0..cycles).step_by(usize::from(m_dots)) {
-                            hblank |= reference.step(m_dots, &mut reference_if);
-                        }
-                        hblank
-                    } else {
-                        reference.step_inner::<false>(cycles, &mut reference_if)
-                    };
-                    assert_eq!(fast_hblank, reference_hblank);
-                    assert_eq!(fast_if, reference_if);
-                    assert_eq!(fast.mode_clock, reference.mode_clock);
-                    assert_fifo_timing_equal(&fast, &reference);
-                    assert_eq!(fast.frame_ready(), reference.frame_ready());
-                    assert_eq!(fast.frame_counter, reference.frame_counter);
-                    assert_eq!(fast.dmg_line_obj_size_16, reference.dmg_line_obj_size_16);
-                    assert_eq!(
-                        fast.mode3_sprite_latch_index,
-                        reference.mode3_sprite_latch_index
-                    );
-                    for addr in [0xFF40, 0xFF41, 0xFF44, 0xFF45] {
-                        assert_eq!(fast.read_reg(addr), reference.read_reg(addr));
-                    }
-                    for (a, b) in fast.line_sprites.iter().zip(&reference.line_sprites) {
-                        assert_eq!(
-                            (
-                                a.tile,
-                                a.flags,
-                                a.fetched,
-                                a.obj_row_addr,
-                                a.obj_lo,
-                                a.obj_hi
-                            ),
-                            (
-                                b.tile,
-                                b.flags,
-                                b.fetched,
-                                b.obj_row_addr,
-                                b.obj_lo,
-                                b.obj_hi
-                            )
-                        );
-                    }
-                    if fast_hblank {
-                        assert_eq!(fast.framebuffer(), reference.framebuffer());
-                    }
-                    dots += u32::from(cycles);
-                    iteration += 1;
-                }
-            }
-        }
-    }
-
-    #[test]
-    fn stable_obj_rows_leave_dynamic_fetches_untouched() {
-        for model in [Model::default(), Model::Cgb(CgbRevision::default())] {
-            for change in 0..5 {
-                let mut ppu = Ppu::new(model);
-                if model.is_cgb() {
-                    ppu.apply_dmg_compatibility_palettes();
-                }
-                ppu.write_reg(0xFF40, 0);
-                ppu.write_reg(0xFF40, 0x93);
-                ppu.oam[..4].copy_from_slice(&[16, 167, 1, 0]);
-                ppu.vram[0][16] = 0xFF;
-                ppu.skip_startup_for_test();
-                let mut interrupts = 0;
-                ppu.step(80, &mut interrupts);
-                assert_eq!(ppu.mode(), MODE_TRANSFER);
-                match change {
-                    0 => {} // Stable row can be decoded even before a timed fetch.
-                    1 => {
-                        ppu.oam_dma_current_dest = 1;
-                        ppu.step(1, &mut interrupts);
-                        ppu.oam_dma_current_dest = 0xA1;
-                    }
-                    2 => {
-                        ppu.set_render_vram_blocked(true);
-                        ppu.set_render_vram_blocked(false);
-                    }
-                    3 => ppu.write_reg(0xFF40, 0x97), // OBJ size changed.
-                    4 => ppu.write_reg(0xFF40, 0x91), // OBJ disabled.
-                    _ => unreachable!(),
-                }
-                ppu.complete_stable_obj_rows();
-                assert_eq!(
-                    ppu.line_sprites[0].obj_data_valid,
-                    change == 0,
-                    "{model:?}, change={change}"
-                );
-            }
-        }
-    }
-
-    fn dmg_mode3_cycles_with_single_sprite_at_oam_x(oam_x: u8) -> u16 {
-        let mut ppu = Ppu::new(Model::default());
-        ppu.scx = 0;
-        ppu.lcdc = 0x80 | 0x01 | 0x02;
-
-        // `dmg_compute_mode3_cycles_for_line` treats `s.x + 8` as the raw OAM X.
-        ppu.line_sprites[0] = Sprite {
-            x: oam_x as i16 - 8,
-            y: 0,
-            tile: 0,
-            flags: 0,
-            oam_index: 0,
-            fetched: false,
-            obj_row_addr: 0,
-            obj_row_valid: false,
-            obj_size16_low: false,
-            obj_lo: 0,
-            obj_hi: 0,
-            obj_data_valid: false,
-            fetch_t: 0,
-            fetch_t_valid: false,
-        };
-        ppu.sprite_count = 1;
-
-        ppu.dmg_compute_mode3_cycles_for_line()
-    }
-
-    fn dmg_mode3_cycles_with_sprites_at_oam_x(xs: &[u8]) -> u16 {
-        let mut ppu = Ppu::new(Model::default());
-        ppu.scx = 0;
-        ppu.lcdc = 0x80 | 0x01 | 0x02;
-
-        for (i, &oam_x) in xs.iter().enumerate() {
-            ppu.line_sprites[i] = Sprite {
-                x: oam_x as i16 - 8,
-                y: 0,
-                tile: 0,
-                flags: 0,
-                oam_index: i,
-                fetched: false,
-                obj_row_addr: 0,
-                obj_row_valid: false,
-                obj_size16_low: false,
-                obj_lo: 0,
-                obj_hi: 0,
-                obj_data_valid: false,
-                fetch_t: 0,
-                fetch_t_valid: false,
-            };
-        }
-        ppu.sprite_count = xs.len();
-
-        ppu.dmg_compute_mode3_cycles_for_line()
-    }
-
-    #[test]
-    fn dmg_mode3_cycles_mooneye_intr2_patterns() {
-        let mut failures: Vec<String> = Vec::new();
-        let mut check = |label: String, got: u16, expected: u16| {
-            if got != expected {
-                failures.push(format!("{label}: got={got} expected={expected}"));
-            }
-        };
-
-        // 1..=10 sprites at X=0.
-        let expected_m: [u16; 10] = [2, 4, 5, 7, 8, 10, 11, 13, 14, 16];
-        for (i, &m) in expected_m.iter().enumerate() {
-            let count = i + 1;
-            let xs: Vec<u8> = vec![0; count];
-            let got = dmg_mode3_cycles_with_sprites_at_oam_x(&xs);
-            let expected = MODE3_CYCLES + (m * 4);
-            check(format!("x0_count={count}"), got, expected);
-        }
-
-        // 10 sprites at X=N.
-        let ten_at_x: &[(u8, u16)] = &[
-            (1, 16),
-            (2, 15),
-            (3, 15),
-            (4, 15),
-            (5, 15),
-            (6, 15),
-            (7, 15),
-            (8, 16),
-            (9, 16),
-            (10, 15),
-            (11, 15),
-            (12, 15),
-            (13, 15),
-            (14, 15),
-            (15, 15),
-            (16, 16),
-            (17, 16),
-            (32, 16),
-            (33, 16),
-            (160, 16),
-            (161, 16),
-            (162, 15),
-            (167, 15),
-            (168, 0),
-            (169, 0),
-        ];
-        for &(x, m) in ten_at_x {
-            let xs: Vec<u8> = vec![x; 10];
-            let got = dmg_mode3_cycles_with_sprites_at_oam_x(&xs);
-            let expected = MODE3_CYCLES + (m * 4);
-            check(format!("ten_at_x={x}"), got, expected);
-        }
-
-        // 10 sprites split to two groups (5 + 5).
-        for n in 0u8..=7u8 {
-            let m: u16 = match n {
-                0 | 1 => 17,
-                2 | 3 => 16,
-                _ => 15,
-            };
-            let mut xs: Vec<u8> = vec![n; 5];
-            xs.extend(std::iter::repeat_n(n + 160, 5));
-            let got = dmg_mode3_cycles_with_sprites_at_oam_x(&xs);
-            let expected = MODE3_CYCLES + (m * 4);
-            check(format!("split_5_5_a={n}_b={}", n + 160), got, expected);
-        }
-        for n in 64u8..=71u8 {
-            let m: u16 = match n {
-                64 | 65 => 17,
-                66 | 67 => 16,
-                _ => 15,
-            };
-            let mut xs: Vec<u8> = vec![n; 5];
-            xs.extend(std::iter::repeat_n(n + 96, 5));
-            let got = dmg_mode3_cycles_with_sprites_at_oam_x(&xs);
-            let expected = MODE3_CYCLES + (m * 4);
-            check(format!("split_5_5_a={n}_b={}", n + 96), got, expected);
-        }
-
-        // 1 sprite at X=N.
-        for x in 0u8..=17u8 {
-            let m: u16 = if (4..=7).contains(&x) || (12..=15).contains(&x) {
-                1
-            } else {
-                2
-            };
-            let got = dmg_mode3_cycles_with_single_sprite_at_oam_x(x);
-            let expected = MODE3_CYCLES + (m * 4);
-            check(format!("single_x={x}"), got, expected);
-        }
-        for x in 160u8..=167u8 {
-            let m: u16 = if (164..=167).contains(&x) { 1 } else { 2 };
-            let got = dmg_mode3_cycles_with_single_sprite_at_oam_x(x);
-            let expected = MODE3_CYCLES + (m * 4);
-            check(format!("single_x={x}"), got, expected);
-        }
-
-        // 2 sprites 8 pixels apart starting from X0=N.
-        for n in 0u8..=16u8 {
-            let m: u16 = match n {
-                0 | 1 | 8 | 9 | 16 => 5,
-                2 | 3 | 10 | 11 => 4,
-                _ => 3,
-            };
-            let xs: [u8; 2] = [n, n + 8];
-            let got = dmg_mode3_cycles_with_sprites_at_oam_x(&xs);
-            let expected = MODE3_CYCLES + (m * 4);
-            check(format!("two_8_apart_start={n}"), got, expected);
-        }
-
-        // 10 sprites 8 pixels apart starting from X0=N.
-        let expected_m: [u16; 8] = [27, 25, 22, 20, 17, 15, 15, 15];
-        for (n, &m) in (0u8..=7u8).zip(expected_m.iter()) {
-            let mut xs: Vec<u8> = Vec::with_capacity(10);
-            for i in 0u8..10u8 {
-                xs.push(n + i * 8);
-            }
-            let got = dmg_mode3_cycles_with_sprites_at_oam_x(&xs);
-            let expected = MODE3_CYCLES + (m * 4);
-            check(format!("ten_8_apart_start={n}"), got, expected);
-        }
-
-        // Reverse order cases (order should not affect cycles).
-        let xs0: Vec<u8> = (0u8..10u8).map(|i| 72u8.saturating_sub(i * 8)).collect();
-        check(
-            "ten_8_apart_reverse_start=72".to_string(),
-            dmg_mode3_cycles_with_sprites_at_oam_x(&xs0),
-            MODE3_CYCLES + (27 * 4),
-        );
-        let xs1: Vec<u8> = (0u8..10u8).map(|i| 73u8.saturating_sub(i * 8)).collect();
-        check(
-            "ten_8_apart_reverse_start=73".to_string(),
-            dmg_mode3_cycles_with_sprites_at_oam_x(&xs1),
-            MODE3_CYCLES + (25 * 4),
-        );
-
-        if !failures.is_empty() {
-            panic!("mode3 timing mismatches:\n{}", failures.join("\n"));
-        }
-    }
-
-    #[test]
-    fn dmg_mode3_cycles_single_sprite_x0() {
-        // Mooneye expects +2 M-cycles (8 T-cycles) for a single sprite at X=0.
-        assert_eq!(
-            dmg_mode3_cycles_with_single_sprite_at_oam_x(0),
-            MODE3_CYCLES + 8
-        );
-    }
-
-    #[test]
-    fn dmg_mode3_cycles_single_sprite_x4() {
-        // Mooneye expects +1 M-cycle (4 T-cycles) for a single sprite at X=4.
-        assert_eq!(
-            dmg_mode3_cycles_with_single_sprite_at_oam_x(4),
-            MODE3_CYCLES + 4
-        );
-    }
-
-    #[test]
-    fn dmg_mode3_cycles_single_sprite_x8() {
-        // Mooneye expects +2 M-cycles (8 T-cycles) for a single sprite at X=8.
-        assert_eq!(
-            dmg_mode3_cycles_with_single_sprite_at_oam_x(8),
-            MODE3_CYCLES + 8
-        );
-    }
-
-    #[test]
-    fn dmg_mode3_cycles_single_sprite_x1() {
-        // Mooneye expects +2 M-cycles (8 T-cycles) for a single sprite at X=1.
-        assert_eq!(
-            dmg_mode3_cycles_with_single_sprite_at_oam_x(1),
-            MODE3_CYCLES + 8
-        );
-    }
-
-    #[test]
-    fn dmg_mode3_cycles_single_sprite_x2() {
-        // Mooneye expects +2 M-cycles (8 T-cycles) for a single sprite at X=2.
-        assert_eq!(
-            dmg_mode3_cycles_with_single_sprite_at_oam_x(2),
-            MODE3_CYCLES + 8
-        );
-    }
-
-    #[test]
-    fn dmg_mode3_cycles_single_sprite_x3() {
-        // Mooneye expects +2 M-cycles (8 T-cycles) for a single sprite at X=3.
-        assert_eq!(
-            dmg_mode3_cycles_with_single_sprite_at_oam_x(3),
-            MODE3_CYCLES + 8
-        );
-    }
-
-    #[test]
-    fn dmg_mode3_cycles_two_sprites_x0() {
-        // Mooneye expects +4 M-cycles (16 T-cycles) for two sprites at X=0.
-        assert_eq!(
-            dmg_mode3_cycles_with_sprites_at_oam_x(&[0, 0]),
-            MODE3_CYCLES + 16
-        );
-    }
-
-    #[test]
-    fn dmg_mode3_cycles_three_sprites_x0() {
-        // Mooneye expects +5 M-cycles (20 T-cycles) for three sprites at X=0.
-        assert_eq!(
-            dmg_mode3_cycles_with_sprites_at_oam_x(&[0, 0, 0]),
-            MODE3_CYCLES + 20
-        );
-    }
-
-    #[test]
-    fn dmg_mode3_cycles_ten_sprites_x1() {
-        // Mooneye expects +16 M-cycles (64 T-cycles) for 10 sprites at X=1.
-        assert_eq!(
-            dmg_mode3_cycles_with_sprites_at_oam_x(&[1, 1, 1, 1, 1, 1, 1, 1, 1, 1]),
-            MODE3_CYCLES + 64
-        );
-    }
-
-    #[test]
-    fn dmg_mode3_cycles_ten_sprites_x2() {
-        // Mooneye expects +15 M-cycles (60 T-cycles) for 10 sprites at X=2.
-        assert_eq!(
-            dmg_mode3_cycles_with_sprites_at_oam_x(&[2, 2, 2, 2, 2, 2, 2, 2, 2, 2]),
-            MODE3_CYCLES + 60
-        );
-    }
-
-    #[test]
-    fn dmg_mode3_cycles_ten_sprites_x4() {
-        // Mooneye expects +15 M-cycles (60 T-cycles) for 10 sprites at X=4.
-        assert_eq!(
-            dmg_mode3_cycles_with_sprites_at_oam_x(&[4, 4, 4, 4, 4, 4, 4, 4, 4, 4]),
-            MODE3_CYCLES + 60
-        );
-    }
-
-    #[test]
-    fn dmg_mode3_cycles_ten_sprites_x6() {
-        // Mooneye expects +15 M-cycles (60 T-cycles) for 10 sprites at X=6.
-        assert_eq!(
-            dmg_mode3_cycles_with_sprites_at_oam_x(&[6, 6, 6, 6, 6, 6, 6, 6, 6, 6]),
-            MODE3_CYCLES + 60
-        );
-    }
-
-    #[test]
-    fn dmg_mode3_cycles_ten_sprites_x7() {
-        // Mooneye expects +15 M-cycles (60 T-cycles) for 10 sprites at X=7.
-        assert_eq!(
-            dmg_mode3_cycles_with_sprites_at_oam_x(&[7, 7, 7, 7, 7, 7, 7, 7, 7, 7]),
-            MODE3_CYCLES + 60
-        );
-    }
-
-    #[test]
-    fn dmg_mode3_cycles_ten_sprites_x8() {
-        // Mooneye expects +16 M-cycles (64 T-cycles) for 10 sprites at X=8.
-        assert_eq!(
-            dmg_mode3_cycles_with_sprites_at_oam_x(&[8, 8, 8, 8, 8, 8, 8, 8, 8, 8]),
-            MODE3_CYCLES + 64
-        );
-    }
-
-    #[test]
-    fn dmg_mode3_cycles_ten_sprites_x167() {
-        // Mooneye expects +15 M-cycles (60 T-cycles) for 10 sprites at X=167.
-        assert_eq!(
-            dmg_mode3_cycles_with_sprites_at_oam_x(&[
-                167, 167, 167, 167, 167, 167, 167, 167, 167, 167
-            ]),
-            MODE3_CYCLES + 60
-        );
-    }
-
-    #[test]
-    fn dmg_mode3_cycles_ten_sprites_x160() {
-        // Mooneye expects +16 M-cycles (64 T-cycles) for 10 sprites at X=160.
-        assert_eq!(
-            dmg_mode3_cycles_with_sprites_at_oam_x(&[
-                160, 160, 160, 160, 160, 160, 160, 160, 160, 160
-            ]),
-            MODE3_CYCLES + 64
-        );
-    }
-
-    #[test]
-    fn dmg_mode3_cycles_ten_sprites_x168() {
-        // Mooneye expects +0 M-cycles for 10 sprites at X=168 (off-screen / non-matching).
-        assert_eq!(
-            dmg_mode3_cycles_with_sprites_at_oam_x(&[
-                168, 168, 168, 168, 168, 168, 168, 168, 168, 168
-            ]),
-            MODE3_CYCLES
-        );
-    }
-
-    #[test]
-    fn dmg_mode3_cycles_split_0_and_160() {
-        // Mooneye expects +17 M-cycles (68 T-cycles) for 5 sprites at X=0 and 5 at X=160.
-        assert_eq!(
-            dmg_mode3_cycles_with_sprites_at_oam_x(&[0, 0, 0, 0, 0, 160, 160, 160, 160, 160]),
-            MODE3_CYCLES + 68
-        );
-    }
-}
+#[path = "../tests/unit/ppu/mode3_timing_tests.rs"]
+mod mode3_timing_tests;
 
 #[cfg(test)]
-mod lcd_off_frame_timing_tests {
-    use super::*;
-
-    fn step_for_dots(ppu: &mut Ppu, dots: u32, if_reg: &mut u8) {
-        let mut remaining = dots;
-        while remaining > 0 {
-            let step = remaining.min(u16::MAX as u32) as u16;
-            let _ = ppu.step(step, if_reg);
-            remaining -= step as u32;
-        }
-    }
-
-    #[test]
-    fn lcd_off_keeps_frame_cadence() {
-        let mut ppu = Ppu::new(Model::default());
-        let mut if_reg = 0u8;
-
-        assert!(!ppu.lcd_enabled());
-        assert_eq!(ppu.frames(), 0);
-
-        step_for_dots(&mut ppu, FRAME_DOT_CYCLES - 1, &mut if_reg);
-        assert!(!ppu.frame_ready());
-        assert_eq!(ppu.frames(), 0);
-        assert_eq!(ppu.ly(), 0);
-        assert_eq!(ppu.mode(), MODE_HBLANK);
-
-        step_for_dots(&mut ppu, 1, &mut if_reg);
-        assert!(ppu.frame_ready());
-        assert_eq!(ppu.frames(), 1);
-
-        ppu.clear_frame_flag();
-        step_for_dots(&mut ppu, FRAME_DOT_CYCLES, &mut if_reg);
-        assert!(ppu.frame_ready());
-        assert_eq!(ppu.frames(), 2);
-        assert_eq!(ppu.ly(), 0);
-        assert_eq!(ppu.mode(), MODE_HBLANK);
-    }
-}
+#[path = "../tests/unit/ppu/lcd_off_frame_timing_tests.rs"]
+mod lcd_off_frame_timing_tests;
 
 #[cfg(test)]
-mod step_fast_path_tests {
-    use super::*;
+#[path = "../tests/unit/ppu/step_fast_path_tests.rs"]
+mod step_fast_path_tests;
 
-    #[test]
-    fn oam_fast_path_advances_without_contention() {
-        let mut ppu = Ppu::new(Model::default());
-        let mut if_reg = 0u8;
-
-        ppu.skip_startup_for_test();
-        ppu.lcdc = 0x80;
-
-        assert_eq!(ppu.mode(), MODE_OAM);
-        assert_eq!(ppu.mode_clock(), 0);
-        assert_eq!(ppu.oam_bug_current_row(), Some(1));
-
-        assert!(!ppu.step(4, &mut if_reg));
-
-        assert_eq!(ppu.mode(), MODE_OAM);
-        assert_eq!(ppu.mode_clock(), 4);
-        assert_eq!(ppu.oam_bug_current_row(), Some(2));
-        assert_eq!(if_reg, 0);
-    }
-}
+#[cfg(test)]
+#[path = "../tests/unit/ppu/ppu.rs"]
+mod ppu_tests;

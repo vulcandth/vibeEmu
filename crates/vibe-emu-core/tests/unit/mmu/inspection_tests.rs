@@ -1,0 +1,191 @@
+use super::*;
+use crate::watchpoints::Watchpoint;
+
+#[test]
+fn memory_dispatch_preserves_full_bus_reads_and_observation_state() {
+    for model in [Model::default(), Model::Cgb(CgbRevision::RevE)] {
+        for boot in [false, true] {
+            for dma_source in [None, Some(0x0000), Some(0xc000)] {
+                let make = || {
+                    let mut mmu = Mmu::new(model);
+                    let mut rom = vec![0; 0x20000];
+                    for (i, byte) in rom.iter_mut().enumerate() {
+                        *byte = (i as u8).wrapping_mul(17) ^ (i >> 14) as u8;
+                    }
+                    rom[0x143] = if model.is_cgb() { 0x80 } else { 0 };
+                    rom[0x147] = 3;
+                    rom[0x148] = 2;
+                    rom[0x149] = 3;
+                    mmu.load_cart(Cartridge::from_bytes(rom));
+                    mmu.write_byte(0x0000, 0x0a);
+                    mmu.write_byte(0x2000, 3);
+                    mmu.write_byte(0xff70, 5);
+                    for (bank, bytes) in mmu.wram.iter_mut().enumerate() {
+                        for (offset, byte) in bytes.iter_mut().enumerate() {
+                            *byte = (offset as u8).wrapping_mul(29) ^ (bank as u8 * 17);
+                        }
+                    }
+                    for (offset, byte) in mmu.hram.iter_mut().enumerate() {
+                        *byte = (offset as u8).wrapping_mul(11);
+                    }
+                    if boot {
+                        mmu.load_boot_rom(vec![0xa5; 0x900]);
+                    }
+                    if let Some(source) = dma_source {
+                        mmu.write_byte(0xff46, (source >> 8) as u8);
+                        mmu.dma_step(24);
+                    }
+                    mmu.last_cpu_pc = Some(0x4567);
+                    mmu.watchpoints.set_watchpoints(vec![Watchpoint {
+                        id: 7,
+                        enabled: true,
+                        range: 0..=u16::MAX,
+                        on_read: true,
+                        on_write: false,
+                        on_execute: false,
+                        on_jump: false,
+                        value_match: None,
+                        message: None,
+                    }]);
+                    mmu
+                };
+                let mut fast = make();
+                let mut reference = make();
+                for addr in 0..=u16::MAX {
+                    assert_eq!(
+                        fast.read_byte(addr),
+                        reference.read_byte_observed(addr),
+                        "{model:?}, boot={boot}, DMA={dma_source:?}, address={addr:04x}"
+                    );
+                    assert_eq!(
+                        (fast.data_bus, fast.main_bus),
+                        (reference.data_bus, reference.main_bus)
+                    );
+                    assert_eq!(
+                        fast.watchpoints.take_hit(),
+                        reference.watchpoints.take_hit()
+                    );
+                }
+                // Include mapper/bus latches and side effects of every I/O
+                // read, not just the values returned by the dispatchers.
+                assert!(
+                    serde_json::to_value(&fast).unwrap()
+                        == serde_json::to_value(&reference).unwrap()
+                );
+            }
+        }
+    }
+}
+
+#[test]
+fn inspection_preserves_bus_oam_palette_dma_and_watchpoint_state() {
+    for model in [
+        Model::default(),
+        Model::Cgb(CgbRevision::RevE),
+        Model::Mgb,
+        Model::Sgb,
+        Model::Sgb2,
+        Model::Agb0,
+        Model::Agb,
+    ] {
+        let mut mmu = Mmu::new(model);
+        let mut rom = vec![0; 0x8000];
+        rom[0x143] = 0x80;
+        rom[0x147] = 0x10; // MBC3 + RTC + SRAM.
+        rom[0x149] = 3;
+        mmu.load_cart(Cartridge::from_bytes(rom));
+        mmu.write_byte(0x0000, 0x0A);
+        mmu.write_byte(0xA000, 0x42);
+        mmu.write_byte(0xFF40, 0);
+        mmu.write_byte(0xFF68, 0x80);
+        mmu.write_byte(0xFF69, 0x25);
+        mmu.write_byte(0xFF68, 0x80);
+        mmu.write_byte(0xFF6A, 0x80);
+        mmu.write_byte(0xFF6B, 0x37);
+        mmu.write_byte(0xFF6A, 0x80);
+        for (index, byte) in mmu.ppu.oam.iter_mut().enumerate() {
+            *byte = index as u8;
+        }
+        mmu.ppu.vram[0][0] = 0x67;
+        mmu.write_byte(0xFF40, 0x91);
+        mmu.ppu.step(24, &mut mmu.if_reg);
+        mmu.oam_bug_next_access = Some(OamBugAccess::Read);
+        mmu.pending_ppu_dots = 4;
+        mmu.dma_cycles = 640;
+        mmu.dma_source = 0;
+        mmu.watchpoints.set_watchpoints(vec![Watchpoint {
+            id: 1,
+            enabled: true,
+            range: 0..=0xFFFF,
+            on_read: true,
+            on_write: false,
+            on_execute: false,
+            on_jump: false,
+            value_match: None,
+            message: None,
+        }]);
+        // Peeking must preserve the last CPU cycle on the SGB2 connector.
+        let connector_pins = |mmu: &Mmu| mmu.last_sgb2_bus_cycle().and_then(|c| c.pins_at(5));
+        let pins_before_inspection = connector_pins(&mmu);
+        assert_eq!(pins_before_inspection.is_some(), model == Model::Sgb2);
+        let buses = (mmu.data_bus, mmu.main_bus);
+        let oam = mmu.ppu.oam;
+        // Inspection may populate the derived ROM mapping cache.
+        mmu.peek_byte(0);
+        let cart = format!("{:?}", mmu.cart);
+        let palette_indices = (mmu.peek_byte(0xFF68), mmu.peek_byte(0xFF6A));
+        let audio = mmu.apu.debug_state();
+        for addr in 0..=u16::MAX {
+            mmu.peek_byte(addr);
+        }
+        assert_eq!(mmu.peek_byte(0x8000), 0x67);
+        assert_eq!(mmu.peek_byte(0xFE01), 1);
+        assert_eq!(mmu.peek_byte(0xA000), 0x42);
+        assert_eq!((mmu.data_bus, mmu.main_bus), buses);
+        assert_eq!(connector_pins(&mmu), pins_before_inspection);
+        assert_eq!(mmu.ppu.oam, oam);
+        assert!(format!("{:?}", mmu.cart) == cart, "cartridge state changed");
+        assert_eq!(mmu.pending_ppu_dots, 4);
+        assert_eq!(mmu.dma_cycles, 640);
+        assert!(matches!(mmu.oam_bug_next_access, Some(OamBugAccess::Read)));
+        assert_eq!(
+            (mmu.peek_byte(0xFF68), mmu.peek_byte(0xFF6A)),
+            palette_indices
+        );
+        assert_eq!(mmu.apu.debug_state(), audio);
+        assert!(mmu.watchpoints.take_hit().is_none());
+
+        mmu.read_byte(0xC000);
+        assert!(mmu.last_sgb2_bus_cycle().is_none()); // DMA owns this cycle.
+        assert_eq!(mmu.watchpoints.take_hit().unwrap().addr, 0xC000);
+        mmu.peek_byte(0xC001);
+        mmu.read_byte(0xC002);
+        mmu.peek_byte(0xC003);
+        assert_eq!(mmu.watchpoints.take_hit().unwrap().addr, 0xC002);
+    }
+}
+
+#[test]
+fn inspection_keeps_boot_overlay_and_selected_ram_banks() {
+    let mut mmu = Mmu::new_power_on(Model::Cgb(CgbRevision::RevE));
+    let mut rom = vec![0x55; 0x10000];
+    rom[0x147] = 0x03; // MBC1 + SRAM.
+    rom[0x149] = 3;
+    mmu.load_cart(Cartridge::from_bytes(rom));
+    mmu.load_boot_rom(vec![0xAA; 0x900]);
+    assert_eq!(mmu.peek_byte(0), 0xAA);
+    assert_eq!(mmu.peek_byte(0x100), 0x55);
+    assert_eq!(mmu.peek_byte(0x200), 0xAA);
+    assert_eq!(mmu.peek_byte(0x900), 0x55);
+    mmu.write_byte(0x0000, 0x0A);
+    mmu.write_byte(0x6000, 1);
+    mmu.write_byte(0x4000, 2);
+    mmu.write_byte(0xA000, 0x72);
+    mmu.write_byte(0x4000, 1);
+    mmu.write_byte(0xA000, 0x31);
+    assert_eq!(mmu.peek_byte(0xA000), 0x31);
+    mmu.write_byte(0x4000, 2);
+    assert_eq!(mmu.peek_byte(0xA000), 0x72);
+    mmu.write_byte(0x0000, 0);
+    assert_eq!(mmu.peek_byte(0xA000), 0xFF);
+}

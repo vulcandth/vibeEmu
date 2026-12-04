@@ -11,16 +11,23 @@ readme = "README.md"
 keywords = ["gameboy", "emulator", "gbc", "dmg", "emulation"]
 categories = ["emulators", "game-development"]
 include = [
-    "src/**",
-    "tests/**",
-    "tests/reference_screenshots/**",
-    "Cargo.toml",
-    "LICENSE",
-    "README.md",
-    "!test_roms/**/README*",
-    "THIRD_PARTY_LICENSES.md",
-    "about.toml",
-    "about.hbs",
+    "/src/**/*.rs",
+    "/tests/**/*.rs",
+    "/tests/**/*.txt",
+    "/tests/**/*.md",
+    "/tests/roms/gbmicrotest/reference.c",
+    # These reference images carry their upstream notices alongside the PNGs.
+    "/tests/reference_screenshots/mealybug-tearoom-tests/*.png",
+    "/tests/reference_screenshots/mealybug-tearoom-tests/LICENSE",
+    "/tests/reference_screenshots/scribbltests/*.png",
+    "/tests/reference_screenshots/scribbltests/LICENSE",
+    "/Cargo.toml",
+    "/LICENSE",
+    "/README.md",
+    "/THIRD_PARTY_LICENSES.md",
+    "/about.toml",
+    "/about.hbs",
+    "!/test_roms/**",
 ]
 
 [dependencies]
@@ -39,45 +46,12 @@ cpu-trace = []
 
 [dev-dependencies]
 tempfile = "3"
-once_cell = "1"
-reqwest = { version = "0.13.2", features = ["blocking", "gzip"] }
-zip = "9.0.0"
+reqwest = { version = "0.13.2", features = ["blocking"] }
+zip = { version = "9.0.0", default-features = false, features = ["deflate-flate2-zlib-rs"] }
 png = "0.18"
 libtest-mimic = "0.8.2"
 
 [[test]]
-name = "age"
-path = "tests/age.rs"
+name = "rom_catalog"
+path = "tests/rom_catalog.rs"
 harness = false
-
-[[test]]
-name = "gbmicrotest"
-path = "tests/gbmicrotest.rs"
-harness = false
-
-[[test]]
-name = "gambatte"
-path = "tests/gambatte.rs"
-harness = false
-# Exclude from default test runs - use `cargo gambatte_test` to run explicitly
-test = false
-
-[[test]]
-name = "mooneye_extended"
-path = "tests/mooneye_extended.rs"
-harness = false
-
-[[test]]
-name = "wilbertpol"
-path = "tests/wilbertpol.rs"
-harness = false
-
-[[test]]
-name = "additional_roms"
-path = "tests/additional_roms.rs"
-harness = false
-
-[[test]]
-name = "save_states"
-path = "tests/save_states.rs"
-required-features = ["state-store"]

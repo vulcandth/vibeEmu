@@ -4,3 +4,12 @@ accepted = [
 ]
 
 ignore-dev-dependencies = true
+
+# Reference fixtures carry upstream notices. The core crate has its own MIT license.
+[vibe-emu-core.clarify]
+license = "MIT"
+
+[[vibe-emu-core.clarify.files]]
+path = "LICENSE"
+license = "MIT"
+checksum = "061693fbddb4f6c67f2cda54fd123dd1c0151ffaf926f0dca9230d2b5285749f"

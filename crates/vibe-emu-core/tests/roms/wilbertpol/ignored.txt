@@ -1,0 +1,1 @@
+# All bundled Wilbertpol cases have a verified result or hardware capture.

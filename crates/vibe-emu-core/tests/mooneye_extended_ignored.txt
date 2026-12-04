@@ -1,3 +1,0 @@
-# Non-asserting utilities are separate from failures.
-utils/bootrom_dumper.gb # Diagnostic workload with no pass/fail assertion or supplied reference
-utils/dump_boot_hwio.gb # Diagnostic workload with no pass/fail assertion or supplied reference

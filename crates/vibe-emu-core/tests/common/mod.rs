@@ -1,6 +1,6 @@
-mod bootrom_download;
+pub mod bootrom_download;
+pub mod models;
 
-use once_cell::sync::OnceCell;
 use std::collections::HashMap;
 use std::fs::{self, File};
 use std::io::BufReader;
@@ -19,7 +19,7 @@ struct CachedPng {
 static PNG_CACHE: OnceLock<Mutex<HashMap<PathBuf, CachedPng>>> = OnceLock::new();
 static HTTP_CLIENT: OnceLock<reqwest::blocking::Client> = OnceLock::new();
 
-static INIT: OnceCell<()> = OnceCell::new();
+static INIT: OnceLock<()> = OnceLock::new();
 
 // Share the selected hardware capture with the assertion. Otherwise a warm
 // local cache can hide a missing fixture that fails on a clean CI runner.
@@ -86,7 +86,6 @@ fn ensure_test_roms() {
         ensure_c_sp_test_rom_bundle(&dir);
         ensure_daid_test_roms(&dir);
         ensure_bullygb_test_roms(&dir);
-        ensure_hacktix_test_roms(&dir);
         ensure_gb_emulator_shootout_cpp_test_roms(&dir);
         ensure_little_things_test_roms(&dir);
     });
@@ -155,29 +154,6 @@ fn ensure_gb_emulator_shootout_cpp_test_roms(dir: &Path) {
     }
 }
 
-fn ensure_hacktix_test_roms(dir: &Path) {
-    // Upstream renamed Hacktix to Ashiepaws. Keep the existing local cache path,
-    // but fetch from the new upstream path at the same pinned revision as the
-    // other GBEmulatorShootout assets, so future moves cannot break clean CI.
-    let base = dir.join("hacktix");
-
-    let rom_path = base.join("strikethrough.gb");
-    let png_path = base.join("strikethrough.png");
-
-    if !rom_path.exists() {
-        download_file(
-            "https://raw.githubusercontent.com/gbdev/GBEmulatorShootout/38b926bdbc26993d1b4c43e97979ecc66287bf02/testroms/ashiepaws/strikethrough.gb",
-            &rom_path,
-        );
-    }
-    if !png_path.exists() {
-        download_file(
-            "https://raw.githubusercontent.com/gbdev/GBEmulatorShootout/38b926bdbc26993d1b4c43e97979ecc66287bf02/testroms/ashiepaws/strikethrough.png",
-            &png_path,
-        );
-    }
-}
-
 fn ensure_bullygb_test_roms(dir: &Path) {
     // BullyGB is hosted separately from the c-sp suite bundle.
     // Keep it under test_roms/bullygb/ to avoid collisions.
@@ -218,7 +194,7 @@ fn ensure_c_sp_test_rom_bundle(dir: &Path) {
     archive.extract(dir).expect("failed to extract test roms");
 }
 
-fn download_file(url: &str, dest: &Path) {
+pub(super) fn download_file(url: &str, dest: &Path) {
     let bytes = download_bytes(url);
     write_downloaded_bytes(&bytes, dest);
 }
@@ -351,17 +327,30 @@ pub fn roms_dir() -> PathBuf {
     Path::new(env!("CARGO_MANIFEST_DIR")).join("test_roms")
 }
 
-#[allow(dead_code)]
 pub fn rom_path<P: AsRef<Path>>(relative: P) -> PathBuf {
     roms_dir().join(relative)
 }
 
-#[allow(dead_code)]
+pub fn hex_digest(bytes: &[u8]) -> String {
+    bytes.iter().map(|b| format!("{b:02x}")).collect()
+}
+
+// Each pixel is a big-endian 0x00RRGGBB word in display order. A digest
+// checks the complete reference image without shipping ROM artwork.
+pub fn frame_digest(pixels: &[u32]) -> String {
+    use sha2::{Digest, Sha256};
+
+    let mut hash = Sha256::new();
+    for pixel in pixels {
+        hash.update(pixel.to_be_bytes());
+    }
+    hex_digest(&hash.finalize())
+}
+
 pub fn test_assets_dir() -> PathBuf {
     Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/reference_screenshots")
 }
 
-#[allow(dead_code)]
 pub fn bootroms_dir() -> PathBuf {
     let dir = roms_dir().join("bootroms");
     fs::create_dir_all(&dir).expect("failed to create bootroms directory");
@@ -436,18 +425,15 @@ fn ensure_bootrom(filename: &str) -> PathBuf {
     path
 }
 
-#[allow(dead_code)]
 pub fn dmg_boot_rom_path() -> PathBuf {
     ensure_bootrom("dmg_boot.bin")
 }
 
-#[allow(dead_code)]
 pub fn cgb_boot_rom_path() -> PathBuf {
     ensure_bootrom("cgb_boot.bin")
 }
 
 /// Fetch the boot ROM matching the actual silicon/boot revision.
-#[allow(dead_code)]
 pub fn model_boot_rom_path(model: vibe_emu_core::hardware::Model) -> PathBuf {
     use vibe_emu_core::hardware::{CgbRevision, DmgRevision, Model};
     let filename = match model {
@@ -464,7 +450,6 @@ pub fn model_boot_rom_path(model: vibe_emu_core::hardware::Model) -> PathBuf {
     ensure_bootrom(filename)
 }
 
-#[allow(dead_code)]
 pub fn load_png_rgb<P: AsRef<Path>>(path: P) -> (u32, u32, Arc<[[u8; 3]]>) {
     let path = path.as_ref();
 
@@ -551,7 +536,6 @@ pub fn load_png_rgb<P: AsRef<Path>>(path: P) -> (u32, u32, Arc<[[u8; 3]]>) {
     (info.width, info.height, pixels)
 }
 
-#[allow(dead_code)]
 pub fn serial_contains_result(serial: &[u8], checked_up_to: &mut usize) -> bool {
     const PASSED: &[u8] = b"Passed";
     const FAILED: &[u8] = b"Failed";
@@ -566,4 +550,76 @@ pub fn serial_contains_result(serial: &[u8], checked_up_to: &mut usize) -> bool 
 
     *checked_up_to = serial.len();
     found
+}
+
+/// Advance a bounded amount of emulated time, even when the ROM disables the LCD.
+pub fn run_frames(gb: &mut vibe_emu_core::gameboy::GameBoy, frames: u32) {
+    let end = gb.cpu.cycles + u64::from(frames) * 70_224;
+    while gb.cpu.cycles < end {
+        let before = gb.cpu.cycles;
+        gb.mmu.ppu.clear_frame_flag();
+        gb.cpu
+            .run_for_dots(&mut gb.mmu, (end - before).min(u64::from(u16::MAX)) as u16);
+        assert!(
+            gb.cpu.cycles > before && !gb.cpu.faulted && !gb.cpu.stopped,
+            "CPU stopped at {:04x}",
+            gb.cpu.pc
+        );
+    }
+}
+
+pub fn press(gb: &mut vibe_emu_core::gameboy::GameBoy, mask: u8) {
+    gb.mmu.input.update_state(!mask, &mut gb.mmu.if_reg);
+    run_frames(gb, 2);
+    gb.mmu.input.update_state(0xff, &mut gb.mmu.if_reg);
+    run_frames(gb, 2);
+}
+
+/// Wait for complete LCD frames, including ROM initialization or speed changes.
+pub fn completed_frames(gb: &mut vibe_emu_core::gameboy::GameBoy, count: u32) {
+    let deadline = gb.cpu.cycles + (u64::from(count) + 120) * 2 * 70_224;
+    let mut completed = 0;
+    while completed < count {
+        assert!(
+            gb.cpu.cycles < deadline && !gb.cpu.faulted && (!gb.cpu.stopped || gb.model.is_cgb()),
+            "frame {completed}/{count} on {:?} at PC={:04X}",
+            gb.model,
+            gb.cpu.pc
+        );
+        gb.cpu.step(&mut gb.mmu);
+        if gb.mmu.ppu.frame_ready() {
+            gb.mmu.ppu.clear_frame_flag();
+            completed += 1;
+        }
+    }
+}
+
+pub fn check_rom_screen(rom: &str, model: vibe_emu_core::hardware::Model, png: &str, frames: u32) {
+    let mut gb = vibe_emu_core::gameboy::GameBoy::new(model);
+    gb.load_cart(vibe_emu_core::cartridge::Cartridge::from_bytes(
+        fs::read(rom_path(rom)).unwrap(),
+    ));
+    gb.mmu
+        .ppu
+        .set_dmg_palette([0xffffff, 0xaaaaaa, 0x555555, 0]);
+    completed_frames(&mut gb, frames);
+    let (width, height, expected) = load_png_rgb(rom_path(png));
+    assert_eq!((width, height), (160, 144));
+    for (i, (&actual, &[r, g, b])) in gb
+        .mmu
+        .ppu
+        .framebuffer()
+        .iter()
+        .zip(expected.iter())
+        .enumerate()
+    {
+        let expected = u32::from_be_bytes([0, r, g, b]);
+        assert_eq!(
+            actual,
+            expected,
+            "{rom} on {model:?} at ({}, {})",
+            i % 160,
+            i / 160
+        );
+    }
 }

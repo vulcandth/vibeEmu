@@ -1,5 +1,5 @@
 //! Shared Mooneye runner. See mooneye_suites.md and each bundle's how-to.
-use libtest_mimic::{Arguments, Failed, Trial};
+use libtest_mimic::{Failed, Trial};
 use std::{
     collections::BTreeMap,
     fs,
@@ -9,6 +9,8 @@ use vibe_emu_core::{
     cartridge::Cartridge,
     gameboy::GameBoy,
     hardware::{CgbRevision, DmgRevision, Model},
+    mmu::Sgb2BusCycle,
+    sgb::SgbLcdEvent,
 };
 
 const PASS: [u8; 6] = [3, 5, 8, 13, 21, 34];
@@ -33,39 +35,295 @@ fn collect(root: &Path, directory: &Path, files: &mut Vec<String>) {
     }
 }
 
-pub fn model_for_name(name: &str, cgb: bool) -> Model {
-    if name.contains("mgb_") || name.ends_with("-mgb.gb") {
-        Model::Mgb
-    } else if name.ends_with("-sgb2.gb") {
-        Model::Sgb2
-    } else if name.ends_with("-sgb.gb") || name.ends_with("-S.gb") {
-        Model::Sgb
-    } else if name.ends_with("-A.gb") {
-        Model::Agb
-    } else if name.contains("-cgb0") {
-        Model::Cgb(CgbRevision::Rev0)
-    } else if name.contains("-cgb") || name.ends_with("-C.gb") || cgb {
-        Model::Cgb(CgbRevision::RevE)
-    } else {
-        Model::Dmg(DmgRevision::RevC)
+// Mooneye names individual SoCs or hardware groups in a suffix.
+// https://github.com/Gekkio/mooneye-test-suite#test-naming
+fn applies(name: &str, model: Model, wilbertpol: bool) -> bool {
+    if name.ends_with("/stat_irq_blocking.gb") && model == Model::Dmg(DmgRevision::Rev0) {
+        // The modern ROM's hardware results explicitly list DMG 0 as a failure.
+        return false;
+    }
+    if wilbertpol && name.ends_with("/boot_regs-dmg.gb") {
+        // This predates discovery of the DMG0 bootstrap (different F, BC, DE and HL).
+        return matches!(
+            model,
+            Model::Dmg(DmgRevision::RevA | DmgRevision::RevB | DmgRevision::RevC)
+        );
+    }
+    if wilbertpol
+        && matches!(
+            model,
+            Model::Cgb(
+                CgbRevision::Rev0 | CgbRevision::RevA | CgbRevision::RevB | CgbRevision::RevC
+            )
+        )
+        && matches!(
+            name.rsplit('/').next(),
+            Some(
+                "ly_lyc-C.gb"
+                    | "ly_lyc_0-C.gb"
+                    | "ly_lyc_144-C.gb"
+                    | "ly_lyc_153-C.gb"
+                    | "ly_new_frame-C.gb"
+                    | "ly00_mode1_2-C.gb"
+            )
+        )
+    {
+        // The reference register dumps assume the late CGB LY/STAT latches.
+        // AGE's lcd-align-ly and stat-mode report the earlier B/C latches on hardware.
+        return false;
+    }
+    if name.starts_with("utils/") {
+        return model == Model::Dmg(DmgRevision::RevC); // Bundled DMG capture.
+    }
+    if name.starts_with("logic-analysis/external-bus/") {
+        return model == Model::Sgb2;
+    }
+    if name.starts_with("logic-analysis/ppu/") {
+        return model == Model::Sgb;
+    }
+    if name.contains("/mgb_") {
+        return model == Model::Mgb;
+    }
+    let stem = name.rsplit('/').next().unwrap().trim_end_matches(".gb");
+    let suffix = stem.rsplit_once('-').map(|(_, suffix)| suffix);
+    match suffix {
+        Some("G") => matches!(model, Model::Dmg(_) | Model::Mgb),
+        Some("S") => model.is_sgb(),
+        Some("GS") => model.is_dmg(),
+        Some("A") => model.is_agb(),
+        Some("C") => model.is_cgb(),
+        Some("sgb") => model == Model::Sgb,
+        Some("sgb2") => model == Model::Sgb2,
+        Some("mgb") => model == Model::Mgb,
+        Some("dmg") => matches!(model, Model::Dmg(_)),
+        Some("dmg0") => model == Model::Dmg(DmgRevision::Rev0),
+        Some("dmgABC" | "dmgABCmgb") => {
+            matches!(
+                model,
+                Model::Dmg(DmgRevision::RevA | DmgRevision::RevB | DmgRevision::RevC)
+            ) || (suffix == Some("dmgABCmgb") && model == Model::Mgb)
+        }
+        Some("cgb") => matches!(model, Model::Cgb(_)),
+        Some("cgb0") => model == Model::Cgb(CgbRevision::Rev0),
+        Some("cgbABCDE") => matches!(model, Model::Cgb(rev) if rev != CgbRevision::Rev0),
+        Some(other) => panic!("unknown hardware suffix {other} in {name}"),
+        None => true,
     }
 }
 
-fn run(
-    path: &Path,
-    name: &str,
-    wilbertpol: bool,
-    screenshot_model: Option<bool>,
-) -> Result<(), String> {
-    // Dumpers and electrical logic-analyzer workloads are not assertions.
-    // Keep them visible in the inventory, even when --ignored is requested.
-    if name.starts_with("utils/") || name.starts_with("logic-analysis/") {
-        return Err("diagnostic workload: no pass/fail assertion or supplied reference".into());
+/// The dump contains work-RAM-independent I/O readings but also the sixteen
+/// wave RAM cells, whose power-on state varies between individual DMGs.
+const WAVE_RAM_IMAGE: [u8; 16] = [
+    0xee, 0x44, 0xff, 0x11, 0xdf, 0x88, 0xff, 0x40, 0xff, 0xa0, 0xbf, 0x30, 0xff, 0x0c, 0x7f, 0x00,
+];
+
+fn check_hwio_dump(gb: &GameBoy, wilbertpol: bool) -> Result<(), String> {
+    // DMG boot ROM and SameBoy v1.0.2. The older printer samples DIV
+    // earlier; it also sets up the screen before reading the I/O ports.
+    let mut expected = [0xff; 128];
+    let div = if wilbertpol { 0x51 } else { 0x90 };
+    expected[..8].copy_from_slice(&[0xcf, 0, 0x7e, 0xff, div, 0, 0, 0xf8]);
+    expected[0x0f] = 0xe1;
+    expected[0x10..0x18].copy_from_slice(&[0x80, 0xbf, 0xf3, 0xff, 0xbf, 0xff, 0x3f, 0]);
+    expected[0x18..0x20].copy_from_slice(&[0xff, 0xbf, 0x7f, 0xff, 0x9f, 0xff, 0xbf, 0xff]);
+    expected[0x20..0x28].copy_from_slice(&[0xff, 0, 0, 0xbf, 0x77, 0xf3, 0xf1, 0xff]);
+    expected[0x30..0x40].copy_from_slice(&WAVE_RAM_IMAGE);
+    expected[0x40..0x4c].copy_from_slice(&[0x11, 0x80, 0, 0, 0, 0, 0xff, 0xfc, 0xff, 0xff, 0, 0]);
+    for (row, bytes) in expected.as_chunks::<8>().0.iter().enumerate() {
+        use std::fmt::Write;
+        let mut text = format!("{:04X}", 0xff00 + row * 8);
+        for byte in bytes {
+            write!(text, "{byte:02X}").unwrap();
+        }
+        let offset = 0x1800 + row * 32;
+        let actual = &gb.mmu.ppu.vram[0][offset..offset + text.len()];
+        if actual != text.as_bytes() {
+            return Err(format!(
+                "HWIO dump row {row}: expected {text}, got {}",
+                String::from_utf8_lossy(actual)
+            ));
+        }
     }
-    let cart = Cartridge::from_bytes(fs::read(path).map_err(|e| e.to_string())?);
-    let model = model_for_name(name, screenshot_model.unwrap_or(cart.cgb));
+    Ok(())
+}
+
+fn check_bootrom_dumper(gb: &mut GameBoy) -> Result<(), String> {
+    // The v7.0 bundle contains the DMG dumper. On an ordinary boot it
+    // copies the cartridge's first page to SRAM and displays the sad face.
+    let cart = gb.mmu.cart.as_mut().unwrap();
+    cart.ram.fill(0xa5);
+    while gb.cpu.cycles < MAX_CYCLES && !gb.cpu.faulted && !gb.cpu.halted {
+        gb.cpu.step(&mut gb.mmu);
+    }
+    let cart = gb.mmu.cart.as_ref().unwrap();
+    if !gb.cpu.halted
+        || gb.mmu.boot_mapped
+        || gb.mmu.hram[0] != 0
+        || cart.ram[..256] != cart.rom[..256]
+        || cart.ram[256..].iter().any(|&b| b != 0xa5)
+    {
+        return Err(format!("incorrect DMG boot dump at PC={:04X}", gb.cpu.pc));
+    }
+    let face = [
+        "....##........##....",
+        "....##........##....",
+        "....................",
+        "....................",
+        ".........##.........",
+        ".......######.......",
+        "......##....##......",
+        ".....##......##.....",
+        "....##........##....",
+        "...##..........##...",
+    ];
+    for (row, text) in face.iter().enumerate() {
+        let start = 0x1880 + row * 32;
+        for (x, pixel) in text.bytes().enumerate() {
+            if gb.mmu.ppu.vram[0][start + x] != if pixel == b'#' { 0xff } else { 0 } {
+                return Err(format!(
+                    "DMG boot dumper displayed an unexpected tile at ({x},{row})"
+                ));
+            }
+        }
+    }
+    Ok(())
+}
+
+fn cartridge_bus_samples(cycle: Sgb2BusCycle) -> String {
+    use std::fmt::Write;
+    let mut result = String::new();
+    for half in 0..8 {
+        let p = cycle.pins_at(half).unwrap();
+        if half > 0 {
+            result.push(' ');
+        }
+        if let Some(low) = p.address_low_15 {
+            write!(result, "{:04X}", (u16::from(p.a15) << 15) | low).unwrap();
+        } else {
+            write!(result, "{}---", u8::from(p.a15)).unwrap();
+        }
+        if let Some(data) = p.data {
+            write!(result, "/{data:02X}").unwrap();
+        } else {
+            result.push_str("/--");
+        }
+        let control = u8::from(p.clk) << 3
+            | u8::from(!p.rd_low) << 2
+            | u8::from(!p.wr_low) << 1
+            | u8::from(!p.mreq_low);
+        write!(result, "/{control:X}").unwrap();
+    }
+    result
+}
+
+fn check_sgb2_cartridge_bus(image: Vec<u8>, name: &str) -> Result<(), String> {
+    let (reference, write) = match name {
+        "logic-analysis/external-bus/read_timing/read_timing.gb" => (
+            include_str!("../reference_data/wilbertpol/read_timing.txt"),
+            false,
+        ),
+        "logic-analysis/external-bus/write_timing/write_timing.gb" => (
+            include_str!("../reference_data/wilbertpol/write_timing.txt"),
+            true,
+        ),
+        _ => return Err(format!("unknown cartridge bus capture for {name}")),
+    };
+    let mut gb = GameBoy::new(Model::Sgb2);
+    // The EMS flash cartridge in the capture has SRAM at A000-BFFF.
+    gb.load_cart(Cartridge::from_bytes_with_ram(image, 0x2000));
+    let mut expected = reference.lines();
+    let mut sampling = false;
+    while gb.cpu.cycles < 2 * 70_224 {
+        let start = gb.cpu.cycles;
+        gb.cpu.step(&mut gb.mmu);
+        let Some(cycle) = gb.mmu.last_sgb2_bus_cycle() else {
+            continue;
+        };
+        let pins = cycle.pins_at(5).unwrap();
+        if !sampling {
+            // The original analyzer triggers on the data cycle at $3FFF.
+            sampling = !pins.a15 && pins.address_low_15 == Some(0x3fff) && pins.wr_low == write;
+        }
+        if sampling {
+            if gb.cpu.cycles - start != 16 {
+                return Err(format!("expected four bus cycles at PC={:04X}", gb.cpu.pc));
+            }
+            let samples = cartridge_bus_samples(cycle);
+            let row = expected
+                .next()
+                .ok_or("capture ended before the ROM reached HALT")?;
+            if samples != row {
+                return Err(format!(
+                    "PC={:04X}\nexpected {row}\n  actual {samples}",
+                    gb.cpu.pc
+                ));
+            }
+            if gb.mmu.peek_byte(gb.cpu.pc) == 0x76 {
+                return if expected.next().is_none() {
+                    Ok(())
+                } else {
+                    Err("incomplete bus capture".into())
+                };
+            }
+        }
+    }
+    Err("cartridge bus trigger or final HALT timed out".into())
+}
+
+fn check_sgb_scx(image: Vec<u8>) -> Result<(), String> {
+    let mut gb = GameBoy::new(Model::Sgb);
+    gb.load_cart(Cartridge::from_bytes(image));
+    while gb.cpu.cycles < 16 * 70_224 {
+        gb.cpu.step(&mut gb.mmu);
+        if gb.cpu.halted && gb.mmu.ppu.ly() == 8 && gb.mmu.peek_byte(0xff41) & 0x78 == 8 {
+            gb.mmu.ppu.trace_sgb_background_line(8);
+            break;
+        }
+    }
+    let deadline = gb.cpu.cycles + 456;
+    while gb.cpu.cycles < deadline {
+        gb.cpu.step(&mut gb.mmu);
+        if let Some(events) = gb.mmu.ppu.take_sgb_lcd_trace() {
+            let mut samples: Vec<_> = events
+                .into_iter()
+                .map(|event| match event {
+                    SgbLcdEvent::VramRead { dot, address } => {
+                        format!("{dot:03} VRAM {:04X}", address & 0x107f)
+                    }
+                    SgbLcdEvent::StartClock(dot) => format!("{dot:03} LCD start"),
+                    SgbLcdEvent::ShiftClock(dot) => format!("{dot:03} LCD shift"),
+                })
+                .collect();
+            samples.sort_unstable();
+            let expected = include_str!("../reference_data/wilbertpol/simple_scx_00.txt");
+            let mut actual = samples.iter().map(String::as_str);
+            for row in expected.lines() {
+                let sample = actual.next();
+                if sample != Some(row) {
+                    return Err(format!("SGB scanline 8: expected {row}, got {sample:?}"));
+                }
+            }
+            return match actual.next() {
+                Some(extra) => Err(format!("unexpected SGB LCD event {extra}")),
+                None => Ok(()),
+            };
+        }
+    }
+    Err("the SGB ROM did not produce the triggered LCD transfer".into())
+}
+
+fn run(path: &Path, name: &str, wilbertpol: bool, model: Model, boot: bool) -> Result<(), String> {
+    let image = fs::read(path).map_err(|e| e.to_string())?;
+    if name.starts_with("logic-analysis/external-bus/") {
+        return check_sgb2_cartridge_bus(image, name);
+    }
+    if name == "logic-analysis/ppu/simple_scx/simple_scx.gb" {
+        return check_sgb_scx(image);
+    }
+    let dumper = name == "utils/bootrom_dumper.gb";
+    let hwio_dump = name == "utils/dump_boot_hwio.gb";
+    let cart = Cartridge::from_bytes(image);
     let cgb = model.is_cgb();
-    let boot = name.contains("/boot_");
     let mut gb = if boot {
         GameBoy::new_power_on(model)
     } else {
@@ -77,6 +335,14 @@ fn run(
             .load_boot_rom(fs::read(boot_path).map_err(|e| e.to_string())?);
     }
     gb.load_cart(cart);
+    if dumper {
+        return check_bootrom_dumper(&mut gb);
+    }
+    if hwio_dump {
+        for (offset, value) in WAVE_RAM_IMAGE.iter().enumerate() {
+            gb.mmu.write_byte(0xff30 + offset as u16, *value);
+        }
+    }
     gb.mmu
         .ppu
         .set_dmg_palette([0xffffff, 0xaaaaaa, 0x555555, 0]);
@@ -121,8 +387,14 @@ fn run(
     let completion = if wilbertpol { 0xed } else { 0x40 };
     while gb.cpu.cycles < MAX_CYCLES {
         let pc = gb.cpu.pc;
-        if !gb.cpu.halted && gb.mmu.read_byte(pc) == completion {
-            if screenshot_model.is_some() {
+        if !gb.cpu.halted && !gb.mmu.boot_mapped && gb.mmu.peek_byte(pc) == completion {
+            if hwio_dump
+                && (wilbertpol
+                    || [gb.cpu.b, gb.cpu.c, gb.cpu.d, gb.cpu.e, gb.cpu.h, gb.cpu.l] == PASS)
+            {
+                return check_hwio_dump(&gb, wilbertpol);
+            }
+            if name == "manual-only/sprite_priority.gb" {
                 // The old suite breaks immediately after LCD enable; the new
                 // suite waits two VBlanks first. Freeze CPU execution at the
                 // marker and give the PPU two complete frames in either case.
@@ -191,7 +463,8 @@ fn run(
     ))
 }
 
-pub fn main(wilbertpol: bool, ignores: &str, already_covered: &[&str]) {
+pub fn trials(wilbertpol: bool, ignores: &str) -> Vec<Trial> {
+    let suite = if wilbertpol { "wilbertpol" } else { "mooneye" };
     let root: PathBuf = crate::common::rom_path(if wilbertpol {
         "mooneye-test-suite-wilbertpol"
     } else {
@@ -208,33 +481,38 @@ pub fn main(wilbertpol: bool, ignores: &str, already_covered: &[&str]) {
     files.sort();
     let mut trials = Vec::new();
     for name in files {
-        if !wilbertpol
-            && (name.starts_with("acceptance/") || already_covered.contains(&name.as_str()))
-        {
-            continue;
-        }
-        let profiles = if name == "manual-only/sprite_priority.gb" {
-            vec![Some(false), Some(true)]
-        } else {
-            vec![None]
-        };
-        for profile in profiles {
-            let case = match profile {
-                Some(cgb) => format!("{name}/{}", if cgb { "cgb" } else { "dmg" }),
-                None => name.clone(),
+        for (model, label) in crate::common::models::ALL {
+            if !applies(&name, model, wilbertpol) {
+                continue;
+            }
+            let boot_test = name.contains("/boot_")
+                || name.starts_with("utils/")
+                || (wilbertpol && name.ends_with("/stat_irq_blocking.gb"));
+            // Check skip-boot initialization against the real handoff on modern boot tests.
+            let modes: &[bool] = if !wilbertpol
+                && (name.contains("/boot_") || name.ends_with("/unused_hwio-GS.gb"))
+            {
+                &[false, true]
+            } else if boot_test {
+                &[true]
+            } else {
+                &[false]
             };
-            let skip = ignored.remove(case.as_str()).is_some();
-            let path = root.join(&name);
-            let name = name.clone();
-            trials.push(
-                Trial::test(case, move || {
-                    run(&path, &name, wilbertpol, profile).map_err(Failed::from)
-                })
-                .with_ignored_flag(skip),
-            );
+            for &boot in modes {
+                let case = format!("{name}/{label}{}", if boot { "/boot" } else { "" });
+                let skip = ignored.remove(case.as_str()).is_some();
+                let path = root.join(&name);
+                let name = name.clone();
+                trials.push(
+                    Trial::test(format!("{suite}::{case}"), move || {
+                        run(&path, &name, wilbertpol, model, boot).map_err(Failed::from)
+                    })
+                    .with_ignored_flag(skip),
+                );
+            }
         }
     }
     assert!(!trials.is_empty(), "no Mooneye ROMs found");
     assert!(ignored.is_empty(), "stale ignore entries: {ignored:?}");
-    libtest_mimic::run(&Arguments::from_args(), trials).exit();
+    trials
 }

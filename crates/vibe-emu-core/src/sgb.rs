@@ -8,11 +8,31 @@ pub const WIDTH: usize = 256;
 /// Height of the visible SNES output.
 pub const HEIGHT: usize = 224;
 
+/// An observable event in the SGB background transfer, timestamped in LCD
+/// dots from the first VRAM request of the scanline.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum SgbLcdEvent {
+    /// Start of a two-dot VRAM read (13-bit address on the VRAM chip).
+    VramRead {
+        /// Dot on which the address starts driving the VRAM bus.
+        dot: u16,
+        /// Address within the 8 KiB VRAM chip.
+        address: u16,
+    },
+    /// The first LCD clock pulse, with the opposite polarity to a shift.
+    StartClock(u16),
+    /// An LCD shift clock for a subsequent pixel.
+    ShiftClock(u16),
+}
+
 /// A game-supplied border, independent of the SGB command host and game state.
-#[derive(Debug, Clone)]
+#[derive(Debug, Clone, serde::Serialize, serde::Deserialize)]
 pub struct SgbBorder {
+    #[serde(with = "crate::save_state::arrays")]
     tiles: [u8; 8192],
+    #[serde(with = "crate::save_state::arrays")]
     map: [u16; 1024],
+    #[serde(with = "crate::save_state::arrays")]
     palettes: [u16; 64],
     backdrop: u16,
 }
@@ -31,7 +51,10 @@ pub struct Sgb {
     #[serde(with = "crate::save_state::arrays")]
     command: [u8; 112],
     bit: usize,
-    pulse: bool,
+    // Older snapshots sampled data on the falling edge and stored pulse=false
+    // after consuming it. Suppress a second sample on their first release.
+    #[serde(alias = "pulse")]
+    data_pending: bool,
     receiving: bool,
     stop: bool,
     joyp: u8,
@@ -56,6 +79,10 @@ pub struct Sgb {
     #[serde(with = "crate::save_state::arrays")]
     border_palettes: [u16; 64],
     border_enabled: bool,
+    #[serde(default)]
+    pending_border: Option<Box<SgbBorder>>,
+    #[serde(default)]
+    border_animation: u8,
     transfer: Option<(Transfer, u8)>,
     #[serde(with = "crate::save_state::arrays")]
     screen: [u8; 160 * 144],
@@ -72,7 +99,7 @@ impl Default for Sgb {
         Self {
             command: [0; 112],
             bit: 0,
-            pulse: true,
+            data_pending: false,
             receiving: false,
             stop: false,
             joyp: 0x30,
@@ -90,6 +117,8 @@ impl Default for Sgb {
             border_map: [0; 1024],
             border_palettes: [0; 64],
             border_enabled: false,
+            pending_border: None,
+            border_animation: 0,
             transfer: None,
             screen: [0; 160 * 144],
             displayed: [0; 160 * 144],
@@ -141,7 +170,7 @@ impl Sgb {
         !self.borrowed_border
     }
 
-    /// Snapshot the first completed PCT_TRN, after its LCD transfer has finished.
+    /// Snapshot the border currently installed in SNES video memory.
     pub fn border(&self) -> Option<SgbBorder> {
         self.border_enabled.then(|| SgbBorder {
             tiles: self.tiles,
@@ -202,51 +231,49 @@ impl Sgb {
             self.joyp = value;
             return;
         }
-        // The controller counter advances on P15's rising edge, even while
-        // sending commands. MLT_REQ masks the counter to the new controller mode.
-        if value & 0x20 != 0 && self.joyp & 0x20 == 0 {
-            self.player = (self.player + 1) & self.player_mask;
-        }
+        let previous = self.joyp;
         self.joyp = value;
-        match value {
-            0x30 => self.pulse = true,
-            0 if self.pulse => {
-                if !self.bit.is_multiple_of(128) || self.bit == 0 || self.stop {
-                    self.command.fill(0);
-                    self.bit = 0;
-                    self.stop = false;
-                }
-                self.receiving = true;
-                self.pulse = false;
+        if value == 0 {
+            // Both lines low reset the current packet. Earlier complete packets
+            // of a multi-packet command are already buffered by the receiver.
+            if self.receiving {
+                let start = self.bit.saturating_sub(usize::from(self.stop)) / 128 * 128;
+                self.command[start / 8..].fill(0);
+                self.bit = start;
             }
-            0x10 | 0x20 if self.pulse && self.receiving => {
-                self.pulse = false;
+            self.receiving = false;
+            self.stop = false;
+        } else if value == 0x30 && previous != 0x30 {
+            if previous == 0 {
+                self.receiving = true;
+            } else if self.receiving && self.data_pending {
+                // Sample the data lines when both return high. The 129th
+                // strobe commits the packet regardless of the stop bit's value.
                 if self.stop {
                     self.receiving = false;
                     self.stop = false;
                     let header = self.command[0];
                     let boot_packet = header & 0xf1 == 0xf1;
-                    let packets = if boot_packet {
-                        1
-                    } else {
-                        usize::from(header & 7).max(1)
-                    };
-                    if value == 0x10 || self.bit == packets * 128 {
-                        if value == 0x20 && !boot_packet && header & 7 != 0 {
+                    if boot_packet || self.bit >= usize::from(header & 7) * 128 {
+                        if !boot_packet && header & 7 != 0 {
                             self.execute();
                         }
                         self.bit = 0;
                         self.command.fill(0);
                     }
                 } else if self.bit < self.command.len() * 8 {
-                    if value == 0x10 {
+                    if previous == 0x10 {
                         self.command[self.bit / 8] |= 1 << (self.bit % 8);
                     }
                     self.bit += 1;
                     self.stop = self.bit.is_multiple_of(128);
                 }
             }
-            _ => {}
+        }
+        self.data_pending = matches!(value, 0x10 | 0x20);
+        // P15 also clocks the controller counter, including during transfers.
+        if value & 0x20 != 0 && previous & 0x20 == 0 {
+            self.player = (self.player + 1) & self.player_mask;
         }
     }
 
@@ -418,11 +445,15 @@ impl Sgb {
             self.native_screen = None;
         }
         for (x, pixel) in pixels.iter_mut().enumerate() {
-            self.screen[y * 160 + x] = (*pixel >> 24) as u8 & 3;
+            self.capture_pixel(y * 160 + x, *pixel);
             *pixel &= 0xffffff;
-            if let Some(screen) = &mut self.native_screen {
-                screen[y * 160 + x] = *pixel;
-            }
+        }
+    }
+
+    pub(crate) fn capture_pixel(&mut self, index: usize, pixel: u32) {
+        self.screen[index] = (pixel >> 24) as u8 & 3;
+        if let Some(screen) = &mut self.native_screen {
+            screen[index] = pixel & 0xffffff;
         }
     }
 
@@ -460,18 +491,22 @@ impl Sgb {
                     }
                     match kind {
                         Transfer::Palettes => self.palette_ram = data,
-                        Transfer::Tiles(offset) => {
-                            self.tiles[offset..offset + 4096].copy_from_slice(&data)
-                        }
+                        Transfer::Tiles(offset) => self.pending_border().tiles
+                            [offset..offset + 4096]
+                            .copy_from_slice(&data),
                         Transfer::Attributes => self.attribute_files.copy_from_slice(&data[..4050]),
                         Transfer::Border => {
-                            for (n, entry) in self.border_map.iter_mut().enumerate() {
+                            let border = self.pending_border();
+                            for (n, entry) in border.map.iter_mut().enumerate() {
                                 *entry = word(&data, n * 2);
                             }
-                            for (n, entry) in self.border_palettes.iter_mut().enumerate() {
+                            for (n, entry) in border.palettes.iter_mut().enumerate() {
                                 *entry = word(&data, 2048 + n * 2);
                             }
-                            self.border_enabled = true;
+                            // The SNES BIOS starts its border transition on PCT_TRN.
+                            // SameBoy measured about 105 frames on SGB2, with the
+                            // graphics copied to VRAM at the midpoint of the fade.
+                            self.border_animation = 105;
                         }
                     }
                 }
@@ -481,10 +516,44 @@ impl Sgb {
                 self.native_displayed.clone_from(&self.native_screen);
             }
         }
+        // Adapted from SameBoy v1.0.2, Core/sgb.c (GB_sgb_render, PCT_TRN border latch).
+        // Copyright (c) 2015-2025 Lior Halphon. MIT (Expat).
+        if self.border_animation > 0 {
+            self.border_animation -= 1;
+            if self.border_animation == 32
+                && let Some(border) = self.pending_border.take()
+            {
+                self.tiles = border.tiles;
+                self.border_map = border.map;
+                self.border_palettes = border.palettes;
+                self.border_enabled = true;
+            }
+        }
         self.render();
     }
 
+    fn pending_border(&mut self) -> &mut SgbBorder {
+        self.pending_border.get_or_insert_with(|| {
+            Box::new(SgbBorder {
+                tiles: self.tiles,
+                map: self.border_map,
+                palettes: self.border_palettes,
+                backdrop: self.palettes[0][0],
+            })
+        })
+    }
+
     fn render(&mut self) {
+        // Adapted from SameBoy v1.0.2, Core/sgb.c (GB_sgb_render and convert_rgb15_with_fade).
+        // Copyright (c) 2015-2025 Lior Halphon. MIT (Expat).
+        let fade = u16::from(
+            self.border_animation
+                .min(64u8.saturating_sub(self.border_animation)),
+        );
+        let border_colors = self.border_palettes.map(|color| {
+            let channel = |shift: u32| ((color >> shift) & 31).saturating_sub(fade);
+            rgb(channel(0) | channel(5) << 5 | channel(10) << 10)
+        });
         for y in 0..HEIGHT {
             for x in 0..WIDTH {
                 let in_game = (48..208).contains(&x) && (40..184).contains(&y);
@@ -530,8 +599,8 @@ impl Sgb {
                     // The border layer covers the GB window even with priority bit zero.
                     // Tiles 256..1023 are not part of the SGB character allocation.
                     if index != 0 && entry & 0x300 == 0 {
-                        pixel = rgb(self.border_palettes
-                            [usize::from((entry >> 10) & 3) * 16 + usize::from(index)]);
+                        pixel =
+                            border_colors[usize::from((entry >> 10) & 3) * 16 + usize::from(index)];
                     }
                 }
                 self.output[y * WIDTH + x] = pixel;
@@ -550,206 +619,5 @@ fn rgb(color: u16) -> u32 {
 }
 
 #[cfg(test)]
-mod tests {
-    use super::*;
-
-    fn send(sgb: &mut Sgb, command: &[u8]) {
-        for packet in command.as_chunks::<16>().0 {
-            sgb.write_joyp(0);
-            sgb.write_joyp(0x30);
-            for byte in packet {
-                for bit in 0..8 {
-                    sgb.write_joyp(if byte & (1 << bit) == 0 { 0x20 } else { 0x10 });
-                    sgb.write_joyp(0x30);
-                }
-            }
-            sgb.write_joyp(0x20);
-            sgb.write_joyp(0x30);
-        }
-    }
-
-    fn command(sgb: &mut Sgb, id: u8, parameters: &[u8]) {
-        let len = (parameters.len() + 1).div_ceil(16) * 16;
-        let mut bytes = vec![0; len];
-        bytes[0] = id << 3 | (len / 16) as u8;
-        bytes[1..parameters.len() + 1].copy_from_slice(parameters);
-        send(sgb, &bytes);
-    }
-
-    // Encode a transfer as the actual 20-column LCD tile stream, rather than
-    // copying data directly to host RAM. This catches row/tile ordering errors.
-    fn transfer(sgb: &mut Sgb, id: u8, parameter: u8, data: &[u8; 4096]) {
-        command(sgb, id, &[parameter]);
-        for tile in 0..256 {
-            for y in 0..8 {
-                for x in 0..8 {
-                    let bit = 7 - x;
-                    sgb.screen[(tile / 20 * 8 + y) * 160 + tile % 20 * 8 + x] =
-                        (data[tile * 16 + y * 2] >> bit & 1)
-                            | (data[tile * 16 + y * 2 + 1] >> bit & 1) << 1;
-                }
-            }
-        }
-        for _ in 0..3 {
-            sgb.finish_frame(true);
-        }
-    }
-
-    #[test]
-    fn palette_pairs_share_color_zero() {
-        for (id, a, b) in [(0, 0, 1), (1, 2, 3), (2, 0, 3), (3, 1, 2)] {
-            let mut sgb = Sgb::default();
-            command(&mut sgb, id, &[1, 0, 2, 0, 3, 0, 4, 0, 5, 0, 6, 0, 7, 0]);
-            assert_eq!(sgb.palettes[a], [1, 2, 3, 4]);
-            assert_eq!(sgb.palettes[b], [1, 5, 6, 7]);
-            assert!(sgb.palettes.iter().all(|p| p[0] == 1));
-        }
-    }
-
-    #[test]
-    fn multi_packet_attributes_and_invalid_stop_recovery() {
-        let mut sgb = Sgb::default();
-        let mut bytes = [0; 32];
-        bytes[0] = 7 << 3 | 2;
-        bytes[3] = 80;
-        bytes[6..].fill(0x1b);
-        send(&mut sgb, &bytes[..16]);
-        assert_eq!(sgb.attributes, [0; 360]); // no partial command execution
-        send(&mut sgb, &bytes[16..]);
-        assert_eq!(&sgb.attributes[..8], &[0, 1, 2, 3, 0, 1, 2, 3]);
-        assert_eq!(sgb.attributes[79], 3);
-        assert_eq!(sgb.attributes[80], 0);
-
-        // A one stop bit discards the entire command, and the next reset recovers.
-        sgb.write_joyp(0);
-        sgb.write_joyp(0x30);
-        for _ in 0..128 {
-            sgb.write_joyp(0x10);
-            sgb.write_joyp(0x30);
-        }
-        sgb.write_joyp(0x10);
-        sgb.write_joyp(0x30);
-        command(&mut sgb, 0x17, &[2]);
-        assert_eq!(sgb.mask, 2);
-        assert_eq!(sgb.unsupported_commands(), 0);
-    }
-
-    #[test]
-    fn boot_packets_zero_length_and_disabled_commands_do_not_execute() {
-        let mut sgb = Sgb::default();
-        for header in [0xf1, 0xf3, 0xf5, 0xf7, 0xf9, 0xfb, 0x88] {
-            let mut packet = [0; 16];
-            packet[0] = header;
-            packet[1] = 3;
-            send(&mut sgb, &packet);
-        }
-        assert_eq!(sgb.player_count(), 1);
-        assert_eq!(sgb.unsupported_commands(), 0);
-        command(&mut sgb, 0x11, &[3]);
-        assert_eq!(sgb.player_count(), 4);
-        command(&mut sgb, 0x0e, &[4]);
-        command(&mut sgb, 0x11, &[0]);
-        assert_eq!(sgb.player_count(), 4);
-    }
-
-    #[test]
-    fn block_line_division_and_vertical_character_attributes() {
-        let mut sgb = Sgb::default();
-        command(&mut sgb, 4, &[1, 7, 0b11_10_01, 2, 3, 5, 6]);
-        assert_eq!(sgb.attributes[0], 3);
-        assert_eq!(sgb.attributes[3 * 20 + 2], 2);
-        assert_eq!(sgb.attributes[4 * 20 + 3], 1);
-        command(
-            &mut sgb,
-            5,
-            &[4, 0x80 | (1 << 5) | 10, (2 << 5) | 12, 0xff, 0x7f],
-        );
-        assert_eq!(sgb.attributes[10 * 20], 1);
-        assert_eq!(sgb.attributes[10 * 20 + 12], 2);
-        command(&mut sgb, 6, &[0x40 | 0b11_10_01, 9]);
-        assert_eq!(sgb.attributes[8 * 20], 2);
-        assert_eq!(sgb.attributes[9 * 20], 3);
-        assert_eq!(sgb.attributes[10 * 20], 1);
-        command(&mut sgb, 7, &[0, 17, 3, 0, 1, 0b00_01_10_00]);
-        assert_eq!(sgb.attributes[17 * 20], 0);
-        assert_eq!(sgb.attributes[1], 1);
-        assert_eq!(sgb.attributes[21], 2);
-    }
-
-    #[test]
-    fn palette_and_attribute_file_transfers() {
-        let mut sgb = Sgb::default();
-        let mut data = [0; 4096];
-        for n in 0..2048 {
-            data[n * 2..n * 2 + 2].copy_from_slice(&(n as u16).to_le_bytes());
-        }
-        transfer(&mut sgb, 0x0b, 0, &data);
-        command(&mut sgb, 0x0a, &[0, 0, 1, 0, 0, 1, 0xff, 1, 0]);
-        assert_eq!(
-            sgb.palettes,
-            [
-                [0, 1, 2, 3],
-                [0, 5, 6, 7],
-                [0, 1025, 1026, 1027],
-                [0, 2045, 2046, 2047]
-            ]
-        );
-        data.fill(0);
-        data[44 * 90..45 * 90].fill(0x1b);
-        transfer(&mut sgb, 0x15, 0, &data);
-        command(&mut sgb, 0x17, &[1]);
-        command(&mut sgb, 0x16, &[44 | 0x40]);
-        assert_eq!(sgb.mask, 0);
-        assert_eq!(&sgb.attributes[356..], &[0, 1, 2, 3]);
-        command(&mut sgb, 0x16, &[63]);
-        assert_eq!(&sgb.attributes[356..], &[0, 1, 2, 3]);
-    }
-
-    #[test]
-    fn masks_lcd_off_and_transfer_delay() {
-        let mut sgb = Sgb::default();
-        sgb.screen.fill(1);
-        sgb.finish_frame(true);
-        let color = sgb.output[40 * WIDTH + 48];
-        command(&mut sgb, 0x17, &[1]);
-        sgb.screen.fill(3);
-        sgb.finish_frame(true);
-        assert_eq!(sgb.output[40 * WIDTH + 48], color);
-        command(&mut sgb, 0x17, &[0]);
-        sgb.finish_frame(false);
-        assert_eq!(sgb.output[40 * WIDTH + 48], color);
-        sgb.finish_frame(true);
-        assert_eq!(sgb.output[40 * WIDTH + 48], rgb(sgb.palettes[0][3]));
-        for (mask, expected) in [(2, 0), (3, rgb(sgb.palettes[0][0]))] {
-            command(&mut sgb, 0x17, &[mask]);
-            sgb.finish_frame(true);
-            assert_eq!(sgb.output[40 * WIDTH + 48], expected);
-        }
-        command(&mut sgb, 0x0b, &[]);
-        sgb.finish_frame(true);
-        sgb.finish_frame(false); // stopped LCD cannot supply a transfer frame
-        sgb.finish_frame(true);
-        assert_eq!(sgb.palette_ram[0], 0);
-        sgb.finish_frame(true);
-        assert_eq!(sgb.palette_ram[0], 255);
-    }
-
-    #[test]
-    fn border_planes_banks_flips_and_window_overlay() {
-        let mut sgb = Sgb::default();
-        let mut tiles = [0; 4096];
-        tiles[0] = 0x80; // top left: color 1
-        tiles[17] = 0x80; // top left: color 9
-        transfer(&mut sgb, 0x13, 1, &tiles);
-        let mut map = [0; 4096];
-        for (n, entry) in [(0, 0x1080u16), (1, 0xd080), (5 * 32 + 6, 0x1080)] {
-            map[n * 2..n * 2 + 2].copy_from_slice(&entry.to_le_bytes());
-        }
-        map[2048 + 9 * 2] = 0x1f; // red
-        transfer(&mut sgb, 0x14, 0, &map);
-        assert_eq!(sgb.output[0], 0xff0000);
-        assert_eq!(sgb.output[7 * WIDTH + 15], 0xff0000);
-        assert_eq!(sgb.output[40 * WIDTH + 48], 0xff0000); // priority bit is zero
-        assert_ne!(sgb.output[40 * WIDTH + 49], 0xff0000); // transparent color zero
-    }
-}
+#[path = "../tests/unit/sgb/tests.rs"]
+mod tests;

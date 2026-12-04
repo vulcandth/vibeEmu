@@ -1,21 +1,22 @@
 # Downloaded ROM coverage
 
-`additional_roms.rs` covers the remaining runnable ROMs from the pinned c-sp
-v7.0 bundle. Run it with `cargo test -p vibe-emu-core --test additional_roms`.
-Use `-- --ignored` to investigate the exceptions listed with individual reasons
-in `additional_roms_ignored.txt`. Unknown or duplicate ignore entries are errors.
+The suites under `tests/roms/` use ROMs from the pinned c-sp v7.0 bundle.
+Run a developer's static and discovered cases together with a suite filter,
+for example `cargo test -p vibe-emu-core blargg::`. Add `-- --ignored` to
+rerun its documented exceptions. The Comments column in `TEST_STATUS.md`
+records the reason for each exception.
 
 ## Added cases
 
-The harness registers 46 cases: 39 passing, three initially failing, and four
-diagnostic entries without a supplied automated verdict. Models are DMG-C and
-CGB-D; DMG cartridges run in CGB compatibility mode on the latter.
+The bundled cases select hardware by suite. Color hardware runs monochrome cartridges in compatibility mode.
 
 | ROMs | Check |
 | --- | --- |
 | Scribbl lycscx, lycscy, palettely, scxly | Complete frame against bundled PNG after 30 frames' worth of dots, on both models |
 | Scribbl statcount-auto | Bundled PNG after 300 frames' worth of dots, covering all 255 NOP counts |
 | Scribbl statcount | Script Start, then require the ROM's `OK` result for its default one-NOP probe, on both models |
+| Scribbl WinPos | Script the D-pad to the register values in the upstream recording and compare the complete frame |
+| Scribbl Fairylake | Compare two completed frames at the cloud and ripple phases in the upstream recording |
 | Turtle window_y_trigger and window_y_trigger_wx_offscreen | Bundled PNG after 40 frames' worth of dots, on both models |
 | MBC3 Bank Tester | Bundled PNG after 60 frames' worth of dots, on both models |
 | RTC3test | Script A, Down/A, or Down/Down/A; check each of the three bundled result screens on both models |
@@ -43,27 +44,54 @@ files and colors: Scribbl `scxly-cgb.png` uses green black/white shades
 on its last row. Pixel locations must still match exactly; no general image
 tolerance or ignored region is used.
 
+Turtle's window trigger tests check the supplied screenshots on both models.
+WinPos starts at WX/WY = $07/$00. The harness presses Right nine times and
+Down sixteen times and compares the result with frame zero of the author's
+recording, using the model's palette.
+
+Fairylake checks two completed frames selected by the cloud and ripple counters
+in the ROM. The reference PNGs were captured in SameBoy v1.0.2 with the DMG-B
+and CGB-D models, the grayscale DMG palette and CGB color correction disabled.
+The CGB images reproduce frames zero and three of the author's recording when
+mapped to its four display shades. The DMG reference preserves the left-edge
+window behavior of the monochrome hardware.
+
+The Mealybug HDMA and MBC3 RTC ROMs publish their verdict in the CPU registers
+at the final breakpoint. The harness checks the six-byte Fibonacci signature.
+For Mealybug's `win_without_bg`, the harness allows OAM DMA and the following
+frame to finish drawing the sprite text, then compares all pixels with a DMG-B
+capture from SameBoy v1.0.2. The notice alongside the image credits Eldred
+Habert for the ROM and Matt Currie for the shared font-loading utilities.
+
+Gambatte's hexadecimal screen checks read the reference font from the downloaded
+`div/start_inc_1_dmg08_outAB.gb`. Its printer copies 16 tiles from ROM address
+`$7A00` to VRAM. The harness reads those tiles from the ROM file independently
+of the emulator's VRAM and framebuffer.
+
+The 24 Blargg sound singles compare a SHA-256 digest of the complete frame.
+Their reference digests come from the earlier DMG and CGB screenshots, using
+the same pixel palettes. The test ROMs and their font are loaded externally.
+
+The DMG palette references record two physical write-dot behaviors. In AGE's
+photographed `m3-bg-bgp` test, writes twelve dots apart produce a thirteen-pixel
+black stripe. The DMG-08 Gambatte captures change to the written palette on
+the write dot. The Gambatte harness selects that sampling behavior for its DMG
+unit across the suite. The core defaults to the mixed-bit behavior seen by AGE.
+The reference pixels are compared exactly in both suites.
+[AGE measurement and photo](https://github.com/c-sp/age-test-roms/tree/1f5bc10e2cb60b86c19f8d0287ff78f410c4f639/src/m3-bg-bgp)
+and [CasualPokePlayer's description of between-unit variation](https://tasvideos.org/9604S).
+
 ### Remaining exceptions
 
-* Turtle's `window_y_trigger` fails on both models: its source sets WY to 144
-  in VBlank, then to zero at LY=56. This must not trigger the window. The
-  rendered screen differs from the reference by 1,716 pixels. The separate
-  offscreen-WX test passes.
-* Standalone Blargg `7-timing_effect` continues printing OAM dumps beyond
-  60 emulated seconds, without a valid final RAM signature/verdict. The
-  aggregate's final screen passes. A separate 240-second probe also found no
-  `Passed` or `Failed` text in either tilemap. This discrepancy needs further
-  investigation; it is not classified as interactive or asserted to be a faulty
-  ROM.
-* Scribbl `fairylake` is an animated graphics demo, **not interactive**. Neither
-  an assertion nor a fixed reference frame is supplied.
-* Scribbl `winpos` is a visual debugger whose arrow buttons change WX/WY. Its
-  source has no pass/fail assertion and the bundle supplies no reference image.
-  Merely scripting buttons would not validate the displayed window behavior.
-
-The last two ROMs remain visible as ignored diagnostics on each model. Running
-them explicitly reports the missing validation criterion rather than a false
-pass. Manual `statcount` and RTC3test do have verifiable results and are automated.
+* Blargg's standalone `7-timing_effect` prints the changed OAM table after
+  each corruption. Its shell appends every character to a buffer starting at
+  `$A004`. The write pointer crosses `$BFFF` and overwrites the program running
+  in WRAM before it reaches its final CRC check. This also occurs on SameBoy
+  v1.0.2 with a DMG boot ROM. The aggregate runs the timing test through its
+  embedded CRC check (`$7D792E7C`) and passes its final screenshot.
+  [Timing loop and expected CRC](https://github.com/retrio/gb-test-roms/blob/c240dd7d700e5c0b00a7bbba52b53e4ee67b5f15/oam_bug/source/7-timing_effect.s),
+  [WRAM entry point](https://github.com/retrio/gb-test-roms/blob/c240dd7d700e5c0b00a7bbba52b53e4ee67b5f15/oam_bug/source/common/shell.s#L29-L63),
+  [text output routine](https://github.com/retrio/gb-test-roms/blob/c240dd7d700e5c0b00a7bbba52b53e4ee67b5f15/oam_bug/source/common/shell.s#L193-L225).
 
 Sources inspected alongside each bundled `game-boy-test-roms-howto.md`:
 
@@ -76,25 +104,84 @@ Sources inspected alongside each bundled `game-boy-test-roms-howto.md`:
 
 | Download directory | Harness or disposition |
 | --- | --- |
-| age-test-roms | `age.rs` |
-| blargg | Existing `*_rom.rs`, `*_sound_roms.rs`, `oam_bug_rom_singles.rs`, plus `additional_roms.rs` |
+| age-test-roms | `roms/age/` |
+| blargg | `roms/blargg/` |
 | bootroms | Firmware fixtures used by boot/hardware tests; not standalone test ROMs |
-| bully | `additional_roms.rs`; distinct older binary from BullyGB v1.2 |
-| bullygb | `bullygb_hacktix.rs`; `bully.gb` and `bullygb-v1.2.gb` are byte-identical |
+| bully | `roms/ashiepaws/bundled.rs`; distinct older binary from BullyGB v1.2 |
+| bullygb | `roms/ashiepaws/bullygb_hacktix.rs`; `bully.gb` and `bullygb-v1.2.gb` are byte-identical |
 | cgb-acid-hell, cgb-acid2, dmg-acid2 | Corresponding acid ROM harnesses |
-| daid | `daid.rs` |
-| gambatte | Existing opt-in harness; deliberately excluded from default runs |
+| daid | `roms/daid/` |
+| gambatte | `roms/gambatte/` |
 | gameboy_cpu_tests_v2 | JSON CPU vectors, not ROMs; require a separate flat-memory, prefetched-CPU adapter |
-| gbeshootout | `rtc_invalid_banks_test.rs`, `latch_rtc_test.rs` |
-| gbmicrotest | `gbmicrotest.rs` |
-| hacktix, strikethrough | `strikethrough.rs`; both downloaded ROM copies are byte-identical |
-| little-things-gb | `little_things.rs`, `pinobatch.rs` (firstwhite/tellinglys) |
-| mbc3-tester, rtc3test, scribbltests, turtle-tests | `additional_roms.rs` |
-| mealybug-tearoom-tests | `mealybug_tearoom.rs`, including DMA and MBC3 RTC cases |
-| mooneye-test-suite | `mooneye_acceptance.rs`, `mooneye_extended.rs` |
-| mooneye-test-suite-wilbertpol | `wilbertpol.rs` |
-| same-suite | `same_suite.rs` |
+| gbeshootout | `roms/cpp/` |
+| gbmicrotest | `roms/gbmicrotest/` |
+| hacktix, strikethrough | `roms/ashiepaws/`; both downloaded ROM copies are byte-identical |
+| little-things-gb | `roms/pinobatch/` (firstwhite/tellinglys) |
+| mbc3-tester, rtc3test, scribbltests, turtle-tests | Suite-specific `bundled.rs` under `roms/` |
+| mealybug-tearoom-tests | `roms/mealybug/`, including DMA and MBC3 RTC cases |
+| mooneye-test-suite | `roms/mooneye/` |
+| mooneye-test-suite-wilbertpol | `roms/wilbertpol/` |
+| same-suite | `roms/same_suite/` |
 
 Existing suites retain their documented model and diagnostic exclusions. The
 duplicate downloads do not need duplicate tests. The root `actual_output.png`
 is generated output, not an additional ROM.
+
+## GBEmulatorShootout
+
+The audited Shootout revision registers 264 cases across nine collections.
+Four programs were missing from the harness. The startup calibration image is
+also useful independently of the Shootout's wall-clock runner.
+[Published manifest](https://github.com/gbdev/GBEmulatorShootout/blob/e7e6d80768bfea8139bfe1fb51e53acb508ab27a/main.py#L183)
+
+| Published program | Automated check in `shootout.rs` |
+| --- | --- |
+| `which.gb` | Identifies the emulated DMG-C and CGB-E revisions on screen |
+| `rom_and_ram.gb` | Reports always-enabled 2 KiB mirrored SRAM for cartridge type $08. The author describes this as a compatibility convention for an unofficial configuration |
+| `ramg-mbc3-test.gb` | All 256 writes to the RAM gate produce the published result image, including every high nibble |
+| `sgb-ext-test.gb` | The complete packet-protocol result image matches the SGB reference |
+| `startup_time_test.gb` | Displays the runner's published two-color startup pattern |
+
+### Issue proposals
+
+| Proposal | Coverage |
+| --- | --- |
+| [Whichboot](https://github.com/gbdev/GBEmulatorShootout/issues/11) | Runs the real DMG and CGB boot ROMs. Checks the program's register, fractional DIV, LY and logo reports |
+| [Windesync](https://github.com/gbdev/GBEmulatorShootout/issues/16), [Blargg standalone OAM](https://github.com/gbdev/GBEmulatorShootout/issues/22) | Existing hardware-image test and documented standalone ROM defect, respectively |
+| [RTC3 on DMG](https://github.com/gbdev/GBEmulatorShootout/issues/25), [RTC3 v4](https://github.com/gbdev/GBEmulatorShootout/issues/51) | The existing fixture is byte-identical to the author's v4 release. The harness operates the menu and checks all three pages on both DMG and CGB |
+| [Wilbert Pol](https://github.com/gbdev/GBEmulatorShootout/issues/28) | All 50 test program names in the linked fork occur in the existing Wilbert Pol ROM suite |
+| [Game and demo scenes](https://github.com/gbdev/GBEmulatorShootout/issues/39) | GBVideoPlayer compares consecutive native LCD subframes with the encoder's source image. Demotronic compares the greetings and raster checkerboard scenes with the first two panels of the published image. Both run without input. Prehistorik Man remains a manual probe |
+| [MBC30](https://github.com/gbdev/GBEmulatorShootout/issues/45), [SRAM128](https://github.com/gbdev/GBEmulatorShootout/issues/79) | Checks both MBC30 success screens (256 ROM banks and eight SRAM banks) and all sixteen individual SRAM128 bank results |
+| [TPP1](https://github.com/gbdev/GBEmulatorShootout/issues/50) | Selects “Run all tests” and checks completion and the 24-bit error count. The fixture has 256 KiB ROM, 16 KiB SRAM, RTC and multispeed rumble |
+| [SGB packet protocol](https://github.com/gbdev/GBEmulatorShootout/issues/80) | Covered by the published CPP image above. The author's [receiver change](https://github.com/pokemon-speedrunning/gambatte-core/commit/8c4ca7b4263c014ca8c9da9890824ba37d399e2f) describes the JOYP strobes |
+| [C-SP collections](https://github.com/gbdev/GBEmulatorShootout/issues/82) | AGE, Scribbltests, Gambatte, GBMicrotest, MBC3 Bank Tester, TurtleTests, firstwhite and tellinglys already have harnesses. Added Red from OAM, uaflag, all 16 TRN Stress graphics scrambling methods and its transfer-timing readout, and three SGB border timing cases from The Three Bears |
+| [Sketchtests](https://github.com/gbdev/GBEmulatorShootout/issues/84) | All three release ROMs run. Checks DAA, interrupt priority and model identification |
+| [DMG capture variants](https://github.com/gbdev/GBEmulatorShootout/issues/9), [hardware-dependent DMG tests](https://github.com/gbdev/GBEmulatorShootout/issues/101) | These proposals concern the interpretation of existing Daid and Mealybug results. The harness already selects model-specific references |
+
+For The Three Bears, the final border is compared with the author's palette-converted
+art after all transfers finish. The selected delays exercise each of the three
+outcomes measured on the original SGB. The host uses the approximately 105-frame
+transition measured on SGB2, which carries an uncertainty of about two frames.
+Additional little-things programs discussed
+in issue 82 require physical measurements, cartridge swaps, live controller or
+audio observations, or have no fixed completion image. Source-code demonstrations
+in that collection do not specify a hardware test result.
+[Hardware timing observations](https://github.com/pinobatch/little-things-gb/blob/3fea6a7d4bc4426da948f470f7ae93a8e8fa3ef7/sgbears/docs/long_story.md)
+· [SameBoy’s SGB2 measurement](https://github.com/LIJI32/SameBoy/blob/5b883465370bc7ad5a3576d26e7cee2ec553d3a0/Core/sgb.c#L650)
+· [TRN Stress methods](https://github.com/pinobatch/little-things-gb/blob/3fea6a7d4bc4426da948f470f7ae93a8e8fa3ef7/trnstress/docs/spec.md)
+· [Demo encoder](https://github.com/LIJI32/GBVideoPlayer/blob/0055595ec55e2252f06da40fda4385a3e2d56642/convert.py)
+· [Demotronic release and screenshot](https://files.scene.org/view/parties/2002/lcp02/demo/mb-dtrnc.zip)
+
+### Running the source-built ROMs
+
+`cargo test` downloads the published fixtures as needed. TPP1, Red from OAM
+and The Three Bears are built from pinned upstream assembly sources. On Linux
+x86-64, run `bash scripts/prepare_shootout_roms.sh` once with Git, curl, make,
+a C compiler, Python 3 and Pillow installed. The script verifies the assembler
+downloads and all three ROM hashes. The resulting `test_roms/shootout/` fixtures
+are portable. Linux core CI runs this step before the debug and release suites.
+
+`cargo test -p vibe-emu-core --test rom_catalog shootout::` runs the prepared cases. A missing source
+ROM is listed as ignored. To require every source fixture, including on a fresh
+checkout, use `cargo test -p vibe-emu-core --test rom_catalog shootout:: -- --include-ignored`. The
+status generator also uses that mode.

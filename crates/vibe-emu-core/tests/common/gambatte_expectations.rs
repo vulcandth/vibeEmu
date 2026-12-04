@@ -1,3 +1,5 @@
+//! Filename markers, sample comparisons and PNG color space used by the
+//! [Gambatte hardware test suite](https://github.com/pokemon-speedrunning/gambatte-core/blob/5a41a68c25402421fb1983ddadc9faf2418ddb0f/test/testrunner.cpp).
 use std::fmt;
 
 #[derive(Clone, Copy, PartialEq, Eq)]

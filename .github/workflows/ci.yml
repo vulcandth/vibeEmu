@@ -9,7 +9,34 @@ on:
   pull_request:
 
 jobs:
+  changes:
+    runs-on: ubuntu-latest
+    outputs:
+      core: ${{ steps.paths.outputs.core }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - id: paths
+        name: Check core test inputs
+        env:
+          BASE: ${{ github.event.pull_request.base.sha || github.event.before }}
+          HEAD: ${{ github.event.pull_request.head.sha || github.sha }}
+        run: |
+          changed=true
+          if git cat-file -e "$BASE^{commit}" 2>/dev/null; then
+            base=$(git merge-base "$BASE" "$HEAD")
+            if git diff --quiet "$base" "$HEAD" -- Cargo.toml Cargo.lock '.cargo/**' 'rust-toolchain*' \
+              '.github/workflows/ci.yml' 'scripts/prepare_shootout_roms.sh' 'crates/vibe-emu-core/**' \
+              ':(exclude)crates/vibe-emu-core/**/*.md' ':(exclude)crates/vibe-emu-core/*.md' \
+              ':(exclude)crates/vibe-emu-core/about.*'; then
+              changed=false
+            fi
+          fi
+          echo "core=$changed" >> "$GITHUB_OUTPUT"
+
   build:
+    needs: changes
     name: ${{ matrix.os }} / ${{ matrix.crate }}
     runs-on: ${{ matrix.os }}
     strategy:
@@ -165,7 +192,14 @@ jobs:
         if: matrix.crate == 'vibe-emu-ui'
         run: cargo test --locked -p vibe-emu-mobile --features bundled
 
+      - name: Build source-only test ROMs
+        if: needs.changes.outputs.core == 'true' && runner.os == 'Linux' && matrix.crate == 'vibe-emu-core'
+        run: |
+          sudo apt-get install -y python3-pil
+          PATH=/usr/bin:$PATH bash scripts/prepare_shootout_roms.sh
+
       - name: Test debug
+        if: matrix.crate != 'vibe-emu-core' || needs.changes.outputs.core == 'true'
         run: cargo test --verbose -p ${{ matrix.crate }}
 
       - name: Cache target (release)
@@ -176,21 +210,22 @@ jobs:
           restore-keys: ${{ runner.os }}-target-release-
 
       - name: Test release
+        if: matrix.crate != 'vibe-emu-core' || needs.changes.outputs.core == 'true'
         run: cargo test --release --verbose -p ${{ matrix.crate }}
 
       - name: Install cargo-llvm-cov
-        if: matrix.crate == 'vibe-emu-core' && runner.os == 'Linux'
+        if: needs.changes.outputs.core == 'true' && matrix.crate == 'vibe-emu-core' && runner.os == 'Linux'
         uses: taiki-e/install-action@64c5c20c872907b6f7cd50994ac189e7274160f2 # v2.68.26
         with:
           # Cargo 1.100 uses the v2 build directory layout for test binaries.
           tool: cargo-llvm-cov@0.9.2
 
       - name: Generate core coverage report
-        if: matrix.crate == 'vibe-emu-core' && runner.os == 'Linux'
+        if: needs.changes.outputs.core == 'true' && matrix.crate == 'vibe-emu-core' && runner.os == 'Linux'
         run: cargo llvm-cov --package vibe-emu-core --lcov --output-path lcov.info
 
       - name: Upload core coverage to Codecov
-        if: matrix.crate == 'vibe-emu-core' && runner.os == 'Linux' && env.HAS_CODECOV_TOKEN == 'true'
+        if: needs.changes.outputs.core == 'true' && matrix.crate == 'vibe-emu-core' && runner.os == 'Linux' && env.HAS_CODECOV_TOKEN == 'true'
         uses: codecov/codecov-action@303a32d7a59b442fa8d48b6a1cc6825c09c847a5 # v7.1.1
         env:
           CODECOV_TOKEN: ${{ secrets.CODECOV_TOKEN }}

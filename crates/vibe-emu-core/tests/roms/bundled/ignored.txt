@@ -1,0 +1,2 @@
+# Each entry names a test exactly, followed by its reason.
+blargg/oam_bug/rom_singles/7-timing_effect.gb/dmg # Unbounded OAM dump output overwrites the WRAM program before the final verdict. See rom_inventory.md.

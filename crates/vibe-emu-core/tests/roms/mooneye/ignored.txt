@@ -1,0 +1,1 @@
+# All extended Mooneye ROMs have automated checks.

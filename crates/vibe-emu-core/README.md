@@ -127,8 +127,11 @@ implement `Send` and have dropped their previous `Clone` and `Sync` implementati
 
 ## Third-party licenses
 
-See [THIRD_PARTY_LICENSES.md](THIRD_PARTY_LICENSES.md) for the licenses of
-all third-party code included in this crate.
+See [THIRD_PARTY_LICENSES.md](THIRD_PARTY_LICENSES.md) for the dependencies
+and the MIT-licensed routines adapted from SameBoy. The integration tests
+download ROMs into a local cache outside the crate package. The packaged
+Mealybug and Scribbltests reference images carry their upstream MIT notices
+in the corresponding screenshot directories.
 
 ## License
 

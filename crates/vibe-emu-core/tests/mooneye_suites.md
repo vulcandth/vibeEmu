@@ -4,11 +4,11 @@ Both suites come from the existing `game-boy-test-roms` v7.0 archive. The shared
 runner follows the `game-boy-test-roms-howto.md` bundled in each directory.
 The archive and extracted ROMs remain cached under `test_roms/`.
 
-`mooneye_acceptance` already covers the acceptance directory, seven
-`emulator-only` ROMs, and two `misc` boot-DIV ROMs. `mooneye_extended` enumerates
-the remaining ROMs without duplicating those tests. `wilbertpol` independently
-enumerates its entire bundle. Each sprite-priority ROM runs twice, for DMG
-and CGB. Only non-asserting utilities and logic-analysis workloads are ignored.
+The shared catalog enumerates both bundles, including the acceptance ROMs.
+Each case name includes its suite and hardware revision. Boot tests can
+exercise the actual boot ROM as well as the emulator's skip-boot state.
+The three Wilbertpol logic-analysis workloads use the matching SGB or SGB2
+hardware capture.
 
 ## Completion and hardware selection
 
@@ -18,10 +18,12 @@ and CGB. Only non-asserting utilities and logic-analysis workloads are ignored.
   success registers. The runner intercepts the opcode before CPU execution.
 - Both runners allow 120 emulated seconds. A timeout, CPU fault, or unexpected
   STOP is a failure, never a successful completion.
-- Filename hardware restrictions take precedence over the cartridge header.
-  Supported profiles use DMG C and CGB E, with CGB 0 selected where requested.
-  MGB, SGB, SGB2, and AGB restrictions select their respective models.
-  Acceptance tests also run both SGB versions and both AGB boot revisions.
+- Filename suffixes select individual SoCs or the upstream G, S, C and A
+  hardware groups. Unqualified CPU and cartridge tests run on all 15 profiles.
+  Dump utilities and bus traces select the model that produced the reference.
+- Six Wilbertpol LY/STAT register dumps match the late CGB D/E latches.
+  AGE's `lcd-align-ly` and `stat-mode` probes supply the early B/C expectations.
+  Both timings run in the normal suite.
 - Boot-state ROMs execute the real boot ROM from power-on. This matters for
   CGB compatibility-mode registers and palettes at handoff.
 - `manual-only/sprite_priority.gb` does not require user interaction. Its two
@@ -29,15 +31,39 @@ and CGB. Only non-asserting utilities and logic-analysis workloads are ignored.
   The older ROM breaks immediately after enabling the LCD, so the runner
   freezes the CPU at completion and lets the PPU reach three VBlanks, ensuring
   two complete frames have rendered even if the first frame is partial.
-- Dump utilities and logic-analyzer workloads have no pass/fail assertions or
-  supplied image expectations. They remain listed and ignored rather than
-  being counted as passing tests.
+- The bundled DMG boot ROM dumper runs from power-on. The harness checks the
+  ordinary boot response after the boot ROM unmaps, including the complete SRAM
+  dump, the surrounding SRAM, the status byte, and all 200 face tiles.
+  [Source for the bundled dumper](https://github.com/Gekkio/mooneye-test-suite/blob/24fe867387ff9931659d12f0ddeda591eb2e0ae2/utils/bootrom_dumper.s)
+- Both HWIO dumpers print eight register values per row, starting at FF00.
+  The harness checks all 128 printed values and the sixteen address labels.
+  References were read from the tilemap after running each ROM in SameBoy
+  v1.0.2 with the DMG boot ROM. The two print routines sample DIV at
+  different times. The test initializes the sixteen variable wave RAM cells
+  before boot so their printed contents can also be checked.
+- Wilbertpol's two external-bus ROMs run on SGB2 with SRAM matching the EMS
+  cartridge. The harness triggers on the access to $3FFF and checks all eight
+  half-clock samples for each of the 21 tested addresses through $FFFF.
+  The reference files sample the midpoint of each half clock in the upstream
+  VCDs. Undriven address/data bits follow the author's timing diagrams.
+  The final hex digit gives CLK, RD, WR and MREQ levels, most significant first.
+  The captured read build stored $00. In the distributed read ROM the last
+  instruction that changes A before the stores is its LY read at $90. The
+  three SRAM/WRAM/echo payloads are therefore $90, with their address,
+  control, drive intervals and every other payload taken from the capture.
+  The write ROM drives $00 itself.
+- The SGB SCX ROM programs a checkerboard and halts on line 8 while waiting
+  for HBlank. Its bundled SCX is zero. The harness compares 66 two-dot VRAM
+  reads, the initial positive LCD clock pulse and 159 shift clocks against
+  `simple_scx_00.vcd`. Times are relative to the first VRAM chip-select.
+  The reference uses the recorded VRAM address pins MA0–MA6 and MA12.
+  [Assembly and analyzer traces](https://github.com/wilbertpol/mooneye-gb/tree/b78dd21f0b6d00513bdeab20f7950e897a0379b3/tests/logic-analysis)
 
 Ignore lists contain reasons and are checked for stale entries. To investigate
 a specific timing test without running unsupported diagnostics:
 
 ```text
-cargo test -p vibe-emu-core --test wilbertpol -- --exact acceptance/gpu/ly_lyc_write-C.gb
+cargo test -p vibe-emu-core wilbertpol::acceptance/gpu/ly_lyc_write-C.gb
 ```
 
 ## Initial failures and fixes
@@ -119,7 +145,7 @@ unit-dependent behavior, so this is the tested MGB profile rather than a claim
 that every Pocket exhibits the same corruption. The ROM remains halted;
 success is determined by pixels, not by treating HALT as a pass.
 
-AGB uses late CGB timing with separate compatibility sprite timing and active
+AGB uses late CGB timing with active
 wave RAM access restrictions. Its approximate initial divider phase is
 calibrated against `misc/boot_div-A` using both AGB boot images. The AGB wave
 RAM rule and initial registers follow

@@ -7,7 +7,7 @@ of the `$FF82` completion store is not evidence of interactivity.
 
 Sources: [GBMicrotest at 463eb6b](https://github.com/aappleby/gbmicrotest/tree/463eb6bc0fe31d61781ef63060ad6d74090c0255/tests),
 including `header.inc` and `macros.inc`. The ROMs are from the pinned c-sp v7.0
-bundle. `gbmicrotest/probes.rs` automates the observations below on DMG revision C.
+bundle. `roms/gbmicrotest/probes.rs` automates the observations below on DMG revisions B and C.
 
 ## Observations
 
@@ -59,9 +59,8 @@ in the assembled program.
 
 ## Reference provenance and limits
 
-The nine PNGs in `reference_screenshots/gbmicrotest/`, the 160-byte OAM snapshot
-`reference_data/gbmicrotest/dma_basic.bin`, and the 8192-byte VRAM snapshot
-`reference_data/gbmicrotest/flood_vram.bin` were generated independently with
+The nine frame digests and the digests of the 160-byte OAM and 8192-byte VRAM
+captures come from the original reference files generated independently with
 [SameBoy 1.0.2](https://github.com/LIJI32/SameBoy/tree/v1.0.2), using its DMG-B model,
 a real DMG boot ROM, the GREY palette and six normal VBlank callbacks after boot.
 OAM is zeroed once at boot handoff to match vibeEmu's deterministic initial RAM;
@@ -74,7 +73,7 @@ were also run independently. They provide reproducible regression coverage;
 a hardware capture can further validate revision-sensitive pixels. They must
 not be regenerated from vibeEmu output just to accept a mismatch.
 
-`gbmicrotest/reference.c` is the independent capture runner. Compile it with the
+`roms/gbmicrotest/reference.c` is the independent capture runner. Compile it with the
 SameBoy 1.0.2 Core sources (excluding standalone test programs), `-std=gnu11`,
 `-DGB_INTERNAL`, `-D_GNU_SOURCE`, `-DGB_VERSION=\"1.0.2\"`, and the
 `GB_DISABLE_TIMEKEEPING`, `GB_DISABLE_DEBUGGER`, `GB_DISABLE_CHEATS`,
@@ -86,15 +85,30 @@ reference <rom.gb> <dmg_boot.bin> <output-prefix>
 ```
 
 It writes `.gray` (160x144 row-major 8-bit grayscale), `.vram` and `.oam` files.
-The PNGs encode the `.gray` bytes without scaling or filtering. Retain only OAM
-for `dma_basic` and VRAM for `flood_vram`.
+For frame digests, expand each grayscale byte G to four bytes (0, G, G, G)
+and hash the resulting stream with SHA-256. For `dma_basic` and `flood_vram`,
+hash the raw OAM and VRAM files respectively. These probes can leave the
+boot logo visible or present in memory, so only the digests are distributed.
 
 ## Remaining suspected test defects
 
-`halt_op_dupe_delay` expects DIV `$55` after roughly 256 dots; both emulators
-produce `$01`. `stat_write_glitch_l154_d` expects IF `$E0`, but never clears the
-VBlank request after a full frame; both produce `$E1`. These two remain ignored
-pending hardware/source reconciliation, in addition to unfinished `temp`.
+* The entire body of `temp` is one NOP. Execution falls through into ROM
+  padding without publishing a result. [Upstream assembly](https://github.com/aappleby/gbmicrotest/blob/463eb6bc0fe31d61781ef63060ad6d74090c0255/tests/temp.s).
+* `halt_op_dupe_delay` resets DIV with a STAT interrupt already pending and
+  enabled. With IME clear, HALT duplicates the following NOP. The ROM then
+  executes 58 NOPs and reads DIV. Its expected `$55` would take 21,760 dots
+  since reset. vibeEmu, SameBoy and Cartouche read `$01`. The upstream issue
+  remains open for hardware confirmation. [ROM source](https://github.com/aappleby/gbmicrotest/blob/463eb6bc0fe31d61781ef63060ad6d74090c0255/tests/halt_op_dupe_delay.s),
+  [DIV register](https://gbdev.io/pandocs/Timer_and_Divider_Registers.html#ff04--div-divider-register),
+  [GBMicrotest issue 3](https://github.com/aappleby/gbmicrotest/issues/3).
+* `stat_write_glitch_l154_d` disables interrupts, clears IF, turns on the
+  LCD and waits 154 scanlines. VBlank sets IF bit 0 at line 144. The passing
+  sibling `l154_c` explicitly clears IF after this wait. Case D omits that
+  write, clears STAT and expects the same IF value, `$E0`. Both vibeEmu and
+  SameBoy read `$E1`. [Case C](https://github.com/aappleby/gbmicrotest/blob/463eb6bc0fe31d61781ef63060ad6d74090c0255/tests/stat_write_glitch_l154_c.s),
+  [case D](https://github.com/aappleby/gbmicrotest/blob/463eb6bc0fe31d61781ef63060ad6d74090c0255/tests/stat_write_glitch_l154_d.s),
+  [upstream macros](https://github.com/aappleby/gbmicrotest/blob/463eb6bc0fe31d61781ef63060ad6d74090c0255/tests/macros.inc),
+  [interrupt request behavior](https://gbdev.io/pandocs/Interrupts.html#ff0f--if-interrupt-flag).
 
 [GBMicrotest PR #2](https://github.com/aappleby/gbmicrotest/pull/2) correctly fixes
 the assembled delays in `line_153_lyc_a/b/c`. The cached and freshly downloaded

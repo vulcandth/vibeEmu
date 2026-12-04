@@ -10,6 +10,9 @@ use crate::{
 
 use crate::ppu::OamBugAccess;
 
+mod sgb2_bus;
+pub use sgb2_bus::{Sgb2BusCycle, Sgb2BusPins};
+
 fn env_bool_or_false(var: &str) -> bool {
     std::env::var_os(var)
         .map(|v| {
@@ -59,10 +62,6 @@ fn dmg_mode3_lcdc_delay_dots() -> u8 {
 
 const WRAM_BANK_SIZE: usize = 0x1000;
 
-const CGB_POST_BOOT_WRAM2_BLOCK_0900_0B7F: &[u8] = include_bytes!("cgb_post_boot_wram2.bin");
-const CGB_POST_BOOT_WRAM2_BLOCK_0B80_0C8F: &[u8] = include_bytes!("cgb_post_boot_wram2_tail.bin");
-const CGB_POST_BOOT_WRAM2_BLOCK_0C90_0CFF: &[u8] = include_bytes!("cgb_post_boot_wram2_tail2.bin");
-
 fn power_on_wram_seed(model: Model) -> u32 {
     let mut seed: u32 = 0xC0DE_1BAD;
     seed ^= if model.is_cgb() {
@@ -82,8 +81,23 @@ fn power_on_wram_seed(model: Model) -> u32 {
     if seed == 0 { 0xA5A5_5A5A } else { seed }
 }
 
-fn init_power_on_wram(wram: &mut [[u8; WRAM_BANK_SIZE]; 8], seed: u32) {
-    let mut state = seed;
+fn init_power_on_wram(wram: &mut [[u8; WRAM_BANK_SIZE]; 8], model: Model) {
+    if matches!(model, Model::Dmg(_)) {
+        // The physical DMG WRAM dump in Gambatte's mem_dumps.h alternates
+        // polarity by 256-byte page and reverses it in the upper half of
+        // each 4 KiB bank. Individual weak cells vary between units.
+        for bank in &mut wram[..2] {
+            for (addr, byte) in bank.iter_mut().enumerate() {
+                *byte = if (addr & 0x100 != 0) ^ (addr & 0x800 != 0) {
+                    0xff
+                } else {
+                    0
+                };
+            }
+        }
+        return;
+    }
+    let mut state = power_on_wram_seed(model);
 
     for bank_wram in wram {
         for byte in bank_wram.iter_mut() {
@@ -110,6 +124,14 @@ enum DmaMode {
     Hdma,
 }
 
+/// Where a CPU memory cycle is routed while OAM DMA owns its source bus.
+enum OamDmaAccess {
+    Independent,
+    Blocked,
+    TransferByte(usize),
+    WorkRam(usize),
+}
+
 #[derive(Debug, serde::Serialize, serde::Deserialize)]
 struct HdmaState {
     /// 16-bit source pointer (upper 12 bits writable)
@@ -124,6 +146,27 @@ struct HdmaState {
     active: bool,
     /// Whether the previous transfer was explicitly cancelled (FF55 <- 0)
     cancelled: bool,
+    /// HBlank has requested the next block at the CPU instruction boundary.
+    #[serde(default)]
+    requested: bool,
+    #[serde(default)]
+    halted_outside_hblank: bool,
+    /// STOP gates new grants through the oscillator wake M-cycle.
+    #[serde(skip)]
+    speed_switch_gates_request: bool,
+    /// A late STOP grant waits for the first instruction after wake to retire.
+    #[serde(default)]
+    resume_instruction_owns_bus: bool,
+    /// STOP can gate the block-length clock after the bus has been granted.
+    #[serde(default)]
+    hold_block_count: bool,
+    /// Bytes in the current bus grant, excluding subsequent HBlank requests.
+    #[serde(default)]
+    burst_bytes: u16,
+    #[serde(default)]
+    dots_until_byte: u8,
+    #[serde(default)]
+    latched_byte: Option<u8>,
 }
 
 /// Transient scheduling state, valid only inside `Cpu::run_for_dots`.
@@ -215,6 +258,8 @@ pub struct Mmu {
     /// from this bus specifically rather than the most recent internal I/O/HRAM
     /// access.
     main_bus: u8,
+    #[serde(skip)]
+    last_sgb2_bus_cycle: Option<Sgb2BusCycle>,
 
     /// One-shot override for the next OAM access' corruption classification.
     ///
@@ -262,6 +307,12 @@ impl Mmu {
             && self.peripheral_batch.rtc_dots == 0
             && self.dma_cycles <= 640
             && self.pending_delay <= 8
+            && self.hdma.blocks <= 128
+            && self.hdma.burst_bytes <= u16::from(self.hdma.blocks) * 16
+            && (self.hdma.burst_bytes == 0
+                || (self.hdma.dst & 15) + self.hdma.burst_bytes <= u16::from(self.hdma.blocks) * 16)
+            && self.hdma.dots_until_byte <= 4
+            && (self.hdma.burst_bytes == 0 || self.hdma.dots_until_byte != 0)
             && self.timer.validate_state()
             && self.serial.validate_state(model)
             && self.ppu.validate_state(model)
@@ -274,7 +325,11 @@ impl Mmu {
     /// device-local queues already exclude their next observable event.
     #[inline]
     pub(crate) fn cpu_batch_idle_cycles(&self, double_speed: bool) -> u16 {
-        if self.dma_active() || self.gdma_active() || self.serial.transfer_active() {
+        if self.dma_active()
+            || self.hdma.active
+            || self.gdma_active()
+            || self.serial.transfer_active()
+        {
             return 0;
         }
         self.peripheral_batch
@@ -469,19 +524,6 @@ impl Mmu {
     }
 
     #[inline]
-    fn power_on_div(model: Model) -> u16 {
-        match model {
-            // Approximate power-on phase, calibrated with LCD startup timing
-            // to reproduce the boot-ROM DIV value checked by BullyGB.
-            Model::Cgb(CgbRevision::RevE) => 8,
-            Model::Dmg(_) | Model::Mgb | Model::Sgb | Model::Sgb2 => 8,
-            // Power-on phase calibrated against Mooneye boot_div-A on both AGB boots.
-            Model::Agb0 | Model::Agb => 0xfffc,
-            _ => 0,
-        }
-    }
-
-    #[inline]
     fn cgb_unusable_oam_index(addr: u16, revision: CgbRevision) -> usize {
         let offset = (addr - 0xFEA0) as usize;
         match revision {
@@ -524,23 +566,54 @@ impl Mmu {
         }
     }
 
+    fn oam_dma_access(&self, addr: u16) -> OamDmaAccess {
+        if addr >= 0xff00 {
+            return OamDmaAccess::Independent;
+        }
+        if addr >= 0xfe00 {
+            return OamDmaAccess::Blocked;
+        }
+
+        // FF46 changes the bus select before a restarted transfer resets its byte counter.
+        let source = self.pending_dma.unwrap_or(self.dma_source);
+        let vram_source = source & 0xe000 == 0x8000;
+        if vram_source != (addr & 0xe000 == 0x8000) {
+            return OamDmaAccess::Independent;
+        }
+        if self.is_cgb() && !vram_source {
+            // CGB separates cartridge and work RAM. During a cartridge
+            // transfer the CPU can still address WRAM, but A12 comes from DMA.
+            let wram_source = (0xc000..0xe000).contains(&source);
+            if addr >= 0xc000 && !wram_source {
+                let bank = if source & 0x1000 != 0 {
+                    self.wram_bank
+                } else {
+                    0
+                };
+                return OamDmaAccess::WorkRam(bank);
+            }
+            if addr < 0xc000 && wram_source {
+                return OamDmaAccess::Independent;
+            }
+        }
+        let dots_per_byte = if self.key1 & 0x80 != 0 { 2 } else { 4 };
+        let elapsed = (160u16 * dots_per_byte).saturating_sub(self.dma_cycles);
+        OamDmaAccess::TransferByte(usize::from(elapsed.saturating_sub(1) / dots_per_byte))
+    }
+
     #[cold]
     fn read_byte_dma_blocked_value(&mut self, addr: u16) -> Option<u8> {
-        match addr {
-            // If the DMA engine is sourcing from the ROM bus, CPU reads from ROM can
-            // observe the DMA-transferred byte (bus conflict).
-            0x0000..=0x7FFF => {
-                if self.oam_dma_source_in_rom() {
-                    Some(self.oam_dma_bus_conflict_byte())
-                } else {
-                    None
+        match self.oam_dma_access(addr) {
+            OamDmaAccess::Independent => None,
+            OamDmaAccess::Blocked => Some(0xff),
+            OamDmaAccess::WorkRam(bank) => Some(self.wram[bank][usize::from(addr & 0xfff)]),
+            OamDmaAccess::TransferByte(index) => {
+                let value = self.ppu.oam[index];
+                if self.is_cgb() && self.dma_source & 0xe000 == 0x8000 {
+                    self.ppu.oam[index] = 0;
                 }
+                Some(value)
             }
-            // Allow ROM, WRAM/Echo and all I/O/HRAM accesses during the transfer.
-            0xC000..=0xFDFF | 0xFF00..=0xFFFF => None,
-            // OAM/VRAM buses are blocked.
-            0xFE00..=0xFEFF => Some(0xFF),
-            _ => Some(0xFF),
         }
     }
 
@@ -576,11 +649,11 @@ impl Mmu {
 
         let mut ppu = Ppu::new(model);
         ppu.apply_boot_state(if cgb { None } else { Some(dmg_revision) });
-        let mut apu = Apu::new(model);
+        let mut apu = Apu::new_power_on(model);
         apu.apply_post_boot_state();
 
         let mut wram = [[0; WRAM_BANK_SIZE]; 8];
-        init_power_on_wram(&mut wram, power_on_wram_seed(model));
+        init_power_on_wram(&mut wram, model);
         if cgb {
             wram[2] = [0; WRAM_BANK_SIZE];
             wram[2][0] = 0x2E;
@@ -589,12 +662,7 @@ impl Mmu {
             for i in 0..64 {
                 wram[2][2112 + i] = if i % 2 == 0 { 0xFF } else { 0x7F };
             }
-            let end = 2304 + CGB_POST_BOOT_WRAM2_BLOCK_0900_0B7F.len();
-            wram[2][2304..end].copy_from_slice(CGB_POST_BOOT_WRAM2_BLOCK_0900_0B7F);
-            let tail_end = 2944 + CGB_POST_BOOT_WRAM2_BLOCK_0B80_0C8F.len();
-            wram[2][2944..tail_end].copy_from_slice(CGB_POST_BOOT_WRAM2_BLOCK_0B80_0C8F);
-            let tail2_end = 3216 + CGB_POST_BOOT_WRAM2_BLOCK_0C90_0CFF.len();
-            wram[2][3216..tail2_end].copy_from_slice(CGB_POST_BOOT_WRAM2_BLOCK_0C90_0CFF);
+            crate::cgb_boot::init_palette_scratch(&mut wram[2]);
         }
 
         let mut hram = [0; 0x7F];
@@ -623,6 +691,14 @@ impl Mmu {
                 mode: DmaMode::Gdma,
                 active: false,
                 cancelled: false,
+                requested: false,
+                halted_outside_hblank: false,
+                speed_switch_gates_request: false,
+                resume_instruction_owns_bus: false,
+                hold_block_count: false,
+                burst_bytes: 0,
+                dots_until_byte: 0,
+                latched_byte: None,
             }
         } else {
             HdmaState {
@@ -632,6 +708,14 @@ impl Mmu {
                 mode: DmaMode::Gdma,
                 active: false,
                 cancelled: false,
+                requested: false,
+                halted_outside_hblank: false,
+                speed_switch_gates_request: false,
+                resume_instruction_owns_bus: false,
+                hold_block_count: false,
+                burst_bytes: 0,
+                dots_until_byte: 0,
+                latched_byte: None,
             }
         };
 
@@ -679,6 +763,7 @@ impl Mmu {
             last_cpu_pc: None,
             data_bus: 0xFF,
             main_bus: 0xFF,
+            last_sgb2_bus_cycle: None,
             watchpoints: crate::watchpoints::WatchpointEngine::default(),
         }
     }
@@ -692,14 +777,16 @@ impl Mmu {
         let cgb = model.is_cgb();
 
         let mut timer = Timer::new();
-        timer.div = Self::power_on_div(model);
+        // The first CPU bus cycle starts eight oscillator clocks after DIV starts.
+        // Mooneye boot_div checks this phase down to a single machine cycle.
+        timer.div = 8;
 
         let dot_div = timer.div;
 
         let ppu = Ppu::new(model);
 
         let mut wram = [[0; WRAM_BANK_SIZE]; 8];
-        init_power_on_wram(&mut wram, power_on_wram_seed(model));
+        init_power_on_wram(&mut wram, model);
 
         Self {
             peripheral_batch: PeripheralBatch::default(),
@@ -713,7 +800,7 @@ impl Mmu {
             ie_reg: 0,
             serial: Serial::new(model),
             ppu,
-            apu: Apu::new(model),
+            apu: Apu::new_power_on(model),
             timer,
             dot_div,
             input: Input::new(),
@@ -724,6 +811,14 @@ impl Mmu {
                 mode: DmaMode::Gdma,
                 active: false,
                 cancelled: false,
+                requested: false,
+                halted_outside_hblank: false,
+                speed_switch_gates_request: false,
+                resume_instruction_owns_bus: false,
+                hold_block_count: false,
+                burst_bytes: 0,
+                dots_until_byte: 0,
+                latched_byte: None,
             },
             key1: if cgb { 0x7E } else { 0 },
             rp: 0,
@@ -746,6 +841,7 @@ impl Mmu {
             last_cpu_pc: None,
             data_bus: 0xFF,
             main_bus: 0xFF,
+            last_sgb2_bus_cycle: None,
             watchpoints: crate::watchpoints::WatchpointEngine::default(),
         }
     }
@@ -754,12 +850,37 @@ impl Mmu {
         addr < 0xFF00 && !(0x8000..=0x9FFF).contains(&addr)
     }
 
+    /// Last SGB2 CPU memory cycle available at the cartridge connector.
+    /// Boot mapping and DMA bus ownership are outside this CPU trace.
+    pub fn last_sgb2_bus_cycle(&self) -> Option<Sgb2BusCycle> {
+        self.last_sgb2_bus_cycle
+    }
+
+    #[inline]
+    fn latch_cpu_bus(&mut self, addr: u16, value: u8, write: bool) {
+        self.data_bus = value;
+        let drives_main_bus = if self.model == Model::Sgb2 {
+            let cycle = Sgb2BusCycle {
+                address: addr,
+                value,
+                write,
+            };
+            self.last_sgb2_bus_cycle = (!self.boot_mapped && self.dma_cycles == 0).then_some(cycle);
+            cycle.uses_external_data()
+        } else {
+            Self::updates_main_bus(addr)
+        };
+        if drives_main_bus {
+            self.main_bus = value;
+        }
+    }
+
     pub(crate) fn reset_post_boot_in_place(&mut self, model: Model) {
         let output_state = self.apu.take_output_state();
         let mut replacement = Box::new(Self::new(model));
         replacement.apu.restore_output_state(output_state);
         replacement.serial.connect(self.serial.take_port());
-        replacement.ppu.set_dmg_palette(self.ppu.dmg_palette());
+        replacement.ppu.copy_dmg_lcd_settings(&self.ppu);
         *self = *replacement;
     }
 
@@ -768,7 +889,7 @@ impl Mmu {
         let mut replacement = Box::new(Self::new_power_on(model));
         replacement.apu.restore_output_state(output_state);
         replacement.serial.connect(self.serial.take_port());
-        replacement.ppu.set_dmg_palette(self.ppu.dmg_palette());
+        replacement.ppu.copy_dmg_lcd_settings(&self.ppu);
         *self = *replacement;
     }
 
@@ -794,9 +915,15 @@ impl Mmu {
         }
         let is_dmg = !cart.cgb;
         if self.post_boot_state {
-            if matches!(self.model, Model::Cgb(_)) {
-                self.timer.div = Self::post_boot_div(self.model, cart.cgb);
-                self.dot_div = self.timer.div;
+            if self.model.is_cgb() && self.cart.is_none() {
+                let (div, extra) = if self.model == Model::Cgb(CgbRevision::Rev0) {
+                    (Self::post_boot_div(self.model, cart.cgb), 0)
+                } else {
+                    crate::cgb_boot::handoff(&cart.rom, cart.cgb, self.model.is_agb())
+                };
+                self.timer.div = div;
+                self.dot_div = div;
+                self.apu.set_cgb_boot_audio_phase(cart.cgb, div, extra);
             }
             if self.model.is_sgb() {
                 self.apply_sgb_header_boot(&cart.rom);
@@ -812,6 +939,7 @@ impl Mmu {
         }
         self.cart = Some(cart);
         if self.model.is_cgb() && is_dmg && self.post_boot_state {
+            self.input.write(0x30);
             self.ppu.apply_dmg_compatibility_palettes();
             self.serial.set_dmg_compat_mode(true);
         }
@@ -1100,16 +1228,17 @@ impl Mmu {
                     self.oam_bug_next_access = None;
                     return self.read_cgb_unusable_oam(addr);
                 }
-                if !self.model.is_cgb() && !self.ppu.oam_read_accessible() {
+                if self.ppu.oam_read_accessible() {
+                    self.oam_bug_next_access = None;
+                    0
+                } else {
                     let access = self
                         .oam_bug_next_access
                         .take()
                         .unwrap_or(OamBugAccess::Read);
                     self.ppu.oam_bug_access(addr, access);
-                } else {
-                    self.oam_bug_next_access = None;
+                    0xff
                 }
-                0xFF
             }
             0xFF00 => {
                 if let Some(sgb) = self.ppu.sgb.as_ref().filter(|sgb| sgb.is_command_host()) {
@@ -1143,8 +1272,8 @@ impl Mmu {
                     // Busy flag (bit 7) is cleared while the DMA is running.
                     self.hdma.blocks.saturating_sub(1) & 0x7F
                 } else if self.hdma.cancelled {
-                    // After cancellation the hardware reports bit 7 set with the lower bits cleared.
-                    0x80
+                    // Cancelling also loads the length register from this write.
+                    0x80 | self.hdma.blocks.saturating_sub(1)
                 } else {
                     // Hardware returns 0xFF once HDMA/GDMA has completed or no transfer is pending.
                     0xFF
@@ -1248,7 +1377,13 @@ impl Mmu {
             0x8000..=0x9FFF => self.ppu.vram[self.ppu.vram_bank][(addr - 0x8000) as usize],
             0xFE00..=0xFE9F => self.ppu.oam[(addr - 0xFE00) as usize],
             0xFEA0..=0xFEFF if self.model.is_cgb() => self.read_cgb_unusable_oam(addr),
-            0xFEA0..=0xFEFF => 0xFF,
+            0xFEA0..=0xFEFF => {
+                if self.ppu.oam_read_accessible() {
+                    0
+                } else {
+                    0xff
+                }
+            }
             0xFF10..=0xFF3F | 0xFF76..=0xFF77 => self.apu.peek_reg(addr),
             0xFF69 | 0xFF6B => self.ppu.peek_palette_data(addr),
             // The remaining RAM and I/O reads have no read-side effects. Bypass
@@ -1261,26 +1396,21 @@ impl Mmu {
     pub fn read_byte(&mut self, addr: u16) -> u8 {
         // Ordinary memory neither observes peripheral clocks nor changes bus
         // ownership. Keep it in this small dispatcher; device reads and ROM
-        // overlays/conflicts retain the synchronized path below. WRAM and HRAM
-        // remain readable during DMA (CPU-specific conflicts are handled by Cpu).
+        // overlays/conflicts retain the synchronized path below.
         let value = match addr {
             0x0000..=0x7fff if !self.boot_mapped && self.dma_cycles == 0 => {
                 self.cart.as_mut().map_or(0xff, |cart| cart.read_rom(addr))
             }
-            0xc000..=0xcfff | 0xe000..=0xefff => self.wram[0][usize::from(addr & 0xfff)],
-            0xd000..=0xdfff | 0xf000..=0xfdff => {
+            0xc000..=0xcfff | 0xe000..=0xefff if self.dma_cycles == 0 => {
+                self.wram[0][usize::from(addr & 0xfff)]
+            }
+            0xd000..=0xdfff | 0xf000..=0xfdff if self.dma_cycles == 0 => {
                 self.wram[self.wram_bank][usize::from(addr & 0xfff)]
             }
-            0xff80..=0xfffe => {
-                let value = self.hram[usize::from(addr - 0xff80)];
-                self.data_bus = value;
-                self.watchpoints.note_read(self.last_cpu_pc, addr, value);
-                return value;
-            }
+            0xff80..=0xfffe => self.hram[usize::from(addr - 0xff80)],
             _ => return self.read_byte_observed(addr),
         };
-        self.data_bus = value;
-        self.main_bus = value;
+        self.latch_cpu_bus(addr, value, false);
         self.watchpoints.note_read(self.last_cpu_pc, addr, value);
         value
     }
@@ -1292,10 +1422,7 @@ impl Mmu {
             self.synchronize_timer();
         }
         let value = self.read_byte_inner(addr, false);
-        self.data_bus = value;
-        if Self::updates_main_bus(addr) {
-            self.main_bus = value;
-        }
+        self.latch_cpu_bus(addr, value, false);
         self.watchpoints.note_read(self.last_cpu_pc, addr, value);
         value
     }
@@ -1327,46 +1454,38 @@ impl Mmu {
         self.read_byte_inner(addr, true)
     }
 
-    pub(crate) fn oam_dma_in_progress(&self) -> bool {
-        self.dma_cycles > 0
-    }
-
-    pub(crate) fn oam_dma_source_in_rom(&self) -> bool {
-        (0x0000..=0x7FFF).contains(&self.dma_source)
-    }
-
-    pub(crate) fn oam_dma_bus_conflict_byte(&mut self) -> u8 {
-        // Approximate the value visible on the CPU data bus during OAM DMA.
-        // The BullyGB `dmabusconflict` test expects ROM reads to reflect the
-        // DMA-transferred byte rather than always reading as $FF.
-        let (per_byte, initial): (u16, u16) = if self.key1 & 0x80 != 0 {
-            (2, 320)
-        } else {
-            (4, 640)
-        };
-
-        let elapsed = initial.saturating_sub(self.dma_cycles);
-        let idx = elapsed / per_byte;
-        if idx >= 0xA0 {
-            return 0xFF;
-        }
-
-        self.dma_read_byte(self.dma_source.wrapping_add(idx))
-    }
-
     /// Write a byte to the memory map.
     pub fn write_byte(&mut self, addr: u16, val: u8) {
         self.synchronize_ppu_access(addr);
-        self.data_bus = val;
-        if Self::updates_main_bus(addr) {
-            self.main_bus = val;
-        }
+        self.latch_cpu_bus(addr, val, true);
         self.watchpoints.note_write(self.last_cpu_pc, addr, val);
         if self.dma_cycles > 0 {
-            match addr {
-                0x0000..=0x7FFF | 0xC000..=0xFDFF | 0xFF00..=0xFFFF => {}
-                0xFE00..=0xFEFF => return,
-                _ => return,
+            match self.oam_dma_access(addr) {
+                OamDmaAccess::Independent => {}
+                OamDmaAccess::Blocked => return,
+                OamDmaAccess::WorkRam(bank) => {
+                    self.wram[bank][usize::from(addr & 0xfff)] = val;
+                    return;
+                }
+                OamDmaAccess::TransferByte(index) => {
+                    // Both devices drive the active transfer. DMG WRAM
+                    // drives low bits through a CPU write. CGB isolates
+                    // its WRAM source, and a VRAM write drives zero.
+                    if self.is_cgb() {
+                        if addr < 0xc000 {
+                            self.ppu.oam[index] = if self.dma_source & 0xe000 == 0x8000 {
+                                0
+                            } else {
+                                val
+                            };
+                        }
+                    } else if self.dma_source >= 0xc000 {
+                        self.ppu.oam[index] &= val;
+                    } else {
+                        self.ppu.oam[index] = val;
+                    }
+                    return;
+                }
             }
         }
 
@@ -1521,14 +1640,15 @@ impl Mmu {
             }
             // IF: only bits 0-4 are writable; bits 5-7 remain set.
             0xFF0F => self.if_reg = (val & 0x1F) | 0xE0,
-            0xFF10..=0xFF25 | 0xFF27..=0xFF3F => self.apu.write_reg(addr, val),
-            0xFF26 => {
+            0xFF14 | 0xFF19 | 0xFF26 => {
                 let double_speed = self.key1 & 0x80 != 0;
                 let div = self.cpu_div();
                 self.apu.write_reg_with_div(addr, val, div, double_speed);
             }
+            0xFF10..=0xFF3F => self.apu.write_reg(addr, val),
             0xFF40 => {
                 let lcd_was_on = self.ppu.lcd_enabled();
+                let was_hblank = self.ppu.in_hblank();
                 let old = self.ppu.read_reg(0xFF40);
                 if trace_lcdc_enabled() {
                     let pc_str = self
@@ -1547,16 +1667,9 @@ impl Mmu {
                     // DMG LCDC writes during mode 3 are conflict-prone: the
                     // bus first exposes a transitional value, then the target
                     // value is observed one dot later.
-                    let mut transitional = (old & !0x01) | (val & 0x01);
-                    if (old & 0x02) != 0
-                        && (val & 0x02) == 0
-                        && (self.ppu.dmg_mode3_during_object_fetch()
-                            || self.ppu.dmg_mode3_position_in_line() == 0)
-                    {
-                        // OBJ disable can take effect immediately for the
-                        // object-fetch path in this conflict window.
-                        transitional &= !0x02;
-                    }
+                    // OBJ disable releases the fetch bus on the write strobe.
+                    // An enable still propagates with the latched LCDC bits.
+                    let transitional = ((old & !1) | (val & 1)) & (val | !2);
                     self.ppu.write_reg(addr, transitional);
                     if val != transitional {
                         let delay = dmg_mode3_lcdc_delay_dots();
@@ -1572,36 +1685,48 @@ impl Mmu {
                 if !lcd_was_on && self.ppu.lcd_enabled() {
                     self.ppu.on_lcd_enable(self.key1 & 0x80 != 0);
                 }
-                if lcd_was_on && !self.ppu.lcd_enabled() {
-                    self.complete_active_hdma();
+                if lcd_was_on && !self.ppu.lcd_enabled() && !was_hblank && self.hdma_armed() {
+                    // LCD-off enters mode 0 once. Only one block gets a grant.
+                    self.hdma.requested = true;
                 }
             }
             0xFF41 => self.ppu.write_stat(val, &mut self.if_reg),
             0xFF45 => self
                 .ppu
                 .write_lyc(val, self.key1 & 0x80 != 0, &mut self.if_reg),
+            0xFF47..=0xFF49
+                if self.ppu.is_cgb_dmg_compat_mode()
+                    && self.key1 & 0x80 == 0
+                    && (self.ppu.mode == 3
+                        || (self.ppu.in_hblank() && self.ppu.mode_clock() < 8))
+                    && !matches!(self.cgb_revision(), CgbRevision::RevD | CgbRevision::RevE) =>
+            {
+                // Before CGB-D the compatibility palette write strobe reaches
+                // the LCD one dot later (Mealybug m3_bgp_change/obp0_change).
+                self.ppu.queue_reg_write(addr, val, 1);
+            }
             0xFF42..=0xFF44 | 0xFF47..=0xFF4B | 0xFF68..=0xFF6B => self
                 .ppu
                 .write_reg_with_boot_access(addr, val, self.boot_mapped),
             0xFF51 => {
-                if self.ppu.is_cgb_native_mode() && !self.hdma.active {
+                if self.ppu.is_cgb_native_mode() {
                     self.hdma.src = (val as u16) << 8 | (self.hdma.src & 0x00FF);
                 }
             }
             0xFF52 => {
-                if self.ppu.is_cgb_native_mode() && !self.hdma.active {
+                if self.ppu.is_cgb_native_mode() {
                     self.hdma.src = (self.hdma.src & 0xFF00) | (val & 0xF0) as u16;
                 }
             }
             0xFF53 => {
-                if self.ppu.is_cgb_native_mode() && !self.hdma.active {
+                if self.ppu.is_cgb_native_mode() {
                     let vram_hi = val as u16;
                     let raw = (vram_hi << 8) | (self.hdma.dst & 0x00F0);
                     self.hdma.dst = raw;
                 }
             }
             0xFF54 => {
-                if self.ppu.is_cgb_native_mode() && !self.hdma.active {
+                if self.ppu.is_cgb_native_mode() {
                     let raw = (self.hdma.dst & 0xFF00) | (val as u16 & 0x00F0);
                     self.hdma.dst = raw;
                 }
@@ -1610,23 +1735,36 @@ impl Mmu {
                 if !self.ppu.is_cgb_native_mode() {
                     return;
                 }
+                let granted = std::mem::take(&mut self.hdma.requested);
                 let requested_blocks = (val & 0x7F) + 1;
-                if self.hdma.active && (val & 0x80) == 0 {
-                    // Abort ongoing HDMA. Hardware reports remaining blocks in FF55 when
-                    // polled after cancellation, so keep the current block count.
+                if self.hdma_armed() && (val & 0x80) == 0 {
+                    // FF55 latches bits 0-6 even when bit 7 cancels HBlank DMA.
                     self.hdma.active = false;
-                    self.hdma.blocks = 0;
+                    self.hdma.blocks = requested_blocks;
                     self.hdma.cancelled = true;
+                    // Clearing HDMA5 prevents future requests. A block
+                    // already granted by the LCD still owns the bus.
+                    if granted {
+                        self.start_vram_dma_burst(1);
+                    }
                 } else if val & 0x80 == 0 {
-                    self.start_gdma(requested_blocks);
+                    self.hdma.mode = DmaMode::Gdma;
+                    self.hdma.active = true;
+                    self.hdma.cancelled = false;
+                    self.hdma.blocks = requested_blocks;
+                    self.start_vram_dma_burst(requested_blocks);
                 } else {
                     self.hdma.mode = DmaMode::Hdma;
                     self.hdma.blocks = requested_blocks;
                     self.hdma.active = true;
                     self.hdma.cancelled = false;
-                    if !self.ppu.lcd_enabled() || self.ppu.in_hblank() {
-                        self.hdma_hblank_transfer();
-                    }
+                    // The LCD releases the HBlank grant before the next line.
+                    // A write in that interval must wait for another HBlank.
+                    // HDMA5 is written at the start of this emulated bus
+                    // cycle. The controller samples the grant at its end.
+                    let write_dots = if self.key1 & 0x80 != 0 { 2 } else { 4 };
+                    self.hdma.requested =
+                        granted || !self.ppu.lcd_enabled() || self.in_hdma_period(write_dots);
                 }
             }
             0xFF4D => {
@@ -1768,6 +1906,18 @@ impl Mmu {
         });
     }
 
+    /// DMA counts CPU machine cycles. Preserve the byte and startup phase
+    /// when a speed switch changes how many PPU dots each M-cycle occupies.
+    pub(crate) fn rescale_dma_for_speed_switch(&mut self) {
+        if self.key1 & 0x80 == 0 {
+            self.dma_cycles = self.dma_cycles.div_ceil(2);
+            self.pending_delay = self.pending_delay.div_ceil(2);
+        } else {
+            self.dma_cycles *= 2;
+            self.pending_delay *= 2;
+        }
+    }
+
     /// Advance the ongoing OAM DMA transfer if active.
     #[inline]
     pub fn dma_step(&mut self, cycles: u16) {
@@ -1776,13 +1926,13 @@ impl Mmu {
             return;
         }
 
-        self.dma_step_active(cycles);
+        self.dma_step_active(cycles, false);
     }
 
     // Ordinary CPU ticks only need the idle check above. Keep the byte transfer
     // and bus-conflict machinery out of that frequently inlined path.
     #[inline(never)]
-    fn dma_step_active(&mut self, cycles: u16) {
+    fn dma_step_active(&mut self, cycles: u16, vram_dma_owns_bus: bool) {
         for _ in 0..cycles {
             self.ppu.oam_dma_current_dest = 0xA1;
             if self.pending_delay > 0 {
@@ -1834,7 +1984,7 @@ impl Mmu {
             self.ppu.oam_dma_current_dest = current_dest;
             if elapsed.is_multiple_of(per_byte) {
                 let idx: u16 = elapsed / per_byte;
-                if idx < 0xA0 {
+                if idx < 0xA0 && !vram_dma_owns_bus {
                     // Clear `last_cpu_pc` to avoid attributing DMA-originated reads
                     // to the last CPU instruction that happened to run. DMA
                     // engine operations are independent of the CPU and should
@@ -1843,7 +1993,11 @@ impl Mmu {
                     {
                         self.last_cpu_pc = None;
                     }
-                    let byte = self.dma_read_byte(self.dma_source.wrapping_add(idx));
+                    let byte = if self.is_cgb() && self.dma_source >= 0xe000 {
+                        0xff
+                    } else {
+                        self.dma_read_byte(self.dma_source.wrapping_add(idx))
+                    };
                     self.ppu.oam[idx as usize] = byte;
                 }
             }
@@ -1866,11 +2020,19 @@ impl Mmu {
         self.gdma_cycles > 0
     }
 
-    /// Advances the GDMA stall countdown by the given number of m-cycles.
+    /// Advance the VRAM DMA engine by CPU machine cycles, without stepping other devices.
     pub fn gdma_step(&mut self, cycles: u16) {
-        if self.gdma_cycles > 0 {
-            self.gdma_cycles = self.gdma_cycles.saturating_sub(cycles as u32);
+        let dots_per_cycle = if self.key1 & 0x80 != 0 { 2 } else { 4 };
+        for _ in 0..u32::from(cycles).min(self.gdma_cycles) {
+            for _ in 0..dots_per_cycle {
+                self.vram_dma_dot();
+            }
+            self.finish_vram_dma_mcycle();
         }
+    }
+
+    pub(crate) fn finish_vram_dma_mcycle(&mut self) {
+        self.gdma_cycles = self.gdma_cycles.saturating_sub(1);
     }
 
     #[inline]
@@ -1878,72 +2040,175 @@ impl Mmu {
         0x8000 | (addr & 0x1FF0)
     }
 
-    /// Perform a General DMA transfer immediately, consuming CPU cycles.
-    fn start_gdma(&mut self, blocks: u8) {
-        let mut transferred = 0;
-        for _ in 0..blocks {
-            self.copy_vram_dma_block();
-            transferred += 1;
-            if self.hdma.dst == 0 {
-                break;
-            }
-        }
-        self.hdma.active = false;
-        self.hdma.blocks = 0;
-        self.hdma.cancelled = false;
-        self.gdma_cycles = transferred * self.hdma_block_cycle_cost();
+    fn start_vram_dma_burst(&mut self, blocks: u8) {
+        // Only overflowing the full destination counter stops the transfer.
+        // The physical VRAM address wraps independently every 8 KiB.
+        let until_wrap = 0x10000 - u32::from(self.hdma.dst);
+        let bytes = (u32::from(blocks) * 16).min(until_wrap);
+        self.hdma.burst_bytes = bytes as u16;
+        // Two dots acquire the bus, then each byte occupies two dots. Normal
+        // speed also needs two dots at the end to release on an M boundary.
+        self.hdma.dots_until_byte = 2;
+        self.hdma.latched_byte = None;
+        self.gdma_cycles = 1 + if self.key1 & 0x80 != 0 {
+            bytes
+        } else {
+            bytes / 2
+        };
     }
 
-    // GDMA and HDMA use the same source bus and address counters.
-    // Gambatte dma_*_read exercises disconnected sources; ff5*_bits confirms
-    // the address ports are write-only. The destination counter retains its
-    // upper bits: dma_dst_wrap_1/2 distinguish DF:F0 from FF:F0 even though
-    // both address VRAM 9FF0. Only the full counter overflow stops transfer.
-    // OAM DMA has different bus access rules and must keep its own reader.
-    fn copy_vram_dma_block(&mut self) {
-        #[cfg(feature = "ppu-trace")]
-        {
-            self.last_cpu_pc = None;
+    pub(crate) fn step_dma_buses(&mut self) {
+        // Both counters run. The VRAM DMA source drives the bus until its
+        // final byte, preventing the other DMA from driving the OAM write.
+        if self.dma_active() {
+            self.dma_step_active(1, self.hdma.burst_bytes > 1);
         }
-        for _ in 0..0x10 {
-            let byte = match self.hdma.src {
-                0x0000..=0x7fff | 0xa000..=0xdfff => self.read_byte_inner(self.hdma.src, true),
-                _ => 0xff,
-            };
-            self.vram_dma_write(0x8000 | (self.hdma.dst & 0x1fff), byte);
-            self.hdma.src = self.hdma.src.wrapping_add(1);
-            self.hdma.dst = self.hdma.dst.wrapping_add(1);
-        }
+        self.vram_dma_dot();
     }
 
-    /// Execute a single 0x10-byte HDMA burst during H-Blank.
-    pub fn hdma_hblank_transfer(&mut self) {
-        if !(self.hdma.active && self.hdma.mode == DmaMode::Hdma) {
+    pub(crate) fn vram_dma_dot(&mut self) {
+        if self.hdma.burst_bytes == 0 {
             return;
         }
-        self.perform_hdma_block();
+        self.hdma.dots_until_byte -= 1;
+        if self.hdma.dots_until_byte != 0 {
+            return;
+        }
+        self.hdma.dots_until_byte = 2;
+        if let Some(byte) = self.hdma.latched_byte.take() {
+            self.vram_dma_write(0x8000 | (self.hdma.dst & 0x1fff), byte);
+            self.hdma.dst = self.hdma.dst.wrapping_add(1);
+            self.hdma.burst_bytes -= 1;
+            if self.hdma.dst & 0xf == 0 && !self.hdma.hold_block_count {
+                self.hdma.blocks -= 1;
+                if self.hdma.blocks == 0 || self.hdma.dst == 0 {
+                    self.hdma.active = false;
+                    self.hdma.cancelled = false;
+                }
+            }
+            if self.hdma.burst_bytes == 0 {
+                self.hdma.hold_block_count = false;
+                return;
+            }
+        }
+        let src = self.hdma.src;
+        let byte = match src {
+            0x0000..=0x7fff | 0xa000..=0xdfff => self.read_byte_inner(src, true),
+            _ => 0xff,
+        };
+        self.hdma.latched_byte = Some(byte);
+        // When OAM samples this bus, both the low address and data are
+        // supplied by VRAM DMA. Double speed samples every byte.
+        if self.dma_cycles != 0 && (self.key1 & 0x80 != 0 || self.dma_cycles % 4 == 3) {
+            let addr = src as u8;
+            if addr < 0xa0 {
+                self.ppu.oam[usize::from(addr)] = byte;
+            } else {
+                self.write_cgb_unusable_oam(0xfe00 | u16::from(addr), byte);
+            }
+        }
+        self.hdma.src = src.wrapping_add(1);
     }
 
-    fn perform_hdma_block(&mut self) {
-        self.copy_vram_dma_block();
+    pub(crate) fn hdma_armed(&self) -> bool {
+        self.hdma.active && self.hdma.mode == DmaMode::Hdma
+    }
 
-        self.hdma.blocks = self.hdma.blocks.saturating_sub(1);
-        if self.hdma.blocks == 0 || self.hdma.dst == 0 {
+    pub(crate) fn observe_hdma_dot(&mut self) {
+        if self.hdma_armed()
+            && !self.hdma.speed_switch_gates_request
+            // The byte engine can accept the next HBlank grant during the
+            // release clocks of the preceding block, before the CPU resumes.
+            && self.hdma.burst_bytes == 0
+            && self.ppu.in_hblank()
+            && self.ppu.mode_clock() == self.ppu.hblank_dma_request_dot()
+        {
+            self.hdma.requested = true;
+        }
+    }
+
+    fn in_hdma_period(&self, elapsed: u16) -> bool {
+        let start = self.ppu.hblank_dma_request_dot();
+        let dot = self.ppu.mode_clock() + elapsed;
+        // The grant closes before the next scan. Switching a running LCD
+        // to double speed advances both edges of the grant by one dot.
+        self.ppu.in_hblank() && dot >= start && dot + 2 - start < self.ppu.hblank_target_cycles()
+    }
+
+    pub(crate) fn hdma_enter_halt(&mut self) -> bool {
+        self.hdma.halted_outside_hblank = !self.in_hdma_period(0);
+        self.hdma.requested
+    }
+
+    pub(crate) fn latch_speed_switch_dma(&mut self) -> bool {
+        self.hdma_enter_halt();
+        std::mem::take(&mut self.hdma.requested)
+            || (self.key1 & 0x80 != 0 && self.speed_switch_hblank_edge())
+    }
+
+    pub(crate) fn speed_switch_hblank_edge(&self) -> bool {
+        self.hdma_armed() && self.ppu.in_hblank() && self.ppu.mode_clock() == 0
+    }
+
+    pub(crate) fn enter_speed_switch_dma(&mut self, granted: bool, was_double_speed: bool) {
+        // Gate new HBlank requests while the oscillator is settling. A grant
+        // sampled on the double-speed operand strobe survives until wake.
+        self.hdma.speed_switch_gates_request = true;
+        self.hdma.requested = granted && was_double_speed;
+        self.hdma.resume_instruction_owns_bus = self.hdma.requested;
+        if granted && !was_double_speed {
+            // The byte engine still has the bus, but STOP gates the block
+            // counter. The transfer ends with the old length in HDMA5.
+            self.start_vram_dma_burst(1);
+            self.hdma.hold_block_count = true;
             self.hdma.active = false;
-            self.hdma.cancelled = false;
-        }
-
-        self.gdma_cycles += self.hdma_block_cycle_cost();
-    }
-
-    fn complete_active_hdma(&mut self) {
-        while self.hdma.active && self.hdma.mode == DmaMode::Hdma {
-            self.perform_hdma_block();
+            self.hdma.cancelled = true;
         }
     }
 
-    fn hdma_block_cycle_cost(&self) -> u32 {
-        if self.key1 & 0x80 != 0 { 16 } else { 8 }
+    pub(crate) fn dma_enter_halt(&mut self) {
+        // The transfer already on the OAM bus finishes as HALT gates the
+        // byte clock. If it was the last byte, the PPU can scan OAM during
+        // HALT; otherwise the bus stays occupied until wakeup.
+        if self.dma_cycles != 0 && self.model != Model::Mgb {
+            self.dma_step(if self.key1 & 0x80 != 0 { 2 } else { 4 });
+        }
+    }
+
+    pub(crate) fn dma_leave_halt(&mut self) {
+        // MGB holds both the old word and the incoming byte on the bus
+        // throughout HALT. Its pending write finishes when clocks resume.
+        if self.model == Model::Mgb && self.dma_cycles != 0 {
+            self.dma_step(4);
+        }
+        self.hdma_wake();
+    }
+
+    pub(crate) fn hdma_wake(&mut self) {
+        self.hdma.speed_switch_gates_request = false;
+        if self.hdma.active && self.hdma.halted_outside_hblank && self.in_hdma_period(0) {
+            self.hdma.requested = true;
+        }
+        self.hdma.halted_outside_hblank = false;
+    }
+
+    pub(crate) fn service_hdma_request(&mut self) {
+        if std::mem::take(&mut self.hdma.resume_instruction_owns_bus) {
+            return;
+        }
+        if self.hdma.requested && !self.gdma_active() {
+            self.hdma.requested = false;
+            self.hdma_hblank_transfer();
+        }
+    }
+
+    /// Grant one 16-byte HBlank transfer. The DMA clock copies the bytes
+    /// while the CPU is stalled, and updates FF55 at the end of the block.
+    pub fn hdma_hblank_transfer(&mut self) {
+        if self.hdma_armed() && !self.gdma_active() {
+            self.hdma.requested = false;
+            self.start_vram_dma_burst(1);
+        }
     }
 
     /// Write 0 to FF04, resetting the CPU divider and propagating the DIV-reset event.
@@ -2012,190 +2277,5 @@ impl Default for Mmu {
 }
 
 #[cfg(test)]
-mod inspection_tests {
-    use super::*;
-    use crate::watchpoints::Watchpoint;
-
-    #[test]
-    fn memory_dispatch_preserves_full_bus_reads_and_observation_state() {
-        for model in [Model::default(), Model::Cgb(CgbRevision::RevE)] {
-            for boot in [false, true] {
-                for dma_source in [None, Some(0x0000), Some(0xc000)] {
-                    let make = || {
-                        let mut mmu = Mmu::new(model);
-                        let mut rom = vec![0; 0x20000];
-                        for (i, byte) in rom.iter_mut().enumerate() {
-                            *byte = (i as u8).wrapping_mul(17) ^ (i >> 14) as u8;
-                        }
-                        rom[0x143] = if model.is_cgb() { 0x80 } else { 0 };
-                        rom[0x147] = 3;
-                        rom[0x148] = 2;
-                        rom[0x149] = 3;
-                        mmu.load_cart(Cartridge::from_bytes(rom));
-                        mmu.write_byte(0x0000, 0x0a);
-                        mmu.write_byte(0x2000, 3);
-                        mmu.write_byte(0xff70, 5);
-                        for (bank, bytes) in mmu.wram.iter_mut().enumerate() {
-                            for (offset, byte) in bytes.iter_mut().enumerate() {
-                                *byte = (offset as u8).wrapping_mul(29) ^ (bank as u8 * 17);
-                            }
-                        }
-                        for (offset, byte) in mmu.hram.iter_mut().enumerate() {
-                            *byte = (offset as u8).wrapping_mul(11);
-                        }
-                        if boot {
-                            mmu.load_boot_rom(vec![0xa5; 0x900]);
-                        }
-                        if let Some(source) = dma_source {
-                            mmu.write_byte(0xff46, (source >> 8) as u8);
-                            mmu.dma_step(24);
-                        }
-                        mmu.last_cpu_pc = Some(0x4567);
-                        mmu.watchpoints.set_watchpoints(vec![Watchpoint {
-                            id: 7,
-                            enabled: true,
-                            range: 0..=u16::MAX,
-                            on_read: true,
-                            on_write: false,
-                            on_execute: false,
-                            on_jump: false,
-                            value_match: None,
-                            message: None,
-                        }]);
-                        mmu
-                    };
-                    let mut fast = make();
-                    let mut reference = make();
-                    for addr in 0..=u16::MAX {
-                        assert_eq!(
-                            fast.read_byte(addr),
-                            reference.read_byte_observed(addr),
-                            "{model:?}, boot={boot}, DMA={dma_source:?}, address={addr:04x}"
-                        );
-                        assert_eq!(
-                            (fast.data_bus, fast.main_bus),
-                            (reference.data_bus, reference.main_bus)
-                        );
-                        assert_eq!(
-                            fast.watchpoints.take_hit(),
-                            reference.watchpoints.take_hit()
-                        );
-                    }
-                    // Include mapper/bus latches and side effects of every I/O
-                    // read, not just the values returned by the dispatchers.
-                    assert!(
-                        serde_json::to_value(&fast).unwrap()
-                            == serde_json::to_value(&reference).unwrap()
-                    );
-                }
-            }
-        }
-    }
-
-    #[test]
-    fn inspection_preserves_bus_oam_palette_dma_and_watchpoint_state() {
-        for model in [
-            Model::default(),
-            Model::Cgb(CgbRevision::RevE),
-            Model::Mgb,
-            Model::Sgb,
-            Model::Sgb2,
-            Model::Agb0,
-            Model::Agb,
-        ] {
-            let mut mmu = Mmu::new(model);
-            let mut rom = vec![0; 0x8000];
-            rom[0x143] = 0x80;
-            rom[0x147] = 0x10; // MBC3 + RTC + SRAM.
-            rom[0x149] = 3;
-            mmu.load_cart(Cartridge::from_bytes(rom));
-            mmu.write_byte(0x0000, 0x0A);
-            mmu.write_byte(0xA000, 0x42);
-            mmu.write_byte(0xFF40, 0);
-            mmu.write_byte(0xFF68, 0x80);
-            mmu.write_byte(0xFF69, 0x25);
-            mmu.write_byte(0xFF68, 0x80);
-            mmu.write_byte(0xFF6A, 0x80);
-            mmu.write_byte(0xFF6B, 0x37);
-            mmu.write_byte(0xFF6A, 0x80);
-            for (index, byte) in mmu.ppu.oam.iter_mut().enumerate() {
-                *byte = index as u8;
-            }
-            mmu.ppu.vram[0][0] = 0x67;
-            mmu.write_byte(0xFF40, 0x91);
-            mmu.ppu.step(24, &mut mmu.if_reg);
-            mmu.oam_bug_next_access = Some(OamBugAccess::Read);
-            mmu.pending_ppu_dots = 4;
-            mmu.dma_cycles = 640;
-            mmu.dma_source = 0;
-            mmu.watchpoints.set_watchpoints(vec![Watchpoint {
-                id: 1,
-                enabled: true,
-                range: 0..=0xFFFF,
-                on_read: true,
-                on_write: false,
-                on_execute: false,
-                on_jump: false,
-                value_match: None,
-                message: None,
-            }]);
-            let buses = (mmu.data_bus, mmu.main_bus);
-            let oam = mmu.ppu.oam;
-            // Inspection may populate the derived ROM mapping cache.
-            mmu.peek_byte(0);
-            let cart = format!("{:?}", mmu.cart);
-            let palette_indices = (mmu.peek_byte(0xFF68), mmu.peek_byte(0xFF6A));
-            let audio = mmu.apu.debug_state();
-            for addr in 0..=u16::MAX {
-                mmu.peek_byte(addr);
-            }
-            assert_eq!(mmu.peek_byte(0x8000), 0x67);
-            assert_eq!(mmu.peek_byte(0xFE01), 1);
-            assert_eq!(mmu.peek_byte(0xA000), 0x42);
-            assert_eq!((mmu.data_bus, mmu.main_bus), buses);
-            assert_eq!(mmu.ppu.oam, oam);
-            assert!(format!("{:?}", mmu.cart) == cart, "cartridge state changed");
-            assert_eq!(mmu.pending_ppu_dots, 4);
-            assert_eq!(mmu.dma_cycles, 640);
-            assert!(matches!(mmu.oam_bug_next_access, Some(OamBugAccess::Read)));
-            assert_eq!(
-                (mmu.peek_byte(0xFF68), mmu.peek_byte(0xFF6A)),
-                palette_indices
-            );
-            assert_eq!(mmu.apu.debug_state(), audio);
-            assert!(mmu.watchpoints.take_hit().is_none());
-
-            mmu.read_byte(0xC000);
-            assert_eq!(mmu.watchpoints.take_hit().unwrap().addr, 0xC000);
-            mmu.peek_byte(0xC001);
-            mmu.read_byte(0xC002);
-            mmu.peek_byte(0xC003);
-            assert_eq!(mmu.watchpoints.take_hit().unwrap().addr, 0xC002);
-        }
-    }
-
-    #[test]
-    fn inspection_keeps_boot_overlay_and_selected_ram_banks() {
-        let mut mmu = Mmu::new_power_on(Model::Cgb(CgbRevision::RevE));
-        let mut rom = vec![0x55; 0x10000];
-        rom[0x147] = 0x03; // MBC1 + SRAM.
-        rom[0x149] = 3;
-        mmu.load_cart(Cartridge::from_bytes(rom));
-        mmu.load_boot_rom(vec![0xAA; 0x900]);
-        assert_eq!(mmu.peek_byte(0), 0xAA);
-        assert_eq!(mmu.peek_byte(0x100), 0x55);
-        assert_eq!(mmu.peek_byte(0x200), 0xAA);
-        assert_eq!(mmu.peek_byte(0x900), 0x55);
-        mmu.write_byte(0x0000, 0x0A);
-        mmu.write_byte(0x6000, 1);
-        mmu.write_byte(0x4000, 2);
-        mmu.write_byte(0xA000, 0x72);
-        mmu.write_byte(0x4000, 1);
-        mmu.write_byte(0xA000, 0x31);
-        assert_eq!(mmu.peek_byte(0xA000), 0x31);
-        mmu.write_byte(0x4000, 2);
-        assert_eq!(mmu.peek_byte(0xA000), 0x72);
-        mmu.write_byte(0x0000, 0);
-        assert_eq!(mmu.peek_byte(0xA000), 0xFF);
-    }
-}
+#[path = "../tests/unit/mmu/inspection_tests.rs"]
+mod inspection_tests;
