@@ -67,11 +67,11 @@ Combined exit code: 101
 
 | Category | Passed | Failed | Ignored | Measured | Total | Pass % |
 | --- | --- | --- | --- | --- | --- | --- |
-| ROM Test Suites | 4469 | 5 | 0 | 0 | 4474 | 99.9% |
-| Integration Tests | 387 | 0 | 0 | 0 | 387 | 100.0% |
+| ROM Test Suites | 4471 | 5 | 0 | 0 | 4476 | 99.9% |
+| Integration Tests | 390 | 0 | 0 | 0 | 390 | 100.0% |
 | Unit Tests | 170 | 0 | 0 | 0 | 170 | 100.0% |
 | Doc Tests | 16 | 0 | 0 | 0 | 16 | 100.0% |
-| **Overall** | 5042 | 5 | 0 | 0 | 5047 | 99.9% |
+| **Overall** | 5047 | 5 | 0 | 0 | 5052 | 99.9% |
 
 ## Detailed Results
 
@@ -4435,7 +4435,7 @@ Combined exit code: 101
 | `mem_timing_read` | ✅ Pass |
 | `mem_timing_write` | ✅ Pass |
 
-#### mmu (22/22 passing, 100.0%)
+#### mmu (24/24 passing, 100.0%)
 
 | Test | Result |
 | --- | --- |
@@ -4448,6 +4448,7 @@ Combined exit code: 101
 | `cgb_rev_c_unusable_oam_aliases_by_masked_bits` | ✅ Pass |
 | `cgb_rev_d_unusable_oam_is_fully_addressable` | ✅ Pass |
 | `cgb_rev_e_unusable_oam_reads_address_pattern` | ✅ Pass |
+| `dmg_peek_unusable_oam_follows_lcd_bus_ownership` | ✅ Pass |
 | `dmg_post_boot_vram_matches_real_boot_rom` | ✅ Pass |
 | `hdma_wait_loop_observes_idle_ff55` | ✅ Pass |
 | `mbc1_ram_enable` | ✅ Pass |
@@ -4455,6 +4456,7 @@ Combined exit code: 101
 | `oam_dma_initial_delay` | ✅ Pass |
 | `oam_dma_restart_timing` | ✅ Pass |
 | `oam_dma_transfer` | ✅ Pass |
+| `overlapping_dma_drives_the_vram_source_onto_high_oam_addresses` | ✅ Pass |
 | `vram_bank_switch` | ✅ Pass |
 | `vram_dma_address_ports_are_write_only_without_losing_transfer_addresses` | ✅ Pass |
 | `vram_dma_stops_at_counter_overflow_not_at_vram_address_wrap` | ✅ Pass |
@@ -4856,7 +4858,7 @@ Combined exit code: 101
 | `queued_clocks_precede_oam_incrementer_and_stack_bus_effects` | ✅ Pass |
 | `timer_halt_and_hram_dma_interleave_with_queued_audio` | ✅ Pass |
 
-#### cpu (19/19 passing, 100.0%)
+#### cpu (20/20 passing, 100.0%)
 
 | Test | Result |
 | --- | --- |
@@ -4869,6 +4871,7 @@ Combined exit code: 101
 | `gdma_stall_advances_cpu_div` | ✅ Pass |
 | `halt_bug` | ✅ Pass |
 | `halt_samples_interrupts_at_the_model_specific_clock_phase` | ✅ Pass |
+| `interrupt_after_halt_prefetch_and_completed_hblank_dma_restarts_at_halt` | ✅ Pass |
 | `interrupt_handling` | ✅ Pass |
 | `jr_nz_cycles` | ✅ Pass |
 | `ld_rr_instructions` | ✅ Pass |
@@ -4983,7 +4986,7 @@ Combined exit code: 101
 | `unchanged_scx_writes_with_sprites_preserve_pixels` | ✅ Pass |
 | `visible_sprites_are_not_dropped_by_fetch_timing` | ✅ Pass |
 
-#### save_states (17/17 passing, 100.0%)
+#### save_states (18/18 passing, 100.0%)
 
 | Test | Result |
 | --- | --- |
@@ -5001,6 +5004,7 @@ Combined exit code: 101
 | `load_restores_all_sram_and_recovery_survives_restart` | ✅ Pass |
 | `malformed_fixed_arrays_and_missing_rom_are_rejected` | ✅ Pass |
 | `oversized_files_and_machine_snapshots_are_rejected` | ✅ Pass |
+| `partially_completed_vram_dma_can_resume_only_within_its_remaining_block` | ✅ Pass |
 | `pending_dma_timer_serial_audio_and_rtc_continue_exactly` | ✅ Pass |
 | `pending_sgb_tile_transfer_and_packet_bits_survive_restore` | ✅ Pass |
 | `sram_restore_is_flushed_to_original_battery_file_and_undo_recovers_it` | ✅ Pass |
@@ -5030,7 +5034,7 @@ Combined exit code: 101
 | `serial_start_restarts_the_second_divider_stage` | ✅ Pass |
 | `transfer_cancelled_by_clearing_sc_bit7` | ✅ Pass |
 
-#### sgb (8/8 passing, 100.0%)
+#### sgb (9/9 passing, 100.0%)
 
 | Test | Result |
 | --- | --- |
@@ -5041,6 +5045,7 @@ Combined exit code: 101
 | `initial_border_runs_sgb_startup_then_keeps_cgb_state_and_joyp` | ✅ Pass |
 | `initial_border_times_out_and_skips_ineligible_or_faulted_roms` | ✅ Pass |
 | `lcd_shades_survive_duplicate_user_colors_and_sprite_palettes` | ✅ Pass |
+| `sgb2_connector_exposes_the_cpu_write_only_during_its_bus_cycle` | ✅ Pass |
 | `simultaneous_hybrid_does_not_run_the_sgb_only_startup_path` | ✅ Pass |
 
 #### state_buffers (2/2 passing, 100.0%)
