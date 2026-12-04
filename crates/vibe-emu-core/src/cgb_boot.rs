@@ -93,6 +93,8 @@ mod tests {
             (0x33, 0, 0, true, 0x2118, 0),
             (1, 0x88, 0, false, 0x2c24, -640),
             (1, 0xb3, b'R', false, 0x3cfc, -736),
+            // Same checksum, but no matching fourth letter in any row.
+            (1, 0xb3, b'Z', false, 0x3638, 0),
             (1, 0x58, 0, false, 0x356c, 1208),
             (1, 0x43, 0, false, 0x34b4, 1024),
         ] {

@@ -423,6 +423,59 @@ fn mbc1_ram_enable() {
 }
 
 #[test]
+fn dmg_peek_unusable_oam_follows_lcd_bus_ownership() {
+    let mut mmu = Mmu::new(Model::default());
+    mmu.write_byte(0xff40, 0);
+    assert_eq!(mmu.peek_byte(0xfea0), 0);
+    mmu.write_byte(0xff40, 0x91);
+    mmu.ppu.step(100, &mut mmu.if_reg);
+    assert_eq!(mmu.ppu.mode, 3);
+    assert_eq!(mmu.peek_byte(0xfea0), 0xff);
+    mmu.ppu.step(200, &mut mmu.if_reg);
+    assert_eq!(mmu.ppu.mode, 0);
+    assert_eq!(mmu.peek_byte(0xfea0), 0);
+}
+
+#[test]
+fn overlapping_dma_drives_the_vram_source_onto_high_oam_addresses() {
+    for revision in [CgbRevision::RevD, CgbRevision::RevE] {
+        let model = Model::Cgb(revision);
+        let mut cpu = vibe_emu_core::cpu::Cpu::new(model);
+        let mut mmu = Mmu::new(model);
+        mmu.write_byte(0xff40, 0);
+        cpu.double_speed = true;
+        mmu.key1 = 0x80;
+        cpu.pc = 0xff80;
+        for i in 0..16 {
+            mmu.write_byte(0xc1a0 + i, 0x50 + i as u8);
+        }
+        mmu.write_byte(0xff51, 0xc1);
+        mmu.write_byte(0xff52, 0xa0);
+        mmu.write_byte(0xff53, 0x80);
+        mmu.write_byte(0xff54, 0);
+        mmu.write_byte(0xff46, 0xc0);
+        mmu.dma_step(4);
+        assert!(mmu.dma_active());
+        mmu.write_byte(0xff55, 0);
+        for _ in 0..17 {
+            cpu.step(&mut mmu);
+        }
+        assert!(!mmu.gdma_active());
+        mmu.dma_step(320);
+        for i in 0..16 {
+            let value = 0x50 + i as u8;
+            assert_eq!(mmu.read_byte(0x8000 + i), value);
+            let expected = if revision == CgbRevision::RevD {
+                value
+            } else {
+                0xaa
+            };
+            assert_eq!(mmu.read_byte(0xfea0 + i), expected);
+        }
+    }
+}
+
+#[test]
 fn oam_dma_transfer() {
     let mut mmu = Mmu::new(Model::default());
     for i in 0..0xA0u16 {

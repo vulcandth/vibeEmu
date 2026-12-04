@@ -153,6 +153,50 @@ fn ei_halt_dispatches_without_waiting_for_a_second_interrupt() {
 }
 
 #[test]
+fn interrupt_after_halt_prefetch_and_completed_hblank_dma_restarts_at_halt() {
+    let model = Model::Cgb(CgbRevision::RevE);
+    let mut cpu = Cpu::new(model);
+    let mut mmu = Mmu::new(model);
+    let mut rom = vec![0; 0x8000];
+    rom[0x143] = 0x80;
+    rom[0x1ff] = 0x76; // HALT at the end of a page.
+    rom[0x200] = 0x3c; // INC A must not retire before the interrupt.
+    rom[0x40..0x42].copy_from_slice(&[0x00, 0xc9]); // NOP; RET
+    mmu.load_cart(Cartridge::from_bytes(rom));
+    cpu.pc = 0x1ff;
+    cpu.ime = true;
+    mmu.ie_reg = 1;
+    mmu.if_reg = 0;
+    mmu.write_byte(0xff40, 0);
+    mmu.write_byte(0xff40, 0x91);
+    // Arm DMA during mode 3 so the HALT fetch spans the first HBlank grant.
+    mmu.ppu.step(250, &mut mmu.if_reg);
+    assert_eq!(mmu.ppu.mode, 3);
+    mmu.write_byte(0xff55, 0x80);
+    cpu.step(&mut mmu);
+    assert!(cpu.halted);
+    assert_eq!(cpu.pc, 0x200);
+    // Clock the granted block to completion before asserting the interrupt.
+    mmu.hdma_hblank_transfer();
+    mmu.gdma_step(9);
+    assert_eq!(mmu.read_byte(0xff55), 0xff);
+    let accumulator = cpu.a;
+    mmu.if_reg = 1;
+    cpu.step(&mut mmu);
+    assert_eq!(cpu.pc, 0x40);
+    assert_eq!(cpu.a, accumulator);
+    assert_eq!(mmu.read_byte(cpu.sp), 0xff);
+    assert_eq!(mmu.read_byte(cpu.sp + 1), 0x01);
+    cpu.step(&mut mmu);
+    assert_eq!(cpu.pc, 0x41); // The handler fetch increments PC normally.
+    cpu.step(&mut mmu);
+    assert_eq!(cpu.pc, 0x1ff);
+    cpu.step(&mut mmu);
+    assert!(cpu.halted);
+    assert_eq!(cpu.pc, 0x200);
+}
+
+#[test]
 fn simple_program() {
     // Program that loads values and stores to RAM then jumps
     let program = vec![

@@ -55,6 +55,23 @@ fn frame(gb: &mut GameBoy) {
 }
 
 #[test]
+fn sgb2_connector_exposes_the_cpu_write_only_during_its_bus_cycle() {
+    let mut mmu = vibe_emu_core::mmu::Mmu::new(Model::Sgb2);
+    assert!(mmu.last_sgb2_bus_cycle().is_none());
+    mmu.write_byte(0xc123, 0x5a);
+    let cycle = mmu.last_sgb2_bus_cycle().unwrap();
+    let idle = cycle.pins_at(0).unwrap();
+    assert!(idle.clk && idle.rd_low && !idle.wr_low);
+    assert_eq!(idle.data, None);
+    let write = cycle.pins_at(4).unwrap();
+    assert!(write.wr_low && write.mreq_low && !write.rd_low);
+    assert_eq!(write.address_low_15, Some(0x4123));
+    assert_eq!(write.data, Some(0x5a));
+    assert!(!cycle.pins_at(7).unwrap().wr_low);
+    assert_eq!(cycle.pins_at(8), None);
+}
+
+#[test]
 fn lcd_shades_survive_duplicate_user_colors_and_sprite_palettes() {
     for model in [Model::Sgb, Model::Sgb2] {
         let mut gb = machine(model, true);

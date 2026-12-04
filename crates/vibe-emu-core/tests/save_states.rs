@@ -482,6 +482,36 @@ fn checksummed_invalid_indices_are_rejected_without_mutation() {
 }
 
 #[test]
+fn partially_completed_vram_dma_can_resume_only_within_its_remaining_block() {
+    let mut gb = machine(Model::Cgb(CgbRevision::RevE), 0, 0);
+    gb.mmu.write_byte(0xff40, 0);
+    for i in 0..16 {
+        gb.mmu.write_byte(0xc000 + i, 0x40 + i as u8);
+    }
+    gb.mmu.write_byte(0xff51, 0xc0);
+    gb.mmu.write_byte(0xff52, 0);
+    gb.mmu.write_byte(0xff53, 0x80);
+    gb.mmu.write_byte(0xff54, 0);
+    gb.mmu.write_byte(0xff55, 0);
+    run(&mut gb, 1);
+    let saved = gb.save_state().unwrap();
+    // One byte has been written. Sixteen more bytes would run past the
+    // block even though the byte count alone fits within a single block.
+    let invalid = edited_state(&saved, |state| {
+        let dma = &mut state["machine"]["mmu"]["hdma"];
+        assert_eq!(dma["burst_bytes"], 15);
+        dma["burst_bytes"] = 16.into();
+    });
+    assert!(gb.load_state(&invalid).is_err());
+    gb.load_state(&saved).unwrap();
+    run(&mut gb, 8);
+    assert!(!gb.mmu.gdma_active());
+    for i in 0..16 {
+        assert_eq!(gb.mmu.read_byte(0x8000 + i), 0x40 + i as u8);
+    }
+}
+
+#[test]
 fn pending_dma_timer_serial_audio_and_rtc_continue_exactly() {
     use vibe_emu_core::serial::NullLinkPort;
     for model in [Model::Mgb, Model::from_cgb_flag(true), Model::Sgb2] {
