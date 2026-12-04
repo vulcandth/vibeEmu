@@ -95,6 +95,8 @@ for `dma_basic` and VRAM for `flood_vram`.
 produce `$01`. `stat_write_glitch_l154_d` expects IF `$E0`, but never clears the
 VBlank request after a full frame; both produce `$E1`. These two remain ignored
 pending hardware/source reconciliation, in addition to unfinished `temp`.
+An independent investigation of the DIV result is open in
+[GBMicrotest issue 3](https://github.com/aappleby/gbmicrotest/issues/3).
 
 [GBMicrotest PR #2](https://github.com/aappleby/gbmicrotest/pull/2) correctly fixes
 the assembled delays in `line_153_lyc_a/b/c`. The cached and freshly downloaded
