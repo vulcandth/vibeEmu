@@ -2423,6 +2423,10 @@ mod inspection_tests {
                 value_match: None,
                 message: None,
             }]);
+            // Peeking must preserve the last CPU cycle on the SGB2 connector.
+            let connector_pins = |mmu: &Mmu| mmu.last_sgb2_bus_cycle().and_then(|c| c.pins_at(5));
+            let pins_before_inspection = connector_pins(&mmu);
+            assert_eq!(pins_before_inspection.is_some(), model == Model::Sgb2);
             let buses = (mmu.data_bus, mmu.main_bus);
             let oam = mmu.ppu.oam;
             // Inspection may populate the derived ROM mapping cache.
@@ -2437,6 +2441,7 @@ mod inspection_tests {
             assert_eq!(mmu.peek_byte(0xFE01), 1);
             assert_eq!(mmu.peek_byte(0xA000), 0x42);
             assert_eq!((mmu.data_bus, mmu.main_bus), buses);
+            assert_eq!(connector_pins(&mmu), pins_before_inspection);
             assert_eq!(mmu.ppu.oam, oam);
             assert!(format!("{:?}", mmu.cart) == cart, "cartridge state changed");
             assert_eq!(mmu.pending_ppu_dots, 4);
@@ -2450,6 +2455,7 @@ mod inspection_tests {
             assert!(mmu.watchpoints.take_hit().is_none());
 
             mmu.read_byte(0xC000);
+            assert!(mmu.last_sgb2_bus_cycle().is_none()); // DMA owns this cycle.
             assert_eq!(mmu.watchpoints.take_hit().unwrap().addr, 0xC000);
             mmu.peek_byte(0xC001);
             mmu.read_byte(0xC002);
