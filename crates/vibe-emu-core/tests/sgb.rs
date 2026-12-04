@@ -185,6 +185,10 @@ fn border_download_through_lcd_preserves_tiles_and_palette_data() {
         }
         map[2050..2052].copy_from_slice(&0x03e0u16.to_le_bytes()); // green border
         upload(&mut gb, 0x14, &map);
+        // Allow the SNES border fade and VRAM copy to finish.
+        for _ in 0..105 {
+            frame(&mut gb);
+        }
         let output = gb.mmu.ppu.display_framebuffer();
         for y in 0..224 {
             for x in 0..256 {
