@@ -12,12 +12,14 @@ Commands executed:
 - `cargo test --release --test apu_quirks -- --include-ignored`
 - `cargo test --release --test bgb_protocol -- --include-ignored`
 - `cargo test --release --test boot_handoff_state -- --include-ignored`
+- `cargo test --release --test bootrom_download -- --include-ignored`
 - `cargo test --release --test bullygb_hacktix -- --include-ignored`
 - `cargo test --release --test cartridge -- --include-ignored`
 - `cargo test --release --test cgb_acid2_rom -- --include-ignored`
 - `cargo test --release --test cgb_acid_hell_rom -- --include-ignored`
 - `cargo test --release --test cgb_sound_roms -- --include-ignored`
 - `cargo test --release --test channel_activation -- --include-ignored`
+- `cargo test --release --test clock_batch -- --include-ignored`
 - `cargo test --release --test cpu -- --include-ignored`
 - `cargo test --release --test cpu_instrs_rom -- --include-ignored`
 - `cargo test --release --test daid -- --include-ignored`
@@ -40,13 +42,16 @@ Commands executed:
 - `cargo test --release --test mooneye_acceptance -- --include-ignored`
 - `cargo test --release --test mooneye_extended -- --include-ignored`
 - `cargo test --release --test oam_bug_rom_singles -- --include-ignored`
+- `cargo test --release --test peripheral_batch -- --include-ignored`
 - `cargo test --release --test pinobatch -- --include-ignored`
 - `cargo test --release --test ppu -- --include-ignored`
 - `cargo test --release --test prehistorik_probe -- --include-ignored`
 - `cargo test --release --test rtc_invalid_banks_test -- --include-ignored`
 - `cargo test --release --test same_suite -- --include-ignored`
+- `cargo test --release --test save_states -- --include-ignored`
 - `cargo test --release --test serial -- --include-ignored`
 - `cargo test --release --test sgb -- --include-ignored`
+- `cargo test --release --test state_buffers -- --include-ignored`
 - `cargo test --release --test strikethrough -- --include-ignored`
 - `cargo test --release --test timer -- --include-ignored`
 - `cargo test --release --test version_api -- --include-ignored`
@@ -60,17 +65,17 @@ Combined exit code: 101
 
 | Category | Passed | Failed | Ignored | Measured | Total | Pass % |
 | --- | --- | --- | --- | --- | --- | --- |
-| ROM Test Suites | 3297 | 1153 | 0 | 0 | 4450 | 74.1% |
-| Integration Tests | 346 | 8 | 0 | 0 | 354 | 97.7% |
-| Unit Tests | 138 | 0 | 0 | 0 | 138 | 100.0% |
+| ROM Test Suites | 4449 | 5 | 0 | 0 | 4454 | 99.9% |
+| Integration Tests | 385 | 2 | 0 | 0 | 387 | 99.5% |
+| Unit Tests | 169 | 0 | 0 | 0 | 169 | 100.0% |
 | Doc Tests | 16 | 0 | 0 | 0 | 16 | 100.0% |
-| **Overall** | 3797 | 1161 | 0 | 0 | 4958 | 76.6% |
+| **Overall** | 5019 | 7 | 0 | 0 | 5026 | 99.9% |
 
 ## Detailed Results
 
 ### ROM Test Suites
 
-#### additional_roms (39/46 passing, 84.8%)
+#### additional_roms (45/46 passing, 97.8%)
 
 | Test | Result |
 | --- | --- |
@@ -99,6 +104,8 @@ Combined exit code: 101
 | `rtc3test/rtc3test.gb/menu1/dmg` | ✅ Pass |
 | `rtc3test/rtc3test.gb/menu2/cgb` | ✅ Pass |
 | `rtc3test/rtc3test.gb/menu2/dmg` | ✅ Pass |
+| `scribbltests/fairylake/fairylake.gb/cgb` | ✅ Pass |
+| `scribbltests/fairylake/fairylake.gb/dmg` | ✅ Pass |
 | `scribbltests/lycscx/lycscx.gb/cgb` | ✅ Pass |
 | `scribbltests/lycscx/lycscx.gb/dmg` | ✅ Pass |
 | `scribbltests/lycscy/lycscy.gb/cgb` | ✅ Pass |
@@ -111,15 +118,13 @@ Combined exit code: 101
 | `scribbltests/statcount/statcount-auto.gb/dmg` | ✅ Pass |
 | `scribbltests/statcount/statcount.gb/cgb` | ✅ Pass |
 | `scribbltests/statcount/statcount.gb/dmg` | ✅ Pass |
+| `scribbltests/winpos/winpos.gb/cgb` | ✅ Pass |
+| `scribbltests/winpos/winpos.gb/dmg` | ✅ Pass |
+| `turtle-tests/window_y_trigger/window_y_trigger.gb/cgb` | ✅ Pass |
+| `turtle-tests/window_y_trigger/window_y_trigger.gb/dmg` | ✅ Pass |
 | `turtle-tests/window_y_trigger_wx_offscreen/window_y_trigger_wx_offscreen.gb/cgb` | ✅ Pass |
 | `turtle-tests/window_y_trigger_wx_offscreen/window_y_trigger_wx_offscreen.gb/dmg` | ✅ Pass |
 | `blargg/oam_bug/rom_singles/7-timing_effect.gb/dmg` | ❌ Fail |
-| `scribbltests/fairylake/fairylake.gb/cgb` | ❌ Fail |
-| `scribbltests/fairylake/fairylake.gb/dmg` | ❌ Fail |
-| `scribbltests/winpos/winpos.gb/cgb` | ❌ Fail |
-| `scribbltests/winpos/winpos.gb/dmg` | ❌ Fail |
-| `turtle-tests/window_y_trigger/window_y_trigger.gb/cgb` | ❌ Fail |
-| `turtle-tests/window_y_trigger/window_y_trigger.gb/dmg` | ❌ Fail |
 
 #### age (119/119 passing, 100.0%)
 
@@ -259,13 +264,17 @@ Combined exit code: 101
 | `bullygb_hacktix__cgb__serial` | ✅ Pass |
 | `bullygb_hacktix__dmg__serial` | ✅ Pass |
 
-#### cartridge (3/3 passing, 100.0%)
+#### cartridge (7/7 passing, 100.0%)
 
 | Test | Result |
 | --- | --- |
 | `battery_ram_saved_to_disk` | ✅ Pass |
+| `failed_rtc_staging_keeps_the_previous_sram` | ✅ Pass |
 | `mbc30_header_detection` | ✅ Pass |
+| `mbc3_and_mbc30_only_timer_headers_create_rtc_files` | ✅ Pass |
 | `mbc3_rtc_state_roundtrips_to_disk` | ✅ Pass |
+| `missing_save_directory_preserves_battery_files_and_allows_retry` | ✅ Pass |
+| `soft_reset_preserves_banks_and_power_cycle_restores_startup_mapping` | ✅ Pass |
 
 #### cgb_acid2_rom (1/1 passing, 100.0%)
 
@@ -348,27 +357,102 @@ Combined exit code: 101
 | `dmg_sound_11_regs_after_power` | ✅ Pass |
 | `dmg_sound_12_wave_write_while_on` | ✅ Pass |
 
-#### gambatte (2303/3429 passing, 67.2%)
+#### gambatte (3429/3429 passing, 100.0%)
 
 | Test | Result |
 | --- | --- |
 | `bgen/bgoff_bgon_sprite_above_window.gbc` | ✅ Pass |
+| `bgen/bgoff_bgon_sprite_below_window.gbc` | ✅ Pass |
+| `bgtiledata/bgtiledata_spx08_1.gbc` | ✅ Pass |
+| `bgtiledata/bgtiledata_spx08_2.gbc` | ✅ Pass |
+| `bgtiledata/bgtiledata_spx08_3.gbc` | ✅ Pass |
+| `bgtiledata/bgtiledata_spx08_4.gbc` | ✅ Pass |
+| `bgtiledata/bgtiledata_spx08_ds_3.gbc` | ✅ Pass |
+| `bgtiledata/bgtiledata_spx08_ds_4.gbc` | ✅ Pass |
+| `bgtiledata/bgtiledata_spx09_1.gbc` | ✅ Pass |
+| `bgtiledata/bgtiledata_spx09_2.gbc` | ✅ Pass |
+| `bgtiledata/bgtiledata_spx09_3.gbc` | ✅ Pass |
+| `bgtiledata/bgtiledata_spx09_4.gbc` | ✅ Pass |
+| `bgtiledata/bgtiledata_spx09_ds_1.gbc` | ✅ Pass |
+| `bgtiledata/bgtiledata_spx09_ds_2.gbc` | ✅ Pass |
+| `bgtiledata/bgtiledata_spx09_ds_3.gbc` | ✅ Pass |
+| `bgtiledata/bgtiledata_spx09_ds_4.gbc` | ✅ Pass |
+| `bgtiledata/bgtiledata_spx0A_1.gbc` | ✅ Pass |
+| `bgtiledata/bgtiledata_spx0A_2.gbc` | ✅ Pass |
+| `bgtiledata/bgtiledata_spx0A_3.gbc` | ✅ Pass |
+| `bgtiledata/bgtiledata_spx0A_4.gbc` | ✅ Pass |
+| `bgtiledata/bgtiledata_spx0B_1.gbc` | ✅ Pass |
+| `bgtiledata/bgtiledata_spx0B_2.gbc` | ✅ Pass |
+| `bgtiledata/bgtiledata_spx0B_3.gbc` | ✅ Pass |
+| `bgtiledata/bgtiledata_spx0B_4.gbc` | ✅ Pass |
+| `bgtilemap/bgtilemap_spx08_1.gbc` | ✅ Pass |
+| `bgtilemap/bgtilemap_spx08_2.gbc` | ✅ Pass |
+| `bgtilemap/bgtilemap_spx08_3.gbc` | ✅ Pass |
+| `bgtilemap/bgtilemap_spx08_4.gbc` | ✅ Pass |
+| `bgtilemap/bgtilemap_spx08_ds_1.gbc` | ✅ Pass |
+| `bgtilemap/bgtilemap_spx08_ds_2.gbc` | ✅ Pass |
+| `bgtilemap/bgtilemap_spx08_ds_3.gbc` | ✅ Pass |
+| `bgtilemap/bgtilemap_spx08_ds_4.gbc` | ✅ Pass |
+| `bgtilemap/bgtilemap_spx09_1.gbc` | ✅ Pass |
+| `bgtilemap/bgtilemap_spx09_2.gbc` | ✅ Pass |
+| `bgtilemap/bgtilemap_spx09_3.gbc` | ✅ Pass |
+| `bgtilemap/bgtilemap_spx09_4.gbc` | ✅ Pass |
+| `bgtilemap/bgtilemap_spx09_ds_1.gbc` | ✅ Pass |
+| `bgtilemap/bgtilemap_spx09_ds_2.gbc` | ✅ Pass |
+| `bgtilemap/bgtilemap_spx09_ds_3.gbc` | ✅ Pass |
+| `bgtilemap/bgtilemap_spx09_ds_4.gbc` | ✅ Pass |
+| `bgtilemap/bgtilemap_spx0A_1.gbc` | ✅ Pass |
+| `bgtilemap/bgtilemap_spx0A_2.gbc` | ✅ Pass |
+| `bgtilemap/bgtilemap_spx0A_3.gbc` | ✅ Pass |
+| `bgtilemap/bgtilemap_spx0A_4.gbc` | ✅ Pass |
+| `bgtilemap/bgtilemap_spx0B_1.gbc` | ✅ Pass |
+| `bgtilemap/bgtilemap_spx0B_2.gbc` | ✅ Pass |
+| `bgtilemap/bgtilemap_spx0B_3.gbc` | ✅ Pass |
+| `bgtilemap/bgtilemap_spx0B_4.gbc` | ✅ Pass |
+| `cgbpal_m3/cgbpal_m3end_1_cgb04c_out7.gbc` | ✅ Pass |
+| `cgbpal_m3/cgbpal_m3end_2_cgb04c_out0.gbc` | ✅ Pass |
+| `cgbpal_m3/cgbpal_m3end_3_cgb04c_out0.gbc` | ✅ Pass |
 | `cgbpal_m3/cgbpal_m3end_4_cgb04c_out1.gbc` | ✅ Pass |
+| `cgbpal_m3/cgbpal_m3end_ds_1_cgb04c_out7.gbc` | ✅ Pass |
+| `cgbpal_m3/cgbpal_m3end_ds_2_cgb04c_out0.gbc` | ✅ Pass |
+| `cgbpal_m3/cgbpal_m3end_ds_3_cgb04c_out0.gbc` | ✅ Pass |
 | `cgbpal_m3/cgbpal_m3end_ds_4_cgb04c_out1.gbc` | ✅ Pass |
+| `cgbpal_m3/cgbpal_m3end_scx2_1_cgb04c_out7.gbc` | ✅ Pass |
+| `cgbpal_m3/cgbpal_m3end_scx2_2_cgb04c_out0.gbc` | ✅ Pass |
+| `cgbpal_m3/cgbpal_m3end_scx2_3_cgb04c_out0.gbc` | ✅ Pass |
 | `cgbpal_m3/cgbpal_m3end_scx2_4_cgb04c_out1.gbc` | ✅ Pass |
+| `cgbpal_m3/cgbpal_m3end_scx3_1_cgb04c_out7.gbc` | ✅ Pass |
+| `cgbpal_m3/cgbpal_m3end_scx3_2_cgb04c_out0.gbc` | ✅ Pass |
+| `cgbpal_m3/cgbpal_m3end_scx3_3_cgb04c_out0.gbc` | ✅ Pass |
 | `cgbpal_m3/cgbpal_m3end_scx3_4_cgb04c_out1.gbc` | ✅ Pass |
+| `cgbpal_m3/cgbpal_m3end_scx5_1_cgb04c_out7.gbc` | ✅ Pass |
+| `cgbpal_m3/cgbpal_m3end_scx5_2_cgb04c_out0.gbc` | ✅ Pass |
+| `cgbpal_m3/cgbpal_m3end_scx5_3_cgb04c_out0.gbc` | ✅ Pass |
 | `cgbpal_m3/cgbpal_m3end_scx5_4_cgb04c_out1.gbc` | ✅ Pass |
+| `cgbpal_m3/cgbpal_m3end_scx5_ds_1_cgb04c_out7.gbc` | ✅ Pass |
+| `cgbpal_m3/cgbpal_m3end_scx5_ds_2_cgb04c_out0.gbc` | ✅ Pass |
+| `cgbpal_m3/cgbpal_m3end_scx5_ds_3_cgb04c_out0.gbc` | ✅ Pass |
 | `cgbpal_m3/cgbpal_m3end_scx5_ds_4_cgb04c_out1.gbc` | ✅ Pass |
 | `cgbpal_m3/cgbpal_m3start_1_cgb04c_out1.gbc` | ✅ Pass |
+| `cgbpal_m3/cgbpal_m3start_2_cgb04c_out0.gbc` | ✅ Pass |
 | `cgbpal_m3/cgbpal_m3start_ds_1_cgb04c_out1.gbc` | ✅ Pass |
+| `cgbpal_m3/cgbpal_m3start_ds_2_cgb04c_out0.gbc` | ✅ Pass |
 | `cgbpal_m3/cgbpal_read_m3start_1_cgb04c_out00.gbc` | ✅ Pass |
+| `cgbpal_m3/cgbpal_read_m3start_2_cgb04c_outFF.gbc` | ✅ Pass |
 | `cgbpal_m3/cgbpal_read_m3start_ds_1_cgb04c_out00.gbc` | ✅ Pass |
+| `cgbpal_m3/cgbpal_read_m3start_ds_2_cgb04c_outFF.gbc` | ✅ Pass |
 | `cgbpal_m3/cgbpal_read_m3start_ds_lcdoffset1_1_cgb04c_out00.gbc` | ✅ Pass |
+| `cgbpal_m3/cgbpal_read_m3start_ds_lcdoffset1_2_cgb04c_outFF.gbc` | ✅ Pass |
 | `cgbpal_m3/cgbpal_read_m3start_lcdoffset1_1_cgb04c_out00.gbc` | ✅ Pass |
+| `cgbpal_m3/cgbpal_read_m3start_lcdoffset1_2_cgb04c_outFF.gbc` | ✅ Pass |
 | `cgbpal_m3/cgbpal_write_m3start_1_cgb04c_out01.gbc` | ✅ Pass |
+| `cgbpal_m3/cgbpal_write_m3start_2_cgb04c_out00.gbc` | ✅ Pass |
 | `cgbpal_m3/cgbpal_write_m3start_ds_1_cgb04c_out01.gbc` | ✅ Pass |
+| `cgbpal_m3/cgbpal_write_m3start_ds_2_cgb04c_out00.gbc` | ✅ Pass |
 | `cgbpal_m3/cgbpal_write_m3start_ds_lcdoffset1_1_cgb04c_out01.gbc` | ✅ Pass |
+| `cgbpal_m3/cgbpal_write_m3start_ds_lcdoffset1_2_cgb04c_out00.gbc` | ✅ Pass |
 | `cgbpal_m3/cgbpal_write_m3start_lcdoffset1_1_cgb04c_out01.gbc` | ✅ Pass |
+| `cgbpal_m3/cgbpal_write_m3start_lcdoffset1_2_cgb04c_out00.gbc` | ✅ Pass |
 | `display_startstate/irq_dmg08_cgb04c_outE1.gbc` | ✅ Pass |
 | `display_startstate/ly_dmg08_out00_cgb04c_out90.gbc` | ✅ Pass |
 | `display_startstate/stat_1_cgb04c_out87.gbc` | ✅ Pass |
@@ -401,65 +485,100 @@ Combined exit code: 101
 | `dma/ff53_bits_cgb04c_outFF.gbc` | ✅ Pass |
 | `dma/ff54_bits_cgb04c_outFF.gbc` | ✅ Pass |
 | `dma/gdma_cycles_2xshort_ds_1_cgb04c_out3.gbc` | ✅ Pass |
+| `dma/gdma_cycles_2xshort_ds_2_cgb04c_out0.gbc` | ✅ Pass |
 | `dma/gdma_cycles_2xshort_scx5_ds_1_cgb04c_out3.gbc` | ✅ Pass |
+| `dma/gdma_cycles_2xshort_scx5_ds_2_cgb04c_out0.gbc` | ✅ Pass |
 | `dma/gdma_cycles_long_1_cgb04c_out3.gbc` | ✅ Pass |
+| `dma/gdma_cycles_long_2_cgb04c_out0.gbc` | ✅ Pass |
 | `dma/gdma_cycles_long_ds_1_cgb04c_out3.gbc` | ✅ Pass |
 | `dma/gdma_cycles_long_ds_2_cgb04c_out0.gbc` | ✅ Pass |
 | `dma/gdma_cycles_long_scx2_1_cgb04c_out3.gbc` | ✅ Pass |
+| `dma/gdma_cycles_long_scx2_2_cgb04c_out0.gbc` | ✅ Pass |
 | `dma/gdma_cycles_long_scx3_1_cgb04c_out3.gbc` | ✅ Pass |
+| `dma/gdma_cycles_long_scx3_2_cgb04c_out0.gbc` | ✅ Pass |
 | `dma/gdma_cycles_long_scx5_1_cgb04c_out3.gbc` | ✅ Pass |
+| `dma/gdma_cycles_long_scx5_2_cgb04c_out0.gbc` | ✅ Pass |
 | `dma/gdma_cycles_long_scx5_ds_1_cgb04c_out3.gbc` | ✅ Pass |
 | `dma/gdma_cycles_long_scx5_ds_2_cgb04c_out0.gbc` | ✅ Pass |
 | `dma/gdma_cycles_short_1_cgb04c_out3.gbc` | ✅ Pass |
+| `dma/gdma_cycles_short_2_cgb04c_out0.gbc` | ✅ Pass |
 | `dma/gdma_cycles_short_ds_1_cgb04c_out3.gbc` | ✅ Pass |
 | `dma/gdma_cycles_short_ds_2_cgb04c_out0.gbc` | ✅ Pass |
 | `dma/gdma_cycles_short_scx2_1_cgb04c_out3.gbc` | ✅ Pass |
+| `dma/gdma_cycles_short_scx2_2_cgb04c_out0.gbc` | ✅ Pass |
 | `dma/gdma_cycles_short_scx3_1_cgb04c_out3.gbc` | ✅ Pass |
+| `dma/gdma_cycles_short_scx3_2_cgb04c_out0.gbc` | ✅ Pass |
 | `dma/gdma_cycles_short_scx5_1_cgb04c_out3.gbc` | ✅ Pass |
+| `dma/gdma_cycles_short_scx5_2_cgb04c_out0.gbc` | ✅ Pass |
 | `dma/gdma_cycles_short_scx5_ds_1_cgb04c_out3.gbc` | ✅ Pass |
 | `dma/gdma_cycles_short_scx5_ds_2_cgb04c_out0.gbc` | ✅ Pass |
 | `dma/gdma_start_1_cgb04c_out1.gbc` | ✅ Pass |
 | `dma/gdma_weird_1_cgb04c_out3.gbc` | ✅ Pass |
+| `dma/gdma_weird_2_cgb04c_out0.gbc` | ✅ Pass |
 | `dma/hdma_cycles_1_cgb04c_out3.gbc` | ✅ Pass |
+| `dma/hdma_cycles_2_cgb04c_out0.gbc` | ✅ Pass |
 | `dma/hdma_cycles_ds_1_cgb04c_out3.gbc` | ✅ Pass |
 | `dma/hdma_cycles_ds_2_cgb04c_out0.gbc` | ✅ Pass |
 | `dma/hdma_cycles_scx2_1_cgb04c_out3.gbc` | ✅ Pass |
+| `dma/hdma_cycles_scx2_2_cgb04c_out0.gbc` | ✅ Pass |
 | `dma/hdma_cycles_scx3_1_cgb04c_out3.gbc` | ✅ Pass |
+| `dma/hdma_cycles_scx3_2_cgb04c_out0.gbc` | ✅ Pass |
 | `dma/hdma_cycles_scx5_1_cgb04c_out3.gbc` | ✅ Pass |
+| `dma/hdma_cycles_scx5_2_cgb04c_out0.gbc` | ✅ Pass |
 | `dma/hdma_cycles_scx5_ds_1_cgb04c_out3.gbc` | ✅ Pass |
 | `dma/hdma_cycles_scx5_ds_2_cgb04c_out0.gbc` | ✅ Pass |
 | `dma/hdma_disable_display_1_cgb04c_out1.gbc` | ✅ Pass |
+| `dma/hdma_disable_display_2_cgb04c_out0.gbc` | ✅ Pass |
 | `dma/hdma_disabled_display_1_cgb04c_out1.gbc` | ✅ Pass |
 | `dma/hdma_disabled_display_2_cgb04c_out0.gbc` | ✅ Pass |
 | `dma/hdma_ei_m3halt_m0unhalt_ly_1_cgb04c_out02.gbc` | ✅ Pass |
+| `dma/hdma_ei_m3halt_m0unhalt_ly_2_cgb04c_out03.gbc` | ✅ Pass |
+| `dma/hdma_late_destl_1_cgb04c_out0.gbc` | ✅ Pass |
 | `dma/hdma_late_destl_2_cgb04c_out1.gbc` | ✅ Pass |
 | `dma/hdma_late_disable_1_cgb04c_out0.gbc` | ✅ Pass |
 | `dma/hdma_late_disable_2_cgb04c_out1.gbc` | ✅ Pass |
+| `dma/hdma_late_disable_ds_1_cgb04c_out0.gbc` | ✅ Pass |
 | `dma/hdma_late_disable_ds_2_cgb04c_out1.gbc` | ✅ Pass |
+| `dma/hdma_late_disable_scx2_1_cgb04c_out0.gbc` | ✅ Pass |
 | `dma/hdma_late_disable_scx2_2_cgb04c_out1.gbc` | ✅ Pass |
 | `dma/hdma_late_disable_scx3_1_cgb04c_out0.gbc` | ✅ Pass |
 | `dma/hdma_late_disable_scx3_2_cgb04c_out1.gbc` | ✅ Pass |
 | `dma/hdma_late_disable_scx5_1_cgb04c_out0.gbc` | ✅ Pass |
 | `dma/hdma_late_disable_scx5_2_cgb04c_out1.gbc` | ✅ Pass |
+| `dma/hdma_late_disable_scx5_ds_1_cgb04c_out0.gbc` | ✅ Pass |
 | `dma/hdma_late_disable_scx5_ds_2_cgb04c_out1.gbc` | ✅ Pass |
 | `dma/hdma_late_ei_m3halt_m2unhalt_ly_scx1_1_cgb04c_out02.gbc` | ✅ Pass |
+| `dma/hdma_late_ei_m3halt_m2unhalt_ly_scx1_2_cgb04c_out03.gbc` | ✅ Pass |
 | `dma/hdma_late_ei_m3halt_m2unhalt_ly_scx1_3_cgb04c_out02.gbc` | ✅ Pass |
+| `dma/hdma_late_ei_m3halt_m2unhalt_ly_scx1_4_cgb04c_out03.gbc` | ✅ Pass |
 | `dma/hdma_late_ei_m3halt_m2unhalt_ly_scx1_5_cgb04c_out02.gbc` | ✅ Pass |
 | `dma/hdma_late_ei_m3halt_m2unhalt_ly_scx1_6_cgb04c_out03.gbc` | ✅ Pass |
 | `dma/hdma_late_ei_m3halt_m2unhalt_pc_scx1_1_cgb04c_outAC.gbc` | ✅ Pass |
 | `dma/hdma_late_ei_m3halt_m2unhalt_pc_scx1_2_cgb04c_outAD.gbc` | ✅ Pass |
 | `dma/hdma_late_ei_m3halt_m2unhalt_pc_scx1_3_cgb04c_outAE.gbc` | ✅ Pass |
 | `dma/hdma_late_enable_1_cgb04c_out1.gbc` | ✅ Pass |
+| `dma/hdma_late_enable_2_cgb04c_out0.gbc` | ✅ Pass |
 | `dma/hdma_late_enable_ds_1_cgb04c_out1.gbc` | ✅ Pass |
+| `dma/hdma_late_enable_ds_2_cgb04c_out0.gbc` | ✅ Pass |
 | `dma/hdma_late_enable_ds_lcdoffset1_1_cgb04c_out1.gbc` | ✅ Pass |
+| `dma/hdma_late_enable_ds_lcdoffset1_2_cgb04c_out0.gbc` | ✅ Pass |
 | `dma/hdma_late_enable_lcdoffset3_1_cgb04c_out1.gbc` | ✅ Pass |
+| `dma/hdma_late_enable_lcdoffset3_2_cgb04c_out0.gbc` | ✅ Pass |
+| `dma/hdma_late_if_and_ie_halt_1_cgb04c_out00.gbc` | ✅ Pass |
 | `dma/hdma_late_if_and_ie_halt_2_cgb04c_out02.gbc` | ✅ Pass |
+| `dma/hdma_late_length_1_cgb04c_out0.gbc` | ✅ Pass |
 | `dma/hdma_late_length_2_cgb04c_out1.gbc` | ✅ Pass |
+| `dma/hdma_late_m0halt_1_cgb04c_out00.gbc` | ✅ Pass |
 | `dma/hdma_late_m0halt_2_cgb04c_outFF.gbc` | ✅ Pass |
+| `dma/hdma_late_m0halt_ds_1_cgb04c_out00.gbc` | ✅ Pass |
 | `dma/hdma_late_m0halt_ds_2_cgb04c_outFF.gbc` | ✅ Pass |
+| `dma/hdma_late_m0halt_ds_lcdoffset1_1_cgb04c_out00.gbc` | ✅ Pass |
 | `dma/hdma_late_m0halt_ds_lcdoffset1_2_cgb04c_outFF.gbc` | ✅ Pass |
+| `dma/hdma_late_m0halt_lcdoffset3_1_cgb04c_out00.gbc` | ✅ Pass |
 | `dma/hdma_late_m0halt_lcdoffset3_2_cgb04c_outFF.gbc` | ✅ Pass |
+| `dma/hdma_late_m0unhalt_1_cgb04c_out00.gbc` | ✅ Pass |
 | `dma/hdma_late_m0unhalt_2_cgb04c_outFF.gbc` | ✅ Pass |
+| `dma/hdma_late_m0unhalt_ds_1_cgb04c_out00.gbc` | ✅ Pass |
 | `dma/hdma_late_m0unhalt_ds_2_cgb04c_outFF.gbc` | ✅ Pass |
 | `dma/hdma_late_m3halt_m0unhalt_scx1_1_cgb04c_outFF.gbc` | ✅ Pass |
 | `dma/hdma_late_m3halt_m0unhalt_scx1_2_cgb04c_outFF.gbc` | ✅ Pass |
@@ -470,58 +589,136 @@ Combined exit code: 101
 | `dma/hdma_late_m3halt_m0unhalt_scx2_3_cgb04c_outFF.gbc` | ✅ Pass |
 | `dma/hdma_late_m3halt_m0unhalt_scx2_4_cgb04c_outFF.gbc` | ✅ Pass |
 | `dma/hdma_late_m3halt_m2unhalt_inc_scx1_1_cgb04c_out01.gbc` | ✅ Pass |
+| `dma/hdma_late_m3halt_m2unhalt_inc_scx1_2_cgb04c_out02.gbc` | ✅ Pass |
 | `dma/hdma_late_m3halt_m2unhalt_inc_scx1_3_cgb04c_out01.gbc` | ✅ Pass |
 | `dma/hdma_late_m3halt_m2unhalt_inc_scx2_1_cgb04c_out01.gbc` | ✅ Pass |
+| `dma/hdma_late_m3halt_m2unhalt_inc_scx2_2_cgb04c_out02.gbc` | ✅ Pass |
 | `dma/hdma_late_m3halt_m2unhalt_inc_scx2_3_cgb04c_out01.gbc` | ✅ Pass |
 | `dma/hdma_late_m3halt_m2unhalt_ly_scx1_1_cgb04c_out02.gbc` | ✅ Pass |
+| `dma/hdma_late_m3halt_m2unhalt_ly_scx1_2_cgb04c_out03.gbc` | ✅ Pass |
 | `dma/hdma_late_m3halt_m2unhalt_ly_scx1_3_cgb04c_out02.gbc` | ✅ Pass |
+| `dma/hdma_late_m3halt_m2unhalt_ly_scx1_4_cgb04c_out03.gbc` | ✅ Pass |
 | `dma/hdma_late_m3halt_m2unhalt_ly_scx1_5_cgb04c_out02.gbc` | ✅ Pass |
 | `dma/hdma_late_m3halt_m2unhalt_ly_scx1_6_cgb04c_out03.gbc` | ✅ Pass |
 | `dma/hdma_late_m3halt_m2unhalt_ly_scx2_1_cgb04c_out02.gbc` | ✅ Pass |
+| `dma/hdma_late_m3halt_m2unhalt_ly_scx2_2_cgb04c_out03.gbc` | ✅ Pass |
 | `dma/hdma_late_m3halt_m2unhalt_ly_scx2_3_cgb04c_out02.gbc` | ✅ Pass |
+| `dma/hdma_late_m3halt_m2unhalt_ly_scx2_4_cgb04c_out03.gbc` | ✅ Pass |
 | `dma/hdma_late_m3halt_m2unhalt_ly_scx2_5_cgb04c_out02.gbc` | ✅ Pass |
 | `dma/hdma_late_m3halt_m2unhalt_ly_scx2_6_cgb04c_out03.gbc` | ✅ Pass |
+| `dma/hdma_late_m3halt_m2unhalt_scx1_1_cgb04c_out00.gbc` | ✅ Pass |
 | `dma/hdma_late_m3halt_m2unhalt_scx1_2_cgb04c_outFF.gbc` | ✅ Pass |
+| `dma/hdma_late_m3halt_m2unhalt_scx2_1_cgb04c_out00.gbc` | ✅ Pass |
 | `dma/hdma_late_m3halt_m2unhalt_scx2_2_cgb04c_outFF.gbc` | ✅ Pass |
+| `dma/hdma_late_m3speedchange_hdma5_scx1_1_cgb04c_out00.gbc` | ✅ Pass |
+| `dma/hdma_late_m3speedchange_hdma5_scx1_2_cgb04c_out80.gbc` | ✅ Pass |
 | `dma/hdma_late_m3speedchange_hdma5_scx1_3_cgb04c_outFF.gbc` | ✅ Pass |
+| `dma/hdma_late_m3speedchange_hdma5_scx1_ds_1_cgb04c_out00.gbc` | ✅ Pass |
 | `dma/hdma_late_m3speedchange_hdma5_scx1_ds_2_cgb04c_outFF.gbc` | ✅ Pass |
+| `dma/hdma_late_m3speedchange_hdma5_scx2_1_cgb04c_out00.gbc` | ✅ Pass |
+| `dma/hdma_late_m3speedchange_hdma5_scx2_2_cgb04c_out80.gbc` | ✅ Pass |
 | `dma/hdma_late_m3speedchange_hdma5_scx2_3_cgb04c_outFF.gbc` | ✅ Pass |
+| `dma/hdma_late_m3speedchange_hdma5_scx2_ds_1_cgb04c_out00.gbc` | ✅ Pass |
 | `dma/hdma_late_m3speedchange_hdma5_scx2_ds_2_cgb04c_outFF.gbc` | ✅ Pass |
+| `dma/hdma_late_m3speedchange_inc_scx1_1_cgb04c_out01.gbc` | ✅ Pass |
 | `dma/hdma_late_m3speedchange_inc_scx1_2_cgb04c_out02.gbc` | ✅ Pass |
+| `dma/hdma_late_m3speedchange_inc_scx1_3_cgb04c_out01.gbc` | ✅ Pass |
+| `dma/hdma_late_m3speedchange_ly_scx1_1_cgb04c_out92.gbc` | ✅ Pass |
 | `dma/hdma_late_m3speedchange_ly_scx1_2_cgb04c_out93.gbc` | ✅ Pass |
+| `dma/hdma_late_m3speedchange_ly_scx1_3_cgb04c_out92.gbc` | ✅ Pass |
 | `dma/hdma_late_m3speedchange_ly_scx1_4_cgb04c_out93.gbc` | ✅ Pass |
 | `dma/hdma_late_m3speedchange_ly_scx1_5_cgb04c_out92.gbc` | ✅ Pass |
+| `dma/hdma_late_m3speedchange_ly_scx1_6_cgb04c_out93.gbc` | ✅ Pass |
+| `dma/hdma_late_m3speedchange_read_hdmadst00_scx1_1_cgb04c_out00.gbc` | ✅ Pass |
 | `dma/hdma_late_m3speedchange_read_hdmadst00_scx1_2_cgb04c_out9F.gbc` | ✅ Pass |
+| `dma/hdma_late_m3speedchange_read_hdmadst00_scx1_ds_1_cgb04c_out00.gbc` | ✅ Pass |
 | `dma/hdma_late_m3speedchange_read_hdmadst00_scx1_ds_2_cgb04c_out9F.gbc` | ✅ Pass |
+| `dma/hdma_late_m3speedchange_read_hdmadst00_scx2_1_cgb04c_out00.gbc` | ✅ Pass |
 | `dma/hdma_late_m3speedchange_read_hdmadst00_scx2_2_cgb04c_out9F.gbc` | ✅ Pass |
+| `dma/hdma_late_m3speedchange_read_hdmadst00_scx2_ds_1_cgb04c_out00.gbc` | ✅ Pass |
 | `dma/hdma_late_m3speedchange_read_hdmadst00_scx2_ds_2_cgb04c_out9F.gbc` | ✅ Pass |
+| `dma/hdma_late_m3speedchange_tima_scx1_ds_1_cgb04c_outF3.gbc` | ✅ Pass |
+| `dma/hdma_late_m3speedchange_tima_scx1_ds_2_cgb04c_outF4.gbc` | ✅ Pass |
+| `dma/hdma_late_m3speedchange_tima_scx1_ds_3_cgb04c_outF6.gbc` | ✅ Pass |
+| `dma/hdma_late_m3speedchange_tima_scx1_ds_4_cgb04c_outF7.gbc` | ✅ Pass |
 | `dma/hdma_late_m3speedchange_tima_scx1_ds_5_cgb04c_outF8.gbc` | ✅ Pass |
 | `dma/hdma_late_m3speedchange_tima_scx1_ds_6_cgb04c_outF9.gbc` | ✅ Pass |
+| `dma/hdma_late_speedchange_inc_scx1_ds_1_cgb04c_out01.gbc` | ✅ Pass |
 | `dma/hdma_late_speedchange_inc_scx1_ds_2_cgb04c_out02.gbc` | ✅ Pass |
+| `dma/hdma_late_speedchange_inc_scx1_ds_3_cgb04c_out01.gbc` | ✅ Pass |
+| `dma/hdma_late_wrambank_1_cgb04c_out0.gbc` | ✅ Pass |
 | `dma/hdma_late_wrambank_2_cgb04c_out1.gbc` | ✅ Pass |
 | `dma/hdma_m0halt_late_m3unhalt_scx1_1_cgb04c_outFF.gbc` | ✅ Pass |
+| `dma/hdma_m0halt_late_m3unhalt_scx1_2_cgb04c_out00.gbc` | ✅ Pass |
 | `dma/hdma_m0speedchange_late_m3wakeup_scx1_1_cgb04c_outFF.gbc` | ✅ Pass |
+| `dma/hdma_m0speedchange_late_m3wakeup_scx1_2_cgb04c_out00.gbc` | ✅ Pass |
 | `dma/hdma_m0speedchange_late_m3wakeup_scx2_1_cgb04c_outFF.gbc` | ✅ Pass |
+| `dma/hdma_m0speedchange_late_m3wakeup_scx2_2_cgb04c_out00.gbc` | ✅ Pass |
 | `dma/hdma_m1halt_m0unhalt_hdma5_cgb04c_outFF.gbc` | ✅ Pass |
 | `dma/hdma_m2halt_m0unhalt_hdma5_cgb04c_outFF.gbc` | ✅ Pass |
 | `dma/hdma_m3halt_m0unhalt_ly_1_cgb04c_out02.gbc` | ✅ Pass |
+| `dma/hdma_m3halt_m0unhalt_ly_2_cgb04c_out03.gbc` | ✅ Pass |
+| `dma/hdma_m3halt_m1unhalt_hdma5_cgb04c_out00.gbc` | ✅ Pass |
 | `dma/hdma_m3speedchange_late_m0wakeup_1_cgb04c_outFF.gbc` | ✅ Pass |
+| `dma/hdma_m3speedchange_late_m0wakeup_2_cgb04c_out00.gbc` | ✅ Pass |
+| `dma/hdma_pc_7ffe_cgb04c_out02.gbc` | ✅ Pass |
+| `dma/hdma_start_1_cgb04c_out0.gbc` | ✅ Pass |
 | `dma/hdma_start_2_cgb04c_out1.gbc` | ✅ Pass |
+| `dma/hdma_start_ds_1_cgb04c_out0.gbc` | ✅ Pass |
 | `dma/hdma_start_ds_2_cgb04c_out1.gbc` | ✅ Pass |
+| `dma/hdma_start_ly0_1_cgb04c_out0.gbc` | ✅ Pass |
 | `dma/hdma_start_ly0_2_cgb04c_out1.gbc` | ✅ Pass |
+| `dma/hdma_start_scx2_1_cgb04c_out0.gbc` | ✅ Pass |
 | `dma/hdma_start_scx2_2_cgb04c_out1.gbc` | ✅ Pass |
+| `dma/hdma_start_scx3_1_cgb04c_out0.gbc` | ✅ Pass |
 | `dma/hdma_start_scx3_2_cgb04c_out1.gbc` | ✅ Pass |
+| `dma/hdma_start_scx5_1_cgb04c_out0.gbc` | ✅ Pass |
 | `dma/hdma_start_scx5_2_cgb04c_out1.gbc` | ✅ Pass |
+| `dma/hdma_start_scx5_ds_1_cgb04c_out0.gbc` | ✅ Pass |
 | `dma/hdma_start_scx5_ds_2_cgb04c_out1.gbc` | ✅ Pass |
+| `dma/hdma_transition_7fffhalt_inc_m3unhalt_cgb04c_out01.gbc` | ✅ Pass |
+| `dma/hdma_transition_ei_halt_late_unhalt_ldaaimm_hdma_scx1_1_cgb04c_out00.gbc` | ✅ Pass |
+| `dma/hdma_transition_ei_halt_late_unhalt_ldaaimm_hdma_scx1_2_cgb04c_out02.gbc` | ✅ Pass |
+| `dma/hdma_transition_ei_halt_late_unhalt_scx1_1_cgb04c_out00.gbc` | ✅ Pass |
 | `dma/hdma_transition_ei_halt_late_unhalt_scx1_2_cgb04c_outFF.gbc` | ✅ Pass |
 | `dma/hdma_transition_halt_hdmadst_unhalt_cgb04c_out01.gbc` | ✅ Pass |
+| `dma/hdma_transition_halt_late_unhalt_ldaaimm_hdma_scx1_1_cgb04c_out00.gbc` | ✅ Pass |
+| `dma/hdma_transition_halt_late_unhalt_ldaaimm_hdma_scx1_2_cgb04c_out02.gbc` | ✅ Pass |
+| `dma/hdma_transition_halt_late_unhalt_scx1_1_cgb04c_out00.gbc` | ✅ Pass |
 | `dma/hdma_transition_halt_late_unhalt_scx1_2_cgb04c_outFF.gbc` | ✅ Pass |
+| `dma/hdma_transition_halt_m0unhalt_ldaaimm_scx1_cgb04c_out02.gbc` | ✅ Pass |
+| `dma/hdma_transition_oamdma_1_cgb04c_out509E529C.gbc` | ✅ Pass |
+| `dma/hdma_transition_oamdma_2_cgb04c_out67.gbc` | ✅ Pass |
+| `dma/hdma_transition_speedchange_7fffstop_inc_cgb04c_out02.gbc` | ✅ Pass |
+| `dma/hdma_transition_speedchange_hdmalen00_hdma5_scx1_cgb04c_out80.gbc` | ✅ Pass |
+| `dma/hdma_transition_speedchange_hdmalen01_hdma5_scx1_cgb04c_out81.gbc` | ✅ Pass |
+| `dma/hdma_transition_speedchange_hdmalen01_hdmadst10_scx1_cgb04c_out00.gbc` | ✅ Pass |
 | `dma/hdma_transition_speedchange_hdmalen7f_hdma5_scx1_cgb04c_outFF.gbc` | ✅ Pass |
+| `dma/hdma_transition_speedchange_hdmalen7f_hdmadst10_scx1_cgb04c_out00.gbc` | ✅ Pass |
 | `dma/hdma_transition_speedchange_ldaaimm_scx1_cgb04c_outFF.gbc` | ✅ Pass |
 | `dma/hdma_transition_speedchange_ldaaimm_scx1_ds_cgb04c_out03.gbc` | ✅ Pass |
+| `dma/hdma_transition_speedchange_oamdma_cgb04c_out71.gbc` | ✅ Pass |
 | `dma/hdma_vs_m0int_pc_scx1_1_cgb04c_out1033.gbc` | ✅ Pass |
 | `dma/hdma_vs_m0int_pc_scx1_2_cgb04c_out1033.gbc` | ✅ Pass |
+| `dma/late_gdma_pc_7ffe_1_cgb04c_out02.gbc` | ✅ Pass |
 | `dma/late_gdma_pc_7ffe_2_cgb04c_out00.gbc` | ✅ Pass |
+| `dmgpalette_during_m3/dmgpalette_during_m3_1.gb` | ✅ Pass |
+| `dmgpalette_during_m3/dmgpalette_during_m3_2.gb` | ✅ Pass |
+| `dmgpalette_during_m3/dmgpalette_during_m3_3.gb` | ✅ Pass |
+| `dmgpalette_during_m3/dmgpalette_during_m3_4.gb` | ✅ Pass |
+| `dmgpalette_during_m3/dmgpalette_during_m3_5.gb` | ✅ Pass |
+| `dmgpalette_during_m3/dmgpalette_during_m3_scx1_1.gb` | ✅ Pass |
+| `dmgpalette_during_m3/dmgpalette_during_m3_scx1_4.gb` | ✅ Pass |
+| `dmgpalette_during_m3/dmgpalette_during_m3_scx2_1.gb` | ✅ Pass |
+| `dmgpalette_during_m3/lycint_dmgpalette_during_m3_1.gb` | ✅ Pass |
+| `dmgpalette_during_m3/lycint_dmgpalette_during_m3_2.gb` | ✅ Pass |
+| `dmgpalette_during_m3/lycint_dmgpalette_during_m3_3.gb` | ✅ Pass |
+| `dmgpalette_during_m3/lycint_dmgpalette_during_m3_4.gb` | ✅ Pass |
+| `dmgpalette_during_m3/scx3/dmgpalette_during_m3_1.gb` | ✅ Pass |
+| `dmgpalette_during_m3/scx3/dmgpalette_during_m3_2.gb` | ✅ Pass |
+| `dmgpalette_during_m3/scx3/dmgpalette_during_m3_3.gb` | ✅ Pass |
+| `dmgpalette_during_m3/scx3/dmgpalette_during_m3_4.gb` | ✅ Pass |
+| `dmgpalette_during_m3/scx3/dmgpalette_during_m3_5.gb` | ✅ Pass |
 | `enable_display/disable_display_regs_1_dmg08_cgb04c_out66e46666009266666666.gbc` | ✅ Pass |
 | `enable_display/disable_display_regs_2_dmg08_cgb04c_out66e06666006666666666.gbc` | ✅ Pass |
 | `enable_display/disable_display_regs_3_dmg08_cgb04c_out91e06666006666666666.gbc` | ✅ Pass |
@@ -533,6 +730,7 @@ Combined exit code: 101
 | `enable_display/enable_display_ly0_oambusy_read_ds_2_cgb04c_out7.gbc` | ✅ Pass |
 | `enable_display/enable_display_ly0_sprites_m0stat_1_dmg08_cgb04c_out3.gbc` | ✅ Pass |
 | `enable_display/enable_display_ly0_sprites_m0stat_2_dmg08_cgb04c_out0.gbc` | ✅ Pass |
+| `enable_display/enable_display_ly0_wemaster_1_dmg08_cgb04c_out3.gbc` | ✅ Pass |
 | `enable_display/enable_display_ly0_wemaster_2_dmg08_cgb04c_out3.gbc` | ✅ Pass |
 | `enable_display/frame0_ly_count_1_dmg08_cgb04c_out99.gbc` | ✅ Pass |
 | `enable_display/frame0_ly_count_2_dmg08_cgb04c_out9A.gbc` | ✅ Pass |
@@ -554,6 +752,7 @@ Combined exit code: 101
 | `enable_display/frame0_m2irq_count_2_dmg08_cgb04c_out91.gbc` | ✅ Pass |
 | `enable_display/frame0_m2irq_count_ds_1_cgb04c_out98.gbc` | ✅ Pass |
 | `enable_display/frame0_m2irq_count_ds_2_cgb04c_out91.gbc` | ✅ Pass |
+| `enable_display/frame0_m2stat_count_1_dmg08_cgb04c_out91.gbc` | ✅ Pass |
 | `enable_display/frame0_m2stat_count_2_dmg08_cgb04c_out90.gbc` | ✅ Pass |
 | `enable_display/frame0_m2stat_count_ds_1_cgb04c_out91.gbc` | ✅ Pass |
 | `enable_display/frame0_m2stat_count_ds_2_cgb04c_out90.gbc` | ✅ Pass |
@@ -581,6 +780,7 @@ Combined exit code: 101
 | `enable_display/frame1_m2irq_count_2_dmg08_cgb04c_out91.gbc` | ✅ Pass |
 | `enable_display/frame1_m2irq_count_ds_1_cgb04c_out98.gbc` | ✅ Pass |
 | `enable_display/frame1_m2irq_count_ds_2_cgb04c_out91.gbc` | ✅ Pass |
+| `enable_display/frame1_m2stat_count_1_dmg08_cgb04c_out91.gbc` | ✅ Pass |
 | `enable_display/frame1_m2stat_count_2_dmg08_cgb04c_out90.gbc` | ✅ Pass |
 | `enable_display/frame1_m2stat_count_ds_1_cgb04c_out91.gbc` | ✅ Pass |
 | `enable_display/frame1_m2stat_count_ds_2_cgb04c_out90.gbc` | ✅ Pass |
@@ -595,15 +795,23 @@ Combined exit code: 101
 | `enable_display/lcdcenable_lyc0irq_1_dmg08_cgb04c_out2.gbc` | ✅ Pass |
 | `enable_display/lcdcenable_lyc0irq_2_dmg08_cgb04c_out0.gbc` | ✅ Pass |
 | `enable_display/ly0_late_cgbpr_1_cgb04c_out55.gbc` | ✅ Pass |
+| `enable_display/ly0_late_cgbpr_2_cgb04c_outFF.gbc` | ✅ Pass |
 | `enable_display/ly0_late_cgbpr_ds_1_cgb04c_out55.gbc` | ✅ Pass |
+| `enable_display/ly0_late_cgbpr_ds_2_cgb04c_outFF.gbc` | ✅ Pass |
 | `enable_display/ly0_late_cgbpw_1_cgb04c_outAA.gbc` | ✅ Pass |
+| `enable_display/ly0_late_cgbpw_2_cgb04c_out55.gbc` | ✅ Pass |
 | `enable_display/ly0_late_cgbpw_ds_1_cgb04c_outAA.gbc` | ✅ Pass |
+| `enable_display/ly0_late_cgbpw_ds_2_cgb04c_out55.gbc` | ✅ Pass |
 | `enable_display/ly0_late_oamw_1_dmg08_cgb04c_outAA.gbc` | ✅ Pass |
 | `enable_display/ly0_late_oamw_2_dmg08_cgb04c_out55.gbc` | ✅ Pass |
 | `enable_display/ly0_late_oamw_ds_1_cgb04c_outAA.gbc` | ✅ Pass |
 | `enable_display/ly0_late_oamw_ds_2_cgb04c_out55.gbc` | ✅ Pass |
+| `enable_display/ly0_late_scx7_m3stat_scx0_1_dmg08_cgb04c_out87.gbc` | ✅ Pass |
+| `enable_display/ly0_late_scx7_m3stat_scx0_2_dmg08_out87_cgb04c_out84.gbc` | ✅ Pass |
 | `enable_display/ly0_late_scx7_m3stat_scx0_3_dmg08_cgb04c_out84.gbc` | ✅ Pass |
+| `enable_display/ly0_late_scx7_m3stat_scx1_1_dmg08_cgb04c_out87.gbc` | ✅ Pass |
 | `enable_display/ly0_late_scx7_m3stat_scx1_2_dmg08_cgb04c_out84.gbc` | ✅ Pass |
+| `enable_display/ly0_late_scx7_m3stat_scx3_1_dmg08_cgb04c_out87.gbc` | ✅ Pass |
 | `enable_display/ly0_late_scx7_m3stat_scx3_2_dmg08_cgb04c_out84.gbc` | ✅ Pass |
 | `enable_display/ly0_late_vramr_1_dmg08_cgb04c_out55.gbc` | ✅ Pass |
 | `enable_display/ly0_late_vramr_2_dmg08_outFF_cgb04c_out55.gbc` | ✅ Pass |
@@ -611,6 +819,7 @@ Combined exit code: 101
 | `enable_display/ly0_late_vramr_ds_1_cgb04c_out55.gbc` | ✅ Pass |
 | `enable_display/ly0_late_vramr_ds_2_cgb04c_outFF.gbc` | ✅ Pass |
 | `enable_display/ly0_late_vramw_1_dmg08_cgb04c_outAA.gbc` | ✅ Pass |
+| `enable_display/ly0_late_vramw_2_dmg08_out55_cgb04c_outAA.gbc` | ✅ Pass |
 | `enable_display/ly0_late_vramw_3_dmg08_cgb04c_out55.gbc` | ✅ Pass |
 | `enable_display/ly0_m0irq_scx0_1_dmg08_cgb04c_outE0.gbc` | ✅ Pass |
 | `enable_display/ly0_m0irq_scx0_2_dmg08_cgb04c_outE2.gbc` | ✅ Pass |
@@ -621,6 +830,7 @@ Combined exit code: 101
 | `enable_display/ly0_m0irq_scx1_ds_1_cgb04c_outE0.gbc` | ✅ Pass |
 | `enable_display/ly0_m0irq_scx1_ds_2_cgb04c_outE2.gbc` | ✅ Pass |
 | `enable_display/ly1_late_cgbpw_1_cgb04c_outAA.gbc` | ✅ Pass |
+| `enable_display/ly1_late_cgbpw_2_cgb04c_out55.gbc` | ✅ Pass |
 | `enable_display/ly_dmg08_cgb04c_out00.gbc` | ✅ Pass |
 | `enable_display/nextstat_1_dmg08_cgb04c_out84.gbc` | ✅ Pass |
 | `enable_display/nextstat_2_dmg08_cgb04c_out87.gbc` | ✅ Pass |
@@ -632,6 +842,7 @@ Combined exit code: 101
 | `halt/late_m0int_halt_m0stat_scx2_1b_dmg08_cgb04c_out2.gbc` | ✅ Pass |
 | `halt/late_m0int_halt_m0stat_scx2_2a_dmg08_cgb04c_out0.gbc` | ✅ Pass |
 | `halt/late_m0int_halt_m0stat_scx2_2b_dmg08_cgb04c_out2.gbc` | ✅ Pass |
+| `halt/late_m0int_halt_m0stat_scx2_3a_dmg08_cgb04c_out0.gbc` | ✅ Pass |
 | `halt/late_m0int_halt_m0stat_scx2_3b_dmg08_cgb04c_out2.gbc` | ✅ Pass |
 | `halt/late_m0int_halt_m0stat_scx2_4a_dmg08_cgb04c_out0.gbc` | ✅ Pass |
 | `halt/late_m0int_halt_m0stat_scx2_4b_dmg08_cgb04c_out2.gbc` | ✅ Pass |
@@ -639,6 +850,9 @@ Combined exit code: 101
 | `halt/late_m0int_halt_m0stat_scx3_1b_dmg08_out0_cgb04c_out2.gbc` | ✅ Pass |
 | `halt/late_m0int_halt_m0stat_scx3_1c_dmg08_cgb04c_out2.gbc` | ✅ Pass |
 | `halt/late_m0int_halt_m0stat_scx3_2a_dmg08_cgb04c_out0.gbc` | ✅ Pass |
+| `halt/late_m0int_halt_m0stat_scx3_2b_dmg08_cgb04c_out2.gbc` | ✅ Pass |
+| `halt/late_m0int_halt_m0stat_scx3_3a_dmg08_cgb04c_out0.gbc` | ✅ Pass |
+| `halt/late_m0int_halt_m0stat_scx3_3b_dmg08_out0_cgb04c_out2.gbc` | ✅ Pass |
 | `halt/late_m0int_halt_m0stat_scx3_3c_dmg08_cgb04c_out2.gbc` | ✅ Pass |
 | `halt/late_m0int_halt_m0stat_scx3_4a_dmg08_cgb04c_out0.gbc` | ✅ Pass |
 | `halt/late_m0int_halt_m0stat_scx3_4b_dmg08_out0_cgb04c_out2.gbc` | ✅ Pass |
@@ -659,6 +873,7 @@ Combined exit code: 101
 | `halt/late_m0irq_halt_m0stat_scx3_1b_dmg08_out0_cgb04c_out2.gbc` | ✅ Pass |
 | `halt/late_m0irq_halt_m0stat_scx3_1c_dmg08_cgb04c_out2.gbc` | ✅ Pass |
 | `halt/late_m0irq_halt_m0stat_scx3_2a_dmg08_cgb04c_out0.gbc` | ✅ Pass |
+| `halt/late_m0irq_halt_m0stat_scx3_2b_dmg08_cgb04c_out2.gbc` | ✅ Pass |
 | `halt/late_m0irq_halt_m0stat_scx3_3a_dmg08_cgb04c_out0.gbc` | ✅ Pass |
 | `halt/late_m0irq_halt_m0stat_scx3_3b_dmg08_cgb04c_out2.gbc` | ✅ Pass |
 | `halt/late_m0irq_halt_m0stat_scx3_4a_dmg08_cgb04c_out0.gbc` | ✅ Pass |
@@ -674,6 +889,7 @@ Combined exit code: 101
 | `halt/m0int_m0stat_scx3_2_dmg08_out0_cgb04c_out2.gbc` | ✅ Pass |
 | `halt/m0int_m0stat_scx3_3_dmg08_cgb04c_out2.gbc` | ✅ Pass |
 | `halt/m0int_m0stat_scx3_ds_1_cgb04c_out0.gbc` | ✅ Pass |
+| `halt/m0int_m0stat_scx3_ds_2_cgb04c_out2.gbc` | ✅ Pass |
 | `halt/m0int_m0stat_scx4_1_dmg08_cgb04c_out0.gbc` | ✅ Pass |
 | `halt/m0int_m0stat_scx4_2_dmg08_out0_cgb04c_out2.gbc` | ✅ Pass |
 | `halt/m0int_m0stat_scx4_3_dmg08_cgb04c_out2.gbc` | ✅ Pass |
@@ -687,6 +903,7 @@ Combined exit code: 101
 | `halt/m0irq_m0stat_scx3_2_dmg08_out0_cgb04c_out2.gbc` | ✅ Pass |
 | `halt/m0irq_m0stat_scx3_3_dmg08_cgb04c_out2.gbc` | ✅ Pass |
 | `halt/m0irq_m0stat_scx3_ds_1_cgb04c_out0.gbc` | ✅ Pass |
+| `halt/m0irq_m0stat_scx3_ds_2_cgb04c_out2.gbc` | ✅ Pass |
 | `halt/m0irq_m0stat_scx4_1_dmg08_cgb04c_out0.gbc` | ✅ Pass |
 | `halt/m0irq_m0stat_scx4_2_dmg08_out0_cgb04c_out2.gbc` | ✅ Pass |
 | `halt/m0irq_m0stat_scx4_3_dmg08_cgb04c_out2.gbc` | ✅ Pass |
@@ -702,6 +919,7 @@ Combined exit code: 101
 | `halt/noime_m2irq_m0stat_1_dmg08_cgb04c_out0.gbc` | ✅ Pass |
 | `halt/noime_m2irq_m0stat_2_dmg08_cgb04c_out2.gbc` | ✅ Pass |
 | `irq_precedence/hdma_vs_m0_scx1_cgb04c_out1234.gbc` | ✅ Pass |
+| `irq_precedence/hdma_vs_m0_scx2_cgb04c_out0183.gbc` | ✅ Pass |
 | `irq_precedence/hdma_vs_m0_scx2_halt_cgb04c_out1234.gbc` | ✅ Pass |
 | `irq_precedence/hdma_vs_m0_scx3_cgb04c_out1234.gbc` | ✅ Pass |
 | `irq_precedence/if_and_ie_0_if_1_dmg08_cgb04c_outE4.gbc` | ✅ Pass |
@@ -710,20 +928,31 @@ Combined exit code: 101
 | `irq_precedence/if_and_ie_0_vector_2_dmg08_cgb04c_out50.gbc` | ✅ Pass |
 | `irq_precedence/if_and_ie_0_vector_3_dmg08_cgb04c_out00.gbc` | ✅ Pass |
 | `irq_precedence/if_and_ie_0_vector_4_dmg08_cgb04c_out50.gbc` | ✅ Pass |
+| `irq_precedence/late_hdma_vs_ei_scx1_1_cgb04c_out102E.gbc` | ✅ Pass |
 | `irq_precedence/late_hdma_vs_ei_scx1_2_cgb04c_out1234.gbc` | ✅ Pass |
+| `irq_precedence/late_hdma_vs_ei_scx2_1_cgb04c_out102F.gbc` | ✅ Pass |
 | `irq_precedence/late_hdma_vs_ei_scx2_2_cgb04c_out1234.gbc` | ✅ Pass |
+| `irq_precedence/late_hdma_vs_ie_scx1_1_cgb04c_out102E.gbc` | ✅ Pass |
 | `irq_precedence/late_hdma_vs_ie_scx1_2_cgb04c_out1234.gbc` | ✅ Pass |
+| `irq_precedence/late_hdma_vs_ie_scx2_1_cgb04c_out102F.gbc` | ✅ Pass |
 | `irq_precedence/late_hdma_vs_ie_scx2_2_cgb04c_out1234.gbc` | ✅ Pass |
 | `irq_precedence/late_hdma_vs_tima_scx1_1_cgb04c_out1234.gbc` | ✅ Pass |
+| `irq_precedence/late_hdma_vs_tima_scx1_2_cgb04c_out11E9.gbc` | ✅ Pass |
 | `irq_precedence/late_hdma_vs_tima_scx1_halt_1_cgb04c_out1234.gbc` | ✅ Pass |
+| `irq_precedence/late_hdma_vs_tima_scx1_halt_2_cgb04c_out11C9.gbc` | ✅ Pass |
 | `irq_precedence/late_hdma_vs_tima_scx2_1_cgb04c_out1234.gbc` | ✅ Pass |
+| `irq_precedence/late_hdma_vs_tima_scx2_2_cgb04c_out11E9.gbc` | ✅ Pass |
 | `irq_precedence/late_hdma_vs_tima_scx2_halt_1_cgb04c_out1234.gbc` | ✅ Pass |
+| `irq_precedence/late_hdma_vs_tima_scx2_halt_2_cgb04c_out11C9.gbc` | ✅ Pass |
 | `irq_precedence/late_if_via_sp_if_1_dmg08_cgb04c_outFD.gbc` | ✅ Pass |
 | `irq_precedence/late_if_via_sp_if_2_dmg08_cgb04c_outE0.gbc` | ✅ Pass |
 | `irq_precedence/late_m0irq_retrigger_1_dmg08_cgb04c_outE2.gbc` | ✅ Pass |
 | `irq_precedence/late_m0irq_retrigger_2_dmg08_cgb04c_outE0.gbc` | ✅ Pass |
+| `irq_precedence/late_m0irq_retrigger_ds_1_cgb04c_outE2.gbc` | ✅ Pass |
 | `irq_precedence/late_m0irq_retrigger_ds_2_cgb04c_outE0.gbc` | ✅ Pass |
+| `irq_precedence/late_m0irq_retrigger_scx1_1_dmg08_cgb04c_outE2.gbc` | ✅ Pass |
 | `irq_precedence/late_m0irq_retrigger_scx1_2_dmg08_cgb04c_outE0.gbc` | ✅ Pass |
+| `irq_precedence/late_m0irq_retrigger_scx1_ds_1_cgb04c_outE2.gbc` | ✅ Pass |
 | `irq_precedence/late_m0irq_retrigger_scx1_ds_2_cgb04c_outE0.gbc` | ✅ Pass |
 | `irq_precedence/late_m0irq_vs_tima_scx2_1_dmg08_cgb04c_out4.gbc` | ✅ Pass |
 | `irq_precedence/late_m0irq_vs_tima_scx2_2_dmg08_cgb04c_out2.gbc` | ✅ Pass |
@@ -737,12 +966,15 @@ Combined exit code: 101
 | `lcd_offset/offset1_lyc8fint_m1irq_ds_2_cgb04c_outE3.gbc` | ✅ Pass |
 | `lcd_offset/offset1_lyc8fint_m1stat_1_cgb04c_outC4.gbc` | ✅ Pass |
 | `lcd_offset/offset1_lyc8fint_m1stat_2_cgb04c_outC1.gbc` | ✅ Pass |
+| `lcd_offset/offset1_lyc8fint_m1stat_ds_1_cgb04c_outC0.gbc` | ✅ Pass |
 | `lcd_offset/offset1_lyc8fint_m1stat_ds_2_cgb04c_outC1.gbc` | ✅ Pass |
 | `lcd_offset/offset1_lyc98int_ly_count_1_cgb04c_out99.gbc` | ✅ Pass |
 | `lcd_offset/offset1_lyc98int_ly_count_2_cgb04c_out9A.gbc` | ✅ Pass |
 | `lcd_offset/offset1_lyc98int_ly_count_ds_1_cgb04c_out99.gbc` | ✅ Pass |
+| `lcd_offset/offset1_lyc98int_ly_count_ds_2_cgb04c_out9A.gbc` | ✅ Pass |
 | `lcd_offset/offset1_lyc98int_ly_count_ds_3_cgb04c_out9A.gbc` | ✅ Pass |
 | `lcd_offset/offset1_lyc99int_m0irq_count_scx1_ds_1_cgb04c_out90.gbc` | ✅ Pass |
+| `lcd_offset/offset1_lyc99int_m0irq_count_scx1_ds_2_cgb04c_out90.gbc` | ✅ Pass |
 | `lcd_offset/offset1_lyc99int_m0irq_count_scx2_ds_1_cgb04c_out90.gbc` | ✅ Pass |
 | `lcd_offset/offset1_lyc99int_m0irq_count_scx2_ds_2_cgb04c_out90.gbc` | ✅ Pass |
 | `lcd_offset/offset1_lyc99int_m0stat_count_scx1_ds_1_cgb04c_out90.gbc` | ✅ Pass |
@@ -757,14 +989,18 @@ Combined exit code: 101
 | `lcd_offset/offset1_lyc99int_m2irq_count_2_cgb04c_out90.gbc` | ✅ Pass |
 | `lcd_offset/offset1_lyc99int_m2irq_count_ds_1_cgb04c_out98.gbc` | ✅ Pass |
 | `lcd_offset/offset1_lyc99int_m2irq_count_ds_2_cgb04c_out91.gbc` | ✅ Pass |
+| `lcd_offset/offset1_lyc99int_m2stat_count_1_cgb04c_out91.gbc` | ✅ Pass |
 | `lcd_offset/offset1_lyc99int_m2stat_count_2_cgb04c_out90.gbc` | ✅ Pass |
 | `lcd_offset/offset1_lyc99int_m2stat_count_ds_1_cgb04c_out91.gbc` | ✅ Pass |
+| `lcd_offset/offset1_lyc99int_m2stat_count_ds_2_cgb04c_out90.gbc` | ✅ Pass |
 | `lcd_offset/offset1_lyc99int_m3stat_count_ds_1_cgb04c_out90.gbc` | ✅ Pass |
+| `lcd_offset/offset1_lyc99int_m3stat_count_ds_2_cgb04c_out90.gbc` | ✅ Pass |
 | `lcd_offset/offset2_lyc8fint_m1irq_1_cgb04c_outE0.gbc` | ✅ Pass |
 | `lcd_offset/offset2_lyc8fint_m1irq_2_cgb04c_outE3.gbc` | ✅ Pass |
 | `lcd_offset/offset2_lyc8fint_m1stat_1_cgb04c_outC4.gbc` | ✅ Pass |
 | `lcd_offset/offset2_lyc8fint_m1stat_2_cgb04c_outC1.gbc` | ✅ Pass |
 | `lcd_offset/offset2_lyc98int_ly_count_1_cgb04c_out99.gbc` | ✅ Pass |
+| `lcd_offset/offset2_lyc98int_ly_count_2_cgb04c_out9A.gbc` | ✅ Pass |
 | `lcd_offset/offset2_lyc98int_ly_count_3_cgb04c_out9A.gbc` | ✅ Pass |
 | `lcd_offset/offset2_lyc99int_m0stat_count_scx1_1_cgb04c_out90.gbc` | ✅ Pass |
 | `lcd_offset/offset2_lyc99int_m0stat_count_scx1_2_cgb04c_out90.gbc` | ✅ Pass |
@@ -774,6 +1010,7 @@ Combined exit code: 101
 | `lcd_offset/offset2_lyc99int_m2irq_count_2_cgb04c_out90.gbc` | ✅ Pass |
 | `lcd_offset/offset3_lyc8fint_m1irq_1_cgb04c_outE0.gbc` | ✅ Pass |
 | `lcd_offset/offset3_lyc8fint_m1irq_2_cgb04c_outE3.gbc` | ✅ Pass |
+| `lcd_offset/offset3_lyc8fint_m1stat_1_cgb04c_outC0.gbc` | ✅ Pass |
 | `lcd_offset/offset3_lyc8fint_m1stat_2_cgb04c_outC1.gbc` | ✅ Pass |
 | `lcd_offset/offset3_lyc98int_ly_count_1_cgb04c_out99.gbc` | ✅ Pass |
 | `lcd_offset/offset3_lyc98int_ly_count_2_cgb04c_out9A.gbc` | ✅ Pass |
@@ -784,7 +1021,10 @@ Combined exit code: 101
 | `lcd_offset/offset3_lyc99int_m2irq_count_1_cgb04c_out98.gbc` | ✅ Pass |
 | `lcd_offset/offset3_lyc99int_m2irq_count_2_cgb04c_out91.gbc` | ✅ Pass |
 | `lcd_offset/offset3_lyc99int_m2stat_count_1_cgb04c_out91.gbc` | ✅ Pass |
+| `lcd_offset/offset3_lyc99int_m2stat_count_2_cgb04c_out90.gbc` | ✅ Pass |
 | `lcd_offset/offset3_lyc99int_m3stat_count_1_cgb04c_out90.gbc` | ✅ Pass |
+| `lcd_offset/offset3_lyc99int_m3stat_count_2_cgb04c_out90.gbc` | ✅ Pass |
+| `lcdirq_precedence/lcdirqprecedence_lycirq_ly44_lcdstat58_dmg08_cgb04c_out2.gbc` | ✅ Pass |
 | `lcdirq_precedence/lcdirqprecedence_lycirq_ly44_lcdstat68_dmg08_cgb04c_out0.gbc` | ✅ Pass |
 | `lcdirq_precedence/lcdirqprecedence_lycirq_ly90_lcdstat68_dmg08_cgb04c_out1.gbc` | ✅ Pass |
 | `lcdirq_precedence/lcdirqprecedence_lycirq_ly91_lcdstat68_dmg08_cgb04c_out2.gbc` | ✅ Pass |
@@ -793,6 +1033,7 @@ Combined exit code: 101
 | `lcdirq_precedence/lcdirqprecedence_m0irq_ly00_lcdstat58_lyc00_dmg08_cgb04c_out0.gbc` | ✅ Pass |
 | `lcdirq_precedence/lcdirqprecedence_m0irq_ly00_lcdstat58_lyc99_dmg08_cgb04c_out2.gbc` | ✅ Pass |
 | `lcdirq_precedence/lycirq_ly00_lcdstat50_dmg08_cgb04c_out0.gbc` | ✅ Pass |
+| `lcdirq_precedence/lycirq_ly44_lcdstat48_dmg08_cgb04c_out2.gbc` | ✅ Pass |
 | `lcdirq_precedence/lycirq_ly44_lcdstat50_dmg08_cgb04c_out2.gbc` | ✅ Pass |
 | `lcdirq_precedence/lycirq_ly8f_lcdstat50_dmg08_cgb04c_out2.gbc` | ✅ Pass |
 | `lcdirq_precedence/lycirq_ly91_lcdstat50_dmg08_cgb04c_out0.gbc` | ✅ Pass |
@@ -806,6 +1047,7 @@ Combined exit code: 101
 | `lcdirq_precedence/m0irq_ly8f_lcdstat18_dmg08_cgb04c_out2.gbc` | ✅ Pass |
 | `lcdirq_precedence/m1irq_lcdstat18_dmg08_cgb04c_out1.gbc` | ✅ Pass |
 | `lcdirq_precedence/m1irq_lcdstat30_dmg08_cgb04c_out3.gbc` | ✅ Pass |
+| `lcdirq_precedence/m1irq_lcdstat50_lyc8f_dmg08_cgb04c_out3.gbc` | ✅ Pass |
 | `lcdirq_precedence/m1irq_lcdstat50_lyc90_dmg08_cgb04c_out3.gbc` | ✅ Pass |
 | `lcdirq_precedence/m1irq_lcdstat50_lyc91_dmg08_cgb04c_out3.gbc` | ✅ Pass |
 | `lcdirq_precedence/m2irq_ly00_lcdstat28_dmg08_cgb04c_out2.gbc` | ✅ Pass |
@@ -822,14 +1064,17 @@ Combined exit code: 101
 | `ly0/lycint152_ly153_1_dmg08_cgb04c_out98.gbc` | ✅ Pass |
 | `ly0/lycint152_ly153_2_dmg08_cgb04c_out99.gbc` | ✅ Pass |
 | `ly0/lycint152_ly153_3_dmg08_cgb04c_out00.gbc` | ✅ Pass |
+| `ly0/lycint152_ly153_ds_1_cgb04c_out98.gbc` | ✅ Pass |
 | `ly0/lycint152_ly153_ds_2_cgb04c_out99.gbc` | ✅ Pass |
 | `ly0/lycint152_ly153_ds_3_cgb04c_out99.gbc` | ✅ Pass |
+| `ly0/lycint152_ly153_ds_4_cgb04c_out99.gbc` | ✅ Pass |
 | `ly0/lycint152_ly153_ds_5_cgb04c_out00.gbc` | ✅ Pass |
 | `ly0/lycint152_ly1_m2irq_1_dmg08_cgb04c_outE0.gbc` | ✅ Pass |
 | `ly0/lycint152_ly1_m2irq_2_dmg08_cgb04c_outE2.gbc` | ✅ Pass |
 | `ly0/lycint152_lyc0flag_1_dmg08_cgb04c_outC1.gbc` | ✅ Pass |
 | `ly0/lycint152_lyc0flag_2_dmg08_cgb04c_outC5.gbc` | ✅ Pass |
 | `ly0/lycint152_lyc0flag_3_dmg08_cgb04c_outC4.gbc` | ✅ Pass |
+| `ly0/lycint152_lyc0flag_4_dmg08_cgb04c_outC0.gbc` | ✅ Pass |
 | `ly0/lycint152_lyc0flag_ds_1_cgb04c_outC1.gbc` | ✅ Pass |
 | `ly0/lycint152_lyc0flag_ds_2_cgb04c_outC5.gbc` | ✅ Pass |
 | `ly0/lycint152_lyc0flag_ds_3_cgb04c_outC4.gbc` | ✅ Pass |
@@ -844,9 +1089,11 @@ Combined exit code: 101
 | `ly0/lycint152_lyc0irq_ifw_ds_2_cgb04c_outE0.gbc` | ✅ Pass |
 | `ly0/lycint152_lyc0irq_late_retrigger_1_dmg08_cgb04c_outE2.gbc` | ✅ Pass |
 | `ly0/lycint152_lyc0irq_late_retrigger_2_dmg08_cgb04c_outE0.gbc` | ✅ Pass |
+| `ly0/lycint152_lyc0irq_late_retrigger_ds_1_cgb04c_outE2.gbc` | ✅ Pass |
 | `ly0/lycint152_lyc0irq_late_retrigger_ds_2_cgb04c_outE0.gbc` | ✅ Pass |
 | `ly0/lycint152_lyc153flag_1_dmg08_cgb04c_outC1.gbc` | ✅ Pass |
 | `ly0/lycint152_lyc153flag_2_dmg08_cgb04c_outC5.gbc` | ✅ Pass |
+| `ly0/lycint152_lyc153flag_3_dmg08_cgb04c_outC1.gbc` | ✅ Pass |
 | `ly0/lycint152_lyc153flag_ds_1_cgb04c_outC1.gbc` | ✅ Pass |
 | `ly0/lycint152_lyc153flag_ds_2_cgb04c_outC5.gbc` | ✅ Pass |
 | `ly0/lycint152_lyc153flag_ds_3_cgb04c_outC5.gbc` | ✅ Pass |
@@ -861,6 +1108,7 @@ Combined exit code: 101
 | `ly0/lycint152_lyc153irq_ifw_ds_2_cgb04c_outE0.gbc` | ✅ Pass |
 | `ly0/lycint152_lyc153irq_late_retrigger_1_dmg08_cgb04c_outE2.gbc` | ✅ Pass |
 | `ly0/lycint152_lyc153irq_late_retrigger_2_dmg08_cgb04c_outE0.gbc` | ✅ Pass |
+| `ly0/lycint152_lyc153irq_late_retrigger_ds_1_cgb04c_outE2.gbc` | ✅ Pass |
 | `ly0/lycint152_lyc153irq_late_retrigger_ds_2_cgb04c_outE0.gbc` | ✅ Pass |
 | `ly0/lycint152_m0irq_1_dmg08_cgb04c_outE0.gbc` | ✅ Pass |
 | `ly0/lycint152_m0irq_2_dmg08_cgb04c_outE2.gbc` | ✅ Pass |
@@ -882,6 +1130,7 @@ Combined exit code: 101
 | `lyc153int_m2irq/lyc153int_m2irq_ifw_ds_2_cgb04c_out0.gbc` | ✅ Pass |
 | `lyc153int_m2irq/lyc153int_m2irq_late_retrigger_1_dmg08_cgb04c_out2.gbc` | ✅ Pass |
 | `lyc153int_m2irq/lyc153int_m2irq_late_retrigger_2_dmg08_cgb04c_out0.gbc` | ✅ Pass |
+| `lyc153int_m2irq/lyc153int_m2irq_late_retrigger_ds_1_cgb04c_out2.gbc` | ✅ Pass |
 | `lyc153int_m2irq/lyc153int_m2irq_late_retrigger_ds_2_cgb04c_out0.gbc` | ✅ Pass |
 | `lycEnable/early_ff41_response_1_cgb04c_out0.gbc` | ✅ Pass |
 | `lycEnable/early_ff41_response_2_cgb04c_out7.gbc` | ✅ Pass |
@@ -890,6 +1139,8 @@ Combined exit code: 101
 | `lycEnable/ff40_disable_1_dmg08_cgb04c_out0.gbc` | ✅ Pass |
 | `lycEnable/ff40_disable_2_dmg08_cgb04c_out2.gbc` | ✅ Pass |
 | `lycEnable/ff41_disable_1_dmg08_cgb04c_out0.gbc` | ✅ Pass |
+| `lycEnable/ff41_disable_2_dmg08_out0_cgb04c_out2.gbc` | ✅ Pass |
+| `lycEnable/ff41_disable_3_dmg08_cgb04c_out2.gbc` | ✅ Pass |
 | `lycEnable/ff41_disable_ds_1_cgb04c_out1.gbc` | ✅ Pass |
 | `lycEnable/ff41_disable_ds_2_cgb04c_out3.gbc` | ✅ Pass |
 | `lycEnable/ff41_reenable_1_dmg08_cgb04c_out2.gbc` | ✅ Pass |
@@ -898,45 +1149,59 @@ Combined exit code: 101
 | `lycEnable/ff45_disable_1_dmg08_cgb04c_out1.gbc` | ✅ Pass |
 | `lycEnable/ff45_disable_2_dmg08_out1_cgb04c_out3.gbc` | ✅ Pass |
 | `lycEnable/ff45_disable_3_dmg08_cgb04c_out3.gbc` | ✅ Pass |
+| `lycEnable/ff45_disable_ds_1_cgb04c_out1.gbc` | ✅ Pass |
 | `lycEnable/ff45_disable_ds_2_cgb04c_out3.gbc` | ✅ Pass |
 | `lycEnable/ff45_enable_weirdpoint_1_dmg08_cgb04c_out3.gbc` | ✅ Pass |
 | `lycEnable/ff45_enable_weirdpoint_2_dmg08_out3_cgb04c_out1.gbc` | ✅ Pass |
+| `lycEnable/ff45_enable_weirdpoint_3_dmg08_out1_cgb04c_out3.gbc` | ✅ Pass |
 | `lycEnable/ff45_enable_weirdpoint_4_dmg08_cgb04c_out3.gbc` | ✅ Pass |
+| `lycEnable/ff45_enable_weirdpoint_ds_1_cgb04c_out3.gbc` | ✅ Pass |
 | `lycEnable/ff45_enable_weirdpoint_ds_2_cgb04c_out1.gbc` | ✅ Pass |
+| `lycEnable/ff45_enable_weirdpoint_ds_3_cgb04c_out1.gbc` | ✅ Pass |
 | `lycEnable/ff45_enable_weirdpoint_ds_4_cgb04c_out3.gbc` | ✅ Pass |
 | `lycEnable/ff45_enable_weirdpoint_ds_lcdoffset1_1_cgb04c_out2.gbc` | ✅ Pass |
 | `lycEnable/ff45_enable_weirdpoint_ds_lcdoffset1_2_cgb04c_out0.gbc` | ✅ Pass |
 | `lycEnable/ff45_enable_weirdpoint_ds_lcdoffset1_3_cgb04c_out0.gbc` | ✅ Pass |
+| `lycEnable/ff45_enable_weirdpoint_ds_lcdoffset1_4_cgb04c_out2.gbc` | ✅ Pass |
+| `lycEnable/ff45_enable_weirdpoint_lcdoffset1_1_cgb04c_out2.gbc` | ✅ Pass |
+| `lycEnable/ff45_enable_weirdpoint_lcdoffset1_2_cgb04c_out0.gbc` | ✅ Pass |
 | `lycEnable/ff45_enable_weirdpoint_lcdoffset1_3_cgb04c_out2.gbc` | ✅ Pass |
 | `lycEnable/ff45_reenable_1_dmg08_cgb04c_out3.gbc` | ✅ Pass |
 | `lycEnable/ff45_reenable_2_dmg08_cgb04c_out2.gbc` | ✅ Pass |
 | `lycEnable/ff45_reenable_3_dmg08_cgb04c_out1.gbc` | ✅ Pass |
 | `lycEnable/late_ff41_enable_1_dmg08_cgb04c_out2.gbc` | ✅ Pass |
+| `lycEnable/late_ff41_enable_2_dmg08_out2_cgb04c_out0.gbc` | ✅ Pass |
 | `lycEnable/late_ff41_enable_3_dmg08_cgb04c_out0.gbc` | ✅ Pass |
 | `lycEnable/late_ff41_enable_after_m2int_disable_dmg08_cgb04c_out2.gbc` | ✅ Pass |
 | `lycEnable/late_ff41_enable_after_m2int_dmg08_cgb04c_out2.gbc` | ✅ Pass |
 | `lycEnable/late_ff41_enable_ds_1_cgb04c_out3.gbc` | ✅ Pass |
 | `lycEnable/late_ff41_enable_ds_2_cgb04c_out1.gbc` | ✅ Pass |
 | `lycEnable/late_ff41_enable_ds_lcdoffset1_1_cgb04c_out2.gbc` | ✅ Pass |
+| `lycEnable/late_ff41_enable_ds_lcdoffset1_2_cgb04c_out0.gbc` | ✅ Pass |
 | `lycEnable/late_ff41_enable_lcdoffset1_1_cgb04c_out2.gbc` | ✅ Pass |
 | `lycEnable/late_ff41_enable_lcdoffset1_2_cgb04c_out0.gbc` | ✅ Pass |
 | `lycEnable/late_ff45_enable_1_dmg08_cgb04c_out3.gbc` | ✅ Pass |
 | `lycEnable/late_ff45_enable_2_dmg08_out3_cgb04c_out1.gbc` | ✅ Pass |
 | `lycEnable/late_ff45_enable_3_dmg08_cgb04c_out1.gbc` | ✅ Pass |
 | `lycEnable/late_ff45_enable_after_m2int_dmg08_cgb04c_out2.gbc` | ✅ Pass |
+| `lycEnable/late_ff45_enable_ds_1_cgb04c_out3.gbc` | ✅ Pass |
 | `lycEnable/late_ff45_enable_ds_2_cgb04c_out1.gbc` | ✅ Pass |
 | `lycEnable/late_ff45_enable_ds_lcdoffset1_1_cgb04c_out2.gbc` | ✅ Pass |
 | `lycEnable/late_ff45_enable_ds_lcdoffset1_2_cgb04c_out0.gbc` | ✅ Pass |
+| `lycEnable/late_ff45_enable_lcdoffset1_1_cgb04c_out2.gbc` | ✅ Pass |
 | `lycEnable/late_ff45_enable_lcdoffset1_2_cgb04c_out0.gbc` | ✅ Pass |
 | `lycEnable/lcdoff_lycirqen_1_dmg08_cgb04c_outE2.gbc` | ✅ Pass |
 | `lycEnable/lcdoff_lycirqen_2_dmg08_cgb04c_outE0.gbc` | ✅ Pass |
 | `lycEnable/lcdoff_lycirqen_3_dmg08_cgb04c_outE0.gbc` | ✅ Pass |
+| `lycEnable/lcdoff_lycirqen_4_dmg08_outE2_cgb04c_outE0.gbc` | ✅ Pass |
 | `lycEnable/lyc0_ff41_disable_1_dmg08_outE2_cgb04c_outE0.gbc` | ✅ Pass |
+| `lycEnable/lyc0_ff41_disable_2_dmg08_cgb04c_outE2.gbc` | ✅ Pass |
 | `lycEnable/lyc0_ff41_disable_ds_1_cgb04c_outE0.gbc` | ✅ Pass |
 | `lycEnable/lyc0_ff41_disable_ds_2_cgb04c_outE2.gbc` | ✅ Pass |
 | `lycEnable/lyc0_ff45_disable_1_dmg08_cgb04c_outE0.gbc` | ✅ Pass |
 | `lycEnable/lyc0_ff45_disable_2_dmg08_outE0_cgb04c_outE2.gbc` | ✅ Pass |
 | `lycEnable/lyc0_ff45_disable_3_dmg08_cgb04c_outE2.gbc` | ✅ Pass |
+| `lycEnable/lyc0_ff45_disable_ds_1_cgb04c_outE0.gbc` | ✅ Pass |
 | `lycEnable/lyc0_ff45_disable_ds_2_cgb04c_outE2.gbc` | ✅ Pass |
 | `lycEnable/lyc0_ff45_enable_weirdpoint_1_dmg08_cgb04c_outE2.gbc` | ✅ Pass |
 | `lycEnable/lyc0_ff45_enable_weirdpoint_2_dmg08_cgb04c_outE2.gbc` | ✅ Pass |
@@ -946,28 +1211,38 @@ Combined exit code: 101
 | `lycEnable/lyc0_late_ff45_enable_2_dmg08_outE2_cgb04c_outE0.gbc` | ✅ Pass |
 | `lycEnable/lyc0_late_ff45_enable_3_dmg08_cgb04c_outE0.gbc` | ✅ Pass |
 | `lycEnable/lyc0_m1disable_1_dmg08_cgb04c_outE2.gbc` | ✅ Pass |
+| `lycEnable/lyc0_m1disable_2_dmg08_outE2_cgb04c_outE0.gbc` | ✅ Pass |
 | `lycEnable/lyc0_m1disable_3_dmg08_cgb04c_outE0.gbc` | ✅ Pass |
 | `lycEnable/lyc0_m1disable_ds_1_cgb04c_outE2.gbc` | ✅ Pass |
 | `lycEnable/lyc0_m1disable_ds_2_cgb04c_outE0.gbc` | ✅ Pass |
 | `lycEnable/lyc153_late_enable_m1disable_1_dmg08_cgb04c_outE2.gbc` | ✅ Pass |
+| `lycEnable/lyc153_late_enable_m1disable_2_dmg08_outE2_cgb04c_outE0.gbc` | ✅ Pass |
 | `lycEnable/lyc153_late_enable_m1disable_3_dmg08_cgb04c_outE0.gbc` | ✅ Pass |
 | `lycEnable/lyc153_late_ff41_enable_1_dmg08_cgb04c_outE2.gbc` | ✅ Pass |
+| `lycEnable/lyc153_late_ff41_enable_2_dmg08_outE2_cgb04c_outE0.gbc` | ✅ Pass |
 | `lycEnable/lyc153_late_ff41_enable_ds_1_cgb04c_outE2.gbc` | ✅ Pass |
 | `lycEnable/lyc153_late_ff41_enable_ds_2_cgb04c_outE0.gbc` | ✅ Pass |
 | `lycEnable/lyc153_late_ff41_enable_ds_lcdoffset1_1_cgb04c_outE2.gbc` | ✅ Pass |
+| `lycEnable/lyc153_late_ff41_enable_ds_lcdoffset1_2_cgb04c_outE0.gbc` | ✅ Pass |
 | `lycEnable/lyc153_late_ff41_enable_lcdoffset1_1_cgb04c_outE2.gbc` | ✅ Pass |
 | `lycEnable/lyc153_late_ff41_enable_lcdoffset1_2_cgb04c_outE0.gbc` | ✅ Pass |
 | `lycEnable/lyc153_late_ff45_enable_1_dmg08_cgb04c_outE2.gbc` | ✅ Pass |
 | `lycEnable/lyc153_late_ff45_enable_2_dmg08_outE2_cgb04c_outE0.gbc` | ✅ Pass |
+| `lycEnable/lyc153_late_ff45_enable_3_dmg08_outE0_cgb04c_outE2.gbc` | ✅ Pass |
 | `lycEnable/lyc153_late_ff45_enable_4_dmg08_outE2_cgb04c_outE0.gbc` | ✅ Pass |
 | `lycEnable/lyc153_late_ff45_enable_5_dmg08_cgb04c_outE0.gbc` | ✅ Pass |
+| `lycEnable/lyc153_late_ff45_enable_ds_1_cgb04c_outE2.gbc` | ✅ Pass |
 | `lycEnable/lyc153_late_ff45_enable_ds_2_cgb04c_outE0.gbc` | ✅ Pass |
+| `lycEnable/lyc153_late_ff45_enable_ds_3_cgb04c_outE0.gbc` | ✅ Pass |
 | `lycEnable/lyc153_late_ff45_enable_ds_4_cgb04c_outE2.gbc` | ✅ Pass |
+| `lycEnable/lyc153_late_ff45_enable_ds_5_cgb04c_outE2.gbc` | ✅ Pass |
 | `lycEnable/lyc153_late_ff45_enable_ds_6_cgb04c_outE0.gbc` | ✅ Pass |
 | `lycEnable/lyc153_late_ff45_enable_ds_lcdoffset1_1_cgb04c_outE2.gbc` | ✅ Pass |
 | `lycEnable/lyc153_late_ff45_enable_ds_lcdoffset1_2_cgb04c_outE0.gbc` | ✅ Pass |
+| `lycEnable/lyc153_late_ff45_enable_lcdoffset1_1_cgb04c_outE2.gbc` | ✅ Pass |
 | `lycEnable/lyc153_late_ff45_enable_lcdoffset1_2_cgb04c_outE0.gbc` | ✅ Pass |
 | `lycEnable/lyc153_late_m1disable_1_dmg08_cgb04c_outE2.gbc` | ✅ Pass |
+| `lycEnable/lyc153_late_m1disable_2_dmg08_outE2_cgb04c_outE0.gbc` | ✅ Pass |
 | `lycEnable/lyc153_late_m1disable_3_dmg08_cgb04c_outE0.gbc` | ✅ Pass |
 | `lycEnable/lyc153_m1disable_ds_1_cgb04c_outE2.gbc` | ✅ Pass |
 | `lycEnable/lyc153_m1disable_ds_2_cgb04c_outE0.gbc` | ✅ Pass |
@@ -987,24 +1262,31 @@ Combined exit code: 101
 | `lycEnable/lyc_ff45_disable2_1_dmg08_cgb04c_out1.gbc` | ✅ Pass |
 | `lycEnable/lyc_ff45_disable2_2_dmg08_out1_cgb04c_out3.gbc` | ✅ Pass |
 | `lycEnable/lyc_ff45_disable2_3_dmg08_cgb04c_out3.gbc` | ✅ Pass |
+| `lycEnable/lyc_ff45_disable2_ds_1_cgb04c_out1.gbc` | ✅ Pass |
 | `lycEnable/lyc_ff45_disable2_ds_2_cgb04c_out3.gbc` | ✅ Pass |
 | `lycEnable/lyc_ff45_trigger_delay_1_dmg08_cgb04c_out0.gbc` | ✅ Pass |
+| `lycEnable/lyc_ff45_trigger_delay_2_dmg08_out0_cgb04c_out2.gbc` | ✅ Pass |
 | `lycEnable/lyc_ff45_trigger_delay_3_dmg08_cgb04c_out2.gbc` | ✅ Pass |
 | `lycEnable/lyc_ff45_trigger_delay_ds_1_cgb04c_out0.gbc` | ✅ Pass |
 | `lycEnable/lyc_ff45_trigger_delay_ds_2_cgb04c_out2.gbc` | ✅ Pass |
 | `lycEnable/lycwirq_trigger_ly00_stat50_1_dmg08_cgb04c_outE0.gbc` | ✅ Pass |
 | `lycEnable/lycwirq_trigger_ly00_stat50_2_dmg08_outE0_cgb04c_outE2.gbc` | ✅ Pass |
 | `lycEnable/lycwirq_trigger_ly00_stat50_3_dmg08_cgb04c_outE2.gbc` | ✅ Pass |
+| `lycEnable/lycwirq_trigger_ly00_stat50_ds_1_cgb04c_outE0.gbc` | ✅ Pass |
 | `lycEnable/lycwirq_trigger_ly00_stat50_ds_2_cgb04c_outE2.gbc` | ✅ Pass |
 | `lycEnable/lycwirq_trigger_ly00_stat50_ds_lcdoffset1_1_cgb04c_outE0.gbc` | ✅ Pass |
+| `lycEnable/lycwirq_trigger_ly00_stat50_ds_lcdoffset1_2_cgb04c_outE2.gbc` | ✅ Pass |
+| `lycEnable/lycwirq_trigger_ly00_stat50_lcdoffset1_1_cgb04c_outE0.gbc` | ✅ Pass |
 | `lycEnable/lycwirq_trigger_ly00_stat50_lcdoffset1_2_cgb04c_outE2.gbc` | ✅ Pass |
 | `lycEnable/lycwirq_trigger_ly94_stat50_dmg08_cgb04c_outE0.gbc` | ✅ Pass |
 | `lycint_ly/lycint_ly_1_dmg08_cgb04c_out5.gbc` | ✅ Pass |
 | `lycint_ly/lycint_ly_2_dmg08_cgb04c_out6.gbc` | ✅ Pass |
+| `lycint_ly/lycint_ly_ds_1_cgb04c_out5.gbc` | ✅ Pass |
 | `lycint_ly/lycint_ly_ds_2_cgb04c_out6.gbc` | ✅ Pass |
 | `lycint_lycflag/lycint_lycflag_1_dmg08_cgb04c_out0.gbc` | ✅ Pass |
 | `lycint_lycflag/lycint_lycflag_2_dmg08_cgb04c_out6.gbc` | ✅ Pass |
 | `lycint_lycflag/lycint_lycflag_3_dmg08_cgb04c_out4.gbc` | ✅ Pass |
+| `lycint_lycflag/lycint_lycflag_4_dmg08_cgb04c_out0.gbc` | ✅ Pass |
 | `lycint_lycflag/lycint_lycflag_ds_1_cgb04c_out0.gbc` | ✅ Pass |
 | `lycint_lycflag/lycint_lycflag_ds_2_cgb04c_out6.gbc` | ✅ Pass |
 | `lycint_lycflag/lycint_lycflag_ds_3_cgb04c_out4.gbc` | ✅ Pass |
@@ -1015,10 +1297,12 @@ Combined exit code: 101
 | `lycint_m0stat/lycint_m0stat_2_dmg08_cgb04c_out2.gbc` | ✅ Pass |
 | `lycint_m0stat/lycint_m0stat_ds_1_cgb04c_out0.gbc` | ✅ Pass |
 | `lycint_m0stat/lycint_m0stat_ds_2_cgb04c_out2.gbc` | ✅ Pass |
+| `lycm2int/lyc0m2int_m2irq_1_dmg08_cgb04c_out0.gbc` | ✅ Pass |
 | `lycm2int/lyc0m2int_m2irq_2_dmg08_cgb04c_out2.gbc` | ✅ Pass |
 | `lycm2int/lyc0m2int_stat_dmg08_cgb04c_out1.gbc` | ✅ Pass |
 | `lycm2int/lycm2int_m0stat_1_dmg08_cgb04c_out0.gbc` | ✅ Pass |
 | `lycm2int/lycm2int_m0stat_2_dmg08_cgb04c_out2.gbc` | ✅ Pass |
+| `lycm2int/lycm2int_m2irq_1_dmg08_cgb04c_out1.gbc` | ✅ Pass |
 | `lycm2int/lycm2int_m2irq_2_dmg08_cgb04c_out3.gbc` | ✅ Pass |
 | `lycm2int/m2irq_before_lycint_1_dmg08_cgb04c_out1.gbc` | ✅ Pass |
 | `lycm2int/m2irq_before_lycint_2_dmg08_cgb04c_out3.gbc` | ✅ Pass |
@@ -1027,6 +1311,7 @@ Combined exit code: 101
 | `lywrite/lywrite77_ly97_ly_dmg08_cgb04c_out97.gbc` | ✅ Pass |
 | `lywrite/lywrite77_ly97_stat_dmg08_cgb04c_outC5.gbc` | ✅ Pass |
 | `m0enable/disable_1_dmg08_cgb04c_out0.gbc` | ✅ Pass |
+| `m0enable/disable_2_dmg08_out0_cgb04c_out2.gbc` | ✅ Pass |
 | `m0enable/disable_3_dmg08_cgb04c_out2.gbc` | ✅ Pass |
 | `m0enable/disable_ds_1_cgb04c_out1.gbc` | ✅ Pass |
 | `m0enable/disable_ds_2_cgb04c_out3.gbc` | ✅ Pass |
@@ -1035,13 +1320,17 @@ Combined exit code: 101
 | `m0enable/disable_scx2_1_dmg08_cgb04c_out0.gbc` | ✅ Pass |
 | `m0enable/disable_scx2_2_dmg08_cgb04c_out2.gbc` | ✅ Pass |
 | `m0enable/disable_scx3_1_dmg08_cgb04c_out0.gbc` | ✅ Pass |
+| `m0enable/disable_scx3_2_dmg08_out0_cgb04c_out2.gbc` | ✅ Pass |
 | `m0enable/disable_scx3_3_dmg08_cgb04c_out2.gbc` | ✅ Pass |
 | `m0enable/disable_scx4_1_dmg08_cgb04c_out0.gbc` | ✅ Pass |
+| `m0enable/disable_scx4_2_dmg08_out0_cgb04c_out2.gbc` | ✅ Pass |
 | `m0enable/disable_scx4_3_dmg08_cgb04c_out2.gbc` | ✅ Pass |
 | `m0enable/disable_scx5_1_dmg08_cgb04c_out0.gbc` | ✅ Pass |
 | `m0enable/disable_scx5_2_dmg08_cgb04c_out2.gbc` | ✅ Pass |
 | `m0enable/disable_scx5_ds_1_cgb04c_out1.gbc` | ✅ Pass |
+| `m0enable/disable_scx5_ds_2_cgb04c_out3.gbc` | ✅ Pass |
 | `m0enable/disable_scx7_1_dmg08_cgb04c_out0.gbc` | ✅ Pass |
+| `m0enable/disable_scx7_2_dmg08_out0_cgb04c_out2.gbc` | ✅ Pass |
 | `m0enable/disable_scx7_3_dmg08_cgb04c_out2.gbc` | ✅ Pass |
 | `m0enable/enable_after_lyc_during_1_dmg08_cgb04c_out0.gbc` | ✅ Pass |
 | `m0enable/enable_after_lyc_during_2_dmg08_cgb04c_out0.gbc` | ✅ Pass |
@@ -1054,16 +1343,25 @@ Combined exit code: 101
 | `m0enable/enable_before_lycint_1_dmg08_cgb04c_out0.gbc` | ✅ Pass |
 | `m0enable/enable_before_lycint_2_dmg08_cgb04c_out2.gbc` | ✅ Pass |
 | `m0enable/enable_twice_1_dmg08_cgb04c_out0.gbc` | ✅ Pass |
+| `m0enable/enable_wxA6_2x_spxA7_1_dmg08_cgb04c_out2.gbc` | ✅ Pass |
 | `m0enable/enable_wxA6_2x_spxA7_2_dmg08_cgb04c_out2.gbc` | ✅ Pass |
 | `m0enable/enable_wxA6_2x_spxA7_3_dmg08_cgb04c_out2.gbc` | ✅ Pass |
 | `m0enable/enable_wxA6_2x_spxA7_4_dmg08_cgb04c_out2.gbc` | ✅ Pass |
+| `m0enable/enable_wxA6_2x_spxA7_ds_1_cgb04c_out2.gbc` | ✅ Pass |
+| `m0enable/enable_wxA6_2x_spxA7_ds_2_cgb04c_out2.gbc` | ✅ Pass |
+| `m0enable/enable_wxA6_2x_spxA7_ds_3_cgb04c_out2.gbc` | ✅ Pass |
+| `m0enable/enable_wxA6_2x_spxA7_ds_4_cgb04c_out2.gbc` | ✅ Pass |
 | `m0enable/late_enable_1_dmg08_cgb04c_out2.gbc` | ✅ Pass |
+| `m0enable/late_enable_2_dmg08_out2_cgb04c_out0.gbc` | ✅ Pass |
 | `m0enable/late_enable_3_dmg08_cgb04c_out0.gbc` | ✅ Pass |
 | `m0enable/late_enable_ds_1_cgb04c_out3.gbc` | ✅ Pass |
+| `m0enable/late_enable_ds_2_cgb04c_out1.gbc` | ✅ Pass |
 | `m0enable/late_enable_ds_lcdoffset1_1_cgb04c_out2.gbc` | ✅ Pass |
+| `m0enable/late_enable_ds_lcdoffset1_2_cgb04c_out0.gbc` | ✅ Pass |
 | `m0enable/late_enable_lcdoffset1_1_cgb04c_out2.gbc` | ✅ Pass |
 | `m0enable/late_enable_lcdoffset1_2_cgb04c_out0.gbc` | ✅ Pass |
 | `m0enable/lycdisable_ff41_1_dmg08_cgb04c_out2.gbc` | ✅ Pass |
+| `m0enable/lycdisable_ff41_2_dmg08_out2_cgb04c_out0.gbc` | ✅ Pass |
 | `m0enable/lycdisable_ff41_3_dmg08_cgb04c_out0.gbc` | ✅ Pass |
 | `m0enable/lycdisable_ff41_ds_1_cgb04c_out2.gbc` | ✅ Pass |
 | `m0enable/lycdisable_ff41_ds_2_cgb04c_out0.gbc` | ✅ Pass |
@@ -1074,19 +1372,24 @@ Combined exit code: 101
 | `m0enable/lycdisable_ff41_scx2_1_dmg08_cgb04c_out2.gbc` | ✅ Pass |
 | `m0enable/lycdisable_ff41_scx2_2_dmg08_cgb04c_out0.gbc` | ✅ Pass |
 | `m0enable/lycdisable_ff41_scx3_1_dmg08_cgb04c_out2.gbc` | ✅ Pass |
+| `m0enable/lycdisable_ff41_scx3_2_dmg08_out2_cgb04c_out0.gbc` | ✅ Pass |
 | `m0enable/lycdisable_ff41_scx3_3_dmg08_cgb04c_out0.gbc` | ✅ Pass |
 | `m0enable/lycdisable_ff45_1_dmg08_cgb04c_out2.gbc` | ✅ Pass |
+| `m0enable/lycdisable_ff45_2_dmg08_out2_cgb04c_out0.gbc` | ✅ Pass |
 | `m0enable/lycdisable_ff45_3_dmg08_out2_cgb04c_out0.gbc` | ✅ Pass |
 | `m0enable/lycdisable_ff45_4_dmg08_cgb04c_out0.gbc` | ✅ Pass |
 | `m0enable/lycdisable_ff45_ds_1_cgb04c_out2.gbc` | ✅ Pass |
 | `m0enable/lycdisable_ff45_scx1_1_dmg08_cgb04c_out2.gbc` | ✅ Pass |
 | `m0enable/lycdisable_ff45_scx1_2_dmg08_out2_cgb04c_out0.gbc` | ✅ Pass |
 | `m0enable/lycdisable_ff45_scx1_3_dmg08_cgb04c_out0.gbc` | ✅ Pass |
+| `m0enable/lycdisable_ff45_scx1_ds_1_cgb04c_out2.gbc` | ✅ Pass |
 | `m0enable/lycdisable_ff45_scx1_ds_2_cgb04c_out0.gbc` | ✅ Pass |
 | `m0enable/lycdisable_ff45_scx2_1_dmg08_cgb04c_out2.gbc` | ✅ Pass |
 | `m0enable/lycdisable_ff45_scx2_2_dmg08_out2_cgb04c_out0.gbc` | ✅ Pass |
 | `m0enable/lycdisable_ff45_scx2_3_dmg08_cgb04c_out0.gbc` | ✅ Pass |
 | `m0enable/lycdisable_ff45_scx3_1_dmg08_cgb04c_out2.gbc` | ✅ Pass |
+| `m0enable/lycdisable_ff45_scx3_2_dmg08_out2_cgb04c_out0.gbc` | ✅ Pass |
+| `m0enable/lycdisable_ff45_scx3_3_dmg08_cgb04c_out0.gbc` | ✅ Pass |
 | `m0enable/m0_enable_1_dmg08_cgb04c_out2.gbc` | ✅ Pass |
 | `m0enable/m0_enable_2_dmg08_cgb04c_out2.gbc` | ✅ Pass |
 | `m0enable/m0_enable_3_dmg08_cgb04c_out2.gbc` | ✅ Pass |
@@ -1114,24 +1417,32 @@ Combined exit code: 101
 | `m0int_m0stat/m0int_m0stat_scx3_1_dmg08_cgb04c_out0.gbc` | ✅ Pass |
 | `m0int_m0stat/m0int_m0stat_scx3_2_dmg08_cgb04c_out2.gbc` | ✅ Pass |
 | `m0int_m0stat/m0int_m0stat_scx5_ds_1_cgb04c_out0.gbc` | ✅ Pass |
+| `m0int_m0stat/m0int_m0stat_scx5_ds_2_cgb04c_out2.gbc` | ✅ Pass |
 | `m0int_m3stat/m0int_m3stat_1_dmg08_cgb04c_out3.gbc` | ✅ Pass |
 | `m0int_m3stat/m0int_m3stat_2_dmg08_cgb04c_out0.gbc` | ✅ Pass |
+| `m0int_m3stat/m0int_m3stat_ds_1_cgb04c_out3.gbc` | ✅ Pass |
 | `m0int_m3stat/m0int_m3stat_ds_2_cgb04c_out0.gbc` | ✅ Pass |
 | `m1/ly143_late_m0enable_1_dmg08_cgb04c_out3.gbc` | ✅ Pass |
+| `m1/ly143_late_m0enable_2_dmg08_out3_cgb04c_out1.gbc` | ✅ Pass |
 | `m1/ly143_late_m0enable_ds_1_cgb04c_out3.gbc` | ✅ Pass |
 | `m1/ly143_late_m0enable_ds_2_cgb04c_out1.gbc` | ✅ Pass |
 | `m1/ly143_late_m0enable_ds_lcdoffset1_1_cgb04c_out3.gbc` | ✅ Pass |
+| `m1/ly143_late_m0enable_ds_lcdoffset1_2_cgb04c_out1.gbc` | ✅ Pass |
 | `m1/ly143_late_m0enable_lcdoffset1_1_cgb04c_out3.gbc` | ✅ Pass |
 | `m1/ly143_late_m0enable_lcdoffset1_2_cgb04c_out1.gbc` | ✅ Pass |
 | `m1/ly143_late_m2enable_1_dmg08_cgb04c_out3.gbc` | ✅ Pass |
+| `m1/ly143_late_m2enable_2_dmg08_out3_cgb04c_out1.gbc` | ✅ Pass |
 | `m1/ly143_late_m2enable_ds_1_cgb04c_out3.gbc` | ✅ Pass |
 | `m1/ly143_late_m2enable_ds_2_cgb04c_out1.gbc` | ✅ Pass |
 | `m1/ly143_late_m2enable_ds_lcdoffset1_1_cgb04c_out3.gbc` | ✅ Pass |
+| `m1/ly143_late_m2enable_ds_lcdoffset1_2_cgb04c_out1.gbc` | ✅ Pass |
 | `m1/lyc143_late_m0enable_lycdisable_1_dmg08_cgb04c_out1.gbc` | ✅ Pass |
+| `m1/lyc143_late_m0enable_lycdisable_2_dmg08_cgb04c_out1.gbc` | ✅ Pass |
 | `m1/lyc143_late_m0enable_lycdisable_3_dmg08_out3_cgb04c_out1.gbc` | ✅ Pass |
 | `m1/lyc143_late_m0enable_lycdisable_ds_1_cgb04c_out1.gbc` | ✅ Pass |
 | `m1/lyc143_late_m0enable_lycdisable_ds_2_cgb04c_out1.gbc` | ✅ Pass |
 | `m1/lyc143_late_m2enable_lycdisable_1_dmg08_cgb04c_out3.gbc` | ✅ Pass |
+| `m1/lyc143_late_m2enable_lycdisable_2_dmg08_cgb04c_out1.gbc` | ✅ Pass |
 | `m1/lyc143_late_m2enable_lycdisable_3_dmg08_out3_cgb04c_out1.gbc` | ✅ Pass |
 | `m1/lyc143_late_m2enable_lycdisable_ds_1_cgb04c_out3.gbc` | ✅ Pass |
 | `m1/lyc143_late_m2enable_lycdisable_ds_2_cgb04c_out1.gbc` | ✅ Pass |
@@ -1140,11 +1451,19 @@ Combined exit code: 101
 | `m1/lyc148_ly148_m1irq_late_enable_dmg08_cgb04c_out0.gbc` | ✅ Pass |
 | `m1/lyc148_ly148_push_m1irq_late_enable_dmg08_cgb04c_out0.gbc` | ✅ Pass |
 | `m1/lycint143_m1irq_1_dmg08_cgb04c_out0.gbc` | ✅ Pass |
+| `m1/lycint143_m1irq_2_dmg08_cgb04c_out3.gbc` | ✅ Pass |
 | `m1/lycint143_m1irq_ds_1_cgb04c_out0.gbc` | ✅ Pass |
+| `m1/lycint143_m1irq_ds_2_cgb04c_out3.gbc` | ✅ Pass |
+| `m1/lycint143_m1irq_ifw_1_dmg08_cgb04c_out3.gbc` | ✅ Pass |
 | `m1/lycint143_m1irq_ifw_2_dmg08_cgb04c_out0.gbc` | ✅ Pass |
+| `m1/lycint143_m1irq_ifw_ds_1_cgb04c_out3.gbc` | ✅ Pass |
 | `m1/lycint143_m1irq_ifw_ds_2_cgb04c_out0.gbc` | ✅ Pass |
+| `m1/lycint143_m1irq_late_retrigger_1_dmg08_cgb04c_out3.gbc` | ✅ Pass |
 | `m1/lycint143_m1irq_late_retrigger_2_dmg08_cgb04c_out1.gbc` | ✅ Pass |
+| `m1/lycint143_m1irq_late_retrigger_ds_1_cgb04c_out3.gbc` | ✅ Pass |
 | `m1/lycint143_m1irq_late_retrigger_ds_2_cgb04c_out1.gbc` | ✅ Pass |
+| `m1/lycint_m1intirq_1_dmg08_cgb04c_out3.gbc` | ✅ Pass |
+| `m1/lycint_m1intirq_2_dmg08_cgb04c_out1.gbc` | ✅ Pass |
 | `m1/lycint_m1stat_1_dmg08_cgb04c_out0.gbc` | ✅ Pass |
 | `m1/lycint_m1stat_2_dmg08_cgb04c_out1.gbc` | ✅ Pass |
 | `m1/lycint_vblankintirq_1_dmg08_cgb04c_out1.gbc` | ✅ Pass |
@@ -1153,6 +1472,7 @@ Combined exit code: 101
 | `m1/lycint_vblankirq_2_dmg08_cgb04c_out1.gbc` | ✅ Pass |
 | `m1/lycint_vblankirq_late_retrigger_1_dmg08_cgb04c_out1.gbc` | ✅ Pass |
 | `m1/lycint_vblankirq_late_retrigger_2_dmg08_cgb04c_out0.gbc` | ✅ Pass |
+| `m1/lycint_vblankirq_late_retrigger_ds_1_cgb04c_out1.gbc` | ✅ Pass |
 | `m1/lycint_vblankirq_late_retrigger_ds_2_cgb04c_out0.gbc` | ✅ Pass |
 | `m1/m1irq_disable_1_dmg08_out3_cgb04c_out1.gbc` | ✅ Pass |
 | `m1/m1irq_disable_2_dmg08_cgb04c_out3.gbc` | ✅ Pass |
@@ -1163,6 +1483,7 @@ Combined exit code: 101
 | `m1/m1irq_enable_3_dmg08_cgb04c_out3.gbc` | ✅ Pass |
 | `m1/m1irq_enable_4_dmg08_cgb04c_out3.gbc` | ✅ Pass |
 | `m1/m1irq_enable_after_lyc144_1_dmg08_cgb04c_out1.gbc` | ✅ Pass |
+| `m1/m1irq_enable_after_lyc144_2_dmg08_out1_cgb04c_out3.gbc` | ✅ Pass |
 | `m1/m1irq_enable_after_lyc144_3_dmg08_cgb04c_out3.gbc` | ✅ Pass |
 | `m1/m1irq_enable_after_lyc153_cgb04c_out2.gbc` | ✅ Pass |
 | `m1/m1irq_enable_ds_1_cgb04c_out3.gbc` | ✅ Pass |
@@ -1170,13 +1491,16 @@ Combined exit code: 101
 | `m1/m1irq_enable_ds_3_cgb04c_out3.gbc` | ✅ Pass |
 | `m1/m1irq_enable_ds_4_cgb04c_out3.gbc` | ✅ Pass |
 | `m1/m1irq_late_enable_1_dmg08_cgb04c_out2.gbc` | ✅ Pass |
+| `m1/m1irq_late_enable_2_dmg08_out2_cgb04c_out0.gbc` | ✅ Pass |
 | `m1/m1irq_late_enable_3_dmg08_cgb04c_out0.gbc` | ✅ Pass |
 | `m1/m1irq_late_enable_ds_1_cgb04c_out2.gbc` | ✅ Pass |
 | `m1/m1irq_late_enable_ds_2_cgb04c_out0.gbc` | ✅ Pass |
 | `m1/m1irq_late_enable_ds_lcdoffset1_1_cgb04c_out2.gbc` | ✅ Pass |
+| `m1/m1irq_late_enable_ds_lcdoffset1_2_cgb04c_out0.gbc` | ✅ Pass |
 | `m1/m1irq_late_enable_lcdoffset1_1_cgb04c_out2.gbc` | ✅ Pass |
 | `m1/m1irq_late_enable_lcdoffset1_2_cgb04c_out0.gbc` | ✅ Pass |
 | `m1/m1irq_m0disable_1_dmg08_cgb04c_out3.gbc` | ✅ Pass |
+| `m1/m1irq_m0disable_2_dmg08_out3_cgb04c_out1.gbc` | ✅ Pass |
 | `m1/m1irq_m0disable_3_dmg08_cgb04c_out1.gbc` | ✅ Pass |
 | `m1/m1irq_m0disable_ds_1_cgb04c_out3.gbc` | ✅ Pass |
 | `m1/m1irq_m0disable_ds_2_cgb04c_out1.gbc` | ✅ Pass |
@@ -1186,6 +1510,8 @@ Combined exit code: 101
 | `m1/m1irq_m0enable_ds_1_cgb04c_out3.gbc` | ✅ Pass |
 | `m1/m1irq_m0enable_ds_2_cgb04c_out3.gbc` | ✅ Pass |
 | `m1/m1irq_m2disable_lycdisable_1_dmg08_cgb04c_out3.gbc` | ✅ Pass |
+| `m1/m1irq_m2disable_lycdisable_2_dmg08_out3_cgb04c_out1.gbc` | ✅ Pass |
+| `m1/m1irq_m2disable_lycdisable_3_dmg08_cgb04c_out1.gbc` | ✅ Pass |
 | `m1/m1irq_m2disable_lycdisable_ds_1_cgb04c_out3.gbc` | ✅ Pass |
 | `m1/m1irq_m2disable_lycdisable_ds_2_cgb04c_out1.gbc` | ✅ Pass |
 | `m1/m1irq_m2enable_1_dmg08_cgb04c_out3.gbc` | ✅ Pass |
@@ -1193,7 +1519,11 @@ Combined exit code: 101
 | `m1/m1irq_m2enable_3_dmg08_cgb04c_out3.gbc` | ✅ Pass |
 | `m1/m1irq_m2enable_ds_1_cgb04c_out3.gbc` | ✅ Pass |
 | `m1/m1irq_m2enable_ds_2_cgb04c_out3.gbc` | ✅ Pass |
+| `m1/m1irq_m2enable_lyc_1_dmg08_cgb04c_out1.gbc` | ✅ Pass |
+| `m1/m1irq_m2enable_lyc_2_dmg08_out1_cgb04c_out3.gbc` | ✅ Pass |
+| `m1/m1irq_m2enable_lyc_3_dmg08_cgb04c_out3.gbc` | ✅ Pass |
 | `m1/m1irq_m2enable_lyc_ds_1_cgb04c_out1.gbc` | ✅ Pass |
+| `m1/m1irq_m2enable_lyc_ds_2_cgb04c_out3.gbc` | ✅ Pass |
 | `m1/m2m1irq_ifw_1_dmg08_cgb04c_out3.gbc` | ✅ Pass |
 | `m1/m2m1irq_ifw_2_dmg08_cgb04c_out1.gbc` | ✅ Pass |
 | `m1/m2m1irq_ifw_3_dmg08_cgb04c_out0.gbc` | ✅ Pass |
@@ -1212,44 +1542,65 @@ Combined exit code: 101
 | `m2enable/disable_ly0_2_dmg08_cgb04c_out2.gbc` | ✅ Pass |
 | `m2enable/disable_ly0_ds_1_cgb04c_out1.gbc` | ✅ Pass |
 | `m2enable/disable_ly0_ds_2_cgb04c_out3.gbc` | ✅ Pass |
+| `m2enable/enable_after_lycint_1_dmg08_cgb04c_out1.gbc` | ✅ Pass |
 | `m2enable/enable_after_lycint_2_dmg08_cgb04c_out3.gbc` | ✅ Pass |
 | `m2enable/enable_after_lycint_disable_1_dmg08_cgb04c_out1.gbc` | ✅ Pass |
 | `m2enable/enable_after_lycint_disable_2_dmg08_cgb04c_out3.gbc` | ✅ Pass |
 | `m2enable/late_enable_1_dmg08_cgb04c_out2.gbc` | ✅ Pass |
 | `m2enable/late_enable_2_dmg08_cgb04c_out0.gbc` | ✅ Pass |
+| `m2enable/late_enable_after_lycint_1_dmg08_cgb04c_out0.gbc` | ✅ Pass |
+| `m2enable/late_enable_after_lycint_2_dmg08_out0_cgb04c_out2.gbc` | ✅ Pass |
 | `m2enable/late_enable_after_lycint_3_dmg08_cgb04c_out0.gbc` | ✅ Pass |
 | `m2enable/late_enable_after_lycint_4_dmg08_cgb04c_out0.gbc` | ✅ Pass |
 | `m2enable/late_enable_after_lycint_disable_1_dmg08_cgb04c_out2.gbc` | ✅ Pass |
+| `m2enable/late_enable_after_lycint_disable_2_dmg08_out0_cgb04c_out2.gbc` | ✅ Pass |
 | `m2enable/late_enable_after_lycint_disable_3_dmg08_cgb04c_out0.gbc` | ✅ Pass |
+| `m2enable/late_enable_ds_1_cgb04c_out2.gbc` | ✅ Pass |
 | `m2enable/late_enable_ds_2_cgb04c_out0.gbc` | ✅ Pass |
 | `m2enable/late_enable_ds_lcdoffset1_1_cgb04c_out2.gbc` | ✅ Pass |
+| `m2enable/late_enable_ds_lcdoffset1_2_cgb04c_out0.gbc` | ✅ Pass |
 | `m2enable/late_enable_lcdoffset2_1_cgb04c_out2.gbc` | ✅ Pass |
+| `m2enable/late_enable_lcdoffset2_2_cgb04c_out0.gbc` | ✅ Pass |
 | `m2enable/late_enable_lcdoffset3_1_cgb04c_out2.gbc` | ✅ Pass |
 | `m2enable/late_enable_lcdoffset3_2_cgb04c_out0.gbc` | ✅ Pass |
 | `m2enable/late_enable_ly0_1_dmg08_cgb04c_out2.gbc` | ✅ Pass |
 | `m2enable/late_enable_ly0_2_dmg08_cgb04c_out0.gbc` | ✅ Pass |
+| `m2enable/late_enable_ly0_ds_1_cgb04c_out2.gbc` | ✅ Pass |
 | `m2enable/late_enable_ly0_ds_2_cgb04c_out0.gbc` | ✅ Pass |
 | `m2enable/late_enable_ly0_ds_lcdoffset1_1_cgb04c_out2.gbc` | ✅ Pass |
+| `m2enable/late_enable_ly0_ds_lcdoffset1_2_cgb04c_out0.gbc` | ✅ Pass |
 | `m2enable/late_enable_ly0_lcdoffset2_1_cgb04c_out2.gbc` | ✅ Pass |
+| `m2enable/late_enable_ly0_lcdoffset2_2_cgb04c_out0.gbc` | ✅ Pass |
 | `m2enable/late_enable_m0disable_1_dmg08_cgb04c_out2.gbc` | ✅ Pass |
+| `m2enable/late_enable_m0disable_2_dmg08_out0_cgb04c_out2.gbc` | ✅ Pass |
 | `m2enable/late_enable_m0disable_3_dmg08_cgb04c_out0.gbc` | ✅ Pass |
+| `m2enable/late_enable_m0disable_ds_1_cgb04c_out2.gbc` | ✅ Pass |
 | `m2enable/late_enable_m0disable_ds_2_cgb04c_out0.gbc` | ✅ Pass |
 | `m2enable/late_enable_m1disable_ly0_1_dmg08_cgb04c_out2.gbc` | ✅ Pass |
+| `m2enable/late_enable_m1disable_ly0_2_dmg08_out2_cgb04c_out0.gbc` | ✅ Pass |
 | `m2enable/late_enable_m1disable_ly0_3_dmg08_cgb04c_out0.gbc` | ✅ Pass |
+| `m2enable/late_enable_m1disable_ly0_ds_1_cgb04c_out2.gbc` | ✅ Pass |
 | `m2enable/late_enable_m1disable_ly0_ds_2_cgb04c_out0.gbc` | ✅ Pass |
 | `m2enable/late_m1disable_ly0_1_dmg08_cgb04c_out2.gbc` | ✅ Pass |
+| `m2enable/late_m1disable_ly0_2_dmg08_out2_cgb04c_out0.gbc` | ✅ Pass |
 | `m2enable/late_m1disable_ly0_3_dmg08_cgb04c_out0.gbc` | ✅ Pass |
 | `m2enable/lyc0_late_m2enable_lycdisable_1_dmg08_cgb04c_out2.gbc` | ✅ Pass |
+| `m2enable/lyc0_late_m2enable_lycdisable_2_dmg08_out2_cgb04c_out0.gbc` | ✅ Pass |
 | `m2enable/lyc0_late_m2enable_lycdisable_3_dmg08_cgb04c_out0.gbc` | ✅ Pass |
 | `m2enable/lyc0_late_m2enable_lycdisable_ds_1_cgb04c_out2.gbc` | ✅ Pass |
 | `m2enable/lyc0_late_m2enable_lycdisable_ds_2_cgb04c_out0.gbc` | ✅ Pass |
+| `m2enable/lyc1_late_m2enable_lycdisable_1_dmg08_out0_cgb04c_out2.gbc` | ✅ Pass |
 | `m2enable/lyc1_late_m2enable_lycdisable_2_dmg08_cgb04c_out0.gbc` | ✅ Pass |
 | `m2enable/lyc1_late_m2enable_lycdisable_ds_1_cgb04c_out2.gbc` | ✅ Pass |
 | `m2enable/lyc1_late_m2enable_lycdisable_ds_2_cgb04c_out0.gbc` | ✅ Pass |
+| `m2enable/lyc1_late_m2enable_lycdisable_ds_3_cgb04c_out2.gbc` | ✅ Pass |
 | `m2enable/lyc1_m2irq_late_lyc255_1_dmg08_cgb04c_out2.gbc` | ✅ Pass |
 | `m2enable/lyc1_m2irq_late_lyc255_2_dmg08_out2_cgb04c_out0.gbc` | ✅ Pass |
+| `m2enable/lyc1_m2irq_late_lyc255_3_dmg08_cgb04c_out0.gbc` | ✅ Pass |
+| `m2enable/lyc1_m2irq_late_lyc255_ds_1_cgb04c_out2.gbc` | ✅ Pass |
 | `m2enable/lyc1_m2irq_late_lyc255_ds_2_cgb04c_out0.gbc` | ✅ Pass |
 | `m2enable/lyc1_m2irq_late_lycdisable_1_dmg08_cgb04c_out2.gbc` | ✅ Pass |
+| `m2enable/lyc1_m2irq_late_lycdisable_2_dmg08_cgb04c_out0.gbc` | ✅ Pass |
 | `m2enable/lyc1_m2irq_late_lycdisable_ds_1_cgb04c_out2.gbc` | ✅ Pass |
 | `m2enable/lyc1_m2irq_late_lycdisable_ds_2_cgb04c_out0.gbc` | ✅ Pass |
 | `m2enable/m2_late_m0disable_1_dmg08_cgb04c_out2.gbc` | ✅ Pass |
@@ -1281,7 +1632,9 @@ Combined exit code: 101
 | `m2int_m0irq/m2int_m0irq_scx3_ie_1_dmg08_cgb04c_out0.gbc` | ✅ Pass |
 | `m2int_m0irq/m2int_m0irq_scx3_ie_2_dmg08_cgb04c_out8.gbc` | ✅ Pass |
 | `m2int_m0irq/m2int_m0irq_scx3_ifw_1_dmg08_cgb04c_out2.gbc` | ✅ Pass |
+| `m2int_m0irq/m2int_m0irq_scx3_ifw_2_dmg08_cgb04c_out0.gbc` | ✅ Pass |
 | `m2int_m0irq/m2int_m0irq_scx3_ifw_3_dmg08_cgb04c_out8.gbc` | ✅ Pass |
+| `m2int_m0irq/m2int_m0irq_scx3_ifw_4_dmg08_cgb04c_out0.gbc` | ✅ Pass |
 | `m2int_m0irq/m2int_m0irq_scx3_ifw_ds_1_cgb04c_out2.gbc` | ✅ Pass |
 | `m2int_m0irq/m2int_m0irq_scx3_ifw_ds_2_cgb04c_out0.gbc` | ✅ Pass |
 | `m2int_m0irq/m2int_m0irq_scx3_reti_1_dmg08_cgb04c_out0.gbc` | ✅ Pass |
@@ -1294,6 +1647,7 @@ Combined exit code: 101
 | `m2int_m0irq/m2int_m0irq_scx4_ifw_ds_2_cgb04c_out0.gbc` | ✅ Pass |
 | `m2int_m0irq/m2int_m0irq_scx5_1_dmg08_cgb04c_out0.gbc` | ✅ Pass |
 | `m2int_m0irq/m2int_m0irq_scx5_2_dmg08_cgb04c_out2.gbc` | ✅ Pass |
+| `m2int_m0irq/m2int_m0irq_scx5_ds_1_cgb04c_out1.gbc` | ✅ Pass |
 | `m2int_m0irq/m2int_m0irq_scx5_ds_2_cgb04c_out3.gbc` | ✅ Pass |
 | `m2int_m0stat/m2int_m0stat_1_dmg08_cgb04c_out0.gbc` | ✅ Pass |
 | `m2int_m0stat/m2int_m0stat_2_dmg08_cgb04c_out2.gbc` | ✅ Pass |
@@ -1307,7 +1661,9 @@ Combined exit code: 101
 | `m2int_m2irq/m2int_m2irq_ifw_2_dmg08_cgb04c_out0.gbc` | ✅ Pass |
 | `m2int_m2irq/m2int_m2irq_ifw_ds_1_cgb04c_out2.gbc` | ✅ Pass |
 | `m2int_m2irq/m2int_m2irq_ifw_ds_2_cgb04c_out0.gbc` | ✅ Pass |
+| `m2int_m2irq/m2int_m2irq_late_retrigger_1_dmg08_cgb04c_out2.gbc` | ✅ Pass |
 | `m2int_m2irq/m2int_m2irq_late_retrigger_2_dmg08_cgb04c_out0.gbc` | ✅ Pass |
+| `m2int_m2irq/m2int_m2irq_late_retrigger_ds_1_cgb04c_out2.gbc` | ✅ Pass |
 | `m2int_m2irq/m2int_m2irq_late_retrigger_ds_2_cgb04c_out0.gbc` | ✅ Pass |
 | `m2int_m2stat/m2int_m2stat_1_dmg08_cgb04c_out2.gbc` | ✅ Pass |
 | `m2int_m2stat/m2int_m2stat_2_dmg08_cgb04c_out3.gbc` | ✅ Pass |
@@ -1317,27 +1673,39 @@ Combined exit code: 101
 | `m2int_m2stat/m2int_scx4_m2stat_ds_2_cgb04c_out3.gbc` | ✅ Pass |
 | `m2int_m3stat/m2int_m3stat_1_dmg08_cgb04c_out3.gbc` | ✅ Pass |
 | `m2int_m3stat/m2int_m3stat_2_dmg08_cgb04c_out0.gbc` | ✅ Pass |
+| `m2int_m3stat/m2int_m3stat_ds_1_cgb04c_out3.gbc` | ✅ Pass |
 | `m2int_m3stat/m2int_m3stat_ds_2_cgb04c_out0.gbc` | ✅ Pass |
 | `m2int_m3stat/nobg/m2int_nobg_m3stat_1_cgb04c_out3.gb` | ✅ Pass |
 | `m2int_m3stat/nobg/m2int_nobg_m3stat_2_cgb04c_out0.gb` | ✅ Pass |
 | `m2int_m3stat/nobg/m2int_nobg_scx7_m3stat_1_cgb04c_out3.gb` | ✅ Pass |
 | `m2int_m3stat/nobg/m2int_nobg_scx7_m3stat_2_cgb04c_out0.gbc` | ✅ Pass |
+| `m2int_m3stat/scx/late_scx4_1_dmg08_cgb04c_out3.gbc` | ✅ Pass |
 | `m2int_m3stat/scx/late_scx4_2_dmg08_cgb04c_out0.gbc` | ✅ Pass |
+| `m2int_m3stat/scx/late_scx4_ds_1_cgb04c_out3.gbc` | ✅ Pass |
 | `m2int_m3stat/scx/late_scx4_ds_2_cgb04c_out0.gbc` | ✅ Pass |
+| `m2int_m3stat/scx/m2int_scx1_m3stat_ds_1_cgb04c_out3.gbc` | ✅ Pass |
 | `m2int_m3stat/scx/m2int_scx1_m3stat_ds_2_cgb04c_out0.gbc` | ✅ Pass |
 | `m2int_m3stat/scx/m2int_scx2_m3stat_1_dmg08_cgb04c_out3.gbc` | ✅ Pass |
 | `m2int_m3stat/scx/m2int_scx2_m3stat_2_dmg08_cgb04c_out0.gbc` | ✅ Pass |
+| `m2int_m3stat/scx/m2int_scx2_m3stat_ds_1_cgb04c_out3.gbc` | ✅ Pass |
 | `m2int_m3stat/scx/m2int_scx2_m3stat_ds_2_cgb04c_out0.gbc` | ✅ Pass |
 | `m2int_m3stat/scx/m2int_scx3_m3stat_1_dmg08_cgb04c_out3.gbc` | ✅ Pass |
 | `m2int_m3stat/scx/m2int_scx3_m3stat_2_dmg08_cgb04c_out0.gbc` | ✅ Pass |
+| `m2int_m3stat/scx/m2int_scx3_m3stat_ds_1_cgb04c_out3.gbc` | ✅ Pass |
 | `m2int_m3stat/scx/m2int_scx3_m3stat_ds_2_cgb04c_out0.gbc` | ✅ Pass |
+| `m2int_m3stat/scx/m2int_scx4_m3stat_ds_1_cgb04c_out3.gbc` | ✅ Pass |
 | `m2int_m3stat/scx/m2int_scx4_m3stat_ds_2_cgb04c_out0.gbc` | ✅ Pass |
 | `m2int_m3stat/scx/m2int_scx5_m3stat_1_dmg08_cgb04c_out3.gbc` | ✅ Pass |
 | `m2int_m3stat/scx/m2int_scx5_m3stat_2_dmg08_cgb04c_out0.gbc` | ✅ Pass |
+| `m2int_m3stat/scx/m2int_scx5_m3stat_ds_1_cgb04c_out3.gbc` | ✅ Pass |
 | `m2int_m3stat/scx/m2int_scx5_m3stat_ds_2_cgb04c_out0.gbc` | ✅ Pass |
+| `m2int_m3stat/scx/m2int_scx6_m3stat_ds_1_cgb04c_out3.gbc` | ✅ Pass |
 | `m2int_m3stat/scx/m2int_scx6_m3stat_ds_2_cgb04c_out0.gbc` | ✅ Pass |
+| `m2int_m3stat/scx/m2int_scx7_m3stat_ds_1_cgb04c_out3.gbc` | ✅ Pass |
 | `m2int_m3stat/scx/m2int_scx7_m3stat_ds_2_cgb04c_out0.gbc` | ✅ Pass |
+| `m2int_m3stat/scx/m2int_scx8_m3stat_ds_1_cgb04c_out3.gbc` | ✅ Pass |
 | `m2int_m3stat/scx/m2int_scx8_m3stat_ds_2_cgb04c_out0.gbc` | ✅ Pass |
+| `miscmstatirq/lcdoff_statirqen_if_dmg08_cgb04c_outE0.gbc` | ✅ Pass |
 | `miscmstatirq/lycflag_statwirq_1_dmg08_out2.gb` | ✅ Pass |
 | `miscmstatirq/lycflag_statwirq_2_dmg08_out2.gb` | ✅ Pass |
 | `miscmstatirq/lycflag_statwirq_3_dmg08_out2.gb` | ✅ Pass |
@@ -1363,7 +1731,9 @@ Combined exit code: 101
 | `miscmstatirq/lycstatwirq_trigger_ly00_10_50_ds_1_cgb04c_outE0.gbc` | ✅ Pass |
 | `miscmstatirq/lycstatwirq_trigger_ly00_10_50_ds_2_cgb04c_outE2.gbc` | ✅ Pass |
 | `miscmstatirq/lycstatwirq_trigger_ly00_10_50_ds_lcdoffset1_1_cgb04c_outE0.gbc` | ✅ Pass |
+| `miscmstatirq/lycstatwirq_trigger_ly00_10_50_ds_lcdoffset1_2_cgb04c_outE2.gbc` | ✅ Pass |
 | `miscmstatirq/lycstatwirq_trigger_ly00_10_50_lcdoffset3_1_cgb04c_outE0.gbc` | ✅ Pass |
+| `miscmstatirq/lycstatwirq_trigger_ly00_10_50_lcdoffset3_2_cgb04c_outE2.gbc` | ✅ Pass |
 | `miscmstatirq/lycstatwirq_trigger_ly94_00_50_dmg08_cgb04c_outE2.gbc` | ✅ Pass |
 | `miscmstatirq/lycstatwirq_trigger_ly94_10_40_dmg08_cgb04c_outE0.gbc` | ✅ Pass |
 | `miscmstatirq/lycstatwirq_trigger_ly94_10_50_dmg08_cgb04c_outE0.gbc` | ✅ Pass |
@@ -1382,6 +1752,7 @@ Combined exit code: 101
 | `miscmstatirq/lycstatwirq_trigger_m0_late_ly44_lyc44_08_40_4_dmg08_cgb04c_outE0.gbc` | ✅ Pass |
 | `miscmstatirq/lycstatwirq_trigger_m0_late_ly44_lyc44_08_40_ds_1_cgb04c_outE0.gbc` | ✅ Pass |
 | `miscmstatirq/lycstatwirq_trigger_m0_late_ly44_lyc44_08_40_ds_2_cgb04c_outE0.gbc` | ✅ Pass |
+| `miscmstatirq/lycstatwirq_trigger_m0_late_ly44_lyc44_08_40_ds_3_cgb04c_outE2.gbc` | ✅ Pass |
 | `miscmstatirq/lycstatwirq_trigger_m0_late_ly44_lyc44_08_40_ds_4_cgb04c_outE0.gbc` | ✅ Pass |
 | `miscmstatirq/lycstatwirq_trigger_m0_ly44_lyc44_00_40_dmg08_cgb04c_outE2.gbc` | ✅ Pass |
 | `miscmstatirq/lycstatwirq_trigger_m0_ly44_lyc44_00_48_dmg08_cgb04c_outE2.gbc` | ✅ Pass |
@@ -1409,7 +1780,13 @@ Combined exit code: 101
 | `miscmstatirq/lycwirq_trigger_m0_late_ly44_ds_2_cgb04c_outE0.gbc` | ✅ Pass |
 | `miscmstatirq/lycwirq_trigger_m0_late_ly44_ds_3_cgb04c_outE0.gbc` | ✅ Pass |
 | `miscmstatirq/lycwirq_trigger_m0_late_ly44_ds_4_cgb04c_outE0.gbc` | ✅ Pass |
+| `miscmstatirq/lycwirq_trigger_m0_late_ly44_lyc45_1_dmg08_cgb04c_outE2.gbc` | ✅ Pass |
+| `miscmstatirq/lycwirq_trigger_m0_late_ly44_lyc45_2_dmg08_cgb04c_outE2.gbc` | ✅ Pass |
+| `miscmstatirq/lycwirq_trigger_m0_late_ly44_lyc45_3_dmg08_cgb04c_outE2.gbc` | ✅ Pass |
+| `miscmstatirq/lycwirq_trigger_m0_late_ly44_lyc45_4_dmg08_cgb04c_outE2.gbc` | ✅ Pass |
 | `miscmstatirq/lycwirq_trigger_m0_late_ly44_lyc45_5_dmg08_cgb04c_outE2.gbc` | ✅ Pass |
+| `miscmstatirq/lycwirq_trigger_m0_late_ly44_lyc45_ds_1_cgb04c_outE2.gbc` | ✅ Pass |
+| `miscmstatirq/lycwirq_trigger_m0_late_ly44_lyc45_ds_2_cgb04c_outE2.gbc` | ✅ Pass |
 | `miscmstatirq/lycwirq_trigger_m0_late_ly44_lyc45_ds_3_cgb04c_outE2.gbc` | ✅ Pass |
 | `miscmstatirq/lycwirq_trigger_m0_late_ly44_lyc45_ds_4_cgb04c_outE2.gbc` | ✅ Pass |
 | `miscmstatirq/m0statwirq_1_dmg08_out2.gb` | ✅ Pass |
@@ -1465,6 +1842,7 @@ Combined exit code: 101
 | `miscmstatirq/m1statwirq_trigger_ly94_lyc94_00_50_dmg08_cgb04c_outE2.gbc` | ✅ Pass |
 | `miscmstatirq/m1statwirq_trigger_ly94_lyc94_40_10_dmg08_cgb04c_outE0.gbc` | ✅ Pass |
 | `miscmstatirq/m1statwirq_trigger_ly94_lyc94_40_50_1_dmg08_cgb04c_outE0.gbc` | ✅ Pass |
+| `miscmstatirq/m1statwirq_trigger_ly94_lyc94_40_50_2_dmg08_outE0_cgb04c_outE2.gbc` | ✅ Pass |
 | `miscmstatirq/m1statwirq_trigger_ly94_lyc94_40_50_3_dmg08_cgb04c_outE2.gbc` | ✅ Pass |
 | `miscmstatirq/m1statwirq_trigger_ly94_lyc94_40_50_dmg08_cgb04c_outE0.gbc` | ✅ Pass |
 | `miscmstatirq/m1statwirq_trigger_ly94_lyc94_40_50_ds_1_cgb04c_outE0.gbc` | ✅ Pass |
@@ -1505,18 +1883,21 @@ Combined exit code: 101
 | `oam_access/postread_scx3_3_dmg08_cgb04c_out0.gbc` | ✅ Pass |
 | `oam_access/postread_scx5_1_dmg08_cgb04c_out3.gbc` | ✅ Pass |
 | `oam_access/postread_scx5_2_dmg08_cgb04c_out0.gbc` | ✅ Pass |
+| `oam_access/postread_scx5_ds_1_cgb04c_out3.gbc` | ✅ Pass |
 | `oam_access/postread_scx5_ds_2_cgb04c_out0.gbc` | ✅ Pass |
 | `oam_access/postwrite_1_dmg08_cgb04c_out0.gbc` | ✅ Pass |
 | `oam_access/postwrite_2_dmg08_cgb04c_out1.gbc` | ✅ Pass |
 | `oam_access/postwrite_2_scx3_dmg08_cgb04c_out1.gbc` | ✅ Pass |
 | `oam_access/postwrite_ds_1_cgb04c_out0.gbc` | ✅ Pass |
 | `oam_access/postwrite_ds_2_cgb04c_out1.gbc` | ✅ Pass |
+| `oam_access/postwrite_scx1_ds_1_cgb04c_out0.gbc` | ✅ Pass |
 | `oam_access/postwrite_scx1_ds_2_cgb04c_out1.gbc` | ✅ Pass |
 | `oam_access/preread_1_dmg08_cgb04c_out0.gbc` | ✅ Pass |
 | `oam_access/preread_2_dmg08_cgb04c_out3.gbc` | ✅ Pass |
 | `oam_access/preread_ds_1_cgb04c_out0.gbc` | ✅ Pass |
 | `oam_access/preread_ds_2_cgb04c_out3.gbc` | ✅ Pass |
 | `oam_access/preread_ds_lcdoffset1_1_cgb04c_out0.gbc` | ✅ Pass |
+| `oam_access/preread_ds_lcdoffset1_2_cgb04c_out3.gbc` | ✅ Pass |
 | `oam_access/preread_lcdoffset1_1_cgb04c_out0.gbc` | ✅ Pass |
 | `oam_access/preread_lcdoffset1_2_cgb04c_out3.gbc` | ✅ Pass |
 | `oam_access/prewrite_1_dmg08_cgb04c_out1.gbc` | ✅ Pass |
@@ -1528,28 +1909,66 @@ Combined exit code: 101
 | `oam_access/prewrite_ds_lcdoffset1_2_cgb04c_out0.gbc` | ✅ Pass |
 | `oam_access/prewrite_lcdoffset1_1_cgb04c_out1.gbc` | ✅ Pass |
 | `oam_access/prewrite_lcdoffset1_2_cgb04c_out0.gbc` | ✅ Pass |
+| `oamdma/late_sp00x_1_dmg08_cgb04c_out0.gbc` | ✅ Pass |
 | `oamdma/late_sp00x_2_dmg08_cgb04c_out3.gbc` | ✅ Pass |
 | `oamdma/late_sp00x_ds_1_cgb04c_out0.gbc` | ✅ Pass |
+| `oamdma/late_sp00x_ds_2_cgb04c_out3.gbc` | ✅ Pass |
 | `oamdma/late_sp00y_1_dmg08_cgb04c_out3.gbc` | ✅ Pass |
+| `oamdma/late_sp00y_2_dmg08_cgb04c_out0.gbc` | ✅ Pass |
+| `oamdma/late_sp00y_ds_1_cgb04c_out3.gbc` | ✅ Pass |
 | `oamdma/late_sp00y_ds_2_cgb04c_out0.gbc` | ✅ Pass |
+| `oamdma/late_sp01x_1_dmg08_cgb04c_out0.gbc` | ✅ Pass |
 | `oamdma/late_sp01x_2_dmg08_cgb04c_out3.gbc` | ✅ Pass |
 | `oamdma/late_sp01x_ds_1_cgb04c_out0.gbc` | ✅ Pass |
+| `oamdma/late_sp01x_ds_2_cgb04c_out3.gbc` | ✅ Pass |
 | `oamdma/late_sp01y_1_dmg08_cgb04c_out3.gbc` | ✅ Pass |
+| `oamdma/late_sp01y_2_dmg08_cgb04c_out0.gbc` | ✅ Pass |
+| `oamdma/late_sp01y_ds_1_cgb04c_out3.gbc` | ✅ Pass |
 | `oamdma/late_sp01y_ds_2_cgb04c_out0.gbc` | ✅ Pass |
+| `oamdma/late_sp02x_1_dmg08_cgb04c_out0.gbc` | ✅ Pass |
 | `oamdma/late_sp02x_2_dmg08_cgb04c_out3.gbc` | ✅ Pass |
 | `oamdma/late_sp02y_1_dmg08_cgb04c_out3.gbc` | ✅ Pass |
+| `oamdma/late_sp02y_2_dmg08_cgb04c_out0.gbc` | ✅ Pass |
+| `oamdma/late_sp39x_1_dmg08_cgb04c_out0.gbc` | ✅ Pass |
 | `oamdma/late_sp39x_2_dmg08_cgb04c_out3.gbc` | ✅ Pass |
 | `oamdma/late_sp39x_3_cgb04c_out0.gbc` | ✅ Pass |
+| `oamdma/late_sp39x_4_cgb04c_out3.gbc` | ✅ Pass |
 | `oamdma/late_sp39x_ds_1_cgb04c_out0.gbc` | ✅ Pass |
+| `oamdma/late_sp39x_ds_2_cgb04c_out3.gbc` | ✅ Pass |
 | `oamdma/late_sp39y_1_dmg08_cgb04c_out3.gbc` | ✅ Pass |
+| `oamdma/late_sp39y_2_dmg08_cgb04c_out0.gbc` | ✅ Pass |
+| `oamdma/late_sp39y_ds_1_cgb04c_out3.gbc` | ✅ Pass |
 | `oamdma/late_sp39y_ds_2_cgb04c_out0.gbc` | ✅ Pass |
 | `oamdma/oamdma_busydelay_1_dmg08_cgb04c_out5.gbc` | ✅ Pass |
+| `oamdma/oamdma_late_halt_stat_1_dmg08_cgb04c_out0.gbc` | ✅ Pass |
 | `oamdma/oamdma_late_halt_stat_2_dmg08_cgb04c_out3.gbc` | ✅ Pass |
 | `oamdma/oamdma_late_speedchange_stat_1_cgb04c_out0.gbc` | ✅ Pass |
+| `oamdma/oamdma_late_speedchange_stat_2_cgb04c_out3.gbc` | ✅ Pass |
+| `oamdma/oamdma_src0000_busycallAFFF_dmg08_cgb04c_outFF8F.gbc` | ✅ Pass |
+| `oamdma/oamdma_src0000_busyint0002_dmg08_cgb04c_outFF941234.gbc` | ✅ Pass |
+| `oamdma/oamdma_src0000_busypop7FFF_dmg08_cgb04c_out657665AA.gbc` | ✅ Pass |
+| `oamdma/oamdma_src0000_busypop9FFF_2_dmg08_cgb04c_out65765576.gbc` | ✅ Pass |
+| `oamdma/oamdma_src0000_busypop9FFF_dmg08_cgb04c_out65765576.gbc` | ✅ Pass |
+| `oamdma/oamdma_src0000_busypopBFFF_2_dmg08_out65766576_cgb04c_out657665AA.gbc` | ✅ Pass |
+| `oamdma/oamdma_src0000_busypopBFFF_dmg08_out65766576_cgb04c_out657665AA.gbc` | ✅ Pass |
+| `oamdma/oamdma_src0000_busypopDFFF_dmg08_out65766576_cgb04c_out657655AA.gbc` | ✅ Pass |
+| `oamdma/oamdma_src0000_busypopEFFF_dmg08_out65766576_cgb04c_out657655AA.gbc` | ✅ Pass |
+| `oamdma/oamdma_src0000_busypopFDFF_dmg08_out657665FF_cgb04c_out657655FF.gbc` | ✅ Pass |
 | `oamdma/oamdma_src0000_busypopFE9F_dmg08_cgb04c_out6576FFFF.gbc` | ✅ Pass |
 | `oamdma/oamdma_src0000_busypopFEFF_dmg08_cgb04c_out6576FFEF.gbc` | ✅ Pass |
 | `oamdma/oamdma_src0000_busypopFF7F_dmg08_cgb04c_out6576FFAA.gbc` | ✅ Pass |
 | `oamdma/oamdma_src0000_busypopFFFF_dmg08_cgb04c_out65765576.gbc` | ✅ Pass |
+| `oamdma/oamdma_src0000_busypush0001_dmg08_cgb04c_out5576AA34.gbc` | ✅ Pass |
+| `oamdma/oamdma_src0000_busypush8001_dmg08_cgb04c_out65AA1255.gbc` | ✅ Pass |
+| `oamdma/oamdma_src0000_busypushA001_2_dmg08_cgb04c_out5576AAFF.gbc` | ✅ Pass |
+| `oamdma/oamdma_src0000_busypushA001_dmg08_cgb04c_out5576AA34.gbc` | ✅ Pass |
+| `oamdma/oamdma_src0000_busypushC001_2_dmg08_out55AAFF34_cgb04c_out65AAFF55.gbc` | ✅ Pass |
+| `oamdma/oamdma_src0000_busypushC001_dmg08_out55AA1234_cgb04c_out65AA1255.gbc` | ✅ Pass |
+| `oamdma/oamdma_src0000_busypushE001_dmg08_out55AA1234_cgb04c_out6576AA55.gbc` | ✅ Pass |
+| `oamdma/oamdma_src0000_busypushF001_dmg08_out55AA1234_cgb04c_out6576AA55.gbc` | ✅ Pass |
+| `oamdma/oamdma_src0000_busypushFE01_dmg08_out65AA1298_cgb04c_out6576AA98.gbc` | ✅ Pass |
+| `oamdma/oamdma_src0000_busypushFEA1_dmg08_out65768700_cgb04c_out65768734.gbc` | ✅ Pass |
+| `oamdma/oamdma_src0000_busypushFF01_dmg08_out657600DF_cgb04c_out657612DF.gbc` | ✅ Pass |
 | `oamdma/oamdma_src0000_busypushFF81_dmg08_cgb04c_out6576FF55.gbc` | ✅ Pass |
 | `oamdma/oamdma_src0000_busyread0000_1_dmg08_cgb04c_out4.gbc` | ✅ Pass |
 | `oamdma/oamdma_src0000_busyread0000_2_dmg08_cgb04c_out5.gbc` | ✅ Pass |
@@ -1558,20 +1977,49 @@ Combined exit code: 101
 | `oamdma/oamdma_src0000_busyread0000_ds_1_cgb04c_out4.gbc` | ✅ Pass |
 | `oamdma/oamdma_src0000_busyread0000_ds_2_cgb04c_out5.gbc` | ✅ Pass |
 | `oamdma/oamdma_src0000_busyread0000_ds_3_cgb04c_out1.gbc` | ✅ Pass |
+| `oamdma/oamdma_src0000_busyread8000_dmg08_cgb04c_out1.gbc` | ✅ Pass |
+| `oamdma/oamdma_src0000_busyreadA000_1_dmg08_cgb04c_out5.gbc` | ✅ Pass |
 | `oamdma/oamdma_src0000_busyreadA000_2_dmg08_cgb04c_out1.gbc` | ✅ Pass |
+| `oamdma/oamdma_src0000_busyreadC000_1_dmg08_out5_cgb04c_out1.gbc` | ✅ Pass |
 | `oamdma/oamdma_src0000_busyreadC000_2_dmg08_cgb04c_out1.gbc` | ✅ Pass |
 | `oamdma/oamdma_src0000_busyreadFE00_1_dmg08_cgb04c_out0.gbc` | ✅ Pass |
 | `oamdma/oamdma_src0000_busyreadFE00_2_dmg08_cgb04c_out2.gbc` | ✅ Pass |
 | `oamdma/oamdma_src0000_busyreadFF4B_dmg08_cgb04c_out1.gbc` | ✅ Pass |
+| `oamdma/oamdma_src0000_busyrst0002_dmg08_cgb04c_outFF8DFA9E.gbc` | ✅ Pass |
+| `oamdma/oamdma_src0000_rombankchange_1_dmg08_cgb04c_out4.gbc` | ✅ Pass |
 | `oamdma/oamdma_src0000_rombankchange_2_dmg08_cgb04c_out0.gbc` | ✅ Pass |
+| `oamdma/oamdma_src0000_srambankchange_1_dmg08_cgb04c_out4.gbc` | ✅ Pass |
 | `oamdma/oamdma_src0000_srambankchange_2_dmg08_cgb04c_out0.gbc` | ✅ Pass |
 | `oamdma/oamdma_src0000_wrambankchange_cgb04c_out0.gbc` | ✅ Pass |
+| `oamdma/oamdma_src7F00_busypop7FFF_dmg08_cgb04c_out657665AA.gbc` | ✅ Pass |
+| `oamdma/oamdma_src7F00_busypop9FFF_2_dmg08_cgb04c_out65765576.gbc` | ✅ Pass |
+| `oamdma/oamdma_src7F00_busypop9FFF_dmg08_cgb04c_out65765576.gbc` | ✅ Pass |
+| `oamdma/oamdma_src7F00_busypopBFFF_2_dmg08_out65766576_cgb04c_out657665AA.gbc` | ✅ Pass |
+| `oamdma/oamdma_src7F00_busypopBFFF_dmg08_out65766576_cgb04c_out657665AA.gbc` | ✅ Pass |
+| `oamdma/oamdma_src7F00_busypopDFFF_dmg08_out65766576_cgb04c_out657655AA.gbc` | ✅ Pass |
+| `oamdma/oamdma_src7F00_busypopEFFF_dmg08_out65766576_cgb04c_out657655AA.gbc` | ✅ Pass |
+| `oamdma/oamdma_src7F00_busypopFDFF_dmg08_out657665FF_cgb04c_out657655FF.gbc` | ✅ Pass |
 | `oamdma/oamdma_src7F00_busypopFE9F_dmg08_cgb04c_out6576FFFF.gbc` | ✅ Pass |
 | `oamdma/oamdma_src7F00_busypopFEFF_dmg08_cgb04c_out6576FFEF.gbc` | ✅ Pass |
 | `oamdma/oamdma_src7F00_busypopFF7F_dmg08_cgb04c_out6576FFAA.gbc` | ✅ Pass |
 | `oamdma/oamdma_src7F00_busypopFFFF_dmg08_cgb04c_out65765576.gbc` | ✅ Pass |
+| `oamdma/oamdma_src7F00_busypush0001_dmg08_cgb04c_out5576AA34.gbc` | ✅ Pass |
+| `oamdma/oamdma_src7F00_busypush8001_dmg08_cgb04c_out65AA1255.gbc` | ✅ Pass |
+| `oamdma/oamdma_src7F00_busypushA001_2_dmg08_cgb04c_out5576AAFF.gbc` | ✅ Pass |
+| `oamdma/oamdma_src7F00_busypushA001_dmg08_cgb04c_out5576AA34.gbc` | ✅ Pass |
+| `oamdma/oamdma_src7F00_busypushC001_2_dmg08_out55AAFF34_cgb04c_out65AAFF55.gbc` | ✅ Pass |
+| `oamdma/oamdma_src7F00_busypushC001_dmg08_out55AA1234_cgb04c_out65AA1255.gbc` | ✅ Pass |
+| `oamdma/oamdma_src7F00_busypushE001_dmg08_out55AA1234_cgb04c_out6576AA55.gbc` | ✅ Pass |
+| `oamdma/oamdma_src7F00_busypushF001_dmg08_out55AA1234_cgb04c_out6576AA55.gbc` | ✅ Pass |
+| `oamdma/oamdma_src7F00_busypushFE01_dmg08_out65AA1298_cgb04c_out6576AA98.gbc` | ✅ Pass |
+| `oamdma/oamdma_src7F00_busypushFEA1_dmg08_out65768700_cgb04c_out65768734.gbc` | ✅ Pass |
+| `oamdma/oamdma_src7F00_busypushFF01_dmg08_out657600DF_cgb04c_out657612DF.gbc` | ✅ Pass |
 | `oamdma/oamdma_src7F00_busypushFF81_dmg08_cgb04c_out6576FF55.gbc` | ✅ Pass |
+| `oamdma/oamdma_src8000_busypop7FFF_dmg08_out65765576_cgb04c_out65005576.gbc` | ✅ Pass |
+| `oamdma/oamdma_src8000_busypop9FFF_2_dmg08_out657665FF_cgb04c_out007665FF.gbc` | ✅ Pass |
+| `oamdma/oamdma_src8000_busypop9FFF_dmg08_out657665AA_cgb04c_out007665AA.gbc` | ✅ Pass |
 | `oamdma/oamdma_src8000_busypopBFFF_2_dmg08_cgb04c_out6576FFAA.gbc` | ✅ Pass |
+| `oamdma/oamdma_src8000_busypopBFFF_dmg08_cgb04c_out657655AA.gbc` | ✅ Pass |
 | `oamdma/oamdma_src8000_busypopDFFF_dmg08_cgb04c_out657655AA.gbc` | ✅ Pass |
 | `oamdma/oamdma_src8000_busypopEFFF_dmg08_cgb04c_out657655AA.gbc` | ✅ Pass |
 | `oamdma/oamdma_src8000_busypopFDFF_dmg08_cgb04c_out657655FF.gbc` | ✅ Pass |
@@ -1580,21 +2028,36 @@ Combined exit code: 101
 | `oamdma/oamdma_src8000_busypopFF7F_dmg08_cgb04c_out6576FFAA.gbc` | ✅ Pass |
 | `oamdma/oamdma_src8000_busypopFFFF_dmg08_cgb04c_out657655AA.gbc` | ✅ Pass |
 | `oamdma/oamdma_src8000_busypush0001_dmg08_cgb04c_out6576AA34.gbc` | ✅ Pass |
+| `oamdma/oamdma_src8000_busypush8001_dmg08_out55761234_cgb04c_out00761234.gbc` | ✅ Pass |
+| `oamdma/oamdma_src8000_busypushA001_2_dmg08_out65AA12FF_cgb04c_out650012FF.gbc` | ✅ Pass |
+| `oamdma/oamdma_src8000_busypushA001_dmg08_out65AA1255_cgb04c_out65001255.gbc` | ✅ Pass |
 | `oamdma/oamdma_src8000_busypushC001_2_dmg08_cgb04c_out6576FF55.gbc` | ✅ Pass |
+| `oamdma/oamdma_src8000_busypushC001_dmg08_cgb04c_out6576AA55.gbc` | ✅ Pass |
 | `oamdma/oamdma_src8000_busypushE001_dmg08_cgb04c_out6576AA55.gbc` | ✅ Pass |
 | `oamdma/oamdma_src8000_busypushF001_dmg08_cgb04c_out6576AA55.gbc` | ✅ Pass |
 | `oamdma/oamdma_src8000_busypushFE01_dmg08_cgb04c_out6576AA98.gbc` | ✅ Pass |
+| `oamdma/oamdma_src8000_busypushFEA1_dmg08_out65768700_cgb04c_out65768734.gbc` | ✅ Pass |
+| `oamdma/oamdma_src8000_busypushFF01_dmg08_out657600DF_cgb04c_out657612DF.gbc` | ✅ Pass |
 | `oamdma/oamdma_src8000_busypushFF81_dmg08_cgb04c_out6576FF55.gbc` | ✅ Pass |
 | `oamdma/oamdma_src8000_busyread0000_dmg08_cgb04c_out1.gbc` | ✅ Pass |
+| `oamdma/oamdma_src8000_busyread8000_1_dmg08_cgb04c_out5.gbc` | ✅ Pass |
 | `oamdma/oamdma_src8000_busyread8000_2_dmg08_cgb04c_out1.gbc` | ✅ Pass |
+| `oamdma/oamdma_src8000_busyreadA000_dmg08_cgb04c_out1.gbc` | ✅ Pass |
 | `oamdma/oamdma_src8000_busyreadC000_dmg08_cgb04c_out1.gbc` | ✅ Pass |
+| `oamdma/oamdma_src8000_busywrite8000_dmg08_cgb04c_out0.gbc` | ✅ Pass |
+| `oamdma/oamdma_src8000_srcchange0000_busyinc_dmg08_cgb04c_out0.gbc` | ✅ Pass |
 | `oamdma/oamdma_src8000_srcchange0000_busyread0000_1_dmg08_cgb04c_out5.gbc` | ✅ Pass |
 | `oamdma/oamdma_src8000_srcchange0000_busyread0000_2_dmg08_cgb04c_out1.gbc` | ✅ Pass |
+| `oamdma/oamdma_src8000_srcchangeC000_busyread8000_dmg08_cgb04c_out1.gbc` | ✅ Pass |
 | `oamdma/oamdma_src8000_vrambankchange_1_cgb04c_out0.gbc` | ✅ Pass |
 | `oamdma/oamdma_src8000_vrambankchange_2_cgb04c_out4.gbc` | ✅ Pass |
 | `oamdma/oamdma_src8000_vrambankchange_3_cgb04c_out0.gbc` | ✅ Pass |
 | `oamdma/oamdma_src8000_vrambankchange_4_cgb04c_out3.gbc` | ✅ Pass |
+| `oamdma/oamdma_src9F00_busypop7FFF_dmg08_out65765576_cgb04c_out65005576.gbc` | ✅ Pass |
+| `oamdma/oamdma_src9F00_busypop9FFF_2_dmg08_out657665FF_cgb04c_out007665FF.gbc` | ✅ Pass |
+| `oamdma/oamdma_src9F00_busypop9FFF_dmg08_out657665AA_cgb04c_out007665AA.gbc` | ✅ Pass |
 | `oamdma/oamdma_src9F00_busypopBFFF_2_dmg08_cgb04c_out6576FFAA.gbc` | ✅ Pass |
+| `oamdma/oamdma_src9F00_busypopBFFF_dmg08_cgb04c_out657655AA.gbc` | ✅ Pass |
 | `oamdma/oamdma_src9F00_busypopDFFF_dmg08_cgb04c_out657655AA.gbc` | ✅ Pass |
 | `oamdma/oamdma_src9F00_busypopEFFF_dmg08_cgb04c_out657655AA.gbc` | ✅ Pass |
 | `oamdma/oamdma_src9F00_busypopFDFF_dmg08_cgb04c_out657655FF.gbc` | ✅ Pass |
@@ -1603,39 +2066,279 @@ Combined exit code: 101
 | `oamdma/oamdma_src9F00_busypopFF7F_dmg08_cgb04c_out6576FFAA.gbc` | ✅ Pass |
 | `oamdma/oamdma_src9F00_busypopFFFF_dmg08_cgb04c_out657655AA.gbc` | ✅ Pass |
 | `oamdma/oamdma_src9F00_busypush0001_dmg08_cgb04c_out6576AA34.gbc` | ✅ Pass |
+| `oamdma/oamdma_src9F00_busypush8001_dmg08_out55761234_cgb04c_out00761234.gbc` | ✅ Pass |
+| `oamdma/oamdma_src9F00_busypushA001_2_dmg08_out65AA12FF_cgb04c_out650012FF.gbc` | ✅ Pass |
+| `oamdma/oamdma_src9F00_busypushA001_dmg08_out65AA1255_cgb04c_out65001255.gbc` | ✅ Pass |
 | `oamdma/oamdma_src9F00_busypushC001_2_dmg08_cgb04c_out6576FF55.gbc` | ✅ Pass |
+| `oamdma/oamdma_src9F00_busypushC001_dmg08_cgb04c_out6576AA55.gbc` | ✅ Pass |
 | `oamdma/oamdma_src9F00_busypushE001_dmg08_cgb04c_out6576AA55.gbc` | ✅ Pass |
 | `oamdma/oamdma_src9F00_busypushF001_dmg08_cgb04c_out6576AA55.gbc` | ✅ Pass |
 | `oamdma/oamdma_src9F00_busypushFE01_dmg08_cgb04c_out6576AA98.gbc` | ✅ Pass |
+| `oamdma/oamdma_src9F00_busypushFEA1_dmg08_out65768700_cgb04c_out65768734.gbc` | ✅ Pass |
+| `oamdma/oamdma_src9F00_busypushFF01_dmg08_out657600DF_cgb04c_out657612DF.gbc` | ✅ Pass |
 | `oamdma/oamdma_src9F00_busypushFF81_dmg08_cgb04c_out6576FF55.gbc` | ✅ Pass |
+| `oamdma/oamdma_srcA000_busypop7FFF_dmg08_cgb04c_out657665AA.gbc` | ✅ Pass |
+| `oamdma/oamdma_srcA000_busypop9FFF_2_dmg08_cgb04c_outFFFF55FF.gbc` | ✅ Pass |
+| `oamdma/oamdma_srcA000_busypop9FFF_dmg08_cgb04c_out65765576.gbc` | ✅ Pass |
+| `oamdma/oamdma_srcA000_busypopBFFF_2_dmg08_outFFFFFFFF_cgb04c_outFFFFFFAA.gbc` | ✅ Pass |
+| `oamdma/oamdma_srcA000_busypopBFFF_dmg08_out65766576_cgb04c_out657665AA.gbc` | ✅ Pass |
+| `oamdma/oamdma_srcA000_busypopDFFF_dmg08_out65766576_cgb04c_out657655AA.gbc` | ✅ Pass |
+| `oamdma/oamdma_srcA000_busypopEFFF_dmg08_out65766576_cgb04c_out657655AA.gbc` | ✅ Pass |
+| `oamdma/oamdma_srcA000_busypopFDFF_dmg08_out657665FF_cgb04c_out657655FF.gbc` | ✅ Pass |
 | `oamdma/oamdma_srcA000_busypopFE9F_dmg08_cgb04c_out6576FFFF.gbc` | ✅ Pass |
 | `oamdma/oamdma_srcA000_busypopFEFF_dmg08_cgb04c_out6576FFEF.gbc` | ✅ Pass |
 | `oamdma/oamdma_srcA000_busypopFF7F_dmg08_cgb04c_out6576FFAA.gbc` | ✅ Pass |
+| `oamdma/oamdma_srcA000_busypopFFFF_dmg08_cgb04c_out65765576.gbc` | ✅ Pass |
+| `oamdma/oamdma_srcA000_busypush0001_dmg08_cgb04c_out5576AA34.gbc` | ✅ Pass |
+| `oamdma/oamdma_srcA000_busypush8001_dmg08_cgb04c_out65AA1255.gbc` | ✅ Pass |
+| `oamdma/oamdma_srcA000_busypushA001_2_dmg08_cgb04c_out55FFAAFF.gbc` | ✅ Pass |
+| `oamdma/oamdma_srcA000_busypushA001_dmg08_cgb04c_out5576AA34.gbc` | ✅ Pass |
+| `oamdma/oamdma_srcA000_busypushC001_2_dmg08_out55AAFF34_cgb04c_outFFAAFF55.gbc` | ✅ Pass |
+| `oamdma/oamdma_srcA000_busypushC001_dmg08_out55AA1234_cgb04c_out65AA1255.gbc` | ✅ Pass |
+| `oamdma/oamdma_srcA000_busypushE001_dmg08_out55AA1234_cgb04c_out6576AA55.gbc` | ✅ Pass |
+| `oamdma/oamdma_srcA000_busypushF001_dmg08_out55AA1234_cgb04c_out6576AA55.gbc` | ✅ Pass |
+| `oamdma/oamdma_srcA000_busypushFE01_dmg08_out65AA1298_cgb04c_out6576AA98.gbc` | ✅ Pass |
+| `oamdma/oamdma_srcA000_busypushFEA1_dmg08_out65768700_cgb04c_out65768734.gbc` | ✅ Pass |
+| `oamdma/oamdma_srcA000_busypushFF01_dmg08_out657600DF_cgb04c_out657612DF.gbc` | ✅ Pass |
 | `oamdma/oamdma_srcA000_busypushFF81_dmg08_cgb04c_out6576FF55.gbc` | ✅ Pass |
+| `oamdma/oamdma_srcA000_busyread0000_1_dmg08_cgb04c_out5.gbc` | ✅ Pass |
 | `oamdma/oamdma_srcA000_busyread0000_2_dmg08_cgb04c_out1.gbc` | ✅ Pass |
+| `oamdma/oamdma_srcA000_busyreadC000_1_dmg08_out5_cgb04c_out1.gbc` | ✅ Pass |
 | `oamdma/oamdma_srcA000_busyreadC000_2_dmg08_cgb04c_out1.gbc` | ✅ Pass |
+| `oamdma/oamdma_srcA000_busywrite4000_dmg08_cgb04c_out2.gbc` | ✅ Pass |
+| `oamdma/oamdma_srcA000_srambankchange_1_dmg08_cgb04c_out4.gbc` | ✅ Pass |
 | `oamdma/oamdma_srcA000_srambankchange_2_dmg08_cgb04c_out0.gbc` | ✅ Pass |
+| `oamdma/oamdma_srcBF00_busypop7FFF_dmg08_cgb04c_out657665AA.gbc` | ✅ Pass |
+| `oamdma/oamdma_srcBF00_busypop9FFF_2_dmg08_cgb04c_outFFFF55FF.gbc` | ✅ Pass |
+| `oamdma/oamdma_srcBF00_busypop9FFF_dmg08_cgb04c_out65765576.gbc` | ✅ Pass |
+| `oamdma/oamdma_srcBF00_busypopBFFF_2_dmg08_outFFFFFFFF_cgb04c_outFFFFFFAA.gbc` | ✅ Pass |
+| `oamdma/oamdma_srcBF00_busypopBFFF_dmg08_out65766576_cgb04c_out657665AA.gbc` | ✅ Pass |
+| `oamdma/oamdma_srcBF00_busypopDFFF_dmg08_out65766576_cgb04c_out657655AA.gbc` | ✅ Pass |
+| `oamdma/oamdma_srcBF00_busypopEFFF_dmg08_out65766576_cgb04c_out657655AA.gbc` | ✅ Pass |
+| `oamdma/oamdma_srcBF00_busypopFDFF_dmg08_out657665FF_cgb04c_out657655FF.gbc` | ✅ Pass |
 | `oamdma/oamdma_srcBF00_busypopFE9F_dmg08_cgb04c_out6576FFFF.gbc` | ✅ Pass |
 | `oamdma/oamdma_srcBF00_busypopFEFF_dmg08_cgb04c_out6576FFEF.gbc` | ✅ Pass |
 | `oamdma/oamdma_srcBF00_busypopFF7F_dmg08_cgb04c_out6576FFAA.gbc` | ✅ Pass |
+| `oamdma/oamdma_srcBF00_busypopFFFF_dmg08_cgb04c_out65765576.gbc` | ✅ Pass |
+| `oamdma/oamdma_srcBF00_busypush0001_dmg08_cgb04c_out5576AA34.gbc` | ✅ Pass |
+| `oamdma/oamdma_srcBF00_busypush8001_dmg08_cgb04c_out65AA1255.gbc` | ✅ Pass |
+| `oamdma/oamdma_srcBF00_busypushA001_2_dmg08_cgb04c_out55FFAAFF.gbc` | ✅ Pass |
+| `oamdma/oamdma_srcBF00_busypushA001_dmg08_cgb04c_out5576AA34.gbc` | ✅ Pass |
+| `oamdma/oamdma_srcBF00_busypushC001_2_dmg08_out55AAFF34_cgb04c_outFFAAFF55.gbc` | ✅ Pass |
+| `oamdma/oamdma_srcBF00_busypushC001_dmg08_out55AA1234_cgb04c_out65AA1255.gbc` | ✅ Pass |
+| `oamdma/oamdma_srcBF00_busypushE001_dmg08_out55AA1234_cgb04c_out6576AA55.gbc` | ✅ Pass |
+| `oamdma/oamdma_srcBF00_busypushF001_dmg08_out55AA1234_cgb04c_out6576AA55.gbc` | ✅ Pass |
+| `oamdma/oamdma_srcBF00_busypushFE01_dmg08_out65AA1298_cgb04c_out6576AA98.gbc` | ✅ Pass |
+| `oamdma/oamdma_srcBF00_busypushFEA1_dmg08_out65768700_cgb04c_out65768734.gbc` | ✅ Pass |
+| `oamdma/oamdma_srcBF00_busypushFF01_dmg08_out657600DF_cgb04c_out657612DF.gbc` | ✅ Pass |
 | `oamdma/oamdma_srcBF00_busypushFF81_dmg08_cgb04c_out6576FF55.gbc` | ✅ Pass |
+| `oamdma/oamdma_srcC000_busypop7FFF_dmg08_out657665AA_cgb04c_out657655AA.gbc` | ✅ Pass |
+| `oamdma/oamdma_srcC000_busypop9FFF_2_dmg08_out65765576_cgb04c_out657655FF.gbc` | ✅ Pass |
+| `oamdma/oamdma_srcC000_busypop9FFF_dmg08_out65765576_cgb04c_out657655AA.gbc` | ✅ Pass |
+| `oamdma/oamdma_srcC000_busypopBFFF_2_dmg08_out65766576_cgb04c_out6576FF76.gbc` | ✅ Pass |
+| `oamdma/oamdma_srcC000_busypopBFFF_dmg08_out65766576_cgb04c_out65765576.gbc` | ✅ Pass |
+| `oamdma/oamdma_srcC000_busypopDFFF_dmg08_cgb04c_out65766576.gbc` | ✅ Pass |
+| `oamdma/oamdma_srcC000_busypopEFFF_dmg08_cgb04c_out65766576.gbc` | ✅ Pass |
+| `oamdma/oamdma_srcC000_busypopFDFF_dmg08_cgb04c_out657665FF.gbc` | ✅ Pass |
 | `oamdma/oamdma_srcC000_busypopFE9F_dmg08_cgb04c_out6576FFFF.gbc` | ✅ Pass |
 | `oamdma/oamdma_srcC000_busypopFEFF_dmg08_cgb04c_out6576FFEF.gbc` | ✅ Pass |
 | `oamdma/oamdma_srcC000_busypopFF7F_dmg08_cgb04c_out6576FFAA.gbc` | ✅ Pass |
+| `oamdma/oamdma_srcC000_busypopFFFF_dmg08_out65765576_cgb04c_out657655AA.gbc` | ✅ Pass |
+| `oamdma/oamdma_srcC000_busypush0001_dmg08_out4576AA34_cgb04c_out6576AA34.gbc` | ✅ Pass |
+| `oamdma/oamdma_srcC000_busypush8001_dmg08_out65221255_cgb04c_out65761255.gbc` | ✅ Pass |
+| `oamdma/oamdma_srcC000_busypushA001_2_dmg08_out4576AAFF_cgb04c_out6576AAFF.gbc` | ✅ Pass |
+| `oamdma/oamdma_srcC000_busypushA001_dmg08_out4576AA34_cgb04c_out6576AA55.gbc` | ✅ Pass |
+| `oamdma/oamdma_srcC000_busypushC001_2_dmg08_out4522FF34_cgb04c_out6576FF34.gbc` | ✅ Pass |
+| `oamdma/oamdma_srcC000_busypushC001_dmg08_out45221234_cgb04c_out6576AA34.gbc` | ✅ Pass |
+| `oamdma/oamdma_srcC000_busypushE001_dmg08_out45221234_cgb04c_out65761234.gbc` | ✅ Pass |
+| `oamdma/oamdma_srcC000_busypushF001_dmg08_out45221234_cgb04c_out65761234.gbc` | ✅ Pass |
+| `oamdma/oamdma_srcC000_busypushFE01_dmg08_out65221298_cgb04c_out65761298.gbc` | ✅ Pass |
+| `oamdma/oamdma_srcC000_busypushFEA1_dmg08_out65768700_cgb04c_out65768734.gbc` | ✅ Pass |
+| `oamdma/oamdma_srcC000_busypushFF01_dmg08_out657600DF_cgb04c_out657612DF.gbc` | ✅ Pass |
 | `oamdma/oamdma_srcC000_busypushFF81_dmg08_cgb04c_out6576FF55.gbc` | ✅ Pass |
+| `oamdma/oamdma_srcC000_busyreadA000_1_dmg08_out5_cgb04c_out1.gbc` | ✅ Pass |
 | `oamdma/oamdma_srcC000_busyreadA000_2_dmg08_cgb04c_out1.gbc` | ✅ Pass |
+| `oamdma/oamdma_srcC000_srambankchange_1_dmg08_out4_cgb04c_out0.gbc` | ✅ Pass |
 | `oamdma/oamdma_srcC000_srambankchange_2_dmg08_cgb04c_out0.gbc` | ✅ Pass |
 | `oamdma/oamdma_srcD000_wrambankchange_1_cgb04c_out0.gbc` | ✅ Pass |
 | `oamdma/oamdma_srcD000_wrambankchange_2_cgb04c_out4.gbc` | ✅ Pass |
+| `oamdma/oamdma_srcDF00_busypop7FFF_dmg08_out657665AA_cgb04c_out657655AA.gbc` | ✅ Pass |
+| `oamdma/oamdma_srcDF00_busypop9FFF_2_dmg08_out65765576_cgb04c_out657655FF.gbc` | ✅ Pass |
+| `oamdma/oamdma_srcDF00_busypop9FFF_dmg08_out65765576_cgb04c_out657655AA.gbc` | ✅ Pass |
+| `oamdma/oamdma_srcDF00_busypopBFFF_2_dmg08_out65766576_cgb04c_out6576FF76.gbc` | ✅ Pass |
+| `oamdma/oamdma_srcDF00_busypopBFFF_dmg08_out65766576_cgb04c_out65765576.gbc` | ✅ Pass |
+| `oamdma/oamdma_srcDF00_busypopDFFF_dmg08_cgb04c_out65766576.gbc` | ✅ Pass |
+| `oamdma/oamdma_srcDF00_busypopEFFF_dmg08_cgb04c_out65766576.gbc` | ✅ Pass |
+| `oamdma/oamdma_srcDF00_busypopFDFF_dmg08_cgb04c_out657665FF.gbc` | ✅ Pass |
 | `oamdma/oamdma_srcDF00_busypopFE9F_dmg08_cgb04c_out6576FFFF.gbc` | ✅ Pass |
 | `oamdma/oamdma_srcDF00_busypopFEFF_dmg08_cgb04c_out6576FFEF.gbc` | ✅ Pass |
 | `oamdma/oamdma_srcDF00_busypopFF7F_dmg08_cgb04c_out6576FFAA.gbc` | ✅ Pass |
+| `oamdma/oamdma_srcDF00_busypopFFFF_dmg08_out65765576_cgb04c_out657655AA.gbc` | ✅ Pass |
+| `oamdma/oamdma_srcDF00_busypush0001_dmg08_out4576AA34_cgb04c_out6576AA34.gbc` | ✅ Pass |
+| `oamdma/oamdma_srcDF00_busypush8001_dmg08_out65221255_cgb04c_out65761255.gbc` | ✅ Pass |
+| `oamdma/oamdma_srcDF00_busypushA001_2_dmg08_out4576AAFF_cgb04c_out6576AAFF.gbc` | ✅ Pass |
+| `oamdma/oamdma_srcDF00_busypushA001_dmg08_out4576AA34_cgb04c_out6576AA55.gbc` | ✅ Pass |
+| `oamdma/oamdma_srcDF00_busypushC001_2_dmg08_out4522FF34_cgb04c_out6576FF34.gbc` | ✅ Pass |
+| `oamdma/oamdma_srcDF00_busypushC001_dmg08_out45221234_cgb04c_out6576AA34.gbc` | ✅ Pass |
+| `oamdma/oamdma_srcDF00_busypushE001_dmg08_out45221234_cgb04c_out65761234.gbc` | ✅ Pass |
+| `oamdma/oamdma_srcDF00_busypushF001_dmg08_out45221234_cgb04c_out65761234.gbc` | ✅ Pass |
+| `oamdma/oamdma_srcDF00_busypushFE01_dmg08_out65221298_cgb04c_out65761298.gbc` | ✅ Pass |
+| `oamdma/oamdma_srcDF00_busypushFEA1_dmg08_out65768700_cgb04c_out65768734.gbc` | ✅ Pass |
+| `oamdma/oamdma_srcDF00_busypushFF01_dmg08_out657600DF_cgb04c_out657612DF.gbc` | ✅ Pass |
 | `oamdma/oamdma_srcDF00_busypushFF81_dmg08_cgb04c_out6576FF55.gbc` | ✅ Pass |
 | `oamdma/oamdma_srcDF00_readFE00_dmg08_cgb04c_out2.gbc` | ✅ Pass |
+| `oamdma/oamdma_srcE000_busypop7FFF_dmg08_out657665AA_cgb04c_outFFFFFFAA.gbc` | ✅ Pass |
+| `oamdma/oamdma_srcE000_busypop9FFF_2_dmg08_out65765576_cgb04c_outFFFF55FF.gbc` | ✅ Pass |
+| `oamdma/oamdma_srcE000_busypop9FFF_dmg08_out65765576_cgb04c_outFFFF55FF.gbc` | ✅ Pass |
+| `oamdma/oamdma_srcE000_busypopBFFF_2_dmg08_out65766576_cgb04c_outFFFFFFAA.gbc` | ✅ Pass |
+| `oamdma/oamdma_srcE000_busypopBFFF_dmg08_out65766576_cgb04c_outFFFFFFAA.gbc` | ✅ Pass |
+| `oamdma/oamdma_srcE000_busypopDFFF_dmg08_out65766576_cgb04c_outFFFF55AA.gbc` | ✅ Pass |
+| `oamdma/oamdma_srcE000_busypopEFFF_dmg08_out65766576_cgb04c_outFFFF55AA.gbc` | ✅ Pass |
+| `oamdma/oamdma_srcE000_busypopFDFF_dmg08_out657665FF_cgb04c_outFFFF55FF.gbc` | ✅ Pass |
+| `oamdma/oamdma_srcE000_busypopFE9F_dmg08_out6576FFFF_cgb04c_outFFFFFFFF.gbc` | ✅ Pass |
+| `oamdma/oamdma_srcE000_busypopFEFF_dmg08_out6576FFEF_cgb04c_outFFFFFFEF.gbc` | ✅ Pass |
+| `oamdma/oamdma_srcE000_busypopFF7F_dmg08_out6576FFAA_cgb04c_outFFFFFFAA.gbc` | ✅ Pass |
+| `oamdma/oamdma_srcE000_busypopFFFF_dmg08_out65765576_cgb04c_outFFFF55FF.gbc` | ✅ Pass |
+| `oamdma/oamdma_srcE000_busypush0001_dmg08_out4576AA34_cgb04c_out55FFAA34.gbc` | ✅ Pass |
+| `oamdma/oamdma_srcE000_busypush8001_dmg08_out65221255_cgb04c_outFFAA1255.gbc` | ✅ Pass |
+| `oamdma/oamdma_srcE000_busypushA001_2_dmg08_out4576AAFF_cgb04c_out55FFAAFF.gbc` | ✅ Pass |
+| `oamdma/oamdma_srcE000_busypushA001_dmg08_out4576AA34_cgb04c_out55FFAA34.gbc` | ✅ Pass |
+| `oamdma/oamdma_srcE000_busypushC001_2_dmg08_out4522FF34_cgb04c_outFFAAFF55.gbc` | ✅ Pass |
+| `oamdma/oamdma_srcE000_busypushC001_dmg08_out45221234_cgb04c_outFFAA1255.gbc` | ✅ Pass |
+| `oamdma/oamdma_srcE000_busypushE001_dmg08_out45221234_cgb04c_outFFFFAA55.gbc` | ✅ Pass |
+| `oamdma/oamdma_srcE000_busypushF001_dmg08_out45221234_cgb04c_outFFFFAA55.gbc` | ✅ Pass |
+| `oamdma/oamdma_srcE000_busypushFE01_dmg08_out65221298_cgb04c_outFFFFAAFF.gbc` | ✅ Pass |
+| `oamdma/oamdma_srcE000_busypushFEA1_dmg08_out65768700_cgb04c_outFFFFFF34.gbc` | ✅ Pass |
+| `oamdma/oamdma_srcE000_busypushFF01_dmg08_out657600DF_cgb04c_outFFFF12DF.gbc` | ✅ Pass |
+| `oamdma/oamdma_srcE000_busypushFF81_dmg08_out6576FF55_cgb04c_outFFFFFF55.gbc` | ✅ Pass |
+| `oamdma/oamdma_srcE000_readFE00_dmg08_out2_cgb04c_out0.gbc` | ✅ Pass |
+| `oamdma/oamdma_srcEF00_busypop7FFF_dmg08_out657665AA_cgb04c_outFFFFFFAA.gbc` | ✅ Pass |
+| `oamdma/oamdma_srcEF00_busypop9FFF_2_dmg08_out65765576_cgb04c_outFFFF55FF.gbc` | ✅ Pass |
+| `oamdma/oamdma_srcEF00_busypop9FFF_dmg08_out65765576_cgb04c_outFFFF55FF.gbc` | ✅ Pass |
+| `oamdma/oamdma_srcEF00_busypopBFFF_2_dmg08_out65766576_cgb04c_outFFFFFFAA.gbc` | ✅ Pass |
+| `oamdma/oamdma_srcEF00_busypopBFFF_dmg08_out65766576_cgb04c_outFFFFFFAA.gbc` | ✅ Pass |
+| `oamdma/oamdma_srcEF00_busypopDFFF_dmg08_out65766576_cgb04c_outFFFF55AA.gbc` | ✅ Pass |
+| `oamdma/oamdma_srcEF00_busypopEFFF_dmg08_out65766576_cgb04c_outFFFF55AA.gbc` | ✅ Pass |
+| `oamdma/oamdma_srcEF00_busypopFDFF_dmg08_out657665FF_cgb04c_outFFFF55FF.gbc` | ✅ Pass |
+| `oamdma/oamdma_srcEF00_busypopFE9F_dmg08_out6576FFFF_cgb04c_outFFFFFFFF.gbc` | ✅ Pass |
+| `oamdma/oamdma_srcEF00_busypopFEFF_dmg08_out6576FFEF_cgb04c_outFFFFFFEF.gbc` | ✅ Pass |
+| `oamdma/oamdma_srcEF00_busypopFF7F_dmg08_out6576FFAA_cgb04c_outFFFFFFAA.gbc` | ✅ Pass |
+| `oamdma/oamdma_srcEF00_busypopFFFF_dmg08_out65765576_cgb04c_outFFFF55FF.gbc` | ✅ Pass |
+| `oamdma/oamdma_srcEF00_busypush0001_dmg08_out4576AA34_cgb04c_out55FFAA34.gbc` | ✅ Pass |
+| `oamdma/oamdma_srcEF00_busypush8001_dmg08_out65221255_cgb04c_outFFAA1255.gbc` | ✅ Pass |
+| `oamdma/oamdma_srcEF00_busypushA001_2_dmg08_out4576AAFF_cgb04c_out55FFAAFF.gbc` | ✅ Pass |
+| `oamdma/oamdma_srcEF00_busypushA001_dmg08_out4576AA34_cgb04c_out55FFAA34.gbc` | ✅ Pass |
+| `oamdma/oamdma_srcEF00_busypushC001_2_dmg08_out4522FF34_cgb04c_outFFAAFF55.gbc` | ✅ Pass |
+| `oamdma/oamdma_srcEF00_busypushC001_dmg08_out45221234_cgb04c_outFFAA1255.gbc` | ✅ Pass |
+| `oamdma/oamdma_srcEF00_busypushE001_dmg08_out45221234_cgb04c_outFFFFAA55.gbc` | ✅ Pass |
+| `oamdma/oamdma_srcEF00_busypushF001_dmg08_out45221234_cgb04c_outFFFFAA55.gbc` | ✅ Pass |
+| `oamdma/oamdma_srcEF00_busypushFE01_dmg08_out65221298_cgb04c_outFFFFAAFF.gbc` | ✅ Pass |
+| `oamdma/oamdma_srcEF00_busypushFEA1_dmg08_out65768700_cgb04c_outFFFFFF34.gbc` | ✅ Pass |
+| `oamdma/oamdma_srcEF00_busypushFF01_dmg08_out657600DF_cgb04c_outFFFF12DF.gbc` | ✅ Pass |
+| `oamdma/oamdma_srcEF00_busypushFF81_dmg08_out6576FF55_cgb04c_outFFFFFF55.gbc` | ✅ Pass |
+| `oamdma/oamdma_srcF000_busypop7FFF_dmg08_out657665AA_cgb04c_outFFFFFFAA.gbc` | ✅ Pass |
+| `oamdma/oamdma_srcF000_busypop9FFF_2_dmg08_out65765576_cgb04c_outFFFF55FF.gbc` | ✅ Pass |
+| `oamdma/oamdma_srcF000_busypop9FFF_dmg08_out65765576_cgb04c_outFFFF55FF.gbc` | ✅ Pass |
+| `oamdma/oamdma_srcF000_busypopBFFF_2_dmg08_out65766576_cgb04c_outFFFFFFAA.gbc` | ✅ Pass |
+| `oamdma/oamdma_srcF000_busypopBFFF_dmg08_out65766576_cgb04c_outFFFFFFAA.gbc` | ✅ Pass |
+| `oamdma/oamdma_srcF000_busypopDFFF_dmg08_out65766576_cgb04c_outFFFF55AA.gbc` | ✅ Pass |
+| `oamdma/oamdma_srcF000_busypopEFFF_dmg08_out65766576_cgb04c_outFFFF55AA.gbc` | ✅ Pass |
+| `oamdma/oamdma_srcF000_busypopFDFF_dmg08_out657665FF_cgb04c_outFFFF55FF.gbc` | ✅ Pass |
+| `oamdma/oamdma_srcF000_busypopFE9F_dmg08_out6576FFFF_cgb04c_outFFFFFFFF.gbc` | ✅ Pass |
+| `oamdma/oamdma_srcF000_busypopFEFF_dmg08_out6576FFEF_cgb04c_outFFFFFFEF.gbc` | ✅ Pass |
+| `oamdma/oamdma_srcF000_busypopFF7F_dmg08_out6576FFAA_cgb04c_outFFFFFFAA.gbc` | ✅ Pass |
+| `oamdma/oamdma_srcF000_busypopFFFF_dmg08_out65765576_cgb04c_outFFFF55FF.gbc` | ✅ Pass |
+| `oamdma/oamdma_srcF000_busypush0001_dmg08_out4576AA34_cgb04c_out55FFAA34.gbc` | ✅ Pass |
+| `oamdma/oamdma_srcF000_busypush8001_dmg08_out65221255_cgb04c_outFFAA1255.gbc` | ✅ Pass |
+| `oamdma/oamdma_srcF000_busypushA001_2_dmg08_out4576AAFF_cgb04c_out55FFAAFF.gbc` | ✅ Pass |
+| `oamdma/oamdma_srcF000_busypushA001_dmg08_out4576AA34_cgb04c_out55FFAA34.gbc` | ✅ Pass |
+| `oamdma/oamdma_srcF000_busypushC001_2_dmg08_out4522FF34_cgb04c_outFFAAFF55.gbc` | ✅ Pass |
+| `oamdma/oamdma_srcF000_busypushC001_dmg08_out45221234_cgb04c_outFFAA1255.gbc` | ✅ Pass |
+| `oamdma/oamdma_srcF000_busypushE001_dmg08_out45221234_cgb04c_outFFFFAA55.gbc` | ✅ Pass |
+| `oamdma/oamdma_srcF000_busypushF001_dmg08_out45221234_cgb04c_outFFFFAA55.gbc` | ✅ Pass |
+| `oamdma/oamdma_srcF000_busypushFE01_dmg08_out65221298_cgb04c_outFFFFAAFF.gbc` | ✅ Pass |
+| `oamdma/oamdma_srcF000_busypushFEA1_dmg08_out65768700_cgb04c_outFFFFFF34.gbc` | ✅ Pass |
+| `oamdma/oamdma_srcF000_busypushFF01_dmg08_out657600DF_cgb04c_outFFFF12DF.gbc` | ✅ Pass |
+| `oamdma/oamdma_srcF000_busypushFF81_dmg08_out6576FF55_cgb04c_outFFFFFF55.gbc` | ✅ Pass |
+| `oamdma/oamdma_srcF000_busyread0000_1_dmg08_out9_cgb04c_out0.gbc` | ✅ Pass |
 | `oamdma/oamdma_srcF000_busyread0000_2_dmg08_cgb04c_out3.gbc` | ✅ Pass |
+| `oamdma/oamdma_srcF000_busyread8000_dmg08_cgb04c_out3.gbc` | ✅ Pass |
+| `oamdma/oamdma_srcF000_busyreadA000_dmg08_out6_cgb04c_out0.gbc` | ✅ Pass |
+| `oamdma/oamdma_srcF000_busyreadC000_dmg08_out6_cgb_xoutblank.gbc` | ✅ Pass |
+| `oamdma/oamdma_srcFD00_readFE00_dmg08_out2_cgb04c_out0.gbc` | ✅ Pass |
+| `oamdma/oamdma_srcFE00_busypop7FFF_dmg08_out657665AA_cgb04c_outFFFFFFAA.gbc` | ✅ Pass |
+| `oamdma/oamdma_srcFE00_busypop9FFF_2_dmg08_out65765576_cgb04c_outFFFF55FF.gbc` | ✅ Pass |
+| `oamdma/oamdma_srcFE00_busypop9FFF_dmg08_out65765576_cgb04c_outFFFF55FF.gbc` | ✅ Pass |
+| `oamdma/oamdma_srcFE00_busypopBFFF_2_dmg08_out65766576_cgb04c_outFFFFFFAA.gbc` | ✅ Pass |
+| `oamdma/oamdma_srcFE00_busypopBFFF_dmg08_out65766576_cgb04c_outFFFFFFAA.gbc` | ✅ Pass |
+| `oamdma/oamdma_srcFE00_busypopDFFF_dmg08_out65766576_cgb04c_outFFFF55AA.gbc` | ✅ Pass |
+| `oamdma/oamdma_srcFE00_busypopEFFF_dmg08_out65766576_cgb04c_outFFFF55AA.gbc` | ✅ Pass |
+| `oamdma/oamdma_srcFE00_busypopFDFF_dmg08_out657665FF_cgb04c_outFFFF55FF.gbc` | ✅ Pass |
+| `oamdma/oamdma_srcFE00_busypopFE9F_dmg08_out6576FFFF_cgb04c_outFFFFFFFF.gbc` | ✅ Pass |
+| `oamdma/oamdma_srcFE00_busypopFEFF_dmg08_out6576FFEF_cgb04c_outFFFFFFEF.gbc` | ✅ Pass |
+| `oamdma/oamdma_srcFE00_busypopFF7F_dmg08_out6576FFAA_cgb04c_outFFFFFFAA.gbc` | ✅ Pass |
+| `oamdma/oamdma_srcFE00_busypopFFFF_dmg08_out65765576_cgb04c_outFFFF55FF.gbc` | ✅ Pass |
+| `oamdma/oamdma_srcFE00_busypush0001_dmg08_out4576AA34_cgb04c_out55FFAA34.gbc` | ✅ Pass |
+| `oamdma/oamdma_srcFE00_busypush8001_dmg08_out65221255_cgb04c_outFFAA1255.gbc` | ✅ Pass |
+| `oamdma/oamdma_srcFE00_busypushA001_2_dmg08_out4576AAFF_cgb04c_out55FFAAFF.gbc` | ✅ Pass |
+| `oamdma/oamdma_srcFE00_busypushA001_dmg08_out4576AA34_cgb04c_out55FFAA34.gbc` | ✅ Pass |
+| `oamdma/oamdma_srcFE00_busypushC001_2_dmg08_out4522FF34_cgb04c_outFFAAFF55.gbc` | ✅ Pass |
+| `oamdma/oamdma_srcFE00_busypushC001_dmg08_out45221234_cgb04c_outFFAA1255.gbc` | ✅ Pass |
+| `oamdma/oamdma_srcFE00_busypushE001_dmg08_out45221234_cgb04c_outFFFFAA55.gbc` | ✅ Pass |
+| `oamdma/oamdma_srcFE00_busypushF001_dmg08_out45221234_cgb04c_outFFFFAA55.gbc` | ✅ Pass |
+| `oamdma/oamdma_srcFE00_busypushFE01_dmg08_out65221298_cgb04c_outFFFFAAFF.gbc` | ✅ Pass |
+| `oamdma/oamdma_srcFE00_busypushFEA1_dmg08_out65768700_cgb04c_outFFFFFF34.gbc` | ✅ Pass |
+| `oamdma/oamdma_srcFE00_busypushFF01_dmg08_out657600DF_cgb04c_outFFFF12DF.gbc` | ✅ Pass |
+| `oamdma/oamdma_srcFE00_busypushFF81_dmg08_out6576FF55_cgb04c_outFFFFFF55.gbc` | ✅ Pass |
+| `oamdma/oamdma_srcFE00_busyread0000_dmg08_cgb04c_out0.gbc` | ✅ Pass |
+| `oamdma/oamdma_srcFE00_busyread8000_dmg08_cgb04c_out3.gbc` | ✅ Pass |
 | `oamdma/oamdma_srcFE00_busyreadA000_dmg08_cgb04c_out0.gbc` | ✅ Pass |
+| `oamdma/oamdma_srcFE00_busyreadC000_dmg08_out0_cgb_xoutblank.gbc` | ✅ Pass |
+| `oamdma/oamdma_srcFE00_readFE00_dmg08_cgb04c_out0.gbc` | ✅ Pass |
+| `oamdma/oamdma_srcFF00_busypop7FFF_dmg08_out657665AA_cgb04c_outFFFFFFAA.gbc` | ✅ Pass |
+| `oamdma/oamdma_srcFF00_busypop9FFF_2_dmg08_out65765576_cgb04c_outFFFF55FF.gbc` | ✅ Pass |
+| `oamdma/oamdma_srcFF00_busypop9FFF_dmg08_out65765576_cgb04c_outFFFF55FF.gbc` | ✅ Pass |
+| `oamdma/oamdma_srcFF00_busypopBFFF_2_dmg08_out65766576_cgb04c_outFFFFFFAA.gbc` | ✅ Pass |
+| `oamdma/oamdma_srcFF00_busypopBFFF_dmg08_out65766576_cgb04c_outFFFFFFAA.gbc` | ✅ Pass |
+| `oamdma/oamdma_srcFF00_busypopDFFF_dmg08_out65766576_cgb04c_outFFFF55AA.gbc` | ✅ Pass |
+| `oamdma/oamdma_srcFF00_busypopEFFF_dmg08_out65766576_cgb04c_outFFFF55AA.gbc` | ✅ Pass |
+| `oamdma/oamdma_srcFF00_busypopFDFF_dmg08_out657665FF_cgb04c_outFFFF55FF.gbc` | ✅ Pass |
+| `oamdma/oamdma_srcFF00_busypopFE9F_dmg08_out6576FFFF_cgb04c_outFFFFFFFF.gbc` | ✅ Pass |
+| `oamdma/oamdma_srcFF00_busypopFEFF_dmg08_out6576FFEF_cgb04c_outFFFFFFEF.gbc` | ✅ Pass |
+| `oamdma/oamdma_srcFF00_busypopFF7F_dmg08_out6576FFAA_cgb04c_outFFFFFFAA.gbc` | ✅ Pass |
+| `oamdma/oamdma_srcFF00_busypopFFFF_dmg08_out65765576_cgb04c_outFFFF55FF.gbc` | ✅ Pass |
+| `oamdma/oamdma_srcFF00_busypush0001_dmg08_out4576AA34_cgb04c_out55FFAA34.gbc` | ✅ Pass |
+| `oamdma/oamdma_srcFF00_busypush8001_dmg08_out65221255_cgb04c_outFFAA1255.gbc` | ✅ Pass |
+| `oamdma/oamdma_srcFF00_busypushA001_2_dmg08_out4576AAFF_cgb04c_out55FFAAFF.gbc` | ✅ Pass |
+| `oamdma/oamdma_srcFF00_busypushA001_dmg08_out4576AA34_cgb04c_out55FFAA34.gbc` | ✅ Pass |
+| `oamdma/oamdma_srcFF00_busypushC001_2_dmg08_out4522FF34_cgb04c_outFFAAFF55.gbc` | ✅ Pass |
+| `oamdma/oamdma_srcFF00_busypushC001_dmg08_out45221234_cgb04c_outFFAA1255.gbc` | ✅ Pass |
+| `oamdma/oamdma_srcFF00_busypushE001_dmg08_out45221234_cgb04c_outFFFFAA55.gbc` | ✅ Pass |
+| `oamdma/oamdma_srcFF00_busypushF001_dmg08_out45221234_cgb04c_outFFFFAA55.gbc` | ✅ Pass |
+| `oamdma/oamdma_srcFF00_busypushFE01_dmg08_out65221298_cgb04c_outFFFFAAFF.gbc` | ✅ Pass |
+| `oamdma/oamdma_srcFF00_busypushFEA1_dmg08_out65768700_cgb04c_outFFFFFF34.gbc` | ✅ Pass |
+| `oamdma/oamdma_srcFF00_busypushFF01_dmg08_out657600DF_cgb04c_outFFFF12DF.gbc` | ✅ Pass |
+| `oamdma/oamdma_srcFF00_busypushFF81_dmg08_out6576FF55_cgb04c_outFFFFFF55.gbc` | ✅ Pass |
+| `oamdma/oamdma_srcFF00_busyread0000_dmg08_out1_cgb04c_out0.gbc` | ✅ Pass |
+| `oamdma/oamdma_srcFF00_busyread8000_dmg08_cgb04c_out3.gbc` | ✅ Pass |
+| `oamdma/oamdma_srcFF00_busyreadA000_dmg08_out1_cgb04c_out0.gbc` | ✅ Pass |
+| `oamdma/oamdma_srcFF00_busyreadC000_dmg08_out1_cgb_xoutblank.gbc` | ✅ Pass |
 | `oamdma/oamdma_srcFF00_busyreadFF4B_dmg08_cgb04c_out3.gbc` | ✅ Pass |
+| `oamdma/oamdma_srcFF00_readFE00_dmg08_out1_cgb04c_out0.gbc` | ✅ Pass |
+| `oamdma/oamdma_srcFF00_readFE45_dmg08_out1_cgb04c_out0.gbc` | ✅ Pass |
+| `oamdma/oamdmasrc80_halt_lycirq_read8000_dmg08_cgb04c_out81.gbc` | ✅ Pass |
+| `oamdma/oamdmasrc80_halt_m2irq_read8000_dmg08_cgb04c_out81.gbc` | ✅ Pass |
+| `oamdma/oamdmasrcC000_hdmasrc0000_cgb04c_out0A940C0D.gbc` | ✅ Pass |
+| `oamdma/oamdmasrcC0_speedchange_readC000_cgb04c_out11.gbc` | ✅ Pass |
+| `scx_during_m3/scx1_scx0_during_m3_1.gbc` | ✅ Pass |
+| `scx_during_m3/scx2_scx0_during_m3_1.gbc` | ✅ Pass |
+| `scx_during_m3/scx2_scx1_during_m3_1.gbc` | ✅ Pass |
 | `scx_during_m3/scx_0060c0/scx_during_m3_1.gbc` | ✅ Pass |
+| `scx_during_m3/scx_0060c0/scx_during_m3_2.gbc` | ✅ Pass |
+| `scx_during_m3/scx_0060c0/scx_during_m3_3.gbc` | ✅ Pass |
+| `scx_during_m3/scx_0060c0/scx_during_m3_4.gbc` | ✅ Pass |
+| `scx_during_m3/scx_0060c0/scx_during_m3_5.gbc` | ✅ Pass |
+| `scx_during_m3/scx_0060c0/scx_during_m3_6.gbc` | ✅ Pass |
 | `scx_during_m3/scx_0060c0/scx_during_m3_ds_1.gbc` | ✅ Pass |
 | `scx_during_m3/scx_0060c0/scx_during_m3_ds_2.gbc` | ✅ Pass |
 | `scx_during_m3/scx_0060c0/scx_during_m3_ds_3.gbc` | ✅ Pass |
@@ -1644,6 +2347,12 @@ Combined exit code: 101
 | `scx_during_m3/scx_0060c0/scx_during_m3_ds_6.gbc` | ✅ Pass |
 | `scx_during_m3/scx_0060c0/scx_during_m3_ds_7.gbc` | ✅ Pass |
 | `scx_during_m3/scx_0060c0/scx_during_m3_ds_8.gbc` | ✅ Pass |
+| `scx_during_m3/scx_0063c0/scx_during_m3_1.gbc` | ✅ Pass |
+| `scx_during_m3/scx_0063c0/scx_during_m3_2.gbc` | ✅ Pass |
+| `scx_during_m3/scx_0063c0/scx_during_m3_3.gbc` | ✅ Pass |
+| `scx_during_m3/scx_0063c0/scx_during_m3_4.gbc` | ✅ Pass |
+| `scx_during_m3/scx_0063c0/scx_during_m3_5.gbc` | ✅ Pass |
+| `scx_during_m3/scx_0063c0/scx_during_m3_6.gbc` | ✅ Pass |
 | `scx_during_m3/scx_0063c0/scx_during_m3_ds_1.gbc` | ✅ Pass |
 | `scx_during_m3/scx_0063c0/scx_during_m3_ds_2.gbc` | ✅ Pass |
 | `scx_during_m3/scx_0063c0/scx_during_m3_ds_3.gbc` | ✅ Pass |
@@ -1653,6 +2362,11 @@ Combined exit code: 101
 | `scx_during_m3/scx_0063c0/scx_during_m3_ds_7.gbc` | ✅ Pass |
 | `scx_during_m3/scx_0063c0/scx_during_m3_ds_8.gbc` | ✅ Pass |
 | `scx_during_m3/scx_0360c0/scx_during_m3_1.gbc` | ✅ Pass |
+| `scx_during_m3/scx_0360c0/scx_during_m3_2.gbc` | ✅ Pass |
+| `scx_during_m3/scx_0360c0/scx_during_m3_3.gbc` | ✅ Pass |
+| `scx_during_m3/scx_0360c0/scx_during_m3_4.gbc` | ✅ Pass |
+| `scx_during_m3/scx_0360c0/scx_during_m3_5.gbc` | ✅ Pass |
+| `scx_during_m3/scx_0360c0/scx_during_m3_6.gbc` | ✅ Pass |
 | `scx_during_m3/scx_0360c0/scx_during_m3_ds_1.gbc` | ✅ Pass |
 | `scx_during_m3/scx_0360c0/scx_during_m3_ds_2.gbc` | ✅ Pass |
 | `scx_during_m3/scx_0360c0/scx_during_m3_ds_3.gbc` | ✅ Pass |
@@ -1661,6 +2375,12 @@ Combined exit code: 101
 | `scx_during_m3/scx_0360c0/scx_during_m3_ds_6.gbc` | ✅ Pass |
 | `scx_during_m3/scx_0360c0/scx_during_m3_ds_7.gbc` | ✅ Pass |
 | `scx_during_m3/scx_0360c0/scx_during_m3_ds_8.gbc` | ✅ Pass |
+| `scx_during_m3/scx_0363c0/scx_during_m3_1.gbc` | ✅ Pass |
+| `scx_during_m3/scx_0363c0/scx_during_m3_2.gbc` | ✅ Pass |
+| `scx_during_m3/scx_0363c0/scx_during_m3_3.gbc` | ✅ Pass |
+| `scx_during_m3/scx_0363c0/scx_during_m3_4.gbc` | ✅ Pass |
+| `scx_during_m3/scx_0363c0/scx_during_m3_5.gbc` | ✅ Pass |
+| `scx_during_m3/scx_0363c0/scx_during_m3_6.gbc` | ✅ Pass |
 | `scx_during_m3/scx_0363c0/scx_during_m3_ds_1.gbc` | ✅ Pass |
 | `scx_during_m3/scx_0363c0/scx_during_m3_ds_2.gbc` | ✅ Pass |
 | `scx_during_m3/scx_0363c0/scx_during_m3_ds_3.gbc` | ✅ Pass |
@@ -1669,6 +2389,12 @@ Combined exit code: 101
 | `scx_during_m3/scx_0363c0/scx_during_m3_ds_6.gbc` | ✅ Pass |
 | `scx_during_m3/scx_0363c0/scx_during_m3_ds_7.gbc` | ✅ Pass |
 | `scx_during_m3/scx_0363c0/scx_during_m3_ds_8.gbc` | ✅ Pass |
+| `scx_during_m3/scx_0367c0/scx_during_m3_1.gbc` | ✅ Pass |
+| `scx_during_m3/scx_0367c0/scx_during_m3_2.gbc` | ✅ Pass |
+| `scx_during_m3/scx_0367c0/scx_during_m3_3.gbc` | ✅ Pass |
+| `scx_during_m3/scx_0367c0/scx_during_m3_4.gbc` | ✅ Pass |
+| `scx_during_m3/scx_0367c0/scx_during_m3_5.gbc` | ✅ Pass |
+| `scx_during_m3/scx_0367c0/scx_during_m3_6.gbc` | ✅ Pass |
 | `scx_during_m3/scx_0367c0/scx_during_m3_ds_1.gbc` | ✅ Pass |
 | `scx_during_m3/scx_0367c0/scx_during_m3_ds_2.gbc` | ✅ Pass |
 | `scx_during_m3/scx_0367c0/scx_during_m3_ds_3.gbc` | ✅ Pass |
@@ -1677,6 +2403,12 @@ Combined exit code: 101
 | `scx_during_m3/scx_0367c0/scx_during_m3_ds_6.gbc` | ✅ Pass |
 | `scx_during_m3/scx_0367c0/scx_during_m3_ds_7.gbc` | ✅ Pass |
 | `scx_during_m3/scx_0367c0/scx_during_m3_ds_8.gbc` | ✅ Pass |
+| `scx_during_m3/scx_0761c0/scx_during_m3_1.gbc` | ✅ Pass |
+| `scx_during_m3/scx_0761c0/scx_during_m3_2.gbc` | ✅ Pass |
+| `scx_during_m3/scx_0761c0/scx_during_m3_3.gbc` | ✅ Pass |
+| `scx_during_m3/scx_0761c0/scx_during_m3_4.gbc` | ✅ Pass |
+| `scx_during_m3/scx_0761c0/scx_during_m3_5.gbc` | ✅ Pass |
+| `scx_during_m3/scx_0761c0/scx_during_m3_6.gbc` | ✅ Pass |
 | `scx_during_m3/scx_0761c0/scx_during_m3_ds_1.gbc` | ✅ Pass |
 | `scx_during_m3/scx_0761c0/scx_during_m3_ds_2.gbc` | ✅ Pass |
 | `scx_during_m3/scx_0761c0/scx_during_m3_ds_3.gbc` | ✅ Pass |
@@ -1685,8 +2417,59 @@ Combined exit code: 101
 | `scx_during_m3/scx_0761c0/scx_during_m3_ds_6.gbc` | ✅ Pass |
 | `scx_during_m3/scx_0761c0/scx_during_m3_ds_7.gbc` | ✅ Pass |
 | `scx_during_m3/scx_0761c0/scx_during_m3_ds_8.gbc` | ✅ Pass |
+| `scx_during_m3/scx_attrib_during_m3_spx1_ds.gbc` | ✅ Pass |
+| `scx_during_m3/scx_attrib_during_m3_spx2_ds.gbc` | ✅ Pass |
+| `scx_during_m3/scx_during_m3_spx0.gbc` | ✅ Pass |
+| `scx_during_m3/scx_during_m3_spx1.gbc` | ✅ Pass |
+| `scx_during_m3/scx_during_m3_spx2.gbc` | ✅ Pass |
+| `scx_during_m3/scx_during_m3_spx2_ds.gbc` | ✅ Pass |
+| `scx_during_m3/scx_m3_extend_1_dmg08_cgb04c_out3.gbc` | ✅ Pass |
 | `scx_during_m3/scx_m3_extend_2_dmg08_cgb04c_out0.gbc` | ✅ Pass |
+| `scx_during_m3/scx_m3_extend_ds_1_cgb04c_out3.gbc` | ✅ Pass |
 | `scx_during_m3/scx_m3_extend_ds_2_cgb04c_out0.gbc` | ✅ Pass |
+| `scy/scx3/scy_during_m3_1.gbc` | ✅ Pass |
+| `scy/scx3/scy_during_m3_2.gbc` | ✅ Pass |
+| `scy/scx3/scy_during_m3_3.gbc` | ✅ Pass |
+| `scy/scx3/scy_during_m3_4.gbc` | ✅ Pass |
+| `scy/scx3/scy_during_m3_5.gbc` | ✅ Pass |
+| `scy/scx3/scy_during_m3_6.gbc` | ✅ Pass |
+| `scy/scy_during_m3_1.gbc` | ✅ Pass |
+| `scy/scy_during_m3_2.gbc` | ✅ Pass |
+| `scy/scy_during_m3_3.gbc` | ✅ Pass |
+| `scy/scy_during_m3_4.gbc` | ✅ Pass |
+| `scy/scy_during_m3_5.gbc` | ✅ Pass |
+| `scy/scy_during_m3_6.gbc` | ✅ Pass |
+| `scy/scy_during_m3_ds_1.gbc` | ✅ Pass |
+| `scy/scy_during_m3_ds_2.gbc` | ✅ Pass |
+| `scy/scy_during_m3_ds_3.gbc` | ✅ Pass |
+| `scy/scy_during_m3_ds_4.gbc` | ✅ Pass |
+| `scy/scy_during_m3_ds_5.gbc` | ✅ Pass |
+| `scy/scy_during_m3_ds_6.gbc` | ✅ Pass |
+| `scy/scy_during_m3_ds_7.gbc` | ✅ Pass |
+| `scy/scy_during_m3_spx08_1.gbc` | ✅ Pass |
+| `scy/scy_during_m3_spx08_2.gbc` | ✅ Pass |
+| `scy/scy_during_m3_spx08_3.gbc` | ✅ Pass |
+| `scy/scy_during_m3_spx08_4.gbc` | ✅ Pass |
+| `scy/scy_during_m3_spx08_ds_1.gbc` | ✅ Pass |
+| `scy/scy_during_m3_spx08_ds_2.gbc` | ✅ Pass |
+| `scy/scy_during_m3_spx08_ds_3.gbc` | ✅ Pass |
+| `scy/scy_during_m3_spx08_ds_4.gbc` | ✅ Pass |
+| `scy/scy_during_m3_spx09_1.gbc` | ✅ Pass |
+| `scy/scy_during_m3_spx09_2.gbc` | ✅ Pass |
+| `scy/scy_during_m3_spx09_3.gbc` | ✅ Pass |
+| `scy/scy_during_m3_spx09_4.gbc` | ✅ Pass |
+| `scy/scy_during_m3_spx09_ds_1.gbc` | ✅ Pass |
+| `scy/scy_during_m3_spx09_ds_2.gbc` | ✅ Pass |
+| `scy/scy_during_m3_spx09_ds_3.gbc` | ✅ Pass |
+| `scy/scy_during_m3_spx09_ds_4.gbc` | ✅ Pass |
+| `scy/scy_during_m3_spx0A_1.gbc` | ✅ Pass |
+| `scy/scy_during_m3_spx0A_2.gbc` | ✅ Pass |
+| `scy/scy_during_m3_spx0A_3.gbc` | ✅ Pass |
+| `scy/scy_during_m3_spx0A_4.gbc` | ✅ Pass |
+| `scy/scy_during_m3_spx0B_1.gbc` | ✅ Pass |
+| `scy/scy_during_m3_spx0B_2.gbc` | ✅ Pass |
+| `scy/scy_during_m3_spx0B_3.gbc` | ✅ Pass |
+| `scy/scy_during_m3_spx0B_4.gbc` | ✅ Pass |
 | `serial/div_write_start_wait_read_if_1_dmg08_cgb04c_outE0.gbc` | ✅ Pass |
 | `serial/div_write_start_wait_read_if_2_dmg08_cgb04c_outE8.gbc` | ✅ Pass |
 | `serial/nopx1_div_write_start_wait_read_if_1_dmg08_cgb04c_outE0.gbc` | ✅ Pass |
@@ -1729,6 +2512,7 @@ Combined exit code: 101
 | `serial/start_wait_stop_read_if_1_dmg08_cgb04c_outE0.gbc` | ✅ Pass |
 | `serial/start_wait_stop_read_if_2_dmg08_cgb04c_outE8.gbc` | ✅ Pass |
 | `serial/start_wait_trigger_int8_read_if_1_dmg08_cgb04c_outE8.gbc` | ✅ Pass |
+| `serial/start_wait_trigger_int8_read_if_2_dmg08_outE8_cgb04c_outE0.gbc` | ✅ Pass |
 | `serial/start_wait_trigger_int8_read_if_3_dmg08_cgb04c_outE0.gbc` | ✅ Pass |
 | `serial/start_wait_trigger_int8_read_if_ds_1_cgb04c_outE8.gbc` | ✅ Pass |
 | `serial/start_wait_trigger_int8_read_if_ds_2_cgb04c_outE0.gbc` | ✅ Pass |
@@ -1746,8 +2530,11 @@ Combined exit code: 101
 | `sound/ch1_duty0_pos6_to_pos7_timing_1_dmg08_cgb04c_outaudio0.gbc` | ✅ Pass |
 | `sound/ch1_duty0_pos6_to_pos7_timing_2_dmg08_cgb04c_outaudio1.gbc` | ✅ Pass |
 | `sound/ch1_duty0_pos6_to_pos7_timing_ds_1_cgb04c_outaudio0.gbc` | ✅ Pass |
+| `sound/ch1_duty0_pos6_to_pos7_timing_ds_2_cgb04c_outaudio1.gbc` | ✅ Pass |
 | `sound/ch1_duty0_pos6_to_pos7_timing_ds_3_cgb04c_outaudio0.gbc` | ✅ Pass |
+| `sound/ch1_duty0_pos6_to_pos7_timing_ds_4_cgb04c_outaudio1.gbc` | ✅ Pass |
 | `sound/ch1_duty0_pos6_to_pos7_timing_ds_5_cgb04c_outaudio0.gbc` | ✅ Pass |
+| `sound/ch1_duty0_pos6_to_pos7_timing_ds_6_cgb04c_outaudio1.gbc` | ✅ Pass |
 | `sound/ch1_duty0_to_duty3_pos3_0_dmg08_cgb04c_outaudio1.gbc` | ✅ Pass |
 | `sound/ch1_duty0_to_duty3_pos3_2_dmg08_cgb04c_outaudio0.gbc` | ✅ Pass |
 | `sound/ch1_duty0_to_duty3_pos3_dmg08_cgb04c_outaudio0.gbc` | ✅ Pass |
@@ -1778,13 +2565,21 @@ Combined exit code: 101
 | `sound/ch1_duty3_pattern_pos6_dmg08_cgb04c_outaudio1.gbc` | ✅ Pass |
 | `sound/ch1_duty3_pattern_pos7_dmg08_cgb04c_outaudio0.gbc` | ✅ Pass |
 | `sound/ch1_duty3_pattern_pos8_dmg08_cgb04c_outaudio0.gbc` | ✅ Pass |
+| `sound/ch1_init_pos_1_dmg08_outaudio0_cgb04c_outaudio1.gbc` | ✅ Pass |
+| `sound/ch1_init_pos_2_dmg08_cgb04c_outaudio1.gbc` | ✅ Pass |
+| `sound/ch1_init_pos_3_dmg08_cgb04c_outaudio1.gbc` | ✅ Pass |
+| `sound/ch1_init_pos_4_dmg08_outaudio1_cgb04c_outaudio0.gbc` | ✅ Pass |
+| `sound/ch1_init_pos_5_dmg08_outaudio1_cgb04c_outaudio0.gbc` | ✅ Pass |
 | `sound/ch1_init_pos_6_dmg08_cgb04c_outaudio0.gbc` | ✅ Pass |
 | `sound/ch1_init_pos_7_dmg08_cgb04c_outaudio0.gbc` | ✅ Pass |
+| `sound/ch1_init_pos_8_dmg08_outaudio0_cgb04c_outaudio1.gbc` | ✅ Pass |
+| `sound/ch1_init_reset_sweep_counter_timing_10_dmg08_outaudio0_cgb04c_outaudio1.gbc` | ✅ Pass |
 | `sound/ch1_init_reset_sweep_counter_timing_11_dmg08_outaudio0_cgb_xoutaudio1lowpitch.gbc` | ✅ Pass |
 | `sound/ch1_init_reset_sweep_counter_timing_12_dmg08_cgb04c_outaudio0.gbc` | ✅ Pass |
 | `sound/ch1_init_reset_sweep_counter_timing_1_dmg08_cgb04c_outaudio1.gbc` | ✅ Pass |
 | `sound/ch1_init_reset_sweep_counter_timing_2_dmg08_xoutaudio1lowpitch_cgb04c_outaudio1.gbc` | ✅ Pass |
 | `sound/ch1_init_reset_sweep_counter_timing_3_dmg08_outaudio0_cgb04c_outaudio1.gbc` | ✅ Pass |
+| `sound/ch1_init_reset_sweep_counter_timing_4_dmg08_outaudio1_cgb04c_outaudio0.gbc` | ✅ Pass |
 | `sound/ch1_init_reset_sweep_counter_timing_5_dmg08_xoutaudio1lowpitch_cgb04c_outaudio0.gbc` | ✅ Pass |
 | `sound/ch1_init_reset_sweep_counter_timing_6_dmg08_cgb04c_outaudio0.gbc` | ✅ Pass |
 | `sound/ch1_init_reset_sweep_counter_timing_7_dmg08_cgb04c_outaudio1.gbc` | ✅ Pass |
@@ -1801,18 +2596,25 @@ Combined exit code: 101
 | `sound/ch2_div_write_reset_length_counter_timing_nr52_1_dmg08_cgb04c_outF2.gbc` | ✅ Pass |
 | `sound/ch2_div_write_reset_length_counter_timing_nr52_2_dmg08_cgb04c_outF0.gbc` | ✅ Pass |
 | `sound/ch2_init_env_counter_timing_1_dmg08_cgb04c_outaudio0.gbc` | ✅ Pass |
+| `sound/ch2_init_env_counter_timing_2_dmg08_outaudio1_cgb04c_outaudio0.gbc` | ✅ Pass |
+| `sound/ch2_init_env_counter_timing_3_dmg08_outaudio1_cgb04c_outaudio0.gbc` | ✅ Pass |
+| `sound/ch2_init_env_counter_timing_4_dmg08_cgb04c_outaudio1.gbc` | ✅ Pass |
 | `sound/ch2_init_pos_1_dmg08_cgb04c_outaudio0.gbc` | ✅ Pass |
 | `sound/ch2_init_pos_2_dmg08_cgb04c_outaudio0.gbc` | ✅ Pass |
 | `sound/ch2_init_reset_env_counter_timing_10_dmg08_outaudio1_cgb04c_outaudio0.gbc` | ✅ Pass |
+| `sound/ch2_init_reset_env_counter_timing_11_dmg08_outaudio0_cgb04c_outaudio1.gbc` | ✅ Pass |
 | `sound/ch2_init_reset_env_counter_timing_12_dmg08_cgb04c_outaudio1.gbc` | ✅ Pass |
 | `sound/ch2_init_reset_env_counter_timing_13_dmg08_cgb04c_outaudio0.gbc` | ✅ Pass |
 | `sound/ch2_init_reset_env_counter_timing_14_dmg08_outaudio0_cgb04c_outaudio1.gbc` | ✅ Pass |
+| `sound/ch2_init_reset_env_counter_timing_15_dmg08_outaudio1_cgb04c_outaudio0.gbc` | ✅ Pass |
 | `sound/ch2_init_reset_env_counter_timing_16_dmg08_cgb04c_outaudio1.gbc` | ✅ Pass |
 | `sound/ch2_init_reset_env_counter_timing_1_dmg08_cgb04c_outaudio0.gbc` | ✅ Pass |
 | `sound/ch2_init_reset_env_counter_timing_2_dmg08_outaudio1_cgb04c_outaudio0.gbc` | ✅ Pass |
 | `sound/ch2_init_reset_env_counter_timing_3_dmg08_cgb04c_outaudio0.gbc` | ✅ Pass |
 | `sound/ch2_init_reset_env_counter_timing_4_dmg08_outaudio0_cgb04c_outaudio1.gbc` | ✅ Pass |
+| `sound/ch2_init_reset_env_counter_timing_5_dmg08_outaudio0_cgb04c_outaudio1.gbc` | ✅ Pass |
 | `sound/ch2_init_reset_env_counter_timing_6_dmg08_cgb04c_outaudio1.gbc` | ✅ Pass |
+| `sound/ch2_init_reset_env_counter_timing_7_dmg08_outaudio1_cgb04c_outaudio0.gbc` | ✅ Pass |
 | `sound/ch2_init_reset_env_counter_timing_8_dmg08_cgb04c_outaudio1.gbc` | ✅ Pass |
 | `sound/ch2_init_reset_env_counter_timing_9_dmg08_cgb04c_outaudio0.gbc` | ✅ Pass |
 | `sound/ch2_init_reset_length_counter_timing_1_dmg08_cgb04c_outaudio1.gbc` | ✅ Pass |
@@ -1838,9 +2640,11 @@ Combined exit code: 101
 | `sound/ch2_late_reset_nr52_1a_dmg08_cgb04c_out2.gbc` | ✅ Pass |
 | `sound/ch2_late_reset_nr52_1b_dmg08_cgb04c_out0.gbc` | ✅ Pass |
 | `sound/ch2_late_reset_nr52_2a_dmg08_cgb04c_out2.gbc` | ✅ Pass |
+| `sound/ch2_late_reset_nr52_2b_dmg08_cgb04c_out0.gbc` | ✅ Pass |
 | `sound/ch2_late_reset_nr52_ds_1a_cgb04c_out2.gbc` | ✅ Pass |
 | `sound/ch2_late_reset_nr52_ds_1b_cgb04c_out0.gbc` | ✅ Pass |
 | `sound/ch2_late_reset_nr52_ds_2a_cgb04c_out2.gbc` | ✅ Pass |
+| `sound/ch2_late_reset_nr52_ds_2b_cgb04c_out0.gbc` | ✅ Pass |
 | `sound/ch2_reset_length_counter_timing_nr52_ds_1_cgb04c_outF2.gbc` | ✅ Pass |
 | `sound/ch2_reset_length_counter_timing_nr52_ds_2_cgb04c_outF0.gbc` | ✅ Pass |
 | `sound/ch3_div_write_reset_length_counter_timing_nr52_1_dmg08_cgb04c_outF4.gbc` | ✅ Pass |
@@ -1884,8 +2688,11 @@ Combined exit code: 101
 | `speedchange/speedchange2_ch1_duty0_pos6_to_pos7_timing_1_cgb04c_outaudio0.gbc` | ✅ Pass |
 | `speedchange/speedchange2_ch1_duty0_pos6_to_pos7_timing_2_cgb04c_outaudio1.gbc` | ✅ Pass |
 | `speedchange/speedchange2_ch1_duty0_pos6_to_pos7_timing_ds_1_cgb04c_outaudio0.gbc` | ✅ Pass |
+| `speedchange/speedchange2_ch1_duty0_pos6_to_pos7_timing_ds_2_cgb04c_outaudio1.gbc` | ✅ Pass |
 | `speedchange/speedchange2_ch1_duty0_pos6_to_pos7_timing_nop_1_cgb04c_outaudio0.gbc` | ✅ Pass |
+| `speedchange/speedchange2_ch1_duty0_pos6_to_pos7_timing_nop_2_cgb04c_outaudio1.gbc` | ✅ Pass |
 | `speedchange/speedchange2_ch1_duty0_pos6_to_pos7_timing_nop_ds_1_cgb04c_outaudio0.gbc` | ✅ Pass |
+| `speedchange/speedchange2_ch1_duty0_pos6_to_pos7_timing_nop_ds_2_cgb04c_outaudio1.gbc` | ✅ Pass |
 | `speedchange/speedchange2_ch2_nr52_1a_cgb04c_outF2.gbc` | ✅ Pass |
 | `speedchange/speedchange2_ch2_nr52_1b_cgb04c_outF0.gbc` | ✅ Pass |
 | `speedchange/speedchange2_ch2_nr52_2a_cgb04c_outF2.gbc` | ✅ Pass |
@@ -1908,12 +2715,15 @@ Combined exit code: 101
 | `speedchange/speedchange2_lcdoff2_m2int_m3stat_scx4_1_cgb04c_out3.gbc` | ✅ Pass |
 | `speedchange/speedchange2_lcdoff2_m2int_m3stat_scx4_2_cgb04c_out0.gbc` | ✅ Pass |
 | `speedchange/speedchange2_lcdoff_m2int_m3stat_scx2_1_cgb04c_out3.gbc` | ✅ Pass |
+| `speedchange/speedchange2_lcdoff_m2int_m3stat_scx2_2_cgb04c_out0.gbc` | ✅ Pass |
 | `speedchange/speedchange2_lcdoff_m2int_m3stat_scx3_1_cgb04c_out3.gbc` | ✅ Pass |
 | `speedchange/speedchange2_lcdoff_m2int_m3stat_scx3_2_cgb04c_out0.gbc` | ✅ Pass |
+| `speedchange/speedchange2_lcdoff_nop_m2int_m3stat_scx1_1_cgb04c_out3.gbc` | ✅ Pass |
 | `speedchange/speedchange2_lcdoff_nop_m2int_m3stat_scx1_2_cgb04c_out0.gbc` | ✅ Pass |
 | `speedchange/speedchange2_lcdoff_nop_m2int_m3stat_scx4_1_cgb04c_out3.gbc` | ✅ Pass |
 | `speedchange/speedchange2_lcdoff_nop_m2int_m3stat_scx4_2_cgb04c_out0.gbc` | ✅ Pass |
 | `speedchange/speedchange2_lcdoff_nopx2_m2int_m3stat_scx2_1_cgb04c_out3.gbc` | ✅ Pass |
+| `speedchange/speedchange2_lcdoff_nopx2_m2int_m3stat_scx2_2_cgb04c_out0.gbc` | ✅ Pass |
 | `speedchange/speedchange2_lcdoff_nopx2_m2int_m3stat_scx3_1_cgb04c_out3.gbc` | ✅ Pass |
 | `speedchange/speedchange2_lcdoff_nopx2_m2int_m3stat_scx3_2_cgb04c_out0.gbc` | ✅ Pass |
 | `speedchange/speedchange2_ly44_m3_ly_1_cgb04c_out25.gbc` | ✅ Pass |
@@ -1938,13 +2748,17 @@ Combined exit code: 101
 | `speedchange/speedchange2_m2int_m3stat_scx3_1_cgb04c_out3.gbc` | ✅ Pass |
 | `speedchange/speedchange2_m2int_m3stat_scx3_2_cgb04c_out0.gbc` | ✅ Pass |
 | `speedchange/speedchange2_nop_ch1_duty0_pos6_to_pos7_timing_ds_1_cgb04c_outaudio0.gbc` | ✅ Pass |
+| `speedchange/speedchange2_nop_ch1_duty0_pos6_to_pos7_timing_ds_2_cgb04c_outaudio1.gbc` | ✅ Pass |
 | `speedchange/speedchange2_nop_lcdoff_m2int_m3stat_scx2_1_cgb04c_out3.gbc` | ✅ Pass |
+| `speedchange/speedchange2_nop_lcdoff_m2int_m3stat_scx2_2_cgb04c_out0.gbc` | ✅ Pass |
 | `speedchange/speedchange2_nop_lcdoff_m2int_m3stat_scx3_1_cgb04c_out3.gbc` | ✅ Pass |
 | `speedchange/speedchange2_nop_lcdoff_m2int_m3stat_scx3_2_cgb04c_out0.gbc` | ✅ Pass |
+| `speedchange/speedchange2_nop_lcdoff_nop_m2int_m3stat_scx1_1_cgb04c_out3.gbc` | ✅ Pass |
 | `speedchange/speedchange2_nop_lcdoff_nop_m2int_m3stat_scx1_2_cgb04c_out0.gbc` | ✅ Pass |
 | `speedchange/speedchange2_nop_lcdoff_nop_m2int_m3stat_scx4_1_cgb04c_out3.gbc` | ✅ Pass |
 | `speedchange/speedchange2_nop_lcdoff_nop_m2int_m3stat_scx4_2_cgb04c_out0.gbc` | ✅ Pass |
 | `speedchange/speedchange2_nop_lcdoff_nopx2_m2int_m3stat_scx2_1_cgb04c_out3.gbc` | ✅ Pass |
+| `speedchange/speedchange2_nop_lcdoff_nopx2_m2int_m3stat_scx2_2_cgb04c_out0.gbc` | ✅ Pass |
 | `speedchange/speedchange2_nop_lcdoff_nopx2_m2int_m3stat_scx3_1_cgb04c_out3.gbc` | ✅ Pass |
 | `speedchange/speedchange2_nop_lcdoff_nopx2_m2int_m3stat_scx3_2_cgb04c_out0.gbc` | ✅ Pass |
 | `speedchange/speedchange2_nop_ly44_m3_m3stat_scx2_1_cgb04c_outC3.gbc` | ✅ Pass |
@@ -1976,7 +2790,9 @@ Combined exit code: 101
 | `speedchange/speedchange2_tima03_2a_cgb04c_out01.gbc` | ✅ Pass |
 | `speedchange/speedchange2_tima03_2b_cgb04c_out02.gbc` | ✅ Pass |
 | `speedchange/speedchange3_ch1_duty0_pos6_to_pos7_timing_1_cgb04c_outaudio0.gbc` | ✅ Pass |
+| `speedchange/speedchange3_ch1_duty0_pos6_to_pos7_timing_2_cgb04c_outaudio1.gbc` | ✅ Pass |
 | `speedchange/speedchange3_ch1_duty0_pos6_to_pos7_timing_nop_1_cgb04c_outaudio0.gbc` | ✅ Pass |
+| `speedchange/speedchange3_ch1_duty0_pos6_to_pos7_timing_nop_2_cgb04c_outaudio1.gbc` | ✅ Pass |
 | `speedchange/speedchange3_ch2_nr52_1a_cgb04c_outF2.gbc` | ✅ Pass |
 | `speedchange/speedchange3_ch2_nr52_1b_cgb04c_outF0.gbc` | ✅ Pass |
 | `speedchange/speedchange3_ch2_nr52_2a_cgb04c_outF2.gbc` | ✅ Pass |
@@ -1990,6 +2806,7 @@ Combined exit code: 101
 | `speedchange/speedchange3_ly44_m3_nop_m3stat_scx2_1_cgb04c_outC3.gbc` | ✅ Pass |
 | `speedchange/speedchange3_ly44_m3_nop_m3stat_scx2_2_cgb04c_outC0.gbc` | ✅ Pass |
 | `speedchange/speedchange3_nop_ch1_duty0_pos6_to_pos7_timing_1_cgb04c_outaudio0.gbc` | ✅ Pass |
+| `speedchange/speedchange3_nop_ch1_duty0_pos6_to_pos7_timing_2_cgb04c_outaudio1.gbc` | ✅ Pass |
 | `speedchange/speedchange3_nop_ly44_m3_m3stat_scx1_1_cgb04c_outC3.gbc` | ✅ Pass |
 | `speedchange/speedchange3_nop_ly44_m3_m3stat_scx1_2_cgb04c_outC0.gbc` | ✅ Pass |
 | `speedchange/speedchange3_nop_ly44_m3_m3stat_scx2_1_cgb04c_outC3.gbc` | ✅ Pass |
@@ -2037,11 +2854,15 @@ Combined exit code: 101
 | `speedchange/speedchange5_nop_ly44_m3_m3stat_scx2_1_cgb04c_outC3.gbc` | ✅ Pass |
 | `speedchange/speedchange5_nop_ly44_m3_m3stat_scx2_2_cgb04c_outC0.gbc` | ✅ Pass |
 | `speedchange/speedchange_ch1_duty0_pos6_to_pos7_timing_1_cgb04c_outaudio0.gbc` | ✅ Pass |
+| `speedchange/speedchange_ch1_duty0_pos6_to_pos7_timing_2_cgb04c_outaudio1.gbc` | ✅ Pass |
 | `speedchange/speedchange_ch1_duty0_pos6_to_pos7_timing_ds_1_cgb04c_outaudio0.gbc` | ✅ Pass |
+| `speedchange/speedchange_ch1_duty0_pos6_to_pos7_timing_ds_2_cgb04c_outaudio1.gbc` | ✅ Pass |
 | `speedchange/speedchange_ch1_duty0_pos6_to_pos7_timing_nop_1_cgb04c_outaudio0.gbc` | ✅ Pass |
+| `speedchange/speedchange_ch1_duty0_pos6_to_pos7_timing_nop_2_cgb04c_outaudio1.gbc` | ✅ Pass |
 | `speedchange/speedchange_ch1_duty0_pos6_to_pos7_timing_nop_ds_1_cgb04c_outaudio0.gbc` | ✅ Pass |
 | `speedchange/speedchange_ch1_duty0_pos6_to_pos7_timing_nop_ds_2_cgb04c_outaudio1.gbc` | ✅ Pass |
 | `speedchange/speedchange_ch1_nr4init_duty0_pos6_to_pos7_timing_1_cgb04c_outaudio0.gbc` | ✅ Pass |
+| `speedchange/speedchange_ch1_nr4init_duty0_pos6_to_pos7_timing_2_cgb04c_outaudio1.gbc` | ✅ Pass |
 | `speedchange/speedchange_ch2_nr52_1a_cgb04c_outF2.gbc` | ✅ Pass |
 | `speedchange/speedchange_ch2_nr52_1b_cgb04c_outF0.gbc` | ✅ Pass |
 | `speedchange/speedchange_ch2_nr52_2a_cgb04c_outF2.gbc` | ✅ Pass |
@@ -2080,6 +2901,7 @@ Combined exit code: 101
 | `speedchange/speedchange_ly44_m3_nopx4_m3stat_scx1_1_cgb04c_outC3.gbc` | ✅ Pass |
 | `speedchange/speedchange_ly44_m3_nopx4_m3stat_scx1_2_cgb04c_outC0.gbc` | ✅ Pass |
 | `speedchange/speedchange_ly44_m3_stat_1_cgb04c_outC0.gbc` | ✅ Pass |
+| `speedchange/speedchange_ly44_m3_stat_2_cgb04c_outC2.gbc` | ✅ Pass |
 | `speedchange/speedchange_ly44_m3_stat_cgb04c_outC0.gbc` | ✅ Pass |
 | `speedchange/speedchange_ly97_ly_cgb04c_out8C.gbc` | ✅ Pass |
 | `speedchange/speedchange_ly97_stat_cgb04c_outC0.gbc` | ✅ Pass |
@@ -2102,6 +2924,7 @@ Combined exit code: 101
 | `sprites/10spritesPrLine_10xposA6_m0irq_1_dmg08_cgb04c_out0.gbc` | ✅ Pass |
 | `sprites/10spritesPrLine_10xposA6_m0irq_2_dmg08_cgb04c_out2.gbc` | ✅ Pass |
 | `sprites/10spritesPrLine_10xposA7_m0irq_1_dmg08_cgb04c_out0.gbc` | ✅ Pass |
+| `sprites/10spritesPrLine_10xposA7_m0irq_2_dmg08_cgb04c_out2.gbc` | ✅ Pass |
 | `sprites/10spritesPrLine_10xposA7_m3stat_1_dmg08_cgb04c_out3.gbc` | ✅ Pass |
 | `sprites/10spritesPrLine_10xposA7_m3stat_2_dmg08_cgb04c_out0.gbc` | ✅ Pass |
 | `sprites/10spritesPrLine_1xpos0_m3stat_1_dmg08_cgb04c_out3.gbc` | ✅ Pass |
@@ -2112,32 +2935,55 @@ Combined exit code: 101
 | `sprites/10spritesPrLine_m2stat_2_dmg08_cgb04c_out3.gbc` | ✅ Pass |
 | `sprites/10spritesPrLine_m3stat_1_dmg08_cgb04c_out3.gbc` | ✅ Pass |
 | `sprites/10spritesPrLine_m3stat_2_dmg08_cgb04c_out0.gbc` | ✅ Pass |
+| `sprites/10spritesPrLine_m3stat_ds_1_cgb04c_out3.gbc` | ✅ Pass |
 | `sprites/10spritesPrLine_m3stat_ds_2_cgb04c_out0.gbc` | ✅ Pass |
+| `sprites/10spritesprline_1xposa0_m3stat_ds_1_cgb04c_out3.gbc` | ✅ Pass |
 | `sprites/10spritesprline_1xposa0_m3stat_ds_2_cgb04c_out0.gbc` | ✅ Pass |
+| `sprites/10spritesprline_1xposa1_m3stat_ds_1_cgb04c_out3.gbc` | ✅ Pass |
 | `sprites/10spritesprline_1xposa1_m3stat_ds_2_cgb04c_out0.gbc` | ✅ Pass |
+| `sprites/10spritesprline_1xposa2_m3stat_ds_1_cgb04c_out3.gbc` | ✅ Pass |
 | `sprites/10spritesprline_1xposa2_m3stat_ds_2_cgb04c_out0.gbc` | ✅ Pass |
+| `sprites/10spritesprline_1xposa3_m3stat_ds_1_cgb04c_out3.gbc` | ✅ Pass |
 | `sprites/10spritesprline_1xposa3_m3stat_ds_2_cgb04c_out0.gbc` | ✅ Pass |
+| `sprites/10spritesprline_1xposa4_m3stat_ds_1_cgb04c_out3.gbc` | ✅ Pass |
 | `sprites/10spritesprline_1xposa4_m3stat_ds_2_cgb04c_out0.gbc` | ✅ Pass |
+| `sprites/10spritesprline_1xposa5_m3stat_ds_1_cgb04c_out3.gbc` | ✅ Pass |
 | `sprites/10spritesprline_1xposa5_m3stat_ds_2_cgb04c_out0.gbc` | ✅ Pass |
+| `sprites/10spritesprline_1xposa6_m3stat_ds_1_cgb04c_out3.gbc` | ✅ Pass |
 | `sprites/10spritesprline_1xposa6_m3stat_ds_2_cgb04c_out0.gbc` | ✅ Pass |
+| `sprites/10spritesprline_1xposa7_m3stat_ds_1_cgb04c_out3.gbc` | ✅ Pass |
 | `sprites/10spritesprline_1xposa7_m3stat_ds_2_cgb04c_out0.gbc` | ✅ Pass |
+| `sprites/10spritesprline_2overlap1_m3stat_ds_1_cgb04c_out3.gbc` | ✅ Pass |
 | `sprites/10spritesprline_2overlap1_m3stat_ds_2_cgb04c_out0.gbc` | ✅ Pass |
+| `sprites/10spritesprline_2overlap2_m3stat_ds_1_cgb04c_out3.gbc` | ✅ Pass |
 | `sprites/10spritesprline_2overlap2_m3stat_ds_2_cgb04c_out0.gbc` | ✅ Pass |
+| `sprites/10spritesprline_2overlap3_m3stat_ds_1_cgb04c_out3.gbc` | ✅ Pass |
 | `sprites/10spritesprline_2overlap3_m3stat_ds_2_cgb04c_out0.gbc` | ✅ Pass |
+| `sprites/10spritesprline_2overlap4_m3stat_ds_1_cgb04c_out3.gbc` | ✅ Pass |
 | `sprites/10spritesprline_2overlap4_m3stat_ds_2_cgb04c_out0.gbc` | ✅ Pass |
+| `sprites/10spritesprline_2overlap5_m3stat_ds_1_cgb04c_out3.gbc` | ✅ Pass |
 | `sprites/10spritesprline_2overlap5_m3stat_ds_2_cgb04c_out0.gbc` | ✅ Pass |
+| `sprites/10spritesprline_2overlap6_m3stat_ds_1_cgb04c_out3.gbc` | ✅ Pass |
 | `sprites/10spritesprline_2overlap6_m3stat_ds_2_cgb04c_out0.gbc` | ✅ Pass |
+| `sprites/10spritesprline_2overlap7_m3stat_ds_1_cgb04c_out3.gbc` | ✅ Pass |
 | `sprites/10spritesprline_2overlap7_m3stat_ds_2_cgb04c_out0.gbc` | ✅ Pass |
+| `sprites/10spritesprline_2overlap8_m3stat_ds_1_cgb04c_out3.gbc` | ✅ Pass |
 | `sprites/10spritesprline_2overlap8_m3stat_ds_2_cgb04c_out0.gbc` | ✅ Pass |
+| `sprites/10spritesprline_2xposa2overlap8_m3stat_ds_1_cgb04c_out3.gbc` | ✅ Pass |
 | `sprites/10spritesprline_2xposa2overlap8_m3stat_ds_2_cgb04c_out0.gbc` | ✅ Pass |
+| `sprites/10spritesprline_2xposa7overlap8_m3stat_ds_1_cgb04c_out3.gbc` | ✅ Pass |
 | `sprites/10spritesprline_2xposa7overlap8_m3stat_ds_2_cgb04c_out0.gbc` | ✅ Pass |
+| `sprites/10spritesprline_3overlap8_m3stat_ds_1_cgb04c_out3.gbc` | ✅ Pass |
 | `sprites/10spritesprline_3overlap8_m3stat_ds_2_cgb04c_out0.gbc` | ✅ Pass |
 | `sprites/10spritesprline_m0stat_1_dmg08_cgb04c_out0.gbc` | ✅ Pass |
 | `sprites/10spritesprline_m0stat_2_dmg08_cgb04c_out2.gbc` | ✅ Pass |
+| `sprites/1spritesPrLine_1sprite8pBgCover_m3stat_ds_1_cgb04c_out3.gbc` | ✅ Pass |
 | `sprites/1spritesPrLine_1sprite8pBgCover_m3stat_ds_2_cgb04c_out0.gbc` | ✅ Pass |
+| `sprites/1spritesPrLine_1sprite8pBgPrior_m3stat_ds_1_cgb04c_out3.gbc` | ✅ Pass |
 | `sprites/1spritesPrLine_1sprite8pBgPrior_m3stat_ds_2_cgb04c_out0.gbc` | ✅ Pass |
 | `sprites/1spritesPrLine_m3stat_1_dmg08_cgb04c_out3.gbc` | ✅ Pass |
 | `sprites/1spritesPrLine_m3stat_2_dmg08_cgb04c_out0.gbc` | ✅ Pass |
+| `sprites/1spritesPrLine_m3stat_ds_1_cgb04c_out3.gbc` | ✅ Pass |
 | `sprites/1spritesPrLine_m3stat_ds_2_cgb04c_out0.gbc` | ✅ Pass |
 | `sprites/1spritesPrLine_offset7_m3stat_1_dmg08_cgb04c_out3.gbc` | ✅ Pass |
 | `sprites/1spritesPrLine_offset7_m3stat_2_dmg08_cgb04c_out0.gbc` | ✅ Pass |
@@ -2153,185 +2999,332 @@ Combined exit code: 101
 | `sprites/1spritesPrLine_xpos09_scx4_m3stat_2_dmg08_cgb04c_out0.gbc` | ✅ Pass |
 | `sprites/2spritesPrLine_m3stat_1_dmg08_cgb04c_out3.gbc` | ✅ Pass |
 | `sprites/2spritesPrLine_m3stat_2_dmg08_cgb04c_out0.gbc` | ✅ Pass |
+| `sprites/2spritesPrLine_m3stat_ds_1_cgb04c_out3.gbc` | ✅ Pass |
 | `sprites/2spritesPrLine_m3stat_ds_2_cgb04c_out0.gbc` | ✅ Pass |
 | `sprites/3spritesPrLine_m3stat_1_dmg08_cgb04c_out3.gbc` | ✅ Pass |
 | `sprites/3spritesPrLine_m3stat_2_dmg08_cgb04c_out0.gbc` | ✅ Pass |
+| `sprites/3spritesPrLine_m3stat_ds_1_cgb04c_out3.gbc` | ✅ Pass |
 | `sprites/3spritesPrLine_m3stat_ds_2_cgb04c_out0.gbc` | ✅ Pass |
 | `sprites/4spritesPrLine_m3stat_1_dmg08_cgb04c_out3.gbc` | ✅ Pass |
 | `sprites/4spritesPrLine_m3stat_2_dmg08_cgb04c_out0.gbc` | ✅ Pass |
+| `sprites/4spritesPrLine_m3stat_ds_1_cgb04c_out3.gbc` | ✅ Pass |
 | `sprites/4spritesPrLine_m3stat_ds_2_cgb04c_out0.gbc` | ✅ Pass |
 | `sprites/5spritesPrLine_m3stat_1_dmg08_cgb04c_out3.gbc` | ✅ Pass |
 | `sprites/5spritesPrLine_m3stat_2_dmg08_cgb04c_out0.gbc` | ✅ Pass |
+| `sprites/5spritesPrLine_m3stat_ds_1_cgb04c_out3.gbc` | ✅ Pass |
 | `sprites/5spritesPrLine_m3stat_ds_2_cgb04c_out0.gbc` | ✅ Pass |
 | `sprites/6spritesPrLine_m3stat_1_dmg08_cgb04c_out3.gbc` | ✅ Pass |
 | `sprites/6spritesPrLine_m3stat_2_dmg08_cgb04c_out0.gbc` | ✅ Pass |
+| `sprites/6spritesPrLine_m3stat_ds_1_cgb04c_out3.gbc` | ✅ Pass |
 | `sprites/6spritesPrLine_m3stat_ds_2_cgb04c_out0.gbc` | ✅ Pass |
 | `sprites/7spritesPrLine_m3stat_1_dmg08_cgb04c_out3.gbc` | ✅ Pass |
 | `sprites/7spritesPrLine_m3stat_2_dmg08_cgb04c_out0.gbc` | ✅ Pass |
+| `sprites/7spritesPrLine_m3stat_ds_1_cgb04c_out3.gbc` | ✅ Pass |
 | `sprites/7spritesPrLine_m3stat_ds_2_cgb04c_out0.gbc` | ✅ Pass |
 | `sprites/8spritesPrLine_m3stat_1_dmg08_cgb04c_out3.gbc` | ✅ Pass |
 | `sprites/8spritesPrLine_m3stat_2_dmg08_cgb04c_out0.gbc` | ✅ Pass |
+| `sprites/8spritesPrLine_m3stat_ds_1_cgb04c_out3.gbc` | ✅ Pass |
 | `sprites/8spritesPrLine_m3stat_ds_2_cgb04c_out0.gbc` | ✅ Pass |
 | `sprites/9spritesPrLine_m3stat_1_dmg08_cgb04c_out3.gbc` | ✅ Pass |
 | `sprites/9spritesPrLine_m3stat_2_dmg08_cgb04c_out0.gbc` | ✅ Pass |
+| `sprites/9spritesPrLine_m3stat_ds_1_cgb04c_out3.gbc` | ✅ Pass |
 | `sprites/9spritesPrLine_m3stat_ds_2_cgb04c_out0.gbc` | ✅ Pass |
 | `sprites/enable/late_disable_ds_1_cgb04c_out3.gbc` | ✅ Pass |
 | `sprites/enable/late_disable_ds_2_cgb04c_out3.gbc` | ✅ Pass |
+| `sprites/enable/late_disable_ds_3_cgb04c_out3.gbc` | ✅ Pass |
 | `sprites/enable/late_disable_ds_4_cgb04c_out0.gbc` | ✅ Pass |
+| `sprites/late_disable_1_dmg08_out0.gb` | ✅ Pass |
 | `sprites/late_disable_2_dmg08_out3.gb` | ✅ Pass |
+| `sprites/late_disable_ds_1_cgb04c_out3.gbc` | ✅ Pass |
 | `sprites/late_sizechange2_sp00_1_dmg08_cgb04c_out3.gbc` | ✅ Pass |
 | `sprites/late_sizechange2_sp00_2_dmg08_cgb04c_out0.gbc` | ✅ Pass |
+| `sprites/late_sizechange2_sp00_ds_1_cgb04c_out3.gbc` | ✅ Pass |
 | `sprites/late_sizechange2_sp00_ds_2_cgb04c_out0.gbc` | ✅ Pass |
 | `sprites/late_sizechange2_sp01_1_dmg08_cgb04c_out3.gbc` | ✅ Pass |
 | `sprites/late_sizechange2_sp01_2_dmg08_cgb04c_out0.gbc` | ✅ Pass |
+| `sprites/late_sizechange2_sp01_ds_1_cgb04c_out3.gbc` | ✅ Pass |
 | `sprites/late_sizechange2_sp01_ds_2_cgb04c_out0.gbc` | ✅ Pass |
 | `sprites/late_sizechange2_sp02_1_dmg08_cgb04c_out3.gbc` | ✅ Pass |
 | `sprites/late_sizechange2_sp02_2_dmg08_cgb04c_out0.gbc` | ✅ Pass |
 | `sprites/late_sizechange2_sp39_1_dmg08_cgb04c_out3.gbc` | ✅ Pass |
 | `sprites/late_sizechange2_sp39_2_dmg08_cgb04c_out0.gbc` | ✅ Pass |
+| `sprites/late_sizechange2_sp39_ds_1_cgb04c_out3.gbc` | ✅ Pass |
 | `sprites/late_sizechange2_sp39_ds_2_cgb04c_out0.gbc` | ✅ Pass |
 | `sprites/late_sizechange_1_dmg08_cgb04c_out0.gbc` | ✅ Pass |
+| `sprites/late_sizechange_2_dmg08_out0_cgb04c_out3.gbc` | ✅ Pass |
 | `sprites/late_sizechange_3_dmg08_cgb04c_out3.gbc` | ✅ Pass |
+| `sprites/late_sizechange_ds_1_cgb04c_out0.gbc` | ✅ Pass |
 | `sprites/late_sizechange_ds_2_cgb04c_out3.gbc` | ✅ Pass |
 | `sprites/late_sizechange_sp00_1_dmg08_cgb04c_out0.gbc` | ✅ Pass |
 | `sprites/late_sizechange_sp00_2_dmg08_cgb04c_out3.gbc` | ✅ Pass |
 | `sprites/late_sizechange_sp00_3_dmg08_cgb04c_out3.gbc` | ✅ Pass |
 | `sprites/late_sizechange_sp00_4_dmg08_cgb04c_out0.gbc` | ✅ Pass |
 | `sprites/late_sizechange_sp00_ds_1_cgb04c_out0.gbc` | ✅ Pass |
+| `sprites/late_sizechange_sp00_ds_2_cgb04c_out3.gbc` | ✅ Pass |
 | `sprites/late_sizechange_sp01_1_dmg08_cgb04c_out0.gbc` | ✅ Pass |
+| `sprites/late_sizechange_sp01_2_dmg08_out0_cgb04c_out3.gbc` | ✅ Pass |
 | `sprites/late_sizechange_sp01_3_dmg08_cgb04c_out3.gbc` | ✅ Pass |
 | `sprites/late_sizechange_sp01_ds_1_cgb04c_out0.gbc` | ✅ Pass |
+| `sprites/late_sizechange_sp01_ds_2_cgb04c_out3.gbc` | ✅ Pass |
 | `sprites/late_sizechange_sp02_1_dmg08_cgb04c_out0.gbc` | ✅ Pass |
 | `sprites/late_sizechange_sp02_2_dmg08_cgb04c_out3.gbc` | ✅ Pass |
 | `sprites/late_sizechange_sp39_1_dmg08_cgb04c_out0.gbc` | ✅ Pass |
+| `sprites/late_sizechange_sp39_2_dmg08_out0_cgb04c_out3.gbc` | ✅ Pass |
 | `sprites/late_sizechange_sp39_3_dmg08_cgb04c_out3.gbc` | ✅ Pass |
 | `sprites/late_sizechange_sp39_ds_1_cgb04c_out0.gbc` | ✅ Pass |
+| `sprites/late_sizechange_sp39_ds_2_cgb04c_out3.gbc` | ✅ Pass |
 | `sprites/mix_m3stat_1_dmg08_cgb04c_out3.gbc` | ✅ Pass |
 | `sprites/mix_m3stat_2_dmg08_cgb04c_out0.gbc` | ✅ Pass |
+| `sprites/mix_m3stat_ds_1_cgb04c_out3.gbc` | ✅ Pass |
 | `sprites/mix_m3stat_ds_2_cgb04c_out0.gbc` | ✅ Pass |
 | `sprites/space/10spritesPrLine_late_scx4_ds_1_cgb04c_out0.gbc` | ✅ Pass |
+| `sprites/space/10spritesPrLine_late_scx4_ds_2_cgb04c_out3.gbc` | ✅ Pass |
+| `sprites/space/10spritesPrLine_nr10space10_m3stat_ds_1_cgb04c_out3.gbc` | ✅ Pass |
 | `sprites/space/10spritesPrLine_nr10space10_m3stat_ds_2_cgb04c_out0.gbc` | ✅ Pass |
+| `sprites/space/10spritesPrLine_nr10space11_m3stat_ds_1_cgb04c_out3.gbc` | ✅ Pass |
 | `sprites/space/10spritesPrLine_nr10space11_m3stat_ds_2_cgb04c_out0.gbc` | ✅ Pass |
+| `sprites/space/10spritesPrLine_nr10space12_m3stat_ds_1_cgb04c_out3.gbc` | ✅ Pass |
 | `sprites/space/10spritesPrLine_nr10space12_m3stat_ds_2_cgb04c_out0.gbc` | ✅ Pass |
+| `sprites/space/10spritesPrLine_nr10space13_m3stat_ds_1_cgb04c_out3.gbc` | ✅ Pass |
 | `sprites/space/10spritesPrLine_nr10space13_m3stat_ds_2_cgb04c_out0.gbc` | ✅ Pass |
+| `sprites/space/10spritesPrLine_nr10space1_m3stat_ds_1_cgb04c_out3.gbc` | ✅ Pass |
 | `sprites/space/10spritesPrLine_nr10space1_m3stat_ds_2_cgb04c_out0.gbc` | ✅ Pass |
+| `sprites/space/10spritesPrLine_nr10space2_m3stat_ds_1_cgb04c_out3.gbc` | ✅ Pass |
 | `sprites/space/10spritesPrLine_nr10space2_m3stat_ds_2_cgb04c_out0.gbc` | ✅ Pass |
+| `sprites/space/10spritesPrLine_nr10space3_m3stat_ds_1_cgb04c_out3.gbc` | ✅ Pass |
 | `sprites/space/10spritesPrLine_nr10space3_m3stat_ds_2_cgb04c_out0.gbc` | ✅ Pass |
+| `sprites/space/10spritesPrLine_nr10space4_m3stat_ds_1_cgb04c_out3.gbc` | ✅ Pass |
 | `sprites/space/10spritesPrLine_nr10space4_m3stat_ds_2_cgb04c_out0.gbc` | ✅ Pass |
+| `sprites/space/10spritesPrLine_nr10space5_m3stat_ds_1_cgb04c_out3.gbc` | ✅ Pass |
 | `sprites/space/10spritesPrLine_nr10space5_m3stat_ds_2_cgb04c_out0.gbc` | ✅ Pass |
+| `sprites/space/10spritesPrLine_nr10space6_m3stat_ds_1_cgb04c_out3.gbc` | ✅ Pass |
 | `sprites/space/10spritesPrLine_nr10space6_m3stat_ds_2_cgb04c_out0.gbc` | ✅ Pass |
+| `sprites/space/10spritesPrLine_nr10space7_m3stat_ds_1_cgb04c_out3.gbc` | ✅ Pass |
 | `sprites/space/10spritesPrLine_nr10space7_m3stat_ds_2_cgb04c_out0.gbc` | ✅ Pass |
+| `sprites/space/10spritesPrLine_nr10space8_m3stat_ds_1_cgb04c_out3.gbc` | ✅ Pass |
 | `sprites/space/10spritesPrLine_nr10space8_m3stat_ds_2_cgb04c_out0.gbc` | ✅ Pass |
+| `sprites/space/10spritesPrLine_nr10space9_m3stat_ds_1_cgb04c_out3.gbc` | ✅ Pass |
 | `sprites/space/10spritesPrLine_nr10space9_m3stat_ds_2_cgb04c_out0.gbc` | ✅ Pass |
+| `sprites/space/10spritesPrLine_nr1space4_m3stat_ds_1_cgb04c_out3.gbc` | ✅ Pass |
 | `sprites/space/10spritesPrLine_nr1space4_m3stat_ds_2_cgb04c_out0.gbc` | ✅ Pass |
+| `sprites/space/10spritesPrLine_scx1_m3stat_ds_1_cgb04c_out3.gbc` | ✅ Pass |
 | `sprites/space/10spritesPrLine_scx1_m3stat_ds_2_cgb04c_out0.gbc` | ✅ Pass |
+| `sprites/space/10spritesPrLine_scx2_m3stat_ds_1_cgb04c_out3.gbc` | ✅ Pass |
 | `sprites/space/10spritesPrLine_scx2_m3stat_ds_2_cgb04c_out0.gbc` | ✅ Pass |
+| `sprites/space/10spritesPrLine_scx3_m3stat_ds_1_cgb04c_out3.gbc` | ✅ Pass |
 | `sprites/space/10spritesPrLine_scx3_m3stat_ds_2_cgb04c_out0.gbc` | ✅ Pass |
+| `sprites/space/10spritesPrLine_scx4_m3stat_ds_1_cgb04c_out3.gbc` | ✅ Pass |
 | `sprites/space/10spritesPrLine_scx4_m3stat_ds_2_cgb04c_out0.gbc` | ✅ Pass |
+| `sprites/space/10spritesPrLine_scx4_nr1space4_m3stat_ds_1_cgb04c_out3.gbc` | ✅ Pass |
 | `sprites/space/10spritesPrLine_scx4_nr1space4_m3stat_ds_2_cgb04c_out0.gbc` | ✅ Pass |
+| `sprites/space/10spritesPrLine_scx5_m3stat_ds_1_cgb04c_out3.gbc` | ✅ Pass |
 | `sprites/space/10spritesPrLine_scx5_m3stat_ds_2_cgb04c_out0.gbc` | ✅ Pass |
+| `sprites/space/10spritesPrLine_scx6_m3stat_ds_1_cgb04c_out3.gbc` | ✅ Pass |
 | `sprites/space/10spritesPrLine_scx6_m3stat_ds_2_cgb04c_out0.gbc` | ✅ Pass |
+| `sprites/space/10spritesPrLine_scx7_m3stat_ds_1_cgb04c_out3.gbc` | ✅ Pass |
 | `sprites/space/10spritesPrLine_scx7_m3stat_ds_2_cgb04c_out0.gbc` | ✅ Pass |
 | `sprites/space/10spritesPrLine_wx0_m3stat_ds_1_cgb04c_out3.gbc` | ✅ Pass |
+| `sprites/space/10spritesPrLine_wx0_m3stat_ds_2_cgb04c_out0.gbc` | ✅ Pass |
 | `sprites/space/10spritesPrLine_wx1_m3stat_ds_1_cgb04c_out3.gbc` | ✅ Pass |
+| `sprites/space/10spritesPrLine_wx1_m3stat_ds_2_cgb04c_out0.gbc` | ✅ Pass |
 | `sprites/space/10spritesPrLine_wx2_m3stat_ds_1_cgb04c_out3.gbc` | ✅ Pass |
+| `sprites/space/10spritesPrLine_wx2_m3stat_ds_2_cgb04c_out0.gbc` | ✅ Pass |
 | `sprites/space/10spritesPrLine_wx3_m3stat_ds_1_cgb04c_out3.gbc` | ✅ Pass |
+| `sprites/space/10spritesPrLine_wx3_m3stat_ds_2_cgb04c_out0.gbc` | ✅ Pass |
 | `sprites/space/10spritesPrLine_wx4_m3stat_ds_1_cgb04c_out3.gbc` | ✅ Pass |
+| `sprites/space/10spritesPrLine_wx4_m3stat_ds_2_cgb04c_out0.gbc` | ✅ Pass |
 | `sprites/space/10spritesPrLine_wx5_m3stat_ds_1_cgb04c_out3.gbc` | ✅ Pass |
+| `sprites/space/10spritesPrLine_wx5_m3stat_ds_2_cgb04c_out0.gbc` | ✅ Pass |
 | `sprites/space/10spritesPrLine_wx6_m3stat_ds_1_cgb04c_out3.gbc` | ✅ Pass |
+| `sprites/space/10spritesPrLine_wx6_m3stat_ds_2_cgb04c_out0.gbc` | ✅ Pass |
+| `sprites/space/10spritesPrLine_wx7_m3stat_ds_1_cgb04c_out3.gbc` | ✅ Pass |
 | `sprites/space/10spritesPrLine_wx7_m3stat_ds_2_cgb04c_out0.gbc` | ✅ Pass |
+| `sprites/space/1pos8_8pos9_wx08_m3stat_ds_1_cgb04c_out3.gbc` | ✅ Pass |
 | `sprites/space/1pos8_8pos9_wx08_m3stat_ds_2_cgb04c_out0.gbc` | ✅ Pass |
+| `sprites/space/2overlap1_m3stat_ds_1_cgb04c_out3.gbc` | ✅ Pass |
 | `sprites/space/2overlap1_m3stat_ds_2_cgb04c_out0.gbc` | ✅ Pass |
+| `sprites/space/2overlap1_offset4_m3stat_ds_1_cgb04c_out3.gbc` | ✅ Pass |
 | `sprites/space/2overlap1_offset4_m3stat_ds_2_cgb04c_out0.gbc` | ✅ Pass |
+| `sprites/space/2overlap1_offset5_m3stat_ds_1_cgb04c_out3.gbc` | ✅ Pass |
 | `sprites/space/2overlap1_offset5_m3stat_ds_2_cgb04c_out0.gbc` | ✅ Pass |
+| `sprites/space/2overlap2_offset4_m3stat_ds_1_cgb04c_out3.gbc` | ✅ Pass |
 | `sprites/space/2overlap2_offset4_m3stat_ds_2_cgb04c_out0.gbc` | ✅ Pass |
+| `sprites/space/2overlap3_offset4_m3stat_ds_1_cgb04c_out3.gbc` | ✅ Pass |
 | `sprites/space/2overlap3_offset4_m3stat_ds_2_cgb04c_out0.gbc` | ✅ Pass |
+| `sprites/space/2overlap4_offset4_m3stat_ds_1_cgb04c_out3.gbc` | ✅ Pass |
 | `sprites/space/2overlap4_offset4_m3stat_ds_2_cgb04c_out0.gbc` | ✅ Pass |
+| `sprites/space/2overlap5_offset4_m3stat_ds_1_cgb04c_out3.gbc` | ✅ Pass |
 | `sprites/space/2overlap5_offset4_m3stat_ds_2_cgb04c_out0.gbc` | ✅ Pass |
+| `sprites/space/2overlap6_offset4_m3stat_ds_1_cgb04c_out3.gbc` | ✅ Pass |
 | `sprites/space/2overlap6_offset4_m3stat_ds_2_cgb04c_out0.gbc` | ✅ Pass |
+| `sprites/space/2overlap7_offset4_m3stat_ds_1_cgb04c_out3.gbc` | ✅ Pass |
 | `sprites/space/2overlap7_offset4_m3stat_ds_2_cgb04c_out0.gbc` | ✅ Pass |
+| `sprites/space/2overlap8_m3stat_ds_1_cgb04c_out3.gbc` | ✅ Pass |
 | `sprites/space/2overlap8_m3stat_ds_2_cgb04c_out0.gbc` | ✅ Pass |
+| `sprites/space/2overlap8_offset4_m3stat_ds_1_cgb04c_out3.gbc` | ✅ Pass |
 | `sprites/space/2overlap8_offset4_m3stat_ds_2_cgb04c_out0.gbc` | ✅ Pass |
+| `sprites/space/3overlap1_scx5_m3stat_ds_1_cgb04c_out3.gbc` | ✅ Pass |
 | `sprites/space/3overlap1_scx5_m3stat_ds_2_cgb04c_out0.gbc` | ✅ Pass |
+| `sprites/space/3overlap1_scx6_m3stat_ds_1_cgb04c_out3.gbc` | ✅ Pass |
 | `sprites/space/3overlap1_scx6_m3stat_ds_2_cgb04c_out0.gbc` | ✅ Pass |
+| `sprites/space/3overlap1_scx7_m3stat_ds_1_cgb04c_out3.gbc` | ✅ Pass |
 | `sprites/space/3overlap1_scx7_m3stat_ds_2_cgb04c_out0.gbc` | ✅ Pass |
+| `sprites/space/3overlap2_m3stat_ds_1_cgb04c_out3.gbc` | ✅ Pass |
 | `sprites/space/3overlap2_m3stat_ds_2_cgb04c_out0.gbc` | ✅ Pass |
+| `sprites/space/3overlap2_scx1_m3stat_ds_1_cgb04c_out3.gbc` | ✅ Pass |
 | `sprites/space/3overlap2_scx1_m3stat_ds_2_cgb04c_out0.gbc` | ✅ Pass |
+| `sprites/space/3overlap2_scx2_m3stat_ds_1_cgb04c_out3.gbc` | ✅ Pass |
 | `sprites/space/3overlap2_scx2_m3stat_ds_2_cgb04c_out0.gbc` | ✅ Pass |
+| `sprites/space/3overlap2_scx3_m3stat_ds_1_cgb04c_out3.gbc` | ✅ Pass |
 | `sprites/space/3overlap2_scx3_m3stat_ds_2_cgb04c_out0.gbc` | ✅ Pass |
+| `sprites/space/3overlap2_scx4_m3stat_ds_1_cgb04c_out3.gbc` | ✅ Pass |
 | `sprites/space/3overlap2_scx4_m3stat_ds_2_cgb04c_out0.gbc` | ✅ Pass |
+| `sprites/space/3overlap2_scx5_m3stat_ds_1_cgb04c_out3.gbc` | ✅ Pass |
 | `sprites/space/3overlap2_scx5_m3stat_ds_2_cgb04c_out0.gbc` | ✅ Pass |
+| `sprites/space/3overlap2_scx6_m3stat_ds_1_cgb04c_out3.gbc` | ✅ Pass |
 | `sprites/space/3overlap2_scx6_m3stat_ds_2_cgb04c_out0.gbc` | ✅ Pass |
+| `sprites/space/3overlap2_scx7_m3stat_ds_1_cgb04c_out3.gbc` | ✅ Pass |
 | `sprites/space/3overlap2_scx7_m3stat_ds_2_cgb04c_out0.gbc` | ✅ Pass |
+| `sprites/space/3overlap3_m3stat_ds_1_cgb04c_out3.gbc` | ✅ Pass |
 | `sprites/space/3overlap3_m3stat_ds_2_cgb04c_out0.gbc` | ✅ Pass |
+| `sprites/space/3overlap3_scx1_m3stat_ds_1_cgb04c_out3.gbc` | ✅ Pass |
 | `sprites/space/3overlap3_scx1_m3stat_ds_2_cgb04c_out0.gbc` | ✅ Pass |
+| `sprites/space/3overlap3_scx2_m3stat_ds_1_cgb04c_out3.gbc` | ✅ Pass |
 | `sprites/space/3overlap3_scx2_m3stat_ds_2_cgb04c_out0.gbc` | ✅ Pass |
+| `sprites/space/3overlap3_scx3_m3stat_ds_1_cgb04c_out3.gbc` | ✅ Pass |
 | `sprites/space/3overlap3_scx3_m3stat_ds_2_cgb04c_out0.gbc` | ✅ Pass |
+| `sprites/space/3overlap3_scx4_m3stat_ds_1_cgb04c_out3.gbc` | ✅ Pass |
 | `sprites/space/3overlap3_scx4_m3stat_ds_2_cgb04c_out0.gbc` | ✅ Pass |
+| `sprites/space/3overlap3_scx5_m3stat_ds_1_cgb04c_out3.gbc` | ✅ Pass |
 | `sprites/space/3overlap3_scx5_m3stat_ds_2_cgb04c_out0.gbc` | ✅ Pass |
+| `sprites/space/3overlap3_scx6_m3stat_ds_1_cgb04c_out3.gbc` | ✅ Pass |
 | `sprites/space/3overlap3_scx6_m3stat_ds_2_cgb04c_out0.gbc` | ✅ Pass |
+| `sprites/space/3overlap3_scx7_m3stat_ds_1_cgb04c_out3.gbc` | ✅ Pass |
 | `sprites/space/3overlap3_scx7_m3stat_ds_2_cgb04c_out0.gbc` | ✅ Pass |
+| `sprites/space/3overlap4_m3stat_ds_1_cgb04c_out3.gbc` | ✅ Pass |
 | `sprites/space/3overlap4_m3stat_ds_2_cgb04c_out0.gbc` | ✅ Pass |
+| `sprites/space/3overlap4_scx1_m3stat_ds_1_cgb04c_out3.gbc` | ✅ Pass |
 | `sprites/space/3overlap4_scx1_m3stat_ds_2_cgb04c_out0.gbc` | ✅ Pass |
+| `sprites/space/3overlap4_scx2_m3stat_ds_1_cgb04c_out3.gbc` | ✅ Pass |
 | `sprites/space/3overlap4_scx2_m3stat_ds_2_cgb04c_out0.gbc` | ✅ Pass |
+| `sprites/space/3overlap4_scx3_m3stat_ds_1_cgb04c_out3.gbc` | ✅ Pass |
 | `sprites/space/3overlap4_scx3_m3stat_ds_2_cgb04c_out0.gbc` | ✅ Pass |
+| `sprites/space/3overlap4_scx4_m3stat_ds_1_cgb04c_out3.gbc` | ✅ Pass |
 | `sprites/space/3overlap4_scx4_m3stat_ds_2_cgb04c_out0.gbc` | ✅ Pass |
+| `sprites/space/3overlap4_scx5_m3stat_ds_1_cgb04c_out3.gbc` | ✅ Pass |
 | `sprites/space/3overlap4_scx5_m3stat_ds_2_cgb04c_out0.gbc` | ✅ Pass |
+| `sprites/space/3overlap4_scx6_m3stat_ds_1_cgb04c_out3.gbc` | ✅ Pass |
 | `sprites/space/3overlap4_scx6_m3stat_ds_2_cgb04c_out0.gbc` | ✅ Pass |
+| `sprites/space/3overlap4_scx7_m3stat_ds_1_cgb04c_out3.gbc` | ✅ Pass |
 | `sprites/space/3overlap4_scx7_m3stat_ds_2_cgb04c_out0.gbc` | ✅ Pass |
+| `sprites/space/3overlap5_m3stat_ds_1_cgb04c_out3.gbc` | ✅ Pass |
 | `sprites/space/3overlap5_m3stat_ds_2_cgb04c_out0.gbc` | ✅ Pass |
+| `sprites/space/3overlap5_rev_m3stat_ds_1_cgb04c_out3.gbc` | ✅ Pass |
 | `sprites/space/3overlap5_rev_m3stat_ds_2_cgb04c_out0.gbc` | ✅ Pass |
+| `sprites/space/3overlap5_scx1_m3stat_ds_1_cgb04c_out3.gbc` | ✅ Pass |
 | `sprites/space/3overlap5_scx1_m3stat_ds_2_cgb04c_out0.gbc` | ✅ Pass |
+| `sprites/space/3overlap5_scx2_m3stat_ds_1_cgb04c_out3.gbc` | ✅ Pass |
 | `sprites/space/3overlap5_scx2_m3stat_ds_2_cgb04c_out0.gbc` | ✅ Pass |
+| `sprites/space/3overlap5_scx3_m3stat_ds_1_cgb04c_out3.gbc` | ✅ Pass |
 | `sprites/space/3overlap5_scx3_m3stat_ds_2_cgb04c_out0.gbc` | ✅ Pass |
+| `sprites/space/3overlap5_scx4_m3stat_ds_1_cgb04c_out3.gbc` | ✅ Pass |
 | `sprites/space/3overlap5_scx4_m3stat_ds_2_cgb04c_out0.gbc` | ✅ Pass |
+| `sprites/space/3overlap5_scx5_m3stat_ds_1_cgb04c_out3.gbc` | ✅ Pass |
 | `sprites/space/3overlap5_scx5_m3stat_ds_2_cgb04c_out0.gbc` | ✅ Pass |
+| `sprites/space/3overlap5_scx6_m3stat_ds_1_cgb04c_out3.gbc` | ✅ Pass |
 | `sprites/space/3overlap5_scx6_m3stat_ds_2_cgb04c_out0.gbc` | ✅ Pass |
+| `sprites/space/3overlap5_scx7_m3stat_ds_1_cgb04c_out3.gbc` | ✅ Pass |
 | `sprites/space/3overlap5_scx7_m3stat_ds_2_cgb04c_out0.gbc` | ✅ Pass |
+| `sprites/space/3overlap6_m3stat_ds_1_cgb04c_out3.gbc` | ✅ Pass |
 | `sprites/space/3overlap6_m3stat_ds_2_cgb04c_out0.gbc` | ✅ Pass |
+| `sprites/space/3overlap6_rev_m3stat_ds_1_cgb04c_out3.gbc` | ✅ Pass |
 | `sprites/space/3overlap6_rev_m3stat_ds_2_cgb04c_out0.gbc` | ✅ Pass |
+| `sprites/space/3overlap6_scx1_m3stat_ds_1_cgb04c_out3.gbc` | ✅ Pass |
 | `sprites/space/3overlap6_scx1_m3stat_ds_2_cgb04c_out0.gbc` | ✅ Pass |
+| `sprites/space/3overlap6_scx2_m3stat_ds_1_cgb04c_out3.gbc` | ✅ Pass |
 | `sprites/space/3overlap6_scx2_m3stat_ds_2_cgb04c_out0.gbc` | ✅ Pass |
+| `sprites/space/3overlap6_scx3_m3stat_ds_1_cgb04c_out3.gbc` | ✅ Pass |
 | `sprites/space/3overlap6_scx3_m3stat_ds_2_cgb04c_out0.gbc` | ✅ Pass |
+| `sprites/space/3overlap6_scx4_m3stat_ds_1_cgb04c_out3.gbc` | ✅ Pass |
 | `sprites/space/3overlap6_scx4_m3stat_ds_2_cgb04c_out0.gbc` | ✅ Pass |
+| `sprites/space/3overlap6_scx5_m3stat_ds_1_cgb04c_out3.gbc` | ✅ Pass |
 | `sprites/space/3overlap6_scx5_m3stat_ds_2_cgb04c_out0.gbc` | ✅ Pass |
+| `sprites/space/3overlap6_scx6_m3stat_ds_1_cgb04c_out3.gbc` | ✅ Pass |
 | `sprites/space/3overlap6_scx6_m3stat_ds_2_cgb04c_out0.gbc` | ✅ Pass |
+| `sprites/space/3overlap6_scx7_m3stat_ds_1_cgb04c_out3.gbc` | ✅ Pass |
 | `sprites/space/3overlap6_scx7_m3stat_ds_2_cgb04c_out0.gbc` | ✅ Pass |
+| `sprites/space/3overlap7_m3stat_ds_1_cgb04c_out3.gbc` | ✅ Pass |
 | `sprites/space/3overlap7_m3stat_ds_2_cgb04c_out0.gbc` | ✅ Pass |
+| `sprites/space/3overlap7_rev_m3stat_ds_1_cgb04c_out3.gbc` | ✅ Pass |
 | `sprites/space/3overlap7_rev_m3stat_ds_2_cgb04c_out0.gbc` | ✅ Pass |
+| `sprites/space/3overlap7_scx1_m3stat_ds_1_cgb04c_out3.gbc` | ✅ Pass |
 | `sprites/space/3overlap7_scx1_m3stat_ds_2_cgb04c_out0.gbc` | ✅ Pass |
+| `sprites/space/3overlap7_scx2_m3stat_ds_1_cgb04c_out3.gbc` | ✅ Pass |
 | `sprites/space/3overlap7_scx2_m3stat_ds_2_cgb04c_out0.gbc` | ✅ Pass |
+| `sprites/space/3overlap7_scx3_m3stat_ds_1_cgb04c_out3.gbc` | ✅ Pass |
 | `sprites/space/3overlap7_scx3_m3stat_ds_2_cgb04c_out0.gbc` | ✅ Pass |
+| `sprites/space/3overlap7_scx4_m3stat_ds_1_cgb04c_out3.gbc` | ✅ Pass |
 | `sprites/space/3overlap7_scx4_m3stat_ds_2_cgb04c_out0.gbc` | ✅ Pass |
+| `sprites/space/3overlap7_scx5_m3stat_ds_1_cgb04c_out3.gbc` | ✅ Pass |
 | `sprites/space/3overlap7_scx5_m3stat_ds_2_cgb04c_out0.gbc` | ✅ Pass |
+| `sprites/space/3overlap7_scx6_m3stat_ds_1_cgb04c_out3.gbc` | ✅ Pass |
 | `sprites/space/3overlap7_scx6_m3stat_ds_2_cgb04c_out0.gbc` | ✅ Pass |
+| `sprites/space/3overlap7_scx7_m3stat_ds_1_cgb04c_out3.gbc` | ✅ Pass |
 | `sprites/space/3overlap7_scx7_m3stat_ds_2_cgb04c_out0.gbc` | ✅ Pass |
+| `sprites/space/3overlap8_m3stat_ds_1_cgb04c_out3.gbc` | ✅ Pass |
 | `sprites/space/3overlap8_m3stat_ds_2_cgb04c_out0.gbc` | ✅ Pass |
+| `sprites/space/3overlap8_scx1_m3stat_ds_1_cgb04c_out3.gbc` | ✅ Pass |
 | `sprites/space/3overlap8_scx1_m3stat_ds_2_cgb04c_out0.gbc` | ✅ Pass |
+| `sprites/space/3overlap8_scx2_m3stat_ds_1_cgb04c_out3.gbc` | ✅ Pass |
 | `sprites/space/3overlap8_scx2_m3stat_ds_2_cgb04c_out0.gbc` | ✅ Pass |
+| `sprites/space/3overlap8_scx3_m3stat_ds_1_cgb04c_out3.gbc` | ✅ Pass |
 | `sprites/space/3overlap8_scx3_m3stat_ds_2_cgb04c_out0.gbc` | ✅ Pass |
+| `sprites/space/3overlap8_scx4_m3stat_ds_1_cgb04c_out3.gbc` | ✅ Pass |
 | `sprites/space/3overlap8_scx4_m3stat_ds_2_cgb04c_out0.gbc` | ✅ Pass |
+| `sprites/space/3overlap8_scx5_m3stat_ds_1_cgb04c_out3.gbc` | ✅ Pass |
 | `sprites/space/3overlap8_scx5_m3stat_ds_2_cgb04c_out0.gbc` | ✅ Pass |
+| `sprites/space/3overlap8_scx6_m3stat_ds_1_cgb04c_out3.gbc` | ✅ Pass |
 | `sprites/space/3overlap8_scx6_m3stat_ds_2_cgb04c_out0.gbc` | ✅ Pass |
+| `sprites/space/3overlap8_scx7_m3stat_ds_1_cgb04c_out3.gbc` | ✅ Pass |
 | `sprites/space/3overlap8_scx7_m3stat_ds_2_cgb04c_out0.gbc` | ✅ Pass |
+| `sprites/space/9pos8_wx08_m3stat_ds_1_cgb04c_out3.gbc` | ✅ Pass |
 | `sprites/space/9pos8_wx08_m3stat_ds_2_cgb04c_out0.gbc` | ✅ Pass |
+| `sprites/space/9pos8_wx08_scx5_m3stat_ds_1_cgb04c_out3.gbc` | ✅ Pass |
 | `sprites/space/9pos8_wx08_scx5_m3stat_ds_2_cgb04c_out0.gbc` | ✅ Pass |
+| `sprites/space/9pos8_wx09_m3stat_ds_1_cgb04c_out3.gbc` | ✅ Pass |
 | `sprites/space/9pos8_wx09_m3stat_ds_2_cgb04c_out0.gbc` | ✅ Pass |
+| `sprites/space/9pos8_wx0A_m3stat_ds_1_cgb04c_out3.gbc` | ✅ Pass |
 | `sprites/space/9pos8_wx0A_m3stat_ds_2_cgb04c_out0.gbc` | ✅ Pass |
+| `sprites/space/9pos8_wx0B_m3stat_ds_1_cgb04c_out3.gbc` | ✅ Pass |
 | `sprites/space/9pos8_wx0B_m3stat_ds_2_cgb04c_out0.gbc` | ✅ Pass |
+| `sprites/space/9pos8_wx0C_m3stat_ds_1_cgb04c_out3.gbc` | ✅ Pass |
 | `sprites/space/9pos8_wx0C_m3stat_ds_2_cgb04c_out0.gbc` | ✅ Pass |
+| `sprites/space/9pos8_wx0D_m3stat_ds_1_cgb04c_out3.gbc` | ✅ Pass |
 | `sprites/space/9pos8_wx0D_m3stat_ds_2_cgb04c_out0.gbc` | ✅ Pass |
+| `sprites/space/9pos8_wx0E_m3stat_ds_1_cgb04c_out3.gbc` | ✅ Pass |
 | `sprites/space/9pos8_wx0E_m3stat_ds_2_cgb04c_out0.gbc` | ✅ Pass |
+| `sprites/sprite_late_disable_spx18_1_dmg08_out0.gb` | ✅ Pass |
 | `sprites/sprite_late_disable_spx18_2_dmg08_out3.gb` | ✅ Pass |
+| `sprites/sprite_late_disable_spx19_1_dmg08_out0.gb` | ✅ Pass |
 | `sprites/sprite_late_disable_spx19_2_dmg08_out3.gb` | ✅ Pass |
+| `sprites/sprite_late_disable_spx1A_1_dmg08_out0.gb` | ✅ Pass |
 | `sprites/sprite_late_disable_spx1A_2_dmg08_out3.gb` | ✅ Pass |
+| `sprites/sprite_late_disable_spx1B_1_dmg08_out0.gb` | ✅ Pass |
 | `sprites/sprite_late_disable_spx1B_2_dmg08_out3.gb` | ✅ Pass |
+| `sprites/sprite_late_enable_spx18_1_dmg08_out3.gb` | ✅ Pass |
 | `sprites/sprite_late_enable_spx18_2_dmg08_out0.gb` | ✅ Pass |
+| `sprites/sprite_late_enable_spx19_1_dmg08_out3.gb` | ✅ Pass |
+| `sprites/sprite_late_enable_spx1A_1_dmg08_out3.gb` | ✅ Pass |
 | `sprites/sprite_late_enable_spx1A_2_dmg08_out0.gb` | ✅ Pass |
+| `sprites/sprite_late_enable_spx1B_1_dmg08_out3.gb` | ✅ Pass |
 | `sprites/sprite_late_enable_spx1B_2_dmg08_out0.gb` | ✅ Pass |
+| `sprites/sprite_late_late_disable_spx18_1_dmg08_out0.gb` | ✅ Pass |
 | `sprites/sprite_late_late_disable_spx18_2_dmg08_out3.gb` | ✅ Pass |
+| `sprites/sprite_late_late_disable_spx19_1_dmg08_out0.gb` | ✅ Pass |
 | `sprites/sprite_late_late_disable_spx19_2_dmg08_out3.gb` | ✅ Pass |
+| `sprites/sprite_late_late_disable_spx1A_1_dmg08_out0.gb` | ✅ Pass |
 | `sprites/sprite_late_late_disable_spx1A_2_dmg08_out3.gb` | ✅ Pass |
+| `sprites/sprite_late_late_disable_spx1B_1_dmg08_out0.gb` | ✅ Pass |
 | `sprites/sprite_late_late_disable_spx1B_2_dmg08_out3.gb` | ✅ Pass |
 | `tima/tc00_1stopstart_ff_tma_1_dmg08_cgb04c_outFF.gbc` | ✅ Pass |
 | `tima/tc00_1stopstart_ff_tma_2_dmg08_cgb04c_out00.gbc` | ✅ Pass |
@@ -2358,6 +3351,7 @@ Combined exit code: 101
 | `tima/tc00_irq_ifw_ds_1_cgb04c_outE4.gbc` | ✅ Pass |
 | `tima/tc00_irq_ifw_ds_2_cgb04c_outE0.gbc` | ✅ Pass |
 | `tima/tc00_irq_late_retrigger_1_dmg08_cgb04c_outE4.gbc` | ✅ Pass |
+| `tima/tc00_irq_late_retrigger_2_dmg08_outE4_cgb04c_outE0.gbc` | ✅ Pass |
 | `tima/tc00_irq_late_retrigger_3_dmg08_cgb04c_outE0.gbc` | ✅ Pass |
 | `tima/tc00_irq_late_retrigger_ds_1_cgb04c_outE4.gbc` | ✅ Pass |
 | `tima/tc00_irq_late_retrigger_ds_2_cgb04c_outE0.gbc` | ✅ Pass |
@@ -2475,6 +3469,7 @@ Combined exit code: 101
 | `vram_m3/postread_scx3_2_dmg08_cgb04c_out0.gbc` | ✅ Pass |
 | `vram_m3/postread_scx5_1_dmg08_cgb04c_out3.gbc` | ✅ Pass |
 | `vram_m3/postread_scx5_2_dmg08_cgb04c_out0.gbc` | ✅ Pass |
+| `vram_m3/postread_scx5_ds_1_cgb04c_out3.gbc` | ✅ Pass |
 | `vram_m3/postread_scx5_ds_2_cgb04c_out0.gbc` | ✅ Pass |
 | `vram_m3/preread_1_dmg08_cgb04c_out0.gbc` | ✅ Pass |
 | `vram_m3/preread_2_dmg08_out3_cgb04c_out0.gbc` | ✅ Pass |
@@ -2485,6 +3480,7 @@ Combined exit code: 101
 | `vram_m3/preread_ds_lcdoffset1_2_cgb04c_out3.gbc` | ✅ Pass |
 | `vram_m3/preread_lcdoffset1_1_cgb04c_out0.gbc` | ✅ Pass |
 | `vram_m3/preread_lcdoffset1_2_cgb04c_out3.gbc` | ✅ Pass |
+| `vram_m3/preread_lcdoffset2_1_cgb04c_out0.gbc` | ✅ Pass |
 | `vram_m3/preread_lcdoffset2_2_cgb04c_out3.gbc` | ✅ Pass |
 | `vram_m3/prewrite_ds_1_cgb04c_out1.gbc` | ✅ Pass |
 | `vram_m3/prewrite_ds_2_cgb04c_out0.gbc` | ✅ Pass |
@@ -2492,6 +3488,7 @@ Combined exit code: 101
 | `vram_m3/prewrite_ds_lcdoffset1_2_cgb04c_out0.gbc` | ✅ Pass |
 | `vram_m3/prewrite_lcdoffset1_1_cgb04c_out1.gbc` | ✅ Pass |
 | `vram_m3/prewrite_lcdoffset1_2_cgb04c_out0.gbc` | ✅ Pass |
+| `vram_m3/prewrite_lcdoffset2_1_cgb04c_out1.gbc` | ✅ Pass |
 | `vram_m3/prewrite_lcdoffset2_2_cgb04c_out0.gbc` | ✅ Pass |
 | `vram_m3/vramw_m3start_1_dmg08_cgb04c_out1.gbc` | ✅ Pass |
 | `vram_m3/vramw_m3start_2_dmg08_cgb04c_out0.gbc` | ✅ Pass |
@@ -2511,87 +3508,196 @@ Combined exit code: 101
 | `vramw_m3end/vramw_m3end_scx3_2_dmg08_cgb04c_out7.gbc` | ✅ Pass |
 | `vramw_m3end/vramw_m3end_scx3_3_dmg08_cgb04c_out0.gbc` | ✅ Pass |
 | `vramw_m3end/vramw_m3end_scx3_4_dmg08_cgb04c_out0.gbc` | ✅ Pass |
+| `vramw_m3end/vramw_m3end_scx3_5_dmg08_cgb04c_out3.gbc` | ✅ Pass |
 | `vramw_m3end/vramw_m3end_scx3_6_dmg08_cgb04c_out3.gbc` | ✅ Pass |
 | `vramw_m3end/vramw_m3end_scx5_ds_1_cgb04c_out7.gbc` | ✅ Pass |
+| `vramw_m3end/vramw_m3end_scx5_ds_2_cgb04c_out7.gbc` | ✅ Pass |
 | `vramw_m3end/vramw_m3end_scx5_ds_3_cgb04c_out0.gbc` | ✅ Pass |
+| `vramw_m3end/vramw_m3end_scx5_ds_4_cgb04c_out0.gbc` | ✅ Pass |
 | `vramw_m3end/vramw_m3end_scx5_ds_5_cgb04c_out5.gbc` | ✅ Pass |
 | `vramw_m3end/vramw_m3end_scx5_ds_6_cgb04c_out5.gbc` | ✅ Pass |
 | `window/arg/late_enable_afterVblank_3_dmg08_cgb04c_out3.gbc` | ✅ Pass |
+| `window/arg/late_enable_afterVblank_4_dmg08_out3_cgb04c_out0.gbc` | ✅ Pass |
+| `window/arg/late_enable_afterVblank_5_dmg08_cgb04c_out0.gbc` | ✅ Pass |
+| `window/arg/late_scx_late_wy_FFto4_ly4_wx00_1_dmg08_cgb04c_out3.gbc` | ✅ Pass |
+| `window/arg/late_scx_late_wy_FFto4_ly4_wx00_2_dmg08_out3_cgb04c_out0.gbc` | ✅ Pass |
 | `window/arg/late_scx_late_wy_FFto4_ly4_wx00_3_dmg08_cgb04c_out0.gbc` | ✅ Pass |
+| `window/arg/late_scx_late_wy_FFto4_ly4_wx20_1_dmg08_cgb04c_out3.gbc` | ✅ Pass |
+| `window/arg/late_scx_late_wy_FFto4_ly4_wx20_2_dmg08_out3_cgb04c_out0.gbc` | ✅ Pass |
 | `window/arg/late_scx_late_wy_FFto4_ly4_wx20_3_dmg08_cgb04c_out0.gbc` | ✅ Pass |
 | `window/arg/late_wx_late_wy_FFto2_ly2_1_dmg08_cgb04c_out0.gbc` | ✅ Pass |
+| `window/arg/late_wx_late_wy_FFto2_ly2_2_dmg08_cgb04c_out3.gbc` | ✅ Pass |
 | `window/arg/late_wy_10to0_ly1_1_dmg08_cgb04c_out3.gbc` | ✅ Pass |
+| `window/arg/late_wy_10to0_ly1_2_dmg08_out3_cgb04c_out0.gbc` | ✅ Pass |
+| `window/arg/late_wy_10to0_ly1_3_dmg08_cgb04c_out0.gbc` | ✅ Pass |
+| `window/arg/late_wy_10to1_ly1_1_dmg08_cgb04c_out3.gbc` | ✅ Pass |
+| `window/arg/late_wy_10to1_ly1_2_dmg08_out3_cgb04c_out0.gbc` | ✅ Pass |
 | `window/arg/late_wy_10to1_ly1_3_dmg08_cgb04c_out0.gbc` | ✅ Pass |
 | `window/arg/late_wy_1_dmg08_cgb04c_out0.gbc` | ✅ Pass |
 | `window/arg/late_wy_1toFF_1_dmg08_cgb04c_out0.gbc` | ✅ Pass |
+| `window/arg/late_wy_1toFF_2_dmg08_out0_cgb04c_out3.gbc` | ✅ Pass |
+| `window/arg/late_wy_1toFF_3_dmg08_cgb04c_out3.gbc` | ✅ Pass |
 | `window/arg/late_wy_1toFF_ds_1_cgb04c_out0.gbc` | ✅ Pass |
+| `window/arg/late_wy_1toFF_ds_2_cgb04c_out3.gbc` | ✅ Pass |
 | `window/arg/late_wy_1toFF_ds_lcdoffset1_1_cgb04c_out0.gbc` | ✅ Pass |
+| `window/arg/late_wy_1toFF_ds_lcdoffset1_2_cgb04c_out3.gbc` | ✅ Pass |
 | `window/arg/late_wy_1toFF_lcdoffset1_1_cgb04c_out0.gbc` | ✅ Pass |
+| `window/arg/late_wy_1toFF_lcdoffset1_2_cgb04c_out3.gbc` | ✅ Pass |
+| `window/arg/late_wy_2_dmg08_cgb04c_out3.gbc` | ✅ Pass |
 | `window/arg/late_wy_2toFF_1_dmg08_cgb04c_out0.gbc` | ✅ Pass |
+| `window/arg/late_wy_2toFF_2_dmg08_out0_cgb04c_out3.gbc` | ✅ Pass |
+| `window/arg/late_wy_2toFF_3_dmg08_cgb04c_out3.gbc` | ✅ Pass |
+| `window/arg/late_wy_FFto0_ly0_1_dmg08_cgb04c_out3.gbc` | ✅ Pass |
+| `window/arg/late_wy_FFto0_ly0_2_dmg08_out3_cgb04c_out0.gbc` | ✅ Pass |
 | `window/arg/late_wy_FFto0_ly0_3_dmg08_cgb04c_out0.gbc` | ✅ Pass |
 | `window/arg/late_wy_FFto0_ly2_1_dmg08_cgb04c_out3.gbc` | ✅ Pass |
+| `window/arg/late_wy_FFto0_ly2_2_dmg08_out3_cgb04c_out0.gbc` | ✅ Pass |
+| `window/arg/late_wy_FFto0_ly2_3_dmg08_cgb04c_out0.gbc` | ✅ Pass |
+| `window/arg/late_wy_FFto0_ly2_ds_1_cgb04c_out3.gbc` | ✅ Pass |
 | `window/arg/late_wy_FFto0_ly2_ds_2_cgb04c_out0.gbc` | ✅ Pass |
 | `window/arg/late_wy_FFto1_ly2_1_dmg08_cgb04c_out3.gbc` | ✅ Pass |
+| `window/arg/late_wy_FFto1_ly2_2_dmg08_out3_cgb04c_out0.gbc` | ✅ Pass |
+| `window/arg/late_wy_FFto1_ly2_3_dmg08_cgb04c_out0.gbc` | ✅ Pass |
+| `window/arg/late_wy_FFto2_ly2_1_dmg08_cgb04c_out3.gbc` | ✅ Pass |
+| `window/arg/late_wy_FFto2_ly2_2_dmg08_out3_cgb04c_out0.gbc` | ✅ Pass |
 | `window/arg/late_wy_FFto2_ly2_3_dmg08_cgb04c_out0.gbc` | ✅ Pass |
+| `window/arg/late_wy_FFto2_ly2_ds_1_cgb04c_out3.gbc` | ✅ Pass |
 | `window/arg/late_wy_FFto2_ly2_ds_2_cgb04c_out0.gbc` | ✅ Pass |
+| `window/arg/late_wy_FFto2_ly2_scx2_1_dmg08_cgb04c_out3.gbc` | ✅ Pass |
+| `window/arg/late_wy_FFto2_ly2_scx2_2_dmg08_out3_cgb04c_out0.gbc` | ✅ Pass |
 | `window/arg/late_wy_FFto2_ly2_scx2_3_dmg08_cgb04c_out0.gbc` | ✅ Pass |
+| `window/arg/late_wy_FFto2_ly2_scx3_1_dmg08_cgb04c_out3.gbc` | ✅ Pass |
+| `window/arg/late_wy_FFto2_ly2_scx3_2_dmg08_out3_cgb04c_out0.gbc` | ✅ Pass |
 | `window/arg/late_wy_FFto2_ly2_scx3_3_dmg08_cgb04c_out0.gbc` | ✅ Pass |
+| `window/arg/late_wy_FFto2_ly2_scx5_1_dmg08_cgb04c_out3.gbc` | ✅ Pass |
+| `window/arg/late_wy_FFto2_ly2_scx5_2_dmg08_out3_cgb04c_out0.gbc` | ✅ Pass |
 | `window/arg/late_wy_FFto2_ly2_scx5_3_dmg08_cgb04c_out0.gbc` | ✅ Pass |
+| `window/arg/late_wy_FFto2_ly2_scx5_ds_1_cgb04c_out3.gbc` | ✅ Pass |
 | `window/arg/late_wy_FFto2_ly2_scx5_ds_2_cgb04c_out0.gbc` | ✅ Pass |
 | `window/arg/late_wy_FFto2_ly2_wx00_1_dmg08_cgb04c_out3.gbc` | ✅ Pass |
+| `window/arg/late_wy_FFto2_ly2_wx00_2_dmg08_out3_cgb04c_out0.gbc` | ✅ Pass |
 | `window/arg/late_wy_FFto2_ly2_wx00_3_dmg08_cgb04c_out0.gbc` | ✅ Pass |
+| `window/arg/late_wy_FFto2_ly2_wx0f_1_dmg08_cgb04c_out3.gbc` | ✅ Pass |
+| `window/arg/late_wy_FFto2_ly2_wx0f_2_dmg08_out3_cgb04c_out0.gbc` | ✅ Pass |
 | `window/arg/late_wy_FFto2_ly2_wx0f_3_dmg08_cgb04c_out0.gbc` | ✅ Pass |
+| `window/late_disable_0_dmg08_cgb04c_out0.gbc` | ✅ Pass |
+| `window/late_disable_1_dmg08_out3_cgb04c_out0.gbc` | ✅ Pass |
 | `window/late_disable_2_dmg08_cgb04c_out3.gbc` | ✅ Pass |
 | `window/late_disable_ds_1_cgb04c_out0.gbc` | ✅ Pass |
+| `window/late_disable_ds_2_cgb04c_out3.gbc` | ✅ Pass |
+| `window/late_disable_early_scx00_wx0f_ds_1_cgb04c_out0.gbc` | ✅ Pass |
 | `window/late_disable_early_scx00_wx0f_ds_2_cgb04c_out3.gbc` | ✅ Pass |
+| `window/late_disable_early_scx00_wx10_ds_1_cgb04c_out0.gbc` | ✅ Pass |
 | `window/late_disable_early_scx00_wx10_ds_2_cgb04c_out3.gbc` | ✅ Pass |
+| `window/late_disable_early_scx00_wx11_ds_1_cgb04c_out0.gbc` | ✅ Pass |
 | `window/late_disable_early_scx00_wx11_ds_2_cgb04c_out3.gbc` | ✅ Pass |
+| `window/late_disable_early_scx00_wx12_ds_1_cgb04c_out0.gbc` | ✅ Pass |
 | `window/late_disable_early_scx00_wx12_ds_2_cgb04c_out3.gbc` | ✅ Pass |
+| `window/late_disable_early_scx03_wx0f_1_dmg08_cgb04c_out0.gbc` | ✅ Pass |
 | `window/late_disable_early_scx03_wx0f_2_dmg08_cgb04c_out3.gbc` | ✅ Pass |
+| `window/late_disable_early_scx03_wx10_1_dmg08_cgb04c_out0.gbc` | ✅ Pass |
 | `window/late_disable_early_scx03_wx10_2_dmg08_cgb04c_out3.gbc` | ✅ Pass |
+| `window/late_disable_early_scx03_wx11_1_dmg08_cgb04c_out0.gbc` | ✅ Pass |
 | `window/late_disable_early_scx03_wx11_2_dmg08_cgb04c_out3.gbc` | ✅ Pass |
+| `window/late_disable_early_scx03_wx12_1_dmg08_cgb04c_out0.gbc` | ✅ Pass |
+| `window/late_disable_early_scx03_wx12_2_dmg08_out0_cgb04c_out3.gbc` | ✅ Pass |
 | `window/late_disable_early_scx03_wx12_3_dmg08_cgb04c_out3.gbc` | ✅ Pass |
 | `window/late_disable_late_scx00_wx0f_ds_1_cgb04c_out0.gbc` | ✅ Pass |
+| `window/late_disable_late_scx00_wx0f_ds_2_cgb04c_out3.gbc` | ✅ Pass |
 | `window/late_disable_late_scx00_wx10_ds_1_cgb04c_out0.gbc` | ✅ Pass |
+| `window/late_disable_late_scx00_wx10_ds_2_cgb04c_out3.gbc` | ✅ Pass |
+| `window/late_disable_late_scx03_wx0f_1_dmg08_cgb04c_out0.gbc` | ✅ Pass |
+| `window/late_disable_late_scx03_wx0f_2_dmg08_out3_cgb04c_out0.gbc` | ✅ Pass |
 | `window/late_disable_late_scx03_wx0f_3_dmg08_cgb04c_out3.gbc` | ✅ Pass |
+| `window/late_disable_late_scx03_wx10_1_dmg08_cgb04c_out0.gbc` | ✅ Pass |
+| `window/late_disable_late_scx03_wx10_2_dmg08_out3_cgb04c_out0.gbc` | ✅ Pass |
 | `window/late_disable_late_scx03_wx10_3_dmg08_cgb04c_out3.gbc` | ✅ Pass |
+| `window/late_disable_late_scx03_wx11_1_dmg08_cgb04c_out0.gbc` | ✅ Pass |
+| `window/late_disable_late_scx03_wx11_2_dmg08_out3_cgb04c_out0.gbc` | ✅ Pass |
 | `window/late_disable_late_scx03_wx11_3_dmg08_cgb04c_out3.gbc` | ✅ Pass |
+| `window/late_disable_late_scx03_wx12_1_dmg08_cgb04c_out0.gbc` | ✅ Pass |
 | `window/late_disable_late_scx03_wx12_2_dmg08_cgb04c_out3.gbc` | ✅ Pass |
+| `window/late_disable_scx2_0_dmg08_cgb04c_out0.gbc` | ✅ Pass |
+| `window/late_disable_scx2_1_dmg08_out3_cgb04c_out0.gbc` | ✅ Pass |
 | `window/late_disable_scx2_2_dmg08_cgb04c_out3.gbc` | ✅ Pass |
+| `window/late_disable_scx3_0_dmg08_cgb04c_out0.gbc` | ✅ Pass |
+| `window/late_disable_scx3_1_dmg08_out3_cgb04c_out0.gbc` | ✅ Pass |
 | `window/late_disable_scx3_2_dmg08_cgb04c_out3.gbc` | ✅ Pass |
+| `window/late_disable_scx5_0_dmg08_cgb04c_out0.gbc` | ✅ Pass |
+| `window/late_disable_scx5_1_dmg08_out3_cgb04c_out0.gbc` | ✅ Pass |
 | `window/late_disable_scx5_2_dmg08_cgb04c_out3.gbc` | ✅ Pass |
 | `window/late_disable_scx5_ds_1_cgb04c_out0.gbc` | ✅ Pass |
+| `window/late_disable_scx5_ds_2_cgb04c_out3.gbc` | ✅ Pass |
+| `window/late_disable_spx10_wx0f_1_dmg08_cgb04c_out0.gbc` | ✅ Pass |
 | `window/late_disable_spx10_wx0f_2_dmg08_cgb04c_out3.gbc` | ✅ Pass |
+| `window/late_disable_wx0f_0_dmg08_cgb04c_out0.gbc` | ✅ Pass |
+| `window/late_disable_wx0f_1_dmg08_out3_cgb04c_out0.gbc` | ✅ Pass |
 | `window/late_disable_wx0f_2_dmg08_cgb04c_out3.gbc` | ✅ Pass |
 | `window/late_enable_afterVblank_1_dmg08_cgb04c_out3.gbc` | ✅ Pass |
+| `window/late_enable_afterVblank_2_dmg08_out3_cgb04c_out0.gbc` | ✅ Pass |
+| `window/late_enable_afterVblank_3_dmg08_cgb04c_out0.gbc` | ✅ Pass |
+| `window/late_enable_afterVblank_ds_1_cgb04c_out3.gbc` | ✅ Pass |
 | `window/late_enable_afterVblank_ds_2_cgb04c_out0.gbc` | ✅ Pass |
 | `window/late_enable_afterVblank_ds_lcdoffset1_1_cgb04c_out3.gbc` | ✅ Pass |
+| `window/late_enable_afterVblank_ds_lcdoffset1_2_cgb04c_out0.gbc` | ✅ Pass |
 | `window/late_enable_afterVblank_lcdoffset1_1_cgb04c_out3.gbc` | ✅ Pass |
+| `window/late_enable_afterVblank_lcdoffset1_2_cgb04c_out0.gbc` | ✅ Pass |
+| `window/late_enable_ly0_ds_1_cgb04c_out3.gbc` | ✅ Pass |
 | `window/late_enable_ly0_ds_2_cgb04c_out0.gbc` | ✅ Pass |
+| `window/late_reenable_1_dmg08_cgb04c_out3.gbc` | ✅ Pass |
 | `window/late_reenable_2_dmg08_cgb04c_out0.gbc` | ✅ Pass |
+| `window/late_reenable_ds_1_cgb04c_out3.gbc` | ✅ Pass |
 | `window/late_reenable_ds_2_cgb04c_out0.gbc` | ✅ Pass |
+| `window/late_reenable_scx2_1_dmg08_cgb04c_out3.gbc` | ✅ Pass |
+| `window/late_reenable_scx2_2_dmg08_out3_cgb04c_out0.gbc` | ✅ Pass |
 | `window/late_reenable_scx2_3_dmg08_cgb04c_out0.gbc` | ✅ Pass |
+| `window/late_reenable_scx3_1_dmg08_cgb04c_out3.gbc` | ✅ Pass |
+| `window/late_reenable_scx3_2_dmg08_out3_cgb04c_out0.gbc` | ✅ Pass |
 | `window/late_reenable_scx3_3_dmg08_cgb04c_out0.gbc` | ✅ Pass |
+| `window/late_reenable_scx5_1_dmg08_cgb04c_out3.gbc` | ✅ Pass |
+| `window/late_reenable_scx5_2_dmg08_out3_cgb04c_out0.gbc` | ✅ Pass |
+| `window/late_reenable_scx5_3_dmg08_cgb04c_out0.gbc` | ✅ Pass |
+| `window/late_reenable_scx5_ds_1_cgb04c_out3.gbc` | ✅ Pass |
 | `window/late_reenable_scx5_ds_2_cgb04c_out0.gbc` | ✅ Pass |
+| `window/late_reenable_wx0f_1_dmg08_cgb04c_out3.gbc` | ✅ Pass |
+| `window/late_reenable_wx0f_2_dmg08_cgb04c_out0.gbc` | ✅ Pass |
+| `window/late_scx_late_disable_0_dmg08_cgb04c_out0.gbc` | ✅ Pass |
+| `window/late_scx_late_disable_1_dmg08_out3_cgb04c_out0.gbc` | ✅ Pass |
 | `window/late_scx_late_disable_2_dmg08_cgb04c_out3.gbc` | ✅ Pass |
+| `window/late_wx_1_dmg08_cgb04c_out0.gbc` | ✅ Pass |
 | `window/late_wx_2_dmg08_cgb04c_out3.gbc` | ✅ Pass |
 | `window/late_wx_ds_1_cgb04c_out0.gbc` | ✅ Pass |
+| `window/late_wx_ds_2_cgb04c_out3.gbc` | ✅ Pass |
+| `window/late_wx_ff_07_1_dmg08_cgb04c_out3.gbc` | ✅ Pass |
 | `window/late_wx_ff_07_2_dmg08_cgb04c_out0.gbc` | ✅ Pass |
+| `window/late_wx_ff_0f_1_dmg08_cgb04c_out3.gbc` | ✅ Pass |
 | `window/late_wx_ff_0f_2_dmg08_cgb04c_out0.gbc` | ✅ Pass |
+| `window/late_wx_scx2_1_dmg08_cgb04c_out0.gbc` | ✅ Pass |
 | `window/late_wx_scx2_2_dmg08_cgb04c_out3.gbc` | ✅ Pass |
+| `window/late_wx_scx3_1_dmg08_cgb04c_out0.gbc` | ✅ Pass |
+| `window/late_wx_scx3_2_dmg08_out0_cgb04c_out3.gbc` | ✅ Pass |
 | `window/late_wx_scx3_3_dmg08_cgb04c_out3.gbc` | ✅ Pass |
+| `window/late_wx_scx5_1_dmg08_cgb04c_out0.gbc` | ✅ Pass |
 | `window/late_wx_scx5_2_dmg08_cgb04c_out3.gbc` | ✅ Pass |
 | `window/late_wx_scx5_ds_1_cgb04c_out0.gbc` | ✅ Pass |
+| `window/late_wx_scx5_ds_2_cgb04c_out3.gbc` | ✅ Pass |
+| `window/late_wx_wx03_1_dmg08_cgb04c_out0.gbc` | ✅ Pass |
 | `window/late_wx_wx03_2_dmg08_cgb04c_out3.gbc` | ✅ Pass |
+| `window/late_wx_wx0f_1_dmg08_cgb04c_out0.gbc` | ✅ Pass |
 | `window/late_wx_wx0f_2_dmg08_cgb04c_out3.gbc` | ✅ Pass |
 | `window/late_wy_1_dmg08_cgb04c_out0.gbc` | ✅ Pass |
+| `window/late_wy_2_dmg08_cgb04c_out3.gbc` | ✅ Pass |
 | `window/late_wy_ds_1_cgb04c_out0.gbc` | ✅ Pass |
+| `window/late_wy_ds_2_cgb04c_out3.gbc` | ✅ Pass |
 | `window/late_wy_ds_lcdoffset1_1_cgb04c_out0.gbc` | ✅ Pass |
+| `window/late_wy_ds_lcdoffset1_2_cgb04c_out3.gbc` | ✅ Pass |
 | `window/late_wy_lcdoffset1_1_cgb04c_out0.gbc` | ✅ Pass |
+| `window/late_wy_lcdoffset1_2_cgb04c_out3.gbc` | ✅ Pass |
 | `window/m2int_wx00_m3stat_1_dmg08_cgb04c_out3.gbc` | ✅ Pass |
 | `window/m2int_wx00_m3stat_2_dmg08_cgb04c_out0.gbc` | ✅ Pass |
 | `window/m2int_wx03_m3stat_1_dmg08_cgb04c_out3.gbc` | ✅ Pass |
 | `window/m2int_wx03_m3stat_2_dmg08_cgb04c_out0.gbc` | ✅ Pass |
+| `window/m2int_wx03_m3stat_ds_1_cgb04c_out3.gbc` | ✅ Pass |
 | `window/m2int_wx03_m3stat_ds_2_cgb04c_out0.gbc` | ✅ Pass |
 | `window/m2int_wx03_scx2_m3stat_1_dmg08_cgb04c_out3.gbc` | ✅ Pass |
 | `window/m2int_wx03_scx2_m3stat_2_dmg08_cgb04c_out0.gbc` | ✅ Pass |
@@ -2599,9 +3705,11 @@ Combined exit code: 101
 | `window/m2int_wx03_scx3_m3stat_2_dmg08_cgb04c_out0.gbc` | ✅ Pass |
 | `window/m2int_wx03_scx5_m3stat_1_dmg08_cgb04c_out3.gbc` | ✅ Pass |
 | `window/m2int_wx03_scx5_m3stat_2_dmg08_cgb04c_out0.gbc` | ✅ Pass |
+| `window/m2int_wx03_scx5_m3stat_ds_1_cgb04c_out3.gbc` | ✅ Pass |
 | `window/m2int_wx03_scx5_m3stat_ds_2_cgb04c_out0.gbc` | ✅ Pass |
 | `window/m2int_wx07_m3stat_1_dmg08_cgb04c_out3.gbc` | ✅ Pass |
 | `window/m2int_wx07_m3stat_2_dmg08_cgb04c_out0.gbc` | ✅ Pass |
+| `window/m2int_wx07_m3stat_ds_1_cgb04c_out3.gbc` | ✅ Pass |
 | `window/m2int_wx07_m3stat_ds_2_cgb04c_out0.gbc` | ✅ Pass |
 | `window/m2int_wx07_scx2_m3stat_1_dmg08_cgb04c_out3.gbc` | ✅ Pass |
 | `window/m2int_wx07_scx2_m3stat_2_dmg08_cgb04c_out0.gbc` | ✅ Pass |
@@ -2609,10 +3717,13 @@ Combined exit code: 101
 | `window/m2int_wx07_scx3_m3stat_2_dmg08_cgb04c_out0.gbc` | ✅ Pass |
 | `window/m2int_wx07_scx5_m3stat_1_dmg08_cgb04c_out3.gbc` | ✅ Pass |
 | `window/m2int_wx07_scx5_m3stat_2_dmg08_cgb04c_out0.gbc` | ✅ Pass |
+| `window/m2int_wx07_scx5_m3stat_ds_1_cgb04c_out3.gbc` | ✅ Pass |
 | `window/m2int_wx07_scx5_m3stat_ds_2_cgb04c_out0.gbc` | ✅ Pass |
+| `window/m2int_wx0C_m3stat_ds_1_cgb04c_out3.gbc` | ✅ Pass |
 | `window/m2int_wx0C_m3stat_ds_2_cgb04c_out0.gbc` | ✅ Pass |
 | `window/m2int_wx17_wxA5_m3stat_1_dmg08_cgb04c_out3.gbc` | ✅ Pass |
 | `window/m2int_wx17_wxA5_m3stat_2_dmg08_cgb04c_out0.gbc` | ✅ Pass |
+| `window/m2int_wx57_m3stat_ds_1_cgb04c_out3.gbc` | ✅ Pass |
 | `window/m2int_wx57_m3stat_ds_2_cgb04c_out0.gbc` | ✅ Pass |
 | `window/m2int_wxA5_m0irq_1_dmg08_cgb04c_out0.gbc` | ✅ Pass |
 | `window/m2int_wxA5_m0irq_2_dmg08_cgb04c_out2.gbc` | ✅ Pass |
@@ -2622,10 +3733,13 @@ Combined exit code: 101
 | `window/m2int_wxA6_firstline_m3stat_2_dmg08_out0_cgb04c_out3.gbc` | ✅ Pass |
 | `window/m2int_wxA6_firstline_m3stat_3_dmg08_cgb04c_out0.gbc` | ✅ Pass |
 | `window/m2int_wxA6_m0irq2_1_dmg08_cgb04c_out0.gbc` | ✅ Pass |
+| `window/m2int_wxA6_m0irq2_2_dmg08_cgb04c_out2.gbc` | ✅ Pass |
 | `window/m2int_wxA6_m0irq_1_dmg08_cgb04c_out0.gbc` | ✅ Pass |
+| `window/m2int_wxA6_m0irq_2_dmg08_cgb04c_out2.gbc` | ✅ Pass |
 | `window/m2int_wxA6_m3stat_1_dmg08_cgb04c_out3.gbc` | ✅ Pass |
 | `window/m2int_wxA6_m3stat_2_dmg08_out0_cgb04c_out3.gbc` | ✅ Pass |
 | `window/m2int_wxA6_m3stat_3_dmg08_cgb04c_out0.gbc` | ✅ Pass |
+| `window/m2int_wxA6_m3stat_ds_1_cgb04c_out3.gbc` | ✅ Pass |
 | `window/m2int_wxA6_m3stat_ds_2_cgb04c_out0.gbc` | ✅ Pass |
 | `window/m2int_wxA6_oambusyread_1_dmg08_cgb04c_out0.gbc` | ✅ Pass |
 | `window/m2int_wxA6_oambusyread_2_dmg08_out5_cgb04c_out0.gbc` | ✅ Pass |
@@ -2642,1145 +3756,40 @@ Combined exit code: 101
 | `window/m2int_wxA6_scx5_m3stat_1_dmg08_cgb04c_out3.gbc` | ✅ Pass |
 | `window/m2int_wxA6_scx5_m3stat_2_dmg08_out0_cgb04c_out3.gbc` | ✅ Pass |
 | `window/m2int_wxA6_scx5_m3stat_3_dmg08_cgb04c_out0.gbc` | ✅ Pass |
+| `window/m2int_wxA6_scx5_m3stat_ds_1_cgb04c_out3.gbc` | ✅ Pass |
 | `window/m2int_wxA6_scx5_m3stat_ds_2_cgb04c_out0.gbc` | ✅ Pass |
 | `window/m2int_wxA6_spxA7_m0irq_1_dmg08_cgb04c_out0.gbc` | ✅ Pass |
+| `window/m2int_wxA6_spxA7_m0irq_2_dmg08_cgb04c_out2.gbc` | ✅ Pass |
 | `window/m2int_wxA6_spxA7_m3stat_1_dmg08_cgb04c_out3.gbc` | ✅ Pass |
 | `window/m2int_wxA6_spxA7_m3stat_2_dmg08_out0_cgb04c_out3.gbc` | ✅ Pass |
+| `window/m2int_wxA6_spxA7_m3stat_4_dmg08_out0_cgb04c_out3.gbc` | ✅ Pass |
 | `window/m2int_wxA6_spxA7_m3stat_5_dmg08_cgb04c_out0.gbc` | ✅ Pass |
 | `window/m2int_wxA6_vrambusyread_1_dmg08_cgb04c_out0.gbc` | ✅ Pass |
 | `window/m2int_wxA6_vrambusyread_2_dmg08_out5_cgb04c_out0.gbc` | ✅ Pass |
 | `window/m2int_wxA6_vrambusyread_3_dmg08_cgb04c_out5.gbc` | ✅ Pass |
 | `window/m2int_wxA7_m3stat_ds_1_cgb04c_out0.gbc` | ✅ Pass |
 | `window/m2int_wxA7_m3stat_ds_2_cgb04c_out0.gbc` | ✅ Pass |
+| `window/m2int_wxDefault_m3stat_ds_1_cgb04c_out3.gbc` | ✅ Pass |
 | `window/m2int_wxDefault_m3stat_ds_2_cgb04c_out0.gbc` | ✅ Pass |
+| `window/on_screen/weon_wx18_weoff_weon_wx80.gbc` | ✅ Pass |
+| `window/on_screen/wx17_weoff_wxA5_weon.gbc` | ✅ Pass |
+| `window/on_screen/wx17_wxA5.gbc` | ✅ Pass |
 | `window/on_screen/wxA5_weoff_at_xposA5.gbc` | ✅ Pass |
+| `window/on_screen/wxA6_3.gbc` | ✅ Pass |
+| `window/on_screen/wxA6_late_we_reenable_1.gbc` | ✅ Pass |
+| `window/on_screen/wxA6_late_we_reenable_2.gbc` | ✅ Pass |
+| `window/on_screen/wxA6_late_we_reenable_3.gbc` | ✅ Pass |
 | `window/on_screen/wxA6_late_we_reenable_4.gbc` | ✅ Pass |
-| `bgen/bgoff_bgon_sprite_below_window.gbc` | ❌ Fail |
-| `bgtiledata/bgtiledata_spx08_1.gbc` | ❌ Fail |
-| `bgtiledata/bgtiledata_spx08_2.gbc` | ❌ Fail |
-| `bgtiledata/bgtiledata_spx08_3.gbc` | ❌ Fail |
-| `bgtiledata/bgtiledata_spx08_4.gbc` | ❌ Fail |
-| `bgtiledata/bgtiledata_spx08_ds_3.gbc` | ❌ Fail |
-| `bgtiledata/bgtiledata_spx08_ds_4.gbc` | ❌ Fail |
-| `bgtiledata/bgtiledata_spx09_1.gbc` | ❌ Fail |
-| `bgtiledata/bgtiledata_spx09_2.gbc` | ❌ Fail |
-| `bgtiledata/bgtiledata_spx09_3.gbc` | ❌ Fail |
-| `bgtiledata/bgtiledata_spx09_4.gbc` | ❌ Fail |
-| `bgtiledata/bgtiledata_spx09_ds_1.gbc` | ❌ Fail |
-| `bgtiledata/bgtiledata_spx09_ds_2.gbc` | ❌ Fail |
-| `bgtiledata/bgtiledata_spx09_ds_3.gbc` | ❌ Fail |
-| `bgtiledata/bgtiledata_spx09_ds_4.gbc` | ❌ Fail |
-| `bgtiledata/bgtiledata_spx0A_1.gbc` | ❌ Fail |
-| `bgtiledata/bgtiledata_spx0A_2.gbc` | ❌ Fail |
-| `bgtiledata/bgtiledata_spx0A_3.gbc` | ❌ Fail |
-| `bgtiledata/bgtiledata_spx0A_4.gbc` | ❌ Fail |
-| `bgtiledata/bgtiledata_spx0B_1.gbc` | ❌ Fail |
-| `bgtiledata/bgtiledata_spx0B_2.gbc` | ❌ Fail |
-| `bgtiledata/bgtiledata_spx0B_3.gbc` | ❌ Fail |
-| `bgtiledata/bgtiledata_spx0B_4.gbc` | ❌ Fail |
-| `bgtilemap/bgtilemap_spx08_1.gbc` | ❌ Fail |
-| `bgtilemap/bgtilemap_spx08_2.gbc` | ❌ Fail |
-| `bgtilemap/bgtilemap_spx08_3.gbc` | ❌ Fail |
-| `bgtilemap/bgtilemap_spx08_4.gbc` | ❌ Fail |
-| `bgtilemap/bgtilemap_spx08_ds_1.gbc` | ❌ Fail |
-| `bgtilemap/bgtilemap_spx08_ds_2.gbc` | ❌ Fail |
-| `bgtilemap/bgtilemap_spx08_ds_3.gbc` | ❌ Fail |
-| `bgtilemap/bgtilemap_spx08_ds_4.gbc` | ❌ Fail |
-| `bgtilemap/bgtilemap_spx09_1.gbc` | ❌ Fail |
-| `bgtilemap/bgtilemap_spx09_2.gbc` | ❌ Fail |
-| `bgtilemap/bgtilemap_spx09_3.gbc` | ❌ Fail |
-| `bgtilemap/bgtilemap_spx09_4.gbc` | ❌ Fail |
-| `bgtilemap/bgtilemap_spx09_ds_1.gbc` | ❌ Fail |
-| `bgtilemap/bgtilemap_spx09_ds_2.gbc` | ❌ Fail |
-| `bgtilemap/bgtilemap_spx09_ds_3.gbc` | ❌ Fail |
-| `bgtilemap/bgtilemap_spx09_ds_4.gbc` | ❌ Fail |
-| `bgtilemap/bgtilemap_spx0A_1.gbc` | ❌ Fail |
-| `bgtilemap/bgtilemap_spx0A_2.gbc` | ❌ Fail |
-| `bgtilemap/bgtilemap_spx0A_3.gbc` | ❌ Fail |
-| `bgtilemap/bgtilemap_spx0A_4.gbc` | ❌ Fail |
-| `bgtilemap/bgtilemap_spx0B_1.gbc` | ❌ Fail |
-| `bgtilemap/bgtilemap_spx0B_2.gbc` | ❌ Fail |
-| `bgtilemap/bgtilemap_spx0B_3.gbc` | ❌ Fail |
-| `bgtilemap/bgtilemap_spx0B_4.gbc` | ❌ Fail |
-| `cgbpal_m3/cgbpal_m3end_1_cgb04c_out7.gbc` | ❌ Fail |
-| `cgbpal_m3/cgbpal_m3end_2_cgb04c_out0.gbc` | ❌ Fail |
-| `cgbpal_m3/cgbpal_m3end_3_cgb04c_out0.gbc` | ❌ Fail |
-| `cgbpal_m3/cgbpal_m3end_ds_1_cgb04c_out7.gbc` | ❌ Fail |
-| `cgbpal_m3/cgbpal_m3end_ds_2_cgb04c_out0.gbc` | ❌ Fail |
-| `cgbpal_m3/cgbpal_m3end_ds_3_cgb04c_out0.gbc` | ❌ Fail |
-| `cgbpal_m3/cgbpal_m3end_scx2_1_cgb04c_out7.gbc` | ❌ Fail |
-| `cgbpal_m3/cgbpal_m3end_scx2_2_cgb04c_out0.gbc` | ❌ Fail |
-| `cgbpal_m3/cgbpal_m3end_scx2_3_cgb04c_out0.gbc` | ❌ Fail |
-| `cgbpal_m3/cgbpal_m3end_scx3_1_cgb04c_out7.gbc` | ❌ Fail |
-| `cgbpal_m3/cgbpal_m3end_scx3_2_cgb04c_out0.gbc` | ❌ Fail |
-| `cgbpal_m3/cgbpal_m3end_scx3_3_cgb04c_out0.gbc` | ❌ Fail |
-| `cgbpal_m3/cgbpal_m3end_scx5_1_cgb04c_out7.gbc` | ❌ Fail |
-| `cgbpal_m3/cgbpal_m3end_scx5_2_cgb04c_out0.gbc` | ❌ Fail |
-| `cgbpal_m3/cgbpal_m3end_scx5_3_cgb04c_out0.gbc` | ❌ Fail |
-| `cgbpal_m3/cgbpal_m3end_scx5_ds_1_cgb04c_out7.gbc` | ❌ Fail |
-| `cgbpal_m3/cgbpal_m3end_scx5_ds_2_cgb04c_out0.gbc` | ❌ Fail |
-| `cgbpal_m3/cgbpal_m3end_scx5_ds_3_cgb04c_out0.gbc` | ❌ Fail |
-| `cgbpal_m3/cgbpal_m3start_2_cgb04c_out0.gbc` | ❌ Fail |
-| `cgbpal_m3/cgbpal_m3start_ds_2_cgb04c_out0.gbc` | ❌ Fail |
-| `cgbpal_m3/cgbpal_read_m3start_2_cgb04c_outFF.gbc` | ❌ Fail |
-| `cgbpal_m3/cgbpal_read_m3start_ds_2_cgb04c_outFF.gbc` | ❌ Fail |
-| `cgbpal_m3/cgbpal_read_m3start_ds_lcdoffset1_2_cgb04c_outFF.gbc` | ❌ Fail |
-| `cgbpal_m3/cgbpal_read_m3start_lcdoffset1_2_cgb04c_outFF.gbc` | ❌ Fail |
-| `cgbpal_m3/cgbpal_write_m3start_2_cgb04c_out00.gbc` | ❌ Fail |
-| `cgbpal_m3/cgbpal_write_m3start_ds_2_cgb04c_out00.gbc` | ❌ Fail |
-| `cgbpal_m3/cgbpal_write_m3start_ds_lcdoffset1_2_cgb04c_out00.gbc` | ❌ Fail |
-| `cgbpal_m3/cgbpal_write_m3start_lcdoffset1_2_cgb04c_out00.gbc` | ❌ Fail |
-| `dma/gdma_cycles_2xshort_ds_2_cgb04c_out0.gbc` | ❌ Fail |
-| `dma/gdma_cycles_2xshort_scx5_ds_2_cgb04c_out0.gbc` | ❌ Fail |
-| `dma/gdma_cycles_long_2_cgb04c_out0.gbc` | ❌ Fail |
-| `dma/gdma_cycles_long_scx2_2_cgb04c_out0.gbc` | ❌ Fail |
-| `dma/gdma_cycles_long_scx3_2_cgb04c_out0.gbc` | ❌ Fail |
-| `dma/gdma_cycles_long_scx5_2_cgb04c_out0.gbc` | ❌ Fail |
-| `dma/gdma_cycles_short_2_cgb04c_out0.gbc` | ❌ Fail |
-| `dma/gdma_cycles_short_scx2_2_cgb04c_out0.gbc` | ❌ Fail |
-| `dma/gdma_cycles_short_scx3_2_cgb04c_out0.gbc` | ❌ Fail |
-| `dma/gdma_cycles_short_scx5_2_cgb04c_out0.gbc` | ❌ Fail |
-| `dma/gdma_weird_2_cgb04c_out0.gbc` | ❌ Fail |
-| `dma/hdma_cycles_2_cgb04c_out0.gbc` | ❌ Fail |
-| `dma/hdma_cycles_scx2_2_cgb04c_out0.gbc` | ❌ Fail |
-| `dma/hdma_cycles_scx3_2_cgb04c_out0.gbc` | ❌ Fail |
-| `dma/hdma_cycles_scx5_2_cgb04c_out0.gbc` | ❌ Fail |
-| `dma/hdma_disable_display_2_cgb04c_out0.gbc` | ❌ Fail |
-| `dma/hdma_ei_m3halt_m0unhalt_ly_2_cgb04c_out03.gbc` | ❌ Fail |
-| `dma/hdma_late_destl_1_cgb04c_out0.gbc` | ❌ Fail |
-| `dma/hdma_late_disable_ds_1_cgb04c_out0.gbc` | ❌ Fail |
-| `dma/hdma_late_disable_scx2_1_cgb04c_out0.gbc` | ❌ Fail |
-| `dma/hdma_late_disable_scx5_ds_1_cgb04c_out0.gbc` | ❌ Fail |
-| `dma/hdma_late_ei_m3halt_m2unhalt_ly_scx1_2_cgb04c_out03.gbc` | ❌ Fail |
-| `dma/hdma_late_ei_m3halt_m2unhalt_ly_scx1_4_cgb04c_out03.gbc` | ❌ Fail |
-| `dma/hdma_late_enable_2_cgb04c_out0.gbc` | ❌ Fail |
-| `dma/hdma_late_enable_ds_2_cgb04c_out0.gbc` | ❌ Fail |
-| `dma/hdma_late_enable_ds_lcdoffset1_2_cgb04c_out0.gbc` | ❌ Fail |
-| `dma/hdma_late_enable_lcdoffset3_2_cgb04c_out0.gbc` | ❌ Fail |
-| `dma/hdma_late_if_and_ie_halt_1_cgb04c_out00.gbc` | ❌ Fail |
-| `dma/hdma_late_length_1_cgb04c_out0.gbc` | ❌ Fail |
-| `dma/hdma_late_m0halt_1_cgb04c_out00.gbc` | ❌ Fail |
-| `dma/hdma_late_m0halt_ds_1_cgb04c_out00.gbc` | ❌ Fail |
-| `dma/hdma_late_m0halt_ds_lcdoffset1_1_cgb04c_out00.gbc` | ❌ Fail |
-| `dma/hdma_late_m0halt_lcdoffset3_1_cgb04c_out00.gbc` | ❌ Fail |
-| `dma/hdma_late_m0unhalt_1_cgb04c_out00.gbc` | ❌ Fail |
-| `dma/hdma_late_m0unhalt_ds_1_cgb04c_out00.gbc` | ❌ Fail |
-| `dma/hdma_late_m3halt_m2unhalt_inc_scx1_2_cgb04c_out02.gbc` | ❌ Fail |
-| `dma/hdma_late_m3halt_m2unhalt_inc_scx2_2_cgb04c_out02.gbc` | ❌ Fail |
-| `dma/hdma_late_m3halt_m2unhalt_ly_scx1_2_cgb04c_out03.gbc` | ❌ Fail |
-| `dma/hdma_late_m3halt_m2unhalt_ly_scx1_4_cgb04c_out03.gbc` | ❌ Fail |
-| `dma/hdma_late_m3halt_m2unhalt_ly_scx2_2_cgb04c_out03.gbc` | ❌ Fail |
-| `dma/hdma_late_m3halt_m2unhalt_ly_scx2_4_cgb04c_out03.gbc` | ❌ Fail |
-| `dma/hdma_late_m3halt_m2unhalt_scx1_1_cgb04c_out00.gbc` | ❌ Fail |
-| `dma/hdma_late_m3halt_m2unhalt_scx2_1_cgb04c_out00.gbc` | ❌ Fail |
-| `dma/hdma_late_m3speedchange_hdma5_scx1_1_cgb04c_out00.gbc` | ❌ Fail |
-| `dma/hdma_late_m3speedchange_hdma5_scx1_2_cgb04c_out80.gbc` | ❌ Fail |
-| `dma/hdma_late_m3speedchange_hdma5_scx1_ds_1_cgb04c_out00.gbc` | ❌ Fail |
-| `dma/hdma_late_m3speedchange_hdma5_scx2_1_cgb04c_out00.gbc` | ❌ Fail |
-| `dma/hdma_late_m3speedchange_hdma5_scx2_2_cgb04c_out80.gbc` | ❌ Fail |
-| `dma/hdma_late_m3speedchange_hdma5_scx2_ds_1_cgb04c_out00.gbc` | ❌ Fail |
-| `dma/hdma_late_m3speedchange_inc_scx1_1_cgb04c_out01.gbc` | ❌ Fail |
-| `dma/hdma_late_m3speedchange_inc_scx1_3_cgb04c_out01.gbc` | ❌ Fail |
-| `dma/hdma_late_m3speedchange_ly_scx1_1_cgb04c_out92.gbc` | ❌ Fail |
-| `dma/hdma_late_m3speedchange_ly_scx1_3_cgb04c_out92.gbc` | ❌ Fail |
-| `dma/hdma_late_m3speedchange_ly_scx1_6_cgb04c_out93.gbc` | ❌ Fail |
-| `dma/hdma_late_m3speedchange_read_hdmadst00_scx1_1_cgb04c_out00.gbc` | ❌ Fail |
-| `dma/hdma_late_m3speedchange_read_hdmadst00_scx1_ds_1_cgb04c_out00.gbc` | ❌ Fail |
-| `dma/hdma_late_m3speedchange_read_hdmadst00_scx2_1_cgb04c_out00.gbc` | ❌ Fail |
-| `dma/hdma_late_m3speedchange_read_hdmadst00_scx2_ds_1_cgb04c_out00.gbc` | ❌ Fail |
-| `dma/hdma_late_m3speedchange_tima_scx1_ds_1_cgb04c_outF3.gbc` | ❌ Fail |
-| `dma/hdma_late_m3speedchange_tima_scx1_ds_2_cgb04c_outF4.gbc` | ❌ Fail |
-| `dma/hdma_late_m3speedchange_tima_scx1_ds_3_cgb04c_outF6.gbc` | ❌ Fail |
-| `dma/hdma_late_m3speedchange_tima_scx1_ds_4_cgb04c_outF7.gbc` | ❌ Fail |
-| `dma/hdma_late_speedchange_inc_scx1_ds_1_cgb04c_out01.gbc` | ❌ Fail |
-| `dma/hdma_late_speedchange_inc_scx1_ds_3_cgb04c_out01.gbc` | ❌ Fail |
-| `dma/hdma_late_wrambank_1_cgb04c_out0.gbc` | ❌ Fail |
-| `dma/hdma_m0halt_late_m3unhalt_scx1_2_cgb04c_out00.gbc` | ❌ Fail |
-| `dma/hdma_m0speedchange_late_m3wakeup_scx1_2_cgb04c_out00.gbc` | ❌ Fail |
-| `dma/hdma_m0speedchange_late_m3wakeup_scx2_2_cgb04c_out00.gbc` | ❌ Fail |
-| `dma/hdma_m3halt_m0unhalt_ly_2_cgb04c_out03.gbc` | ❌ Fail |
-| `dma/hdma_m3halt_m1unhalt_hdma5_cgb04c_out00.gbc` | ❌ Fail |
-| `dma/hdma_m3speedchange_late_m0wakeup_2_cgb04c_out00.gbc` | ❌ Fail |
-| `dma/hdma_pc_7ffe_cgb04c_out02.gbc` | ❌ Fail |
-| `dma/hdma_start_1_cgb04c_out0.gbc` | ❌ Fail |
-| `dma/hdma_start_ds_1_cgb04c_out0.gbc` | ❌ Fail |
-| `dma/hdma_start_ly0_1_cgb04c_out0.gbc` | ❌ Fail |
-| `dma/hdma_start_scx2_1_cgb04c_out0.gbc` | ❌ Fail |
-| `dma/hdma_start_scx3_1_cgb04c_out0.gbc` | ❌ Fail |
-| `dma/hdma_start_scx5_1_cgb04c_out0.gbc` | ❌ Fail |
-| `dma/hdma_start_scx5_ds_1_cgb04c_out0.gbc` | ❌ Fail |
-| `dma/hdma_transition_7fffhalt_inc_m3unhalt_cgb04c_out01.gbc` | ❌ Fail |
-| `dma/hdma_transition_ei_halt_late_unhalt_ldaaimm_hdma_scx1_1_cgb04c_out00.gbc` | ❌ Fail |
-| `dma/hdma_transition_ei_halt_late_unhalt_ldaaimm_hdma_scx1_2_cgb04c_out02.gbc` | ❌ Fail |
-| `dma/hdma_transition_ei_halt_late_unhalt_scx1_1_cgb04c_out00.gbc` | ❌ Fail |
-| `dma/hdma_transition_halt_late_unhalt_ldaaimm_hdma_scx1_1_cgb04c_out00.gbc` | ❌ Fail |
-| `dma/hdma_transition_halt_late_unhalt_ldaaimm_hdma_scx1_2_cgb04c_out02.gbc` | ❌ Fail |
-| `dma/hdma_transition_halt_late_unhalt_scx1_1_cgb04c_out00.gbc` | ❌ Fail |
-| `dma/hdma_transition_halt_m0unhalt_ldaaimm_scx1_cgb04c_out02.gbc` | ❌ Fail |
-| `dma/hdma_transition_oamdma_1_cgb04c_out509E529C.gbc` | ❌ Fail |
-| `dma/hdma_transition_oamdma_2_cgb04c_out67.gbc` | ❌ Fail |
-| `dma/hdma_transition_speedchange_7fffstop_inc_cgb04c_out02.gbc` | ❌ Fail |
-| `dma/hdma_transition_speedchange_hdmalen00_hdma5_scx1_cgb04c_out80.gbc` | ❌ Fail |
-| `dma/hdma_transition_speedchange_hdmalen01_hdma5_scx1_cgb04c_out81.gbc` | ❌ Fail |
-| `dma/hdma_transition_speedchange_hdmalen01_hdmadst10_scx1_cgb04c_out00.gbc` | ❌ Fail |
-| `dma/hdma_transition_speedchange_hdmalen7f_hdmadst10_scx1_cgb04c_out00.gbc` | ❌ Fail |
-| `dma/hdma_transition_speedchange_oamdma_cgb04c_out71.gbc` | ❌ Fail |
-| `dma/late_gdma_pc_7ffe_1_cgb04c_out02.gbc` | ❌ Fail |
-| `dmgpalette_during_m3/dmgpalette_during_m3_1.gb` | ❌ Fail |
-| `dmgpalette_during_m3/dmgpalette_during_m3_2.gb` | ❌ Fail |
-| `dmgpalette_during_m3/dmgpalette_during_m3_3.gb` | ❌ Fail |
-| `dmgpalette_during_m3/dmgpalette_during_m3_4.gb` | ❌ Fail |
-| `dmgpalette_during_m3/dmgpalette_during_m3_5.gb` | ❌ Fail |
-| `dmgpalette_during_m3/dmgpalette_during_m3_scx1_1.gb` | ❌ Fail |
-| `dmgpalette_during_m3/dmgpalette_during_m3_scx1_4.gb` | ❌ Fail |
-| `dmgpalette_during_m3/dmgpalette_during_m3_scx2_1.gb` | ❌ Fail |
-| `dmgpalette_during_m3/lycint_dmgpalette_during_m3_1.gb` | ❌ Fail |
-| `dmgpalette_during_m3/lycint_dmgpalette_during_m3_2.gb` | ❌ Fail |
-| `dmgpalette_during_m3/lycint_dmgpalette_during_m3_3.gb` | ❌ Fail |
-| `dmgpalette_during_m3/lycint_dmgpalette_during_m3_4.gb` | ❌ Fail |
-| `dmgpalette_during_m3/scx3/dmgpalette_during_m3_1.gb` | ❌ Fail |
-| `dmgpalette_during_m3/scx3/dmgpalette_during_m3_2.gb` | ❌ Fail |
-| `dmgpalette_during_m3/scx3/dmgpalette_during_m3_3.gb` | ❌ Fail |
-| `dmgpalette_during_m3/scx3/dmgpalette_during_m3_4.gb` | ❌ Fail |
-| `dmgpalette_during_m3/scx3/dmgpalette_during_m3_5.gb` | ❌ Fail |
-| `enable_display/enable_display_ly0_wemaster_1_dmg08_cgb04c_out3.gbc` | ❌ Fail |
-| `enable_display/frame0_m2stat_count_1_dmg08_cgb04c_out91.gbc` | ❌ Fail |
-| `enable_display/frame1_m2stat_count_1_dmg08_cgb04c_out91.gbc` | ❌ Fail |
-| `enable_display/ly0_late_cgbpr_2_cgb04c_outFF.gbc` | ❌ Fail |
-| `enable_display/ly0_late_cgbpr_ds_2_cgb04c_outFF.gbc` | ❌ Fail |
-| `enable_display/ly0_late_cgbpw_2_cgb04c_out55.gbc` | ❌ Fail |
-| `enable_display/ly0_late_cgbpw_ds_2_cgb04c_out55.gbc` | ❌ Fail |
-| `enable_display/ly0_late_scx7_m3stat_scx0_1_dmg08_cgb04c_out87.gbc` | ❌ Fail |
-| `enable_display/ly0_late_scx7_m3stat_scx0_2_dmg08_out87_cgb04c_out84.gbc` | ❌ Fail |
-| `enable_display/ly0_late_scx7_m3stat_scx1_1_dmg08_cgb04c_out87.gbc` | ❌ Fail |
-| `enable_display/ly0_late_scx7_m3stat_scx3_1_dmg08_cgb04c_out87.gbc` | ❌ Fail |
-| `enable_display/ly0_late_vramw_2_dmg08_out55_cgb04c_outAA.gbc` | ❌ Fail |
-| `enable_display/ly1_late_cgbpw_2_cgb04c_out55.gbc` | ❌ Fail |
-| `halt/late_m0int_halt_m0stat_scx2_3a_dmg08_cgb04c_out0.gbc` | ❌ Fail |
-| `halt/late_m0int_halt_m0stat_scx3_2b_dmg08_cgb04c_out2.gbc` | ❌ Fail |
-| `halt/late_m0int_halt_m0stat_scx3_3a_dmg08_cgb04c_out0.gbc` | ❌ Fail |
-| `halt/late_m0int_halt_m0stat_scx3_3b_dmg08_out0_cgb04c_out2.gbc` | ❌ Fail |
-| `halt/late_m0irq_halt_m0stat_scx3_2b_dmg08_cgb04c_out2.gbc` | ❌ Fail |
-| `halt/m0int_m0stat_scx3_ds_2_cgb04c_out2.gbc` | ❌ Fail |
-| `halt/m0irq_m0stat_scx3_ds_2_cgb04c_out2.gbc` | ❌ Fail |
-| `irq_precedence/hdma_vs_m0_scx2_cgb04c_out0183.gbc` | ❌ Fail |
-| `irq_precedence/late_hdma_vs_ei_scx1_1_cgb04c_out102E.gbc` | ❌ Fail |
-| `irq_precedence/late_hdma_vs_ei_scx2_1_cgb04c_out102F.gbc` | ❌ Fail |
-| `irq_precedence/late_hdma_vs_ie_scx1_1_cgb04c_out102E.gbc` | ❌ Fail |
-| `irq_precedence/late_hdma_vs_ie_scx2_1_cgb04c_out102F.gbc` | ❌ Fail |
-| `irq_precedence/late_hdma_vs_tima_scx1_2_cgb04c_out11E9.gbc` | ❌ Fail |
-| `irq_precedence/late_hdma_vs_tima_scx1_halt_2_cgb04c_out11C9.gbc` | ❌ Fail |
-| `irq_precedence/late_hdma_vs_tima_scx2_2_cgb04c_out11E9.gbc` | ❌ Fail |
-| `irq_precedence/late_hdma_vs_tima_scx2_halt_2_cgb04c_out11C9.gbc` | ❌ Fail |
-| `irq_precedence/late_m0irq_retrigger_ds_1_cgb04c_outE2.gbc` | ❌ Fail |
-| `irq_precedence/late_m0irq_retrigger_scx1_1_dmg08_cgb04c_outE2.gbc` | ❌ Fail |
-| `irq_precedence/late_m0irq_retrigger_scx1_ds_1_cgb04c_outE2.gbc` | ❌ Fail |
-| `lcd_offset/offset1_lyc8fint_m1stat_ds_1_cgb04c_outC0.gbc` | ❌ Fail |
-| `lcd_offset/offset1_lyc98int_ly_count_ds_2_cgb04c_out9A.gbc` | ❌ Fail |
-| `lcd_offset/offset1_lyc99int_m0irq_count_scx1_ds_2_cgb04c_out90.gbc` | ❌ Fail |
-| `lcd_offset/offset1_lyc99int_m2stat_count_1_cgb04c_out91.gbc` | ❌ Fail |
-| `lcd_offset/offset1_lyc99int_m2stat_count_ds_2_cgb04c_out90.gbc` | ❌ Fail |
-| `lcd_offset/offset1_lyc99int_m3stat_count_ds_2_cgb04c_out90.gbc` | ❌ Fail |
-| `lcd_offset/offset2_lyc98int_ly_count_2_cgb04c_out9A.gbc` | ❌ Fail |
-| `lcd_offset/offset3_lyc8fint_m1stat_1_cgb04c_outC0.gbc` | ❌ Fail |
-| `lcd_offset/offset3_lyc99int_m2stat_count_2_cgb04c_out90.gbc` | ❌ Fail |
-| `lcd_offset/offset3_lyc99int_m3stat_count_2_cgb04c_out90.gbc` | ❌ Fail |
-| `lcdirq_precedence/lcdirqprecedence_lycirq_ly44_lcdstat58_dmg08_cgb04c_out2.gbc` | ❌ Fail |
-| `lcdirq_precedence/lycirq_ly44_lcdstat48_dmg08_cgb04c_out2.gbc` | ❌ Fail |
-| `lcdirq_precedence/m1irq_lcdstat50_lyc8f_dmg08_cgb04c_out3.gbc` | ❌ Fail |
-| `ly0/lycint152_ly153_ds_1_cgb04c_out98.gbc` | ❌ Fail |
-| `ly0/lycint152_ly153_ds_4_cgb04c_out99.gbc` | ❌ Fail |
-| `ly0/lycint152_lyc0flag_4_dmg08_cgb04c_outC0.gbc` | ❌ Fail |
-| `ly0/lycint152_lyc0irq_late_retrigger_ds_1_cgb04c_outE2.gbc` | ❌ Fail |
-| `ly0/lycint152_lyc153flag_3_dmg08_cgb04c_outC1.gbc` | ❌ Fail |
-| `ly0/lycint152_lyc153irq_late_retrigger_ds_1_cgb04c_outE2.gbc` | ❌ Fail |
-| `lyc153int_m2irq/lyc153int_m2irq_late_retrigger_ds_1_cgb04c_out2.gbc` | ❌ Fail |
-| `lycEnable/ff41_disable_2_dmg08_out0_cgb04c_out2.gbc` | ❌ Fail |
-| `lycEnable/ff41_disable_3_dmg08_cgb04c_out2.gbc` | ❌ Fail |
-| `lycEnable/ff45_disable_ds_1_cgb04c_out1.gbc` | ❌ Fail |
-| `lycEnable/ff45_enable_weirdpoint_3_dmg08_out1_cgb04c_out3.gbc` | ❌ Fail |
-| `lycEnable/ff45_enable_weirdpoint_ds_1_cgb04c_out3.gbc` | ❌ Fail |
-| `lycEnable/ff45_enable_weirdpoint_ds_3_cgb04c_out1.gbc` | ❌ Fail |
-| `lycEnable/ff45_enable_weirdpoint_ds_lcdoffset1_4_cgb04c_out2.gbc` | ❌ Fail |
-| `lycEnable/ff45_enable_weirdpoint_lcdoffset1_1_cgb04c_out2.gbc` | ❌ Fail |
-| `lycEnable/ff45_enable_weirdpoint_lcdoffset1_2_cgb04c_out0.gbc` | ❌ Fail |
-| `lycEnable/late_ff41_enable_2_dmg08_out2_cgb04c_out0.gbc` | ❌ Fail |
-| `lycEnable/late_ff41_enable_ds_lcdoffset1_2_cgb04c_out0.gbc` | ❌ Fail |
-| `lycEnable/late_ff45_enable_ds_1_cgb04c_out3.gbc` | ❌ Fail |
-| `lycEnable/late_ff45_enable_lcdoffset1_1_cgb04c_out2.gbc` | ❌ Fail |
-| `lycEnable/lcdoff_lycirqen_4_dmg08_outE2_cgb04c_outE0.gbc` | ❌ Fail |
-| `lycEnable/lyc0_ff41_disable_2_dmg08_cgb04c_outE2.gbc` | ❌ Fail |
-| `lycEnable/lyc0_ff45_disable_ds_1_cgb04c_outE0.gbc` | ❌ Fail |
-| `lycEnable/lyc0_m1disable_2_dmg08_outE2_cgb04c_outE0.gbc` | ❌ Fail |
-| `lycEnable/lyc153_late_enable_m1disable_2_dmg08_outE2_cgb04c_outE0.gbc` | ❌ Fail |
-| `lycEnable/lyc153_late_ff41_enable_2_dmg08_outE2_cgb04c_outE0.gbc` | ❌ Fail |
-| `lycEnable/lyc153_late_ff41_enable_ds_lcdoffset1_2_cgb04c_outE0.gbc` | ❌ Fail |
-| `lycEnable/lyc153_late_ff45_enable_3_dmg08_outE0_cgb04c_outE2.gbc` | ❌ Fail |
-| `lycEnable/lyc153_late_ff45_enable_ds_1_cgb04c_outE2.gbc` | ❌ Fail |
-| `lycEnable/lyc153_late_ff45_enable_ds_3_cgb04c_outE0.gbc` | ❌ Fail |
-| `lycEnable/lyc153_late_ff45_enable_ds_5_cgb04c_outE2.gbc` | ❌ Fail |
-| `lycEnable/lyc153_late_ff45_enable_lcdoffset1_1_cgb04c_outE2.gbc` | ❌ Fail |
-| `lycEnable/lyc153_late_m1disable_2_dmg08_outE2_cgb04c_outE0.gbc` | ❌ Fail |
-| `lycEnable/lyc_ff45_disable2_ds_1_cgb04c_out1.gbc` | ❌ Fail |
-| `lycEnable/lyc_ff45_trigger_delay_2_dmg08_out0_cgb04c_out2.gbc` | ❌ Fail |
-| `lycEnable/lycwirq_trigger_ly00_stat50_ds_1_cgb04c_outE0.gbc` | ❌ Fail |
-| `lycEnable/lycwirq_trigger_ly00_stat50_ds_lcdoffset1_2_cgb04c_outE2.gbc` | ❌ Fail |
-| `lycEnable/lycwirq_trigger_ly00_stat50_lcdoffset1_1_cgb04c_outE0.gbc` | ❌ Fail |
-| `lycint_ly/lycint_ly_ds_1_cgb04c_out5.gbc` | ❌ Fail |
-| `lycint_lycflag/lycint_lycflag_4_dmg08_cgb04c_out0.gbc` | ❌ Fail |
-| `lycm2int/lyc0m2int_m2irq_1_dmg08_cgb04c_out0.gbc` | ❌ Fail |
-| `lycm2int/lycm2int_m2irq_1_dmg08_cgb04c_out1.gbc` | ❌ Fail |
-| `m0enable/disable_2_dmg08_out0_cgb04c_out2.gbc` | ❌ Fail |
-| `m0enable/disable_scx3_2_dmg08_out0_cgb04c_out2.gbc` | ❌ Fail |
-| `m0enable/disable_scx4_2_dmg08_out0_cgb04c_out2.gbc` | ❌ Fail |
-| `m0enable/disable_scx5_ds_2_cgb04c_out3.gbc` | ❌ Fail |
-| `m0enable/disable_scx7_2_dmg08_out0_cgb04c_out2.gbc` | ❌ Fail |
-| `m0enable/enable_wxA6_2x_spxA7_1_dmg08_cgb04c_out2.gbc` | ❌ Fail |
-| `m0enable/enable_wxA6_2x_spxA7_ds_1_cgb04c_out2.gbc` | ❌ Fail |
-| `m0enable/enable_wxA6_2x_spxA7_ds_2_cgb04c_out2.gbc` | ❌ Fail |
-| `m0enable/enable_wxA6_2x_spxA7_ds_3_cgb04c_out2.gbc` | ❌ Fail |
-| `m0enable/enable_wxA6_2x_spxA7_ds_4_cgb04c_out2.gbc` | ❌ Fail |
-| `m0enable/late_enable_2_dmg08_out2_cgb04c_out0.gbc` | ❌ Fail |
-| `m0enable/late_enable_ds_2_cgb04c_out1.gbc` | ❌ Fail |
-| `m0enable/late_enable_ds_lcdoffset1_2_cgb04c_out0.gbc` | ❌ Fail |
-| `m0enable/lycdisable_ff41_2_dmg08_out2_cgb04c_out0.gbc` | ❌ Fail |
-| `m0enable/lycdisable_ff41_scx3_2_dmg08_out2_cgb04c_out0.gbc` | ❌ Fail |
-| `m0enable/lycdisable_ff45_2_dmg08_out2_cgb04c_out0.gbc` | ❌ Fail |
-| `m0enable/lycdisable_ff45_scx1_ds_1_cgb04c_out2.gbc` | ❌ Fail |
-| `m0enable/lycdisable_ff45_scx3_2_dmg08_out2_cgb04c_out0.gbc` | ❌ Fail |
-| `m0enable/lycdisable_ff45_scx3_3_dmg08_cgb04c_out0.gbc` | ❌ Fail |
-| `m0int_m0stat/m0int_m0stat_scx5_ds_2_cgb04c_out2.gbc` | ❌ Fail |
-| `m0int_m3stat/m0int_m3stat_ds_1_cgb04c_out3.gbc` | ❌ Fail |
-| `m1/ly143_late_m0enable_2_dmg08_out3_cgb04c_out1.gbc` | ❌ Fail |
-| `m1/ly143_late_m0enable_ds_lcdoffset1_2_cgb04c_out1.gbc` | ❌ Fail |
-| `m1/ly143_late_m2enable_2_dmg08_out3_cgb04c_out1.gbc` | ❌ Fail |
-| `m1/ly143_late_m2enable_ds_lcdoffset1_2_cgb04c_out1.gbc` | ❌ Fail |
-| `m1/lyc143_late_m0enable_lycdisable_2_dmg08_cgb04c_out1.gbc` | ❌ Fail |
-| `m1/lyc143_late_m2enable_lycdisable_2_dmg08_cgb04c_out1.gbc` | ❌ Fail |
-| `m1/lycint143_m1irq_2_dmg08_cgb04c_out3.gbc` | ❌ Fail |
-| `m1/lycint143_m1irq_ds_2_cgb04c_out3.gbc` | ❌ Fail |
-| `m1/lycint143_m1irq_ifw_1_dmg08_cgb04c_out3.gbc` | ❌ Fail |
-| `m1/lycint143_m1irq_ifw_ds_1_cgb04c_out3.gbc` | ❌ Fail |
-| `m1/lycint143_m1irq_late_retrigger_1_dmg08_cgb04c_out3.gbc` | ❌ Fail |
-| `m1/lycint143_m1irq_late_retrigger_ds_1_cgb04c_out3.gbc` | ❌ Fail |
-| `m1/lycint_m1intirq_1_dmg08_cgb04c_out3.gbc` | ❌ Fail |
-| `m1/lycint_m1intirq_2_dmg08_cgb04c_out1.gbc` | ❌ Fail |
-| `m1/lycint_vblankirq_late_retrigger_ds_1_cgb04c_out1.gbc` | ❌ Fail |
-| `m1/m1irq_enable_after_lyc144_2_dmg08_out1_cgb04c_out3.gbc` | ❌ Fail |
-| `m1/m1irq_late_enable_2_dmg08_out2_cgb04c_out0.gbc` | ❌ Fail |
-| `m1/m1irq_late_enable_ds_lcdoffset1_2_cgb04c_out0.gbc` | ❌ Fail |
-| `m1/m1irq_m0disable_2_dmg08_out3_cgb04c_out1.gbc` | ❌ Fail |
-| `m1/m1irq_m2disable_lycdisable_2_dmg08_out3_cgb04c_out1.gbc` | ❌ Fail |
-| `m1/m1irq_m2disable_lycdisable_3_dmg08_cgb04c_out1.gbc` | ❌ Fail |
-| `m1/m1irq_m2enable_lyc_1_dmg08_cgb04c_out1.gbc` | ❌ Fail |
-| `m1/m1irq_m2enable_lyc_2_dmg08_out1_cgb04c_out3.gbc` | ❌ Fail |
-| `m1/m1irq_m2enable_lyc_3_dmg08_cgb04c_out3.gbc` | ❌ Fail |
-| `m1/m1irq_m2enable_lyc_ds_2_cgb04c_out3.gbc` | ❌ Fail |
-| `m2enable/enable_after_lycint_1_dmg08_cgb04c_out1.gbc` | ❌ Fail |
-| `m2enable/late_enable_after_lycint_1_dmg08_cgb04c_out0.gbc` | ❌ Fail |
-| `m2enable/late_enable_after_lycint_2_dmg08_out0_cgb04c_out2.gbc` | ❌ Fail |
-| `m2enable/late_enable_after_lycint_disable_2_dmg08_out0_cgb04c_out2.gbc` | ❌ Fail |
-| `m2enable/late_enable_ds_1_cgb04c_out2.gbc` | ❌ Fail |
-| `m2enable/late_enable_ds_lcdoffset1_2_cgb04c_out0.gbc` | ❌ Fail |
-| `m2enable/late_enable_lcdoffset2_2_cgb04c_out0.gbc` | ❌ Fail |
-| `m2enable/late_enable_ly0_ds_1_cgb04c_out2.gbc` | ❌ Fail |
-| `m2enable/late_enable_ly0_ds_lcdoffset1_2_cgb04c_out0.gbc` | ❌ Fail |
-| `m2enable/late_enable_ly0_lcdoffset2_2_cgb04c_out0.gbc` | ❌ Fail |
-| `m2enable/late_enable_m0disable_2_dmg08_out0_cgb04c_out2.gbc` | ❌ Fail |
-| `m2enable/late_enable_m0disable_ds_1_cgb04c_out2.gbc` | ❌ Fail |
-| `m2enable/late_enable_m1disable_ly0_2_dmg08_out2_cgb04c_out0.gbc` | ❌ Fail |
-| `m2enable/late_enable_m1disable_ly0_ds_1_cgb04c_out2.gbc` | ❌ Fail |
-| `m2enable/late_m1disable_ly0_2_dmg08_out2_cgb04c_out0.gbc` | ❌ Fail |
-| `m2enable/lyc0_late_m2enable_lycdisable_2_dmg08_out2_cgb04c_out0.gbc` | ❌ Fail |
-| `m2enable/lyc1_late_m2enable_lycdisable_1_dmg08_out0_cgb04c_out2.gbc` | ❌ Fail |
-| `m2enable/lyc1_late_m2enable_lycdisable_ds_3_cgb04c_out2.gbc` | ❌ Fail |
-| `m2enable/lyc1_m2irq_late_lyc255_3_dmg08_cgb04c_out0.gbc` | ❌ Fail |
-| `m2enable/lyc1_m2irq_late_lyc255_ds_1_cgb04c_out2.gbc` | ❌ Fail |
-| `m2enable/lyc1_m2irq_late_lycdisable_2_dmg08_cgb04c_out0.gbc` | ❌ Fail |
-| `m2int_m0irq/m2int_m0irq_scx3_ifw_2_dmg08_cgb04c_out0.gbc` | ❌ Fail |
-| `m2int_m0irq/m2int_m0irq_scx3_ifw_4_dmg08_cgb04c_out0.gbc` | ❌ Fail |
-| `m2int_m0irq/m2int_m0irq_scx5_ds_1_cgb04c_out1.gbc` | ❌ Fail |
-| `m2int_m2irq/m2int_m2irq_late_retrigger_1_dmg08_cgb04c_out2.gbc` | ❌ Fail |
-| `m2int_m2irq/m2int_m2irq_late_retrigger_ds_1_cgb04c_out2.gbc` | ❌ Fail |
-| `m2int_m3stat/m2int_m3stat_ds_1_cgb04c_out3.gbc` | ❌ Fail |
-| `m2int_m3stat/scx/late_scx4_1_dmg08_cgb04c_out3.gbc` | ❌ Fail |
-| `m2int_m3stat/scx/late_scx4_ds_1_cgb04c_out3.gbc` | ❌ Fail |
-| `m2int_m3stat/scx/m2int_scx1_m3stat_ds_1_cgb04c_out3.gbc` | ❌ Fail |
-| `m2int_m3stat/scx/m2int_scx2_m3stat_ds_1_cgb04c_out3.gbc` | ❌ Fail |
-| `m2int_m3stat/scx/m2int_scx3_m3stat_ds_1_cgb04c_out3.gbc` | ❌ Fail |
-| `m2int_m3stat/scx/m2int_scx4_m3stat_ds_1_cgb04c_out3.gbc` | ❌ Fail |
-| `m2int_m3stat/scx/m2int_scx5_m3stat_ds_1_cgb04c_out3.gbc` | ❌ Fail |
-| `m2int_m3stat/scx/m2int_scx6_m3stat_ds_1_cgb04c_out3.gbc` | ❌ Fail |
-| `m2int_m3stat/scx/m2int_scx7_m3stat_ds_1_cgb04c_out3.gbc` | ❌ Fail |
-| `m2int_m3stat/scx/m2int_scx8_m3stat_ds_1_cgb04c_out3.gbc` | ❌ Fail |
-| `miscmstatirq/lcdoff_statirqen_if_dmg08_cgb04c_outE0.gbc` | ❌ Fail |
-| `miscmstatirq/lycstatwirq_trigger_ly00_10_50_ds_lcdoffset1_2_cgb04c_outE2.gbc` | ❌ Fail |
-| `miscmstatirq/lycstatwirq_trigger_ly00_10_50_lcdoffset3_2_cgb04c_outE2.gbc` | ❌ Fail |
-| `miscmstatirq/lycstatwirq_trigger_m0_late_ly44_lyc44_08_40_ds_3_cgb04c_outE2.gbc` | ❌ Fail |
-| `miscmstatirq/lycwirq_trigger_m0_late_ly44_lyc45_1_dmg08_cgb04c_outE2.gbc` | ❌ Fail |
-| `miscmstatirq/lycwirq_trigger_m0_late_ly44_lyc45_2_dmg08_cgb04c_outE2.gbc` | ❌ Fail |
-| `miscmstatirq/lycwirq_trigger_m0_late_ly44_lyc45_3_dmg08_cgb04c_outE2.gbc` | ❌ Fail |
-| `miscmstatirq/lycwirq_trigger_m0_late_ly44_lyc45_4_dmg08_cgb04c_outE2.gbc` | ❌ Fail |
-| `miscmstatirq/lycwirq_trigger_m0_late_ly44_lyc45_ds_1_cgb04c_outE2.gbc` | ❌ Fail |
-| `miscmstatirq/lycwirq_trigger_m0_late_ly44_lyc45_ds_2_cgb04c_outE2.gbc` | ❌ Fail |
-| `miscmstatirq/m1statwirq_trigger_ly94_lyc94_40_50_2_dmg08_outE0_cgb04c_outE2.gbc` | ❌ Fail |
-| `oam_access/postread_scx5_ds_1_cgb04c_out3.gbc` | ❌ Fail |
-| `oam_access/postwrite_scx1_ds_1_cgb04c_out0.gbc` | ❌ Fail |
-| `oam_access/preread_ds_lcdoffset1_2_cgb04c_out3.gbc` | ❌ Fail |
-| `oamdma/late_sp00x_1_dmg08_cgb04c_out0.gbc` | ❌ Fail |
-| `oamdma/late_sp00x_ds_2_cgb04c_out3.gbc` | ❌ Fail |
-| `oamdma/late_sp00y_2_dmg08_cgb04c_out0.gbc` | ❌ Fail |
-| `oamdma/late_sp00y_ds_1_cgb04c_out3.gbc` | ❌ Fail |
-| `oamdma/late_sp01x_1_dmg08_cgb04c_out0.gbc` | ❌ Fail |
-| `oamdma/late_sp01x_ds_2_cgb04c_out3.gbc` | ❌ Fail |
-| `oamdma/late_sp01y_2_dmg08_cgb04c_out0.gbc` | ❌ Fail |
-| `oamdma/late_sp01y_ds_1_cgb04c_out3.gbc` | ❌ Fail |
-| `oamdma/late_sp02x_1_dmg08_cgb04c_out0.gbc` | ❌ Fail |
-| `oamdma/late_sp02y_2_dmg08_cgb04c_out0.gbc` | ❌ Fail |
-| `oamdma/late_sp39x_1_dmg08_cgb04c_out0.gbc` | ❌ Fail |
-| `oamdma/late_sp39x_4_cgb04c_out3.gbc` | ❌ Fail |
-| `oamdma/late_sp39x_ds_2_cgb04c_out3.gbc` | ❌ Fail |
-| `oamdma/late_sp39y_2_dmg08_cgb04c_out0.gbc` | ❌ Fail |
-| `oamdma/late_sp39y_ds_1_cgb04c_out3.gbc` | ❌ Fail |
-| `oamdma/oamdma_late_halt_stat_1_dmg08_cgb04c_out0.gbc` | ❌ Fail |
-| `oamdma/oamdma_late_speedchange_stat_2_cgb04c_out3.gbc` | ❌ Fail |
-| `oamdma/oamdma_src0000_busycallAFFF_dmg08_cgb04c_outFF8F.gbc` | ❌ Fail |
-| `oamdma/oamdma_src0000_busyint0002_dmg08_cgb04c_outFF941234.gbc` | ❌ Fail |
-| `oamdma/oamdma_src0000_busypop7FFF_dmg08_cgb04c_out657665AA.gbc` | ❌ Fail |
-| `oamdma/oamdma_src0000_busypop9FFF_2_dmg08_cgb04c_out65765576.gbc` | ❌ Fail |
-| `oamdma/oamdma_src0000_busypop9FFF_dmg08_cgb04c_out65765576.gbc` | ❌ Fail |
-| `oamdma/oamdma_src0000_busypopBFFF_2_dmg08_out65766576_cgb04c_out657665AA.gbc` | ❌ Fail |
-| `oamdma/oamdma_src0000_busypopBFFF_dmg08_out65766576_cgb04c_out657665AA.gbc` | ❌ Fail |
-| `oamdma/oamdma_src0000_busypopDFFF_dmg08_out65766576_cgb04c_out657655AA.gbc` | ❌ Fail |
-| `oamdma/oamdma_src0000_busypopEFFF_dmg08_out65766576_cgb04c_out657655AA.gbc` | ❌ Fail |
-| `oamdma/oamdma_src0000_busypopFDFF_dmg08_out657665FF_cgb04c_out657655FF.gbc` | ❌ Fail |
-| `oamdma/oamdma_src0000_busypush0001_dmg08_cgb04c_out5576AA34.gbc` | ❌ Fail |
-| `oamdma/oamdma_src0000_busypush8001_dmg08_cgb04c_out65AA1255.gbc` | ❌ Fail |
-| `oamdma/oamdma_src0000_busypushA001_2_dmg08_cgb04c_out5576AAFF.gbc` | ❌ Fail |
-| `oamdma/oamdma_src0000_busypushA001_dmg08_cgb04c_out5576AA34.gbc` | ❌ Fail |
-| `oamdma/oamdma_src0000_busypushC001_2_dmg08_out55AAFF34_cgb04c_out65AAFF55.gbc` | ❌ Fail |
-| `oamdma/oamdma_src0000_busypushC001_dmg08_out55AA1234_cgb04c_out65AA1255.gbc` | ❌ Fail |
-| `oamdma/oamdma_src0000_busypushE001_dmg08_out55AA1234_cgb04c_out6576AA55.gbc` | ❌ Fail |
-| `oamdma/oamdma_src0000_busypushF001_dmg08_out55AA1234_cgb04c_out6576AA55.gbc` | ❌ Fail |
-| `oamdma/oamdma_src0000_busypushFE01_dmg08_out65AA1298_cgb04c_out6576AA98.gbc` | ❌ Fail |
-| `oamdma/oamdma_src0000_busypushFEA1_dmg08_out65768700_cgb04c_out65768734.gbc` | ❌ Fail |
-| `oamdma/oamdma_src0000_busypushFF01_dmg08_out657600DF_cgb04c_out657612DF.gbc` | ❌ Fail |
-| `oamdma/oamdma_src0000_busyread8000_dmg08_cgb04c_out1.gbc` | ❌ Fail |
-| `oamdma/oamdma_src0000_busyreadA000_1_dmg08_cgb04c_out5.gbc` | ❌ Fail |
-| `oamdma/oamdma_src0000_busyreadC000_1_dmg08_out5_cgb04c_out1.gbc` | ❌ Fail |
-| `oamdma/oamdma_src0000_busyrst0002_dmg08_cgb04c_outFF8DFA9E.gbc` | ❌ Fail |
-| `oamdma/oamdma_src0000_rombankchange_1_dmg08_cgb04c_out4.gbc` | ❌ Fail |
-| `oamdma/oamdma_src0000_srambankchange_1_dmg08_cgb04c_out4.gbc` | ❌ Fail |
-| `oamdma/oamdma_src7F00_busypop7FFF_dmg08_cgb04c_out657665AA.gbc` | ❌ Fail |
-| `oamdma/oamdma_src7F00_busypop9FFF_2_dmg08_cgb04c_out65765576.gbc` | ❌ Fail |
-| `oamdma/oamdma_src7F00_busypop9FFF_dmg08_cgb04c_out65765576.gbc` | ❌ Fail |
-| `oamdma/oamdma_src7F00_busypopBFFF_2_dmg08_out65766576_cgb04c_out657665AA.gbc` | ❌ Fail |
-| `oamdma/oamdma_src7F00_busypopBFFF_dmg08_out65766576_cgb04c_out657665AA.gbc` | ❌ Fail |
-| `oamdma/oamdma_src7F00_busypopDFFF_dmg08_out65766576_cgb04c_out657655AA.gbc` | ❌ Fail |
-| `oamdma/oamdma_src7F00_busypopEFFF_dmg08_out65766576_cgb04c_out657655AA.gbc` | ❌ Fail |
-| `oamdma/oamdma_src7F00_busypopFDFF_dmg08_out657665FF_cgb04c_out657655FF.gbc` | ❌ Fail |
-| `oamdma/oamdma_src7F00_busypush0001_dmg08_cgb04c_out5576AA34.gbc` | ❌ Fail |
-| `oamdma/oamdma_src7F00_busypush8001_dmg08_cgb04c_out65AA1255.gbc` | ❌ Fail |
-| `oamdma/oamdma_src7F00_busypushA001_2_dmg08_cgb04c_out5576AAFF.gbc` | ❌ Fail |
-| `oamdma/oamdma_src7F00_busypushA001_dmg08_cgb04c_out5576AA34.gbc` | ❌ Fail |
-| `oamdma/oamdma_src7F00_busypushC001_2_dmg08_out55AAFF34_cgb04c_out65AAFF55.gbc` | ❌ Fail |
-| `oamdma/oamdma_src7F00_busypushC001_dmg08_out55AA1234_cgb04c_out65AA1255.gbc` | ❌ Fail |
-| `oamdma/oamdma_src7F00_busypushE001_dmg08_out55AA1234_cgb04c_out6576AA55.gbc` | ❌ Fail |
-| `oamdma/oamdma_src7F00_busypushF001_dmg08_out55AA1234_cgb04c_out6576AA55.gbc` | ❌ Fail |
-| `oamdma/oamdma_src7F00_busypushFE01_dmg08_out65AA1298_cgb04c_out6576AA98.gbc` | ❌ Fail |
-| `oamdma/oamdma_src7F00_busypushFEA1_dmg08_out65768700_cgb04c_out65768734.gbc` | ❌ Fail |
-| `oamdma/oamdma_src7F00_busypushFF01_dmg08_out657600DF_cgb04c_out657612DF.gbc` | ❌ Fail |
-| `oamdma/oamdma_src8000_busypop7FFF_dmg08_out65765576_cgb04c_out65005576.gbc` | ❌ Fail |
-| `oamdma/oamdma_src8000_busypop9FFF_2_dmg08_out657665FF_cgb04c_out007665FF.gbc` | ❌ Fail |
-| `oamdma/oamdma_src8000_busypop9FFF_dmg08_out657665AA_cgb04c_out007665AA.gbc` | ❌ Fail |
-| `oamdma/oamdma_src8000_busypopBFFF_dmg08_cgb04c_out657655AA.gbc` | ❌ Fail |
-| `oamdma/oamdma_src8000_busypush8001_dmg08_out55761234_cgb04c_out00761234.gbc` | ❌ Fail |
-| `oamdma/oamdma_src8000_busypushA001_2_dmg08_out65AA12FF_cgb04c_out650012FF.gbc` | ❌ Fail |
-| `oamdma/oamdma_src8000_busypushA001_dmg08_out65AA1255_cgb04c_out65001255.gbc` | ❌ Fail |
-| `oamdma/oamdma_src8000_busypushC001_dmg08_cgb04c_out6576AA55.gbc` | ❌ Fail |
-| `oamdma/oamdma_src8000_busypushFEA1_dmg08_out65768700_cgb04c_out65768734.gbc` | ❌ Fail |
-| `oamdma/oamdma_src8000_busypushFF01_dmg08_out657600DF_cgb04c_out657612DF.gbc` | ❌ Fail |
-| `oamdma/oamdma_src8000_busyread8000_1_dmg08_cgb04c_out5.gbc` | ❌ Fail |
-| `oamdma/oamdma_src8000_busyreadA000_dmg08_cgb04c_out1.gbc` | ❌ Fail |
-| `oamdma/oamdma_src8000_busywrite8000_dmg08_cgb04c_out0.gbc` | ❌ Fail |
-| `oamdma/oamdma_src8000_srcchange0000_busyinc_dmg08_cgb04c_out0.gbc` | ❌ Fail |
-| `oamdma/oamdma_src8000_srcchangeC000_busyread8000_dmg08_cgb04c_out1.gbc` | ❌ Fail |
-| `oamdma/oamdma_src9F00_busypop7FFF_dmg08_out65765576_cgb04c_out65005576.gbc` | ❌ Fail |
-| `oamdma/oamdma_src9F00_busypop9FFF_2_dmg08_out657665FF_cgb04c_out007665FF.gbc` | ❌ Fail |
-| `oamdma/oamdma_src9F00_busypop9FFF_dmg08_out657665AA_cgb04c_out007665AA.gbc` | ❌ Fail |
-| `oamdma/oamdma_src9F00_busypopBFFF_dmg08_cgb04c_out657655AA.gbc` | ❌ Fail |
-| `oamdma/oamdma_src9F00_busypush8001_dmg08_out55761234_cgb04c_out00761234.gbc` | ❌ Fail |
-| `oamdma/oamdma_src9F00_busypushA001_2_dmg08_out65AA12FF_cgb04c_out650012FF.gbc` | ❌ Fail |
-| `oamdma/oamdma_src9F00_busypushA001_dmg08_out65AA1255_cgb04c_out65001255.gbc` | ❌ Fail |
-| `oamdma/oamdma_src9F00_busypushC001_dmg08_cgb04c_out6576AA55.gbc` | ❌ Fail |
-| `oamdma/oamdma_src9F00_busypushFEA1_dmg08_out65768700_cgb04c_out65768734.gbc` | ❌ Fail |
-| `oamdma/oamdma_src9F00_busypushFF01_dmg08_out657600DF_cgb04c_out657612DF.gbc` | ❌ Fail |
-| `oamdma/oamdma_srcA000_busypop7FFF_dmg08_cgb04c_out657665AA.gbc` | ❌ Fail |
-| `oamdma/oamdma_srcA000_busypop9FFF_2_dmg08_cgb04c_outFFFF55FF.gbc` | ❌ Fail |
-| `oamdma/oamdma_srcA000_busypop9FFF_dmg08_cgb04c_out65765576.gbc` | ❌ Fail |
-| `oamdma/oamdma_srcA000_busypopBFFF_2_dmg08_outFFFFFFFF_cgb04c_outFFFFFFAA.gbc` | ❌ Fail |
-| `oamdma/oamdma_srcA000_busypopBFFF_dmg08_out65766576_cgb04c_out657665AA.gbc` | ❌ Fail |
-| `oamdma/oamdma_srcA000_busypopDFFF_dmg08_out65766576_cgb04c_out657655AA.gbc` | ❌ Fail |
-| `oamdma/oamdma_srcA000_busypopEFFF_dmg08_out65766576_cgb04c_out657655AA.gbc` | ❌ Fail |
-| `oamdma/oamdma_srcA000_busypopFDFF_dmg08_out657665FF_cgb04c_out657655FF.gbc` | ❌ Fail |
-| `oamdma/oamdma_srcA000_busypopFFFF_dmg08_cgb04c_out65765576.gbc` | ❌ Fail |
-| `oamdma/oamdma_srcA000_busypush0001_dmg08_cgb04c_out5576AA34.gbc` | ❌ Fail |
-| `oamdma/oamdma_srcA000_busypush8001_dmg08_cgb04c_out65AA1255.gbc` | ❌ Fail |
-| `oamdma/oamdma_srcA000_busypushA001_2_dmg08_cgb04c_out55FFAAFF.gbc` | ❌ Fail |
-| `oamdma/oamdma_srcA000_busypushA001_dmg08_cgb04c_out5576AA34.gbc` | ❌ Fail |
-| `oamdma/oamdma_srcA000_busypushC001_2_dmg08_out55AAFF34_cgb04c_outFFAAFF55.gbc` | ❌ Fail |
-| `oamdma/oamdma_srcA000_busypushC001_dmg08_out55AA1234_cgb04c_out65AA1255.gbc` | ❌ Fail |
-| `oamdma/oamdma_srcA000_busypushE001_dmg08_out55AA1234_cgb04c_out6576AA55.gbc` | ❌ Fail |
-| `oamdma/oamdma_srcA000_busypushF001_dmg08_out55AA1234_cgb04c_out6576AA55.gbc` | ❌ Fail |
-| `oamdma/oamdma_srcA000_busypushFE01_dmg08_out65AA1298_cgb04c_out6576AA98.gbc` | ❌ Fail |
-| `oamdma/oamdma_srcA000_busypushFEA1_dmg08_out65768700_cgb04c_out65768734.gbc` | ❌ Fail |
-| `oamdma/oamdma_srcA000_busypushFF01_dmg08_out657600DF_cgb04c_out657612DF.gbc` | ❌ Fail |
-| `oamdma/oamdma_srcA000_busyread0000_1_dmg08_cgb04c_out5.gbc` | ❌ Fail |
-| `oamdma/oamdma_srcA000_busyreadC000_1_dmg08_out5_cgb04c_out1.gbc` | ❌ Fail |
-| `oamdma/oamdma_srcA000_busywrite4000_dmg08_cgb04c_out2.gbc` | ❌ Fail |
-| `oamdma/oamdma_srcA000_srambankchange_1_dmg08_cgb04c_out4.gbc` | ❌ Fail |
-| `oamdma/oamdma_srcBF00_busypop7FFF_dmg08_cgb04c_out657665AA.gbc` | ❌ Fail |
-| `oamdma/oamdma_srcBF00_busypop9FFF_2_dmg08_cgb04c_outFFFF55FF.gbc` | ❌ Fail |
-| `oamdma/oamdma_srcBF00_busypop9FFF_dmg08_cgb04c_out65765576.gbc` | ❌ Fail |
-| `oamdma/oamdma_srcBF00_busypopBFFF_2_dmg08_outFFFFFFFF_cgb04c_outFFFFFFAA.gbc` | ❌ Fail |
-| `oamdma/oamdma_srcBF00_busypopBFFF_dmg08_out65766576_cgb04c_out657665AA.gbc` | ❌ Fail |
-| `oamdma/oamdma_srcBF00_busypopDFFF_dmg08_out65766576_cgb04c_out657655AA.gbc` | ❌ Fail |
-| `oamdma/oamdma_srcBF00_busypopEFFF_dmg08_out65766576_cgb04c_out657655AA.gbc` | ❌ Fail |
-| `oamdma/oamdma_srcBF00_busypopFDFF_dmg08_out657665FF_cgb04c_out657655FF.gbc` | ❌ Fail |
-| `oamdma/oamdma_srcBF00_busypopFFFF_dmg08_cgb04c_out65765576.gbc` | ❌ Fail |
-| `oamdma/oamdma_srcBF00_busypush0001_dmg08_cgb04c_out5576AA34.gbc` | ❌ Fail |
-| `oamdma/oamdma_srcBF00_busypush8001_dmg08_cgb04c_out65AA1255.gbc` | ❌ Fail |
-| `oamdma/oamdma_srcBF00_busypushA001_2_dmg08_cgb04c_out55FFAAFF.gbc` | ❌ Fail |
-| `oamdma/oamdma_srcBF00_busypushA001_dmg08_cgb04c_out5576AA34.gbc` | ❌ Fail |
-| `oamdma/oamdma_srcBF00_busypushC001_2_dmg08_out55AAFF34_cgb04c_outFFAAFF55.gbc` | ❌ Fail |
-| `oamdma/oamdma_srcBF00_busypushC001_dmg08_out55AA1234_cgb04c_out65AA1255.gbc` | ❌ Fail |
-| `oamdma/oamdma_srcBF00_busypushE001_dmg08_out55AA1234_cgb04c_out6576AA55.gbc` | ❌ Fail |
-| `oamdma/oamdma_srcBF00_busypushF001_dmg08_out55AA1234_cgb04c_out6576AA55.gbc` | ❌ Fail |
-| `oamdma/oamdma_srcBF00_busypushFE01_dmg08_out65AA1298_cgb04c_out6576AA98.gbc` | ❌ Fail |
-| `oamdma/oamdma_srcBF00_busypushFEA1_dmg08_out65768700_cgb04c_out65768734.gbc` | ❌ Fail |
-| `oamdma/oamdma_srcBF00_busypushFF01_dmg08_out657600DF_cgb04c_out657612DF.gbc` | ❌ Fail |
-| `oamdma/oamdma_srcC000_busypop7FFF_dmg08_out657665AA_cgb04c_out657655AA.gbc` | ❌ Fail |
-| `oamdma/oamdma_srcC000_busypop9FFF_2_dmg08_out65765576_cgb04c_out657655FF.gbc` | ❌ Fail |
-| `oamdma/oamdma_srcC000_busypop9FFF_dmg08_out65765576_cgb04c_out657655AA.gbc` | ❌ Fail |
-| `oamdma/oamdma_srcC000_busypopBFFF_2_dmg08_out65766576_cgb04c_out6576FF76.gbc` | ❌ Fail |
-| `oamdma/oamdma_srcC000_busypopBFFF_dmg08_out65766576_cgb04c_out65765576.gbc` | ❌ Fail |
-| `oamdma/oamdma_srcC000_busypopDFFF_dmg08_cgb04c_out65766576.gbc` | ❌ Fail |
-| `oamdma/oamdma_srcC000_busypopEFFF_dmg08_cgb04c_out65766576.gbc` | ❌ Fail |
-| `oamdma/oamdma_srcC000_busypopFDFF_dmg08_cgb04c_out657665FF.gbc` | ❌ Fail |
-| `oamdma/oamdma_srcC000_busypopFFFF_dmg08_out65765576_cgb04c_out657655AA.gbc` | ❌ Fail |
-| `oamdma/oamdma_srcC000_busypush0001_dmg08_out4576AA34_cgb04c_out6576AA34.gbc` | ❌ Fail |
-| `oamdma/oamdma_srcC000_busypush8001_dmg08_out65221255_cgb04c_out65761255.gbc` | ❌ Fail |
-| `oamdma/oamdma_srcC000_busypushA001_2_dmg08_out4576AAFF_cgb04c_out6576AAFF.gbc` | ❌ Fail |
-| `oamdma/oamdma_srcC000_busypushA001_dmg08_out4576AA34_cgb04c_out6576AA55.gbc` | ❌ Fail |
-| `oamdma/oamdma_srcC000_busypushC001_2_dmg08_out4522FF34_cgb04c_out6576FF34.gbc` | ❌ Fail |
-| `oamdma/oamdma_srcC000_busypushC001_dmg08_out45221234_cgb04c_out6576AA34.gbc` | ❌ Fail |
-| `oamdma/oamdma_srcC000_busypushE001_dmg08_out45221234_cgb04c_out65761234.gbc` | ❌ Fail |
-| `oamdma/oamdma_srcC000_busypushF001_dmg08_out45221234_cgb04c_out65761234.gbc` | ❌ Fail |
-| `oamdma/oamdma_srcC000_busypushFE01_dmg08_out65221298_cgb04c_out65761298.gbc` | ❌ Fail |
-| `oamdma/oamdma_srcC000_busypushFEA1_dmg08_out65768700_cgb04c_out65768734.gbc` | ❌ Fail |
-| `oamdma/oamdma_srcC000_busypushFF01_dmg08_out657600DF_cgb04c_out657612DF.gbc` | ❌ Fail |
-| `oamdma/oamdma_srcC000_busyreadA000_1_dmg08_out5_cgb04c_out1.gbc` | ❌ Fail |
-| `oamdma/oamdma_srcC000_srambankchange_1_dmg08_out4_cgb04c_out0.gbc` | ❌ Fail |
-| `oamdma/oamdma_srcDF00_busypop7FFF_dmg08_out657665AA_cgb04c_out657655AA.gbc` | ❌ Fail |
-| `oamdma/oamdma_srcDF00_busypop9FFF_2_dmg08_out65765576_cgb04c_out657655FF.gbc` | ❌ Fail |
-| `oamdma/oamdma_srcDF00_busypop9FFF_dmg08_out65765576_cgb04c_out657655AA.gbc` | ❌ Fail |
-| `oamdma/oamdma_srcDF00_busypopBFFF_2_dmg08_out65766576_cgb04c_out6576FF76.gbc` | ❌ Fail |
-| `oamdma/oamdma_srcDF00_busypopBFFF_dmg08_out65766576_cgb04c_out65765576.gbc` | ❌ Fail |
-| `oamdma/oamdma_srcDF00_busypopDFFF_dmg08_cgb04c_out65766576.gbc` | ❌ Fail |
-| `oamdma/oamdma_srcDF00_busypopEFFF_dmg08_cgb04c_out65766576.gbc` | ❌ Fail |
-| `oamdma/oamdma_srcDF00_busypopFDFF_dmg08_cgb04c_out657665FF.gbc` | ❌ Fail |
-| `oamdma/oamdma_srcDF00_busypopFFFF_dmg08_out65765576_cgb04c_out657655AA.gbc` | ❌ Fail |
-| `oamdma/oamdma_srcDF00_busypush0001_dmg08_out4576AA34_cgb04c_out6576AA34.gbc` | ❌ Fail |
-| `oamdma/oamdma_srcDF00_busypush8001_dmg08_out65221255_cgb04c_out65761255.gbc` | ❌ Fail |
-| `oamdma/oamdma_srcDF00_busypushA001_2_dmg08_out4576AAFF_cgb04c_out6576AAFF.gbc` | ❌ Fail |
-| `oamdma/oamdma_srcDF00_busypushA001_dmg08_out4576AA34_cgb04c_out6576AA55.gbc` | ❌ Fail |
-| `oamdma/oamdma_srcDF00_busypushC001_2_dmg08_out4522FF34_cgb04c_out6576FF34.gbc` | ❌ Fail |
-| `oamdma/oamdma_srcDF00_busypushC001_dmg08_out45221234_cgb04c_out6576AA34.gbc` | ❌ Fail |
-| `oamdma/oamdma_srcDF00_busypushE001_dmg08_out45221234_cgb04c_out65761234.gbc` | ❌ Fail |
-| `oamdma/oamdma_srcDF00_busypushF001_dmg08_out45221234_cgb04c_out65761234.gbc` | ❌ Fail |
-| `oamdma/oamdma_srcDF00_busypushFE01_dmg08_out65221298_cgb04c_out65761298.gbc` | ❌ Fail |
-| `oamdma/oamdma_srcDF00_busypushFEA1_dmg08_out65768700_cgb04c_out65768734.gbc` | ❌ Fail |
-| `oamdma/oamdma_srcDF00_busypushFF01_dmg08_out657600DF_cgb04c_out657612DF.gbc` | ❌ Fail |
-| `oamdma/oamdma_srcE000_busypop7FFF_dmg08_out657665AA_cgb04c_outFFFFFFAA.gbc` | ❌ Fail |
-| `oamdma/oamdma_srcE000_busypop9FFF_2_dmg08_out65765576_cgb04c_outFFFF55FF.gbc` | ❌ Fail |
-| `oamdma/oamdma_srcE000_busypop9FFF_dmg08_out65765576_cgb04c_outFFFF55FF.gbc` | ❌ Fail |
-| `oamdma/oamdma_srcE000_busypopBFFF_2_dmg08_out65766576_cgb04c_outFFFFFFAA.gbc` | ❌ Fail |
-| `oamdma/oamdma_srcE000_busypopBFFF_dmg08_out65766576_cgb04c_outFFFFFFAA.gbc` | ❌ Fail |
-| `oamdma/oamdma_srcE000_busypopDFFF_dmg08_out65766576_cgb04c_outFFFF55AA.gbc` | ❌ Fail |
-| `oamdma/oamdma_srcE000_busypopEFFF_dmg08_out65766576_cgb04c_outFFFF55AA.gbc` | ❌ Fail |
-| `oamdma/oamdma_srcE000_busypopFDFF_dmg08_out657665FF_cgb04c_outFFFF55FF.gbc` | ❌ Fail |
-| `oamdma/oamdma_srcE000_busypopFE9F_dmg08_out6576FFFF_cgb04c_outFFFFFFFF.gbc` | ❌ Fail |
-| `oamdma/oamdma_srcE000_busypopFEFF_dmg08_out6576FFEF_cgb04c_outFFFFFFEF.gbc` | ❌ Fail |
-| `oamdma/oamdma_srcE000_busypopFF7F_dmg08_out6576FFAA_cgb04c_outFFFFFFAA.gbc` | ❌ Fail |
-| `oamdma/oamdma_srcE000_busypopFFFF_dmg08_out65765576_cgb04c_outFFFF55FF.gbc` | ❌ Fail |
-| `oamdma/oamdma_srcE000_busypush0001_dmg08_out4576AA34_cgb04c_out55FFAA34.gbc` | ❌ Fail |
-| `oamdma/oamdma_srcE000_busypush8001_dmg08_out65221255_cgb04c_outFFAA1255.gbc` | ❌ Fail |
-| `oamdma/oamdma_srcE000_busypushA001_2_dmg08_out4576AAFF_cgb04c_out55FFAAFF.gbc` | ❌ Fail |
-| `oamdma/oamdma_srcE000_busypushA001_dmg08_out4576AA34_cgb04c_out55FFAA34.gbc` | ❌ Fail |
-| `oamdma/oamdma_srcE000_busypushC001_2_dmg08_out4522FF34_cgb04c_outFFAAFF55.gbc` | ❌ Fail |
-| `oamdma/oamdma_srcE000_busypushC001_dmg08_out45221234_cgb04c_outFFAA1255.gbc` | ❌ Fail |
-| `oamdma/oamdma_srcE000_busypushE001_dmg08_out45221234_cgb04c_outFFFFAA55.gbc` | ❌ Fail |
-| `oamdma/oamdma_srcE000_busypushF001_dmg08_out45221234_cgb04c_outFFFFAA55.gbc` | ❌ Fail |
-| `oamdma/oamdma_srcE000_busypushFE01_dmg08_out65221298_cgb04c_outFFFFAAFF.gbc` | ❌ Fail |
-| `oamdma/oamdma_srcE000_busypushFEA1_dmg08_out65768700_cgb04c_outFFFFFF34.gbc` | ❌ Fail |
-| `oamdma/oamdma_srcE000_busypushFF01_dmg08_out657600DF_cgb04c_outFFFF12DF.gbc` | ❌ Fail |
-| `oamdma/oamdma_srcE000_busypushFF81_dmg08_out6576FF55_cgb04c_outFFFFFF55.gbc` | ❌ Fail |
-| `oamdma/oamdma_srcE000_readFE00_dmg08_out2_cgb04c_out0.gbc` | ❌ Fail |
-| `oamdma/oamdma_srcEF00_busypop7FFF_dmg08_out657665AA_cgb04c_outFFFFFFAA.gbc` | ❌ Fail |
-| `oamdma/oamdma_srcEF00_busypop9FFF_2_dmg08_out65765576_cgb04c_outFFFF55FF.gbc` | ❌ Fail |
-| `oamdma/oamdma_srcEF00_busypop9FFF_dmg08_out65765576_cgb04c_outFFFF55FF.gbc` | ❌ Fail |
-| `oamdma/oamdma_srcEF00_busypopBFFF_2_dmg08_out65766576_cgb04c_outFFFFFFAA.gbc` | ❌ Fail |
-| `oamdma/oamdma_srcEF00_busypopBFFF_dmg08_out65766576_cgb04c_outFFFFFFAA.gbc` | ❌ Fail |
-| `oamdma/oamdma_srcEF00_busypopDFFF_dmg08_out65766576_cgb04c_outFFFF55AA.gbc` | ❌ Fail |
-| `oamdma/oamdma_srcEF00_busypopEFFF_dmg08_out65766576_cgb04c_outFFFF55AA.gbc` | ❌ Fail |
-| `oamdma/oamdma_srcEF00_busypopFDFF_dmg08_out657665FF_cgb04c_outFFFF55FF.gbc` | ❌ Fail |
-| `oamdma/oamdma_srcEF00_busypopFE9F_dmg08_out6576FFFF_cgb04c_outFFFFFFFF.gbc` | ❌ Fail |
-| `oamdma/oamdma_srcEF00_busypopFEFF_dmg08_out6576FFEF_cgb04c_outFFFFFFEF.gbc` | ❌ Fail |
-| `oamdma/oamdma_srcEF00_busypopFF7F_dmg08_out6576FFAA_cgb04c_outFFFFFFAA.gbc` | ❌ Fail |
-| `oamdma/oamdma_srcEF00_busypopFFFF_dmg08_out65765576_cgb04c_outFFFF55FF.gbc` | ❌ Fail |
-| `oamdma/oamdma_srcEF00_busypush0001_dmg08_out4576AA34_cgb04c_out55FFAA34.gbc` | ❌ Fail |
-| `oamdma/oamdma_srcEF00_busypush8001_dmg08_out65221255_cgb04c_outFFAA1255.gbc` | ❌ Fail |
-| `oamdma/oamdma_srcEF00_busypushA001_2_dmg08_out4576AAFF_cgb04c_out55FFAAFF.gbc` | ❌ Fail |
-| `oamdma/oamdma_srcEF00_busypushA001_dmg08_out4576AA34_cgb04c_out55FFAA34.gbc` | ❌ Fail |
-| `oamdma/oamdma_srcEF00_busypushC001_2_dmg08_out4522FF34_cgb04c_outFFAAFF55.gbc` | ❌ Fail |
-| `oamdma/oamdma_srcEF00_busypushC001_dmg08_out45221234_cgb04c_outFFAA1255.gbc` | ❌ Fail |
-| `oamdma/oamdma_srcEF00_busypushE001_dmg08_out45221234_cgb04c_outFFFFAA55.gbc` | ❌ Fail |
-| `oamdma/oamdma_srcEF00_busypushF001_dmg08_out45221234_cgb04c_outFFFFAA55.gbc` | ❌ Fail |
-| `oamdma/oamdma_srcEF00_busypushFE01_dmg08_out65221298_cgb04c_outFFFFAAFF.gbc` | ❌ Fail |
-| `oamdma/oamdma_srcEF00_busypushFEA1_dmg08_out65768700_cgb04c_outFFFFFF34.gbc` | ❌ Fail |
-| `oamdma/oamdma_srcEF00_busypushFF01_dmg08_out657600DF_cgb04c_outFFFF12DF.gbc` | ❌ Fail |
-| `oamdma/oamdma_srcEF00_busypushFF81_dmg08_out6576FF55_cgb04c_outFFFFFF55.gbc` | ❌ Fail |
-| `oamdma/oamdma_srcF000_busypop7FFF_dmg08_out657665AA_cgb04c_outFFFFFFAA.gbc` | ❌ Fail |
-| `oamdma/oamdma_srcF000_busypop9FFF_2_dmg08_out65765576_cgb04c_outFFFF55FF.gbc` | ❌ Fail |
-| `oamdma/oamdma_srcF000_busypop9FFF_dmg08_out65765576_cgb04c_outFFFF55FF.gbc` | ❌ Fail |
-| `oamdma/oamdma_srcF000_busypopBFFF_2_dmg08_out65766576_cgb04c_outFFFFFFAA.gbc` | ❌ Fail |
-| `oamdma/oamdma_srcF000_busypopBFFF_dmg08_out65766576_cgb04c_outFFFFFFAA.gbc` | ❌ Fail |
-| `oamdma/oamdma_srcF000_busypopDFFF_dmg08_out65766576_cgb04c_outFFFF55AA.gbc` | ❌ Fail |
-| `oamdma/oamdma_srcF000_busypopEFFF_dmg08_out65766576_cgb04c_outFFFF55AA.gbc` | ❌ Fail |
-| `oamdma/oamdma_srcF000_busypopFDFF_dmg08_out657665FF_cgb04c_outFFFF55FF.gbc` | ❌ Fail |
-| `oamdma/oamdma_srcF000_busypopFE9F_dmg08_out6576FFFF_cgb04c_outFFFFFFFF.gbc` | ❌ Fail |
-| `oamdma/oamdma_srcF000_busypopFEFF_dmg08_out6576FFEF_cgb04c_outFFFFFFEF.gbc` | ❌ Fail |
-| `oamdma/oamdma_srcF000_busypopFF7F_dmg08_out6576FFAA_cgb04c_outFFFFFFAA.gbc` | ❌ Fail |
-| `oamdma/oamdma_srcF000_busypopFFFF_dmg08_out65765576_cgb04c_outFFFF55FF.gbc` | ❌ Fail |
-| `oamdma/oamdma_srcF000_busypush0001_dmg08_out4576AA34_cgb04c_out55FFAA34.gbc` | ❌ Fail |
-| `oamdma/oamdma_srcF000_busypush8001_dmg08_out65221255_cgb04c_outFFAA1255.gbc` | ❌ Fail |
-| `oamdma/oamdma_srcF000_busypushA001_2_dmg08_out4576AAFF_cgb04c_out55FFAAFF.gbc` | ❌ Fail |
-| `oamdma/oamdma_srcF000_busypushA001_dmg08_out4576AA34_cgb04c_out55FFAA34.gbc` | ❌ Fail |
-| `oamdma/oamdma_srcF000_busypushC001_2_dmg08_out4522FF34_cgb04c_outFFAAFF55.gbc` | ❌ Fail |
-| `oamdma/oamdma_srcF000_busypushC001_dmg08_out45221234_cgb04c_outFFAA1255.gbc` | ❌ Fail |
-| `oamdma/oamdma_srcF000_busypushE001_dmg08_out45221234_cgb04c_outFFFFAA55.gbc` | ❌ Fail |
-| `oamdma/oamdma_srcF000_busypushF001_dmg08_out45221234_cgb04c_outFFFFAA55.gbc` | ❌ Fail |
-| `oamdma/oamdma_srcF000_busypushFE01_dmg08_out65221298_cgb04c_outFFFFAAFF.gbc` | ❌ Fail |
-| `oamdma/oamdma_srcF000_busypushFEA1_dmg08_out65768700_cgb04c_outFFFFFF34.gbc` | ❌ Fail |
-| `oamdma/oamdma_srcF000_busypushFF01_dmg08_out657600DF_cgb04c_outFFFF12DF.gbc` | ❌ Fail |
-| `oamdma/oamdma_srcF000_busypushFF81_dmg08_out6576FF55_cgb04c_outFFFFFF55.gbc` | ❌ Fail |
-| `oamdma/oamdma_srcF000_busyread0000_1_dmg08_out9_cgb04c_out0.gbc` | ❌ Fail |
-| `oamdma/oamdma_srcF000_busyread8000_dmg08_cgb04c_out3.gbc` | ❌ Fail |
-| `oamdma/oamdma_srcF000_busyreadA000_dmg08_out6_cgb04c_out0.gbc` | ❌ Fail |
-| `oamdma/oamdma_srcF000_busyreadC000_dmg08_out6_cgb_xoutblank.gbc` | ❌ Fail |
-| `oamdma/oamdma_srcFD00_readFE00_dmg08_out2_cgb04c_out0.gbc` | ❌ Fail |
-| `oamdma/oamdma_srcFE00_busypop7FFF_dmg08_out657665AA_cgb04c_outFFFFFFAA.gbc` | ❌ Fail |
-| `oamdma/oamdma_srcFE00_busypop9FFF_2_dmg08_out65765576_cgb04c_outFFFF55FF.gbc` | ❌ Fail |
-| `oamdma/oamdma_srcFE00_busypop9FFF_dmg08_out65765576_cgb04c_outFFFF55FF.gbc` | ❌ Fail |
-| `oamdma/oamdma_srcFE00_busypopBFFF_2_dmg08_out65766576_cgb04c_outFFFFFFAA.gbc` | ❌ Fail |
-| `oamdma/oamdma_srcFE00_busypopBFFF_dmg08_out65766576_cgb04c_outFFFFFFAA.gbc` | ❌ Fail |
-| `oamdma/oamdma_srcFE00_busypopDFFF_dmg08_out65766576_cgb04c_outFFFF55AA.gbc` | ❌ Fail |
-| `oamdma/oamdma_srcFE00_busypopEFFF_dmg08_out65766576_cgb04c_outFFFF55AA.gbc` | ❌ Fail |
-| `oamdma/oamdma_srcFE00_busypopFDFF_dmg08_out657665FF_cgb04c_outFFFF55FF.gbc` | ❌ Fail |
-| `oamdma/oamdma_srcFE00_busypopFE9F_dmg08_out6576FFFF_cgb04c_outFFFFFFFF.gbc` | ❌ Fail |
-| `oamdma/oamdma_srcFE00_busypopFEFF_dmg08_out6576FFEF_cgb04c_outFFFFFFEF.gbc` | ❌ Fail |
-| `oamdma/oamdma_srcFE00_busypopFF7F_dmg08_out6576FFAA_cgb04c_outFFFFFFAA.gbc` | ❌ Fail |
-| `oamdma/oamdma_srcFE00_busypopFFFF_dmg08_out65765576_cgb04c_outFFFF55FF.gbc` | ❌ Fail |
-| `oamdma/oamdma_srcFE00_busypush0001_dmg08_out4576AA34_cgb04c_out55FFAA34.gbc` | ❌ Fail |
-| `oamdma/oamdma_srcFE00_busypush8001_dmg08_out65221255_cgb04c_outFFAA1255.gbc` | ❌ Fail |
-| `oamdma/oamdma_srcFE00_busypushA001_2_dmg08_out4576AAFF_cgb04c_out55FFAAFF.gbc` | ❌ Fail |
-| `oamdma/oamdma_srcFE00_busypushA001_dmg08_out4576AA34_cgb04c_out55FFAA34.gbc` | ❌ Fail |
-| `oamdma/oamdma_srcFE00_busypushC001_2_dmg08_out4522FF34_cgb04c_outFFAAFF55.gbc` | ❌ Fail |
-| `oamdma/oamdma_srcFE00_busypushC001_dmg08_out45221234_cgb04c_outFFAA1255.gbc` | ❌ Fail |
-| `oamdma/oamdma_srcFE00_busypushE001_dmg08_out45221234_cgb04c_outFFFFAA55.gbc` | ❌ Fail |
-| `oamdma/oamdma_srcFE00_busypushF001_dmg08_out45221234_cgb04c_outFFFFAA55.gbc` | ❌ Fail |
-| `oamdma/oamdma_srcFE00_busypushFE01_dmg08_out65221298_cgb04c_outFFFFAAFF.gbc` | ❌ Fail |
-| `oamdma/oamdma_srcFE00_busypushFEA1_dmg08_out65768700_cgb04c_outFFFFFF34.gbc` | ❌ Fail |
-| `oamdma/oamdma_srcFE00_busypushFF01_dmg08_out657600DF_cgb04c_outFFFF12DF.gbc` | ❌ Fail |
-| `oamdma/oamdma_srcFE00_busypushFF81_dmg08_out6576FF55_cgb04c_outFFFFFF55.gbc` | ❌ Fail |
-| `oamdma/oamdma_srcFE00_busyread0000_dmg08_cgb04c_out0.gbc` | ❌ Fail |
-| `oamdma/oamdma_srcFE00_busyread8000_dmg08_cgb04c_out3.gbc` | ❌ Fail |
-| `oamdma/oamdma_srcFE00_busyreadC000_dmg08_out0_cgb_xoutblank.gbc` | ❌ Fail |
-| `oamdma/oamdma_srcFE00_readFE00_dmg08_cgb04c_out0.gbc` | ❌ Fail |
-| `oamdma/oamdma_srcFF00_busypop7FFF_dmg08_out657665AA_cgb04c_outFFFFFFAA.gbc` | ❌ Fail |
-| `oamdma/oamdma_srcFF00_busypop9FFF_2_dmg08_out65765576_cgb04c_outFFFF55FF.gbc` | ❌ Fail |
-| `oamdma/oamdma_srcFF00_busypop9FFF_dmg08_out65765576_cgb04c_outFFFF55FF.gbc` | ❌ Fail |
-| `oamdma/oamdma_srcFF00_busypopBFFF_2_dmg08_out65766576_cgb04c_outFFFFFFAA.gbc` | ❌ Fail |
-| `oamdma/oamdma_srcFF00_busypopBFFF_dmg08_out65766576_cgb04c_outFFFFFFAA.gbc` | ❌ Fail |
-| `oamdma/oamdma_srcFF00_busypopDFFF_dmg08_out65766576_cgb04c_outFFFF55AA.gbc` | ❌ Fail |
-| `oamdma/oamdma_srcFF00_busypopEFFF_dmg08_out65766576_cgb04c_outFFFF55AA.gbc` | ❌ Fail |
-| `oamdma/oamdma_srcFF00_busypopFDFF_dmg08_out657665FF_cgb04c_outFFFF55FF.gbc` | ❌ Fail |
-| `oamdma/oamdma_srcFF00_busypopFE9F_dmg08_out6576FFFF_cgb04c_outFFFFFFFF.gbc` | ❌ Fail |
-| `oamdma/oamdma_srcFF00_busypopFEFF_dmg08_out6576FFEF_cgb04c_outFFFFFFEF.gbc` | ❌ Fail |
-| `oamdma/oamdma_srcFF00_busypopFF7F_dmg08_out6576FFAA_cgb04c_outFFFFFFAA.gbc` | ❌ Fail |
-| `oamdma/oamdma_srcFF00_busypopFFFF_dmg08_out65765576_cgb04c_outFFFF55FF.gbc` | ❌ Fail |
-| `oamdma/oamdma_srcFF00_busypush0001_dmg08_out4576AA34_cgb04c_out55FFAA34.gbc` | ❌ Fail |
-| `oamdma/oamdma_srcFF00_busypush8001_dmg08_out65221255_cgb04c_outFFAA1255.gbc` | ❌ Fail |
-| `oamdma/oamdma_srcFF00_busypushA001_2_dmg08_out4576AAFF_cgb04c_out55FFAAFF.gbc` | ❌ Fail |
-| `oamdma/oamdma_srcFF00_busypushA001_dmg08_out4576AA34_cgb04c_out55FFAA34.gbc` | ❌ Fail |
-| `oamdma/oamdma_srcFF00_busypushC001_2_dmg08_out4522FF34_cgb04c_outFFAAFF55.gbc` | ❌ Fail |
-| `oamdma/oamdma_srcFF00_busypushC001_dmg08_out45221234_cgb04c_outFFAA1255.gbc` | ❌ Fail |
-| `oamdma/oamdma_srcFF00_busypushE001_dmg08_out45221234_cgb04c_outFFFFAA55.gbc` | ❌ Fail |
-| `oamdma/oamdma_srcFF00_busypushF001_dmg08_out45221234_cgb04c_outFFFFAA55.gbc` | ❌ Fail |
-| `oamdma/oamdma_srcFF00_busypushFE01_dmg08_out65221298_cgb04c_outFFFFAAFF.gbc` | ❌ Fail |
-| `oamdma/oamdma_srcFF00_busypushFEA1_dmg08_out65768700_cgb04c_outFFFFFF34.gbc` | ❌ Fail |
-| `oamdma/oamdma_srcFF00_busypushFF01_dmg08_out657600DF_cgb04c_outFFFF12DF.gbc` | ❌ Fail |
-| `oamdma/oamdma_srcFF00_busypushFF81_dmg08_out6576FF55_cgb04c_outFFFFFF55.gbc` | ❌ Fail |
-| `oamdma/oamdma_srcFF00_busyread0000_dmg08_out1_cgb04c_out0.gbc` | ❌ Fail |
-| `oamdma/oamdma_srcFF00_busyread8000_dmg08_cgb04c_out3.gbc` | ❌ Fail |
-| `oamdma/oamdma_srcFF00_busyreadA000_dmg08_out1_cgb04c_out0.gbc` | ❌ Fail |
-| `oamdma/oamdma_srcFF00_busyreadC000_dmg08_out1_cgb_xoutblank.gbc` | ❌ Fail |
-| `oamdma/oamdma_srcFF00_readFE00_dmg08_out1_cgb04c_out0.gbc` | ❌ Fail |
-| `oamdma/oamdma_srcFF00_readFE45_dmg08_out1_cgb04c_out0.gbc` | ❌ Fail |
-| `oamdma/oamdmasrc80_halt_lycirq_read8000_dmg08_cgb04c_out81.gbc` | ❌ Fail |
-| `oamdma/oamdmasrc80_halt_m2irq_read8000_dmg08_cgb04c_out81.gbc` | ❌ Fail |
-| `oamdma/oamdmasrcC000_hdmasrc0000_cgb04c_out0A940C0D.gbc` | ❌ Fail |
-| `oamdma/oamdmasrcC0_speedchange_readC000_cgb04c_out11.gbc` | ❌ Fail |
-| `scx_during_m3/scx1_scx0_during_m3_1.gbc` | ❌ Fail |
-| `scx_during_m3/scx2_scx0_during_m3_1.gbc` | ❌ Fail |
-| `scx_during_m3/scx2_scx1_during_m3_1.gbc` | ❌ Fail |
-| `scx_during_m3/scx_0060c0/scx_during_m3_2.gbc` | ❌ Fail |
-| `scx_during_m3/scx_0060c0/scx_during_m3_3.gbc` | ❌ Fail |
-| `scx_during_m3/scx_0060c0/scx_during_m3_4.gbc` | ❌ Fail |
-| `scx_during_m3/scx_0060c0/scx_during_m3_5.gbc` | ❌ Fail |
-| `scx_during_m3/scx_0060c0/scx_during_m3_6.gbc` | ❌ Fail |
-| `scx_during_m3/scx_0063c0/scx_during_m3_1.gbc` | ❌ Fail |
-| `scx_during_m3/scx_0063c0/scx_during_m3_2.gbc` | ❌ Fail |
-| `scx_during_m3/scx_0063c0/scx_during_m3_3.gbc` | ❌ Fail |
-| `scx_during_m3/scx_0063c0/scx_during_m3_4.gbc` | ❌ Fail |
-| `scx_during_m3/scx_0063c0/scx_during_m3_5.gbc` | ❌ Fail |
-| `scx_during_m3/scx_0063c0/scx_during_m3_6.gbc` | ❌ Fail |
-| `scx_during_m3/scx_0360c0/scx_during_m3_2.gbc` | ❌ Fail |
-| `scx_during_m3/scx_0360c0/scx_during_m3_3.gbc` | ❌ Fail |
-| `scx_during_m3/scx_0360c0/scx_during_m3_4.gbc` | ❌ Fail |
-| `scx_during_m3/scx_0360c0/scx_during_m3_5.gbc` | ❌ Fail |
-| `scx_during_m3/scx_0360c0/scx_during_m3_6.gbc` | ❌ Fail |
-| `scx_during_m3/scx_0363c0/scx_during_m3_1.gbc` | ❌ Fail |
-| `scx_during_m3/scx_0363c0/scx_during_m3_2.gbc` | ❌ Fail |
-| `scx_during_m3/scx_0363c0/scx_during_m3_3.gbc` | ❌ Fail |
-| `scx_during_m3/scx_0363c0/scx_during_m3_4.gbc` | ❌ Fail |
-| `scx_during_m3/scx_0363c0/scx_during_m3_5.gbc` | ❌ Fail |
-| `scx_during_m3/scx_0363c0/scx_during_m3_6.gbc` | ❌ Fail |
-| `scx_during_m3/scx_0367c0/scx_during_m3_1.gbc` | ❌ Fail |
-| `scx_during_m3/scx_0367c0/scx_during_m3_2.gbc` | ❌ Fail |
-| `scx_during_m3/scx_0367c0/scx_during_m3_3.gbc` | ❌ Fail |
-| `scx_during_m3/scx_0367c0/scx_during_m3_4.gbc` | ❌ Fail |
-| `scx_during_m3/scx_0367c0/scx_during_m3_5.gbc` | ❌ Fail |
-| `scx_during_m3/scx_0367c0/scx_during_m3_6.gbc` | ❌ Fail |
-| `scx_during_m3/scx_0761c0/scx_during_m3_1.gbc` | ❌ Fail |
-| `scx_during_m3/scx_0761c0/scx_during_m3_2.gbc` | ❌ Fail |
-| `scx_during_m3/scx_0761c0/scx_during_m3_3.gbc` | ❌ Fail |
-| `scx_during_m3/scx_0761c0/scx_during_m3_4.gbc` | ❌ Fail |
-| `scx_during_m3/scx_0761c0/scx_during_m3_5.gbc` | ❌ Fail |
-| `scx_during_m3/scx_0761c0/scx_during_m3_6.gbc` | ❌ Fail |
-| `scx_during_m3/scx_attrib_during_m3_spx1_ds.gbc` | ❌ Fail |
-| `scx_during_m3/scx_attrib_during_m3_spx2_ds.gbc` | ❌ Fail |
-| `scx_during_m3/scx_during_m3_spx0.gbc` | ❌ Fail |
-| `scx_during_m3/scx_during_m3_spx1.gbc` | ❌ Fail |
-| `scx_during_m3/scx_during_m3_spx2.gbc` | ❌ Fail |
-| `scx_during_m3/scx_during_m3_spx2_ds.gbc` | ❌ Fail |
-| `scx_during_m3/scx_m3_extend_1_dmg08_cgb04c_out3.gbc` | ❌ Fail |
-| `scx_during_m3/scx_m3_extend_ds_1_cgb04c_out3.gbc` | ❌ Fail |
-| `scy/scx3/scy_during_m3_1.gbc` | ❌ Fail |
-| `scy/scx3/scy_during_m3_2.gbc` | ❌ Fail |
-| `scy/scx3/scy_during_m3_3.gbc` | ❌ Fail |
-| `scy/scx3/scy_during_m3_4.gbc` | ❌ Fail |
-| `scy/scx3/scy_during_m3_5.gbc` | ❌ Fail |
-| `scy/scx3/scy_during_m3_6.gbc` | ❌ Fail |
-| `scy/scy_during_m3_1.gbc` | ❌ Fail |
-| `scy/scy_during_m3_2.gbc` | ❌ Fail |
-| `scy/scy_during_m3_3.gbc` | ❌ Fail |
-| `scy/scy_during_m3_4.gbc` | ❌ Fail |
-| `scy/scy_during_m3_5.gbc` | ❌ Fail |
-| `scy/scy_during_m3_6.gbc` | ❌ Fail |
-| `scy/scy_during_m3_ds_1.gbc` | ❌ Fail |
-| `scy/scy_during_m3_ds_2.gbc` | ❌ Fail |
-| `scy/scy_during_m3_ds_3.gbc` | ❌ Fail |
-| `scy/scy_during_m3_ds_4.gbc` | ❌ Fail |
-| `scy/scy_during_m3_ds_5.gbc` | ❌ Fail |
-| `scy/scy_during_m3_ds_6.gbc` | ❌ Fail |
-| `scy/scy_during_m3_ds_7.gbc` | ❌ Fail |
-| `scy/scy_during_m3_spx08_1.gbc` | ❌ Fail |
-| `scy/scy_during_m3_spx08_2.gbc` | ❌ Fail |
-| `scy/scy_during_m3_spx08_3.gbc` | ❌ Fail |
-| `scy/scy_during_m3_spx08_4.gbc` | ❌ Fail |
-| `scy/scy_during_m3_spx08_ds_1.gbc` | ❌ Fail |
-| `scy/scy_during_m3_spx08_ds_2.gbc` | ❌ Fail |
-| `scy/scy_during_m3_spx08_ds_3.gbc` | ❌ Fail |
-| `scy/scy_during_m3_spx08_ds_4.gbc` | ❌ Fail |
-| `scy/scy_during_m3_spx09_1.gbc` | ❌ Fail |
-| `scy/scy_during_m3_spx09_2.gbc` | ❌ Fail |
-| `scy/scy_during_m3_spx09_3.gbc` | ❌ Fail |
-| `scy/scy_during_m3_spx09_4.gbc` | ❌ Fail |
-| `scy/scy_during_m3_spx09_ds_1.gbc` | ❌ Fail |
-| `scy/scy_during_m3_spx09_ds_2.gbc` | ❌ Fail |
-| `scy/scy_during_m3_spx09_ds_3.gbc` | ❌ Fail |
-| `scy/scy_during_m3_spx09_ds_4.gbc` | ❌ Fail |
-| `scy/scy_during_m3_spx0A_1.gbc` | ❌ Fail |
-| `scy/scy_during_m3_spx0A_2.gbc` | ❌ Fail |
-| `scy/scy_during_m3_spx0A_3.gbc` | ❌ Fail |
-| `scy/scy_during_m3_spx0A_4.gbc` | ❌ Fail |
-| `scy/scy_during_m3_spx0B_1.gbc` | ❌ Fail |
-| `scy/scy_during_m3_spx0B_2.gbc` | ❌ Fail |
-| `scy/scy_during_m3_spx0B_3.gbc` | ❌ Fail |
-| `scy/scy_during_m3_spx0B_4.gbc` | ❌ Fail |
-| `serial/start_wait_trigger_int8_read_if_2_dmg08_outE8_cgb04c_outE0.gbc` | ❌ Fail |
-| `sound/ch1_duty0_pos6_to_pos7_timing_ds_2_cgb04c_outaudio1.gbc` | ❌ Fail |
-| `sound/ch1_duty0_pos6_to_pos7_timing_ds_4_cgb04c_outaudio1.gbc` | ❌ Fail |
-| `sound/ch1_duty0_pos6_to_pos7_timing_ds_6_cgb04c_outaudio1.gbc` | ❌ Fail |
-| `sound/ch1_init_pos_1_dmg08_outaudio0_cgb04c_outaudio1.gbc` | ❌ Fail |
-| `sound/ch1_init_pos_2_dmg08_cgb04c_outaudio1.gbc` | ❌ Fail |
-| `sound/ch1_init_pos_3_dmg08_cgb04c_outaudio1.gbc` | ❌ Fail |
-| `sound/ch1_init_pos_4_dmg08_outaudio1_cgb04c_outaudio0.gbc` | ❌ Fail |
-| `sound/ch1_init_pos_5_dmg08_outaudio1_cgb04c_outaudio0.gbc` | ❌ Fail |
-| `sound/ch1_init_pos_8_dmg08_outaudio0_cgb04c_outaudio1.gbc` | ❌ Fail |
-| `sound/ch1_init_reset_sweep_counter_timing_10_dmg08_outaudio0_cgb04c_outaudio1.gbc` | ❌ Fail |
-| `sound/ch1_init_reset_sweep_counter_timing_4_dmg08_outaudio1_cgb04c_outaudio0.gbc` | ❌ Fail |
-| `sound/ch2_init_env_counter_timing_2_dmg08_outaudio1_cgb04c_outaudio0.gbc` | ❌ Fail |
-| `sound/ch2_init_env_counter_timing_3_dmg08_outaudio1_cgb04c_outaudio0.gbc` | ❌ Fail |
-| `sound/ch2_init_env_counter_timing_4_dmg08_cgb04c_outaudio1.gbc` | ❌ Fail |
-| `sound/ch2_init_reset_env_counter_timing_11_dmg08_outaudio0_cgb04c_outaudio1.gbc` | ❌ Fail |
-| `sound/ch2_init_reset_env_counter_timing_15_dmg08_outaudio1_cgb04c_outaudio0.gbc` | ❌ Fail |
-| `sound/ch2_init_reset_env_counter_timing_5_dmg08_outaudio0_cgb04c_outaudio1.gbc` | ❌ Fail |
-| `sound/ch2_init_reset_env_counter_timing_7_dmg08_outaudio1_cgb04c_outaudio0.gbc` | ❌ Fail |
-| `sound/ch2_late_reset_nr52_2b_dmg08_cgb04c_out0.gbc` | ❌ Fail |
-| `sound/ch2_late_reset_nr52_ds_2b_cgb04c_out0.gbc` | ❌ Fail |
-| `speedchange/speedchange2_ch1_duty0_pos6_to_pos7_timing_ds_2_cgb04c_outaudio1.gbc` | ❌ Fail |
-| `speedchange/speedchange2_ch1_duty0_pos6_to_pos7_timing_nop_2_cgb04c_outaudio1.gbc` | ❌ Fail |
-| `speedchange/speedchange2_ch1_duty0_pos6_to_pos7_timing_nop_ds_2_cgb04c_outaudio1.gbc` | ❌ Fail |
-| `speedchange/speedchange2_lcdoff_m2int_m3stat_scx2_2_cgb04c_out0.gbc` | ❌ Fail |
-| `speedchange/speedchange2_lcdoff_nop_m2int_m3stat_scx1_1_cgb04c_out3.gbc` | ❌ Fail |
-| `speedchange/speedchange2_lcdoff_nopx2_m2int_m3stat_scx2_2_cgb04c_out0.gbc` | ❌ Fail |
-| `speedchange/speedchange2_nop_ch1_duty0_pos6_to_pos7_timing_ds_2_cgb04c_outaudio1.gbc` | ❌ Fail |
-| `speedchange/speedchange2_nop_lcdoff_m2int_m3stat_scx2_2_cgb04c_out0.gbc` | ❌ Fail |
-| `speedchange/speedchange2_nop_lcdoff_nop_m2int_m3stat_scx1_1_cgb04c_out3.gbc` | ❌ Fail |
-| `speedchange/speedchange2_nop_lcdoff_nopx2_m2int_m3stat_scx2_2_cgb04c_out0.gbc` | ❌ Fail |
-| `speedchange/speedchange3_ch1_duty0_pos6_to_pos7_timing_2_cgb04c_outaudio1.gbc` | ❌ Fail |
-| `speedchange/speedchange3_ch1_duty0_pos6_to_pos7_timing_nop_2_cgb04c_outaudio1.gbc` | ❌ Fail |
-| `speedchange/speedchange3_nop_ch1_duty0_pos6_to_pos7_timing_2_cgb04c_outaudio1.gbc` | ❌ Fail |
-| `speedchange/speedchange_ch1_duty0_pos6_to_pos7_timing_2_cgb04c_outaudio1.gbc` | ❌ Fail |
-| `speedchange/speedchange_ch1_duty0_pos6_to_pos7_timing_ds_2_cgb04c_outaudio1.gbc` | ❌ Fail |
-| `speedchange/speedchange_ch1_duty0_pos6_to_pos7_timing_nop_2_cgb04c_outaudio1.gbc` | ❌ Fail |
-| `speedchange/speedchange_ch1_nr4init_duty0_pos6_to_pos7_timing_2_cgb04c_outaudio1.gbc` | ❌ Fail |
-| `speedchange/speedchange_ly44_m3_stat_2_cgb04c_outC2.gbc` | ❌ Fail |
-| `sprites/10spritesPrLine_10xposA7_m0irq_2_dmg08_cgb04c_out2.gbc` | ❌ Fail |
-| `sprites/10spritesPrLine_m3stat_ds_1_cgb04c_out3.gbc` | ❌ Fail |
-| `sprites/10spritesprline_1xposa0_m3stat_ds_1_cgb04c_out3.gbc` | ❌ Fail |
-| `sprites/10spritesprline_1xposa1_m3stat_ds_1_cgb04c_out3.gbc` | ❌ Fail |
-| `sprites/10spritesprline_1xposa2_m3stat_ds_1_cgb04c_out3.gbc` | ❌ Fail |
-| `sprites/10spritesprline_1xposa3_m3stat_ds_1_cgb04c_out3.gbc` | ❌ Fail |
-| `sprites/10spritesprline_1xposa4_m3stat_ds_1_cgb04c_out3.gbc` | ❌ Fail |
-| `sprites/10spritesprline_1xposa5_m3stat_ds_1_cgb04c_out3.gbc` | ❌ Fail |
-| `sprites/10spritesprline_1xposa6_m3stat_ds_1_cgb04c_out3.gbc` | ❌ Fail |
-| `sprites/10spritesprline_1xposa7_m3stat_ds_1_cgb04c_out3.gbc` | ❌ Fail |
-| `sprites/10spritesprline_2overlap1_m3stat_ds_1_cgb04c_out3.gbc` | ❌ Fail |
-| `sprites/10spritesprline_2overlap2_m3stat_ds_1_cgb04c_out3.gbc` | ❌ Fail |
-| `sprites/10spritesprline_2overlap3_m3stat_ds_1_cgb04c_out3.gbc` | ❌ Fail |
-| `sprites/10spritesprline_2overlap4_m3stat_ds_1_cgb04c_out3.gbc` | ❌ Fail |
-| `sprites/10spritesprline_2overlap5_m3stat_ds_1_cgb04c_out3.gbc` | ❌ Fail |
-| `sprites/10spritesprline_2overlap6_m3stat_ds_1_cgb04c_out3.gbc` | ❌ Fail |
-| `sprites/10spritesprline_2overlap7_m3stat_ds_1_cgb04c_out3.gbc` | ❌ Fail |
-| `sprites/10spritesprline_2overlap8_m3stat_ds_1_cgb04c_out3.gbc` | ❌ Fail |
-| `sprites/10spritesprline_2xposa2overlap8_m3stat_ds_1_cgb04c_out3.gbc` | ❌ Fail |
-| `sprites/10spritesprline_2xposa7overlap8_m3stat_ds_1_cgb04c_out3.gbc` | ❌ Fail |
-| `sprites/10spritesprline_3overlap8_m3stat_ds_1_cgb04c_out3.gbc` | ❌ Fail |
-| `sprites/1spritesPrLine_1sprite8pBgCover_m3stat_ds_1_cgb04c_out3.gbc` | ❌ Fail |
-| `sprites/1spritesPrLine_1sprite8pBgPrior_m3stat_ds_1_cgb04c_out3.gbc` | ❌ Fail |
-| `sprites/1spritesPrLine_m3stat_ds_1_cgb04c_out3.gbc` | ❌ Fail |
-| `sprites/2spritesPrLine_m3stat_ds_1_cgb04c_out3.gbc` | ❌ Fail |
-| `sprites/3spritesPrLine_m3stat_ds_1_cgb04c_out3.gbc` | ❌ Fail |
-| `sprites/4spritesPrLine_m3stat_ds_1_cgb04c_out3.gbc` | ❌ Fail |
-| `sprites/5spritesPrLine_m3stat_ds_1_cgb04c_out3.gbc` | ❌ Fail |
-| `sprites/6spritesPrLine_m3stat_ds_1_cgb04c_out3.gbc` | ❌ Fail |
-| `sprites/7spritesPrLine_m3stat_ds_1_cgb04c_out3.gbc` | ❌ Fail |
-| `sprites/8spritesPrLine_m3stat_ds_1_cgb04c_out3.gbc` | ❌ Fail |
-| `sprites/9spritesPrLine_m3stat_ds_1_cgb04c_out3.gbc` | ❌ Fail |
-| `sprites/enable/late_disable_ds_3_cgb04c_out3.gbc` | ❌ Fail |
-| `sprites/late_disable_1_dmg08_out0.gb` | ❌ Fail |
-| `sprites/late_disable_ds_1_cgb04c_out3.gbc` | ❌ Fail |
-| `sprites/late_sizechange2_sp00_ds_1_cgb04c_out3.gbc` | ❌ Fail |
-| `sprites/late_sizechange2_sp01_ds_1_cgb04c_out3.gbc` | ❌ Fail |
-| `sprites/late_sizechange2_sp39_ds_1_cgb04c_out3.gbc` | ❌ Fail |
-| `sprites/late_sizechange_2_dmg08_out0_cgb04c_out3.gbc` | ❌ Fail |
-| `sprites/late_sizechange_ds_1_cgb04c_out0.gbc` | ❌ Fail |
-| `sprites/late_sizechange_sp00_ds_2_cgb04c_out3.gbc` | ❌ Fail |
-| `sprites/late_sizechange_sp01_2_dmg08_out0_cgb04c_out3.gbc` | ❌ Fail |
-| `sprites/late_sizechange_sp01_ds_2_cgb04c_out3.gbc` | ❌ Fail |
-| `sprites/late_sizechange_sp39_2_dmg08_out0_cgb04c_out3.gbc` | ❌ Fail |
-| `sprites/late_sizechange_sp39_ds_2_cgb04c_out3.gbc` | ❌ Fail |
-| `sprites/mix_m3stat_ds_1_cgb04c_out3.gbc` | ❌ Fail |
-| `sprites/space/10spritesPrLine_late_scx4_ds_2_cgb04c_out3.gbc` | ❌ Fail |
-| `sprites/space/10spritesPrLine_nr10space10_m3stat_ds_1_cgb04c_out3.gbc` | ❌ Fail |
-| `sprites/space/10spritesPrLine_nr10space11_m3stat_ds_1_cgb04c_out3.gbc` | ❌ Fail |
-| `sprites/space/10spritesPrLine_nr10space12_m3stat_ds_1_cgb04c_out3.gbc` | ❌ Fail |
-| `sprites/space/10spritesPrLine_nr10space13_m3stat_ds_1_cgb04c_out3.gbc` | ❌ Fail |
-| `sprites/space/10spritesPrLine_nr10space1_m3stat_ds_1_cgb04c_out3.gbc` | ❌ Fail |
-| `sprites/space/10spritesPrLine_nr10space2_m3stat_ds_1_cgb04c_out3.gbc` | ❌ Fail |
-| `sprites/space/10spritesPrLine_nr10space3_m3stat_ds_1_cgb04c_out3.gbc` | ❌ Fail |
-| `sprites/space/10spritesPrLine_nr10space4_m3stat_ds_1_cgb04c_out3.gbc` | ❌ Fail |
-| `sprites/space/10spritesPrLine_nr10space5_m3stat_ds_1_cgb04c_out3.gbc` | ❌ Fail |
-| `sprites/space/10spritesPrLine_nr10space6_m3stat_ds_1_cgb04c_out3.gbc` | ❌ Fail |
-| `sprites/space/10spritesPrLine_nr10space7_m3stat_ds_1_cgb04c_out3.gbc` | ❌ Fail |
-| `sprites/space/10spritesPrLine_nr10space8_m3stat_ds_1_cgb04c_out3.gbc` | ❌ Fail |
-| `sprites/space/10spritesPrLine_nr10space9_m3stat_ds_1_cgb04c_out3.gbc` | ❌ Fail |
-| `sprites/space/10spritesPrLine_nr1space4_m3stat_ds_1_cgb04c_out3.gbc` | ❌ Fail |
-| `sprites/space/10spritesPrLine_scx1_m3stat_ds_1_cgb04c_out3.gbc` | ❌ Fail |
-| `sprites/space/10spritesPrLine_scx2_m3stat_ds_1_cgb04c_out3.gbc` | ❌ Fail |
-| `sprites/space/10spritesPrLine_scx3_m3stat_ds_1_cgb04c_out3.gbc` | ❌ Fail |
-| `sprites/space/10spritesPrLine_scx4_m3stat_ds_1_cgb04c_out3.gbc` | ❌ Fail |
-| `sprites/space/10spritesPrLine_scx4_nr1space4_m3stat_ds_1_cgb04c_out3.gbc` | ❌ Fail |
-| `sprites/space/10spritesPrLine_scx5_m3stat_ds_1_cgb04c_out3.gbc` | ❌ Fail |
-| `sprites/space/10spritesPrLine_scx6_m3stat_ds_1_cgb04c_out3.gbc` | ❌ Fail |
-| `sprites/space/10spritesPrLine_scx7_m3stat_ds_1_cgb04c_out3.gbc` | ❌ Fail |
-| `sprites/space/10spritesPrLine_wx0_m3stat_ds_2_cgb04c_out0.gbc` | ❌ Fail |
-| `sprites/space/10spritesPrLine_wx1_m3stat_ds_2_cgb04c_out0.gbc` | ❌ Fail |
-| `sprites/space/10spritesPrLine_wx2_m3stat_ds_2_cgb04c_out0.gbc` | ❌ Fail |
-| `sprites/space/10spritesPrLine_wx3_m3stat_ds_2_cgb04c_out0.gbc` | ❌ Fail |
-| `sprites/space/10spritesPrLine_wx4_m3stat_ds_2_cgb04c_out0.gbc` | ❌ Fail |
-| `sprites/space/10spritesPrLine_wx5_m3stat_ds_2_cgb04c_out0.gbc` | ❌ Fail |
-| `sprites/space/10spritesPrLine_wx6_m3stat_ds_2_cgb04c_out0.gbc` | ❌ Fail |
-| `sprites/space/10spritesPrLine_wx7_m3stat_ds_1_cgb04c_out3.gbc` | ❌ Fail |
-| `sprites/space/1pos8_8pos9_wx08_m3stat_ds_1_cgb04c_out3.gbc` | ❌ Fail |
-| `sprites/space/2overlap1_m3stat_ds_1_cgb04c_out3.gbc` | ❌ Fail |
-| `sprites/space/2overlap1_offset4_m3stat_ds_1_cgb04c_out3.gbc` | ❌ Fail |
-| `sprites/space/2overlap1_offset5_m3stat_ds_1_cgb04c_out3.gbc` | ❌ Fail |
-| `sprites/space/2overlap2_offset4_m3stat_ds_1_cgb04c_out3.gbc` | ❌ Fail |
-| `sprites/space/2overlap3_offset4_m3stat_ds_1_cgb04c_out3.gbc` | ❌ Fail |
-| `sprites/space/2overlap4_offset4_m3stat_ds_1_cgb04c_out3.gbc` | ❌ Fail |
-| `sprites/space/2overlap5_offset4_m3stat_ds_1_cgb04c_out3.gbc` | ❌ Fail |
-| `sprites/space/2overlap6_offset4_m3stat_ds_1_cgb04c_out3.gbc` | ❌ Fail |
-| `sprites/space/2overlap7_offset4_m3stat_ds_1_cgb04c_out3.gbc` | ❌ Fail |
-| `sprites/space/2overlap8_m3stat_ds_1_cgb04c_out3.gbc` | ❌ Fail |
-| `sprites/space/2overlap8_offset4_m3stat_ds_1_cgb04c_out3.gbc` | ❌ Fail |
-| `sprites/space/3overlap1_scx5_m3stat_ds_1_cgb04c_out3.gbc` | ❌ Fail |
-| `sprites/space/3overlap1_scx6_m3stat_ds_1_cgb04c_out3.gbc` | ❌ Fail |
-| `sprites/space/3overlap1_scx7_m3stat_ds_1_cgb04c_out3.gbc` | ❌ Fail |
-| `sprites/space/3overlap2_m3stat_ds_1_cgb04c_out3.gbc` | ❌ Fail |
-| `sprites/space/3overlap2_scx1_m3stat_ds_1_cgb04c_out3.gbc` | ❌ Fail |
-| `sprites/space/3overlap2_scx2_m3stat_ds_1_cgb04c_out3.gbc` | ❌ Fail |
-| `sprites/space/3overlap2_scx3_m3stat_ds_1_cgb04c_out3.gbc` | ❌ Fail |
-| `sprites/space/3overlap2_scx4_m3stat_ds_1_cgb04c_out3.gbc` | ❌ Fail |
-| `sprites/space/3overlap2_scx5_m3stat_ds_1_cgb04c_out3.gbc` | ❌ Fail |
-| `sprites/space/3overlap2_scx6_m3stat_ds_1_cgb04c_out3.gbc` | ❌ Fail |
-| `sprites/space/3overlap2_scx7_m3stat_ds_1_cgb04c_out3.gbc` | ❌ Fail |
-| `sprites/space/3overlap3_m3stat_ds_1_cgb04c_out3.gbc` | ❌ Fail |
-| `sprites/space/3overlap3_scx1_m3stat_ds_1_cgb04c_out3.gbc` | ❌ Fail |
-| `sprites/space/3overlap3_scx2_m3stat_ds_1_cgb04c_out3.gbc` | ❌ Fail |
-| `sprites/space/3overlap3_scx3_m3stat_ds_1_cgb04c_out3.gbc` | ❌ Fail |
-| `sprites/space/3overlap3_scx4_m3stat_ds_1_cgb04c_out3.gbc` | ❌ Fail |
-| `sprites/space/3overlap3_scx5_m3stat_ds_1_cgb04c_out3.gbc` | ❌ Fail |
-| `sprites/space/3overlap3_scx6_m3stat_ds_1_cgb04c_out3.gbc` | ❌ Fail |
-| `sprites/space/3overlap3_scx7_m3stat_ds_1_cgb04c_out3.gbc` | ❌ Fail |
-| `sprites/space/3overlap4_m3stat_ds_1_cgb04c_out3.gbc` | ❌ Fail |
-| `sprites/space/3overlap4_scx1_m3stat_ds_1_cgb04c_out3.gbc` | ❌ Fail |
-| `sprites/space/3overlap4_scx2_m3stat_ds_1_cgb04c_out3.gbc` | ❌ Fail |
-| `sprites/space/3overlap4_scx3_m3stat_ds_1_cgb04c_out3.gbc` | ❌ Fail |
-| `sprites/space/3overlap4_scx4_m3stat_ds_1_cgb04c_out3.gbc` | ❌ Fail |
-| `sprites/space/3overlap4_scx5_m3stat_ds_1_cgb04c_out3.gbc` | ❌ Fail |
-| `sprites/space/3overlap4_scx6_m3stat_ds_1_cgb04c_out3.gbc` | ❌ Fail |
-| `sprites/space/3overlap4_scx7_m3stat_ds_1_cgb04c_out3.gbc` | ❌ Fail |
-| `sprites/space/3overlap5_m3stat_ds_1_cgb04c_out3.gbc` | ❌ Fail |
-| `sprites/space/3overlap5_rev_m3stat_ds_1_cgb04c_out3.gbc` | ❌ Fail |
-| `sprites/space/3overlap5_scx1_m3stat_ds_1_cgb04c_out3.gbc` | ❌ Fail |
-| `sprites/space/3overlap5_scx2_m3stat_ds_1_cgb04c_out3.gbc` | ❌ Fail |
-| `sprites/space/3overlap5_scx3_m3stat_ds_1_cgb04c_out3.gbc` | ❌ Fail |
-| `sprites/space/3overlap5_scx4_m3stat_ds_1_cgb04c_out3.gbc` | ❌ Fail |
-| `sprites/space/3overlap5_scx5_m3stat_ds_1_cgb04c_out3.gbc` | ❌ Fail |
-| `sprites/space/3overlap5_scx6_m3stat_ds_1_cgb04c_out3.gbc` | ❌ Fail |
-| `sprites/space/3overlap5_scx7_m3stat_ds_1_cgb04c_out3.gbc` | ❌ Fail |
-| `sprites/space/3overlap6_m3stat_ds_1_cgb04c_out3.gbc` | ❌ Fail |
-| `sprites/space/3overlap6_rev_m3stat_ds_1_cgb04c_out3.gbc` | ❌ Fail |
-| `sprites/space/3overlap6_scx1_m3stat_ds_1_cgb04c_out3.gbc` | ❌ Fail |
-| `sprites/space/3overlap6_scx2_m3stat_ds_1_cgb04c_out3.gbc` | ❌ Fail |
-| `sprites/space/3overlap6_scx3_m3stat_ds_1_cgb04c_out3.gbc` | ❌ Fail |
-| `sprites/space/3overlap6_scx4_m3stat_ds_1_cgb04c_out3.gbc` | ❌ Fail |
-| `sprites/space/3overlap6_scx5_m3stat_ds_1_cgb04c_out3.gbc` | ❌ Fail |
-| `sprites/space/3overlap6_scx6_m3stat_ds_1_cgb04c_out3.gbc` | ❌ Fail |
-| `sprites/space/3overlap6_scx7_m3stat_ds_1_cgb04c_out3.gbc` | ❌ Fail |
-| `sprites/space/3overlap7_m3stat_ds_1_cgb04c_out3.gbc` | ❌ Fail |
-| `sprites/space/3overlap7_rev_m3stat_ds_1_cgb04c_out3.gbc` | ❌ Fail |
-| `sprites/space/3overlap7_scx1_m3stat_ds_1_cgb04c_out3.gbc` | ❌ Fail |
-| `sprites/space/3overlap7_scx2_m3stat_ds_1_cgb04c_out3.gbc` | ❌ Fail |
-| `sprites/space/3overlap7_scx3_m3stat_ds_1_cgb04c_out3.gbc` | ❌ Fail |
-| `sprites/space/3overlap7_scx4_m3stat_ds_1_cgb04c_out3.gbc` | ❌ Fail |
-| `sprites/space/3overlap7_scx5_m3stat_ds_1_cgb04c_out3.gbc` | ❌ Fail |
-| `sprites/space/3overlap7_scx6_m3stat_ds_1_cgb04c_out3.gbc` | ❌ Fail |
-| `sprites/space/3overlap7_scx7_m3stat_ds_1_cgb04c_out3.gbc` | ❌ Fail |
-| `sprites/space/3overlap8_m3stat_ds_1_cgb04c_out3.gbc` | ❌ Fail |
-| `sprites/space/3overlap8_scx1_m3stat_ds_1_cgb04c_out3.gbc` | ❌ Fail |
-| `sprites/space/3overlap8_scx2_m3stat_ds_1_cgb04c_out3.gbc` | ❌ Fail |
-| `sprites/space/3overlap8_scx3_m3stat_ds_1_cgb04c_out3.gbc` | ❌ Fail |
-| `sprites/space/3overlap8_scx4_m3stat_ds_1_cgb04c_out3.gbc` | ❌ Fail |
-| `sprites/space/3overlap8_scx5_m3stat_ds_1_cgb04c_out3.gbc` | ❌ Fail |
-| `sprites/space/3overlap8_scx6_m3stat_ds_1_cgb04c_out3.gbc` | ❌ Fail |
-| `sprites/space/3overlap8_scx7_m3stat_ds_1_cgb04c_out3.gbc` | ❌ Fail |
-| `sprites/space/9pos8_wx08_m3stat_ds_1_cgb04c_out3.gbc` | ❌ Fail |
-| `sprites/space/9pos8_wx08_scx5_m3stat_ds_1_cgb04c_out3.gbc` | ❌ Fail |
-| `sprites/space/9pos8_wx09_m3stat_ds_1_cgb04c_out3.gbc` | ❌ Fail |
-| `sprites/space/9pos8_wx0A_m3stat_ds_1_cgb04c_out3.gbc` | ❌ Fail |
-| `sprites/space/9pos8_wx0B_m3stat_ds_1_cgb04c_out3.gbc` | ❌ Fail |
-| `sprites/space/9pos8_wx0C_m3stat_ds_1_cgb04c_out3.gbc` | ❌ Fail |
-| `sprites/space/9pos8_wx0D_m3stat_ds_1_cgb04c_out3.gbc` | ❌ Fail |
-| `sprites/space/9pos8_wx0E_m3stat_ds_1_cgb04c_out3.gbc` | ❌ Fail |
-| `sprites/sprite_late_disable_spx18_1_dmg08_out0.gb` | ❌ Fail |
-| `sprites/sprite_late_disable_spx19_1_dmg08_out0.gb` | ❌ Fail |
-| `sprites/sprite_late_disable_spx1A_1_dmg08_out0.gb` | ❌ Fail |
-| `sprites/sprite_late_disable_spx1B_1_dmg08_out0.gb` | ❌ Fail |
-| `sprites/sprite_late_enable_spx18_1_dmg08_out3.gb` | ❌ Fail |
-| `sprites/sprite_late_enable_spx19_1_dmg08_out3.gb` | ❌ Fail |
-| `sprites/sprite_late_enable_spx1A_1_dmg08_out3.gb` | ❌ Fail |
-| `sprites/sprite_late_enable_spx1B_1_dmg08_out3.gb` | ❌ Fail |
-| `sprites/sprite_late_late_disable_spx18_1_dmg08_out0.gb` | ❌ Fail |
-| `sprites/sprite_late_late_disable_spx19_1_dmg08_out0.gb` | ❌ Fail |
-| `sprites/sprite_late_late_disable_spx1A_1_dmg08_out0.gb` | ❌ Fail |
-| `sprites/sprite_late_late_disable_spx1B_1_dmg08_out0.gb` | ❌ Fail |
-| `tima/tc00_irq_late_retrigger_2_dmg08_outE4_cgb04c_outE0.gbc` | ❌ Fail |
-| `vram_m3/postread_scx5_ds_1_cgb04c_out3.gbc` | ❌ Fail |
-| `vram_m3/preread_lcdoffset2_1_cgb04c_out0.gbc` | ❌ Fail |
-| `vram_m3/prewrite_lcdoffset2_1_cgb04c_out1.gbc` | ❌ Fail |
-| `vramw_m3end/vramw_m3end_scx3_5_dmg08_cgb04c_out3.gbc` | ❌ Fail |
-| `vramw_m3end/vramw_m3end_scx5_ds_2_cgb04c_out7.gbc` | ❌ Fail |
-| `vramw_m3end/vramw_m3end_scx5_ds_4_cgb04c_out0.gbc` | ❌ Fail |
-| `window/arg/late_enable_afterVblank_4_dmg08_out3_cgb04c_out0.gbc` | ❌ Fail |
-| `window/arg/late_enable_afterVblank_5_dmg08_cgb04c_out0.gbc` | ❌ Fail |
-| `window/arg/late_scx_late_wy_FFto4_ly4_wx00_1_dmg08_cgb04c_out3.gbc` | ❌ Fail |
-| `window/arg/late_scx_late_wy_FFto4_ly4_wx00_2_dmg08_out3_cgb04c_out0.gbc` | ❌ Fail |
-| `window/arg/late_scx_late_wy_FFto4_ly4_wx20_1_dmg08_cgb04c_out3.gbc` | ❌ Fail |
-| `window/arg/late_scx_late_wy_FFto4_ly4_wx20_2_dmg08_out3_cgb04c_out0.gbc` | ❌ Fail |
-| `window/arg/late_wx_late_wy_FFto2_ly2_2_dmg08_cgb04c_out3.gbc` | ❌ Fail |
-| `window/arg/late_wy_10to0_ly1_2_dmg08_out3_cgb04c_out0.gbc` | ❌ Fail |
-| `window/arg/late_wy_10to0_ly1_3_dmg08_cgb04c_out0.gbc` | ❌ Fail |
-| `window/arg/late_wy_10to1_ly1_1_dmg08_cgb04c_out3.gbc` | ❌ Fail |
-| `window/arg/late_wy_10to1_ly1_2_dmg08_out3_cgb04c_out0.gbc` | ❌ Fail |
-| `window/arg/late_wy_1toFF_2_dmg08_out0_cgb04c_out3.gbc` | ❌ Fail |
-| `window/arg/late_wy_1toFF_3_dmg08_cgb04c_out3.gbc` | ❌ Fail |
-| `window/arg/late_wy_1toFF_ds_2_cgb04c_out3.gbc` | ❌ Fail |
-| `window/arg/late_wy_1toFF_ds_lcdoffset1_2_cgb04c_out3.gbc` | ❌ Fail |
-| `window/arg/late_wy_1toFF_lcdoffset1_2_cgb04c_out3.gbc` | ❌ Fail |
-| `window/arg/late_wy_2_dmg08_cgb04c_out3.gbc` | ❌ Fail |
-| `window/arg/late_wy_2toFF_2_dmg08_out0_cgb04c_out3.gbc` | ❌ Fail |
-| `window/arg/late_wy_2toFF_3_dmg08_cgb04c_out3.gbc` | ❌ Fail |
-| `window/arg/late_wy_FFto0_ly0_1_dmg08_cgb04c_out3.gbc` | ❌ Fail |
-| `window/arg/late_wy_FFto0_ly0_2_dmg08_out3_cgb04c_out0.gbc` | ❌ Fail |
-| `window/arg/late_wy_FFto0_ly2_2_dmg08_out3_cgb04c_out0.gbc` | ❌ Fail |
-| `window/arg/late_wy_FFto0_ly2_3_dmg08_cgb04c_out0.gbc` | ❌ Fail |
-| `window/arg/late_wy_FFto0_ly2_ds_1_cgb04c_out3.gbc` | ❌ Fail |
-| `window/arg/late_wy_FFto1_ly2_2_dmg08_out3_cgb04c_out0.gbc` | ❌ Fail |
-| `window/arg/late_wy_FFto1_ly2_3_dmg08_cgb04c_out0.gbc` | ❌ Fail |
-| `window/arg/late_wy_FFto2_ly2_1_dmg08_cgb04c_out3.gbc` | ❌ Fail |
-| `window/arg/late_wy_FFto2_ly2_2_dmg08_out3_cgb04c_out0.gbc` | ❌ Fail |
-| `window/arg/late_wy_FFto2_ly2_ds_1_cgb04c_out3.gbc` | ❌ Fail |
-| `window/arg/late_wy_FFto2_ly2_scx2_1_dmg08_cgb04c_out3.gbc` | ❌ Fail |
-| `window/arg/late_wy_FFto2_ly2_scx2_2_dmg08_out3_cgb04c_out0.gbc` | ❌ Fail |
-| `window/arg/late_wy_FFto2_ly2_scx3_1_dmg08_cgb04c_out3.gbc` | ❌ Fail |
-| `window/arg/late_wy_FFto2_ly2_scx3_2_dmg08_out3_cgb04c_out0.gbc` | ❌ Fail |
-| `window/arg/late_wy_FFto2_ly2_scx5_1_dmg08_cgb04c_out3.gbc` | ❌ Fail |
-| `window/arg/late_wy_FFto2_ly2_scx5_2_dmg08_out3_cgb04c_out0.gbc` | ❌ Fail |
-| `window/arg/late_wy_FFto2_ly2_scx5_ds_1_cgb04c_out3.gbc` | ❌ Fail |
-| `window/arg/late_wy_FFto2_ly2_wx00_2_dmg08_out3_cgb04c_out0.gbc` | ❌ Fail |
-| `window/arg/late_wy_FFto2_ly2_wx0f_1_dmg08_cgb04c_out3.gbc` | ❌ Fail |
-| `window/arg/late_wy_FFto2_ly2_wx0f_2_dmg08_out3_cgb04c_out0.gbc` | ❌ Fail |
-| `window/late_disable_0_dmg08_cgb04c_out0.gbc` | ❌ Fail |
-| `window/late_disable_1_dmg08_out3_cgb04c_out0.gbc` | ❌ Fail |
-| `window/late_disable_ds_2_cgb04c_out3.gbc` | ❌ Fail |
-| `window/late_disable_early_scx00_wx0f_ds_1_cgb04c_out0.gbc` | ❌ Fail |
-| `window/late_disable_early_scx00_wx10_ds_1_cgb04c_out0.gbc` | ❌ Fail |
-| `window/late_disable_early_scx00_wx11_ds_1_cgb04c_out0.gbc` | ❌ Fail |
-| `window/late_disable_early_scx00_wx12_ds_1_cgb04c_out0.gbc` | ❌ Fail |
-| `window/late_disable_early_scx03_wx0f_1_dmg08_cgb04c_out0.gbc` | ❌ Fail |
-| `window/late_disable_early_scx03_wx10_1_dmg08_cgb04c_out0.gbc` | ❌ Fail |
-| `window/late_disable_early_scx03_wx11_1_dmg08_cgb04c_out0.gbc` | ❌ Fail |
-| `window/late_disable_early_scx03_wx12_1_dmg08_cgb04c_out0.gbc` | ❌ Fail |
-| `window/late_disable_early_scx03_wx12_2_dmg08_out0_cgb04c_out3.gbc` | ❌ Fail |
-| `window/late_disable_late_scx00_wx0f_ds_2_cgb04c_out3.gbc` | ❌ Fail |
-| `window/late_disable_late_scx00_wx10_ds_2_cgb04c_out3.gbc` | ❌ Fail |
-| `window/late_disable_late_scx03_wx0f_1_dmg08_cgb04c_out0.gbc` | ❌ Fail |
-| `window/late_disable_late_scx03_wx0f_2_dmg08_out3_cgb04c_out0.gbc` | ❌ Fail |
-| `window/late_disable_late_scx03_wx10_1_dmg08_cgb04c_out0.gbc` | ❌ Fail |
-| `window/late_disable_late_scx03_wx10_2_dmg08_out3_cgb04c_out0.gbc` | ❌ Fail |
-| `window/late_disable_late_scx03_wx11_1_dmg08_cgb04c_out0.gbc` | ❌ Fail |
-| `window/late_disable_late_scx03_wx11_2_dmg08_out3_cgb04c_out0.gbc` | ❌ Fail |
-| `window/late_disable_late_scx03_wx12_1_dmg08_cgb04c_out0.gbc` | ❌ Fail |
-| `window/late_disable_scx2_0_dmg08_cgb04c_out0.gbc` | ❌ Fail |
-| `window/late_disable_scx2_1_dmg08_out3_cgb04c_out0.gbc` | ❌ Fail |
-| `window/late_disable_scx3_0_dmg08_cgb04c_out0.gbc` | ❌ Fail |
-| `window/late_disable_scx3_1_dmg08_out3_cgb04c_out0.gbc` | ❌ Fail |
-| `window/late_disable_scx5_0_dmg08_cgb04c_out0.gbc` | ❌ Fail |
-| `window/late_disable_scx5_1_dmg08_out3_cgb04c_out0.gbc` | ❌ Fail |
-| `window/late_disable_scx5_ds_2_cgb04c_out3.gbc` | ❌ Fail |
-| `window/late_disable_spx10_wx0f_1_dmg08_cgb04c_out0.gbc` | ❌ Fail |
-| `window/late_disable_wx0f_0_dmg08_cgb04c_out0.gbc` | ❌ Fail |
-| `window/late_disable_wx0f_1_dmg08_out3_cgb04c_out0.gbc` | ❌ Fail |
-| `window/late_enable_afterVblank_2_dmg08_out3_cgb04c_out0.gbc` | ❌ Fail |
-| `window/late_enable_afterVblank_3_dmg08_cgb04c_out0.gbc` | ❌ Fail |
-| `window/late_enable_afterVblank_ds_1_cgb04c_out3.gbc` | ❌ Fail |
-| `window/late_enable_afterVblank_ds_lcdoffset1_2_cgb04c_out0.gbc` | ❌ Fail |
-| `window/late_enable_afterVblank_lcdoffset1_2_cgb04c_out0.gbc` | ❌ Fail |
-| `window/late_enable_ly0_ds_1_cgb04c_out3.gbc` | ❌ Fail |
-| `window/late_reenable_1_dmg08_cgb04c_out3.gbc` | ❌ Fail |
-| `window/late_reenable_ds_1_cgb04c_out3.gbc` | ❌ Fail |
-| `window/late_reenable_scx2_1_dmg08_cgb04c_out3.gbc` | ❌ Fail |
-| `window/late_reenable_scx2_2_dmg08_out3_cgb04c_out0.gbc` | ❌ Fail |
-| `window/late_reenable_scx3_1_dmg08_cgb04c_out3.gbc` | ❌ Fail |
-| `window/late_reenable_scx3_2_dmg08_out3_cgb04c_out0.gbc` | ❌ Fail |
-| `window/late_reenable_scx5_1_dmg08_cgb04c_out3.gbc` | ❌ Fail |
-| `window/late_reenable_scx5_2_dmg08_out3_cgb04c_out0.gbc` | ❌ Fail |
-| `window/late_reenable_scx5_3_dmg08_cgb04c_out0.gbc` | ❌ Fail |
-| `window/late_reenable_scx5_ds_1_cgb04c_out3.gbc` | ❌ Fail |
-| `window/late_reenable_wx0f_1_dmg08_cgb04c_out3.gbc` | ❌ Fail |
-| `window/late_reenable_wx0f_2_dmg08_cgb04c_out0.gbc` | ❌ Fail |
-| `window/late_scx_late_disable_0_dmg08_cgb04c_out0.gbc` | ❌ Fail |
-| `window/late_scx_late_disable_1_dmg08_out3_cgb04c_out0.gbc` | ❌ Fail |
-| `window/late_wx_1_dmg08_cgb04c_out0.gbc` | ❌ Fail |
-| `window/late_wx_ds_2_cgb04c_out3.gbc` | ❌ Fail |
-| `window/late_wx_ff_07_1_dmg08_cgb04c_out3.gbc` | ❌ Fail |
-| `window/late_wx_ff_0f_1_dmg08_cgb04c_out3.gbc` | ❌ Fail |
-| `window/late_wx_scx2_1_dmg08_cgb04c_out0.gbc` | ❌ Fail |
-| `window/late_wx_scx3_1_dmg08_cgb04c_out0.gbc` | ❌ Fail |
-| `window/late_wx_scx3_2_dmg08_out0_cgb04c_out3.gbc` | ❌ Fail |
-| `window/late_wx_scx5_1_dmg08_cgb04c_out0.gbc` | ❌ Fail |
-| `window/late_wx_scx5_ds_2_cgb04c_out3.gbc` | ❌ Fail |
-| `window/late_wx_wx03_1_dmg08_cgb04c_out0.gbc` | ❌ Fail |
-| `window/late_wx_wx0f_1_dmg08_cgb04c_out0.gbc` | ❌ Fail |
-| `window/late_wy_2_dmg08_cgb04c_out3.gbc` | ❌ Fail |
-| `window/late_wy_ds_2_cgb04c_out3.gbc` | ❌ Fail |
-| `window/late_wy_ds_lcdoffset1_2_cgb04c_out3.gbc` | ❌ Fail |
-| `window/late_wy_lcdoffset1_2_cgb04c_out3.gbc` | ❌ Fail |
-| `window/m2int_wx03_m3stat_ds_1_cgb04c_out3.gbc` | ❌ Fail |
-| `window/m2int_wx03_scx5_m3stat_ds_1_cgb04c_out3.gbc` | ❌ Fail |
-| `window/m2int_wx07_m3stat_ds_1_cgb04c_out3.gbc` | ❌ Fail |
-| `window/m2int_wx07_scx5_m3stat_ds_1_cgb04c_out3.gbc` | ❌ Fail |
-| `window/m2int_wx0C_m3stat_ds_1_cgb04c_out3.gbc` | ❌ Fail |
-| `window/m2int_wx57_m3stat_ds_1_cgb04c_out3.gbc` | ❌ Fail |
-| `window/m2int_wxA6_m0irq2_2_dmg08_cgb04c_out2.gbc` | ❌ Fail |
-| `window/m2int_wxA6_m0irq_2_dmg08_cgb04c_out2.gbc` | ❌ Fail |
-| `window/m2int_wxA6_m3stat_ds_1_cgb04c_out3.gbc` | ❌ Fail |
-| `window/m2int_wxA6_scx5_m3stat_ds_1_cgb04c_out3.gbc` | ❌ Fail |
-| `window/m2int_wxA6_spxA7_m0irq_2_dmg08_cgb04c_out2.gbc` | ❌ Fail |
-| `window/m2int_wxA6_spxA7_m3stat_4_dmg08_out0_cgb04c_out3.gbc` | ❌ Fail |
-| `window/m2int_wxDefault_m3stat_ds_1_cgb04c_out3.gbc` | ❌ Fail |
-| `window/on_screen/weon_wx18_weoff_weon_wx80.gbc` | ❌ Fail |
-| `window/on_screen/wx17_weoff_wxA5_weon.gbc` | ❌ Fail |
-| `window/on_screen/wx17_wxA5.gbc` | ❌ Fail |
-| `window/on_screen/wxA6_3.gbc` | ❌ Fail |
-| `window/on_screen/wxA6_late_we_reenable_1.gbc` | ❌ Fail |
-| `window/on_screen/wxA6_late_we_reenable_2.gbc` | ❌ Fail |
-| `window/on_screen/wxA6_late_we_reenable_3.gbc` | ❌ Fail |
-| `window/on_screen/wxA6_scx7.gbc` | ❌ Fail |
-| `window/on_screen/wxA6_weoff_at_xposA6.gbc` | ❌ Fail |
-| `window/on_screen/wxA6_wy00.gbc` | ❌ Fail |
-| `window/on_screen/wxA6_wy01.gbc` | ❌ Fail |
-| `window/on_screen/wxA6_wy01_weoff_ly02.gbc` | ❌ Fail |
-| `window/on_screen/wxA6_wy01_weoff_ly02_weon_ly60.gbc` | ❌ Fail |
-| `window/on_screen/wxA6_wy01_wxA5_ly02.gbc` | ❌ Fail |
-| `window/on_screen/wxA6_wy01_wxA7_ly02.gbc` | ❌ Fail |
-| `window/on_screen/wxA6_wy8F.gbc` | ❌ Fail |
-| `window/reenable_ds_cgb04c_out3.gbc` | ❌ Fail |
+| `window/on_screen/wxA6_scx7.gbc` | ✅ Pass |
+| `window/on_screen/wxA6_weoff_at_xposA6.gbc` | ✅ Pass |
+| `window/on_screen/wxA6_wy00.gbc` | ✅ Pass |
+| `window/on_screen/wxA6_wy01.gbc` | ✅ Pass |
+| `window/on_screen/wxA6_wy01_weoff_ly02.gbc` | ✅ Pass |
+| `window/on_screen/wxA6_wy01_weoff_ly02_weon_ly60.gbc` | ✅ Pass |
+| `window/on_screen/wxA6_wy01_wxA5_ly02.gbc` | ✅ Pass |
+| `window/on_screen/wxA6_wy01_wxA7_ly02.gbc` | ✅ Pass |
+| `window/on_screen/wxA6_wy8F.gbc` | ✅ Pass |
+| `window/reenable_ds_cgb04c_out3.gbc` | ✅ Pass |
 
 #### gbmicrotest (510/513 passing, 99.4%)
 
@@ -4334,7 +4343,7 @@ Combined exit code: 101
 | `double_halt_cancel_dmg` | ✅ Pass |
 | `windesync_validate_dmg` | ✅ Pass |
 
-#### mealybug_tearoom (62/77 passing, 80.5%)
+#### mealybug_tearoom (77/77 passing, 100.0%)
 
 | Test | Result |
 | --- | --- |
@@ -4344,20 +4353,25 @@ Combined exit code: 101
 | `ppu_m2_win_en_toggle_cgb_c` | ✅ Pass |
 | `ppu_m2_win_en_toggle_cgb_d` | ✅ Pass |
 | `ppu_m2_win_en_toggle_dmg_blob` | ✅ Pass |
+| `ppu_m3_bgp_change_cgb_c` | ✅ Pass |
 | `ppu_m3_bgp_change_cgb_d` | ✅ Pass |
 | `ppu_m3_bgp_change_dmg_blob` | ✅ Pass |
+| `ppu_m3_bgp_change_sprites_cgb_c` | ✅ Pass |
 | `ppu_m3_bgp_change_sprites_cgb_d` | ✅ Pass |
 | `ppu_m3_bgp_change_sprites_dmg_blob` | ✅ Pass |
 | `ppu_m3_lcdc_bg_en_change2_cgb_c` | ✅ Pass |
 | `ppu_m3_lcdc_bg_en_change_cgb_c` | ✅ Pass |
 | `ppu_m3_lcdc_bg_en_change_cgb_d` | ✅ Pass |
+| `ppu_m3_lcdc_bg_en_change_dmg_b` | ✅ Pass |
 | `ppu_m3_lcdc_bg_en_change_dmg_blob` | ✅ Pass |
+| `ppu_m3_lcdc_bg_map_change2_cgb_c` | ✅ Pass |
 | `ppu_m3_lcdc_bg_map_change_cgb_c` | ✅ Pass |
 | `ppu_m3_lcdc_bg_map_change_cgb_d` | ✅ Pass |
 | `ppu_m3_lcdc_bg_map_change_dmg_blob` | ✅ Pass |
 | `ppu_m3_lcdc_obj_en_change_cgb_c` | ✅ Pass |
 | `ppu_m3_lcdc_obj_en_change_cgb_d` | ✅ Pass |
 | `ppu_m3_lcdc_obj_en_change_dmg_blob` | ✅ Pass |
+| `ppu_m3_lcdc_obj_en_change_variant_cgb_c` | ✅ Pass |
 | `ppu_m3_lcdc_obj_en_change_variant_cgb_d` | ✅ Pass |
 | `ppu_m3_lcdc_obj_en_change_variant_dmg_blob` | ✅ Pass |
 | `ppu_m3_lcdc_obj_size_change_cgb_c` | ✅ Pass |
@@ -4366,31 +4380,41 @@ Combined exit code: 101
 | `ppu_m3_lcdc_obj_size_change_scx_cgb_c` | ✅ Pass |
 | `ppu_m3_lcdc_obj_size_change_scx_cgb_d` | ✅ Pass |
 | `ppu_m3_lcdc_obj_size_change_scx_dmg_blob` | ✅ Pass |
+| `ppu_m3_lcdc_tile_sel_change2_cgb_c` | ✅ Pass |
 | `ppu_m3_lcdc_tile_sel_change_cgb_c` | ✅ Pass |
 | `ppu_m3_lcdc_tile_sel_change_cgb_d` | ✅ Pass |
 | `ppu_m3_lcdc_tile_sel_change_dmg_blob` | ✅ Pass |
+| `ppu_m3_lcdc_tile_sel_win_change2_cgb_c` | ✅ Pass |
 | `ppu_m3_lcdc_tile_sel_win_change_cgb_c` | ✅ Pass |
 | `ppu_m3_lcdc_tile_sel_win_change_cgb_d` | ✅ Pass |
 | `ppu_m3_lcdc_tile_sel_win_change_dmg_blob` | ✅ Pass |
 | `ppu_m3_lcdc_win_en_change_multiple_cgb_c` | ✅ Pass |
 | `ppu_m3_lcdc_win_en_change_multiple_cgb_d` | ✅ Pass |
 | `ppu_m3_lcdc_win_en_change_multiple_dmg_blob` | ✅ Pass |
+| `ppu_m3_lcdc_win_en_change_multiple_wx_dmg_b` | ✅ Pass |
 | `ppu_m3_lcdc_win_en_change_multiple_wx_dmg_blob` | ✅ Pass |
+| `ppu_m3_lcdc_win_map_change2_cgb_c` | ✅ Pass |
 | `ppu_m3_lcdc_win_map_change_cgb_c` | ✅ Pass |
 | `ppu_m3_lcdc_win_map_change_cgb_d` | ✅ Pass |
 | `ppu_m3_lcdc_win_map_change_dmg_blob` | ✅ Pass |
+| `ppu_m3_obp0_change_cgb_c` | ✅ Pass |
 | `ppu_m3_obp0_change_cgb_d` | ✅ Pass |
 | `ppu_m3_obp0_change_dmg_blob` | ✅ Pass |
 | `ppu_m3_scx_high_5_bits_cgb_c` | ✅ Pass |
 | `ppu_m3_scx_high_5_bits_cgb_d` | ✅ Pass |
+| `ppu_m3_scx_high_5_bits_change2_cgb_c` | ✅ Pass |
 | `ppu_m3_scx_high_5_bits_dmg_blob` | ✅ Pass |
 | `ppu_m3_scx_low_3_bits_cgb_c` | ✅ Pass |
 | `ppu_m3_scx_low_3_bits_cgb_d` | ✅ Pass |
 | `ppu_m3_scx_low_3_bits_dmg_blob` | ✅ Pass |
+| `ppu_m3_scy_change2_cgb_c` | ✅ Pass |
+| `ppu_m3_scy_change_cgb_c` | ✅ Pass |
 | `ppu_m3_scy_change_cgb_d` | ✅ Pass |
 | `ppu_m3_scy_change_dmg_blob` | ✅ Pass |
+| `ppu_m3_window_timing_cgb_c` | ✅ Pass |
 | `ppu_m3_window_timing_cgb_d` | ✅ Pass |
 | `ppu_m3_window_timing_dmg_blob` | ✅ Pass |
+| `ppu_m3_window_timing_wx_0_cgb_c` | ✅ Pass |
 | `ppu_m3_window_timing_wx_0_cgb_d` | ✅ Pass |
 | `ppu_m3_window_timing_wx_0_dmg_blob` | ✅ Pass |
 | `ppu_m3_wx_4_change_dmg_blob` | ✅ Pass |
@@ -4400,21 +4424,6 @@ Combined exit code: 101
 | `ppu_m3_wx_5_change_dmg_blob` | ✅ Pass |
 | `ppu_m3_wx_6_change_dmg_blob` | ✅ Pass |
 | `ppu_win_without_bg` | ✅ Pass |
-| `ppu_m3_bgp_change_cgb_c` | ❌ Fail |
-| `ppu_m3_bgp_change_sprites_cgb_c` | ❌ Fail |
-| `ppu_m3_lcdc_bg_en_change_dmg_b` | ❌ Fail |
-| `ppu_m3_lcdc_bg_map_change2_cgb_c` | ❌ Fail |
-| `ppu_m3_lcdc_obj_en_change_variant_cgb_c` | ❌ Fail |
-| `ppu_m3_lcdc_tile_sel_change2_cgb_c` | ❌ Fail |
-| `ppu_m3_lcdc_tile_sel_win_change2_cgb_c` | ❌ Fail |
-| `ppu_m3_lcdc_win_en_change_multiple_wx_dmg_b` | ❌ Fail |
-| `ppu_m3_lcdc_win_map_change2_cgb_c` | ❌ Fail |
-| `ppu_m3_obp0_change_cgb_c` | ❌ Fail |
-| `ppu_m3_scx_high_5_bits_change2_cgb_c` | ❌ Fail |
-| `ppu_m3_scy_change2_cgb_c` | ❌ Fail |
-| `ppu_m3_scy_change_cgb_c` | ❌ Fail |
-| `ppu_m3_window_timing_cgb_c` | ❌ Fail |
-| `ppu_m3_window_timing_wx_0_cgb_c` | ❌ Fail |
 
 #### mem_timing_rom (3/3 passing, 100.0%)
 
@@ -4581,7 +4590,7 @@ Combined exit code: 101
 | --- | --- |
 | `rtc_invalid_banks_png` | ✅ Pass |
 
-#### same_suite (77/78 passing, 98.7%)
+#### same_suite (78/78 passing, 100.0%)
 
 | Test | Result |
 | --- | --- |
@@ -4624,6 +4633,7 @@ Combined exit code: 101
 | `same_suite__apu__channel_3__channel_3_and_glitch_gb` | ✅ Pass |
 | `same_suite__apu__channel_3__channel_3_delay_gb` | ✅ Pass |
 | `same_suite__apu__channel_3__channel_3_extra_length_clocking_cgb0_gb` | ✅ Pass |
+| `same_suite__apu__channel_3__channel_3_extra_length_clocking_cgbB_gb` | ✅ Pass |
 | `same_suite__apu__channel_3__channel_3_first_sample_gb` | ✅ Pass |
 | `same_suite__apu__channel_3__channel_3_freq_change_delay_gb` | ✅ Pass |
 | `same_suite__apu__channel_3__channel_3_restart_delay_gb` | ✅ Pass |
@@ -4662,7 +4672,6 @@ Combined exit code: 101
 | `same_suite__ppu__blocking_bgpi_increase_gb` | ✅ Pass |
 | `same_suite__sgb__command_mlt_req_1_incrementing_gb` | ✅ Pass |
 | `same_suite__sgb__command_mlt_req_gb` | ✅ Pass |
-| `same_suite__apu__channel_3__channel_3_extra_length_clocking_cgbB_gb` | ❌ Fail |
 
 #### strikethrough (1/1 passing, 100.0%)
 
@@ -4787,6 +4796,14 @@ Combined exit code: 101
 | `version_packet_format` | ✅ Pass |
 | `vibe_incorrect_sync3_for_every_sync1` | ✅ Pass |
 
+#### bootrom_download (3/3 passing, 100.0%)
+
+| Test | Result |
+| --- | --- |
+| `backup_is_verified_after_primary_error_or_corruption` | ✅ Pass |
+| `failed_or_corrupt_backup_is_never_accepted` | ✅ Pass |
+| `primary_success_does_not_contact_backup` | ✅ Pass |
+
 #### channel_activation (2/4 passing, 50.0%)
 
 | Test | Result |
@@ -4796,12 +4813,24 @@ Combined exit code: 101
 | `channel1_disabled_by_length_timer` | ❌ Fail |
 | `sweep_overflow_disables_channel1` | ❌ Fail |
 
-#### cpu (18/18 passing, 100.0%)
+#### clock_batch (6/6 passing, 100.0%)
+
+| Test | Result |
+| --- | --- |
+| `ei_halt_interrupt_entry_keeps_ie_stack_write_order` | ✅ Pass |
+| `lcd_off_cpu_batches_preserve_frames_audio_and_restart` | ✅ Pass |
+| `opcode_and_operand_fetches_synchronize_device_boundaries` | ✅ Pass |
+| `ppu_deadlines_after_bus_access_preserve_raster_irq_and_dma_order` | ✅ Pass |
+| `queued_clocks_precede_oam_incrementer_and_stack_bus_effects` | ✅ Pass |
+| `timer_halt_and_hram_dma_interleave_with_queued_audio` | ✅ Pass |
+
+#### cpu (19/19 passing, 100.0%)
 
 | Test | Result |
 | --- | --- |
 | `alu_immediate_ops` | ✅ Pass |
 | `alu_register_ops` | ✅ Pass |
+| `dmg_halt_distinguishes_an_irq_during_fetch_from_its_first_idle_cycle` | ✅ Pass |
 | `double_speed_timer_scaling` | ✅ Pass |
 | `ei_delay` | ✅ Pass |
 | `ei_halt_dispatches_without_waiting_for_a_second_interrupt` | ✅ Pass |
@@ -4844,7 +4873,7 @@ Combined exit code: 101
 | `bounded_runner_preserves_ppu_accesses_dma_and_interrupts` | ✅ Pass |
 | `halt_batches_preserve_wakeup_dma_serial_and_frame_boundaries` | ✅ Pass |
 
-#### mooneye_extended (30/32 passing, 93.8%)
+#### mooneye_extended (32/32 passing, 100.0%)
 
 | Test | Result |
 | --- | --- |
@@ -4878,10 +4907,20 @@ Combined exit code: 101
 | `misc/boot_regs-A.gb` | ✅ Pass |
 | `misc/boot_regs-cgb.gb` | ✅ Pass |
 | `misc/ppu/vblank_stat_intr-C.gb` | ✅ Pass |
-| `utils/bootrom_dumper.gb` | ❌ Fail |
-| `utils/dump_boot_hwio.gb` | ❌ Fail |
+| `utils/bootrom_dumper.gb` | ✅ Pass |
+| `utils/dump_boot_hwio.gb` | ✅ Pass |
 
-#### ppu (27/27 passing, 100.0%)
+#### peripheral_batch (5/5 passing, 100.0%)
+
+| Test | Result |
+| --- | --- |
+| `rtc_batches_are_visible_to_dma_and_large_double_speed_scopes` | ✅ Pass |
+| `rtc_batches_preserve_latch_halt_register_reads_and_state_restore` | ✅ Pass |
+| `rtc_seconds_follow_elapsed_model_dots` | ✅ Pass |
+| `speed_switch_div_resets_and_vram_dma_keep_pending_clocks_ordered` | ✅ Pass |
+| `timer_batches_preserve_mmio_interrupts_div_audio_and_serial` | ✅ Pass |
+
+#### ppu (26/26 passing, 100.0%)
 
 | Test | Result |
 | --- | --- |
@@ -4889,14 +4928,13 @@ Combined exit code: 101
 | `cgb_bg_attr_priority` | ✅ Pass |
 | `cgb_bg_bank_select` | ✅ Pass |
 | `cgb_bg_palette` | ✅ Pass |
-| `cgb_bg_palette_autoinc_read` | ✅ Pass |
 | `cgb_compatibility_bus_edges_follow_each_fine_scroll_dot` | ✅ Pass |
 | `cgb_lcd_enable_draws_line_zero_before_advancing_ly` | ✅ Pass |
 | `cgb_lyc_interrupt_waits_for_the_physical_scanline_transition` | ✅ Pass |
 | `cgb_master_priority` | ✅ Pass |
-| `cgb_obj_palette_autoinc_read` | ✅ Pass |
 | `cgb_obj_priority_mode_cgb` | ✅ Pass |
 | `cgb_obj_priority_mode_dmg` | ✅ Pass |
+| `cgb_palette_indexes_only_advance_on_writes` | ✅ Pass |
 | `compatibility_mode_keeps_boot_palettes_when_cgb_ports_are_written` | ✅ Pass |
 | `disabled_window_glitch_resets_at_new_frame_and_lcd_disable` | ✅ Pass |
 | `disabled_window_pixel_depends_on_scroll_alignment_and_prior_window_start` | ✅ Pass |
@@ -4912,6 +4950,28 @@ Combined exit code: 101
 | `step_vblank_interrupt` | ✅ Pass |
 | `unchanged_scx_writes_with_sprites_preserve_pixels` | ✅ Pass |
 | `visible_sprites_are_not_dropped_by_fetch_timing` | ✅ Pass |
+
+#### save_states (17/17 passing, 100.0%)
+
+| Test | Result |
+| --- | --- |
+| `browser_lists_empty_saved_corrupt_and_reserved_slots` | ✅ Pass |
+| `checksummed_invalid_indices_are_rejected_without_mutation` | ✅ Pass |
+| `every_model_and_mapper_roundtrips_and_continues_deterministically` | ✅ Pass |
+| `export_import_replacement_and_failed_import_preserve_recovery` | ✅ Pass |
+| `external_sessions_are_rejected_and_loopback_is_preserved` | ✅ Pass |
+| `failed_recovery_write_and_atomic_replace_do_not_destroy_existing_data` | ✅ Pass |
+| `hybrid_and_initial_border_roundtrip` | ✅ Pass |
+| `imported_audio_phase_is_bounded_before_install_or_recovery_write` | ✅ Pass |
+| `invalid_files_and_wrong_machine_leave_state_untouched` | ✅ Pass |
+| `lcd_restart_and_boot_mapped_states_roundtrip` | ✅ Pass |
+| `legacy_timerless_mbc3_state_keeps_ram_and_discards_synthetic_clock` | ✅ Pass |
+| `load_restores_all_sram_and_recovery_survives_restart` | ✅ Pass |
+| `malformed_fixed_arrays_and_missing_rom_are_rejected` | ✅ Pass |
+| `oversized_files_and_machine_snapshots_are_rejected` | ✅ Pass |
+| `pending_dma_timer_serial_audio_and_rtc_continue_exactly` | ✅ Pass |
+| `pending_sgb_tile_transfer_and_packet_bits_survive_restore` | ✅ Pass |
+| `sram_restore_is_flushed_to_original_battery_file_and_undo_recovers_it` | ✅ Pass |
 
 #### serial (20/20 passing, 100.0%)
 
@@ -4951,6 +5011,13 @@ Combined exit code: 101
 | `lcd_shades_survive_duplicate_user_colors_and_sprite_palettes` | ✅ Pass |
 | `simultaneous_hybrid_does_not_run_the_sgb_only_startup_path` | ✅ Pass |
 
+#### state_buffers (2/2 passing, 100.0%)
+
+| Test | Result |
+| --- | --- |
+| `buffers_restore_hardware_and_audio_without_a_state_store` | ✅ Pass |
+| `loading_a_state_keeps_the_live_queue_without_replaying_saved_audio` | ✅ Pass |
+
 #### timer (13/13 passing, 100.0%)
 
 | Test | Result |
@@ -4975,7 +5042,7 @@ Combined exit code: 101
 | --- | --- |
 | `exposes_core_crate_version` | ✅ Pass |
 
-#### wilbertpol (118/122 passing, 96.7%)
+#### wilbertpol (122/122 passing, 100.0%)
 
 | Test | Result |
 | --- | --- |
@@ -5085,6 +5152,9 @@ Combined exit code: 101
 | `acceptance/timer/timer_if.gb` | ✅ Pass |
 | `acceptance/timer/tma_write_reloading.gb` | ✅ Pass |
 | `emulator-only/mbc1_rom_4banks.gb` | ✅ Pass |
+| `logic-analysis/external-bus/read_timing/read_timing.gb` | ✅ Pass |
+| `logic-analysis/external-bus/write_timing/write_timing.gb` | ✅ Pass |
+| `logic-analysis/ppu/simple_scx/simple_scx.gb` | ✅ Pass |
 | `madness/mgb_oam_dma_halt_sprites.gb` | ✅ Pass |
 | `manual-only/sprite_priority.gb/cgb` | ✅ Pass |
 | `manual-only/sprite_priority.gb/dmg` | ✅ Pass |
@@ -5097,15 +5167,12 @@ Combined exit code: 101
 | `misc/boot_regs-sgb.gb` | ✅ Pass |
 | `misc/boot_regs-sgb2.gb` | ✅ Pass |
 | `misc/gpu/vblank_stat_intr-C.gb` | ✅ Pass |
-| `logic-analysis/external-bus/read_timing/read_timing.gb` | ❌ Fail |
-| `logic-analysis/external-bus/write_timing/write_timing.gb` | ❌ Fail |
-| `logic-analysis/ppu/simple_scx/simple_scx.gb` | ❌ Fail |
-| `utils/dump_boot_hwio.gb` | ❌ Fail |
+| `utils/dump_boot_hwio.gb` | ✅ Pass |
 
 
 ### Unit Tests
 
-#### apu (24/24 passing, 100.0%)
+#### apu (29/29 passing, 100.0%)
 
 | Test | Result |
 | --- | --- |
@@ -5119,13 +5186,18 @@ Combined exit code: 101
 | `apu::tests::deferred_waveforms_survive_frozen_divider_and_counter_wrap` | ✅ Pass |
 | `apu::tests::halt_batches_match_machine_cycle_stepping` | ✅ Pass |
 | `apu::tests::halt_scheduler_matches_machine_cycle_stepping` | ✅ Pass |
+| `apu::tests::high_pass_fixed_point_cache_is_transient_and_invalidated` | ✅ Pass |
+| `apu::tests::high_pass_fixed_points_match_original_recurrence` | ✅ Pass |
 | `apu::tests::noise_fast_ticks_match_event_loop` | ✅ Pass |
 | `apu::tests::noise_reciprocals_match_every_prescaler` | ✅ Pass |
 | `apu::tests::packed_pipeline_matches_individual_latches` | ✅ Pass |
 | `apu::tests::parallel_lfsr_matches_every_state_and_width` | ✅ Pass |
+| `apu::tests::pcm_conversion_matches_float_rounding_and_saturation` | ✅ Pass |
 | `apu::tests::projected_pipeline_tail_matches_each_machine_cycle` | ✅ Pass |
 | `apu::tests::quiet_intervals_match_full_stepping` | ✅ Pass |
 | `apu::tests::reciprocal_sample_deadlines_match_integer_division` | ✅ Pass |
+| `apu::tests::sample_clock_preserves_audio_and_phase_across_output_boundaries` | ✅ Pass |
+| `apu::tests::silent_sample_clock_matches_exact_remainders_for_both_hardware_clocks` | ✅ Pass |
 | `apu::tests::speed_switch_alternates_delayed_frame_sequencer_edges` | ✅ Pass |
 | `apu::tests::square_clock_2mhz_batches_multiple_edges` | ✅ Pass |
 | `apu::tests::square_clock_2mhz_consumes_remainder_after_batch` | ✅ Pass |
@@ -5133,6 +5205,13 @@ Combined exit code: 101
 | `apu::tests::wave_step_batches_to_exact_boundary` | ✅ Pass |
 | `apu::tests::wave_step_clears_just_read_after_remainder` | ✅ Pass |
 | `apu::tests::waveform_reciprocals_match_integer_division` | ✅ Pass |
+
+#### audio_queue (2/2 passing, 100.0%)
+
+| Test | Result |
+| --- | --- |
+| `audio_queue::tests::concurrent_endpoints_deliver_each_stereo_pair_in_order` | ✅ Pass |
+| `audio_queue::tests::full_queue_preserves_oldest_frames_across_wraparound` | ✅ Pass |
 
 #### cartridge (21/21 passing, 100.0%)
 
@@ -5160,6 +5239,12 @@ Combined exit code: 101
 | `cartridge::tests::tpp1_rumble_speed_clamped` | ✅ Pass |
 | `cartridge::tests::tpp1_sram_read_write` | ✅ Pass |
 
+#### cgb_boot (1/1 passing, 100.0%)
+
+| Test | Result |
+| --- | --- |
+| `cgb_boot::tests::title_lookup_changes_divider_before_and_after_the_last_note` | ✅ Pass |
+
 #### gameboy (3/3 passing, 100.0%)
 
 | Test | Result |
@@ -5167,6 +5252,12 @@ Combined exit code: 101
 | `gameboy::tests::reset_power_on_preserves_cart_and_boot_rom` | ✅ Pass |
 | `gameboy::tests::reset_preserves_cart_and_boot_rom` | ✅ Pass |
 | `gameboy::tests::resets_preserve_the_external_serial_device_but_clear_transfers` | ✅ Pass |
+
+#### handles (1/1 passing, 100.0%)
+
+| Test | Result |
+| --- | --- |
+| `handles::tests::removing_an_id_retires_outstanding_lookups` | ✅ Pass |
 
 #### mmu::inspection_tests::inspection_keeps_boot_overlay_and_selected_ram_banks (1/1 passing, 100.0%)
 
@@ -5179,6 +5270,19 @@ Combined exit code: 101
 | Test | Result |
 | --- | --- |
 | `mmu::inspection_tests::inspection_preserves_bus_oam_palette_dma_and_watchpoint_state` | ✅ Pass |
+
+#### mmu::inspection_tests::memory_dispatch_preserves_full_bus_reads_and_observation_state (1/1 passing, 100.0%)
+
+| Test | Result |
+| --- | --- |
+| `mmu::inspection_tests::memory_dispatch_preserves_full_bus_reads_and_observation_state` | ✅ Pass |
+
+#### persistence (2/2 passing, 100.0%)
+
+| Test | Result |
+| --- | --- |
+| `persistence::tests::failed_partial_write_preserves_previous_file` | ✅ Pass |
+| `persistence::tests::staging_skips_the_destination_and_preserves_existing_temp_files` | ✅ Pass |
 
 #### ppu::lcd_off_frame_timing_tests::lcd_off_keeps_frame_cadence (1/1 passing, 100.0%)
 
@@ -5216,6 +5320,12 @@ Combined exit code: 101
 | --- | --- |
 | `ppu::mode3_timing_tests::cgb_lyc_write_conflicts_match_in_batched_and_single_dot_steps` | ✅ Pass |
 
+#### ppu::mode3_timing_tests::cgb_raster_transactions_match_dot_fetcher (1/1 passing, 100.0%)
+
+| Test | Result |
+| --- | --- |
+| `ppu::mode3_timing_tests::cgb_raster_transactions_match_dot_fetcher` | ✅ Pass |
+
 #### ppu::mode3_timing_tests::cgb_static_spans_match_dot_fetcher (1/1 passing, 100.0%)
 
 | Test | Result |
@@ -5239,6 +5349,12 @@ Combined exit code: 101
 | Test | Result |
 | --- | --- |
 | `ppu::mode3_timing_tests::dmg_fifo_projection_matches_each_fetcher_phase` | ✅ Pass |
+
+#### ppu::mode3_timing_tests::dmg_last_pixel_retains_its_fetched_color_through_the_palette_write_dot (1/1 passing, 100.0%)
+
+| Test | Result |
+| --- | --- |
+| `ppu::mode3_timing_tests::dmg_last_pixel_retains_its_fetched_color_through_the_palette_write_dot` | ✅ Pass |
 
 #### ppu::mode3_timing_tests::dmg_line_153_blanks_coincidence_between_matches (1/1 passing, 100.0%)
 
@@ -5366,11 +5482,11 @@ Combined exit code: 101
 | --- | --- |
 | `ppu::mode3_timing_tests::dmg_mode3_cycles_two_sprites_x0` | ✅ Pass |
 
-#### ppu::mode3_timing_tests::dmg_palette_transition_mixes_values_except_at_pixel_zero (1/1 passing, 100.0%)
+#### ppu::mode3_timing_tests::dmg_palette_write_sampling_affects_only_the_transition_pixel (1/1 passing, 100.0%)
 
 | Test | Result |
 | --- | --- |
-| `ppu::mode3_timing_tests::dmg_palette_transition_mixes_values_except_at_pixel_zero` | ✅ Pass |
+| `ppu::mode3_timing_tests::dmg_palette_write_sampling_affects_only_the_transition_pixel` | ✅ Pass |
 
 #### ppu::mode3_timing_tests::idle_batches_match_machine_cycles (1/1 passing, 100.0%)
 
@@ -5383,6 +5499,12 @@ Combined exit code: 101
 | Test | Result |
 | --- | --- |
 | `ppu::mode3_timing_tests::lcd_enable_uses_a_short_first_line_without_oam_scan` | ✅ Pass |
+
+#### ppu::mode3_timing_tests::lcd_off_idle_batches_preserve_frames_registers_and_restart (1/1 passing, 100.0%)
+
+| Test | Result |
+| --- | --- |
+| `ppu::mode3_timing_tests::lcd_off_idle_batches_preserve_frames_registers_and_restart` | ✅ Pass |
 
 #### ppu::mode3_timing_tests::lcd_restart_discards_boot_hold (1/1 passing, 100.0%)
 
@@ -5420,6 +5542,18 @@ Combined exit code: 101
 | --- | --- |
 | `ppu::mode3_timing_tests::nondefault_tuning_batches_match_original_dot_path` | ✅ Pass |
 
+#### ppu::mode3_timing_tests::nonvisible_transfer_runs_match_dot_state_and_event_capacity (1/1 passing, 100.0%)
+
+| Test | Result |
+| --- | --- |
+| `ppu::mode3_timing_tests::nonvisible_transfer_runs_match_dot_state_and_event_capacity` | ✅ Pass |
+
+#### ppu::mode3_timing_tests::obj_fetch_runs_preserve_each_partial_stage_and_bus_observation (1/1 passing, 100.0%)
+
+| Test | Result |
+| --- | --- |
+| `ppu::mode3_timing_tests::obj_fetch_runs_preserve_each_partial_stage_and_bus_observation` | ✅ Pass |
+
 #### ppu::mode3_timing_tests::paired_oam_scan_matches_dot_phases (1/1 passing, 100.0%)
 
 | Test | Result |
@@ -5431,6 +5565,18 @@ Combined exit code: 101
 | Test | Result |
 | --- | --- |
 | `ppu::mode3_timing_tests::palette_inspection_only_reads_data_ports_without_changing_indices` | ✅ Pass |
+
+#### ppu::mode3_timing_tests::raster_cache_state_restores_and_continues_exactly (1/1 passing, 100.0%)
+
+| Test | Result |
+| --- | --- |
+| `ppu::mode3_timing_tests::raster_cache_state_restores_and_continues_exactly` | ✅ Pass |
+
+#### ppu::mode3_timing_tests::raster_transfer_runs_preserve_tuned_captures_and_pixel_events (1/1 passing, 100.0%)
+
+| Test | Result |
+| --- | --- |
+| `ppu::mode3_timing_tests::raster_transfer_runs_preserve_tuned_captures_and_pixel_events` | ✅ Pass |
 
 #### ppu::mode3_timing_tests::restarted_dmg_fetcher_batches_match_single_dots (1/1 passing, 100.0%)
 
@@ -5456,11 +5602,23 @@ Combined exit code: 101
 | --- | --- |
 | `ppu::mode3_timing_tests::stable_obj_rows_leave_dynamic_fetches_untouched` | ✅ Pass |
 
+#### ppu::mode3_timing_tests::stable_obj_size_captures_match_original_with_nondefault_tuning (1/1 passing, 100.0%)
+
+| Test | Result |
+| --- | --- |
+| `ppu::mode3_timing_tests::stable_obj_size_captures_match_original_with_nondefault_tuning` | ✅ Pass |
+
 #### ppu::mode3_timing_tests::stat_write_glitch_uses_the_shared_dmg_interrupt_line (1/1 passing, 100.0%)
 
 | Test | Result |
 | --- | --- |
 | `ppu::mode3_timing_tests::stat_write_glitch_uses_the_shared_dmg_interrupt_line` | ✅ Pass |
+
+#### ppu::mode3_timing_tests::stationary_obj_captures_match_every_phase_and_clamped_position (1/1 passing, 100.0%)
+
+| Test | Result |
+| --- | --- |
+| `ppu::mode3_timing_tests::stationary_obj_captures_match_every_phase_and_clamped_position` | ✅ Pass |
 
 #### ppu::mode3_timing_tests::transfer_batches_match_original_dot_path (1/1 passing, 100.0%)
 
@@ -5473,6 +5631,18 @@ Combined exit code: 101
 | Test | Result |
 | --- | --- |
 | `ppu::mode3_timing_tests::transfer_batches_match_single_dots_across_lines` | ✅ Pass |
+
+#### ppu::mode3_timing_tests::transfer_comparator_matches_dot_reference_with_pending_writes (1/1 passing, 100.0%)
+
+| Test | Result |
+| --- | --- |
+| `ppu::mode3_timing_tests::transfer_comparator_matches_dot_reference_with_pending_writes` | ✅ Pass |
+
+#### ppu::mode3_timing_tests::transfer_observation_deadlines_preserve_complete_state (1/1 passing, 100.0%)
+
+| Test | Result |
+| --- | --- |
+| `ppu::mode3_timing_tests::transfer_observation_deadlines_preserve_complete_state` | ✅ Pass |
 
 #### ppu::mode3_timing_tests::tuning_environment_is_captured_at_construction (1/1 passing, 100.0%)
 
@@ -5514,6 +5684,12 @@ Combined exit code: 101
 | `serial::tests::sc_write_with_bit7_restarts_transfer_using_current_sb` | ✅ Pass |
 | `serial::tests::serial_dot_cycles_match_speed_table` | ✅ Pass |
 
+#### settings (1/1 passing, 100.0%)
+
+| Test | Result |
+| --- | --- |
+| `settings::tests::endpoints_accept_explicit_or_default_ports_and_reject_invalid_input` | ✅ Pass |
+
 #### sgb (7/7 passing, 100.0%)
 
 | Test | Result |
@@ -5525,6 +5701,13 @@ Combined exit code: 101
 | `sgb::tests::multi_packet_attributes_and_invalid_stop_recovery` | ✅ Pass |
 | `sgb::tests::palette_and_attribute_file_transfers` | ✅ Pass |
 | `sgb::tests::palette_pairs_share_color_zero` | ✅ Pass |
+
+#### std_host (2/2 passing, 100.0%)
+
+| Test | Result |
+| --- | --- |
+| `std_host::tests::tcp_poll_partial_reads_and_eof` | ✅ Pass |
+| `std_host::tests::udp_recv_preserves_datagrams_sender_and_unused_buffer` | ✅ Pass |
 
 #### tests::every_model_uses_its_own_validated_boot_slot (1/1 passing, 100.0%)
 
@@ -5568,11 +5751,31 @@ Combined exit code: 101
 | --- | --- |
 | `tests::native_frames_preserve_sgb_viewport_when_border_hidden` | ✅ Pass |
 
-#### timer (2/2 passing, 100.0%)
+#### tests::repeated_handle_lifecycle_preserves_saved_ram_and_rejects_retired_ids (1/1 passing, 100.0%)
+
+| Test | Result |
+| --- | --- |
+| `tests::repeated_handle_lifecycle_preserves_saved_ram_and_rejects_retired_ids` | ✅ Pass |
+
+#### tests::running_android_states_validate_each_slot_before_offering_resume (1/1 passing, 100.0%)
+
+| Test | Result |
+| --- | --- |
+| `tests::running_android_states_validate_each_slot_before_offering_resume` | ✅ Pass |
+
+#### tests::state_operations_restore_sram_and_report_failed_imports (1/1 passing, 100.0%)
+
+| Test | Result |
+| --- | --- |
+| `tests::state_operations_restore_sram_and_report_failed_imports` | ✅ Pass |
+
+#### timer (4/4 passing, 100.0%)
 
 | Test | Result |
 | --- | --- |
 | `timer::tests::batched_edges_and_idle_deadlines_match_single_cycles` | ✅ Pass |
+| `timer::tests::event_steps_preserve_direct_field_edge_latch_behavior` | ✅ Pass |
+| `timer::tests::event_steps_preserve_writes_around_overflow_and_reload` | ✅ Pass |
 | `timer::tests::pending_writes_and_reloads_disable_idle_prediction` | ✅ Pass |
 
 #### watchpoints (3/3 passing, 100.0%)
@@ -5586,73 +5789,73 @@ Combined exit code: 101
 
 ### Doc Tests
 
-#### crates\vibe-emu-core\src\apu.rs (1/1 passing, 100.0%)
+#### crates/vibe-emu-core/src/apu.rs (1/1 passing, 100.0%)
 
 | Test | Result |
 | --- | --- |
-| `crates\vibe-emu-core\src\apu.rs - apu::Apu::enable_output (line 1202)` | ✅ Pass |
+| `crates/vibe-emu-core/src/apu.rs - apu::Apu::enable_output (line 1347)` | ✅ Pass |
 
-#### crates\vibe-emu-core\src\audio_queue.rs (1/1 passing, 100.0%)
-
-| Test | Result |
-| --- | --- |
-| `crates\vibe-emu-core\src\audio_queue.rs - audio_queue::audio_queue (line 68)` | ✅ Pass |
-
-#### crates\vibe-emu-core\src\cartridge.rs (3/3 passing, 100.0%)
+#### crates/vibe-emu-core/src/audio_queue.rs (1/1 passing, 100.0%)
 
 | Test | Result |
 | --- | --- |
-| `crates\vibe-emu-core\src\cartridge.rs - cartridge::Cartridge::from_bytes (line 809)` | ✅ Pass |
-| `crates\vibe-emu-core\src\cartridge.rs - cartridge::Cartridge::from_bytes_with_ram (line 713)` | ✅ Pass |
-| `crates\vibe-emu-core\src\cartridge.rs - cartridge::Cartridge::from_file (line 737) - compile` | ✅ Pass |
+| `crates/vibe-emu-core/src/audio_queue.rs - audio_queue::audio_queue (line 68)` | ✅ Pass |
 
-#### crates\vibe-emu-core\src\diagnostics.rs (2/2 passing, 100.0%)
+#### crates/vibe-emu-core/src/cartridge.rs (3/3 passing, 100.0%)
 
 | Test | Result |
 | --- | --- |
-| `crates\vibe-emu-core\src\diagnostics.rs - diagnostics::LogSink (line 19)` | ✅ Pass |
-| `crates\vibe-emu-core\src\diagnostics.rs - diagnostics::try_set_log_sink (line 44)` | ✅ Pass |
+| `crates/vibe-emu-core/src/cartridge.rs - cartridge::Cartridge::from_bytes (line 868)` | ✅ Pass |
+| `crates/vibe-emu-core/src/cartridge.rs - cartridge::Cartridge::from_bytes_with_ram (line 772)` | ✅ Pass |
+| `crates/vibe-emu-core/src/cartridge.rs - cartridge::Cartridge::from_file (line 796) - compile` | ✅ Pass |
 
-#### crates\vibe-emu-core\src\gameboy.rs (2/2 passing, 100.0%)
-
-| Test | Result |
-| --- | --- |
-| `crates\vibe-emu-core\src\gameboy.rs - gameboy::GameBoy::new (line 114)` | ✅ Pass |
-| `crates\vibe-emu-core\src\gameboy.rs - gameboy::GameBoy::reset (line 251)` | ✅ Pass |
-
-#### crates\vibe-emu-core\src\input.rs (1/1 passing, 100.0%)
+#### crates/vibe-emu-core/src/diagnostics.rs (2/2 passing, 100.0%)
 
 | Test | Result |
 | --- | --- |
-| `crates\vibe-emu-core\src\input.rs - input::Input::update_state (line 90)` | ✅ Pass |
+| `crates/vibe-emu-core/src/diagnostics.rs - diagnostics::LogSink (line 19)` | ✅ Pass |
+| `crates/vibe-emu-core/src/diagnostics.rs - diagnostics::try_set_log_sink (line 44)` | ✅ Pass |
 
-#### crates\vibe-emu-core\src\lib.rs (1/1 passing, 100.0%)
-
-| Test | Result |
-| --- | --- |
-| `crates\vibe-emu-core\src\lib.rs - VERSION (line 18)` | ✅ Pass |
-
-#### crates\vibe-emu-core\src\mmu.rs (1/1 passing, 100.0%)
+#### crates/vibe-emu-core/src/gameboy.rs (2/2 passing, 100.0%)
 
 | Test | Result |
 | --- | --- |
-| `crates\vibe-emu-core\src\mmu.rs - mmu::Mmu::load_cart (line 625)` | ✅ Pass |
+| `crates/vibe-emu-core/src/gameboy.rs - gameboy::GameBoy::new (line 114)` | ✅ Pass |
+| `crates/vibe-emu-core/src/gameboy.rs - gameboy::GameBoy::reset (line 251)` | ✅ Pass |
 
-#### crates\vibe-emu-core\src\serial.rs (2/2 passing, 100.0%)
-
-| Test | Result |
-| --- | --- |
-| `crates\vibe-emu-core\src\serial.rs - serial::LinkPort (line 36)` | ✅ Pass |
-| `crates\vibe-emu-core\src\serial.rs - serial::NullLinkPort::new (line 99)` | ✅ Pass |
-
-#### crates\vibe-emu-core\src\timer.rs (1/1 passing, 100.0%)
+#### crates/vibe-emu-core/src/input.rs (1/1 passing, 100.0%)
 
 | Test | Result |
 | --- | --- |
-| `crates\vibe-emu-core\src\timer.rs - timer::Timer::step (line 120)` | ✅ Pass |
+| `crates/vibe-emu-core/src/input.rs - input::Input::update_state (line 91)` | ✅ Pass |
 
-#### crates\vibe-emu-core\src\watchpoints.rs (1/1 passing, 100.0%)
+#### crates/vibe-emu-core/src/lib.rs (1/1 passing, 100.0%)
 
 | Test | Result |
 | --- | --- |
-| `crates\vibe-emu-core\src\watchpoints.rs - watchpoints::WatchpointEngine (line 74)` | ✅ Pass |
+| `crates/vibe-emu-core/src/lib.rs - VERSION (line 19)` | ✅ Pass |
+
+#### crates/vibe-emu-core/src/mmu.rs (1/1 passing, 100.0%)
+
+| Test | Result |
+| --- | --- |
+| `crates/vibe-emu-core/src/mmu.rs - mmu::Mmu::load_cart (line 923)` | ✅ Pass |
+
+#### crates/vibe-emu-core/src/serial.rs (2/2 passing, 100.0%)
+
+| Test | Result |
+| --- | --- |
+| `crates/vibe-emu-core/src/serial.rs - serial::LinkPort (line 36)` | ✅ Pass |
+| `crates/vibe-emu-core/src/serial.rs - serial::NullLinkPort::new (line 108)` | ✅ Pass |
+
+#### crates/vibe-emu-core/src/timer.rs (1/1 passing, 100.0%)
+
+| Test | Result |
+| --- | --- |
+| `crates/vibe-emu-core/src/timer.rs - timer::Timer::step (line 127)` | ✅ Pass |
+
+#### crates/vibe-emu-core/src/watchpoints.rs (1/1 passing, 100.0%)
+
+| Test | Result |
+| --- | --- |
+| `crates/vibe-emu-core/src/watchpoints.rs - watchpoints::WatchpointEngine (line 74)` | ✅ Pass |

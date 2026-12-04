@@ -315,11 +315,9 @@ results, see [PERFORMANCE.md](docs/PERFORMANCE.md). The
 [performance workflow](docs/PERFORMANCE_WORKFLOW.md) documents baseline builds,
 benchmarks, accuracy checks, and how to resume New 3DS validation.
 
-Unit tests for the emulation core can be executed with:
-
-```bash
-cargo test -p vibe-emu-core
-```
+Run the workspace tests, including the Gambatte ROM suite, with `cargo test`.
+Use `cargo test -p vibe-emu-core` to run all core tests or `cargo gambatte_test`
+to run Gambatte alone.
 
 If you are iterating on the frontend, run its tests with:
 

@@ -29,8 +29,8 @@ Run the full suite whenever you touch Rust code or modify build configuration:
 3. `cargo test`
 4. `cargo test --release`
 
-To run the gambatte compatibility test suite explicitly (not included in default test runs):
-- `cargo gambatte_test` (runs the full Game Boy compatibility suite)
+Both workspace test runs include the Gambatte compatibility suite. Use
+`cargo gambatte_test` to run that suite alone.
 
 Note: The `TEST_STATUS.md` report can be regenerated with `python scripts/update_test_status.py` but is not required for CI.
 

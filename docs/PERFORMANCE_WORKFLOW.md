@@ -194,8 +194,8 @@ git diff --check
 
 Loopback-network tests need permission to bind local sockets. Investigate
 third-party ROM failures; never remove or ignore them to retain an optimization.
-`cargo gambatte_test` is separate and opt-in. Keep its known failures distinct
-from default-suite regressions. `TEST_STATUS.md` is a generated compatibility
+Both workspace test runs include Gambatte. Use `cargo gambatte_test` for a
+focused run. `TEST_STATUS.md` is a generated compatibility
 report, not proof that a new optimization passed. Record commands, exit status,
 counts and ignored tests from actual logs; the nested tuning subprocess has
 its own summary and must not be accidentally omitted or double-counted.

@@ -101,7 +101,7 @@ Sources inspected alongside each bundled `game-boy-test-roms-howto.md`:
 | bullygb | `bullygb_hacktix.rs`; `bully.gb` and `bullygb-v1.2.gb` are byte-identical |
 | cgb-acid-hell, cgb-acid2, dmg-acid2 | Corresponding acid ROM harnesses |
 | daid | `daid.rs` |
-| gambatte | Existing opt-in harness; deliberately excluded from default runs |
+| gambatte | `gambatte.rs` runs by default with `cargo test` |
 | gameboy_cpu_tests_v2 | JSON CPU vectors, not ROMs; require a separate flat-memory, prefetched-CPU adapter |
 | gbeshootout | `rtc_invalid_banks_test.rs`, `latch_rtc_test.rs` |
 | gbmicrotest | `gbmicrotest.rs` |
