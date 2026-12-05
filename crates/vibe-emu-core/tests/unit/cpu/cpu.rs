@@ -606,26 +606,73 @@ fn double_speed_timer_scaling() {
 }
 
 #[test]
-fn stop_resets_div_and_pauses() {
-    // STOP; NOP
-    let program = vec![0x10, 0x00, 0x00];
-    let mut cpu = Cpu::new(Model::default());
-    cpu.pc = 0;
-    let mut mmu = Mmu::new(Model::default());
-    mmu.load_cart(Cartridge::from_bytes(program));
-    mmu.timer.div = 0x1234;
+fn stop_wakes_on_a_selected_pin_and_keeps_cpu_divider_stopped() {
+    for model in [Model::default(), Model::Cgb(CgbRevision::RevE)] {
+        for batched in [false, true] {
+            let mut cpu = Cpu::new(model);
+            let mut mmu = Mmu::new(model);
+            cpu.pc = 0;
+            mmu.load_cart(Cartridge::from_bytes(vec![0x10, 0, 0x04]));
+            mmu.write_byte(0xff00, 0x10); // action buttons
+            mmu.ie_reg = 0;
+            mmu.timer.div = 0x1234;
+            cpu.step(&mut mmu);
+            assert!(cpu.stopped);
+            assert_eq!(cpu.pc, 2);
+            mmu.input.update_state(0xfe, &mut mmu.if_reg); // direction only
+            let dots = mmu.dot_div;
+            for _ in 0..16 {
+                if batched {
+                    cpu.run_for_dots(&mut mmu, 4);
+                } else {
+                    cpu.step(&mut mmu);
+                }
+            }
+            assert!(cpu.stopped);
+            assert_eq!(mmu.timer.div, 0);
+            assert_eq!(
+                mmu.dot_div.wrapping_sub(dots),
+                if model.is_cgb() { 64 } else { 0 }
+            );
+            mmu.input.update_state(0xee, &mut mmu.if_reg); // A shares P10
+            mmu.if_reg = 0;
+            cpu.step(&mut mmu);
+            assert!(!cpu.stopped);
+            assert_eq!(cpu.pc, 2);
+            let b = cpu.b;
+            cpu.step(&mut mmu);
+            assert_eq!(cpu.b, b.wrapping_add(1));
+        }
+    }
+}
 
-    cpu.step(&mut mmu); // STOP
-    assert!(cpu.stopped);
-    assert_eq!(mmu.timer.div, 0);
-    let div_after = mmu.timer.div;
-
-    // Stepping while stopped should not advance divider
-    cpu.step(&mut mmu);
-    assert_eq!(mmu.timer.div, div_after);
-
-    // Resume and execute NOP
-    cpu.stopped = false;
-    cpu.step(&mut mmu);
-    assert_eq!(mmu.timer.div, div_after.wrapping_add(4));
+#[test]
+fn stop_decodes_padding_and_clock_gating_from_input_and_interrupt_pins() {
+    for model in [Model::default(), Model::Cgb(CgbRevision::RevC)] {
+        for held in [false, true] {
+            for pending in [false, true] {
+                let mut cpu = Cpu::new(model);
+                let mut mmu = Mmu::new(model);
+                cpu.pc = 0;
+                cpu.ime = false;
+                mmu.load_cart(Cartridge::from_bytes(vec![0x10, 0x04, 0]));
+                mmu.write_byte(0xff00, 0x20);
+                if held {
+                    mmu.input.set_state(0xfd);
+                    if model.is_cgb() {
+                        mmu.write_byte(0xff4d, 1);
+                    }
+                }
+                mmu.if_reg = u8::from(pending);
+                mmu.ie_reg = 1;
+                mmu.timer.div = 0x2340;
+                cpu.step(&mut mmu);
+                assert_eq!(cpu.pc, if pending { 1 } else { 2 });
+                assert_eq!(cpu.stopped, !held);
+                assert_eq!(cpu.halted, held && !pending);
+                assert!(!cpu.double_speed);
+                assert_eq!(mmu.timer.div == 0, !held);
+            }
+        }
+    }
 }

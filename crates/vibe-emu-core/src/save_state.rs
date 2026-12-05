@@ -176,6 +176,10 @@ impl GameBoy {
             return Err(invalid("Save state contains invalid machine data"));
         }
         next.mmu.cart.as_mut().unwrap().rom = current.rom.clone();
+        if next.cpu.stopped && std::mem::take(&mut next.cpu.stop_vram_blocked) {
+            next.mmu.ppu.restore_legacy_stop();
+        }
+        next.mmu.sync_joypad_player();
         next.mmu.boot_rom = self.mmu.boot_rom.clone();
         Ok(next)
     }

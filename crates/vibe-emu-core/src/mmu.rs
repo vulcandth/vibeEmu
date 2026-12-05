@@ -296,6 +296,15 @@ impl std::fmt::Debug for Mmu {
 }
 
 impl Mmu {
+    pub(crate) fn sync_joypad_player(&mut self) {
+        self.input.selected_player = self
+            .ppu
+            .sgb
+            .as_ref()
+            .filter(|sgb| sgb.is_command_host())
+            .map_or(0, |sgb| sgb.current_player());
+    }
+
     pub(crate) fn validate_state(&mut self, model: Model) -> bool {
         self.model == model
             && self.wram_bank < 8
@@ -1228,18 +1237,7 @@ impl Mmu {
                     0xff
                 }
             }
-            0xFF00 => {
-                if let Some(sgb) = self.ppu.sgb.as_ref().filter(|sgb| sgb.is_command_host()) {
-                    let value = self.input.read_player(sgb.current_player());
-                    if value & 0x30 == 0x30 {
-                        (value & 0xf0) | sgb.controller_id()
-                    } else {
-                        value
-                    }
-                } else {
-                    self.input.read()
-                }
-            }
+            0xFF00 => self.input.read(),
             0xFF01 | 0xFF02 => self.serial.read(addr),
             0xFF04..=0xFF07 => self.timer.read(addr),
             // IF: upper 3 bits are unused and read back as 1 on hardware.
@@ -1609,10 +1607,13 @@ impl Mmu {
                 }
             }
             0xFF00 => {
+                let before = self.input.read();
                 if let Some(sgb) = &mut self.ppu.sgb {
                     sgb.write_joyp(val);
                 }
+                self.sync_joypad_player();
                 self.input.write(val);
+                self.input.request_falling_edges(before, &mut self.if_reg);
             }
             0xFF01 | 0xFF02 => self.serial.write(addr, val),
             0xFF04 => {

@@ -874,6 +874,45 @@ fn both_object_palettes_sample_writes_during_transfer() {
 }
 
 #[test]
+fn cgb_stop_holds_lcd_bus_owners_until_wake() {
+    for compat in [false, true] {
+        let mut ppu = Ppu::new(Model::Cgb(CgbRevision::RevE));
+        ppu.write_reg(0xff40, 0);
+        ppu.write_reg(0xff68, 0x80);
+        for _ in 0..32 {
+            // every color in every BG palette is red
+            ppu.write_reg(0xff69, 0x1f);
+            ppu.write_reg(0xff69, 0);
+        }
+        ppu.set_dmg_compat_mode(compat);
+        ppu.write_reg(0xff40, 0x91);
+        ppu.skip_startup_for_test();
+        let mut irq = 0;
+        ppu.step(320, &mut irq); // HBlank grants all three buses to the CPU
+        let color = ppu.framebuffer()[0];
+        assert_ne!(color, 0);
+        ppu.enter_stop(false);
+        assert_eq!(ppu.vram_read_for_render(0, 0), 0xff);
+        assert_eq!(ppu.oam_read_for_ppu(0), 0xff);
+        ppu.step(456, &mut irq);
+        assert!(ppu.framebuffer()[160..320].iter().all(|&p| p == 0));
+        ppu.step(300, &mut irq); // resume partway through line 2
+        assert_eq!(ppu.mode(), 3);
+        ppu.leave_stop();
+        ppu.step(156, &mut irq);
+        let line = &ppu.framebuffer()[320..480];
+        let split = line.iter().position(|&p| p == color).unwrap();
+        assert!((1..160).contains(&split));
+        assert!(line[..split].iter().all(|&p| p == 0));
+        assert!(line[split..].iter().all(|&p| p == color));
+        ppu.step(300, &mut irq); // enter during mode 3 with buses owned by LCD
+        ppu.enter_stop(false);
+        ppu.step(456, &mut irq);
+        assert!(ppu.framebuffer()[480..640].iter().all(|&p| p == color));
+    }
+}
+
+#[test]
 fn all_queued_writes_reach_the_bus_in_strobe_order() {
     let mut ppu = Ppu::new(Model::default());
     for dot in 1..=20 {

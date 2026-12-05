@@ -86,7 +86,7 @@ pub struct Cpu {
     pub pc: u16,
     /// Stack pointer.
     pub sp: u16,
-    /// Total CPU cycles elapsed since power-on.
+    /// Elapsed time in LCD dot periods, including HALT and STOP.
     pub cycles: u64,
     /// Interrupt master enable flag.
     pub ime: bool,
@@ -94,7 +94,8 @@ pub struct Cpu {
     pub halted: bool,
     /// Whether the CPU is in the STOP state.
     pub stopped: bool,
-    stop_vram_blocked: bool,
+    #[serde(default, skip_serializing)]
+    pub(crate) stop_vram_blocked: bool,
     /// Whether the CPU is running in CGB double-speed mode.
     pub double_speed: bool,
     /// Set when the CPU encounters an illegal opcode.
@@ -918,7 +919,6 @@ impl Cpu {
             let dots = dots / m_dots * m_dots;
             if dots >= m_dots * 2 {
                 self.first_halt_cycle = false;
-                mmu.ppu.set_render_vram_blocked(false);
                 let cpu_cycles = dots << u32::from(self.double_speed);
                 self.cycles += u64::from(dots);
                 let prev_dot_div = mmu.dot_div;
@@ -955,16 +955,31 @@ impl Cpu {
             return;
         }
 
-        // Default: rendering reads VRAM normally.
-        mmu.ppu.set_render_vram_blocked(false);
-
         if self.stopped {
-            // In CGB mode, STOP keeps the PPU running, but it cannot access VRAM.
-            // Force VRAM reads during rendering to return 0x00 so the output
-            // becomes uniformly black (as exercised by daid/stop_instr.gb).
+            let dots = CYCLES_PER_M_CYCLE >> u32::from(self.double_speed);
+            self.cycles += u64::from(dots);
+            let div = mmu.step_cpu_peripherals(0, dots);
             if mmu.is_cgb() {
-                mmu.ppu.set_render_vram_blocked(self.stop_vram_blocked);
-                self.tick(mmu, 1);
+                // The LCD dot clock continues while the CPU divider and SCK stop.
+                let prev_dot_div = mmu.dot_div;
+                mmu.dot_div = mmu.dot_div.wrapping_add(dots);
+                mmu.apu
+                    .run_cpu_tick_steps(dots, div, 0, prev_dot_div, dots, self.double_speed);
+                mmu.step_ppu(dots);
+            } else {
+                // The cartridge RTC and host frame/input deadlines still see
+                // elapsed time while the system oscillator is stopped.
+                mmu.ppu.step_stopped_lcd(dots);
+            }
+            if mmu.input.read() & 15 != 15 {
+                mmu.synchronize_ppu();
+                self.stopped = false;
+                mmu.ppu.leave_stop();
+                mmu.hdma_wake();
+                // Oscillator wake interval in SameBoy v1.0.2 GB_cpu_run
+                // (Core/sm83_cpu.c, Lior Halphon, MIT/Expat).
+                self.tick(mmu, 2);
+                self.handle_interrupts(mmu);
             }
             return;
         }
@@ -1042,7 +1057,7 @@ impl Cpu {
             self.pc = self.pc.wrapping_add(1);
         }
         // STOP latches the following opcode before the speed-switch wait.
-        if opcode == 0x10 && mmu.key1 & 1 != 0 {
+        if opcode == 0x10 && mmu.key1 & 1 != 0 && mmu.input.read() & 15 == 15 {
             self.synchronize_bus_access(mmu, self.pc, false);
             self.stop_prefetch = Some((self.pc, mmu.read_byte(self.pc)));
         }
@@ -1169,7 +1184,18 @@ impl Cpu {
                 // STOP
                 self.synchronize_clocks(mmu);
                 mmu.synchronize_ppu();
-                if mmu.key1 & 0x01 != 0 {
+                let pending = mmu.if_reg & mmu.ie_reg & 0x1f;
+                if mmu.input.read() & 15 != 15 {
+                    // A low P10–P13 bypasses the oscillator stop (including KEY1).
+                    if pending == 0 {
+                        self.fetch8(mmu);
+                        self.synchronize_clocks(mmu);
+                        mmu.synchronize_ppu();
+                        mmu.hdma_enter_halt();
+                        mmu.dma_enter_halt();
+                        self.enter_halt(self.pc, 0);
+                    }
+                } else if mmu.key1 & 0x01 != 0 {
                     let dma_granted = mmu.latch_speed_switch_dma();
                     if dma_granted {
                         // DMA samples the operand bus at the grant, which can
@@ -1215,15 +1241,15 @@ impl Cpu {
                     self.stopped = false;
                     mmu.hdma_wake();
                 } else {
-                    let _ = self.fetch8(mmu);
+                    if mmu.is_cgb() {
+                        mmu.ppu.enter_stop(self.double_speed);
+                        mmu.hdma_enter_halt();
+                    }
+                    if pending == 0 {
+                        self.fetch8(mmu);
+                    }
                     self.synchronize_clocks(mmu);
                     mmu.reset_div();
-                    if mmu.is_cgb() {
-                        // If STOP begins in mode 3, the already-in-flight pixel
-                        // transfer can keep using VRAM while stopped; otherwise
-                        // VRAM reads are blocked for rendering.
-                        self.stop_vram_blocked = mmu.ppu.mode != 3;
-                    }
                     self.stopped = true;
                 }
             }
@@ -2189,7 +2215,9 @@ impl Cpu {
         if self.ime_enable_delay > 0 {
             self.ime_enable_delay -= 1;
         }
-        self.handle_interrupts(mmu);
+        if !self.stopped {
+            self.handle_interrupts(mmu);
+        }
     }
 }
 

@@ -118,6 +118,12 @@ fn controllers_are_independent_and_reset_returns_to_one_player() {
         }
         for player in 0..4 {
             assert_eq!(gb.mmu.read_byte(0xff00), 0xff - player);
+            if player == 2 {
+                let saved = gb.save_state().unwrap();
+                gb.reset();
+                gb.load_state(&saved).unwrap();
+                assert_eq!(gb.mmu.read_byte(0xff00), 0xfd);
+            }
             gb.mmu.write_byte(0xff00, 0x20);
             assert_eq!(gb.mmu.read_byte(0xff00) & 15, 15 ^ (1 << player));
             gb.mmu.write_byte(0xff00, 0x10);
@@ -128,7 +134,9 @@ fn controllers_are_independent_and_reset_returns_to_one_player() {
         gb.mmu
             .input
             .update_player_state(3, 0xe7, &mut gb.mmu.if_reg);
-        assert_eq!(gb.mmu.if_reg, 0x10);
+        assert_eq!(gb.mmu.if_reg, 0, "inactive controller cannot drive P1");
+        gb.mmu.write_byte(0xff00, 0x20);
+        assert_eq!(gb.mmu.if_reg, 0x10, "selecting a held button lowers P1");
         gb.mmu.if_reg = 0;
         gb.mmu
             .input

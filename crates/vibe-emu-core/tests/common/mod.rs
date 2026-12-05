@@ -581,7 +581,7 @@ pub fn completed_frames(gb: &mut vibe_emu_core::gameboy::GameBoy, count: u32) {
     let mut completed = 0;
     while completed < count {
         assert!(
-            gb.cpu.cycles < deadline && !gb.cpu.faulted && (!gb.cpu.stopped || gb.model.is_cgb()),
+            gb.cpu.cycles < deadline && !gb.cpu.faulted,
             "frame {completed}/{count} on {:?} at PC={:04X}",
             gb.model,
             gb.cpu.pc

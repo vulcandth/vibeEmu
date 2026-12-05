@@ -153,6 +153,7 @@ impl GameBoy {
                 .unwrap()
                 .set_cartridge_header(&cart.rom);
         }
+        self.mmu.sync_joypad_player();
     }
 
     /// Run an isolated SGB startup and retain only its first completed border.
@@ -199,6 +200,7 @@ impl GameBoy {
                 donor.mmu.ppu.clear_frame_flag();
                 if let Some(border) = donor.mmu.ppu.sgb.as_ref().and_then(|sgb| sgb.border()) {
                     self.mmu.ppu.set_sgb_border(border);
+                    self.mmu.sync_joypad_player();
                     return true;
                 }
             }

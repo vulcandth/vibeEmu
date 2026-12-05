@@ -254,7 +254,12 @@ pub struct Ppu {
     #[serde(with = "crate::save_state::arrays")]
     pub oam: [u8; OAM_SIZE],
 
-    render_vram_blocked: bool,
+    #[serde(default)]
+    stop_buses: StopBuses,
+    #[serde(default)]
+    line_stop_buses: StopBuses,
+    #[serde(default)]
+    stop_bus_events: Vec<(u16, StopBuses)>,
 
     model: Model,
     #[serde(skip)]
@@ -707,6 +712,14 @@ struct Mode3RegEvent {
     val: u8,
 }
 
+/// CPU-owned buses that the LCD cannot acquire while STOP holds arbitration.
+#[derive(Copy, Clone, Default, Debug, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
+struct StopBuses {
+    vram: bool,
+    oam: bool,
+    palettes: bool,
+}
+
 #[derive(Copy, Clone, Default, serde::Serialize, serde::Deserialize)]
 struct Mode3PopEvent {
     t: u16,
@@ -767,6 +780,12 @@ impl Ppu {
             && self.oam_scan_index <= TOTAL_SPRITES
             && self.mode3_sprite_latch_index <= MAX_SPRITES_PER_LINE
             && self.mode3_obj_fetch_sprite_index < MAX_SPRITES_PER_LINE
+            && self.stop_bus_events.len() <= usize::from(LINE_CYCLES) + 1
+            && self
+                .stop_bus_events
+                .last()
+                .is_none_or(|(dot, _)| *dot <= LINE_CYCLES)
+            && self.stop_bus_events.windows(2).all(|w| w[0].0 < w[1].0)
             && self.mode3_lcd_x <= SCREEN_WIDTH as u16
             && self.dmg_bgp_event_count <= self.dmg_bgp_events.len()
             && self.dmg_final_bg_color.is_none_or(|id| id < 4)
@@ -810,7 +829,9 @@ impl Ppu {
             vram_bank: 0,
             oam: [0; OAM_SIZE],
 
-            render_vram_blocked: false,
+            stop_buses: StopBuses::default(),
+            line_stop_buses: StopBuses::default(),
+            stop_bus_events: Vec::new(),
             model,
             sgb_trace_line: None,
             sgb_lcd_trace: None,
@@ -1153,11 +1174,57 @@ impl Ppu {
         }
     }
 
-    /// Override whether VRAM reads during rendering return 0x00 (blocked) or real data.
+    /// Set whether the LCD sees an undriven VRAM bus during rendering.
     pub fn set_render_vram_blocked(&mut self, blocked: bool) {
-        self.render_vram_blocked = blocked;
-        if blocked {
+        self.set_stop_buses(StopBuses {
+            vram: blocked,
+            ..self.stop_buses
+        });
+    }
+
+    // Bus grants held across STOP follow SameBoy v1.0.2 enter_stop_mode
+    // (Core/sm83_cpu.c, Lior Halphon, MIT/Expat).
+    pub(crate) fn enter_stop(&mut self, double_speed: bool) {
+        self.set_stop_buses(StopBuses {
+            vram: self.vram_read_accessible_at_speed(double_speed),
+            oam: self.oam_read_accessible_at_speed(double_speed),
+            palettes: !self.palette_bus_blocked(),
+        });
+    }
+
+    pub(crate) fn restore_legacy_stop(&mut self) {
+        // Older snapshots stored only a common HBlank/VRAM ownership flag.
+        self.stop_buses = StopBuses {
+            vram: true,
+            oam: true,
+            palettes: true,
+        };
+        self.line_stop_buses = self.stop_buses;
+    }
+
+    pub(crate) fn leave_stop(&mut self) {
+        self.set_stop_buses(StopBuses::default());
+        if self.lcd_enabled() {
+            self.lcd_off_frame_cycle_accum = 0;
+        }
+    }
+
+    fn set_stop_buses(&mut self, buses: StopBuses) {
+        if self.stop_buses == buses {
+            return;
+        }
+        if self.stop_buses.oam != buses.oam || self.stop_buses.vram != buses.vram {
             self.invalidate_mode3_obj_data();
+        }
+        self.stop_buses = buses;
+        if self.lcd_enabled() && self.mode == MODE_TRANSFER {
+            if let Some((dot, last)) = self.stop_bus_events.last_mut()
+                && *dot == self.mode_clock
+            {
+                *last = buses;
+            } else {
+                self.stop_bus_events.push((self.mode_clock, buses));
+            }
         }
     }
 
@@ -1166,8 +1233,8 @@ impl Ppu {
     }
 
     fn vram_read_for_render(&self, bank: usize, addr: usize) -> u8 {
-        if self.render_vram_blocked {
-            0
+        if self.stop_buses.vram {
+            0xff
         } else {
             self.vram[bank][addr]
         }
@@ -1199,7 +1266,9 @@ impl Ppu {
         self.mode3_wy_match_dot = self.wy_matched.then_some(0);
         self.mode3_window_restart = self.window_restart_on_line();
         self.mode3_wy_event_count = 0;
-        self.mode3_obj_data_stable = !self.render_vram_blocked;
+        self.line_stop_buses = self.stop_buses;
+        self.stop_bus_events.clear();
+        self.mode3_obj_data_stable = !self.stop_buses.vram && !self.stop_buses.oam;
         self.mode3_pop_event_count = 0;
         self.dmg_line_mode3_t_at_pixel.fill(0);
 
@@ -1552,6 +1621,9 @@ impl Ppu {
 
     #[inline]
     fn oam_read_for_ppu(&self, addr: usize) -> u8 {
+        if self.stop_buses.oam {
+            return 0xff;
+        }
         let addr = addr.min(0x9F);
         if let Some(bus) = self.mgb_halted_dma_bus {
             return bus[addr & 1];
@@ -4261,7 +4333,10 @@ impl Ppu {
         }
 
         let window_enabled = self.mode3_lcdc_base & 0x20 != 0;
-        let dynamic = self.needs_dot_fetcher()
+        let changing_buses =
+            !self.stop_bus_events.is_empty() || self.line_stop_buses.vram != self.stop_buses.vram;
+        let dynamic = changing_buses
+            || self.needs_dot_fetcher()
             || self.dmg_window_start_pending
             || (window_enabled
                 && self.wy_matched
@@ -4420,6 +4495,25 @@ impl Ppu {
                     }
                 }
             }
+        }
+        // Palette RAM is the last stage for both BG and OBJ, including in
+        // compatibility mode. Losing its bus drives black on the RGB outputs.
+        if !self.stop_bus_events.is_empty() {
+            let mut events = self.stop_bus_events.iter().peekable();
+            let mut blocked = self.line_stop_buses.palettes;
+            for (pixel, &dot) in self.framebuffer[row_base..row_base + SCREEN_WIDTH]
+                .iter_mut()
+                .zip(&self.dmg_line_mode3_t_at_pixel)
+            {
+                while let Some((_, buses)) = events.next_if(|(at, _)| *at <= dot) {
+                    blocked = buses.palettes;
+                }
+                if blocked {
+                    *pixel = 0;
+                }
+            }
+        } else if self.line_stop_buses.palettes {
+            self.framebuffer[row_base..row_base + SCREEN_WIDTH].fill(0);
         }
         if self.lcd_startup_blank {
             self.dmg_final_bg_color = None;
@@ -4854,19 +4948,27 @@ impl Ppu {
         event.saturating_sub(self.mode_clock.saturating_add(1))
     }
 
-    /// Advance LCD-off frame delivery and preserve the reset scanout state.
-    /// Callers must settle STAT latency before batching multiple dots.
-    fn advance_lcd_off(&mut self, dots: u16, if_reg: &mut u8) {
-        self.wy_compare_delay = 0;
+    /// Deliver host frames without clocking the LCD scan counters or raising VBlank.
+    pub(crate) fn step_stopped_lcd(&mut self, dots: u16) {
         self.lcd_off_frame_cycle_accum += u32::from(dots);
         while self.lcd_off_frame_cycle_accum >= FRAME_DOT_CYCLES {
             self.lcd_off_frame_cycle_accum -= FRAME_DOT_CYCLES;
+            if self.lcd_enabled() {
+                self.framebuffer.fill(self.dmg_palette[0] & 0xffffff);
+            }
             self.frame_ready = true;
             if let Some(sgb) = &mut self.sgb {
                 sgb.finish_lcd_off_frame(&self.framebuffer);
             }
             self.frame_counter = self.frame_counter.wrapping_add(1);
         }
+    }
+
+    /// Advance LCD-off frame delivery and preserve the reset scanout state.
+    /// Callers must settle STAT latency before batching multiple dots.
+    fn advance_lcd_off(&mut self, dots: u16, if_reg: &mut u8) {
+        self.wy_compare_delay = 0;
+        self.step_stopped_lcd(dots);
         self.dmg_hblank_render_pending = false;
         self.set_mode(MODE_HBLANK);
         self.ly = 0;
@@ -5843,7 +5945,19 @@ impl Ppu {
         let mut window_line = self.win_line_counter;
         let wx_events = &self.mode3_wx_events[..self.mode3_wx_event_count];
         let line = usize::from(self.ly) * SCREEN_WIDTH;
+        let mut bus_events = self.stop_bus_events.iter().peekable();
+        let mut buses = self.line_stop_buses;
         for t in 4..LINE_CYCLES {
+            while let Some((_, state)) = bus_events.next_if(|(dot, _)| *dot <= t) {
+                buses = *state;
+            }
+            let read_vram = |bank: usize, addr: usize| {
+                if buses.vram {
+                    0xff
+                } else {
+                    self.vram[bank][addr]
+                }
+            };
             while let Some(ev) = lcdc_events.next_if(|ev| {
                 ev.bus_dot.unwrap_or(ev.t) + self.cgb_register_phase()
                     <= t + 1 + u16::from(!self.cgb())
@@ -5970,7 +6084,7 @@ impl Ppu {
                         sprite.flags,
                         control,
                     );
-                    let data = self.vram_read_for_render(
+                    let data = read_vram(
                         usize::from(native && sprite.flags & 8 != 0),
                         addr + usize::from(high),
                     );
@@ -6021,7 +6135,10 @@ impl Ppu {
                         let bgp = self.dmg_bgp_at_dot(t + 1, x);
                         self.dmg_bg_color_table[usize::from(bgp) * 4 + usize::from(id)]
                     };
-                    if self.dmg_obp0_event_count != 0 || self.dmg_obp1_event_count != 0 {
+                    if !self.stop_bus_events.is_empty()
+                        || self.dmg_obp0_event_count != 0
+                        || self.dmg_obp1_event_count != 0
+                    {
                         // Palette RAM drives the LCD on the dot after the FIFO pop.
                         self.dmg_line_mode3_t_at_pixel[x] = t + 1;
                     }
@@ -6065,18 +6182,14 @@ impl Ppu {
                         BG_MAP_1_BASE
                     };
                     let addr = base + usize::from(y >> 3) * 32 + (col & 31) as usize;
-                    tile = self.vram_read_for_render(0, addr);
+                    tile = read_vram(0, addr);
                     if TRACE {
                         trace.push(SgbLcdEvent::VramRead {
                             dot: t + 2,
                             address: addr as u16,
                         });
                     }
-                    attr = if native {
-                        self.vram_read_for_render(1, addr)
-                    } else {
-                        0
-                    };
+                    attr = if native { read_vram(1, addr) } else { 0 };
                 }
                 2 | 4 => {
                     let row = if latch_y { name_y } else { y };
@@ -6096,7 +6209,7 @@ impl Ppu {
             if matches!(phase, 3 | 5) {
                 let high = phase == 5;
                 let bank = usize::from(attr & 8 != 0);
-                let data = self.vram_read_for_render(bank, plane_address);
+                let data = read_vram(bank, plane_address);
                 let conflict = tile_glitch_dot == Some(t);
                 planes[usize::from(high)] = if !conflict {
                     data
@@ -6107,7 +6220,7 @@ impl Ppu {
                     // new pattern table drives A12 and both plane strobes
                     // read the low byte when TILE_SEL falls.
                     let signed_base = if tile < 0x80 { 0x1000 } else { 0 };
-                    self.vram_read_for_render(bank, (plane_address | signed_base) & !1)
+                    read_vram(bank, (plane_address | signed_base) & !1)
                 } else if tile & 0x80 == 0 {
                     tile
                 } else {

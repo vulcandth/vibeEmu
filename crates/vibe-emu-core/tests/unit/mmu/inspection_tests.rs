@@ -191,6 +191,44 @@ fn inspection_keeps_boot_overlay_and_selected_ram_banks() {
 }
 
 #[test]
+fn joypad_irq_observes_falling_pin_levels_on_key_and_row_changes() {
+    let mut mmu = Mmu::new(Model::default());
+    let pins = |row: u8, keys: u8| {
+        let directions = if row & 0x10 == 0 { keys & 15 } else { 15 };
+        let actions = if row & 0x20 == 0 { keys >> 4 } else { 15 };
+        directions & actions
+    };
+    for keys in 0..=255 {
+        for row in [0, 0x10, 0x20, 0x30] {
+            for next_row in [0, 0x10, 0x20, 0x30] {
+                mmu.input.set_state(keys);
+                mmu.write_byte(0xff00, row);
+                mmu.if_reg = 1;
+                mmu.write_byte(0xff00, next_row);
+                let old = pins(row, keys);
+                let new = pins(next_row, keys);
+                assert_eq!(mmu.read_byte(0xff00), 0xc0 | next_row | new);
+                assert_eq!(mmu.if_reg, 1 | if old & !new != 0 { 16 } else { 0 });
+                for bit in 0..8 {
+                    mmu.input.set_state(keys);
+                    mmu.if_reg = 4;
+                    let next = keys ^ (1 << bit);
+                    mmu.input.update_state(next, &mut mmu.if_reg);
+                    assert_eq!(
+                        mmu.if_reg,
+                        4 | if new & !pins(next_row, next) != 0 {
+                            16
+                        } else {
+                            0
+                        }
+                    );
+                }
+            }
+        }
+    }
+}
+
+#[test]
 fn power_on_wram_tracks_cell_polarity_without_excluding_byte_values() {
     for model in [
         Model::default(),

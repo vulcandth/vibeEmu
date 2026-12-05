@@ -135,6 +135,7 @@ impl Sgb {
         (!self.borrowed_border || (self.native_screen.is_some() && self.native_displayed.is_some()))
             && self.bit <= 896
             && matches!(self.players, 1 | 2 | 4)
+            && self.player_mask < 4
             && self.player < 4
             && self.mask <= 3
             && self.output.len() == WIDTH * HEIGHT
@@ -273,8 +274,20 @@ impl Sgb {
         self.data_pending = matches!(value, 0x10 | 0x20);
         // P15 also clocks the controller counter, including during transfers.
         if value & 0x20 != 0 && previous & 0x20 == 0 {
-            self.player = (self.player + 1) & self.player_mask;
+            self.update_player_counter(true);
         }
+    }
+
+    // Model the ICD's two enabled counter bits as a ripple counter. A P15
+    // rising edge toggles Q0. A falling Q0 clocks Q1, including when MLT_REQ
+    // clears Q0 while Q1 stays enabled. SameSuite exercises this transition
+    // from all four prior player IDs and clocks P15 again after the change.
+    fn update_player_counter(&mut self, p15_rise: bool) {
+        let old_low = self.player & 1;
+        let low = (old_low ^ u8::from(p15_rise)) & self.player_mask & 1;
+        let carry = old_low & !low;
+        let high = (self.player ^ (carry << 1)) & self.player_mask & 2;
+        self.player = high | low;
     }
 
     fn execute(&mut self) {
@@ -403,14 +416,8 @@ impl Sgb {
                     1 => 2,
                     _ => 4,
                 };
-                // Invalid mode 2 retains bit 1 but cannot increment from zero.
-                // SameSuite command_mlt_req measures this hardware quirk.
                 self.player_mask = c[1] & 3;
-                // Mode 2 also adds one before retaining bit 1 (SameSuite).
-                if self.player_mask == 2 {
-                    self.player = self.player.wrapping_add(1);
-                }
-                self.player &= self.player_mask;
+                self.update_player_counter(false);
             }
             0x13 => self.transfer = Some((Transfer::Tiles(usize::from(c[1] & 1) * 4096), 3)),
             0x14 => self.transfer = Some((Transfer::Border, 3)),
