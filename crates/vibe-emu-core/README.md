@@ -112,8 +112,8 @@ LCD continues to scan with the bus ownership it had at STOP entry.
 
 A one-shot SGB scanline observation ends on reset or restore. Clocks, frame
 numbers and PC can move backward when a checkpoint is installed. Save buffers
-include a host creation timestamp. Compare machine observations when testing
-deterministic replay.
+include a host creation timestamp. Use `save_state_at` with a fixed timestamp
+to compare whole checkpoints when testing deterministic replay.
 
 ### Migrating from 0.0.3
 

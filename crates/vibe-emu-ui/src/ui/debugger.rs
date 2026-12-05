@@ -676,12 +676,14 @@ impl DebuggerState {
     /// Only color bytes identified as code by execution/flow analysis. Unknown
     /// data stays neutral rather than pretending every memory byte is an opcode.
     pub fn memory_byte_role(&self, snapshot: &UiSnapshot, addr: u16) -> super::highlight::Role {
-        let bank = snapshot.debugger.active_rom_bank;
         let Some(mem) = &snapshot.debugger.mem_image else {
             return super::highlight::Role::Plain;
         };
         for offset in 0..3u16 {
             let start = addr.wrapping_sub(offset);
+            let BankMatch::Rom(bank) = snapshot.breakpoint_bank(start) else {
+                continue;
+            };
             if self
                 .code_data
                 .code_len_at(start, bank)

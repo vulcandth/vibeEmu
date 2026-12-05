@@ -5167,6 +5167,9 @@ impl Ppu {
                         self.update_lyc_compare();
                         if self.ly == SCREEN_HEIGHT as u8 {
                             self.lcd_startup_blank = false;
+                            // The complete image is presented at entry to VBlank. LY
+                            // wraps several lines later, after the game's VBlank ISR.
+                            self.frame_counter = self.frame_counter.wrapping_add(1);
                             self.frame_ready = true;
                             if let Some(sgb) = &mut self.sgb {
                                 sgb.finish_frame(self.lcdc & 0x80 != 0);
@@ -5239,7 +5242,6 @@ impl Ppu {
                             self.win_line_counter = 0;
                             self.wy_matched = false;
                             self.cgb_lcd_startup = false;
-                            self.frame_counter = self.frame_counter.wrapping_add(1);
                             self.set_mode(MODE_OAM);
                             // ly_for_comparison already 0, no need to update
                         } else {
@@ -5256,7 +5258,6 @@ impl Ppu {
                                 self.win_line_counter = 0;
                                 self.wy_matched = false;
                                 self.cgb_lcd_startup = false;
-                                self.frame_counter = self.frame_counter.wrapping_add(1);
                                 self.set_mode(MODE_OAM);
                             }
                         }

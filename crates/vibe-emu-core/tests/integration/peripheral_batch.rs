@@ -5,6 +5,11 @@ use vibe_emu_core::{
     hardware::{CgbRevision, Model},
 };
 
+fn cartridge_state(machine: &GameBoy) -> serde_json::Value {
+    crate::cartridge::checkpoint::serialize(&machine.mmu.cart, serde_json::value::Serializer)
+        .unwrap()
+}
+
 const ENTRY: usize = 0x200;
 const RTC_SECOND: u32 = 4_194_304;
 
@@ -220,8 +225,8 @@ fn rtc_batches_preserve_latch_halt_register_reads_and_state_restore() {
                     [1, 17, 256, 4096][iteration % 4],
                 );
                 assert_eq!(
-                    serde_json::to_value(actual.mmu.cart.as_ref().unwrap()).unwrap(),
-                    serde_json::to_value(expected.mmu.cart.as_ref().unwrap()).unwrap(),
+                    cartridge_state(&actual),
+                    cartridge_state(&expected),
                     "mapper={mapper:x}, double_speed={double_speed}, iteration={iteration}"
                 );
                 if iteration == 11 {
@@ -263,10 +268,7 @@ fn rtc_batches_are_visible_to_dma_and_large_double_speed_scopes() {
             let mut expected = make();
             for budget in [0, 1, 17, 256, 4096, u16::MAX] {
                 compare_run(&mut actual, &mut expected, budget);
-                assert_eq!(
-                    serde_json::to_value(actual.mmu.cart.as_ref().unwrap()).unwrap(),
-                    serde_json::to_value(expected.mmu.cart.as_ref().unwrap()).unwrap()
-                );
+                assert_eq!(cartridge_state(&actual), cartridge_state(&expected));
             }
             assert!(actual.mmu.ppu.oam.iter().all(|&byte| byte == 1));
             if double_speed {
@@ -277,10 +279,7 @@ fn rtc_batches_are_visible_to_dma_and_large_double_speed_scopes() {
                     gb.cpu.pc = 0xff80;
                 }
                 compare_run(&mut actual, &mut expected, u16::MAX);
-                assert_eq!(
-                    serde_json::to_value(actual.mmu.cart.as_ref().unwrap()).unwrap(),
-                    serde_json::to_value(expected.mmu.cart.as_ref().unwrap()).unwrap()
-                );
+                assert_eq!(cartridge_state(&actual), cartridge_state(&expected));
             }
         }
     }
@@ -324,10 +323,7 @@ fn speed_switch_div_resets_and_vram_dma_keep_pending_clocks_ordered() {
                 [1, 17, 256, 1024][iteration % 4],
             );
             switched |= actual.cpu.double_speed;
-            assert_eq!(
-                serde_json::to_value(actual.mmu.cart.as_ref().unwrap()).unwrap(),
-                serde_json::to_value(expected.mmu.cart.as_ref().unwrap()).unwrap()
-            );
+            assert_eq!(cartridge_state(&actual), cartridge_state(&expected));
         }
         assert!(switched, "STOP did not switch CPU speed");
         assert!(actual.mmu.ppu.vram[0][..32].iter().all(|&byte| byte != 0));

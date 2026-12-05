@@ -30,7 +30,8 @@ pub struct Watchpoint {
     pub on_execute: bool,
     /// Trigger on jump/branch targets.
     pub on_jump: bool,
-    /// Optional value filter; `None` matches any value.
+    /// Optional byte filter. Reads and writes match the bus value, execute
+    /// matches the decoded opcode, and a jump matches only an absent filter.
     pub value_match: Option<u8>,
     /// Optional human-readable label shown when the watchpoint fires.
     pub message: Option<String>,
@@ -61,9 +62,9 @@ pub struct WatchpointHit {
     pub trigger: WatchpointTrigger,
     /// The memory address that caused the hit.
     pub addr: u16,
-    /// The value read or written, if applicable.
+    /// Byte read, written or decoded. Taken branches have no associated byte.
     pub value: Option<u8>,
-    /// The CPU program counter at the time of the hit, if known.
+    /// Address of the responsible instruction. Interrupt-entry bus cycles have no instruction PC.
     pub pc: Option<u16>,
 }
 
@@ -128,23 +129,13 @@ impl WatchpointEngine {
             return;
         }
 
-        self.record(
-            WatchpointTrigger::Read,
-            self.instruction_pc.or(pc),
-            addr,
-            Some(value),
-        );
+        self.record(WatchpointTrigger::Read, pc, addr, Some(value));
     }
 
     /// Notify the engine of a CPU write to the bus.
     pub fn note_write(&mut self, pc: Option<u16>, addr: u16, value: u8) {
         if self.has_write && !self.suspended && self.pending_hit.is_none() {
-            self.record(
-                WatchpointTrigger::Write,
-                self.instruction_pc.or(pc),
-                addr,
-                Some(value),
-            );
+            self.record(WatchpointTrigger::Write, pc, addr, Some(value));
         }
     }
 

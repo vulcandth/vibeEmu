@@ -74,11 +74,11 @@ impl VibeEmuApp {
             Action::CloseRom => {
                 self.mem_edit = None;
                 crash_report::set_rom(None);
-                if let Ok(mut gb) = self.gb.lock() {
-                    if let Err(error) = gb.flush_battery() {
-                        self.load_error = Some(format!("Battery save failed: {error}"));
-                        return;
-                    }
+                if let Ok(mut gb) = self.gb.lock()
+                    && let Err(error) = gb.flush_battery()
+                {
+                    self.load_error = Some(format!("Battery save failed: {error}"));
+                    return;
                 }
                 self.paused = true;
                 let _ = self.emu_tx.send(EmuCommand::SetPaused(true));

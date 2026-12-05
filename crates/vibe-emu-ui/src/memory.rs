@@ -66,7 +66,7 @@ impl VibeEmuApp {
                 if let Ok(mut gb) = self.gb.lock() {
                     match gb.edit().write(addr, byte) {
                         Ok(()) => {
-                            self.debugger_snapshot = Some(UiSnapshot::from_gb(&mut gb, true));
+                            self.debugger_snapshot = Some(UiSnapshot::from_gb(&gb, true));
                             self.mem_edit = None;
                         }
                         Err(error) => self.load_error = Some(error.to_string()),

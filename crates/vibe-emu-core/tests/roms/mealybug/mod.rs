@@ -103,7 +103,7 @@ fn run_until_ld_b_b(
         gb.inspect().cpu().l,
         gb.inspect().cpu().sp
     );
-    println!("serial output (partial): {:?}", &transcript.read());
+    println!("serial output (partial): {:?}", transcript.read());
     panic!("mealybug tearoom: timeout");
 }
 

@@ -187,6 +187,7 @@ pub struct Mmu {
     #[serde(with = "crate::save_state::arrays")]
     pub hram: [u8; 0x7F],
     /// The inserted cartridge, if any.
+    #[serde(with = "crate::cartridge::checkpoint")]
     pub cart: Option<Cartridge>,
     /// Optional boot ROM image.
     #[serde(skip)]
@@ -1459,7 +1460,8 @@ impl Mmu {
             _ => return self.read_byte_observed(addr, access),
         };
         self.latch_cpu_bus(addr, value, false);
-        self.watchpoints.note_read(self.last_cpu_pc, addr, value);
+        self.watchpoints
+            .note_read(self.watchpoints.instruction_pc, addr, value);
         value
     }
 
@@ -1471,7 +1473,8 @@ impl Mmu {
         }
         let value = self.read_byte_inner(addr, false, access);
         self.latch_cpu_bus(addr, value, false);
-        self.watchpoints.note_read(self.last_cpu_pc, addr, value);
+        self.watchpoints
+            .note_read(self.watchpoints.instruction_pc, addr, value);
         value
     }
 
@@ -1506,7 +1509,8 @@ impl Mmu {
     pub fn write_byte(&mut self, addr: u16, val: u8) {
         self.synchronize_ppu_access(addr);
         self.latch_cpu_bus(addr, val, true);
-        self.watchpoints.note_write(self.last_cpu_pc, addr, val);
+        self.watchpoints
+            .note_write(self.watchpoints.instruction_pc, addr, val);
         if self.dma_cycles > 0 {
             match self.oam_dma_access(addr) {
                 OamDmaAccess::Independent => {}
@@ -2222,6 +2226,11 @@ impl Mmu {
             self.hdma.requested = true;
         }
         self.hdma.halted_outside_hblank = false;
+    }
+
+    pub(crate) fn vram_dma_precedes_instruction(&self) -> bool {
+        self.gdma_active()
+            || (self.hdma.requested && !self.hdma.resume_instruction_owns_bus && self.hdma_armed())
     }
 
     pub(crate) fn service_hdma_request(&mut self) {

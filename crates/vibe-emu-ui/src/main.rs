@@ -2057,8 +2057,8 @@ impl VibeEmuApp {
                 EmuEvent::BreakpointHit { bank, addr } => {
                     self.paused = true;
                     self.debugger_state.note_breakpoint_hit(bank, addr);
-                    if let Ok(mut gb) = self.gb.lock() {
-                        self.debugger_snapshot = Some(UiSnapshot::from_gb(&mut gb, true));
+                    if let Ok(gb) = self.gb.lock() {
+                        self.debugger_snapshot = Some(UiSnapshot::from_gb(&gb, true));
                     }
                     self.debugger_state.request_scroll_to_pc();
                 }
@@ -2359,10 +2359,10 @@ impl VibeEmuApp {
             return;
         }
         // Save before re-reading this cartridge: applying a model must not lose current SRAM.
-        if let Ok(mut gb) = self.gb.lock() {
-            if let Err(error) = gb.flush_battery() {
-                log::error!("Battery save failed: {error}");
-            }
+        if let Ok(mut gb) = self.gb.lock()
+            && let Err(error) = gb.flush_battery()
+        {
+            log::error!("Battery save failed: {error}");
         }
         self.paused = true;
         let _ = self.emu_tx.send(EmuCommand::SetPaused(true));
@@ -2674,10 +2674,10 @@ impl eframe::App for VibeEmuApp {
             log::error!("Could not save workspace layout: {error}");
         }
         self.persist_runtime_settings();
-        if let Ok(mut gb) = self.gb.lock() {
-            if let Err(error) = gb.flush_battery() {
-                log::error!("Battery save failed: {error}");
-            }
+        if let Ok(mut gb) = self.gb.lock()
+            && let Err(error) = gb.flush_battery()
+        {
+            log::error!("Battery save failed: {error}");
         }
         let _ = self.emu_tx.send(EmuCommand::Shutdown);
     }
@@ -2862,8 +2862,8 @@ impl VibeEmuApp {
 
     fn draw_debugger_window(&mut self, ctx: &egui::Context) {
         // Use try_lock to avoid blocking the emulator thread during fast forward
-        if let Ok(mut gb) = self.gb.try_lock() {
-            self.debugger_snapshot = Some(UiSnapshot::from_gb(&mut gb, self.paused));
+        if let Ok(gb) = self.gb.try_lock() {
+            self.debugger_snapshot = Some(UiSnapshot::from_gb(&gb, self.paused));
         }
 
         ctx.show_viewport_immediate(
@@ -3051,7 +3051,7 @@ impl VibeEmuApp {
             }
             crash_report::record(&mut gb, "after single step");
             // Update snapshot immediately after step so disassembly shows correct memory
-            self.debugger_snapshot = Some(UiSnapshot::from_gb(&mut gb, true));
+            self.debugger_snapshot = Some(UiSnapshot::from_gb(&gb, true));
         }
         self.debugger_state
             .set_pause_reason(DebuggerPauseReason::Step);
@@ -3108,7 +3108,7 @@ impl VibeEmuApp {
             && let Ok(mut gb) = self.gb.lock()
         {
             gb.edit().set_register(RegisterId::PC, addr);
-            self.debugger_snapshot = Some(UiSnapshot::from_gb(&mut gb, true));
+            self.debugger_snapshot = Some(UiSnapshot::from_gb(&gb, true));
             self.debugger_state.request_scroll_to_pc();
         }
 
@@ -3118,17 +3118,13 @@ impl VibeEmuApp {
         {
             let pc = gb.inspect().cpu().pc;
             let sp = gb.inspect().cpu().sp.wrapping_sub(2);
-            gb.edit().set_register(RegisterId::SP, sp);
-            if let Err(error) = gb
-                .edit()
-                .write(sp, (pc & 0xff) as u8)
-                .and_then(|()| gb.edit().write(sp.wrapping_add(1), (pc >> 8) as u8))
-            {
+            if let Err(error) = gb.edit().write_u16(sp, pc) {
                 self.debugger_state.set_status(error.to_string());
                 return;
             }
+            gb.edit().set_register(RegisterId::SP, sp);
             gb.edit().set_register(RegisterId::PC, addr);
-            self.debugger_snapshot = Some(UiSnapshot::from_gb(&mut gb, true));
+            self.debugger_snapshot = Some(UiSnapshot::from_gb(&gb, true));
             self.debugger_state.request_scroll_to_pc();
         }
 
@@ -3142,7 +3138,7 @@ impl VibeEmuApp {
             let addr = (hi as u16) << 8 | lo as u16;
             gb.edit().set_register(RegisterId::SP, sp.wrapping_add(2));
             gb.edit().set_register(RegisterId::PC, addr);
-            self.debugger_snapshot = Some(UiSnapshot::from_gb(&mut gb, true));
+            self.debugger_snapshot = Some(UiSnapshot::from_gb(&gb, true));
             self.debugger_state.request_scroll_to_pc();
         }
 
@@ -3165,6 +3161,8 @@ impl VibeEmuApp {
                 address: point.addr,
             }));
         }
+        self.debugger_state
+            .set_pause_reason(DebuggerPauseReason::Step);
         if let Ok(mut gb) = self.gb.lock() {
             let mut remaining = 40_000_000;
             while remaining > 0 {
@@ -3181,14 +3179,20 @@ impl VibeEmuApp {
                         break;
                     }
                     RunStop::Frame | RunStop::Serial => {}
-                    RunStop::Budget | RunStop::Fault => break,
+                    RunStop::Budget => {
+                        self.debugger_state
+                            .set_status("Run-to dot budget exhausted".to_string());
+                        break;
+                    }
+                    RunStop::Fault => {
+                        self.debugger_state.set_status("CPU fault".to_string());
+                        break;
+                    }
                 }
             }
-            self.debugger_snapshot = Some(UiSnapshot::from_gb(&mut gb, true));
+            self.debugger_snapshot = Some(UiSnapshot::from_gb(&gb, true));
         }
 
-        self.debugger_state
-            .set_pause_reason(DebuggerPauseReason::Step);
         self.debugger_state.request_scroll_to_pc();
     }
 
@@ -3688,11 +3692,11 @@ impl VibeEmuApp {
         // During fast forward, use try_lock to avoid slowing down emulation.
         // During normal play, use blocking lock to ensure fresh data every frame.
         if self.fast_forward {
-            if let Ok(mut gb) = self.gb.try_lock() {
-                self.cached_ppu_snapshot = Some(UiSnapshot::from_gb(&mut gb, self.paused).ppu);
+            if let Ok(gb) = self.gb.try_lock() {
+                self.cached_ppu_snapshot = Some(UiSnapshot::from_gb(&gb, self.paused).ppu);
             }
-        } else if let Ok(mut gb) = self.gb.lock() {
-            self.cached_ppu_snapshot = Some(UiSnapshot::from_gb(&mut gb, self.paused).ppu);
+        } else if let Ok(gb) = self.gb.lock() {
+            self.cached_ppu_snapshot = Some(UiSnapshot::from_gb(&gb, self.paused).ppu);
         }
 
         // Clone so we can pass it into the closure without borrowing self

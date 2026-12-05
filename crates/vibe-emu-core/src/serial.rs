@@ -148,7 +148,7 @@ pub type SerialObserver = Box<dyn FnMut(SerialEvent) + Send>;
 /// This struct handles SB/SC behavior and raises the serial interrupt
 /// when a transfer completes.
 #[derive(serde::Serialize, serde::Deserialize)]
-pub struct Serial {
+pub(crate) struct Serial {
     sb: u8,
     #[serde(default)]
     stub_loopback: bool,

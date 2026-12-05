@@ -256,7 +256,10 @@ impl GameBoy {
         self.mmu.serial.take_port()
     }
 
-    /// Borrow a frame without clearing its completion flag or allocating pixels.
+    /// Borrow current display storage without allocating or consuming an event.
+    /// At a frame stop it holds the completed image. Between frame stops the
+    /// LCD working buffer can contain a partially rendered scanout. A borrow
+    /// ends before the next mutable machine operation.
     pub fn frame(&self, source: FrameSource) -> FrameView<'_> {
         let ppu = &self.mmu.ppu;
         let (pixels, stride, height) = if source == FrameSource::Lcd {

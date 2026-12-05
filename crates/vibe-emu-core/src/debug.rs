@@ -407,6 +407,25 @@ impl Editor<'_> {
             .debug_write_byte(address, value)
             .map_err(|reason| EditError { address, reason })
     }
+    /// Write a little-endian word at a mapped address, wrapping at 0xffff.
+    /// Preflights both byte addresses so an unmapped byte leaves memory unchanged.
+    /// Each accepted I/O byte has the same device effects as [`Self::write`].
+    pub fn write_u16(&mut self, address: u16, value: u16) -> Result<(), EditError> {
+        let next = address.wrapping_add(1);
+        for byte in [address, next] {
+            if (byte < 0x8000 && self.0.inspect().rom_mapping(byte).is_none())
+                || (0xfea0..=0xfeff).contains(&byte)
+            {
+                return Err(EditError {
+                    address: byte,
+                    reason: "No writable mapped byte",
+                });
+            }
+        }
+        let [lo, hi] = value.to_le_bytes();
+        self.write(address, lo)?;
+        self.write(next, hi)
+    }
     /// Write a contiguous physical region without changing mapper registers or
     /// generating CPU bus traffic. Bounds are checked before any byte is changed.
     /// ROM and boot edits change the identity used to validate save states.

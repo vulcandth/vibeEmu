@@ -177,7 +177,7 @@ pub fn run(name: &str, rom: Vec<u8>, revision: DmgRevision) -> Result<(), String
         }
         "400-dma.gb" => equal_bytes(
             "ROM DMA",
-            &gb.inspect().region(Region::Oam).unwrap(),
+            gb.inspect().region(Region::Oam).unwrap(),
             &dma_rom_source,
         ),
         "dma_basic.gb" => compare_digest(

@@ -21,15 +21,7 @@ impl VibeEmuApp {
             .debugger_state
             .take_pending_scroll(pc)
             .or_else(|| changed.then_some(pc));
-        let bank_for = |addr| {
-            if addr < 0x4000 {
-                snapshot.debugger.lower_rom_bank
-            } else if addr < 0x8000 {
-                bank
-            } else {
-                0xff
-            }
-        };
+        let bank_for = |addr| snapshot.breakpoint_bank(addr);
         let addresses =
             ui::disasm::instruction_addresses(mem.as_slice(), &[pc, target.unwrap_or(pc)]);
         let mut rows = Vec::with_capacity(addresses.len());
@@ -37,7 +29,7 @@ impl VibeEmuApp {
         for addr in addresses {
             if self
                 .debugger_state
-                .first_label_for(bank_for(addr), addr)
+                .first_label_for_mapping(bank_for(addr), addr)
                 .is_some()
             {
                 rows.push((addr, true));
@@ -118,7 +110,7 @@ impl VibeEmuApp {
                 if let Some(target) = operand_target
                     && let Some(name) = self
                         .debugger_state
-                        .first_label_for(bank_for(target), target)
+                        .first_label_for_mapping(bank_for(target), target)
                         .or_else(|| self.debugger_state.first_label_for(0, target))
                 {
                     text = text.replace(&format!("${target:04X}"), name);

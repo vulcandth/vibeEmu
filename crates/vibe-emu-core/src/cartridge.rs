@@ -5,6 +5,14 @@ use std::{
     time::{Duration, SystemTime, UNIX_EPOCH},
 };
 
+fn read_optional_file(path: &Path) -> io::Result<Option<Vec<u8>>> {
+    match fs::read(path) {
+        Ok(bytes) => Ok(Some(bytes)),
+        Err(error) if error.kind() == io::ErrorKind::NotFound => Ok(None),
+        Err(error) => Err(error),
+    }
+}
+
 /// Failure to load a ROM using the checked constructor.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum CartridgeError {
@@ -91,10 +99,9 @@ pub enum RtcSnapshot {
 }
 
 /// A loaded Game Boy cartridge including ROM, RAM, and MBC state.
-#[derive(Debug, serde::Serialize, serde::Deserialize)]
+#[derive(Debug)]
 pub struct Cartridge {
     /// Raw ROM data.
-    #[serde(skip)]
     pub(crate) rom: Vec<u8>,
     /// Cartridge RAM (battery-backed save RAM).
     pub(crate) ram: Vec<u8>,
@@ -105,18 +112,60 @@ pub struct Cartridge {
     /// Game title extracted from the cartridge header.
     pub(crate) title: String,
     cart_type: u8,
+    save_path: Option<PathBuf>,
+    rtc_path: Option<PathBuf>,
+    mbc_state: MbcState,
+    cart_bus: Cell<u8>,
+    // Invalidated by mapper writes; length checking also covers direct mutation
+    // of the ROM buffer during state restoration. Offsets cache mapping, never ROM bytes or pointers.
+    rom_mapping_len: usize,
+    rom_windows: Option<[usize; 2]>,
+}
+
+// Version-1 snapshots omit ROM bytes and filesystem paths. Only the validated
+// machine loader may turn these untrusted mapper registers into a cartridge.
+#[derive(Debug, serde::Serialize, serde::Deserialize)]
+#[serde(remote = "Cartridge")]
+struct CartridgeWire {
+    #[serde(skip)]
+    rom: Vec<u8>,
+    ram: Vec<u8>,
+    mbc: MbcType,
+    cgb: bool,
+    title: String,
+    cart_type: u8,
     #[serde(skip)]
     save_path: Option<PathBuf>,
     #[serde(skip)]
     rtc_path: Option<PathBuf>,
     mbc_state: MbcState,
     cart_bus: Cell<u8>,
-    // Invalidated by mapper writes; length checking also covers direct mutation
-    // of the ROM buffer during state restoration. Offsets cache mapping, never ROM bytes or pointers.
     #[serde(skip)]
     rom_mapping_len: usize,
     #[serde(skip)]
     rom_windows: Option<[usize; 2]>,
+}
+
+pub(crate) mod checkpoint {
+    use super::{Cartridge, CartridgeWire};
+    use serde::{Deserialize, Deserializer, Serialize, Serializer};
+
+    #[derive(Serialize)]
+    struct Borrowed<'a>(#[serde(with = "CartridgeWire")] &'a Cartridge);
+    #[derive(Deserialize)]
+    struct Owned(#[serde(with = "CartridgeWire")] Cartridge);
+
+    pub fn serialize<S: Serializer>(
+        cart: &Option<Cartridge>,
+        serializer: S,
+    ) -> Result<S::Ok, S::Error> {
+        cart.as_ref().map(Borrowed).serialize(serializer)
+    }
+    pub fn deserialize<'de, D: Deserializer<'de>>(
+        deserializer: D,
+    ) -> Result<Option<Cartridge>, D::Error> {
+        Ok(Option::<Owned>::deserialize(deserializer)?.map(|cart| cart.0))
+    }
 }
 
 #[derive(Debug, serde::Serialize, serde::Deserialize)]
@@ -776,7 +825,7 @@ impl Cartridge {
     ///
     /// This is intended for UI/debugger tooling; core emulation should not rely
     /// on this for correctness.
-    pub fn current_rom_bank(&self) -> u16 {
+    pub(crate) fn current_rom_bank(&self) -> u16 {
         match &self.mbc_state {
             MbcState::NoMbc => 1,
             MbcState::Mbc1 { rom_bank, .. } => (*rom_bank).into(),
@@ -792,7 +841,7 @@ impl Cartridge {
     /// Returns the currently selected external RAM bank (if the mapper supports banking).
     ///
     /// This is intended for UI/debugger tooling.
-    pub fn current_ram_bank(&self) -> u8 {
+    pub(crate) fn current_ram_bank(&self) -> u8 {
         match &self.mbc_state {
             MbcState::NoMbc => 0,
             MbcState::Mbc1 { ram_bank, .. } => *ram_bank,
@@ -808,7 +857,7 @@ impl Cartridge {
     /// Returns whether external RAM / RTC is currently enabled for the $A000-$BFFF window.
     ///
     /// This is intended for UI/debugger tooling.
-    pub fn ram_enabled(&self) -> bool {
+    pub(crate) fn ram_enabled(&self) -> bool {
         match &self.mbc_state {
             MbcState::NoMbc => true,
             MbcState::Mbc1 { ram_enable, .. } => *ram_enable,
@@ -825,7 +874,7 @@ impl Cartridge {
     }
 
     /// Advance a cartridge clock by ticks of the nominal 4,194,304 Hz clock.
-    pub fn step_rtc(&mut self, ticks: u16) {
+    pub(crate) fn step_rtc(&mut self, ticks: u16) {
         self.step_rtc_dots(u32::from(ticks), RTC_CYCLES_PER_SECOND);
     }
 
@@ -862,11 +911,14 @@ impl Cartridge {
     /// Load a cartridge from a file path, automatically loading battery-backed save data.
     ///
     /// A `.sav` file adjacent to the ROM is loaded if present. For cartridges with an
-    /// RTC, a `.rtc` file is loaded as well.
+    /// RTC, a `.rtc` file is loaded and advanced to the host clock. Older short
+    /// SRAM images populate the prefix and leave the rest initialized. For
+    /// reproducible offline-time policy use the byte loader and [`Self::import_battery`].
     ///
     /// # Errors
     ///
-    /// Returns an [`io::Error`] if the ROM file cannot be read.
+    /// Reports file errors, unsupported or incomplete ROM headers, and invalid
+    /// RTC sidecars. Missing battery files are normal on the first launch.
     ///
     /// # Examples
     ///
@@ -885,7 +937,7 @@ impl Cartridge {
             let mut save = PathBuf::from(path.as_ref());
             save.set_extension("sav");
             cart.save_path = Some(save.clone());
-            if let Ok(bytes) = fs::read(&save) {
+            if let Some(bytes) = read_optional_file(&save)? {
                 for (d, s) in cart.ram.iter_mut().zip(bytes.iter()) {
                     *d = *s;
                 }
@@ -896,30 +948,29 @@ impl Cartridge {
             let mut rtc_path = PathBuf::from(path.as_ref());
             rtc_path.set_extension("rtc");
             cart.rtc_path = Some(rtc_path.clone());
+            let bytes = read_optional_file(&rtc_path)?;
             match &mut cart.mbc_state {
                 MbcState::Mbc3 { rtc: Some(rtc), .. } | MbcState::Mbc30 { rtc: Some(rtc), .. } => {
-                    if let Ok(bytes) = fs::read(&rtc_path)
-                        && !rtc.load_from_bytes(&bytes)
+                    if let Some(bytes) = bytes.as_deref()
+                        && !rtc.load_from_bytes(bytes)
                     {
-                        core_warn!(
-                            target: "vibe_emu_core::cartridge",
-                            "Failed to parse RTC data from {}",
-                            rtc_path.display()
-                        );
+                        return Err(io::Error::new(
+                            io::ErrorKind::InvalidData,
+                            format!("Invalid RTC sidecar at {}", rtc_path.display()),
+                        ));
                     }
                     let now = SystemTime::now();
                     rtc.sync_wall(now);
                     rtc.latch();
                 }
                 MbcState::Tpp1 { rtc: Some(rtc), .. } => {
-                    if let Ok(bytes) = fs::read(&rtc_path)
-                        && !rtc.load_from_bytes(&bytes)
+                    if let Some(bytes) = bytes.as_deref()
+                        && !rtc.load_from_bytes(bytes)
                     {
-                        core_warn!(
-                            target: "vibe_emu_core::cartridge",
-                            "Failed to parse RTC data from {}",
-                            rtc_path.display()
-                        );
+                        return Err(io::Error::new(
+                            io::ErrorKind::InvalidData,
+                            format!("Invalid RTC sidecar at {}", rtc_path.display()),
+                        ));
                     }
                     let now = SystemTime::now();
                     rtc.sync_wall(now);
@@ -1169,7 +1220,7 @@ impl Cartridge {
     /// Patch the currently mapped ROM byte in memory, without mapper writes or
     /// filesystem access. Returns the previous byte, or `None` for unmapped ROM.
     /// Both MBC1 windows and wrapped bank numbers use the same mapping as fetches.
-    pub fn debug_patch_rom(&mut self, addr: u16, value: u8) -> Option<u8> {
+    pub(crate) fn debug_patch_rom(&mut self, addr: u16, value: u8) -> Option<u8> {
         if addr >= 0x8000 {
             return None;
         }
@@ -1182,7 +1233,7 @@ impl Cartridge {
     }
 
     /// Read a byte from the cartridge bus, updating the open-bus latch.
-    pub fn read(&mut self, addr: u16) -> u8 {
+    pub(crate) fn read(&mut self, addr: u16) -> u8 {
         let open_bus = Self::open_bus(&self.cart_bus);
         self.read_with_open_bus(addr, open_bus)
     }
@@ -1219,7 +1270,7 @@ impl Cartridge {
     }
 
     /// Read a byte from the cartridge bus using a caller-supplied open-bus value.
-    pub fn read_with_open_bus(&mut self, addr: u16, open_bus: u8) -> u8 {
+    pub(crate) fn read_with_open_bus(&mut self, addr: u16, open_bus: u8) -> u8 {
         if addr < 0x8000 {
             return self.read_rom(addr);
         }
@@ -1480,7 +1531,7 @@ impl Cartridge {
     }
 
     /// Write a byte to the cartridge bus (MBC register or RAM write).
-    pub fn write(&mut self, addr: u16, val: u8) {
+    pub(crate) fn write(&mut self, addr: u16, val: u8) {
         if matches!(addr, 0x0000..=0x7FFF | 0xA000..=0xBFFF) {
             Self::bus_write(&self.cart_bus, val);
         }
@@ -1800,7 +1851,8 @@ impl Cartridge {
         self.wrap_ram_index(idx)
     }
 
-    fn has_battery(&self) -> bool {
+    /// Whether the cartridge header declares battery-backed storage.
+    pub fn has_battery(&self) -> bool {
         match &self.mbc_state {
             MbcState::Tpp1 { has_battery, .. } => *has_battery,
             _ => matches!(
@@ -1810,7 +1862,8 @@ impl Cartridge {
         }
     }
 
-    fn has_rtc(&self) -> bool {
+    /// Whether this cartridge includes an emulated real-time clock.
+    pub fn has_rtc(&self) -> bool {
         match &self.mbc_state {
             MbcState::Tpp1 { rtc, .. } => rtc.is_some(),
             MbcState::Mbc3 { rtc, .. } | MbcState::Mbc30 { rtc, .. } => rtc.is_some(),

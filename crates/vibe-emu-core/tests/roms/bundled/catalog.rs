@@ -310,15 +310,14 @@ fn run(case: Case, model: Model) -> Result<(), String> {
                     if gb.elapsed_dots() >= deadline {
                         return Err(format!("Fairylake never reached frame {frame}"));
                     }
-                    if gb.step().frames != 0 {
-                        if gb.inspect().peek(0xff4a) == 96
-                            && [0xc000, 0xc005, 0xc006, 0xc007].map(|a| gb.inspect().peek(a))
-                                == counters
-                        {
-                            let png = format!("scribbltests/fairylake-{frame}-{model}.png");
-                            compare_frame(&gb, &png, common::test_assets_dir().join(&png))?;
-                            break;
-                        }
+                    if gb.step().frames != 0
+                        && gb.inspect().peek(0xff4a) == 96
+                        && [0xc000, 0xc005, 0xc006, 0xc007].map(|a| gb.inspect().peek(a))
+                            == counters
+                    {
+                        let png = format!("scribbltests/fairylake-{frame}-{model}.png");
+                        compare_frame(&gb, &png, common::test_assets_dir().join(&png))?;
+                        break;
                     }
                 }
             }

@@ -124,6 +124,10 @@ impl GameBoy {
 
     /// Run with caller-supplied pre-execution breakpoints. With multiple
     /// breakpoints at one PC the first matching entry in the slice wins.
+    /// A zero budget immediately returns [`RunStop::Budget`]. After each
+    /// step the priority is a watchpoint, CPU fault, frame, serial yield and
+    /// budget, followed by the next pre-execution breakpoint. A breakpoint
+    /// can return zero elapsed dots. Call [`Self::step`] to pass that address.
     pub fn run_until(&mut self, budget: u64, breaks: &[Breakpoint]) -> RunResult {
         let start = self.elapsed_dots();
         let frames = self.mmu.ppu.frames();
@@ -154,7 +158,7 @@ impl GameBoy {
                 if !breaks.is_empty()
                     && !self.cpu.halted
                     && !self.cpu.stopped
-                    && !self.mmu.gdma_active()
+                    && !self.mmu.vram_dma_precedes_instruction()
                 {
                     let pc = self.cpu.pc;
                     if let Some(point) = breaks.iter().find(|point| {

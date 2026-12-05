@@ -250,6 +250,14 @@ fn v1_fixture_restores_machine_and_keeps_caller_owned_observers() {
         .read_to_end(&mut bytes)
         .unwrap();
     let mut gb = machine(&[]);
+    let deterministic = gb.save_state_at(UNIX_EPOCH).unwrap();
+    assert_eq!(
+        vibe_emu_core::save_state::metadata(&deterministic)
+            .unwrap()
+            .created_unix,
+        0
+    );
+    assert_eq!(gb.save_state_at(UNIX_EPOCH).unwrap(), deterministic);
     let (tx, rx) = std::sync::mpsc::channel();
     gb.set_serial_observer(Some(Box::new(move |event| tx.send(event).unwrap())));
     gb.load_state(&bytes).unwrap();
@@ -297,4 +305,249 @@ fn battery_import_is_atomic_and_offline_time_is_explicit() {
         image.ram.clear();
         assert!(cart.import_battery(&image, BatteryClock::Emulated).is_err());
     }
+}
+
+#[test]
+fn physical_edits_are_bounded_and_available_without_selecting_banks() {
+    let mut rom = vec![0; 0x8000];
+    rom[0x143] = 0x80;
+    rom[0x147] = 0x1b;
+    rom[0x149] = 3;
+    let mut gb = GameBoy::with_cartridge(
+        Model::Agb,
+        Cartridge::try_from_bytes(rom).unwrap(),
+        Some(vec![0; 0x900]),
+    )
+    .unwrap();
+    for region in [
+        Region::Boot,
+        Region::Rom(1),
+        Region::CartridgeRam(2),
+        Region::VideoRam(1),
+        Region::WorkRam(7),
+        Region::HighRam,
+        Region::Oam,
+    ] {
+        let end = gb.inspect().region(region).unwrap().len() - 1;
+        gb.edit().write_region(region, end, &[0xaa]).unwrap();
+        assert!(gb.edit().write_region(region, end, &[0x55, 0x66]).is_err());
+        assert_eq!(gb.inspect().region(region).unwrap()[end], 0xaa);
+    }
+    for region in [
+        Region::Rom(2),
+        Region::VideoRam(2),
+        Region::WorkRam(8),
+        Region::CartridgeRam(4),
+    ] {
+        assert!(gb.inspect().region(region).is_none());
+        assert!(gb.edit().write_region(region, 0, &[1]).is_err());
+    }
+    gb.edit().write(0xfe9f, 42).unwrap();
+    assert!(gb.edit().write_u16(0xfe9f, 0x1234).is_err());
+    assert_eq!(gb.inspect().peek(0xfe9f), 42);
+    gb.edit().write_u16(0xff80, 0x3412).unwrap();
+    assert_eq!(
+        &gb.inspect().region(Region::HighRam).unwrap()[..2],
+        &[0x12, 0x34]
+    );
+    assert_eq!(gb.elapsed_dots(), 0);
+    gb.edit().set_register(Register::AF, 0xabff);
+    gb.edit().set_register(Register::BC, 0x1234);
+    gb.edit().set_register(Register::DE, 0x5678);
+    gb.edit().set_register(Register::HL, 0xabcd);
+    gb.edit().set_register(Register::SP, 0xff80);
+    let cpu = gb.inspect().cpu();
+    assert_eq!(
+        [cpu.a, cpu.f, cpu.b, cpu.c, cpu.d, cpu.e, cpu.h, cpu.l],
+        [0xab, 0xf0, 0x12, 0x34, 0x56, 0x78, 0xab, 0xcd]
+    );
+    assert_eq!(cpu.sp, 0xff80);
+    assert_eq!(gb.inspect().mapper().unwrap().ram_bytes, 32768);
+    assert!(gb.inspect().color_palette(true, 8).is_none());
+    assert!(gb.inspect().color_palette(true, 0).is_some());
+    assert!(gb.inspect().color_palette(false, 7).is_some());
+    assert!(!gb.inspect().dma().oam_active);
+    assert!(!gb.inspect().dma().video_active);
+    assert_eq!(gb.inspect().serial().external_byte, None);
+    assert!(gb.inspect().rtc().is_none());
+    assert!(!gb.observe_sgb_line(8, Box::new(|_| unreachable!())));
+}
+
+#[test]
+fn rtc_inspection_distinguishes_live_and_latched_counters() {
+    use vibe_emu_core::cartridge::RtcSnapshot;
+    let mut rom = vec![0; 0x8000];
+    rom[0x147] = 0x10;
+    rom[0x149] = 2;
+    // Enable RAM/RTC, select seconds, write 19, latch, then write 23.
+    let program = [
+        0x3e, 0x0a, 0xea, 0, 0, 0x3e, 8, 0xea, 0, 0x40, 0x3e, 19, 0xea, 0, 0xa0, 0x3e, 1, 0xea, 0,
+        0x60, 0x3e, 23, 0xea, 0, 0xa0,
+    ];
+    rom[0x100..0x100 + program.len()].copy_from_slice(&program);
+    let mut gb = GameBoy::with_cartridge(
+        Model::default(),
+        Cartridge::try_from_bytes(rom).unwrap(),
+        None,
+    )
+    .unwrap();
+    for _ in 0..10 {
+        gb.step();
+    }
+    let Some(RtcSnapshot::Mbc3 {
+        live,
+        latched: Some(latched),
+        ..
+    }) = gb.inspect().rtc()
+    else {
+        panic!("expected latched MBC3 clock")
+    };
+    assert_eq!((live.seconds, latched.seconds), (23, 19));
+    assert_eq!(gb.inspect().peek(0xa000), 19);
+    let mut rom = vec![0; 0x8000];
+    rom[0x147..0x14b].copy_from_slice(&[0xbc, 1, 0xc1, 0x65]);
+    rom[0x150..0x154].copy_from_slice(&[1, 0, 1, 0x0c]);
+    let gb = GameBoy::with_cartridge(
+        Model::default(),
+        Cartridge::try_from_bytes(rom).unwrap(),
+        None,
+    )
+    .unwrap();
+    assert_eq!(
+        gb.inspect().rtc(),
+        Some(RtcSnapshot::Tpp1 {
+            live: [0; 4],
+            latched: [0; 4],
+            running: false,
+            overflow: false,
+            subsecond_ticks: 0
+        })
+    );
+}
+
+#[test]
+fn mbc1_breakpoint_uses_the_actual_lower_window() {
+    let mut rom = vec![0; 64 * 0x4000];
+    rom[0x147] = 1;
+    let program = [0x3e, 1, 0xea, 0, 0x40, 0xea, 0, 0x60];
+    rom[0x100..0x108].copy_from_slice(&program);
+    rom[32 * 0x4000 + 0x108] = 0x76;
+    let mut gb = GameBoy::with_cartridge(
+        Model::default(),
+        Cartridge::try_from_bytes(rom).unwrap(),
+        None,
+    )
+    .unwrap();
+    let point = Breakpoint {
+        address: 0x108,
+        bank: BankMatch::Rom(32),
+    };
+    assert_eq!(
+        gb.run_until(
+            100,
+            &[
+                Breakpoint {
+                    bank: BankMatch::Rom(0),
+                    ..point
+                },
+                point
+            ]
+        )
+        .stop,
+        RunStop::Breakpoint(point)
+    );
+    assert_eq!(gb.inspect().peek(0x108), 0x76);
+    assert_eq!(
+        gb.step().kind,
+        StepKind::Instruction {
+            pc: 0x108,
+            opcode: 0x76
+        }
+    );
+}
+
+#[test]
+fn observed_and_batched_double_speed_agree_on_dot_deadlines() {
+    let mut rom = vec![0; 0x8000];
+    rom[0x143] = 0x80;
+    rom[0x100..0x10c].copy_from_slice(&[
+        0x3e, 1, 0xe0, 0x4d, 0x10, 0, 0x21, 0, 0xc0, 0x34, 0x18, 0xfd,
+    ]);
+    let make = || {
+        GameBoy::with_cartridge(
+            Model::from_cgb_flag(true),
+            Cartridge::try_from_bytes(rom.clone()).unwrap(),
+            None,
+        )
+        .unwrap()
+    };
+    let mut fast = make();
+    let mut observed = make();
+    observed.set_cpu_observer(Some(Box::new(|_| {})));
+    for budget in [1, 15, 17, 70_224, 36_000, 400] {
+        assert_eq!(fast.run_for_dots(budget), observed.run_for_dots(budget));
+        assert_eq!(fast.inspect().cpu(), observed.inspect().cpu());
+        assert_eq!(fast.inspect().timer(), observed.inspect().timer());
+        assert_eq!(fast.inspect().peek(0xc000), observed.inspect().peek(0xc000));
+        assert_eq!(fast.inspect().lcd_pixels(), observed.inspect().lcd_pixels());
+    }
+    assert!(fast.inspect().cpu().double_speed);
+}
+
+#[test]
+fn battery_sidecar_errors_are_visible_before_play() {
+    let directory = tempfile::tempdir().unwrap();
+    let path = directory.path().join("timer.gb");
+    let mut rom = vec![0; 0x8000];
+    rom[0x147] = 0x10;
+    rom[0x149] = 2;
+    std::fs::write(&path, rom).unwrap();
+    let empty = Cartridge::from_file(&path).unwrap();
+    assert!(empty.has_rtc() && empty.has_battery());
+    std::fs::write(path.with_extension("sav"), [0x42]).unwrap();
+    let cart = Cartridge::from_file(&path).unwrap();
+    assert_eq!(cart.ram()[0], 0x42);
+    assert_eq!(&cart.ram()[1..], &empty.ram()[1..]);
+    std::fs::write(path.with_extension("rtc"), b"partial").unwrap();
+    assert_eq!(
+        Cartridge::from_file(&path).unwrap_err().kind(),
+        std::io::ErrorKind::InvalidData
+    );
+    let path = directory.path().join("other.gb");
+    std::fs::write(&path, cart.rom()).unwrap();
+    std::fs::create_dir(path.with_extension("sav")).unwrap();
+    assert!(Cartridge::from_file(path).is_err());
+}
+
+#[test]
+fn interrupt_entry_reports_the_stack_write_without_an_instruction_pc() {
+    let mut gb = machine(&[0xfb, 0, 0]); // EI; NOP lets delayed IME become active.
+    gb.edit().write(0xffff, 1).unwrap();
+    gb.edit().write(0xff0f, 1).unwrap();
+    let records = Arc::new(Mutex::new(Vec::new()));
+    let capture = records.clone();
+    gb.set_cpu_observer(Some(Box::new(move |event| {
+        capture.lock().unwrap().push(event)
+    })));
+    gb.set_watchpoints(vec![point(WatchpointTrigger::Write, 0xfffd)]);
+    let RunStop::Watchpoint(hit) = gb.run_for_dots(100).stop else {
+        panic!("missing interrupt stack write")
+    };
+    assert_eq!(hit.pc, None);
+    assert_eq!(gb.inspect().cpu().pc, 0x40);
+    let records = records.lock().unwrap();
+    assert!(
+        records
+            .iter()
+            .any(|event| matches!(event, CpuEvent::Interrupt { vector: 0x40, .. }))
+    );
+    assert!(records.iter().any(|event| matches!(
+        event,
+        CpuEvent::Bus {
+            pc: None,
+            address: 0xfffd,
+            write: true,
+            ..
+        }
+    )));
 }

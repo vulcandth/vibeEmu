@@ -43,17 +43,12 @@ mod tests {
                     UiSnapshot::from_gb(&inspected, step % 2 == 0);
                 }
             }
-            // Compare the device payload; the envelope includes the host save time.
-            let device_state = |gb: &GameBoy| {
-                let bytes = gb.save_state().unwrap();
-                let start = bytes
-                    .windows(12)
-                    .position(|w| w == br#"{"metadata":"#)
-                    .unwrap();
-                serde_json::from_slice::<serde_json::Value>(&bytes[start..]).unwrap()["machine"]
-                    .take()
-            };
-            assert_eq!(device_state(&inspected), device_state(&reference));
+            // Compare private device and bus state as well as displayed registers.
+            let time = std::time::UNIX_EPOCH;
+            assert_eq!(
+                inspected.save_state_at(time).unwrap(),
+                reference.save_state_at(time).unwrap()
+            );
             for addr in 0xFF00..=0xFFFF {
                 assert_eq!(
                     inspected.inspect().peek(addr),

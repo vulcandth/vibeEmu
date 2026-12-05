@@ -27,7 +27,7 @@ pub struct Metadata {
     pub rom_sha256: String,
     /// Hardware model and revision.
     pub model: Model,
-    /// CPU cycles at capture.
+    /// Elapsed LCD dot periods at capture, including CGB double-speed execution.
     pub cycles: u64,
 }
 
@@ -111,7 +111,25 @@ pub fn metadata(bytes: &[u8]) -> io::Result<Metadata> {
 impl GameBoy {
     /// Capture the entire machine at an instruction boundary, including SRAM,
     /// RTC fractions, pending hardware events, and SGB/hybrid border state.
+    /// ROM bytes, host audio buffers, observer callbacks, debugger rules and
+    /// filesystem paths are excluded. The envelope has a host creation time.
+    ///
+    /// # Errors
+    /// Returns an error without an installed cartridge, with an external link
+    /// endpoint that cannot be represented by a portable stub, or when the
+    /// encoded payload exceeds the format limit.
     pub fn save_state(&self) -> io::Result<Vec<u8>> {
+        self.save_state_at(std::time::SystemTime::now())
+    }
+
+    /// Capture a checkpoint with a caller-selected creation time. Supply the
+    /// same time when comparing serialized checkpoints of identical machines.
+    /// The timestamp is stored in whole Unix seconds, saturating at zero for
+    /// instants before the epoch. It never advances a cartridge clock.
+    ///
+    /// # Errors
+    /// Returns the same validation and encoding errors as [`Self::save_state`].
+    pub fn save_state_at(&self, created: std::time::SystemTime) -> io::Result<Vec<u8>> {
         if !self.mmu.serial.state_supported() {
             return Err(invalid(
                 "Disconnect link cable / Mobile Adapter before using save states",
@@ -125,7 +143,7 @@ impl GameBoy {
         let snapshot = Snapshot {
             metadata: Metadata {
                 version: VERSION,
-                created_unix: std::time::SystemTime::now()
+                created_unix: created
                     .duration_since(std::time::UNIX_EPOCH)
                     .unwrap_or_default()
                     .as_secs(),
@@ -151,6 +169,11 @@ impl GameBoy {
 
     /// Decode and check a state without mutating this machine or its battery file.
     /// The returned candidate has no host resources or persistence paths.
+    /// It can be stepped independently with the same ROM and boot image.
+    ///
+    /// # Errors
+    /// Rejects malformed or incompatible data, including a different ROM
+    /// hash, boot ROM, hardware revision, SGB mode, or invalid device state.
     pub fn prepare_state(&self, bytes: &[u8]) -> io::Result<Box<GameBoy>> {
         if !self.mmu.serial.state_supported() {
             return Err(invalid(
@@ -210,7 +233,14 @@ impl GameBoy {
     }
 
     /// Restore a checked state atomically in memory. Callers needing durable
-    /// undo should persist `save_state()` before calling this method.
+    /// undo should persist [`Self::save_state`] before calling this method.
+    /// A successful restore retains audio output, battery file paths, watchpoint
+    /// rules, and CPU/serial observers. It clears a pending watchpoint and
+    /// restores the saved portable link stub. No battery file is written.
+    ///
+    /// # Errors
+    /// See [`Self::prepare_state`] for compatibility and validation failures.
+    /// The current machine and its host connections survive any failure.
     pub fn load_state(&mut self, bytes: &[u8]) -> io::Result<()> {
         let next = self.prepare_state(bytes)?;
         self.install_state(next);
