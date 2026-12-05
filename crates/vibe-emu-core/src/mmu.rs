@@ -283,37 +283,46 @@ impl std::fmt::Debug for Mmu {
 }
 
 impl Mmu {
-    #[inline]
-    pub(crate) fn note_branch(&mut self, pc: u16, target: u16, dot: u64) {
-        self.watchpoints.jump(pc, target);
-        self.observe(crate::debug::CpuEvent::Branch { dot, pc, target });
+    #[inline(always)]
+    pub(crate) fn note_branch<const OBSERVE: bool>(&mut self, pc: u16, target: u16, dot: u64) {
+        if OBSERVE {
+            self.watchpoints.jump(pc, target);
+            self.observe(crate::debug::CpuEvent::Branch { dot, pc, target });
+        }
     }
 
     pub(crate) fn observed(&self) -> bool {
         self.observer.is_some() || self.watchpoints.active()
     }
 
-    #[inline]
+    #[inline(always)]
     pub(crate) fn observe(&mut self, event: crate::debug::CpuEvent) {
         if let Some(sink) = self.observer.as_mut() {
             sink(event);
         }
     }
 
-    #[inline]
-    pub(crate) fn trace_read(&mut self, address: u16, access: OamBugAccess, dot: u64) -> u8 {
+    #[inline(always)]
+    pub(crate) fn trace_read<const OBSERVE: bool>(
+        &mut self,
+        address: u16,
+        access: OamBugAccess,
+        dot: u64,
+    ) -> u8 {
         let value = self.read_cpu_bus(address, access);
-        self.observe(crate::debug::CpuEvent::Bus {
-            dot,
-            pc: self.watchpoints.instruction_pc,
-            address,
-            value,
-            write: false,
-        });
+        if OBSERVE {
+            self.observe(crate::debug::CpuEvent::Bus {
+                dot,
+                pc: self.watchpoints.instruction_pc,
+                address,
+                value,
+                write: false,
+            });
+        }
         value
     }
 
-    #[inline]
+    #[inline(always)]
     pub(crate) fn trace_write(&mut self, address: u16, value: u8, dot: u64) {
         self.observe(crate::debug::CpuEvent::Bus {
             dot,

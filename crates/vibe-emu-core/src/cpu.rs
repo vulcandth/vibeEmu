@@ -477,19 +477,19 @@ impl Cpu {
     }
 
     #[inline(always)]
-    fn fetch8(&mut self, mmu: &mut crate::mmu::Mmu) -> u8 {
+    fn fetch8<const OBSERVE: bool>(&mut self, mmu: &mut crate::mmu::Mmu) -> u8 {
         self.synchronize_bus_access(mmu, self.pc, false);
         mmu.last_cpu_pc = Some(self.pc);
-        let val = mmu.trace_read(self.pc, OamBugAccess::ReadDuringIncDec, self.cycles);
+        let val = mmu.trace_read::<OBSERVE>(self.pc, OamBugAccess::ReadDuringIncDec, self.cycles);
         self.pc = self.pc.wrapping_add(1);
         self.tick(mmu, 1);
         val
     }
 
     #[inline(always)]
-    fn fetch16(&mut self, mmu: &mut crate::mmu::Mmu) -> u16 {
-        let lo = self.fetch8(mmu) as u16;
-        let hi = self.fetch8(mmu) as u16;
+    fn fetch16<const OBSERVE: bool>(&mut self, mmu: &mut crate::mmu::Mmu) -> u16 {
+        let lo = self.fetch8::<OBSERVE>(mmu) as u16;
+        let hi = self.fetch8::<OBSERVE>(mmu) as u16;
         (hi << 8) | lo
     }
 
@@ -497,7 +497,7 @@ impl Cpu {
     fn read8(&mut self, mmu: &mut crate::mmu::Mmu, addr: u16) -> u8 {
         self.synchronize_bus_access(mmu, addr, false);
         mmu.last_cpu_pc = Some(self.pc);
-        let val = mmu.trace_read(addr, OamBugAccess::Read, self.cycles);
+        let val = mmu.trace_read::<true>(addr, OamBugAccess::Read, self.cycles);
         self.tick(mmu, 1);
         val
     }
@@ -506,7 +506,7 @@ impl Cpu {
     fn read8_with_idu(&mut self, mmu: &mut crate::mmu::Mmu, addr: u16) -> u8 {
         self.synchronize_bus_access(mmu, addr, false);
         mmu.last_cpu_pc = Some(self.pc);
-        let val = mmu.trace_read(addr, OamBugAccess::ReadDuringIncDec, self.cycles);
+        let val = mmu.trace_read::<true>(addr, OamBugAccess::ReadDuringIncDec, self.cycles);
         self.tick(mmu, 1);
         val
     }
@@ -888,7 +888,7 @@ impl Cpu {
             if self.halted {
                 self.step_halt_inner(mmu, (target - self.cycles) as u16);
             } else {
-                self.step_instruction(mmu);
+                self.step_instruction::<false>(mmu);
             }
             if mmu.ppu.frame_ready()
                 || mmu.serial.transfer_active()
@@ -957,7 +957,7 @@ impl Cpu {
                 return;
             }
         }
-        self.step_instruction(mmu);
+        self.step_instruction::<false>(mmu);
     }
 
     /// Execute one instruction and update internal state accordingly.
@@ -968,7 +968,7 @@ impl Cpu {
     pub(crate) fn step_report(&mut self, mmu: &mut crate::mmu::Mmu) -> StepKind {
         let start = self.cycles;
         mmu.watchpoints.instruction_pc = Some(self.pc);
-        let result = self.step_instruction(mmu);
+        let result = self.step_instruction::<true>(mmu);
         mmu.watchpoints.instruction_pc = None;
         mmu.serial.advance_time((self.cycles - start) as u32);
         result
@@ -976,9 +976,11 @@ impl Cpu {
 
     // Keep the bounded runner's decoder in its loop, allowing clock-deadline
     // and register state to remain visible across instruction boundaries.
-    // The public single-step entry uses the same decoder and timing rules.
+    // The batch checks for observers and watchpoints before entering its loop.
+    // Specializing opcode and operand fetches here keeps debugger dispatch out
+    // of ordinary playback. Both paths use the same bus accesses and clocks.
     #[inline(always)]
-    fn step_instruction(&mut self, mmu: &mut crate::mmu::Mmu) -> StepKind {
+    fn step_instruction<const OBSERVE: bool>(&mut self, mmu: &mut crate::mmu::Mmu) -> StepKind {
         if self.faulted {
             // Keep hardware clocks advancing after a CPU fault so callers that
             // wait on PPU/timer progress do not spin forever. Frontends can
@@ -1028,7 +1030,7 @@ impl Cpu {
                 self.dma_prefetch = self.stop_prefetch.take().or_else(|| {
                     Some((
                         self.pc,
-                        mmu.trace_read(self.pc, OamBugAccess::Read, self.cycles),
+                        mmu.trace_read::<OBSERVE>(self.pc, OamBugAccess::Read, self.cycles),
                     ))
                 });
             }
@@ -1085,17 +1087,19 @@ impl Cpu {
             self.synchronize_bus_access(mmu, self.pc, false);
             mmu.last_cpu_pc = Some(self.pc);
             if self.halt_bug {
-                mmu.trace_read(self.pc, OamBugAccess::Read, self.cycles)
+                mmu.trace_read::<OBSERVE>(self.pc, OamBugAccess::Read, self.cycles)
             } else {
-                mmu.trace_read(self.pc, OamBugAccess::ReadDuringIncDec, self.cycles)
+                mmu.trace_read::<OBSERVE>(self.pc, OamBugAccess::ReadDuringIncDec, self.cycles)
             }
         };
-        mmu.watchpoints.execute(instruction_pc, opcode);
-        mmu.observe(CpuEvent::Instruction {
-            dot: self.cycles,
-            pc: instruction_pc,
-            opcode,
-        });
+        if OBSERVE {
+            mmu.watchpoints.execute(instruction_pc, opcode);
+            mmu.observe(CpuEvent::Instruction {
+                dot: self.cycles,
+                pc: instruction_pc,
+                opcode,
+            });
+        }
         if self.halt_bug {
             self.halt_bug = false;
         } else {
@@ -1106,7 +1110,7 @@ impl Cpu {
             self.synchronize_bus_access(mmu, self.pc, false);
             self.stop_prefetch = Some((
                 self.pc,
-                mmu.trace_read(self.pc, OamBugAccess::Read, self.cycles),
+                mmu.trace_read::<OBSERVE>(self.pc, OamBugAccess::Read, self.cycles),
             ));
         }
         if !opcode_clocked {
@@ -1116,7 +1120,7 @@ impl Cpu {
         match opcode {
             0x00 => {}
             0x01 => {
-                let val = self.fetch16(mmu);
+                let val = self.fetch16::<OBSERVE>(mmu);
                 self.set_bc(val);
             }
             0x02 => {
@@ -1149,7 +1153,7 @@ impl Cpu {
                 self.b = res;
             }
             0x06 => {
-                let val = self.fetch8(mmu);
+                let val = self.fetch8::<OBSERVE>(mmu);
                 self.b = val;
             }
             0x07 => {
@@ -1158,7 +1162,7 @@ impl Cpu {
                 self.f = if carry { FLAG_C } else { 0 };
             }
             0x08 => {
-                let addr = self.fetch16(mmu);
+                let addr = self.fetch16::<OBSERVE>(mmu);
                 self.write8(mmu, addr, (self.sp & 0xFF) as u8);
                 self.write8(mmu, addr.wrapping_add(1), (self.sp >> 8) as u8);
             }
@@ -1210,7 +1214,7 @@ impl Cpu {
                 self.c = res;
             }
             0x0E => {
-                let val = self.fetch8(mmu);
+                let val = self.fetch8::<OBSERVE>(mmu);
                 self.c = val;
             }
             0x0F => {
@@ -1226,7 +1230,7 @@ impl Cpu {
                 if mmu.input.read() & 15 != 15 {
                     // A low P10–P13 bypasses the oscillator stop (including KEY1).
                     if pending == 0 {
-                        self.fetch8(mmu);
+                        self.fetch8::<OBSERVE>(mmu);
                         self.synchronize_clocks(mmu);
                         mmu.synchronize_ppu();
                         mmu.hdma_enter_halt();
@@ -1240,7 +1244,7 @@ impl Cpu {
                         // already see VRAM released by the LCD on this dot.
                         self.stop_prefetch = Some((
                             self.pc,
-                            mmu.trace_read(self.pc, OamBugAccess::Read, self.cycles),
+                            mmu.trace_read::<OBSERVE>(self.pc, OamBugAccess::Read, self.cycles),
                         ));
                     }
                     let was_double_speed = self.double_speed;
@@ -1287,7 +1291,7 @@ impl Cpu {
                         mmu.hdma_enter_halt();
                     }
                     if pending == 0 {
-                        self.fetch8(mmu);
+                        self.fetch8::<OBSERVE>(mmu);
                     }
                     self.synchronize_clocks(mmu);
                     mmu.reset_div();
@@ -1295,7 +1299,7 @@ impl Cpu {
                 }
             }
             0x11 => {
-                let val = self.fetch16(mmu);
+                let val = self.fetch16::<OBSERVE>(mmu);
                 self.set_de(val);
             }
             0x12 => {
@@ -1328,7 +1332,7 @@ impl Cpu {
                 self.d = res;
             }
             0x16 => {
-                let val = self.fetch8(mmu);
+                let val = self.fetch8::<OBSERVE>(mmu);
                 self.d = val;
             }
             0x17 => {
@@ -1337,9 +1341,9 @@ impl Cpu {
                 self.f = if carry { FLAG_C } else { 0 };
             }
             0x18 => {
-                let offset = self.fetch8(mmu) as i8;
+                let offset = self.fetch8::<OBSERVE>(mmu) as i8;
                 self.pc = self.pc.wrapping_add(offset as u16);
-                mmu.note_branch(instruction_pc, self.pc, self.cycles);
+                mmu.note_branch::<OBSERVE>(instruction_pc, self.pc, self.cycles);
                 self.tick(mmu, 1);
             }
             0x19 => {
@@ -1390,7 +1394,7 @@ impl Cpu {
                 self.e = res;
             }
             0x1E => {
-                let val = self.fetch8(mmu);
+                let val = self.fetch8::<OBSERVE>(mmu);
                 self.e = val;
             }
             0x1F => {
@@ -1399,15 +1403,15 @@ impl Cpu {
                 self.f = if carry { FLAG_C } else { 0 };
             }
             0x20 => {
-                let offset = self.fetch8(mmu) as i8;
+                let offset = self.fetch8::<OBSERVE>(mmu) as i8;
                 if self.f & FLAG_Z == 0 {
                     self.pc = self.pc.wrapping_add(offset as u16);
-                    mmu.note_branch(instruction_pc, self.pc, self.cycles);
+                    mmu.note_branch::<OBSERVE>(instruction_pc, self.pc, self.cycles);
                     self.tick(mmu, 1);
                 }
             }
             0x21 => {
-                let val = self.fetch16(mmu);
+                let val = self.fetch16::<OBSERVE>(mmu);
                 self.set_hl(val);
             }
             0x22 => {
@@ -1441,7 +1445,7 @@ impl Cpu {
                 self.h = res;
             }
             0x26 => {
-                let val = self.fetch8(mmu);
+                let val = self.fetch8::<OBSERVE>(mmu);
                 self.h = val;
             }
             0x27 => {
@@ -1464,10 +1468,10 @@ impl Cpu {
                     | if carry { FLAG_C } else { 0 };
             }
             0x28 => {
-                let offset = self.fetch8(mmu) as i8;
+                let offset = self.fetch8::<OBSERVE>(mmu) as i8;
                 if self.f & FLAG_Z != 0 {
                     self.pc = self.pc.wrapping_add(offset as u16);
-                    mmu.note_branch(instruction_pc, self.pc, self.cycles);
+                    mmu.note_branch::<OBSERVE>(instruction_pc, self.pc, self.cycles);
                     self.tick(mmu, 1);
                 }
             }
@@ -1515,7 +1519,7 @@ impl Cpu {
                 self.l = res;
             }
             0x2E => {
-                let val = self.fetch8(mmu);
+                let val = self.fetch8::<OBSERVE>(mmu);
                 self.l = val;
             }
             0x2F => {
@@ -1523,15 +1527,15 @@ impl Cpu {
                 self.f = (self.f & 0x90) | 0x60;
             }
             0x30 => {
-                let offset = self.fetch8(mmu) as i8;
+                let offset = self.fetch8::<OBSERVE>(mmu) as i8;
                 if self.f & FLAG_C == 0 {
                     self.pc = self.pc.wrapping_add(offset as u16);
-                    mmu.note_branch(instruction_pc, self.pc, self.cycles);
+                    mmu.note_branch::<OBSERVE>(instruction_pc, self.pc, self.cycles);
                     self.tick(mmu, 1);
                 }
             }
             0x31 => {
-                let val = self.fetch16(mmu);
+                let val = self.fetch16::<OBSERVE>(mmu);
                 self.sp = val;
             }
             0x32 => {
@@ -1564,7 +1568,7 @@ impl Cpu {
                     | if old & 0x0F == 0 { FLAG_H } else { 0 };
             }
             0x36 => {
-                let val = self.fetch8(mmu);
+                let val = self.fetch8::<OBSERVE>(mmu);
                 let addr = self.get_hl();
                 self.write8(mmu, addr, val);
             }
@@ -1572,10 +1576,10 @@ impl Cpu {
                 self.f = (self.f & FLAG_Z) | FLAG_C;
             }
             0x38 => {
-                let offset = self.fetch8(mmu) as i8;
+                let offset = self.fetch8::<OBSERVE>(mmu) as i8;
                 if self.f & FLAG_C != 0 {
                     self.pc = self.pc.wrapping_add(offset as u16);
-                    mmu.note_branch(instruction_pc, self.pc, self.cycles);
+                    mmu.note_branch::<OBSERVE>(instruction_pc, self.pc, self.cycles);
                     self.tick(mmu, 1);
                 }
             }
@@ -1627,7 +1631,7 @@ impl Cpu {
                 self.a = res;
             }
             0x3E => {
-                let val = self.fetch8(mmu);
+                let val = self.fetch8::<OBSERVE>(mmu);
                 self.a = val;
             }
             0x3F => {
@@ -1672,7 +1676,7 @@ impl Cpu {
                         // opcode on the bus without incrementing the counter.
                         self.dma_prefetch = Some((
                             self.pc,
-                            mmu.trace_read(self.pc, OamBugAccess::Read, self.cycles),
+                            mmu.trace_read::<OBSERVE>(self.pc, OamBugAccess::Read, self.cycles),
                         ));
                         self.halt_bug = true;
                     }
@@ -1868,7 +1872,7 @@ impl Cpu {
                 if self.f & FLAG_Z == 0 {
                     self.tick(mmu, 1);
                     self.pc = self.pop_stack(mmu);
-                    mmu.note_branch(instruction_pc, self.pc, self.cycles);
+                    mmu.note_branch::<OBSERVE>(instruction_pc, self.pc, self.cycles);
                     self.tick(mmu, 1);
                 } else {
                     self.tick(mmu, 1);
@@ -1879,25 +1883,25 @@ impl Cpu {
                 self.set_bc(val);
             }
             0xC2 => {
-                let addr = self.fetch16(mmu);
+                let addr = self.fetch16::<OBSERVE>(mmu);
                 if self.f & FLAG_Z == 0 {
                     self.pc = addr;
-                    mmu.note_branch(instruction_pc, self.pc, self.cycles);
+                    mmu.note_branch::<OBSERVE>(instruction_pc, self.pc, self.cycles);
                     self.tick(mmu, 1);
                 }
             }
             0xC3 => {
-                let addr = self.fetch16(mmu);
+                let addr = self.fetch16::<OBSERVE>(mmu);
                 self.pc = addr;
-                mmu.note_branch(instruction_pc, self.pc, self.cycles);
+                mmu.note_branch::<OBSERVE>(instruction_pc, self.pc, self.cycles);
                 self.tick(mmu, 1);
             }
             0xC4 => {
-                let addr = self.fetch16(mmu);
+                let addr = self.fetch16::<OBSERVE>(mmu);
                 if self.f & FLAG_Z == 0 {
                     self.push_stack(mmu, self.pc);
                     self.pc = addr;
-                    mmu.note_branch(instruction_pc, self.pc, self.cycles);
+                    mmu.note_branch::<OBSERVE>(instruction_pc, self.pc, self.cycles);
                 }
             }
             0xC5 => {
@@ -1905,7 +1909,7 @@ impl Cpu {
                 self.push_stack(mmu, val);
             }
             0xC6 => {
-                let val = self.fetch8(mmu);
+                let val = self.fetch8::<OBSERVE>(mmu);
                 let (res, carry) = self.a.overflowing_add(val);
                 self.f = if res == 0 { FLAG_Z } else { 0 }
                     | if (self.a & 0x0F) + (val & 0x0F) > 0x0F {
@@ -1930,13 +1934,13 @@ impl Cpu {
                 };
                 self.push_stack(mmu, self.pc);
                 self.pc = target;
-                mmu.note_branch(instruction_pc, self.pc, self.cycles);
+                mmu.note_branch::<OBSERVE>(instruction_pc, self.pc, self.cycles);
             }
             0xC8 => {
                 if self.f & FLAG_Z != 0 {
                     self.tick(mmu, 1);
                     self.pc = self.pop_stack(mmu);
-                    mmu.note_branch(instruction_pc, self.pc, self.cycles);
+                    mmu.note_branch::<OBSERVE>(instruction_pc, self.pc, self.cycles);
                     self.tick(mmu, 1);
                 } else {
                     self.tick(mmu, 1);
@@ -1944,37 +1948,37 @@ impl Cpu {
             }
             0xC9 => {
                 self.pc = self.pop_stack(mmu);
-                mmu.note_branch(instruction_pc, self.pc, self.cycles);
+                mmu.note_branch::<OBSERVE>(instruction_pc, self.pc, self.cycles);
                 self.tick(mmu, 1);
             }
             0xCA => {
-                let addr = self.fetch16(mmu);
+                let addr = self.fetch16::<OBSERVE>(mmu);
                 if self.f & FLAG_Z != 0 {
                     self.pc = addr;
-                    mmu.note_branch(instruction_pc, self.pc, self.cycles);
+                    mmu.note_branch::<OBSERVE>(instruction_pc, self.pc, self.cycles);
                     self.tick(mmu, 1);
                 }
             }
             0xCB => {
-                let op = self.fetch8(mmu);
+                let op = self.fetch8::<OBSERVE>(mmu);
                 self.handle_cb(op, mmu);
             }
             0xCC => {
-                let addr = self.fetch16(mmu);
+                let addr = self.fetch16::<OBSERVE>(mmu);
                 if self.f & FLAG_Z != 0 {
                     self.push_stack(mmu, self.pc);
                     self.pc = addr;
-                    mmu.note_branch(instruction_pc, self.pc, self.cycles);
+                    mmu.note_branch::<OBSERVE>(instruction_pc, self.pc, self.cycles);
                 }
             }
             0xCD => {
-                let addr = self.fetch16(mmu);
+                let addr = self.fetch16::<OBSERVE>(mmu);
                 self.push_stack(mmu, self.pc);
                 self.pc = addr;
-                mmu.note_branch(instruction_pc, self.pc, self.cycles);
+                mmu.note_branch::<OBSERVE>(instruction_pc, self.pc, self.cycles);
             }
             0xCE => {
-                let val = self.fetch8(mmu);
+                let val = self.fetch8::<OBSERVE>(mmu);
                 let carry_in = if self.f & FLAG_C != 0 { 1 } else { 0 };
                 let (res1, carry1) = self.a.overflowing_add(val);
                 let (res2, carry2) = res1.overflowing_add(carry_in);
@@ -1991,7 +1995,7 @@ impl Cpu {
                 if self.f & FLAG_C == 0 {
                     self.tick(mmu, 1);
                     self.pc = self.pop_stack(mmu);
-                    mmu.note_branch(instruction_pc, self.pc, self.cycles);
+                    mmu.note_branch::<OBSERVE>(instruction_pc, self.pc, self.cycles);
                     self.tick(mmu, 1);
                 } else {
                     self.tick(mmu, 1);
@@ -2002,19 +2006,19 @@ impl Cpu {
                 self.set_de(val);
             }
             0xD2 => {
-                let addr = self.fetch16(mmu);
+                let addr = self.fetch16::<OBSERVE>(mmu);
                 if self.f & FLAG_C == 0 {
                     self.pc = addr;
-                    mmu.note_branch(instruction_pc, self.pc, self.cycles);
+                    mmu.note_branch::<OBSERVE>(instruction_pc, self.pc, self.cycles);
                     self.tick(mmu, 1);
                 }
             }
             0xD4 => {
-                let addr = self.fetch16(mmu);
+                let addr = self.fetch16::<OBSERVE>(mmu);
                 if self.f & FLAG_C == 0 {
                     self.push_stack(mmu, self.pc);
                     self.pc = addr;
-                    mmu.note_branch(instruction_pc, self.pc, self.cycles);
+                    mmu.note_branch::<OBSERVE>(instruction_pc, self.pc, self.cycles);
                 }
             }
             0xD5 => {
@@ -2022,7 +2026,7 @@ impl Cpu {
                 self.push_stack(mmu, val);
             }
             0xD6 => {
-                let val = self.fetch8(mmu);
+                let val = self.fetch8::<OBSERVE>(mmu);
                 let (res, borrow) = self.a.overflowing_sub(val);
                 self.f = FLAG_N
                     | if res == 0 { FLAG_Z } else { 0 }
@@ -2038,7 +2042,7 @@ impl Cpu {
                 if self.f & FLAG_C != 0 {
                     self.tick(mmu, 1);
                     self.pc = self.pop_stack(mmu);
-                    mmu.note_branch(instruction_pc, self.pc, self.cycles);
+                    mmu.note_branch::<OBSERVE>(instruction_pc, self.pc, self.cycles);
                     self.tick(mmu, 1);
                 } else {
                     self.tick(mmu, 1);
@@ -2046,28 +2050,28 @@ impl Cpu {
             }
             0xD9 => {
                 self.pc = self.pop_stack(mmu);
-                mmu.note_branch(instruction_pc, self.pc, self.cycles);
+                mmu.note_branch::<OBSERVE>(instruction_pc, self.pc, self.cycles);
                 self.ime = true;
                 self.tick(mmu, 1);
             }
             0xDA => {
-                let addr = self.fetch16(mmu);
+                let addr = self.fetch16::<OBSERVE>(mmu);
                 if self.f & FLAG_C != 0 {
                     self.pc = addr;
-                    mmu.note_branch(instruction_pc, self.pc, self.cycles);
+                    mmu.note_branch::<OBSERVE>(instruction_pc, self.pc, self.cycles);
                     self.tick(mmu, 1);
                 }
             }
             0xDC => {
-                let addr = self.fetch16(mmu);
+                let addr = self.fetch16::<OBSERVE>(mmu);
                 if self.f & FLAG_C != 0 {
                     self.push_stack(mmu, self.pc);
                     self.pc = addr;
-                    mmu.note_branch(instruction_pc, self.pc, self.cycles);
+                    mmu.note_branch::<OBSERVE>(instruction_pc, self.pc, self.cycles);
                 }
             }
             0xDE => {
-                let val = self.fetch8(mmu);
+                let val = self.fetch8::<OBSERVE>(mmu);
                 let carry_in = if self.f & FLAG_C != 0 { 1 } else { 0 };
                 let (res1, borrow1) = self.a.overflowing_sub(val);
                 let (res2, borrow2) = res1.overflowing_sub(carry_in);
@@ -2082,7 +2086,7 @@ impl Cpu {
                 self.a = res2;
             }
             0xE0 => {
-                let offset = self.fetch8(mmu);
+                let offset = self.fetch8::<OBSERVE>(mmu);
                 let addr = 0xFF00u16 | offset as u16;
                 self.write8(mmu, addr, self.a);
             }
@@ -2099,12 +2103,12 @@ impl Cpu {
                 self.push_stack(mmu, val);
             }
             0xE6 => {
-                let val = self.fetch8(mmu);
+                let val = self.fetch8::<OBSERVE>(mmu);
                 self.a &= val;
                 self.f = if self.a == 0 { FLAG_Z } else { 0 } | FLAG_H;
             }
             0xE8 => {
-                let val = self.fetch8(mmu) as i8 as i16 as u16;
+                let val = self.fetch8::<OBSERVE>(mmu) as i8 as i16 as u16;
                 let sp = self.sp;
                 let result = sp.wrapping_add(val);
                 self.f = if ((sp & 0xF) + (val & 0xF)) > 0xF {
@@ -2121,19 +2125,19 @@ impl Cpu {
             }
             0xE9 => {
                 self.pc = self.get_hl();
-                mmu.note_branch(instruction_pc, self.pc, self.cycles);
+                mmu.note_branch::<OBSERVE>(instruction_pc, self.pc, self.cycles);
             }
             0xEA => {
-                let addr = self.fetch16(mmu);
+                let addr = self.fetch16::<OBSERVE>(mmu);
                 self.write8(mmu, addr, self.a);
             }
             0xEE => {
-                let val = self.fetch8(mmu);
+                let val = self.fetch8::<OBSERVE>(mmu);
                 self.a ^= val;
                 self.f = if self.a == 0 { FLAG_Z } else { 0 };
             }
             0xF0 => {
-                let offset = self.fetch8(mmu);
+                let offset = self.fetch8::<OBSERVE>(mmu);
                 let addr = 0xFF00u16 | offset as u16;
                 self.a = self.read8(mmu, addr);
             }
@@ -2155,12 +2159,12 @@ impl Cpu {
                 self.push_stack(mmu, val);
             }
             0xF6 => {
-                let val = self.fetch8(mmu);
+                let val = self.fetch8::<OBSERVE>(mmu);
                 self.a |= val;
                 self.f = if self.a == 0 { FLAG_Z } else { 0 };
             }
             0xF8 => {
-                let val = self.fetch8(mmu) as i8 as i16 as u16;
+                let val = self.fetch8::<OBSERVE>(mmu) as i8 as i16 as u16;
                 let sp = self.sp;
                 let res = sp.wrapping_add(val);
                 self.f = if ((sp & 0xF) + (val & 0xF)) > 0xF {
@@ -2180,14 +2184,14 @@ impl Cpu {
                 self.tick(mmu, 1);
             }
             0xFA => {
-                let addr = self.fetch16(mmu);
+                let addr = self.fetch16::<OBSERVE>(mmu);
                 self.a = self.read8(mmu, addr);
             }
             0xFB => {
                 self.ime_enable_delay = 2;
             }
             0xFE => {
-                let val = self.fetch8(mmu);
+                let val = self.fetch8::<OBSERVE>(mmu);
                 let res = self.a.wrapping_sub(val);
                 self.f = FLAG_N
                     | if res == 0 { FLAG_Z } else { 0 }
