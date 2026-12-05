@@ -872,3 +872,16 @@ fn both_object_palettes_sample_writes_during_transfer() {
         }
     }
 }
+
+#[test]
+fn all_queued_writes_reach_the_bus_in_strobe_order() {
+    let mut ppu = Ppu::new(Model::default());
+    for dot in 1..=20 {
+        ppu.queue_reg_write(0xff43, dot * 2, dot);
+        ppu.queue_reg_write(0xff43, dot * 2 + 1, dot);
+    }
+    for dot in 1..=20 {
+        ppu.step(1, &mut 0);
+        assert_eq!(ppu.read_reg(0xff43), dot * 2 + 1);
+    }
+}

@@ -2,50 +2,44 @@ use super::*;
 
 #[test]
 fn cgb_fetches_attributes_by_x_and_preserves_them_through_hblank() {
-    for latch_size in [false, true] {
-        for size16 in [false, true] {
-            let mut ppu = Ppu::new(Model::Cgb(CgbRevision::RevE));
-            let mut tuning = ppu.tuning.clone();
-            tuning.dmg_obj_size_tuning.use_fetch_latch = latch_size;
-            ppu.tuning = Box::leak(Box::new(tuning));
-            ppu.lcdc = 0x93 | (u8::from(size16) << 2);
-            ppu.mode = MODE_TRANSFER;
-            ppu.sprite_count = 3;
-            // OAM order is right, left, offscreen. Only the first two fetch.
-            for (idx, x) in [48, 16, 168].into_iter().enumerate() {
-                ppu.line_sprites[idx] = Sprite {
-                    x,
-                    oam_index: idx,
-                    ..Sprite::default()
-                };
-                ppu.oam[4 * idx + 2] = 4;
-            }
-            ppu.begin_mode3_line();
-            ppu.mode3_target_cycles = ppu.compute_mode3_cycles_for_line();
-            ppu.mode_clock = ppu.next_cgb_transfer_event();
-            ppu.mode3_latch_sprite_attributes::<true>();
-            assert!(ppu.line_sprites[1].fetched);
-            assert!(!ppu.line_sprites[0].fetched);
-            let scheduled = ppu.line_sprites[0].fetch_t;
-            // Loading an old mid-transfer snapshot must keep the next fetch
-            // on its scheduled dot, even when another sprite was already read.
-            ppu.line_sprites[0].fetch_t = 0;
-            assert!(ppu.validate_state(ppu.model));
-            assert_eq!(ppu.line_sprites[0].fetch_t, scheduled);
-            // A window restarting between the two sprites adds six fetch dots.
-            ppu.set_window_restart(Some((44, 6)));
-            assert_eq!(ppu.line_sprites[0].fetch_t, scheduled + 6);
-            ppu.oam[6] = 8;
-            ppu.mode_clock = ppu.next_cgb_transfer_event();
-            ppu.mode3_latch_sprite_attributes::<true>();
-            ppu.mode_clock = ppu.mode3_target_cycles - 1;
-            ppu.mode3_latch_sprite_attributes::<true>();
-            assert_eq!(ppu.mode3_sprite_latch_index, 3);
-            for sprite in &ppu.line_sprites[..3] {
-                assert_eq!(sprite.tile, 4);
-                assert_eq!(sprite.obj_row_valid, latch_size);
-                assert_eq!(sprite.obj_size16_low, latch_size && size16);
-            }
+    for size16 in [false, true] {
+        let mut ppu = Ppu::new(Model::Cgb(CgbRevision::RevE));
+        ppu.lcdc = 0x93 | (u8::from(size16) << 2);
+        ppu.mode = MODE_TRANSFER;
+        ppu.sprite_count = 3;
+        // OAM order is right, left, offscreen. Only the first two fetch.
+        for (idx, x) in [48, 16, 168].into_iter().enumerate() {
+            ppu.line_sprites[idx] = Sprite {
+                x,
+                oam_index: idx,
+                ..Sprite::default()
+            };
+            ppu.oam[4 * idx + 2] = 4;
+        }
+        ppu.begin_mode3_line();
+        ppu.mode3_target_cycles = ppu.compute_mode3_cycles_for_line();
+        ppu.mode_clock = ppu.next_cgb_transfer_event();
+        ppu.mode3_latch_sprite_attributes();
+        assert!(ppu.line_sprites[1].fetched);
+        assert!(!ppu.line_sprites[0].fetched);
+        let scheduled = ppu.line_sprites[0].fetch_t;
+        // Loading an old mid-transfer snapshot must keep the next fetch
+        // on its scheduled dot, even when another sprite was already read.
+        ppu.line_sprites[0].fetch_t = 0;
+        assert!(ppu.validate_state(ppu.model));
+        assert_eq!(ppu.line_sprites[0].fetch_t, scheduled);
+        // A window restarting between the two sprites adds six fetch dots.
+        ppu.set_window_restart(Some((44, 6)));
+        assert_eq!(ppu.line_sprites[0].fetch_t, scheduled + 6);
+        ppu.oam[6] = 8;
+        ppu.mode_clock = ppu.next_cgb_transfer_event();
+        ppu.mode3_latch_sprite_attributes();
+        ppu.mode_clock = ppu.mode3_target_cycles - 1;
+        ppu.mode3_latch_sprite_attributes();
+        assert_eq!(ppu.mode3_sprite_latch_index, 3);
+        for sprite in &ppu.line_sprites[..3] {
+            assert_eq!(sprite.tile, 4);
+            assert!(!sprite.obj_row_valid);
         }
     }
 }
@@ -177,32 +171,6 @@ fn stat_write_glitch_uses_the_shared_dmg_interrupt_line() {
     }
 }
 
-#[test]
-fn tuning_environment_is_captured_at_construction() {
-    // A subprocess supplies environment before any PPU exists, without
-    // mutating the environment of the multithreaded test harness.
-    const CHILD: &str = "VIBEEMU_TEST_TUNING_SNAPSHOT_CHILD";
-    if std::env::var_os(CHILD).is_none() {
-        let status = std::process::Command::new(std::env::current_exe().unwrap())
-            .args([
-                "--exact",
-                "ppu::mode3_timing_tests::tuning_environment_is_captured_at_construction",
-            ])
-            .env(CHILD, "1")
-            .env("VIBEEMU_DMG_HBLANK_RENDER_DELAY", "7")
-            .env("VIBEEMU_DMG_MODE3_OBJECT_MATCH_BIAS", "3")
-            .status()
-            .unwrap();
-        assert!(status.success());
-        return;
-    }
-    let ppu = Ppu::new(Model::default());
-    let other = Ppu::new(Model::Cgb(CgbRevision::RevE));
-    assert!(std::ptr::eq(ppu.tuning, other.tuning));
-    assert_eq!(ppu.tuning.dmg_hblank_render_delay, 7);
-    assert_eq!(ppu.dmg_sprite_match_x(8), 19);
-}
-
 fn assert_fifo_timing_equal(a: &Ppu, b: &Ppu) {
     assert_eq!(
         (
@@ -232,9 +200,7 @@ fn assert_fifo_timing_equal(a: &Ppu, b: &Ppu) {
             b.mode3_obj_fetch_sprite_index
         )
     );
-    assert_eq!(a.dmg_line_obj_size_16, b.dmg_line_obj_size_16);
     assert_eq!(a.dmg_line_bgp_at_pixel, b.dmg_line_bgp_at_pixel);
-    assert_eq!(a.dmg_line_lcdc_at_pixel, b.dmg_line_lcdc_at_pixel);
     assert_eq!(a.dmg_line_mode3_t_at_pixel, b.dmg_line_mode3_t_at_pixel);
     assert_eq!(a.mode3_pop_event_count, b.mode3_pop_event_count);
     for (a, b) in a.mode3_pop_events.iter().zip(&b.mode3_pop_events) {
@@ -270,7 +236,7 @@ fn dmg_fifo_projection_matches_each_fetcher_phase() {
                     actual.advance_dmg_fifo_run(dots);
                     for _ in 0..dots {
                         reference.mode_clock += 1;
-                        reference.mode3_latch_sprite_attributes::<false>();
+                        reference.mode3_latch_sprite_attributes();
                     }
                     assert_fifo_timing_equal(&actual, &reference);
                     assert_eq!(actual.mode_clock, reference.mode_clock);
@@ -309,7 +275,7 @@ fn batched_pop_events_preserve_capacity_overwrite() {
             fast.advance_dmg_fifo_run(dots);
             for _ in 0..dots {
                 reference.mode_clock += 1;
-                reference.mode3_latch_sprite_attributes::<false>();
+                reference.mode3_latch_sprite_attributes();
             }
             assert_fifo_timing_equal(&fast, &reference);
             assert_eq!(fast.mode_clock, reference.mode_clock);
@@ -318,79 +284,64 @@ fn batched_pop_events_preserve_capacity_overwrite() {
 }
 
 #[test]
-fn stable_obj_size_captures_match_original_with_nondefault_tuning() {
-    for capture_use_position in [false, true] {
-        for (capture_bias, capture_phase_weight) in [(-5, 11), (5, -11)] {
-            let mut tuning = PpuTuning::process_default().clone();
-            tuning.dmg_obj_size_tuning.capture_use_position = capture_use_position;
-            tuning.dmg_obj_size_tuning.capture_bias = capture_bias;
-            tuning.dmg_obj_size_tuning.capture_phase_weight = capture_phase_weight;
-            let tuning: &'static PpuTuning = Box::leak(Box::new(tuning));
-            for (model, compat) in [
-                (Model::Dmg(DmgRevision::RevC), false),
-                (Model::Cgb(CgbRevision::RevB), false),
-                (Model::Cgb(CgbRevision::RevB), true),
-                (Model::Cgb(CgbRevision::RevE), true),
-            ] {
-                for line in [0, 1] {
-                    for lcdc in [0x93, 0x97] {
-                        let make_ppu = || {
-                            let mut ppu = Ppu::new(model);
-                            ppu.tuning = tuning;
-                            ppu.set_dmg_compat_mode(compat);
-                            ppu.write_reg(0xff40, 0);
-                            for (sprite, x) in ppu
-                                .oam
-                                .as_chunks_mut::<4>()
-                                .0
-                                .iter_mut()
-                                .zip([0, 16, 88, 168])
-                            {
-                                sprite.copy_from_slice(&[16, x, x, 0]);
-                            }
-                            ppu.write_reg(0xff40, lcdc);
-                            let mut interrupts = 0;
-                            ppu.step_inner::<false>(454 * line + 80, &mut interrupts);
-                            assert_eq!(
-                                (ppu.ly, ppu.mode, ppu.mode_clock),
-                                (line as u8, MODE_TRANSFER, 0)
-                            );
-                            ppu
-                        };
-                        let mut fast = make_ppu();
-                        let mut reference = make_ppu();
-                        for dot in 1..=fast.mode3_target_cycles {
-                            // Start with the initialized captures, switch
-                            // native/compat rendering while still stable,
-                            // then exercise actual LCDC.2 transitions.
-                            if model.is_cgb() && matches!(dot, 24 | 96) {
-                                let compatible = if dot == 24 { !compat } else { compat };
-                                fast.set_dmg_compat_mode(compatible);
-                                reference.set_dmg_compat_mode(compatible);
-                            }
-                            if matches!(dot, 8 | 16 | 32 | 64) {
-                                fast.write_reg(0xff40, fast.lcdc ^ 8);
-                                reference.write_reg(0xff40, reference.lcdc ^ 8);
-                            }
-                            if dot == 20 {
-                                assert!(fast.mode3_obj_size_stable);
-                                let saved = serde_json::to_vec(&fast).unwrap();
-                                fast = serde_json::from_slice(&saved).unwrap();
-                                // Keep the same injected process tuning.
-                                fast.tuning = tuning;
-                                assert!(!fast.mode3_obj_size_stable);
-                            }
-                            if matches!(dot, 48 | 112) {
-                                fast.write_reg(0xff40, fast.lcdc ^ 4);
-                                reference.write_reg(0xff40, reference.lcdc ^ 4);
-                            }
-                            fast.mode_clock += 1;
-                            reference.mode_clock += 1;
-                            fast.mode3_latch_sprite_attributes::<true>();
-                            reference.mode3_latch_sprite_attributes::<false>();
-                            assert_fifo_timing_equal(&fast, &reference);
-                        }
+fn save_midline_preserves_obj_fetches_through_lcdc_writes() {
+    for (model, compat) in [
+        (Model::Dmg(DmgRevision::RevC), false),
+        (Model::Cgb(CgbRevision::RevB), false),
+        (Model::Cgb(CgbRevision::RevB), true),
+        (Model::Cgb(CgbRevision::RevE), true),
+    ] {
+        for line in [0, 1] {
+            for lcdc in [0x93, 0x97] {
+                let make_ppu = || {
+                    let mut ppu = Ppu::new(model);
+                    ppu.set_dmg_compat_mode(compat);
+                    ppu.write_reg(0xff40, 0);
+                    for (sprite, x) in ppu
+                        .oam
+                        .as_chunks_mut::<4>()
+                        .0
+                        .iter_mut()
+                        .zip([0, 16, 88, 168])
+                    {
+                        sprite.copy_from_slice(&[16, x, x, 0]);
                     }
+                    ppu.write_reg(0xff40, lcdc);
+                    let mut interrupts = 0;
+                    ppu.step_inner::<false>(454 * line + 80, &mut interrupts);
+                    assert_eq!(
+                        (ppu.ly, ppu.mode, ppu.mode_clock),
+                        (line as u8, MODE_TRANSFER, 0)
+                    );
+                    ppu
+                };
+                let mut fast = make_ppu();
+                let mut reference = make_ppu();
+                for dot in 1..=fast.mode3_target_cycles {
+                    // Switch rendering modes, restore mid-line, then toggle OBJ size.
+                    if model.is_cgb() && matches!(dot, 24 | 96) {
+                        let compatible = if dot == 24 { !compat } else { compat };
+                        fast.set_dmg_compat_mode(compatible);
+                        reference.set_dmg_compat_mode(compatible);
+                    }
+                    if matches!(dot, 8 | 16 | 32 | 64) {
+                        fast.write_reg(0xff40, fast.lcdc ^ 8);
+                        reference.write_reg(0xff40, reference.lcdc ^ 8);
+                    }
+                    if dot == 20 {
+                        let saved = serde_json::to_vec(&fast).unwrap();
+                        fast = serde_json::from_slice(&saved).unwrap();
+                    }
+                    if matches!(dot, 48 | 112) {
+                        fast.write_reg(0xff40, fast.lcdc ^ 4);
+                        reference.write_reg(0xff40, reference.lcdc ^ 4);
+                    }
+                    fast.mode_clock += 1;
+                    reference.mode_clock += 1;
+                    fast.mode3_latch_sprite_attributes();
+                    reference.mode3_latch_sprite_attributes();
+                    assert_eq!(fast.line_sprites, reference.line_sprites);
+                    assert_fifo_timing_equal(&fast, &reference);
                 }
             }
         }
@@ -398,41 +349,45 @@ fn stable_obj_size_captures_match_original_with_nondefault_tuning() {
 }
 
 #[test]
-fn stationary_obj_captures_match_every_phase_and_clamped_position() {
-    for capture_use_position in [false, true] {
-        for (capture_bias, capture_phase_weight) in [(2, 0), (-5, 11), (5, -11)] {
-            let mut tuning = PpuTuning::process_default().clone();
-            tuning.dmg_obj_size_tuning.capture_use_position = capture_use_position;
-            tuning.dmg_obj_size_tuning.capture_bias = capture_bias;
-            tuning.dmg_obj_size_tuning.capture_phase_weight = capture_phase_weight;
-            let tuning: &'static PpuTuning = Box::leak(Box::new(tuning));
-            let mut fast = Ppu::new(Model::Cgb(CgbRevision::RevE));
-            let mut reference = Ppu::new(Model::Cgb(CgbRevision::RevE));
-            for clock in 24..32 {
-                for base in [-1, 0, 1, 7, 151, 158, 159, 160] {
-                    for dots in [0, 1, 2, 3, 4, 7, 8, 9, 31, 255] {
-                        for size in [false, true] {
-                            for ppu in [&mut fast, &mut reference] {
-                                ppu.tuning = tuning;
-                                ppu.lcdc = 0x91 | (u8::from(size) << 2);
-                                ppu.mode_clock = clock;
-                                ppu.mode3_position_in_line = base - 8;
-                                ppu.mode3_lcd_x = base as u16;
-                                for (x, value) in ppu.dmg_line_obj_size_16.iter_mut().enumerate() {
-                                    *value = x & 1 != 0;
-                                }
-                            }
-                            fast.capture_obj_sizes_for_run::<false>(dots);
-                            for _ in 0..dots {
-                                reference.mode_clock += 1;
-                                reference.mode3_latch_sprite_attributes::<false>();
-                            }
-                            assert_eq!(
-                                fast.dmg_line_obj_size_16, reference.dmg_line_obj_size_16,
-                                "position={capture_use_position}, bias={capture_bias}, weight={capture_phase_weight}, clock={clock}, base={base}, dots={dots}, size={size}"
-                            );
-                        }
+fn raster_transfer_runs_preserve_pixel_events() {
+    for (model, compat) in [
+        (Model::Dmg(DmgRevision::RevC), false),
+        (Model::Cgb(CgbRevision::RevE), false),
+        (Model::Cgb(CgbRevision::RevB), true),
+    ] {
+        let mut fast = Ppu::new(model);
+        let mut reference = Ppu::new(model);
+        for clock in 24..32 {
+            for position in [0, 7, 143, 151, 158] {
+                for requested in [1, 2, 4, 7, 13, 64] {
+                    for ppu in [&mut fast, &mut reference] {
+                        ppu.set_dmg_compat_mode(compat);
+                        ppu.lcdc = 0x91;
+                        ppu.begin_mode3_line();
+                        ppu.dmg_begin_transfer_line();
+                        ppu.mode = MODE_TRANSFER;
+                        ppu.stat_mode = MODE_TRANSFER;
+                        ppu.stat_mode_delay = 0;
+                        ppu.clock_hold_cycles = 0;
+                        ppu.mode_clock = clock;
+                        ppu.mode3_target_cycles = 400;
+                        ppu.mode3_position_in_line = position;
+                        ppu.mode3_lcd_x = (position + 1) as u16;
+                        ppu.mode3_render_delay = 0;
+                        ppu.mode3_bg_fifo = 8;
+                        ppu.mode3_fetcher_state = 0;
+                        ppu.write_reg(0xff40, 0x95);
+                        ppu.stat_irq_dirty = false;
                     }
+                    let dots = requested.min(fast.idle_dots());
+                    assert_ne!(dots, 0, "raster runs must be certified");
+                    let mut fast_if = 0;
+                    let mut reference_if = 0;
+                    assert!(!fast.step(dots, &mut fast_if));
+                    assert!(!reference.step_inner::<false>(dots, &mut reference_if));
+                    assert_eq!(fast_if, reference_if);
+                    assert_eq!(fast.mode_clock, reference.mode_clock);
+                    assert_fifo_timing_equal(&fast, &reference);
                 }
             }
         }
@@ -440,27 +395,17 @@ fn stationary_obj_captures_match_every_phase_and_clamped_position() {
 }
 
 #[test]
-fn raster_transfer_runs_preserve_tuned_captures_and_pixel_events() {
-    for capture_use_position in [false, true] {
-        for (capture_bias, capture_phase_weight) in [(2, 0), (-5, 11), (5, -11)] {
-            let mut tuning = PpuTuning::process_default().clone();
-            tuning.dmg_obj_size_tuning.capture_use_position = capture_use_position;
-            tuning.dmg_obj_size_tuning.capture_bias = capture_bias;
-            tuning.dmg_obj_size_tuning.capture_phase_weight = capture_phase_weight;
-            let tuning: &'static PpuTuning = Box::leak(Box::new(tuning));
-            for (model, compat) in [
-                (Model::Dmg(DmgRevision::RevC), false),
-                (Model::Cgb(CgbRevision::RevE), false),
-                (Model::Cgb(CgbRevision::RevB), true),
-            ] {
-                let mut fast = Ppu::new(model);
-                let mut reference = Ppu::new(model);
-                for clock in 24..32 {
-                    for position in [0, 7, 143, 151, 158] {
-                        for requested in [1, 2, 4, 7, 13, 64] {
+fn nonvisible_transfer_runs_match_dot_state_and_event_capacity() {
+    for model in [Model::Dmg(DmgRevision::RevC), Model::Cgb(CgbRevision::RevB)] {
+        let mut fast = Ppu::new(model);
+        let mut reference = Ppu::new(model);
+        for position in [-16, -8, -7, -2, -1, 159] {
+            for fifo in [0, 1, 4, 8] {
+                for phase in 0..=6 {
+                    for delay in [0, 1, 4, 7] {
+                        for count in [0, MODE3_POP_EVENTS_MAX - 1, MODE3_POP_EVENTS_MAX] {
                             for ppu in [&mut fast, &mut reference] {
-                                ppu.tuning = tuning;
-                                ppu.set_dmg_compat_mode(compat);
+                                ppu.dmg_compat = model.is_cgb();
                                 ppu.lcdc = 0x91;
                                 ppu.begin_mode3_line();
                                 ppu.dmg_begin_transfer_line();
@@ -468,23 +413,21 @@ fn raster_transfer_runs_preserve_tuned_captures_and_pixel_events() {
                                 ppu.stat_mode = MODE_TRANSFER;
                                 ppu.stat_mode_delay = 0;
                                 ppu.clock_hold_cycles = 0;
-                                ppu.mode_clock = clock;
+                                ppu.mode_clock = 24 + phase as u16;
                                 ppu.mode3_target_cycles = 400;
                                 ppu.mode3_position_in_line = position;
-                                ppu.mode3_lcd_x = (position + 1) as u16;
-                                ppu.mode3_render_delay = 0;
-                                ppu.mode3_bg_fifo = 8;
-                                ppu.mode3_fetcher_state = 0;
-                                // Leave distinct previous captures so an
-                                // over-wide fill cannot pass unnoticed.
-                                for (x, size) in ppu.dmg_line_obj_size_16.iter_mut().enumerate() {
-                                    *size = x & 1 != 0;
-                                }
+                                ppu.mode3_lcd_x = if position < 0 { 0 } else { 160 };
+                                ppu.mode3_render_delay = delay;
+                                ppu.mode3_bg_fifo = fifo;
+                                ppu.mode3_fetcher_state = phase;
+                                ppu.mode3_pop_event_count = count;
                                 ppu.write_reg(0xff40, 0x95);
                                 ppu.stat_irq_dirty = false;
                             }
-                            let dots = requested.min(fast.idle_dots());
-                            assert_ne!(dots, 0, "raster runs must be certified");
+                            let dots = fast.dmg_nonvisible_run_limit().min(31);
+                            if dots == 0 {
+                                continue;
+                            }
                             let mut fast_if = 0;
                             let mut reference_if = 0;
                             assert!(!fast.step(dots, &mut fast_if));
@@ -501,67 +444,6 @@ fn raster_transfer_runs_preserve_tuned_captures_and_pixel_events() {
 }
 
 #[test]
-fn nonvisible_transfer_runs_match_dot_state_and_event_capacity() {
-    for capture_use_position in [false, true] {
-        let mut tuning = PpuTuning::process_default().clone();
-        tuning.dmg_obj_size_tuning.capture_use_position = capture_use_position;
-        tuning.dmg_obj_size_tuning.capture_bias = -3;
-        tuning.dmg_obj_size_tuning.capture_phase_weight = 9;
-        let tuning: &'static PpuTuning = Box::leak(Box::new(tuning));
-        for model in [Model::Dmg(DmgRevision::RevC), Model::Cgb(CgbRevision::RevB)] {
-            let mut fast = Ppu::new(model);
-            let mut reference = Ppu::new(model);
-            for position in [-16, -8, -7, -2, -1, 159] {
-                for fifo in [0, 1, 4, 8] {
-                    for phase in 0..=6 {
-                        for delay in [0, 1, 4, 7] {
-                            for count in [0, MODE3_POP_EVENTS_MAX - 1, MODE3_POP_EVENTS_MAX] {
-                                for ppu in [&mut fast, &mut reference] {
-                                    ppu.tuning = tuning;
-                                    ppu.dmg_compat = model.is_cgb();
-                                    ppu.lcdc = 0x91;
-                                    ppu.begin_mode3_line();
-                                    ppu.dmg_begin_transfer_line();
-                                    ppu.mode = MODE_TRANSFER;
-                                    ppu.stat_mode = MODE_TRANSFER;
-                                    ppu.stat_mode_delay = 0;
-                                    ppu.clock_hold_cycles = 0;
-                                    ppu.mode_clock = 24 + phase as u16;
-                                    ppu.mode3_target_cycles = 400;
-                                    ppu.mode3_position_in_line = position;
-                                    ppu.mode3_lcd_x = if position < 0 { 0 } else { 160 };
-                                    ppu.mode3_render_delay = delay;
-                                    ppu.mode3_bg_fifo = fifo;
-                                    ppu.mode3_fetcher_state = phase;
-                                    ppu.mode3_pop_event_count = count;
-                                    for (x, size) in ppu.dmg_line_obj_size_16.iter_mut().enumerate()
-                                    {
-                                        *size = x & 1 != 0;
-                                    }
-                                    ppu.write_reg(0xff40, 0x95);
-                                    ppu.stat_irq_dirty = false;
-                                }
-                                let dots = fast.dmg_nonvisible_run_limit().min(31);
-                                if dots == 0 {
-                                    continue;
-                                }
-                                let mut fast_if = 0;
-                                let mut reference_if = 0;
-                                assert!(!fast.step(dots, &mut fast_if));
-                                assert!(!reference.step_inner::<false>(dots, &mut reference_if));
-                                assert_eq!(fast_if, reference_if);
-                                assert_eq!(fast.mode_clock, reference.mode_clock);
-                                assert_fifo_timing_equal(&fast, &reference);
-                            }
-                        }
-                    }
-                }
-            }
-        }
-    }
-}
-
-#[test]
 fn obj_fetch_runs_preserve_each_partial_stage_and_bus_observation() {
     for model in [
         Model::Dmg(DmgRevision::RevC),
@@ -569,83 +451,66 @@ fn obj_fetch_runs_preserve_each_partial_stage_and_bus_observation() {
         Model::Cgb(CgbRevision::RevB),
         Model::Agb,
     ] {
-        for match_bias in [0, 2] {
-            let mut tuning = PpuTuning::process_default().clone();
-            tuning.dmg_obj_size_tuning.object_match_bias = match_bias;
-            let tuning: &'static PpuTuning = Box::leak(Box::new(tuning));
-            let mut fast = Ppu::new(model);
-            let mut reference = Ppu::new(model);
-            for lcdc in [0x93, 0x97] {
-                for fine in 0..8 {
-                    for stage in MODE3_OBJ_FETCH_STAGE_ATTR_0..=MODE3_OBJ_FETCH_STAGE_HIGH {
-                        for requested in [1, 2, 5] {
-                            for phase in [0, 4, 6] {
-                                for fifo in [0, 1, 8] {
-                                    for ppu in [&mut fast, &mut reference] {
-                                        ppu.tuning = tuning;
-                                        ppu.dmg_compat = model.is_cgb();
-                                        ppu.lcdc = lcdc;
-                                        ppu.scx = fine;
-                                        ppu.ly = 9;
-                                        ppu.begin_mode3_line();
-                                        ppu.dmg_begin_transfer_line();
-                                        ppu.mode = MODE_TRANSFER;
-                                        ppu.mode_clock = 48;
-                                        ppu.mode3_target_cycles = 300;
-                                        ppu.mode3_position_in_line = 8;
-                                        ppu.mode3_lcd_x = 9;
-                                        ppu.mode3_obj_fetch_active = true;
-                                        ppu.mode3_obj_fetch_stage = MODE3_OBJ_FETCH_STAGE_ATTR_0;
-                                        ppu.mode3_obj_fetch_sprite_index = 1;
-                                        ppu.line_sprites[1] = Sprite {
-                                            x: 8,
-                                            y: 0,
-                                            oam_index: 1,
-                                            ..Sprite::default()
-                                        };
-                                        ppu.oam[6] = 3;
-                                        ppu.oam[7] = 0x40;
-                                        ppu.render_vram_blocked = false;
-                                        ppu.mgb_halted_dma_bus = None;
-                                        ppu.vram[0].fill(0x5a);
-                                        for _ in MODE3_OBJ_FETCH_STAGE_ATTR_0..stage {
-                                            ppu.mode_clock += 1;
-                                            ppu.mode3_latch_sprite_attributes::<false>();
-                                        }
-                                        // Observe between stages, then change each bus
-                                        // before resuming. Earlier reads must remain latched.
-                                        ppu.oam[6] = 5;
-                                        ppu.oam[7] = 0;
-                                        ppu.vram[0].fill(0xa5);
-                                        ppu.set_render_vram_blocked(fine == 7);
-                                        if model == Model::Mgb && fine == 3 {
-                                            ppu.mgb_halted_dma_bus = Some([9, 0x40]);
-                                        }
-                                        ppu.mode3_bg_fifo = fifo;
-                                        ppu.mode3_fetcher_state = phase;
-                                        ppu.mode3_render_delay = u16::from(fine);
+        let mut fast = Ppu::new(model);
+        let mut reference = Ppu::new(model);
+        for lcdc in [0x93, 0x97] {
+            for fine in 0..8 {
+                for stage in MODE3_OBJ_FETCH_STAGE_ATTR_0..=MODE3_OBJ_FETCH_STAGE_HIGH {
+                    for requested in [1, 2, 5] {
+                        for phase in [0, 4, 6] {
+                            for fifo in [0, 1, 8] {
+                                for ppu in [&mut fast, &mut reference] {
+                                    ppu.dmg_compat = model.is_cgb();
+                                    ppu.lcdc = lcdc;
+                                    ppu.scx = fine;
+                                    ppu.ly = 9;
+                                    ppu.begin_mode3_line();
+                                    ppu.dmg_begin_transfer_line();
+                                    ppu.mode = MODE_TRANSFER;
+                                    ppu.mode_clock = 48;
+                                    ppu.mode3_target_cycles = 300;
+                                    ppu.mode3_position_in_line = 8;
+                                    ppu.mode3_lcd_x = 9;
+                                    ppu.mode3_obj_fetch_active = true;
+                                    ppu.mode3_obj_fetch_stage = MODE3_OBJ_FETCH_STAGE_ATTR_0;
+                                    ppu.mode3_obj_fetch_sprite_index = 1;
+                                    ppu.line_sprites[1] = Sprite {
+                                        x: 8,
+                                        y: 0,
+                                        oam_index: 1,
+                                        ..Sprite::default()
+                                    };
+                                    ppu.oam[6] = 3;
+                                    ppu.oam[7] = 0x40;
+                                    ppu.set_render_vram_blocked(false);
+                                    ppu.mgb_halted_dma_bus = None;
+                                    ppu.vram[0].fill(0x5a);
+                                    for _ in MODE3_OBJ_FETCH_STAGE_ATTR_0..stage {
+                                        ppu.mode_clock += 1;
+                                        ppu.mode3_latch_sprite_attributes();
                                     }
-                                    let dots = fast.advance_dmg_obj_fetch_run(requested);
-                                    assert_eq!(dots, requested.min(u16::from(6 - stage)));
-                                    for _ in 0..dots {
-                                        reference.mode_clock += 1;
-                                        reference.mode3_latch_sprite_attributes::<false>();
+                                    // Observe between stages, then change each bus
+                                    // before resuming. Earlier reads must remain latched.
+                                    ppu.oam[6] = 5;
+                                    ppu.oam[7] = 0;
+                                    ppu.vram[0].fill(0xa5);
+                                    ppu.set_render_vram_blocked(fine == 7);
+                                    if model == Model::Mgb && fine == 3 {
+                                        ppu.mgb_halted_dma_bus = Some([9, 0x40]);
                                     }
-                                    assert_fifo_timing_equal(&fast, &reference);
-                                    assert_eq!(fast.line_sprites, reference.line_sprites);
-                                    assert_eq!(fast.mode_clock, reference.mode_clock);
-                                    assert_eq!(
-                                        fast.mode3_obj_fetch_event_count,
-                                        reference.mode3_obj_fetch_event_count
-                                    );
-                                    for (a, b) in fast
-                                        .mode3_obj_fetch_events
-                                        .iter()
-                                        .zip(&reference.mode3_obj_fetch_events)
-                                    {
-                                        assert_eq!((a.t, a.val), (b.t, b.val));
-                                    }
+                                    ppu.mode3_bg_fifo = fifo;
+                                    ppu.mode3_fetcher_state = phase;
+                                    ppu.mode3_render_delay = u16::from(fine);
                                 }
+                                let dots = fast.advance_dmg_obj_fetch_run(requested);
+                                assert_eq!(dots, requested.min(u16::from(6 - stage)));
+                                for _ in 0..dots {
+                                    reference.mode_clock += 1;
+                                    reference.mode3_latch_sprite_attributes();
+                                }
+                                assert_fifo_timing_equal(&fast, &reference);
+                                assert_eq!(fast.line_sprites, reference.line_sprites);
+                                assert_eq!(fast.mode_clock, reference.mode_clock);
                             }
                         }
                     }
@@ -665,16 +530,7 @@ fn transfer_observation_deadlines_preserve_complete_state() {
         }
     }
 
-    for custom_tuning in [false, true] {
-        let mut tuning = PpuTuning::process_default().clone();
-        if custom_tuning {
-            tuning.dmg_obj_size_tuning.capture_use_position = true;
-            tuning.dmg_obj_size_tuning.capture_bias = -5;
-            tuning.dmg_obj_size_tuning.capture_phase_weight = 11;
-            tuning.dmg_obj_size_tuning.object_match_bias = 1;
-            tuning.dmg_mode3_scx_start_delay_bias = 2;
-        }
-        let tuning: &'static PpuTuning = Box::leak(Box::new(tuning));
+    for write_during_transfer in [false, true] {
         for (model, compat) in [
             (Model::Dmg(DmgRevision::Rev0), false),
             (Model::Dmg(DmgRevision::RevC), false),
@@ -693,7 +549,6 @@ fn transfer_observation_deadlines_preserve_complete_state() {
                 for fine_scroll in [0, 7] {
                     let make_ppu = || {
                         let mut ppu = Ppu::new(model);
-                        ppu.tuning = tuning;
                         ppu.set_dmg_compat_mode(compat);
                         ppu.write_reg(0xff40, 0);
                         ppu.write_reg(0xff43, fine_scroll);
@@ -713,7 +568,7 @@ fn transfer_observation_deadlines_preserve_complete_state() {
                         }
                         ppu.write_reg(0xff40, 0xf7);
                         ppu.step_inner::<false>(454 * line + 84, &mut 0);
-                        if custom_tuning {
+                        if write_during_transfer {
                             ppu.write_reg(0xff40, 0xf3);
                         }
                         ppu
@@ -726,8 +581,12 @@ fn transfer_observation_deadlines_preserve_complete_state() {
                         match observation {
                             1 => {
                                 let value = fast.ly.wrapping_add(1);
-                                fast.write_lyc(value, custom_tuning, &mut fast_if);
-                                reference.write_lyc(value, custom_tuning, &mut reference_if);
+                                fast.write_lyc(value, write_during_transfer, &mut fast_if);
+                                reference.write_lyc(
+                                    value,
+                                    write_during_transfer,
+                                    &mut reference_if,
+                                );
                                 assert_eq!(fast.idle_dots(), 0);
                             }
                             2 => {
@@ -931,7 +790,7 @@ fn cached_rows_follow_palette_and_direct_vram_changes() {
             ppu.win_line_counter = (iteration >> 1) as u8;
             ppu.sprite_count = iteration % 2;
             ppu.line_sprites[0].x = 40;
-            ppu.render_vram_blocked = iteration % 17 == 0;
+            ppu.set_render_vram_blocked(iteration % 17 == 0);
             // Direct writes deliberately bypass any dirty-address tracking.
             // Repeated plane patterns exercise cache hits; palette updates
             // and colliding tags must never retain old pixels or zero flags.
@@ -1678,7 +1537,7 @@ fn cgb_static_spans_match_dot_fetcher() {
                         ppu.win_line_counter = wx.wrapping_add(scx);
                         ppu.sprite_count = usize::from(scx & 1);
                         ppu.line_sprites[0].x = -4;
-                        ppu.render_vram_blocked = scx % 17 == 0;
+                        ppu.set_render_vram_blocked(scx % 17 == 0);
                         ppu.mode3_target_cycles = MODE3_CYCLES;
                         ppu.line_priority.fill(true);
                         ppu.line_color_zero.fill(false);
@@ -1891,25 +1750,15 @@ fn lcd_off_idle_batches_preserve_frames_registers_and_restart() {
 
 #[test]
 fn transfer_batches_match_original_dot_path() {
-    compare_transfer_batches(false, PpuTuning::process_default());
+    compare_transfer_batches(false);
 }
 
 #[test]
 fn idle_batches_match_machine_cycles() {
-    compare_transfer_batches(true, PpuTuning::process_default());
+    compare_transfer_batches(true);
 }
 
-#[test]
-fn nondefault_tuning_batches_match_original_dot_path() {
-    let mut tuning = PpuTuning::process_default().clone();
-    tuning.dmg_obj_size_tuning.object_match_bias = 1;
-    tuning.dmg_hblank_render_delay = 3;
-    let tuning = Box::leak(Box::new(tuning));
-    compare_transfer_batches(false, tuning);
-    compare_transfer_batches(true, tuning);
-}
-
-fn compare_transfer_batches(idle_batch: bool, tuning: &'static PpuTuning) {
+fn compare_transfer_batches(idle_batch: bool) {
     for (model, compat) in [
         (Model::Cgb(CgbRevision::Rev0), false),
         (Model::Cgb(CgbRevision::RevA), false),
@@ -1928,7 +1777,6 @@ fn compare_transfer_batches(idle_batch: bool, tuning: &'static PpuTuning) {
         for opri in [0, 1] {
             let make_ppu = || {
                 let mut ppu = Ppu::new(model);
-                ppu.tuning = tuning;
                 if compat {
                     ppu.apply_dmg_compatibility_palettes();
                 }
@@ -2009,7 +1857,6 @@ fn compare_transfer_batches(idle_batch: bool, tuning: &'static PpuTuning) {
                 assert_fifo_timing_equal(&fast, &reference);
                 assert_eq!(fast.frame_ready(), reference.frame_ready());
                 assert_eq!(fast.frame_counter, reference.frame_counter);
-                assert_eq!(fast.dmg_line_obj_size_16, reference.dmg_line_obj_size_16);
                 assert_eq!(
                     fast.mode3_sprite_latch_index,
                     reference.mode3_sprite_latch_index
@@ -2107,7 +1954,6 @@ fn dmg_mode3_cycles_with_sprites_at_oam_x(xs: &[u8]) -> u16 {
             fetched: false,
             obj_row_addr: 0,
             obj_row_valid: false,
-            obj_size16_low: false,
             obj_lo: 0,
             obj_hi: 0,
             obj_data_valid: false,

@@ -1,27 +1,13 @@
 use crate::hardware::{CgbRevision, DmgBgpWriteSample, DmgRevision, Model};
 use crate::sgb::SgbLcdEvent;
 
+#[cfg(feature = "ppu-trace")]
 #[inline]
 fn env_flag_from_str(value: &str) -> bool {
     !(value.is_empty() || value == "0" || value.eq_ignore_ascii_case("false"))
 }
 
-#[inline]
-fn env_i16_or(key: &str, default: i16) -> i16 {
-    std::env::var(key)
-        .ok()
-        .and_then(|v| v.trim().parse::<i16>().ok())
-        .unwrap_or(default)
-}
-
-#[inline]
-fn env_u16_or(key: &str, default: u16) -> u16 {
-    std::env::var(key)
-        .ok()
-        .and_then(|v| v.trim().parse::<u16>().ok())
-        .unwrap_or(default)
-}
-
+#[cfg(feature = "ppu-trace")]
 #[inline]
 fn env_bool_or_false(key: &str) -> bool {
     std::env::var(key)
@@ -29,41 +15,10 @@ fn env_bool_or_false(key: &str) -> bool {
         .is_some_and(|v| env_flag_from_str(v.trim()))
 }
 
+#[cfg(feature = "ppu-trace")]
 #[inline]
 fn env_os_bool_or_false(key: &str) -> bool {
     std::env::var_os(key).is_some_and(|v| env_flag_from_str(v.to_string_lossy().as_ref()))
-}
-
-#[inline]
-fn env_bool_or_true(key: &str) -> bool {
-    std::env::var(key)
-        .ok()
-        .is_none_or(|v| env_flag_from_str(v.trim()))
-}
-
-// Capture process-wide tuning once when the first PPU is constructed. The PPU
-// retains this immutable reference so pixel/FIFO paths do not repeatedly acquire
-// OnceLock on weakly ordered targets such as ARM11. Trace controls remain separate.
-macro_rules! define_ppu_tuning {
-    ($($name:ident: $ty:ty = $value:expr,)*) => {
-        #[derive(Clone)]
-        struct PpuTuning {
-            $($name: $ty,)*
-        }
-
-        impl PpuTuning {
-            fn process_default() -> &'static Self {
-                static TUNING: std::sync::OnceLock<PpuTuning> = std::sync::OnceLock::new();
-                TUNING.get_or_init(|| Self { $($name: $value,)* })
-            }
-        }
-    };
-}
-
-define_ppu_tuning! {
-    dmg_mode3_scx_start_delay_bias: i16 = env_i16_or("VIBEEMU_DMG_MODE3_SCX_START_DELAY_BIAS", -1),
-    dmg_hblank_render_delay: u16 = env_u16_or("VIBEEMU_DMG_HBLANK_RENDER_DELAY", DMG_HBLANK_RENDER_DELAY),
-    dmg_obj_size_tuning: DmgObjSizeTuning = load_obj_size_tuning(),
 }
 
 macro_rules! define_trace_env_bool_false {
@@ -290,8 +245,6 @@ impl DecodedTileRow {
 /// Pixel Processing Unit emulating the Game Boy / Game Boy Color display hardware.
 #[derive(serde::Serialize, serde::Deserialize)]
 pub struct Ppu {
-    #[serde(skip, default = "PpuTuning::process_default")]
-    tuning: &'static PpuTuning,
     /// Two VRAM banks (bank 1 is CGB-only).
     #[serde(with = "crate::save_state::arrays2")]
     pub vram: [[u8; VRAM_BANK_SIZE]; 2],
@@ -411,11 +364,7 @@ pub struct Ppu {
     #[serde(with = "crate::save_state::arrays")]
     cgb_line_obj_enabled: [bool; SCREEN_WIDTH],
     #[serde(with = "crate::save_state::arrays")]
-    dmg_line_lcdc_at_pixel: [u8; SCREEN_WIDTH],
-    #[serde(with = "crate::save_state::arrays")]
     dmg_line_mode3_t_at_pixel: [u16; SCREEN_WIDTH],
-    #[serde(with = "crate::save_state::arrays")]
-    dmg_line_obj_size_16: [bool; SCREEN_WIDTH],
     /// Latched sprites for the current scanline
     #[serde(with = "crate::save_state::arrays")]
     line_sprites: [Sprite; MAX_SPRITES_PER_LINE],
@@ -437,10 +386,6 @@ pub struct Ppu {
     mode3_fetcher_state: u8,
     mode3_obj_fetch_active: bool,
     mode3_obj_data_stable: bool,
-    // Derived from the line initializer and subsequent LCDC.2 writes. A loaded
-    // state conservatively resumes captures until the next line initializer.
-    #[serde(skip)]
-    mode3_obj_size_stable: bool,
     mode3_obj_fetch_stage: u8,
     mode3_obj_fetch_sprite_index: usize,
     mode3_render_delay: u16,
@@ -526,16 +471,11 @@ pub struct Ppu {
     mode3_wy_base: u8,
     mode3_wy_event_count: usize,
     mode3_wy_events: Vec<Mode3RegEvent>,
-    mode3_obj_fetch_base: u8,
-    mode3_obj_fetch_event_count: usize,
-    #[serde(with = "crate::save_state::arrays")]
-    mode3_obj_fetch_events: [Mode3RegEvent; MODE3_REG_EVENTS_MAX],
     mode3_pop_event_count: usize,
     #[serde(with = "crate::save_state::arrays")]
     mode3_pop_events: [Mode3PopEvent; MODE3_POP_EVENTS_MAX],
     pending_reg_write_count: usize,
-    #[serde(with = "crate::save_state::arrays")]
-    pending_reg_writes: [PendingRegWrite; PENDING_REG_WRITES_MAX],
+    pending_reg_writes: Vec<PendingRegWrite>,
 }
 
 impl std::fmt::Debug for Ppu {
@@ -566,39 +506,13 @@ struct DmgBgpEvent {
 
 const INITIAL_RASTER_EVENTS: usize = 64;
 
-const MODE3_REG_EVENTS_MAX: usize = 64;
-
 const MODE3_POP_EVENTS_MAX: usize = 256;
-const PENDING_REG_WRITES_MAX: usize = 8;
 
 #[derive(Copy, Clone, Default, serde::Serialize, serde::Deserialize)]
 struct PendingRegWrite {
     addr: u16,
     val: u8,
     delay: u8,
-}
-
-#[derive(Copy, Clone)]
-struct DmgObjSizeTuning {
-    capture_bias: i16,
-    capture_phase_weight: i16,
-    capture_use_position: bool,
-    use_fetch_latch: bool,
-    object_match_bias: i16,
-    fetch_stall_extra: i16,
-    fetch_ready_state: i16,
-}
-
-fn load_obj_size_tuning() -> DmgObjSizeTuning {
-    DmgObjSizeTuning {
-        capture_bias: env_i16_or("VIBEEMU_DMG_OBJ_SIZE_CAPTURE_BIAS", 2),
-        capture_phase_weight: env_i16_or("VIBEEMU_DMG_OBJ_SIZE_CAPTURE_PHASE_WEIGHT", 0),
-        capture_use_position: env_bool_or_false("VIBEEMU_DMG_OBJ_SIZE_CAPTURE_USE_POSITION"),
-        use_fetch_latch: env_bool_or_false("VIBEEMU_DMG_OBJ_SIZE_FETCH_LATCH"),
-        object_match_bias: env_i16_or("VIBEEMU_DMG_MODE3_OBJECT_MATCH_BIAS", 0),
-        fetch_stall_extra: env_i16_or("VIBEEMU_DMG_MODE3_OBJ_FETCH_STALL_EXTRA", 0),
-        fetch_ready_state: env_i16_or("VIBEEMU_DMG_MODE3_OBJ_FETCH_READY_STATE", 5),
-    }
 }
 
 #[cfg(feature = "ppu-trace")]
@@ -813,7 +727,6 @@ struct Sprite {
     fetched: bool,
     obj_row_addr: u16,
     obj_row_valid: bool,
-    obj_size16_low: bool,
     obj_lo: u8,
     obj_hi: u8,
     obj_data_valid: bool,
@@ -826,7 +739,6 @@ impl Sprite {
     fn clear_fetch_state(&mut self) {
         self.fetched = false;
         self.obj_row_valid = false;
-        self.obj_size16_low = false;
         self.obj_data_valid = false;
         self.fetch_t_valid = false;
     }
@@ -865,9 +777,8 @@ impl Ppu {
             && self.mode3_scy_event_count <= self.mode3_scy_events.len()
             && self.mode3_wx_event_count <= self.mode3_wx_events.len()
             && self.mode3_wy_event_count <= self.mode3_wy_events.len()
-            && self.mode3_obj_fetch_event_count <= MODE3_REG_EVENTS_MAX
             && self.mode3_pop_event_count <= MODE3_POP_EVENTS_MAX
-            && self.pending_reg_write_count <= PENDING_REG_WRITES_MAX
+            && self.pending_reg_write_count <= self.pending_reg_writes.len()
             && self.line_sprites.iter().all(|s| {
                 s.oam_index < TOTAL_SPRITES
                     && (-8..=247).contains(&s.x)
@@ -895,7 +806,6 @@ impl Ppu {
     /// first PPU is constructed. Set them before creating an emulator.
     pub fn new(model: Model) -> Self {
         let mut ppu = Self {
-            tuning: PpuTuning::process_default(),
             vram: [[0; VRAM_BANK_SIZE]; 2],
             vram_bank: 0,
             oam: [0; OAM_SIZE],
@@ -960,9 +870,7 @@ impl Ppu {
             line_priority: [false; SCREEN_WIDTH],
             line_color_zero: [false; SCREEN_WIDTH],
             cgb_line_obj_enabled: [true; SCREEN_WIDTH],
-            dmg_line_lcdc_at_pixel: [0; SCREEN_WIDTH],
             dmg_line_mode3_t_at_pixel: [0; SCREEN_WIDTH],
-            dmg_line_obj_size_16: [false; SCREEN_WIDTH],
             line_sprites: [Sprite::default(); MAX_SPRITES_PER_LINE],
             sprite_count: 0,
             oam_scan_index: 0,
@@ -979,7 +887,6 @@ impl Ppu {
             mode3_bg_fifo: 8,
             mode3_fetcher_state: 0,
             mode3_obj_fetch_active: false,
-            mode3_obj_size_stable: false,
             mode3_obj_data_stable: false,
             mode3_obj_fetch_stage: 0,
             mode3_obj_fetch_sprite_index: 0,
@@ -1029,13 +936,10 @@ impl Ppu {
             mode3_wy_base: 0,
             mode3_wy_event_count: 0,
             mode3_wy_events: vec![Mode3RegEvent::default(); INITIAL_RASTER_EVENTS],
-            mode3_obj_fetch_base: 0,
-            mode3_obj_fetch_event_count: 0,
-            mode3_obj_fetch_events: [Mode3RegEvent::default(); MODE3_REG_EVENTS_MAX],
             mode3_pop_event_count: 0,
             mode3_pop_events: [Mode3PopEvent::default(); MODE3_POP_EVENTS_MAX],
             pending_reg_write_count: 0,
-            pending_reg_writes: [PendingRegWrite::default(); PENDING_REG_WRITES_MAX],
+            pending_reg_writes: Vec::new(),
             #[cfg(feature = "ppu-trace")]
             debug_lcd_enable_timer: None,
             #[cfg(feature = "ppu-trace")]
@@ -1295,14 +1199,9 @@ impl Ppu {
         self.mode3_wy_match_dot = self.wy_matched.then_some(0);
         self.mode3_window_restart = self.window_restart_on_line();
         self.mode3_wy_event_count = 0;
-        self.mode3_obj_fetch_base = 0;
         self.mode3_obj_data_stable = !self.render_vram_blocked;
-        self.mode3_obj_fetch_event_count = 0;
         self.mode3_pop_event_count = 0;
-        self.dmg_line_lcdc_at_pixel.fill(self.mode3_lcdc_base);
         self.dmg_line_mode3_t_at_pixel.fill(0);
-        self.dmg_line_obj_size_16.fill((self.lcdc & 0x04) != 0);
-        self.mode3_obj_size_stable = true;
 
         // The LCD discards the hidden pipeline pixels before visible output.
         self.mode3_position_in_line = -16;
@@ -1312,10 +1211,7 @@ impl Ppu {
         self.mode3_obj_fetch_active = false;
         self.mode3_obj_fetch_stage = 0;
         self.mode3_obj_fetch_sprite_index = 0;
-        let scx_delay = (self.scx & 0x07) as i16;
-        let scx_delay = (scx_delay + self.tuning.dmg_mode3_scx_start_delay_bias)
-            .clamp(0, SCREEN_WIDTH as i16) as u16;
-        self.mode3_render_delay = scx_delay;
+        self.mode3_render_delay = u16::from((self.scx & 7).saturating_sub(1));
         if let Some((old, val)) = self.mode2_scy_write.take() {
             self.mode3_scy_base = old;
             Self::record_register_write(
@@ -1391,7 +1287,7 @@ impl Ppu {
         if prev_val == val {
             return;
         }
-        Self::record_raster_event(
+        Self::record_line_event(
             &mut self.mode3_lcdc_events,
             &mut self.mode3_lcdc_event_count,
             Mode3LcdcEvent {
@@ -1410,35 +1306,6 @@ impl Ppu {
         mode3_t.min(max_t)
     }
 
-    fn push_mode3_reg_event(
-        events: &mut [Mode3RegEvent; MODE3_REG_EVENTS_MAX],
-        count: &mut usize,
-        t: u16,
-        val: u8,
-    ) {
-        // Preserve write ordering when timing bias/clamping collapses multiple
-        // mode-3 writes onto the same dot.
-        let t = if *count > 0 {
-            t.max(events[*count - 1].t.saturating_add(1))
-        } else {
-            t
-        };
-        if *count >= MODE3_REG_EVENTS_MAX {
-            events[MODE3_REG_EVENTS_MAX - 1] = Mode3RegEvent {
-                t,
-                val,
-                bus_dot: None,
-            };
-            return;
-        }
-        events[*count] = Mode3RegEvent {
-            t,
-            val,
-            bus_dot: None,
-        };
-        *count += 1;
-    }
-
     // Register writes are consumed at their bus dot by the corresponding
     // address, data, or output stage. Equal-dot writes retain CPU order.
     fn record_register_write(
@@ -1447,7 +1314,7 @@ impl Ppu {
         dot: u16,
         val: u8,
     ) {
-        Self::record_raster_event(
+        Self::record_line_event(
             events,
             count,
             Mode3RegEvent {
@@ -1460,7 +1327,7 @@ impl Ppu {
 
     // Reuse each scanline's storage. Double-speed writes can exceed the
     // 64 slots used by older save states, particularly on OBJ-heavy lines.
-    fn record_raster_event<T>(events: &mut Vec<T>, count: &mut usize, event: T) {
+    fn record_line_event<T>(events: &mut Vec<T>, count: &mut usize, event: T) {
         if let Some(slot) = events.get_mut(*count) {
             *slot = event;
         } else {
@@ -1485,20 +1352,6 @@ impl Ppu {
         self.mode3_pop_event_count += 1;
     }
 
-    #[inline]
-    fn record_mode3_obj_fetch_transition_if_needed(&mut self, prev_active: bool) {
-        if prev_active == self.mode3_obj_fetch_active {
-            return;
-        }
-        let t = self.clamp_mode3_t_for_events(self.mode3_render_clock());
-        Self::push_mode3_reg_event(
-            &mut self.mode3_obj_fetch_events,
-            &mut self.mode3_obj_fetch_event_count,
-            t,
-            u8::from(self.mode3_obj_fetch_active),
-        );
-    }
-
     #[cfg(test)]
     fn mode3_reg_value_at_t(base: u8, events: &[Mode3RegEvent], count: usize, t: u16) -> u8 {
         let mut current = base;
@@ -1520,7 +1373,7 @@ impl Ppu {
         } else {
             self.mode_clock
         });
-        Self::record_raster_event(
+        Self::record_line_event(
             &mut self.dmg_bgp_events,
             &mut self.dmg_bgp_event_count,
             DmgBgpEvent {
@@ -1621,21 +1474,15 @@ impl Ppu {
 
     /// Schedule a delayed PPU register write to take effect after `delay_dots` dot cycles.
     pub fn queue_reg_write(&mut self, addr: u16, value: u8, delay_dots: u8) {
-        let delay = delay_dots.max(1);
-        if self.pending_reg_write_count >= PENDING_REG_WRITES_MAX {
-            self.pending_reg_writes[PENDING_REG_WRITES_MAX - 1] = PendingRegWrite {
+        Self::record_line_event(
+            &mut self.pending_reg_writes,
+            &mut self.pending_reg_write_count,
+            PendingRegWrite {
                 addr,
                 val: value,
-                delay,
-            };
-            return;
-        }
-        self.pending_reg_writes[self.pending_reg_write_count] = PendingRegWrite {
-            addr,
-            val: value,
-            delay,
-        };
-        self.pending_reg_write_count += 1;
+                delay: delay_dots.max(1),
+            },
+        );
     }
 
     /// Schedule a delayed LCDC (0xFF40) write to take effect after `delay_dots` dot cycles.
@@ -1681,9 +1528,8 @@ impl Ppu {
             if delay <= 1 {
                 let addr = self.pending_reg_writes[i].addr;
                 let val = self.pending_reg_writes[i].val;
-                for j in (i + 1)..self.pending_reg_write_count {
-                    self.pending_reg_writes[j - 1] = self.pending_reg_writes[j];
-                }
+                self.pending_reg_writes
+                    .copy_within(i + 1..self.pending_reg_write_count, i);
                 self.pending_reg_write_count -= 1;
                 let lyc_was_different = addr == 0xff45 && !self.lyc_eq_ly && self.lyc != val;
                 self.write_reg(addr, val);
@@ -1812,7 +1658,7 @@ impl Ppu {
         }
     }
 
-    fn mode3_latch_sprite_attributes<const SKIP_STABLE_CAPTURE: bool>(&mut self) {
+    fn mode3_latch_sprite_attributes(&mut self) {
         if (1..=0xA0).contains(&self.oam_dma_current_dest) {
             self.invalidate_mode3_obj_data();
         }
@@ -1821,42 +1667,6 @@ impl Ppu {
             return;
         }
         let render_clock = (self.mode_clock as i16 - offset).max(0) as u16;
-        let obj_fetch_active_before = self.mode3_obj_fetch_active;
-        // Latch OAM attributes during transfer so an overlapping DMA can drive the bus.
-        let obj_size_tuning = &self.tuning.dmg_obj_size_tuning;
-        // These per-pixel captures are debugger observations. The tile
-        // address uses the live LCDC size at each OBJ plane read.
-        // The line initializer already captured a stable LCDC.2 at every
-        // position. Writes to unrelated LCDC bits cannot change those values.
-        // The unoptimized specialization preserves the original dot reference.
-        if !SKIP_STABLE_CAPTURE || !self.mode3_obj_size_stable {
-            let cap_base_x = if obj_size_tuning.capture_use_position {
-                let x = self.mode3_position_in_line + 8;
-                if (0..SCREEN_WIDTH as i16).contains(&x) {
-                    Some(x as usize)
-                } else {
-                    None
-                }
-            } else if self.mode3_lcd_x < SCREEN_WIDTH as u16 {
-                Some(self.mode3_lcd_x as usize)
-            } else {
-                None
-            };
-            if let Some(mut cap_x) = cap_base_x {
-                let phase = ((render_clock >> 2) & 1) as i16;
-                let cap_bias =
-                    obj_size_tuning.capture_bias + phase * obj_size_tuning.capture_phase_weight;
-                if cap_bias < 0 {
-                    cap_x = cap_x.saturating_sub((-cap_bias) as usize);
-                } else {
-                    cap_x = cap_x
-                        .saturating_add(cap_bias as usize)
-                        .min(SCREEN_WIDTH - 1);
-                }
-                self.dmg_line_obj_size_16[cap_x] = (self.lcdc & 0x04) != 0;
-            }
-        }
-
         if self.is_cgb_native_mode() {
             // OPRI controls pixel priority. The fetcher always visits sprites by X.
             for idx in 0..self.sprite_count {
@@ -1870,20 +1680,8 @@ impl Ppu {
                 self.line_sprites[idx].fetched = true;
                 self.line_sprites[idx].obj_data_valid = false;
                 self.line_sprites[idx].fetch_t_valid = false;
-                if obj_size_tuning.use_fetch_latch {
-                    let row_addr = self.compute_obj_row_addr_from_lcdc(
-                        self.line_sprites[idx].y,
-                        self.line_sprites[idx].tile,
-                        self.line_sprites[idx].flags,
-                        self.lcdc,
-                    );
-                    self.line_sprites[idx].obj_row_addr = row_addr as u16;
-                    self.line_sprites[idx].obj_row_valid = true;
-                    self.line_sprites[idx].obj_size16_low = (self.lcdc & 0x04) != 0;
-                } else {
-                    self.line_sprites[idx].obj_row_valid = false;
-                    self.line_sprites[idx].obj_size16_low = false;
-                }
+                self.line_sprites[idx].obj_row_valid = false;
+
                 self.mode3_sprite_latch_index += 1;
             }
         } else {
@@ -1947,7 +1745,6 @@ impl Ppu {
                             );
                             self.line_sprites[idx].obj_row_addr = addr_lo as u16;
                             self.line_sprites[idx].obj_row_valid = true;
-                            self.line_sprites[idx].obj_size16_low = self.lcdc & 4 != 0;
                             self.line_sprites[idx].obj_lo = self.vram_read_for_render(0, addr_lo);
                             self.mode3_obj_fetch_stage = MODE3_OBJ_FETCH_STAGE_LOW_1;
                         }
@@ -1981,7 +1778,6 @@ impl Ppu {
                     &mut self.mode3_bg_fifo,
                     &mut self.mode3_fetcher_state,
                 );
-                self.record_mode3_obj_fetch_transition_if_needed(obj_fetch_active_before);
                 return;
             }
 
@@ -2019,14 +1815,13 @@ impl Ppu {
                 let raw_x = (sprite.x + 8).clamp(0, 255) as u8;
 
                 if raw_x == match_x {
-                    let ready_state = obj_size_tuning.fetch_ready_state.clamp(0, 6) as u8;
-                    if self.mode3_fetcher_state < ready_state || self.mode3_bg_fifo == 0 {
+                    // An OBJ can take VRAM once the BG high plane has been fetched.
+                    if self.mode3_fetcher_state < 5 || self.mode3_bg_fifo == 0 {
                         tick_no_render(
                             &mut self.mode3_render_delay,
                             &mut self.mode3_bg_fifo,
                             &mut self.mode3_fetcher_state,
                         );
-                        self.record_mode3_obj_fetch_transition_if_needed(obj_fetch_active_before);
                         return;
                     }
 
@@ -2037,19 +1832,12 @@ impl Ppu {
                     self.mode3_obj_fetch_stage = MODE3_OBJ_FETCH_STAGE_ATTR_0;
                     self.mode3_obj_fetch_sprite_index = idx;
                     self.mode3_sprite_latch_index += 1;
-                    if obj_size_tuning.fetch_stall_extra > 0 {
-                        self.mode3_render_delay = self
-                            .mode3_render_delay
-                            .saturating_add(obj_size_tuning.fetch_stall_extra as u16);
-                    }
-
                     // OBJ leaves the BG fetch phase in place for the next X match.
                     tick_no_render(
                         &mut self.mode3_render_delay,
                         &mut self.mode3_bg_fifo,
                         &mut self.mode3_fetcher_state,
                     );
-                    self.record_mode3_obj_fetch_transition_if_needed(obj_fetch_active_before);
                     return;
                 }
             }
@@ -2079,13 +1867,11 @@ impl Ppu {
                     let out_x = self.mode3_lcd_x.saturating_sub(1) as usize;
                     if out_x < SCREEN_WIDTH {
                         self.dmg_line_bgp_at_pixel[out_x] = self.bgp;
-                        self.dmg_line_lcdc_at_pixel[out_x] = self.lcdc;
                         self.dmg_line_mode3_t_at_pixel[out_x] = render_clock;
                     }
                 }
             }
         }
-        self.record_mode3_obj_fetch_transition_if_needed(obj_fetch_active_before);
 
         // Before we render the scanline at the end of MODE3, ensure we've
         // latched remaining sprite attributes. This keeps non-fetched sprites
@@ -2107,26 +1893,7 @@ impl Ppu {
                 self.line_sprites[idx].flags = self.oam_read_for_ppu(base + 3);
                 self.line_sprites[idx].obj_data_valid = false;
                 self.line_sprites[idx].fetch_t_valid = false;
-                if obj_size_tuning.use_fetch_latch {
-                    let size_16 = self.lcdc & 4 != 0;
-                    let lcdc_for_obj = if size_16 {
-                        self.lcdc | 0x04
-                    } else {
-                        self.lcdc & !0x04
-                    };
-                    let row_addr = self.compute_obj_row_addr_from_lcdc(
-                        self.line_sprites[idx].y,
-                        self.line_sprites[idx].tile,
-                        self.line_sprites[idx].flags,
-                        lcdc_for_obj,
-                    );
-                    self.line_sprites[idx].obj_row_addr = row_addr as u16;
-                    self.line_sprites[idx].obj_row_valid = true;
-                    self.line_sprites[idx].obj_size16_low = size_16;
-                } else {
-                    self.line_sprites[idx].obj_row_valid = false;
-                    self.line_sprites[idx].obj_size16_low = false;
-                }
+                self.line_sprites[idx].obj_row_valid = false;
             }
             self.mode3_sprite_latch_index = self.sprite_count;
         }
@@ -2179,7 +1946,6 @@ impl Ppu {
             fetched: false,
             obj_row_addr: 0,
             obj_row_valid: false,
-            obj_size16_low: false,
             obj_lo: 0,
             obj_hi: 0,
             obj_data_valid: false,
@@ -3890,9 +3656,6 @@ impl Ppu {
                     }
                 }
 
-                if (old_lcdc ^ val) & 4 != 0 {
-                    self.mode3_obj_size_stable = false;
-                }
                 // WX=166 can leave a window request pending between lines.
                 // Re-enabling a pending request clocks the window row counter,
                 // before the fetcher's separate advance at the start of mode 3.
@@ -4419,24 +4182,6 @@ impl Ppu {
             );
         }
         if !cgb_render {
-            let mut runs: Vec<(usize, usize, bool)> = Vec::new();
-            let mut start = 0usize;
-            let mut cur = self.dmg_line_obj_size_16[0];
-            for (x, &v) in self.dmg_line_obj_size_16.iter().enumerate().skip(1) {
-                if v != cur {
-                    runs.push((start, x.saturating_sub(1), cur));
-                    start = x;
-                    cur = v;
-                }
-            }
-            runs.push((start, SCREEN_WIDTH - 1, cur));
-            for (a, b, v) in runs {
-                if b >= 48 {
-                    break;
-                }
-                eprintln!("  OBJDBG_SIZE_RUN x={}..{} size16={}", a, b, v);
-            }
-
             let mut bgp_runs: Vec<(usize, usize, u8)> = Vec::new();
             let mut bgp_start = 0usize;
             let mut bgp_cur = self.dmg_line_bgp_at_pixel[0];
@@ -4834,68 +4579,10 @@ impl Ppu {
         if position < -7 {
             return 0;
         }
-        (position + 8 + self.tuning.dmg_obj_size_tuning.object_match_bias).clamp(0, 255) as u8
-    }
-
-    // Raster writes do not prevent a stable run: the current LCDC value is
-    // constant until the next write. Preserve the dot path's OBJ-size captures
-    // by filling the exact positions it visits. Capture phase changes every
-    // four renderer dots; native CGB keeps its capture position stationary.
-    fn capture_obj_sizes_for_run<const ADVANCE_PIXELS: bool>(&mut self, dots: u16) {
-        let tuning = &self.tuning.dmg_obj_size_tuning;
-        let base = if tuning.capture_use_position {
-            i32::from(self.mode3_position_in_line) + 8
-        } else {
-            i32::from(self.mode3_lcd_x)
-        };
-        let first_clock = self.mode3_render_clock() + 1;
-        let size_16 = self.lcdc & 4 != 0;
-        if !ADVANCE_PIXELS {
-            // A stationary capture can visit at most two positions. Store the
-            // initial phase and, only if crossed, the other four-dot phase.
-            if dots == 0 || !(0..SCREEN_WIDTH as i32).contains(&base) {
-                return;
-            }
-            let phase = ((first_clock >> 2) & 1) as i16;
-            let bias = tuning.capture_bias + phase * tuning.capture_phase_weight;
-            let position = (base + i32::from(bias)).clamp(0, SCREEN_WIDTH as i32 - 1) as usize;
-            self.dmg_line_obj_size_16[position] = size_16;
-            if tuning.capture_phase_weight != 0 && dots > 4 - (first_clock & 3) {
-                let bias = tuning.capture_bias + (phase ^ 1) * tuning.capture_phase_weight;
-                let position = (base + i32::from(bias)).clamp(0, SCREEN_WIDTH as i32 - 1) as usize;
-                self.dmg_line_obj_size_16[position] = size_16;
-            }
-            return;
-        }
-        let mut offset = 0;
-        while offset < dots {
-            let clock = first_clock + offset;
-            let phase = ((clock >> 2) & 1) as i16;
-            let run = if tuning.capture_phase_weight == 0 {
-                dots - offset
-            } else {
-                (4 - (clock & 3)).min(dots - offset)
-            };
-            let first = base + i32::from(offset);
-            let end = first + i32::from(run);
-            // The dot path rejects offscreen base positions before applying
-            // the bias. Only the biased positions themselves are clamped.
-            let first = first.max(0);
-            let end = end.min(SCREEN_WIDTH as i32);
-            if first < end {
-                let bias = i32::from(tuning.capture_bias + phase * tuning.capture_phase_weight);
-                let start = (first + bias).clamp(0, SCREEN_WIDTH as i32 - 1) as usize;
-                let end = (end - 1 + bias).clamp(0, SCREEN_WIDTH as i32 - 1) as usize + 1;
-                self.dmg_line_obj_size_16[start..end].fill(size_16);
-            }
-            offset += run;
-        }
+        (position + 8).clamp(0, 255) as u8
     }
 
     fn advance_dmg_fifo_run(&mut self, dots: u16) {
-        if !self.mode3_obj_size_stable {
-            self.capture_obj_sizes_for_run::<true>(dots);
-        }
         let fifo = u16::from(self.mode3_bg_fifo);
         if dots < fifo || fifo <= u16::from(6 - self.mode3_fetcher_state) {
             self.mode3_bg_fifo -= dots as u8;
@@ -4909,11 +4596,6 @@ impl Ppu {
         let start = usize::from(self.mode3_lcd_x);
         let end = start + usize::from(dots);
         self.dmg_line_bgp_at_pixel[start..end].fill(self.bgp);
-        if self.mode3_lcdc_event_count != 0 {
-            self.dmg_line_lcdc_at_pixel[start..end].fill(self.lcdc);
-        }
-        // Stable OBJ-size captures retain the line initializer's values;
-        // actual size changes and per-pixel LCDC writes are preserved above.
         // The certified run ends before transfer housekeeping, so these times
         // cannot need clamping. Reserve both ranges once, retaining every pop
         // timestamp while avoiding per-pixel capacity and count updates.
@@ -4957,13 +4639,6 @@ impl Ppu {
         let hidden = self.mode3_render_delay == 0
             && self.mode3_bg_fifo != 0
             && self.mode3_lcd_x < SCREEN_WIDTH as u16;
-        if !self.mode3_obj_size_stable {
-            if hidden && self.tuning.dmg_obj_size_tuning.capture_use_position {
-                self.capture_obj_sizes_for_run::<true>(dots);
-            } else {
-                self.capture_obj_sizes_for_run::<false>(dots);
-            }
-        }
         if hidden {
             let fifo = u16::from(self.mode3_bg_fifo);
             if dots < fifo || fifo <= u16::from(6 - self.mode3_fetcher_state) {
@@ -5056,7 +4731,6 @@ impl Ppu {
             let sprite = &mut self.line_sprites[idx];
             sprite.obj_row_addr = addr as u16;
             sprite.obj_row_valid = true;
-            sprite.obj_size16_low = lcdc & 4 != 0;
             sprite.obj_lo = lo;
         }
         if next_stage > MODE3_OBJ_FETCH_STAGE_HIGH {
@@ -5084,7 +4758,6 @@ impl Ppu {
         if let Some(timer) = self.debug_lcd_enable_timer.as_mut() {
             *timer += u64::from(dots);
         }
-        self.record_mode3_obj_fetch_transition_if_needed(true);
         dots
     }
 
@@ -5100,9 +4773,6 @@ impl Ppu {
                     .saturating_sub(self.mode_clock.saturating_add(1))
                     .min(dots);
                 if run != 0 {
-                    if !self.mode3_obj_size_stable {
-                        self.capture_obj_sizes_for_run::<false>(run);
-                    }
                     self.mode_clock += run;
                     #[cfg(feature = "ppu-trace")]
                     if let Some(timer) = self.debug_lcd_enable_timer.as_mut() {
@@ -5136,7 +4806,7 @@ impl Ppu {
             if let Some(timer) = self.debug_lcd_enable_timer.as_mut() {
                 *timer += 1;
             }
-            self.mode3_latch_sprite_attributes::<true>();
+            self.mode3_latch_sprite_attributes();
             dots -= 1;
         }
     }
@@ -5172,8 +4842,7 @@ impl Ppu {
             }
             MODE_HBLANK => {
                 if self.dmg_hblank_render_pending {
-                    self.next_hblank_event()
-                        .min(self.tuning.dmg_hblank_render_delay)
+                    self.next_hblank_event().min(DMG_HBLANK_RENDER_DELAY)
                 } else {
                     self.next_hblank_event()
                 }
@@ -5270,11 +4939,7 @@ impl Ppu {
                     // replayed separately when rendering raster effects.
                     // Pending writes, STAT delays and DMA stay on the dot path;
                     // the end-of-transfer fallback also latches offscreen OBJs.
-                    // Preserve size captures after raster writes in case KEY0
-                    // changes to compatibility rendering later in the line.
-                    if !self.mode3_obj_size_stable {
-                        self.capture_obj_sizes_for_run::<false>(remaining);
-                    }
+
                     self.mode_clock += remaining;
                     #[cfg(feature = "ppu-trace")]
                     if let Some(timer) = self.debug_lcd_enable_timer.as_mut() {
@@ -5321,8 +4986,8 @@ impl Ppu {
                             self.mode_clock += remaining;
                             return false;
                         }
-                    } else if self.mode_clock < self.tuning.dmg_hblank_render_delay {
-                        let next_event = target.min(self.tuning.dmg_hblank_render_delay);
+                    } else if self.mode_clock < DMG_HBLANK_RENDER_DELAY {
+                        let next_event = target.min(DMG_HBLANK_RENDER_DELAY);
                         if self.mode_clock.saturating_add(remaining) < next_event {
                             self.mode_clock += remaining;
                             return false;
@@ -5365,9 +5030,9 @@ impl Ppu {
                         let mut next_event =
                             self.next_hblank_event().saturating_sub(self.mode_clock);
                         if self.dmg_hblank_render_pending
-                            && self.mode_clock < self.tuning.dmg_hblank_render_delay
+                            && self.mode_clock < DMG_HBLANK_RENDER_DELAY
                         {
-                            let render_in = self.tuning.dmg_hblank_render_delay - self.mode_clock;
+                            let render_in = DMG_HBLANK_RENDER_DELAY - self.mode_clock;
                             next_event = next_event.min(render_in);
                         }
                         if next_event > 0 {
@@ -5413,6 +5078,9 @@ impl Ppu {
 
             if self.lcdc & 0x80 == 0 {
                 self.advance_lcd_off(increment, if_reg);
+                // The register strobe still arrives when the scan counters
+                // are held in reset. A queued LCDC write can restart the LCD.
+                self.tick_pending_reg_writes();
                 continue;
             }
 
@@ -5492,8 +5160,7 @@ impl Ppu {
                         }
                         self.stat_irq_dirty = true;
                     }
-                    if self.dmg_hblank_render_pending
-                        && self.mode_clock >= self.tuning.dmg_hblank_render_delay
+                    if self.dmg_hblank_render_pending && self.mode_clock >= DMG_HBLANK_RENDER_DELAY
                     {
                         self.render_scanline();
                         self.dmg_hblank_render_pending = false;
@@ -5519,7 +5186,7 @@ impl Ppu {
                             if self.is_dmg_mode() {
                                 self.dmg_begin_transfer_line();
                                 for _ in 0..(-self.mode3_render_offset()).max(0) {
-                                    self.mode3_latch_sprite_attributes::<BATCH_TRANSFER>();
+                                    self.mode3_latch_sprite_attributes();
                                 }
                             }
                             self.refresh_stat_irq_if_dirty(if_reg);
@@ -5640,7 +5307,7 @@ impl Ppu {
                         if self.is_dmg_mode() {
                             self.dmg_begin_transfer_line();
                             for _ in 0..(-self.mode3_render_offset()).max(0) {
-                                self.mode3_latch_sprite_attributes::<BATCH_TRANSFER>();
+                                self.mode3_latch_sprite_attributes();
                             }
                         }
                         #[cfg(feature = "ppu-trace")]
@@ -5657,7 +5324,7 @@ impl Ppu {
                     }
                 }
                 MODE_TRANSFER => {
-                    self.mode3_latch_sprite_attributes::<BATCH_TRANSFER>();
+                    self.mode3_latch_sprite_attributes();
                     let target = self.mode3_target_cycles;
                     if self.mode_clock == self.hblank_irq_dot() {
                         self.stat_irq_dirty = true;
@@ -5668,7 +5335,7 @@ impl Ppu {
                         let offset = self.mode3_render_offset();
                         for _ in 0..offset.max(0) {
                             self.mode_clock += 1;
-                            self.mode3_latch_sprite_attributes::<BATCH_TRANSFER>();
+                            self.mode3_latch_sprite_attributes();
                         }
                         self.mode_clock -= offset.max(0) as u16;
                         self.complete_stable_obj_rows();
