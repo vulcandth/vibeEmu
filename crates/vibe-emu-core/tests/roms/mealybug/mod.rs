@@ -60,9 +60,14 @@ fn expected_rgb_to_frame_color(rgb: [u8; 3], cgb: bool) -> u32 {
     }
 }
 
-fn run_until_ld_b_b(rom_path: &std::path::Path, model: Model, max_cycles: u64) -> GameBoy {
+fn run_until_ld_b_b(
+    rom_path: &std::path::Path,
+    model: Model,
+    max_cycles: u64,
+) -> (GameBoy, crate::common::SerialTranscript) {
     let cart = Cartridge::from_bytes(std::fs::read(rom_path).expect("rom not found"));
     let mut gb = GameBoy::new(model);
+    let transcript = crate::common::SerialTranscript::attach(&mut gb, false);
     gb.mmu.load_cart(cart);
 
     while gb.cpu.cycles < max_cycles {
@@ -74,7 +79,7 @@ fn run_until_ld_b_b(rom_path: &std::path::Path, model: Model, max_cycles: u64) -
         // instruction execution rather than at fetch.
         if opcode == 0x40 {
             gb.cpu.step(&mut gb.mmu);
-            return gb;
+            return (gb, transcript);
         }
 
         gb.cpu.step(&mut gb.mmu);
@@ -90,11 +95,17 @@ fn run_until_ld_b_b(rom_path: &std::path::Path, model: Model, max_cycles: u64) -
         "af={:02X}{:02X} bc={:02X}{:02X} de={:02X}{:02X} hl={:02X}{:02X} sp={:04X}",
         gb.cpu.a, gb.cpu.f, gb.cpu.b, gb.cpu.c, gb.cpu.d, gb.cpu.e, gb.cpu.h, gb.cpu.l, gb.cpu.sp
     );
-    println!("serial output (partial): {:?}", gb.mmu.serial.peek_output());
+    println!("serial output (partial): {:?}", &transcript.read());
     panic!("mealybug tearoom: timeout");
 }
 
-fn assert_png_match(gb: &GameBoy, expected_png: &std::path::Path, debug_stem: &str, cgb: bool) {
+fn assert_png_match(
+    gb: &GameBoy,
+    transcript: &crate::common::SerialTranscript,
+    expected_png: &std::path::Path,
+    debug_stem: &str,
+    cgb: bool,
+) {
     let (w, h, expected) = common::load_png_rgb(expected_png);
     assert_eq!(w, SCREEN_W);
     assert_eq!(h, SCREEN_H);
@@ -176,10 +187,7 @@ fn assert_png_match(gb: &GameBoy, expected_png: &std::path::Path, debug_stem: &s
         let diff_flat: Vec<u8> = diff.into_iter().flatten().collect();
         write_png_rgb(&diff_path, SCREEN_W, SCREEN_H, &diff_flat);
 
-        println!(
-            "serial={} ",
-            String::from_utf8_lossy(gb.mmu.serial.peek_output())
-        );
+        println!("serial={} ", String::from_utf8_lossy(&transcript.read()));
     }
 
     assert_eq!(mismatches, 0, "{debug_stem} PNG mismatch");
@@ -201,8 +209,8 @@ fn run_mealybug_case(
     } else {
         Model::Dmg(dmg_revision)
     };
-    let gb = run_until_ld_b_b(&rom_path, model, max_cycles);
-    assert_png_match(&gb, &expected_path, debug_stem, cgb);
+    let (gb, transcript) = run_until_ld_b_b(&rom_path, model, max_cycles);
+    assert_png_match(&gb, &transcript, &expected_path, debug_stem, cgb);
 }
 
 macro_rules! mealybug_test {
@@ -840,7 +848,7 @@ mealybug_test!(
 
 #[test]
 fn ppu_win_without_bg() {
-    let mut gb = run_until_ld_b_b(
+    let (mut gb, transcript) = run_until_ld_b_b(
         &common::rom_path("mealybug-tearoom-tests/ppu/win_without_bg.gb"),
         Model::Dmg(DmgRevision::RevB),
         50_000_000,
@@ -853,6 +861,7 @@ fn ppu_win_without_bg() {
     }
     assert_png_match(
         &gb,
+        &transcript,
         &common::test_assets_dir().join("mealybug-tearoom-tests/win_without_bg_dmg_b.png"),
         "ppu_win_without_bg",
         false,
@@ -869,7 +878,7 @@ fn assert_result(rom: &str, cgb: bool, max_cycles: u64) {
         if (cgb && !model.is_cgb()) || (!cgb && model.clock_hz() != 4_194_304) {
             continue;
         }
-        let gb = run_until_ld_b_b(&path, model, max_cycles);
+        let (gb, _) = run_until_ld_b_b(&path, model, max_cycles);
         let cpu = &gb.cpu;
         assert_eq!(
             [cpu.b, cpu.c, cpu.d, cpu.e, cpu.h, cpu.l],

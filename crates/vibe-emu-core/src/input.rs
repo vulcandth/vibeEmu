@@ -10,6 +10,15 @@ pub struct Input {
 }
 
 impl Input {
+    pub(crate) fn buttons(&self, player: crate::gameboy::Player) -> crate::gameboy::Buttons {
+        let i = player as usize;
+        crate::gameboy::Buttons::from_active_low(if i == 0 {
+            self.state
+        } else {
+            self.extra_players[i - 1]
+        })
+    }
+
     /// Create a new `Input` in the power-on state.
     pub fn new() -> Self {
         Self {

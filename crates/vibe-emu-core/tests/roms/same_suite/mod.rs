@@ -59,13 +59,18 @@ fn run_same_suite<P: AsRef<Path>>(rom_path: P, max_cycles: u64) -> bool {
         .all(|model| run_same_suite_model(&rom_path, max_cycles, model))
 }
 
-fn execute(path: &Path, max_cycles: u64, model: Model) -> GameBoy {
+fn execute(
+    path: &Path,
+    max_cycles: u64,
+    model: Model,
+) -> (GameBoy, crate::common::SerialTranscript) {
     let cart = Cartridge::from_bytes(std::fs::read(path).expect("rom not found"));
     let mut gb = GameBoy::new(model);
     if model.is_cgb() && path.components().any(|c| c.as_os_str() == "sgb") {
         gb.enable_sgb_extensions();
     }
     gb.load_cart(cart);
+    let transcript = crate::common::SerialTranscript::attach(&mut gb, false);
     let start = Instant::now();
     while gb.cpu.cycles < max_cycles {
         assert!(
@@ -74,16 +79,16 @@ fn execute(path: &Path, max_cycles: u64, model: Model) -> GameBoy {
             path.display()
         );
         gb.cpu.step(&mut gb.mmu);
-        if gb.mmu.serial.peek_output().len() >= 6 {
+        if transcript.read().len() >= 6 {
             break;
         }
     }
-    gb
+    (gb, transcript)
 }
 
 fn run_same_suite_model<P: AsRef<Path>>(rom_path: P, max_cycles: u64, model: Model) -> bool {
-    let mut gb = execute(rom_path.as_ref(), max_cycles, model);
-    let out = gb.mmu.serial.take_output();
+    let (mut gb, transcript) = execute(rom_path.as_ref(), max_cycles, model);
+    let out = transcript.read();
     let ok = out.len() >= 6 && out[0..6] == FIB_SEQ;
     if !ok {
         eprintln!("{model:?} same suite output: {:02X?}", out);
@@ -118,14 +123,14 @@ fn run_same_suite_model<P: AsRef<Path>>(rom_path: P, max_cycles: u64, model: Mod
 fn run_same_suite_gbs(path: std::path::PathBuf, max_cycles: u64) -> impl Iterator<Item = GameBoy> {
     devices(&path)
         .into_iter()
-        .map(move |model| execute(&path, max_cycles, model))
+        .map(move |model| execute(&path, max_cycles, model).0)
 }
 
 fn dump_dma_debug_info<P: AsRef<std::path::Path>>(rom_path: P, max_cycles: u64) {
     if std::env::var_os("VIBEEMU_LOG_SERIAL").is_none() {
         return;
     }
-    let mut gb = execute(rom_path.as_ref(), max_cycles, Model::Cgb(CgbRevision::RevE));
+    let (mut gb, _) = execute(rom_path.as_ref(), max_cycles, Model::Cgb(CgbRevision::RevE));
     let mut vram = [0u8; 32];
     for (i, byte) in vram.iter_mut().enumerate() {
         *byte = gb.mmu.read_byte(0x8800 + i as u16);

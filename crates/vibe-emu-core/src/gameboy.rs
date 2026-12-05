@@ -1,3 +1,8 @@
+mod run;
+pub use run::*;
+mod play;
+pub use play::*;
+
 use crate::{apu::ApuBootSnapshot, cpu::Cpu, hardware::Model, mmu::Mmu};
 
 use crate::cartridge::Cartridge;
@@ -52,7 +57,7 @@ pub struct BootHandoffSnapshot {
 ///
 /// `GameBoy` owns the CPU and MMU and provides constructors for common initial
 /// states (post-boot vs. power-on) across DMG/CGB modes and hardware revisions.
-#[derive(Debug, serde::Serialize, serde::Deserialize)]
+#[derive(Debug)]
 pub struct GameBoy {
     /// CPU core.
     pub cpu: Cpu,

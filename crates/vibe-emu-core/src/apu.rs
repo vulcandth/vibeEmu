@@ -1108,28 +1108,47 @@ impl std::fmt::Debug for Apu {
 }
 
 /// Lightweight snapshot of APU state for test diagnostics.
-#[doc(hidden)]
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct ApuDebugState {
+    /// Sound power and channel status register (NR52).
     pub nr52: u8,
+    /// Channel 1 digital enable flag.
     pub ch1_enabled: bool,
+    /// Channel 1 output activity flag.
     pub ch1_active: bool,
+    /// Channel 1 analog DAC enable.
     pub ch1_dac_enabled: bool,
+    /// Channel 1 remaining length counter.
     pub ch1_length: u8,
+    /// Channel 1 length counter clock enable.
     pub ch1_length_enable: bool,
+    /// Channel 2 digital enable flag.
     pub ch2_enabled: bool,
+    /// Channel 2 output activity flag.
     pub ch2_active: bool,
+    /// Channel 2 analog DAC enable.
     pub ch2_dac_enabled: bool,
+    /// Channel 2 remaining length counter.
     pub ch2_length: u8,
+    /// Channel 2 length counter clock enable.
     pub ch2_length_enable: bool,
+    /// Channel 3 digital enable flag.
     pub ch3_enabled: bool,
+    /// Channel 3 analog DAC enable.
     pub ch3_dac_enabled: bool,
+    /// Channel 3 remaining length counter.
     pub ch3_length: u16,
+    /// Channel 3 length counter clock enable.
     pub ch3_length_enable: bool,
+    /// Channel 4 digital enable flag.
     pub ch4_enabled: bool,
+    /// Channel 4 analog DAC enable.
     pub ch4_dac_enabled: bool,
+    /// Channel 4 remaining length counter.
     pub ch4_length: u8,
+    /// Channel 4 length counter clock enable.
     pub ch4_length_enable: bool,
+    /// Current eight-step frame sequencer phase.
     pub sequencer_step: u8,
 }
 

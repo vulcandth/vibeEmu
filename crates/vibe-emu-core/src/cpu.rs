@@ -1,3 +1,5 @@
+use crate::debug::CpuEvent;
+use crate::gameboy::StepKind;
 use crate::hardware::{CgbRevision, DmgRevision, Model};
 use crate::ppu::OamBugAccess;
 
@@ -115,6 +117,14 @@ pub struct Cpu {
 }
 
 impl Cpu {
+    pub(crate) fn debug_set_pc(&mut self, value: u16) {
+        self.pc = value;
+        self.stop_prefetch = None;
+        self.dma_prefetch = None;
+        self.halt_pc = None;
+        self.halt_bug = false;
+    }
+
     pub(crate) fn validate_state(&self) -> bool {
         !self.clock_batch.active
             && self.clock_batch.pending == 0
@@ -470,7 +480,7 @@ impl Cpu {
     fn fetch8(&mut self, mmu: &mut crate::mmu::Mmu) -> u8 {
         self.synchronize_bus_access(mmu, self.pc, false);
         mmu.last_cpu_pc = Some(self.pc);
-        let val = mmu.read_byte_with_idu(self.pc);
+        let val = mmu.trace_read(self.pc, OamBugAccess::ReadDuringIncDec, self.cycles);
         self.pc = self.pc.wrapping_add(1);
         self.tick(mmu, 1);
         val
@@ -487,7 +497,7 @@ impl Cpu {
     fn read8(&mut self, mmu: &mut crate::mmu::Mmu, addr: u16) -> u8 {
         self.synchronize_bus_access(mmu, addr, false);
         mmu.last_cpu_pc = Some(self.pc);
-        let val = mmu.read_byte(addr);
+        let val = mmu.trace_read(addr, OamBugAccess::Read, self.cycles);
         self.tick(mmu, 1);
         val
     }
@@ -496,7 +506,7 @@ impl Cpu {
     fn read8_with_idu(&mut self, mmu: &mut crate::mmu::Mmu, addr: u16) -> u8 {
         self.synchronize_bus_access(mmu, addr, false);
         mmu.last_cpu_pc = Some(self.pc);
-        let val = mmu.read_byte_with_idu(addr);
+        let val = mmu.trace_read(addr, OamBugAccess::ReadDuringIncDec, self.cycles);
         self.tick(mmu, 1);
         val
     }
@@ -517,10 +527,10 @@ impl Cpu {
             // dot of this M-cycle. Later requests survive the write.
             let strobe = 1 + u16::from(self.double_speed);
             self.tick_clocks(mmu, strobe);
-            mmu.write_byte(addr, val);
+            mmu.trace_write(addr, val, self.cycles);
             self.tick_clocks(mmu, 4 - strobe);
         } else {
-            mmu.write_byte(addr, val);
+            mmu.trace_write(addr, val, self.cycles);
             self.tick(mmu, 1);
         }
     }
@@ -743,6 +753,7 @@ impl Cpu {
             // On CGB B/C an interrupt already pending at a speed-switching
             // STOP reuses one entry M-cycle. Interrupts arriving during the
             // settling wait discard the prefetch and use the normal entry.
+            mmu.watchpoints.instruction_pc = None;
             let immediate_stop_irq = self.stop_prefetch.is_some()
                 && matches!(
                     mmu.model().cgb_revision(),
@@ -791,7 +802,7 @@ impl Cpu {
             self.sp = self.sp.wrapping_sub(1);
             self.synchronize_bus_access(mmu, self.sp, true);
             mmu.last_cpu_pc = Some(self.pc);
-            mmu.write_byte(self.sp, return_pc as u8);
+            mmu.trace_write(self.sp, return_pc as u8, self.cycles);
             // IF acknowledge shares the last stack write. A source that
             // rises after its acknowledge strobe remains pending on exit.
             let ack_clock = match bit {
@@ -817,6 +828,12 @@ impl Cpu {
                 self.exit_halt();
                 self.pc = 0;
             }
+
+            mmu.observe(CpuEvent::Interrupt {
+                dot: self.cycles,
+                return_pc,
+                vector: self.pc,
+            });
 
             #[cfg(feature = "cpu-trace")]
             {
@@ -849,6 +866,10 @@ impl Cpu {
     /// Debuggers requiring instruction boundaries should use [`Self::step`].
     pub fn run_for_dots(&mut self, mmu: &mut crate::mmu::Mmu, dots: u16) {
         if dots == 0 {
+            return;
+        }
+        if mmu.observed() {
+            self.step(mmu);
             return;
         }
         if mmu.serial.requires_instruction_polling() {
@@ -894,6 +915,10 @@ impl Cpu {
     /// the budget just as with [`Self::step`].
     /// Use `step` when observing the machine after every instruction/M-cycle.
     pub fn step_with_halt_batch(&mut self, mmu: &mut crate::mmu::Mmu, max_idle_dots: u16) {
+        if mmu.observed() {
+            self.step(mmu);
+            return;
+        }
         let start = self.cycles;
         self.step_halt_inner(mmu, max_idle_dots);
         mmu.serial.advance_time((self.cycles - start) as u32);
@@ -937,22 +962,29 @@ impl Cpu {
 
     /// Execute one instruction and update internal state accordingly.
     pub fn step(&mut self, mmu: &mut crate::mmu::Mmu) {
+        self.step_report(mmu);
+    }
+
+    pub(crate) fn step_report(&mut self, mmu: &mut crate::mmu::Mmu) -> StepKind {
         let start = self.cycles;
-        self.step_instruction(mmu);
+        mmu.watchpoints.instruction_pc = Some(self.pc);
+        let result = self.step_instruction(mmu);
+        mmu.watchpoints.instruction_pc = None;
         mmu.serial.advance_time((self.cycles - start) as u32);
+        result
     }
 
     // Keep the bounded runner's decoder in its loop, allowing clock-deadline
     // and register state to remain visible across instruction boundaries.
     // The public single-step entry uses the same decoder and timing rules.
     #[inline(always)]
-    fn step_instruction(&mut self, mmu: &mut crate::mmu::Mmu) {
+    fn step_instruction(&mut self, mmu: &mut crate::mmu::Mmu) -> StepKind {
         if self.faulted {
             // Keep hardware clocks advancing after a CPU fault so callers that
             // wait on PPU/timer progress do not spin forever. Frontends can
             // still stop emulation by checking `faulted` explicitly.
             self.tick(mmu, 1);
-            return;
+            return StepKind::Fault;
         }
 
         if self.stopped {
@@ -981,7 +1013,7 @@ impl Cpu {
                 self.tick(mmu, 2);
                 self.handle_interrupts(mmu);
             }
-            return;
+            return StepKind::Stop;
         }
         if !self.halted {
             mmu.service_hdma_request();
@@ -993,21 +1025,23 @@ impl Cpu {
             if self.dma_prefetch.is_none() {
                 self.synchronize_bus_access(mmu, self.pc, false);
                 mmu.last_cpu_pc = Some(self.pc);
-                self.dma_prefetch = self
-                    .stop_prefetch
-                    .take()
-                    .or_else(|| Some((self.pc, mmu.read_byte(self.pc))));
+                self.dma_prefetch = self.stop_prefetch.take().or_else(|| {
+                    Some((
+                        self.pc,
+                        mmu.trace_read(self.pc, OamBugAccess::Read, self.cycles),
+                    ))
+                });
             }
             self.tick(mmu, 1);
             mmu.finish_vram_dma_mcycle();
             if mmu.gdma_active() {
-                return;
+                return StepKind::Dma;
             }
             if !self.halt_bug || self.dma_prefetch.is_none() {
                 if self.ime {
                     self.handle_interrupts(mmu);
                 }
-                return;
+                return StepKind::Dma;
             }
             // HALT's prefetched opcode already owns the decode cycle. It
             // retires before the CPU samples interrupts again; its operands
@@ -1025,19 +1059,20 @@ impl Cpu {
                 let wake = mmu.if_reg & mmu.ie_reg & 0x1F != 0;
                 self.tick_clocks(mmu, 2);
                 if !wake {
-                    return;
+                    return StepKind::Halt;
                 }
             } else {
                 let wake = mmu.if_reg & mmu.ie_reg & 0x1F != 0;
                 self.tick(mmu, 1);
                 if !wake {
-                    return;
+                    return StepKind::Halt;
                 }
             }
             self.handle_interrupts(mmu);
-            return;
+            return StepKind::Halt;
         }
 
+        let instruction_pc = self.pc;
         let enable_after = self.ime_enable_delay == 1;
         let prefetched = self
             .dma_prefetch
@@ -1050,11 +1085,17 @@ impl Cpu {
             self.synchronize_bus_access(mmu, self.pc, false);
             mmu.last_cpu_pc = Some(self.pc);
             if self.halt_bug {
-                mmu.read_byte(self.pc)
+                mmu.trace_read(self.pc, OamBugAccess::Read, self.cycles)
             } else {
-                mmu.read_byte_with_idu(self.pc)
+                mmu.trace_read(self.pc, OamBugAccess::ReadDuringIncDec, self.cycles)
             }
         };
+        mmu.watchpoints.execute(instruction_pc, opcode);
+        mmu.observe(CpuEvent::Instruction {
+            dot: self.cycles,
+            pc: instruction_pc,
+            opcode,
+        });
         if self.halt_bug {
             self.halt_bug = false;
         } else {
@@ -1063,7 +1104,10 @@ impl Cpu {
         // STOP latches the following opcode before the speed-switch wait.
         if opcode == 0x10 && mmu.key1 & 1 != 0 && mmu.input.read() & 15 == 15 {
             self.synchronize_bus_access(mmu, self.pc, false);
-            self.stop_prefetch = Some((self.pc, mmu.read_byte(self.pc)));
+            self.stop_prefetch = Some((
+                self.pc,
+                mmu.trace_read(self.pc, OamBugAccess::Read, self.cycles),
+            ));
         }
         if !opcode_clocked {
             self.tick(mmu, 1);
@@ -1194,7 +1238,10 @@ impl Cpu {
                     if dma_granted {
                         // DMA samples the operand bus at the grant, which can
                         // already see VRAM released by the LCD on this dot.
-                        self.stop_prefetch = Some((self.pc, mmu.read_byte(self.pc)));
+                        self.stop_prefetch = Some((
+                            self.pc,
+                            mmu.trace_read(self.pc, OamBugAccess::Read, self.cycles),
+                        ));
                     }
                     let was_double_speed = self.double_speed;
                     // HDMA that wins the opcode fetch holds STOP at the old
@@ -1292,6 +1339,7 @@ impl Cpu {
             0x18 => {
                 let offset = self.fetch8(mmu) as i8;
                 self.pc = self.pc.wrapping_add(offset as u16);
+                mmu.note_branch(instruction_pc, self.pc, self.cycles);
                 self.tick(mmu, 1);
             }
             0x19 => {
@@ -1354,6 +1402,7 @@ impl Cpu {
                 let offset = self.fetch8(mmu) as i8;
                 if self.f & FLAG_Z == 0 {
                     self.pc = self.pc.wrapping_add(offset as u16);
+                    mmu.note_branch(instruction_pc, self.pc, self.cycles);
                     self.tick(mmu, 1);
                 }
             }
@@ -1418,6 +1467,7 @@ impl Cpu {
                 let offset = self.fetch8(mmu) as i8;
                 if self.f & FLAG_Z != 0 {
                     self.pc = self.pc.wrapping_add(offset as u16);
+                    mmu.note_branch(instruction_pc, self.pc, self.cycles);
                     self.tick(mmu, 1);
                 }
             }
@@ -1476,6 +1526,7 @@ impl Cpu {
                 let offset = self.fetch8(mmu) as i8;
                 if self.f & FLAG_C == 0 {
                     self.pc = self.pc.wrapping_add(offset as u16);
+                    mmu.note_branch(instruction_pc, self.pc, self.cycles);
                     self.tick(mmu, 1);
                 }
             }
@@ -1524,6 +1575,7 @@ impl Cpu {
                 let offset = self.fetch8(mmu) as i8;
                 if self.f & FLAG_C != 0 {
                     self.pc = self.pc.wrapping_add(offset as u16);
+                    mmu.note_branch(instruction_pc, self.pc, self.cycles);
                     self.tick(mmu, 1);
                 }
             }
@@ -1618,7 +1670,10 @@ impl Cpu {
                     if mmu.hdma_enter_halt() && pending == 0 {
                         // An HBlank grant on the HALT fetch preserves the next
                         // opcode on the bus without incrementing the counter.
-                        self.dma_prefetch = Some((self.pc, mmu.read_byte(self.pc)));
+                        self.dma_prefetch = Some((
+                            self.pc,
+                            mmu.trace_read(self.pc, OamBugAccess::Read, self.cycles),
+                        ));
                         self.halt_bug = true;
                     }
                     // A pending interrupt prevents the HALT prefetch from
@@ -1813,6 +1868,7 @@ impl Cpu {
                 if self.f & FLAG_Z == 0 {
                     self.tick(mmu, 1);
                     self.pc = self.pop_stack(mmu);
+                    mmu.note_branch(instruction_pc, self.pc, self.cycles);
                     self.tick(mmu, 1);
                 } else {
                     self.tick(mmu, 1);
@@ -1826,12 +1882,14 @@ impl Cpu {
                 let addr = self.fetch16(mmu);
                 if self.f & FLAG_Z == 0 {
                     self.pc = addr;
+                    mmu.note_branch(instruction_pc, self.pc, self.cycles);
                     self.tick(mmu, 1);
                 }
             }
             0xC3 => {
                 let addr = self.fetch16(mmu);
                 self.pc = addr;
+                mmu.note_branch(instruction_pc, self.pc, self.cycles);
                 self.tick(mmu, 1);
             }
             0xC4 => {
@@ -1839,6 +1897,7 @@ impl Cpu {
                 if self.f & FLAG_Z == 0 {
                     self.push_stack(mmu, self.pc);
                     self.pc = addr;
+                    mmu.note_branch(instruction_pc, self.pc, self.cycles);
                 }
             }
             0xC5 => {
@@ -1871,11 +1930,13 @@ impl Cpu {
                 };
                 self.push_stack(mmu, self.pc);
                 self.pc = target;
+                mmu.note_branch(instruction_pc, self.pc, self.cycles);
             }
             0xC8 => {
                 if self.f & FLAG_Z != 0 {
                     self.tick(mmu, 1);
                     self.pc = self.pop_stack(mmu);
+                    mmu.note_branch(instruction_pc, self.pc, self.cycles);
                     self.tick(mmu, 1);
                 } else {
                     self.tick(mmu, 1);
@@ -1883,12 +1944,14 @@ impl Cpu {
             }
             0xC9 => {
                 self.pc = self.pop_stack(mmu);
+                mmu.note_branch(instruction_pc, self.pc, self.cycles);
                 self.tick(mmu, 1);
             }
             0xCA => {
                 let addr = self.fetch16(mmu);
                 if self.f & FLAG_Z != 0 {
                     self.pc = addr;
+                    mmu.note_branch(instruction_pc, self.pc, self.cycles);
                     self.tick(mmu, 1);
                 }
             }
@@ -1901,12 +1964,14 @@ impl Cpu {
                 if self.f & FLAG_Z != 0 {
                     self.push_stack(mmu, self.pc);
                     self.pc = addr;
+                    mmu.note_branch(instruction_pc, self.pc, self.cycles);
                 }
             }
             0xCD => {
                 let addr = self.fetch16(mmu);
                 self.push_stack(mmu, self.pc);
                 self.pc = addr;
+                mmu.note_branch(instruction_pc, self.pc, self.cycles);
             }
             0xCE => {
                 let val = self.fetch8(mmu);
@@ -1926,6 +1991,7 @@ impl Cpu {
                 if self.f & FLAG_C == 0 {
                     self.tick(mmu, 1);
                     self.pc = self.pop_stack(mmu);
+                    mmu.note_branch(instruction_pc, self.pc, self.cycles);
                     self.tick(mmu, 1);
                 } else {
                     self.tick(mmu, 1);
@@ -1939,6 +2005,7 @@ impl Cpu {
                 let addr = self.fetch16(mmu);
                 if self.f & FLAG_C == 0 {
                     self.pc = addr;
+                    mmu.note_branch(instruction_pc, self.pc, self.cycles);
                     self.tick(mmu, 1);
                 }
             }
@@ -1947,6 +2014,7 @@ impl Cpu {
                 if self.f & FLAG_C == 0 {
                     self.push_stack(mmu, self.pc);
                     self.pc = addr;
+                    mmu.note_branch(instruction_pc, self.pc, self.cycles);
                 }
             }
             0xD5 => {
@@ -1970,6 +2038,7 @@ impl Cpu {
                 if self.f & FLAG_C != 0 {
                     self.tick(mmu, 1);
                     self.pc = self.pop_stack(mmu);
+                    mmu.note_branch(instruction_pc, self.pc, self.cycles);
                     self.tick(mmu, 1);
                 } else {
                     self.tick(mmu, 1);
@@ -1977,6 +2046,7 @@ impl Cpu {
             }
             0xD9 => {
                 self.pc = self.pop_stack(mmu);
+                mmu.note_branch(instruction_pc, self.pc, self.cycles);
                 self.ime = true;
                 self.tick(mmu, 1);
             }
@@ -1984,6 +2054,7 @@ impl Cpu {
                 let addr = self.fetch16(mmu);
                 if self.f & FLAG_C != 0 {
                     self.pc = addr;
+                    mmu.note_branch(instruction_pc, self.pc, self.cycles);
                     self.tick(mmu, 1);
                 }
             }
@@ -1992,6 +2063,7 @@ impl Cpu {
                 if self.f & FLAG_C != 0 {
                     self.push_stack(mmu, self.pc);
                     self.pc = addr;
+                    mmu.note_branch(instruction_pc, self.pc, self.cycles);
                 }
             }
             0xDE => {
@@ -2049,6 +2121,7 @@ impl Cpu {
             }
             0xE9 => {
                 self.pc = self.get_hl();
+                mmu.note_branch(instruction_pc, self.pc, self.cycles);
             }
             0xEA => {
                 let addr = self.fetch16(mmu);
@@ -2133,7 +2206,10 @@ impl Cpu {
                     self.pc.wrapping_sub(1)
                 );
                 self.faulted = true;
-                return;
+                return StepKind::Instruction {
+                    pc: instruction_pc,
+                    opcode,
+                };
             }
         }
 
@@ -2145,6 +2221,10 @@ impl Cpu {
         }
         if !self.stopped {
             self.handle_interrupts(mmu);
+        }
+        StepKind::Instruction {
+            pc: instruction_pc,
+            opcode,
         }
     }
 }

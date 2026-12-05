@@ -623,3 +623,29 @@ pub fn check_rom_screen(rom: &str, model: vibe_emu_core::hardware::Model, png: &
         );
     }
 }
+
+/// Test-owned serial transcript. Only harnesses using serial verdicts or
+/// diagnostic output install this listener.
+#[derive(Default)]
+pub struct SerialTranscript {
+    bytes: Arc<Mutex<Vec<u8>>>,
+}
+
+impl SerialTranscript {
+    pub fn attach(gb: &mut vibe_emu_core::GameBoy, raw_sb: bool) -> Self {
+        use vibe_emu_core::serial::SerialEvent;
+        let capture = Self::default();
+        let bytes = Arc::clone(&capture.bytes);
+        gb.set_serial_observer(Some(Box::new(move |event| match (raw_sb, event) {
+            (true, SerialEvent::DataWrite(byte)) | (false, SerialEvent::Transmitted(byte)) => {
+                bytes.lock().unwrap().push(byte)
+            }
+            _ => {}
+        })));
+        capture
+    }
+
+    pub fn read(&self) -> std::sync::MutexGuard<'_, Vec<u8>> {
+        self.bytes.lock().unwrap()
+    }
+}

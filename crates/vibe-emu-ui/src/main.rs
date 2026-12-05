@@ -450,27 +450,6 @@ struct LoadConfig {
     sgb_bootrom_override: Option<Vec<u8>>,
 }
 
-fn validate_bootrom(data: &[u8], model: Model) -> Result<(), String> {
-    let valid = if model.is_cgb() {
-        matches!(data.len(), 0x800 | 0x900)
-    } else {
-        data.len() == 0x100
-    };
-    if valid {
-        Ok(())
-    } else {
-        Err(format!(
-            "Invalid {model:?} boot ROM size: {} bytes (expected {})",
-            data.len(),
-            if model.is_cgb() {
-                "2048 or 2304"
-            } else {
-                "256"
-            }
-        ))
-    }
-}
-
 fn configured_bootrom_data(
     config: &LoadConfig,
     model: Model,
@@ -481,7 +460,7 @@ fn configured_bootrom_data(
     } else {
         &config.bootrom_override
     };
-    let mut data = if let Some(data) = override_data {
+    let data = if let Some(data) = override_data {
         Some(data.clone())
     } else {
         let index = match model {
@@ -501,18 +480,9 @@ fn configured_bootrom_data(
             })
             .transpose()?
     };
-    if let Some(data) = &data {
-        validate_bootrom(data, model)?;
-    }
-    // Compact CGB dumps omit the cartridge-header hole at 0100..01FF.
-    // The MMU indexes mapped ROM bytes by their CPU address.
-    if model.is_cgb()
-        && let Some(data) = &mut data
-        && data.len() == 0x800
-    {
-        data.splice(0x100..0x100, [0; 0x100]);
-    }
-    Ok(data)
+    data.map(|bytes| vibe_emu_core::gameboy::normalize_boot_rom(model, bytes))
+        .transpose()
+        .map_err(|error| error.to_string())
 }
 
 /// Shared by command-line startup and interactive loads so both paths use identical models and BIOSes.

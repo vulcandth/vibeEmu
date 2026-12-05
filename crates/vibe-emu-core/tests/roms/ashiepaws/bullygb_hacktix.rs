@@ -35,6 +35,7 @@ fn run_bullygb(model: Model) {
     gb.mmu.load_cart(cart);
     gb.mmu.load_boot_rom(boot_rom_bytes);
 
+    let transcript = crate::common::SerialTranscript::attach(&mut gb, true);
     let mut serial_len = 0;
     let mut last_output_cycle = 0;
     while gb.cpu.cycles < MAX_CYCLES {
@@ -42,7 +43,7 @@ fn run_bullygb(model: Model) {
 
         // PrintString writes each character to SB in its own instruction.
         // Both verdict paths enter a permanent loop after printing.
-        let serial = gb.mmu.serial.peek_sb_output();
+        let serial = transcript.read();
         if serial.len() != serial_len {
             if serial.ends_with(expected) {
                 return;
@@ -54,7 +55,7 @@ fn run_bullygb(model: Model) {
         }
     }
 
-    let out = gb.mmu.serial.take_sb_output();
+    let out = transcript.read();
     panic!(
         "BullyGB did not report the expected verdict before timeout (mode={}); pc={:04X} cycles={}\nserial=\n{}",
         format_args!("{model:?}"),

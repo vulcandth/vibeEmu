@@ -31,11 +31,36 @@ pub struct Metadata {
     pub cycles: u64,
 }
 
+// The wire layout is private. Direct deserialization would bypass ROM identity,
+// hardware validation, host-resource handling and the bounded decoder stack.
 #[derive(Serialize, Deserialize)]
-struct Snapshot<T> {
+#[serde(remote = "GameBoy")]
+struct MachineWire {
+    cpu: crate::cpu::Cpu,
+    mmu: crate::mmu::Mmu,
+    model: Model,
+}
+
+#[derive(Serialize)]
+struct Snapshot<'a> {
     metadata: Metadata,
     boot_sha256: Option<String>,
-    machine: T,
+    #[serde(serialize_with = "MachineWire::serialize")]
+    machine: &'a GameBoy,
+}
+
+#[derive(Deserialize)]
+struct DecodedSnapshot {
+    metadata: Metadata,
+    boot_sha256: Option<String>,
+    #[serde(deserialize_with = "decode_machine")]
+    machine: Box<GameBoy>,
+}
+
+fn decode_machine<'de, D: serde::Deserializer<'de>>(
+    deserializer: D,
+) -> Result<Box<GameBoy>, D::Error> {
+    MachineWire::deserialize(deserializer).map(Box::new)
 }
 
 pub(crate) fn invalid(message: &str) -> io::Error {
@@ -135,7 +160,7 @@ impl GameBoy {
         // Serde constructs the large fixed PPU/SGB arrays by value. Use a
         // bounded worker stack rather than the caller's UI/JNI/default stack.
         let data = payload(bytes)?.to_vec();
-        let snapshot: Snapshot<Box<GameBoy>> = std::thread::Builder::new()
+        let snapshot: DecodedSnapshot = std::thread::Builder::new()
             .name("state-decoder".into())
             .stack_size(16 * 1024 * 1024)
             .spawn(move || serde_json::from_slice(&data).map_err(io::Error::other))?
@@ -201,6 +226,8 @@ impl GameBoy {
         next.mmu
             .apu
             .restore_output_state(self.mmu.apu.take_output_state());
+        next.mmu.serial.observer = self.mmu.serial.observer.take();
+        next.mmu.observer = self.mmu.observer.take();
         next.mmu.watchpoints = std::mem::take(&mut self.mmu.watchpoints);
         next.mmu.watchpoints.clear_hit();
         *self = *next;

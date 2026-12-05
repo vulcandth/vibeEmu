@@ -3492,7 +3492,7 @@ impl Ppu {
     }
 
     /// Read a PPU register at `addr`.
-    pub fn read_reg(&mut self, addr: u16) -> u8 {
+    pub fn read_reg(&self, addr: u16) -> u8 {
         if self.dmg_compat && matches!(addr, 0xFF69 | 0xFF6B) {
             return 0xFF;
         }

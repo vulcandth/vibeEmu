@@ -5,6 +5,42 @@ use std::{
     time::{Duration, SystemTime, UNIX_EPOCH},
 };
 
+/// Failure to load a ROM using the checked constructor.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum CartridgeError {
+    /// The image ends before the standard cartridge header is complete.
+    ShortHeader(usize),
+    /// The mapper named in the cartridge header is unsupported.
+    UnsupportedMapper(u8),
+}
+impl std::fmt::Display for CartridgeError {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        match self {
+            Self::ShortHeader(len) => write!(f, "ROM has {len} bytes; the header requires 336"),
+            Self::UnsupportedMapper(kind) => write!(f, "unsupported cartridge mapper {kind:#04x}"),
+        }
+    }
+}
+impl std::error::Error for CartridgeError {}
+
+/// SRAM and optional RTC sidecar in the same byte formats as file-backed saves.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct BatteryImage {
+    /// Physical SRAM contents in bank order.
+    pub ram: Vec<u8>,
+    /// RTC sidecar for a timer-equipped cartridge.
+    pub rtc: Option<Vec<u8>>,
+}
+
+/// How to account for time a battery image spent outside the emulator.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum BatteryClock {
+    /// Restore the saved clock without adding offline time.
+    Emulated,
+    /// Add elapsed wall time between the stored timestamp and this instant.
+    CatchUpTo(SystemTime),
+}
+
 /// Memory Bank Controller type decoded from the cartridge header.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
 pub enum MbcType {
@@ -362,7 +398,10 @@ impl Mbc3Rtc {
         let secs = u64::from_le_bytes(secs_bytes);
         let nanos = u32::from_le_bytes(nanos_bytes).min(999_999_999);
 
-        self.last_update = UNIX_EPOCH + Duration::from_secs(secs);
+        let Some(saved_at) = UNIX_EPOCH.checked_add(Duration::from_secs(secs)) else {
+            return false;
+        };
+        self.last_update = saved_at;
         self.subsecond_cycles = ((nanos as u128).saturating_mul(RTC_CYCLES_PER_SECOND as u128)
             / 1_000_000_000u128)
             .min((RTC_CYCLES_PER_SECOND - 1) as u128) as u32;
@@ -626,7 +665,10 @@ impl Tpp1Rtc {
         let secs = u64::from_le_bytes(secs_bytes);
         let nanos = u32::from_le_bytes(nanos_bytes).min(999_999_999);
 
-        self.last_update = UNIX_EPOCH + Duration::from_secs(secs);
+        let Some(saved_at) = UNIX_EPOCH.checked_add(Duration::from_secs(secs)) else {
+            return false;
+        };
+        self.last_update = saved_at;
         self.subsecond_cycles = ((nanos as u128).saturating_mul(RTC_CYCLES_PER_SECOND as u128)
             / 1_000_000_000u128)
             .min((RTC_CYCLES_PER_SECOND - 1) as u128) as u32;
@@ -801,7 +843,8 @@ impl Cartridge {
     /// ```
     pub fn from_file<P: AsRef<Path>>(path: P) -> io::Result<Self> {
         let data = fs::read(&path)?;
-        let mut cart = Self::from_bytes(data);
+        let mut cart = Self::try_from_bytes(data)
+            .map_err(|error| io::Error::new(io::ErrorKind::InvalidData, error))?;
 
         if cart.has_battery() {
             let mut save = PathBuf::from(path.as_ref());
@@ -861,7 +904,24 @@ impl Cartridge {
         Ok(cart)
     }
 
-    /// Parse a cartridge from raw ROM bytes.
+    /// Load a complete cartridge header and supported mapper. Homebrew images
+    /// may have nonstandard logo/checksum bytes and partial final banks.
+    ///
+    /// # Errors
+    /// Reports a truncated header or the unsupported mapper identifier.
+    pub fn try_from_bytes(data: Vec<u8>) -> Result<Self, CartridgeError> {
+        if data.len() < 0x150 {
+            return Err(CartridgeError::ShortHeader(data.len()));
+        }
+        if let MbcType::Unknown(kind) = Header::parse(&data).mbc_type() {
+            return Err(CartridgeError::UnsupportedMapper(kind));
+        }
+        Ok(Self::from_bytes(data))
+    }
+
+    /// Permissive constructor for synthetic, truncated and experimental images.
+    /// Short headers use the ROM-only fallback. For ordinary ROMs prefer
+    /// [`Self::try_from_bytes`] to diagnose unsupported mappers.
     ///
     /// # Examples
     ///
@@ -1025,6 +1085,11 @@ impl Cartridge {
     // mapper dispatch out of the ROM read path, including on ARM without IDIV.
     #[cold]
     fn refresh_rom_mapping(&mut self) {
+        self.rom_windows = self.rom_bank_offsets();
+        self.rom_mapping_len = self.rom.len();
+    }
+
+    fn rom_bank_offsets(&self) -> Option<[usize; 2]> {
         let count = (self.rom.len() / 0x4000).max(1);
         let mut lower = 0;
         let upper = match &self.mbc_state {
@@ -1056,14 +1121,14 @@ impl Cartridge {
             }
             MbcState::Mbc5 { rom_bank, .. } => *rom_bank as usize % count,
             MbcState::Tpp1 { mr0, mr1, .. } => (((*mr1 as usize) << 8) | *mr0 as usize) % count,
-            MbcState::Unknown => {
-                self.rom_windows = None;
-                self.rom_mapping_len = self.rom.len();
-                return;
-            }
+            MbcState::Unknown => return None,
         };
-        self.rom_windows = Some([lower * 0x4000, upper * 0x4000]);
-        self.rom_mapping_len = self.rom.len();
+        Some([lower * 0x4000, upper * 0x4000])
+    }
+
+    pub(crate) fn mapped_rom_bank(&self, addr: u16) -> Option<u16> {
+        let offset = *self.rom_bank_offsets()?.get(usize::from(addr >> 14))?;
+        (offset + usize::from(addr & 0x3fff) < self.rom.len()).then_some((offset / 0x4000) as u16)
     }
 
     /// Patch the currently mapped ROM byte in memory, without mapper writes or
@@ -1087,13 +1152,15 @@ impl Cartridge {
         self.read_with_open_bus(addr, open_bus)
     }
 
-    /// Inspect the current mapping without changing the cartridge bus latch.
-    /// Only the derived ROM mapping cache may be refreshed.
-    pub(crate) fn peek_with_open_bus(&mut self, addr: u16, open_bus: u8) -> u8 {
-        let previous = self.cart_bus.get();
-        let value = self.read_with_open_bus(addr, open_bus);
-        self.cart_bus.set(previous);
-        value
+    /// Inspect the current mapping without driving the cartridge data bus.
+    pub(crate) fn peek_with_open_bus(&self, addr: u16, open_bus: u8) -> u8 {
+        if addr < 0x8000 {
+            let Some(bank) = self.mapped_rom_bank(addr) else {
+                return 0xff;
+            };
+            return self.rom[usize::from(bank) * 0x4000 + usize::from(addr & 0x3fff)];
+        }
+        self.read_external(addr, open_bus, &Cell::new(open_bus))
     }
 
     /// Read a ROM-window address, preserving mapping refresh and bus latching.
@@ -1121,8 +1188,11 @@ impl Cartridge {
         if addr < 0x8000 {
             return self.read_rom(addr);
         }
-        let cart_bus = &self.cart_bus;
-        match (&mut self.mbc_state, addr) {
+        self.read_external(addr, open_bus, &self.cart_bus)
+    }
+
+    fn read_external(&self, addr: u16, open_bus: u8, cart_bus: &Cell<u8>) -> u8 {
+        match (&self.mbc_state, addr) {
             (MbcState::NoMbc, 0xA000..=0xBFFF) => {
                 let idx = self.ram_index(addr);
                 Self::bus_read(cart_bus, self.ram.get(idx).copied().unwrap_or(0xFF))
@@ -1376,13 +1446,16 @@ impl Cartridge {
 
     /// Write a byte to the cartridge bus (MBC register or RAM write).
     pub fn write(&mut self, addr: u16, val: u8) {
+        if matches!(addr, 0x0000..=0x7FFF | 0xA000..=0xBFFF) {
+            Self::bus_write(&self.cart_bus, val);
+        }
+        self.write_mapped(addr, val);
+    }
+
+    /// Apply mapper semantics without driving the cartridge data bus.
+    pub(crate) fn write_mapped(&mut self, addr: u16, val: u8) {
         if addr < 0x8000 {
             self.rom_mapping_len = usize::MAX;
-        }
-        let cart_bus = &self.cart_bus;
-        // CPU drives the cart data bus on writes too.
-        if matches!(addr, 0x0000..=0x7FFF | 0xA000..=0xBFFF) {
-            Self::bus_write(cart_bus, val);
         }
         match (&mut self.mbc_state, addr) {
             (MbcState::NoMbc, 0xA000..=0xBFFF) => {
@@ -1719,6 +1792,66 @@ impl Cartridge {
         }
     }
 
+    /// Capture battery contents for host-managed storage. Supply a fixed
+    /// timestamp for reproducible bytes. Returns `None` for a volatile cartridge.
+    pub fn export_battery(&self, timestamp: SystemTime) -> Option<BatteryImage> {
+        if !self.has_battery() && !self.has_rtc() {
+            return None;
+        }
+        let rtc = match &self.mbc_state {
+            MbcState::Mbc3 { rtc: Some(rtc), .. } | MbcState::Mbc30 { rtc: Some(rtc), .. } => {
+                Some(rtc.serialize(timestamp))
+            }
+            MbcState::Tpp1 { rtc: Some(rtc), .. } => Some(rtc.serialize(timestamp)),
+            _ => None,
+        };
+        Some(BatteryImage {
+            ram: self.ram.clone(),
+            rtc,
+        })
+    }
+
+    /// Restore a battery image atomically in memory. Mapper selection and
+    /// file paths are preserved. The caller selects the offline-time policy.
+    ///
+    /// # Errors
+    /// Rejects volatile cartridges, mismatched SRAM sizes, and missing,
+    /// unexpected or invalid RTC sidecars before changing the running cartridge.
+    pub fn import_battery(&mut self, image: &BatteryImage, clock: BatteryClock) -> io::Result<()> {
+        let invalid = crate::save_state::invalid;
+        if (!self.has_battery() && !self.has_rtc())
+            || image.ram.len() != self.ram.len()
+            || image.rtc.is_some() != self.has_rtc()
+        {
+            return Err(invalid("Battery image does not match cartridge RAM or RTC"));
+        }
+        if let Some(bytes) = image.rtc.as_deref() {
+            macro_rules! restore_clock {
+                ($rtc:expr) => {{
+                    let mut candidate = $rtc.clone();
+                    if !candidate.load_from_bytes(bytes) {
+                        return Err(invalid("Invalid battery RTC data"));
+                    }
+                    candidate.dot_remainder = 0;
+                    if let BatteryClock::CatchUpTo(time) = clock {
+                        candidate.sync_wall(time);
+                    }
+                    candidate.latch();
+                    *$rtc = candidate;
+                }};
+            }
+            match &mut self.mbc_state {
+                MbcState::Mbc3 { rtc: Some(rtc), .. } | MbcState::Mbc30 { rtc: Some(rtc), .. } => {
+                    restore_clock!(rtc)
+                }
+                MbcState::Tpp1 { rtc: Some(rtc), .. } => restore_clock!(rtc),
+                _ => unreachable!("checked timer capability"),
+            }
+        }
+        self.ram.copy_from_slice(&image.ram);
+        Ok(())
+    }
+
     /// Persist battery-backed RAM (and RTC state) to disk if a save path is set.
     pub fn save_ram(&mut self) -> io::Result<()> {
         use crate::persistence::StagedFile;
@@ -1822,7 +1955,7 @@ impl<'a> Header<'a> {
         }
         let cart = self.data.get(0x0147).copied().unwrap_or(0);
         match cart {
-            0x00 => MbcType::NoMbc,
+            0x00 | 0x08 | 0x09 => MbcType::NoMbc,
             0x01..=0x03 => MbcType::Mbc1,
             0x05 | 0x06 => MbcType::Mbc2,
             0x0F..=0x13 => {

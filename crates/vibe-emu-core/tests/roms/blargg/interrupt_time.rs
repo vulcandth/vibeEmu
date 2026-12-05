@@ -41,6 +41,7 @@ fn interrupt_time_cgb_png() {
 
 fn check_cgb(model: Model) {
     let mut gb = GameBoy::new(model);
+    let transcript = crate::common::SerialTranscript::attach(&mut gb, false);
     let rom = std::fs::read(common::rom_path("blargg/interrupt_time/interrupt_time.gb"))
         .expect("rom not found");
     gb.mmu.load_cart(Cartridge::from_bytes(rom));
@@ -186,6 +187,6 @@ fn check_cgb(model: Model) {
     assert!(
         mismatches == 0,
         "CGB PNG mismatch: {mismatches} pixels differ (bbox x={min_x}..={max_x}, y={min_y}..={max_y}); serial={}",
-        String::from_utf8_lossy(gb.mmu.serial.peek_output())
+        String::from_utf8_lossy(&transcript.read())
     );
 }

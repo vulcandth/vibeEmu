@@ -1,6 +1,6 @@
 [package]
 name = "vibe-emu-core"
-version = "0.0.3"
+version = "0.1.0"
 edition = "2024"
 rust-version = "1.88"
 authors = ["vulcandth <vulcandth@gmail.com>"]
@@ -12,8 +12,11 @@ keywords = ["gameboy", "emulator", "gbc", "dmg", "emulation"]
 categories = ["emulators", "game-development"]
 include = [
     "/src/**/*.rs",
+    "/examples/play.rs",
+    "/examples/debug.rs",
     "/tests/**/*.rs",
     "/tests/**/*.txt",
+    "/tests/reference_data/state-v1-0.0.3.zip",
     "/tests/**/*.md",
     "/tests/roms/gbmicrotest/reference.c",
     # These reference images carry their upstream notices alongside the PNGs.

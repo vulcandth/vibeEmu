@@ -98,11 +98,18 @@ pub struct WatchpointEngine {
     watchpoints: Vec<Watchpoint>,
     has_read: bool,
     has_write: bool,
+    has_execute: bool,
+    has_jump: bool,
+    pub(crate) instruction_pc: Option<u16>,
     suspended: bool,
     pending_hit: Option<WatchpointHit>,
 }
 
 impl WatchpointEngine {
+    pub(crate) fn active(&self) -> bool {
+        !self.suspended && !self.watchpoints.is_empty()
+    }
+
     /// Replace the active watchpoint list.
     pub fn set_watchpoints(&mut self, watchpoints: Vec<Watchpoint>) {
         self.watchpoints = watchpoints;
@@ -146,49 +153,73 @@ impl WatchpointEngine {
             return;
         }
 
-        for wp in &self.watchpoints {
-            if !wp.enabled || !wp.on_read || !wp.matches_addr(addr) {
-                continue;
-            }
-            if !wp.matches_value(Some(value)) {
-                continue;
-            }
-            self.pending_hit = Some(WatchpointHit {
-                id: wp.id,
-                trigger: WatchpointTrigger::Read,
+        self.record(
+            WatchpointTrigger::Read,
+            self.instruction_pc.or(pc),
+            addr,
+            Some(value),
+        );
+    }
+
+    /// Notify the engine of a CPU write to the bus.
+    pub fn note_write(&mut self, pc: Option<u16>, addr: u16, value: u8) {
+        if self.has_write && !self.suspended && self.pending_hit.is_none() {
+            self.record(
+                WatchpointTrigger::Write,
+                self.instruction_pc.or(pc),
                 addr,
-                value: Some(value),
-                pc,
-            });
-            return;
+                Some(value),
+            );
         }
     }
 
-    /// Notify the engine of a memory write of `value` to `addr`.
-    pub fn note_write(&mut self, pc: Option<u16>, addr: u16, value: u8) {
-        if self.suspended || !self.has_write || self.pending_hit.is_some() {
-            return;
+    pub(crate) fn execute(&mut self, pc: u16, opcode: u8) {
+        if self.has_execute && !self.suspended && self.pending_hit.is_none() {
+            self.record(WatchpointTrigger::Execute, Some(pc), pc, Some(opcode));
         }
+    }
 
-        for wp in &self.watchpoints {
-            if !wp.enabled || !wp.on_write || !wp.matches_addr(addr) {
-                continue;
-            }
-            if !wp.matches_value(Some(value)) {
-                continue;
-            }
+    pub(crate) fn jump(&mut self, pc: u16, target: u16) {
+        if self.has_jump && !self.suspended && self.pending_hit.is_none() {
+            self.record(WatchpointTrigger::Jump, Some(pc), target, None);
+        }
+    }
+
+    #[cold]
+    fn record(
+        &mut self,
+        trigger: WatchpointTrigger,
+        pc: Option<u16>,
+        addr: u16,
+        value: Option<u8>,
+    ) {
+        if let Some(wp) = self.watchpoints.iter().find(|wp| {
+            wp.enabled
+                && wp.matches_addr(addr)
+                && wp.matches_value(value)
+                && match trigger {
+                    WatchpointTrigger::Read => wp.on_read,
+                    WatchpointTrigger::Write => wp.on_write,
+                    WatchpointTrigger::Execute => wp.on_execute,
+                    WatchpointTrigger::Jump => wp.on_jump,
+                }
+        }) {
             self.pending_hit = Some(WatchpointHit {
                 id: wp.id,
-                trigger: WatchpointTrigger::Write,
+                trigger,
                 addr,
-                value: Some(value),
+                value,
                 pc,
             });
-            return;
         }
     }
 
     fn recompute_fast_paths(&mut self) {
+        self.has_jump = self.watchpoints.iter().any(|wp| wp.enabled && wp.on_jump);
+        self.has_execute = self
+            .watchpoints
+            .iter()
+            .any(|wp| wp.enabled && wp.on_execute);
         self.has_read = self.watchpoints.iter().any(|wp| wp.enabled && wp.on_read);
         self.has_write = self.watchpoints.iter().any(|wp| wp.enabled && wp.on_write);
     }

@@ -375,6 +375,8 @@ fn open_bus_no_partner_external_clock_receives_ff() {
 #[test]
 fn sc_write_with_bit7_restarts_transfer_using_current_sb() {
     let mut serial = Serial::new(Model::default());
+    let (tx, rx) = std::sync::mpsc::channel();
+    serial.observer = Some(Box::new(move |event| tx.send(event).unwrap()));
     serial.connect(Box::new(FixedInLinkPort::new(0x34)));
 
     serial.write(0xFF01, 0x12);
@@ -393,5 +395,8 @@ fn sc_write_with_bit7_restarts_transfer_using_current_sb() {
     serial.step(512, 512 + 4096, false, &mut if_reg);
     assert_ne!(if_reg & 0x08, 0);
     // Output buffer records the outgoing byte that was actually used.
-    assert_eq!(serial.peek_output().last().copied(), Some(0x55));
+    assert_eq!(
+        rx.try_iter().last(),
+        Some(super::SerialEvent::Transmitted(0x55))
+    );
 }

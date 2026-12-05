@@ -224,6 +224,7 @@ fn run(case: Case, model: Model) -> Result<(), String> {
             }
         }
         Check::Blargg { seconds } => {
+            let transcript = common::SerialTranscript::attach(&mut gb, false);
             let mut seen_running = false;
             let deadline = gb.cpu.cycles + seconds * SECOND;
             while gb.cpu.cycles < deadline {
@@ -256,7 +257,8 @@ fn run(case: Case, model: Model) -> Result<(), String> {
                     }
                 }
                 // Older CPU/memory ROMs use serial rather than the RAM protocol.
-                let serial = String::from_utf8_lossy(gb.mmu.serial.peek_output());
+                let bytes = transcript.read();
+                let serial = String::from_utf8_lossy(&bytes);
                 if serial.contains("Passed") {
                     return Ok(());
                 }
@@ -283,25 +285,20 @@ fn run(case: Case, model: Model) -> Result<(), String> {
             Err(format!(
                 "Blargg timeout at PC={:04X}, status={status:02X?}: {}\n{screen}",
                 gb.cpu.pc,
-                String::from_utf8_lossy(gb.mmu.serial.peek_output())
+                String::from_utf8_lossy(&transcript.read())
             ))
         }
         Check::Bully => {
+            let transcript = common::SerialTranscript::attach(&mut gb, true);
             for _ in 0..600 {
                 run_dots(&mut gb, FRAME)?;
-                if gb
-                    .mmu
-                    .serial
-                    .peek_sb_output()
-                    .windows(13)
-                    .any(|s| s == b"All tests OK!")
-                {
+                if transcript.read().windows(13).any(|s| s == b"All tests OK!") {
                     return Ok(());
                 }
             }
             Err(format!(
                 "Bully did not pass: {}",
-                String::from_utf8_lossy(gb.mmu.serial.peek_sb_output())
+                String::from_utf8_lossy(&transcript.read())
             ))
         }
         Check::Fairylake => {

@@ -4,6 +4,21 @@
 //! Frontends (desktop UI, mobile) live in separate crates and drive the core via
 //! the [`gameboy`] facade.
 
+//!
+//! Use [`GameBoy::step`] for one CPU boundary, [`GameBoy::run_for_dots`] for
+//! a bounded interval, and [`GameBoy::inspect`] for side-effect-free reads.
+//! [`debug`] describes physical memory, register edits and per-machine observations.
+//! [`save_state`] is the portable checkpoint interface. Filesystem-backed slots
+//! are available with the default `state-store` feature.
+//!
+//! ## Play a frame
+#![doc = "```"]
+#![doc = include_str!("../examples/play.rs")]
+#![doc = "```"]
+//! ## Debug and repeat a write
+#![doc = "```"]
+#![doc = include_str!("../examples/debug.rs")]
+#![doc = "```"]
 #![forbid(unsafe_code)]
 #![allow(non_snake_case)]
 #![allow(dead_code)]
@@ -11,6 +26,8 @@
 
 /// Diagnostic logging infrastructure for the emulator core.
 pub mod diagnostics;
+
+pub mod debug;
 
 /// Semantic version of this `vibe-emu-core` crate.
 ///
@@ -66,6 +83,10 @@ pub mod cpu;
 
 /// High-level facade that wires the CPU and MMU into a single machine.
 pub mod gameboy;
+
+pub use cartridge::Cartridge;
+pub use gameboy::GameBoy;
+pub use hardware::Model;
 
 /// Hardware revisions and revision-specific quirks.
 pub mod hardware;

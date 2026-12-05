@@ -91,6 +91,7 @@ fn run_until_passed_or_failed(
     max_frames: u32,
     max_dot_cycles: u64,
 ) -> Result<(), String> {
+    let transcript = crate::common::SerialTranscript::attach(gb, false);
     let mut frames = 0u32;
     let start_cycles = gb.cpu.cycles;
     let mut last_check_cycles = start_cycles;
@@ -136,7 +137,7 @@ fn run_until_passed_or_failed(
                         "screen reported Failed\nframes={frames} cycles={} lcd_enabled={}\n--- BG map @ 0x9800 (space-at-0 decode) ---\n{map_9800_space0}\n--- BG map @ 0x9C00 (space-at-0 decode) ---\n{map_9c00_space0}\n--- BG map @ 0x9800 (ascii-index decode) ---\n{map_9800_ascii}\n--- BG map @ 0x9C00 (ascii-index decode) ---\n{map_9c00_ascii}\nserial={}\n",
                         gb.cpu.cycles.wrapping_sub(start_cycles),
                         gb.mmu.ppu.lcd_enabled(),
-                        String::from_utf8_lossy(gb.mmu.serial.peek_output())
+                        String::from_utf8_lossy(&transcript.read())
                     ));
                 }
                 None => {}
@@ -156,7 +157,7 @@ fn run_until_passed_or_failed(
         "timeout waiting for Passed on-screen (max_frames={max_frames}, max_cycles={max_dot_cycles})\nframes={frames} cycles={} lcd_enabled={}\n--- BG map @ 0x9800 (space-at-0 decode) ---\n{map_9800_space0}\n--- BG map @ 0x9C00 (space-at-0 decode) ---\n{map_9c00_space0}\n--- BG map @ 0x9800 (ascii-index decode) ---\n{map_9800_ascii}\n--- BG map @ 0x9C00 (ascii-index decode) ---\n{map_9c00_ascii}\nserial={}\n",
         gb.cpu.cycles.wrapping_sub(start_cycles),
         gb.mmu.ppu.lcd_enabled(),
-        String::from_utf8_lossy(gb.mmu.serial.peek_output())
+        String::from_utf8_lossy(&transcript.read())
     ))
 }
 
