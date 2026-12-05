@@ -428,3 +428,30 @@ fn tpp1_rumble_speed_clamped() {
     let mr4 = cart.read(0xA003);
     assert_eq!(mr4 & 0x03, 1);
 }
+
+#[test]
+fn mbc1_multicart_uses_headers_at_game_slot_boundaries() {
+    for (banks, extra_headers, multicart) in [
+        (32, &[16][..], true),
+        (64, &[32, 48][..], true),
+        (64, &[1, 2][..], false),
+        (64, &[][..], false),
+        (128, &[16][..], false),
+    ] {
+        let mut rom = vec![0; banks * 0x4000];
+        for bank in 0..banks {
+            rom[bank * 0x4000 + 0x200] = bank as u8;
+        }
+        rom[0x147] = 1;
+        rom[0x148] = banks.ilog2() as u8 - 1;
+        for bank in std::iter::once(&0).chain(extra_headers) {
+            let start = bank * 0x4000 + 0x104;
+            for (i, byte) in rom[start..start + 48].iter_mut().enumerate() {
+                *byte = i as u8;
+            }
+        }
+        let mut cart = Cartridge::from_bytes(rom);
+        cart.write(0x4000, 1);
+        assert_eq!(cart.read(0x4200), if multicart { 17 } else { 33 });
+    }
+}
