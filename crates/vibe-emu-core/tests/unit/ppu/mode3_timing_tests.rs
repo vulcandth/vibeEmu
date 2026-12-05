@@ -468,7 +468,6 @@ fn raster_transfer_runs_preserve_tuned_captures_and_pixel_events() {
                                 ppu.stat_mode = MODE_TRANSFER;
                                 ppu.stat_mode_delay = 0;
                                 ppu.clock_hold_cycles = 0;
-                                ppu.dmg_startup_cycle = None;
                                 ppu.mode_clock = clock;
                                 ppu.mode3_target_cycles = 400;
                                 ppu.mode3_position_in_line = position;
@@ -527,7 +526,6 @@ fn nonvisible_transfer_runs_match_dot_state_and_event_capacity() {
                                     ppu.stat_mode = MODE_TRANSFER;
                                     ppu.stat_mode_delay = 0;
                                     ppu.clock_hold_cycles = 0;
-                                    ppu.dmg_startup_cycle = None;
                                     ppu.mode_clock = 24 + phase as u16;
                                     ppu.mode3_target_cycles = 400;
                                     ppu.mode3_position_in_line = position;
@@ -1198,6 +1196,24 @@ fn accessible_oam_write_at_scan_end_uses_last_row() {
             [0xff, 0xff, 0xab, 0xff, 0xff, 0xff, 0xff, 0xff]
         };
         assert_eq!(&ppu.oam[8..16], &expected);
+    }
+}
+
+#[test]
+fn background_enable_does_not_gate_the_scanline_counter() {
+    for model in [Model::Dmg(DmgRevision::RevC), Model::Cgb(CgbRevision::RevE)] {
+        let mut ppu = Ppu::new(model);
+        ppu.mode = MODE_HBLANK;
+        ppu.ly = 7;
+        ppu.mode0_target_cycles = MODE0_CYCLES;
+        for dot in MODE0_CYCLES - 8..MODE0_CYCLES {
+            ppu.mode_clock = dot;
+            ppu.lcdc = 0x91;
+            let enabled = ppu.read_ly(false);
+            ppu.lcdc = 0x90;
+            assert_eq!(ppu.read_ly(false), enabled, "{model:?}, HBlank dot {dot}");
+        }
+        assert_eq!(ppu.read_ly(false), 8);
     }
 }
 

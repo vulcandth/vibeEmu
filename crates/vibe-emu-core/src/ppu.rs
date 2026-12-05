@@ -124,9 +124,6 @@ const MODE0_CYCLES: u16 = 204; // HBlank
 const MODE1_CYCLES: u16 = 456; // One line during VBlank
 const MODE2_CYCLES: u16 = 80; // OAM scan
 const MODE3_CYCLES: u16 = 172; // Pixel transfer
-// DMG mode 3 peaks around 289 dots on hardware; higher estimates distort
-// HBlank timing and split effects.
-
 const DMG_HBLANK_RENDER_DELAY: u16 = 8;
 
 // Total number of T-cycles per scanline.
@@ -197,21 +194,6 @@ pub(crate) enum OamBugAccess {
     ReadDuringIncDec,
 }
 
-const DMG_STARTUP_STAGE0_END: u16 = 80;
-const DMG_STARTUP_STAGE1_END: u16 = 252;
-const DMG_STARTUP_STAGE2_END: u16 = 456;
-const DMG_STARTUP_STAGE3_END: u16 = 536;
-const DMG_STARTUP_STAGE4_END: u16 = 708;
-const DMG_STARTUP_STAGE5_END: u16 = 912;
-const DMG_STAGE2_LY1_TICK: u16 = 452;
-// Stage 5 keeps LY = 1 until just before the end of the line. The mooneye
-// lcdon_timing-GS test samples at machine cycles 174, 175 and 176 across its
-// passes (696, 700 and 704 T-cycles). It also checks that LY is still 1 at
-// machine cycle 224 (896 T-cycles) during the first pass but has advanced to 2
-// by machine cycle 226 (904 T-cycles) on the second pass. Transitioning LY at
-// 908 T-cycles satisfies both observations.
-const DMG_STAGE5_LY2_TICK: u16 = 908;
-// (no DMG-specific VRAM block ticks currently modeled here)
 const DMG_BOOT_LOGO_BYTES: usize = 0x30;
 const DMG_BOOT_LOGO_VRAM_BASE: usize = 0x0010;
 const DMG_BOOT_TRADEMARK_VRAM_BASE: usize = 0x0190;
@@ -481,9 +463,6 @@ pub struct Ppu {
     cgb_line153_ly0_triggered: bool,
     frame_counter: u64,
     lcd_off_frame_cycle_accum: u32,
-    dmg_startup_cycle: Option<u16>,
-    dmg_startup_stage: Option<usize>,
-    dmg_post_startup_line2: bool,
     #[cfg(feature = "ppu-trace")]
     #[serde(skip)]
     debug_lcd_enable_timer: Option<u64>,
@@ -557,8 +536,6 @@ pub struct Ppu {
     pending_reg_write_count: usize,
     #[serde(with = "crate::save_state::arrays")]
     pending_reg_writes: [PendingRegWrite; PENDING_REG_WRITES_MAX],
-    dmg_prev_line_window_active: bool,
-    dmg_prev2_line_window_active: bool,
 }
 
 impl std::fmt::Debug for Ppu {
@@ -891,7 +868,6 @@ impl Ppu {
             && self.mode3_obj_fetch_event_count <= MODE3_REG_EVENTS_MAX
             && self.mode3_pop_event_count <= MODE3_POP_EVENTS_MAX
             && self.pending_reg_write_count <= PENDING_REG_WRITES_MAX
-            && self.dmg_startup_stage.is_none_or(|v| v <= 6)
             && self.line_sprites.iter().all(|s| {
                 s.oam_index < TOTAL_SPRITES
                     && (-8..=247).contains(&s.x)
@@ -1020,9 +996,6 @@ impl Ppu {
             cgb_line153_ly0_triggered: false,
             frame_counter: 0,
             lcd_off_frame_cycle_accum: 0,
-            dmg_startup_cycle: None,
-            dmg_startup_stage: None,
-            dmg_post_startup_line2: false,
             dmg_palette: DMG_PALETTE,
             dmg_bgp_write_sample: DmgBgpWriteSample::default(),
 
@@ -1063,8 +1036,6 @@ impl Ppu {
             mode3_pop_events: [Mode3PopEvent::default(); MODE3_POP_EVENTS_MAX],
             pending_reg_write_count: 0,
             pending_reg_writes: [PendingRegWrite::default(); PENDING_REG_WRITES_MAX],
-            dmg_prev_line_window_active: false,
-            dmg_prev2_line_window_active: false,
             #[cfg(feature = "ppu-trace")]
             debug_lcd_enable_timer: None,
             #[cfg(feature = "ppu-trace")]
@@ -1311,10 +1282,6 @@ impl Ppu {
     fn begin_mode3_line(&mut self) {
         self.dmg_final_bg_color = None;
         self.hblank_stat_blocked = false;
-        if self.ly == 0 && !self.cgb() {
-            self.dmg_prev_line_window_active = false;
-            self.dmg_prev2_line_window_active = false;
-        }
         self.mode3_lcdc_base = self.lcdc;
         self.mode3_lcdc_event_count = 0;
         self.mode3_scx_base = self.scx;
@@ -2491,9 +2458,6 @@ impl Ppu {
     pub fn skip_startup_for_test(&mut self) {
         self.lcd_startup_blank = false;
         self.cgb_lcd_startup = false;
-        self.dmg_startup_cycle = None;
-        self.dmg_startup_stage = None;
-        self.dmg_post_startup_line2 = false;
         self.lcd_off_frame_cycle_accum = 0;
         self.set_mode(MODE_OAM);
         self.mode_clock = 0;
@@ -2947,18 +2911,6 @@ impl Ppu {
             } else if self.held_lyc_irq_match.take().is_some() {
                 self.stat_irq_dirty = true;
             }
-            if coincide
-                && !self.cgb()
-                && let Some(stage) = self.dmg_startup_stage
-                && stage == 2
-                && self.ly_for_comparison == 1
-                && self.lyc == 1
-                && self
-                    .dmg_startup_cycle
-                    .is_some_and(|cycle| cycle < DMG_STARTUP_STAGE2_END)
-            {
-                coincide = false;
-            }
             if self.lyc_eq_ly != coincide {
                 self.lyc_eq_ly = coincide;
                 self.stat_irq_dirty = true;
@@ -3102,7 +3054,7 @@ impl Ppu {
         {
             return true;
         }
-        self.oam_accessible_internal(true)
+        !matches!(self.mode, MODE_OAM | MODE_TRANSFER)
     }
 
     /// Returns `true` if OAM is accessible for a normal-speed CPU write.
@@ -3132,7 +3084,7 @@ impl Ppu {
                 return true;
             }
         }
-        self.oam_accessible_internal(false)
+        !matches!(self.mode, MODE_OAM | MODE_TRANSFER)
     }
 
     /// Commit an accessible CPU write, including DMG scan-boundary corruption.
@@ -3186,62 +3138,6 @@ impl Ppu {
     pub fn oam_accessible(&self) -> bool {
         // Backwards-compatible helper (historically used for both reads and writes).
         self.oam_read_accessible()
-    }
-
-    fn oam_accessible_internal(&self, is_read: bool) -> bool {
-        if self.mode == MODE_TRANSFER {
-            return false;
-        }
-
-        if self.mode == MODE_OAM {
-            // DMG LCD-enable quirk (mooneye lcdon_write_timing-GS): during the
-            // final few cycles of the first mode-2 periods after enabling the
-            // PPU, OAM writes can slip through even though reads remain blocked.
-            if !self.cgb()
-                && !is_read
-                && self.mode_clock >= MODE2_CYCLES.saturating_sub(4)
-                && (self.dmg_startup_stage == Some(3) || self.dmg_post_startup_line2)
-            {
-                return true;
-            }
-            return false;
-        }
-
-        let mut allow = true;
-        if !self.cgb()
-            && let Some(stage) = self.dmg_startup_stage
-        {
-            // DMG LCD-enable quirk: OAM reads become blocked slightly earlier
-            // than writes around the LY transition ticks (mooneye lcdon_timing-GS
-            // vs lcdon_write_timing-GS).
-            allow = match stage {
-                0 => true,
-                1 | 3 | 4 => false,
-                2 => {
-                    if is_read {
-                        self.dmg_startup_cycle
-                            .is_none_or(|cycle| cycle < DMG_STAGE2_LY1_TICK)
-                    } else {
-                        true
-                    }
-                }
-                5 if is_read => self
-                    .dmg_startup_cycle
-                    .is_none_or(|cycle| cycle < DMG_STAGE5_LY2_TICK),
-                _ => true,
-            };
-            #[cfg(feature = "ppu-trace")]
-            if stage <= 5 {
-                ppu_trace!(
-                    "oam stage={} cycle={:?} is_read={} allow={}",
-                    stage,
-                    self.dmg_startup_cycle,
-                    is_read,
-                    allow
-                );
-            }
-        }
-        allow
     }
 
     fn oam_bug_current_row(&self) -> Option<usize> {
@@ -3676,7 +3572,7 @@ impl Ppu {
                 return true;
             }
         }
-        self.vram_accessible_internal(true)
+        self.vram_accessible_internal()
     }
 
     /// Returns `true` if VRAM is accessible for CPU writes in the current PPU mode.
@@ -3689,7 +3585,7 @@ impl Ppu {
         {
             return true;
         }
-        self.vram_accessible_internal(false)
+        self.vram_accessible_internal()
     }
 
     /// Returns `true` if VRAM is accessible for CPU reads (backwards-compatible helper).
@@ -3698,7 +3594,7 @@ impl Ppu {
         self.vram_read_accessible()
     }
 
-    fn vram_accessible_internal(&self, is_read: bool) -> bool {
+    fn vram_accessible_internal(&self) -> bool {
         // At normal speed the CGB's VRAM lock follows the mode transition.
         // A CPU access aligned with dot zero can still reach the bus.
         if self.cgb()
@@ -3716,74 +3612,7 @@ impl Ppu {
                 return true;
             }
         }
-        if self.mode == MODE_TRANSFER {
-            #[cfg(feature = "ppu-trace")]
-            {
-                if let Some(stage) = self.dmg_startup_stage {
-                    if stage <= 5 {
-                        ppu_trace!(
-                            "vram blocked by mode stage={} cycle={:?} mode_clock={}",
-                            stage,
-                            self.dmg_startup_cycle,
-                            self.mode_clock
-                        );
-                    }
-                } else {
-                    ppu_trace!(
-                        "vram blocked by mode stage=<none> cycle={:?} mode_clock={}",
-                        self.dmg_startup_cycle,
-                        self.mode_clock
-                    );
-                }
-            }
-            return false;
-        }
-
-        // DMG LCD-enable quirk (mooneye lcdon_timing-GS): on the first two mode-2
-        // periods after enabling the PPU, VRAM becomes inaccessible a few cycles
-        // before STAT reports the transition to mode 3.
-        if is_read
-            && !self.cgb()
-            && self.mode == MODE_OAM
-            && self.mode_clock >= MODE2_CYCLES.saturating_sub(4)
-            && (self.dmg_startup_stage == Some(3) || self.dmg_post_startup_line2)
-        {
-            return false;
-        }
-
-        let mut allow = true;
-        if !self.cgb()
-            && let Some(stage) = self.dmg_startup_stage
-        {
-            allow = match stage {
-                0 | 2 => true,
-                1 | 4 => false,
-                3 => true,
-                5 => true,
-                _ => true,
-            };
-            #[cfg(feature = "ppu-trace")]
-            {
-                ppu_trace!(
-                    "vram stage={:?} cycle={:?} mode={} mode_clock={} allow={}",
-                    self.dmg_startup_stage,
-                    self.dmg_startup_cycle,
-                    self.mode,
-                    self.mode_clock,
-                    allow
-                );
-            }
-        }
-        allow
-    }
-
-    pub(crate) fn debug_startup_snapshot(&self) -> (Option<usize>, Option<u16>, u8, u16) {
-        (
-            self.dmg_startup_stage,
-            self.dmg_startup_cycle,
-            self.mode,
-            self.mode_clock,
-        )
+        self.mode != MODE_TRANSFER
     }
 
     pub(crate) fn read_ly(&self, double_speed: bool) -> u8 {
@@ -3831,18 +3660,13 @@ impl Ppu {
                 }
             }
         }
-        if self.lcdc & 0x80 != 0
-            && self.lcdc & 0x01 != 0
-            && self.mode == MODE_HBLANK
-            && self.dmg_startup_cycle.is_none()
-            && !self.cgb_lcd_startup
-        {
-            if self.mode_clock + ahead >= self.dmg_hblank_ly_advance_cycle() {
+        if self.lcdc & 0x80 != 0 && self.mode == MODE_HBLANK && !self.cgb_lcd_startup {
+            if self.mode_clock + ahead >= self.mode0_target_cycles {
                 ly = self.next_visible_ly();
             } else if cgb {
                 // During the counter transition both old and new LY bits
                 // drive the read bus. AGE lcd-align-ly samples this window.
-                if self.mode_clock + glitch_lead >= self.dmg_hblank_ly_advance_cycle() {
+                if self.mode_clock + glitch_lead >= self.mode0_target_cycles {
                     ly &= self.next_visible_ly();
                 }
             }
@@ -4008,17 +3832,16 @@ impl Ppu {
         };
 
         #[cfg(feature = "ppu-trace")]
-        if !self.cgb() && (self.dmg_startup_cycle.is_some() || self.ly < 5) {
+        if !self.cgb() && self.ly < 5 {
             match addr {
                 0xFF41 | 0xFF44 => {
                     ppu_trace!(
-                        "DMG read {:04X} -> {:02X} (ly={} mode={} mode_clock={} dmg_cycle={:?})",
+                        "DMG read {:04X} -> {:02X} (ly={} mode={} mode_clock={})",
                         addr,
                         value,
                         self.ly,
                         self.mode,
-                        self.mode_clock,
-                        self.dmg_startup_cycle
+                        self.mode_clock
                     );
                 }
                 _ => {}
@@ -4098,9 +3921,7 @@ impl Ppu {
                     self.dmg_abort_mode3_object_fetch();
                 }
                 if was_on && self.lcdc & 0x80 == 0 {
-                    // LCD disable ends the skipped-boot timing hold on both
-                    // models. A subsequent enable starts a fresh LCD clock,
-                    // even if the game turns it off immediately after boot.
+                    // The next enable establishes a fresh LCD clock phase.
                     self.clock_hold_cycles = 0;
                     // The late-line-153 flag also applies to skipped DMG boot.
                     // Retaining it ends the restarted LCD's VBlank at line 144.
@@ -4129,11 +3950,6 @@ impl Ppu {
                     {
                         self.debug_lcd_enable_timer = None;
                     }
-                    self.dmg_startup_cycle = None;
-                    self.dmg_startup_stage = None;
-                    self.dmg_post_startup_line2 = false;
-                    self.dmg_prev_line_window_active = false;
-                    self.dmg_prev2_line_window_active = false;
                 }
                 if !was_on && self.lcdc & 0x80 != 0 {
                     self.dmg_lcd_restarted = self.is_dmg_mode();
@@ -4151,9 +3967,6 @@ impl Ppu {
                         self.debug_lcd_enable_timer = Some(0);
                         self.debug_prev_mode = self.mode;
                     }
-                    self.dmg_startup_cycle = None;
-                    self.dmg_startup_stage = None;
-                    self.dmg_post_startup_line2 = false;
                     // LCD enable begins an 80-dot mode-0 interval without
                     // scanning OAM, followed by the first pixel transfer.
                     self.cgb_lcd_startup = true;
@@ -4474,10 +4287,6 @@ impl Ppu {
         }
     }
 
-    fn dmg_hblank_ly_advance_cycle(&self) -> u16 {
-        self.mode0_target_cycles
-    }
-
     fn lyc_irq_lead(&self) -> u16 {
         if self.switched_lcd_double_speed() {
             1
@@ -4667,8 +4476,6 @@ impl Ppu {
     fn render_scanline(&mut self) {
         if self.lcdc & 0x80 == 0 || self.ly as usize >= SCREEN_HEIGHT {
             self.dmg_final_bg_color = None;
-            self.dmg_prev_line_window_active = false;
-            self.dmg_prev2_line_window_active = false;
             return;
         }
 
@@ -5348,7 +5155,6 @@ impl Ppu {
             || self.lyc_write_irq_delay != 0
             || self.stat_irq_dirty
             || self.dmg_mode2_vblank_irq_pending
-            || (!self.cgb() && self.dmg_startup_cycle.is_some())
         {
             return 0;
         }
@@ -5450,7 +5256,6 @@ impl Ppu {
             && self.lyc_write_irq_delay == 0
             && !self.stat_irq_dirty
             && !self.dmg_mode2_vblank_irq_pending
-            && (self.cgb() || self.dmg_startup_cycle.is_none())
         {
             match self.mode {
                 MODE_TRANSFER
@@ -5609,28 +5414,6 @@ impl Ppu {
             if self.lcdc & 0x80 == 0 {
                 self.advance_lcd_off(increment, if_reg);
                 continue;
-            }
-
-            if !self.cgb()
-                && let Some(prev_cycle) = self.dmg_startup_cycle
-            {
-                if prev_cycle < DMG_STARTUP_STAGE5_END {
-                    let mut new_cycle = prev_cycle + increment;
-                    if new_cycle > DMG_STARTUP_STAGE5_END {
-                        new_cycle = DMG_STARTUP_STAGE5_END;
-                    }
-                    self.handle_dmg_startup(prev_cycle, new_cycle, if_reg);
-                    if new_cycle >= DMG_STARTUP_STAGE5_END {
-                        self.dmg_startup_cycle = None;
-                    } else {
-                        self.dmg_startup_cycle = Some(new_cycle);
-                    }
-                    self.refresh_stat_irq_if_dirty(if_reg);
-                    continue;
-                } else {
-                    self.dmg_startup_cycle = None;
-                    self.dmg_startup_stage = None;
-                }
             }
 
             // LY and its comparison phase stay fixed throughout transfer.
@@ -5859,9 +5642,6 @@ impl Ppu {
                             for _ in 0..(-self.mode3_render_offset()).max(0) {
                                 self.mode3_latch_sprite_attributes::<BATCH_TRANSFER>();
                             }
-                        }
-                        if self.dmg_post_startup_line2 {
-                            self.dmg_post_startup_line2 = false;
                         }
                         #[cfg(feature = "ppu-trace")]
                         if let Some(after) = debug_cycles_after
@@ -6984,170 +6764,6 @@ impl Ppu {
 
         if window_drawn {
             self.win_line_counter = self.win_line_counter.wrapping_add(1);
-        }
-    }
-
-    fn dmg_startup_stage_bounds(stage: usize) -> (u16, u16) {
-        match stage {
-            0 => (0, DMG_STARTUP_STAGE0_END),
-            1 => (DMG_STARTUP_STAGE0_END, DMG_STARTUP_STAGE1_END),
-            2 => (DMG_STARTUP_STAGE1_END, DMG_STARTUP_STAGE2_END),
-            3 => (DMG_STARTUP_STAGE2_END, DMG_STARTUP_STAGE3_END),
-            4 => (DMG_STARTUP_STAGE3_END, DMG_STARTUP_STAGE4_END),
-            5 => (DMG_STARTUP_STAGE4_END, DMG_STARTUP_STAGE5_END),
-            _ => (DMG_STARTUP_STAGE5_END, DMG_STARTUP_STAGE5_END),
-        }
-    }
-
-    fn dmg_startup_stage_for_cycle(cycle: u16) -> usize {
-        if cycle < DMG_STARTUP_STAGE0_END {
-            0
-        } else if cycle < DMG_STARTUP_STAGE1_END {
-            1
-        } else if cycle < DMG_STARTUP_STAGE2_END {
-            2
-        } else if cycle < DMG_STARTUP_STAGE3_END {
-            3
-        } else if cycle < DMG_STARTUP_STAGE4_END {
-            4
-        } else if cycle < DMG_STARTUP_STAGE5_END {
-            5
-        } else {
-            6
-        }
-    }
-
-    fn handle_dmg_startup(&mut self, mut prev_cycle: u16, mut new_cycle: u16, _if_reg: &mut u8) {
-        if new_cycle > DMG_STARTUP_STAGE5_END {
-            new_cycle = DMG_STARTUP_STAGE5_END;
-        }
-
-        while prev_cycle < new_cycle {
-            let stage = Self::dmg_startup_stage_for_cycle(prev_cycle);
-            self.dmg_startup_stage = Some(stage);
-            let (stage_start, stage_end) = Self::dmg_startup_stage_bounds(stage);
-            let segment_end = new_cycle.min(stage_end);
-            if prev_cycle == stage_start {
-                self.update_lyc_compare();
-                #[cfg(feature = "ppu-trace")]
-                ppu_trace!(
-                    "startup stage={} start ly={} lyc={} lyc_eq_ly={} stat={:02X}",
-                    stage,
-                    self.ly,
-                    self.lyc,
-                    self.lyc_eq_ly,
-                    (self.stat & 0x78)
-                        | 0x80
-                        | (self.mode & 0x03)
-                        | if self.lyc_eq_ly { 0x04 } else { 0 }
-                );
-            }
-            #[cfg(feature = "ppu-trace")]
-            ppu_trace!(
-                "startup segment prev={} end={} stage={} ly={}",
-                prev_cycle,
-                segment_end,
-                stage,
-                self.ly
-            );
-
-            match stage {
-                0 => {
-                    self.set_mode(MODE_HBLANK);
-                    self.mode_clock = segment_end - stage_start;
-                    if segment_end == stage_end {
-                        self.set_mode(MODE_TRANSFER);
-                        self.mode_clock = 0;
-                    }
-                }
-                1 => {
-                    self.set_mode(MODE_TRANSFER);
-                    self.mode_clock = segment_end - stage_start;
-                    if segment_end == stage_end {
-                        self.render_scanline();
-                        self.set_mode(MODE_HBLANK);
-                        self.mode_clock = 0;
-                    }
-                }
-                2 => {
-                    self.set_mode(MODE_HBLANK);
-                    self.mode_clock = segment_end - stage_start;
-                    if self.ly == 0
-                        && prev_cycle < DMG_STAGE2_LY1_TICK
-                        && segment_end >= DMG_STAGE2_LY1_TICK
-                    {
-                        self.ly = 1;
-                        self.ly_for_comparison = 1;
-                        self.dmg_startup_cycle = Some(DMG_STAGE2_LY1_TICK);
-                        self.update_lyc_compare();
-                        #[cfg(feature = "ppu-trace")]
-                        ppu_trace!("startup ly->1 at {}", DMG_STAGE2_LY1_TICK);
-                    }
-                    if segment_end == stage_end {
-                        self.set_mode(MODE_OAM);
-                        self.mode_clock = 0;
-                        self.dmg_startup_cycle = Some(segment_end);
-                        self.update_lyc_compare();
-                    }
-                }
-                3 => {
-                    self.set_mode(MODE_OAM);
-                    self.mode_clock = segment_end - stage_start;
-                    if self.ly == 0
-                        && prev_cycle < DMG_STAGE2_LY1_TICK
-                        && segment_end >= DMG_STAGE2_LY1_TICK
-                    {
-                        self.ly = 1;
-                        self.ly_for_comparison = 1;
-                        self.update_lyc_compare();
-                        #[cfg(feature = "ppu-trace")]
-                        ppu_trace!("startup ly->1 at {}", DMG_STAGE2_LY1_TICK);
-                    }
-                    if segment_end == stage_end {
-                        self.set_mode(MODE_TRANSFER);
-                        self.mode_clock = 0;
-                    }
-                }
-                4 => {
-                    self.set_mode(MODE_TRANSFER);
-                    self.mode_clock = segment_end - stage_start;
-                    if segment_end == stage_end {
-                        self.render_scanline();
-                        self.set_mode(MODE_HBLANK);
-                        self.mode_clock = 0;
-                    }
-                }
-                5 => {
-                    self.set_mode(MODE_HBLANK);
-                    self.mode_clock = segment_end - stage_start;
-                    if self.ly == 1
-                        && prev_cycle < DMG_STAGE5_LY2_TICK
-                        && segment_end >= DMG_STAGE5_LY2_TICK
-                    {
-                        self.ly = 2;
-                        self.ly_for_comparison = 2;
-                        self.update_lyc_compare();
-                        self.dmg_post_startup_line2 = true;
-                        #[cfg(feature = "ppu-trace")]
-                        ppu_trace!("startup ly->2 at {}", DMG_STAGE5_LY2_TICK);
-                    }
-                    if segment_end == stage_end {
-                        self.set_mode(MODE_OAM);
-                        self.mode_clock = 0;
-                        self.dmg_startup_stage = None;
-                    }
-                }
-                _ => {}
-            }
-
-            prev_cycle = segment_end;
-            self.dmg_startup_cycle = Some(segment_end);
-        }
-
-        if new_cycle < DMG_STARTUP_STAGE5_END {
-            self.dmg_startup_stage = Some(Self::dmg_startup_stage_for_cycle(new_cycle));
-        } else {
-            self.dmg_startup_stage = None;
         }
     }
 

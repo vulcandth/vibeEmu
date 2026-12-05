@@ -1102,20 +1102,19 @@ impl Mmu {
                     let value = self.ppu.vram[self.ppu.vram_bank][(addr - 0x8000) as usize];
                     #[cfg(feature = "ppu-trace")]
                     {
-                        let (stage, cycle, mode, mode_clock) = self.ppu.debug_startup_snapshot();
+                        let mode = self.ppu.mode();
+                        let mode_clock = self.ppu.mode_clock();
                         let pc_str = self
                             .last_cpu_pc
                             .map(|p| format!("{:04X}", p))
                             .unwrap_or_else(|| "<none>".to_string());
                         core_trace!(
                             target: "vibe_emu_core::ppu",
-                            "VRAM read allow addr={:04X} val={:02X} bank={} pc={} stage={:?} cycle={:?} mode={} mode_clock={}",
+                            "VRAM read allow addr={:04X} val={:02X} bank={} pc={} mode={} mode_clock={}",
                             addr,
                             value,
                             self.ppu.vram_bank,
                             pc_str,
-                            stage,
-                            cycle,
                             mode,
                             mode_clock
                         );
@@ -1124,19 +1123,18 @@ impl Mmu {
                 } else {
                     #[cfg(feature = "ppu-trace")]
                     {
-                        let (stage, cycle, mode, mode_clock) = self.ppu.debug_startup_snapshot();
+                        let mode = self.ppu.mode();
+                        let mode_clock = self.ppu.mode_clock();
                         let pc_str = self
                             .last_cpu_pc
                             .map(|p| format!("{:04X}", p))
                             .unwrap_or_else(|| "<none>".to_string());
                         core_trace!(
                             target: "vibe_emu_core::ppu",
-                            "VRAM read blocked addr={:04X} bank={} pc={} stage={:?} cycle={:?} mode={} mode_clock={}",
+                            "VRAM read blocked addr={:04X} bank={} pc={} mode={} mode_clock={}",
                             addr,
                             self.ppu.vram_bank,
                             pc_str,
-                            stage,
-                            cycle,
                             mode,
                             mode_clock
                         );
@@ -1167,10 +1165,10 @@ impl Mmu {
                             .unwrap_or_else(|| "<none>".to_string());
                         let (mode, mode_clock, accessed_row, row) =
                             self.ppu.debug_oam_bug_snapshot();
-                        let (stage, cycle, _, _) = self.ppu.debug_startup_snapshot();
+
                         core_trace!(
                             target: "vibe_emu_core::oambug",
-                            "read ok pc={} addr={:04X} val={:02X} ppu_mode={} mode_clock={} accessed_oam_row={:?} row={:?} dmg_stage={:?} dmg_cycle={:?}",
+                            "read ok pc={} addr={:04X} val={:02X} ppu_mode={} mode_clock={} accessed_oam_row={:?} row={:?}",
                             pc_str,
                             addr,
                             val,
@@ -1178,8 +1176,6 @@ impl Mmu {
                             mode_clock,
                             accessed_row,
                             row,
-                            stage,
-                            cycle
                         );
                     }
                     val
@@ -1196,10 +1192,10 @@ impl Mmu {
                                 .unwrap_or_else(|| "<none>".to_string());
                             let (mode, mode_clock, accessed_row, row) =
                                 self.ppu.debug_oam_bug_snapshot();
-                            let (stage, cycle, _, _) = self.ppu.debug_startup_snapshot();
+
                             core_trace!(
                                 target: "vibe_emu_core::oambug",
-                                "read blocked pc={} addr={:04X} access={:?} ppu_mode={} mode_clock={} accessed_oam_row={:?} row={:?} dmg_stage={:?} dmg_cycle={:?}",
+                                "read blocked pc={} addr={:04X} access={:?} ppu_mode={} mode_clock={} accessed_oam_row={:?} row={:?}",
                                 pc_str,
                                 addr,
                                 access,
@@ -1207,8 +1203,6 @@ impl Mmu {
                                 mode_clock,
                                 accessed_row,
                                 row,
-                                stage,
-                                cycle
                             );
                         }
                         self.ppu.oam_bug_access(addr, access);
@@ -1492,17 +1486,16 @@ impl Mmu {
                         .last_cpu_pc
                         .map(|p| format!("{:04X}", p))
                         .unwrap_or_else(|| "<none>".to_string());
-                    let (stage, cycle, mode, mode_clock) = self.ppu.debug_startup_snapshot();
+                    let mode = self.ppu.mode();
+                    let mode_clock = self.ppu.mode_clock();
                     core_trace!(
                         target: "vibe_emu_core::lcdc",
-                        "VRAM write pc={} addr={:04X} val={:02X} bank={} allow={} dmg_stage={:?} dmg_cycle={:?} ppu_mode={} mode_clock={}",
+                        "VRAM write pc={} addr={:04X} val={:02X} bank={} allow={} ppu_mode={} mode_clock={}",
                         pc_str,
                         addr,
                         val,
                         self.ppu.vram_bank,
                         allow,
-                        stage,
-                        cycle,
                         mode,
                         mode_clock
                     );
@@ -1547,16 +1540,15 @@ impl Mmu {
                         .last_cpu_pc
                         .map(|p| format!("{:04X}", p))
                         .unwrap_or_else(|| "<none>".to_string());
-                    let (stage, cycle, mode, mode_clock) = self.ppu.debug_startup_snapshot();
+                    let mode = self.ppu.mode();
+                    let mode_clock = self.ppu.mode_clock();
                     core_trace!(
                         target: "vibe_emu_core::lcdc",
-                        "OAM write pc={} addr={:04X} val={:02X} allow={} dmg_stage={:?} dmg_cycle={:?} ppu_mode={} mode_clock={}",
+                        "OAM write pc={} addr={:04X} val={:02X} allow={} ppu_mode={} mode_clock={}",
                         pc_str,
                         addr,
                         val,
                         allow,
-                        stage,
-                        cycle,
                         mode,
                         mode_clock
                     );
@@ -1577,10 +1569,10 @@ impl Mmu {
                             .unwrap_or_else(|| "<none>".to_string());
                         let (mode, mode_clock, accessed_row, row) =
                             self.ppu.debug_oam_bug_snapshot();
-                        let (stage, cycle, _, _) = self.ppu.debug_startup_snapshot();
+
                         core_trace!(
                             target: "vibe_emu_core::oambug",
-                            "write blocked pc={} addr={:04X} val={:02X} access={:?} ppu_mode={} mode_clock={} accessed_oam_row={:?} row={:?} dmg_stage={:?} dmg_cycle={:?}",
+                            "write blocked pc={} addr={:04X} val={:02X} access={:?} ppu_mode={} mode_clock={} accessed_oam_row={:?} row={:?}",
                             pc_str,
                             addr,
                             val,
@@ -1589,8 +1581,6 @@ impl Mmu {
                             mode_clock,
                             accessed_row,
                             row,
-                            stage,
-                            cycle
                         );
                     }
                     self.ppu.oam_bug_access(addr, access);
