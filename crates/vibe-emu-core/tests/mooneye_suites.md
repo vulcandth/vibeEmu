@@ -49,8 +49,10 @@ hardware capture.
   The final hex digit gives CLK, RD, WR and MREQ levels, most significant first.
   The captured read build stored $00. In the distributed read ROM the last
   instruction that changes A before the stores is its LY read at $90. The
-  three SRAM/WRAM/echo payloads are therefore $90, with their address,
-  control, drive intervals and every other payload taken from the capture.
+  SRAM and WRAM stores therefore supply $90. The read from $FDFF mirrors
+  $DDFF, which the ROM never writes. The harness initializes $DDFF to the
+  $00 observed in the VCD. Address, control, drive intervals and every
+  other payload come from the capture.
   The write ROM drives $00 itself.
 - The SGB SCX ROM programs a checkerboard and halts on line 8 while waiting
   for HBlank. Its bundled SCX is zero. The harness compares 66 two-dot VRAM

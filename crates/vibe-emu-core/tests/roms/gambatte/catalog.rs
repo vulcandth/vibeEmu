@@ -247,6 +247,30 @@ fn collect_roms(root: &Path) -> Result<Vec<PathBuf>, String> {
     Ok(roms)
 }
 
+fn dmg08_wram() -> &'static [u8] {
+    use sha2::{Digest, Sha256};
+
+    static CAPTURE: OnceLock<Vec<u8>> = OnceLock::new();
+    CAPTURE.get_or_init(|| {
+        let path = common::rom_path("gambatte/wram_dumper_dmg08.bin");
+        if !path.is_file() {
+            common::download_file(
+                "https://raw.githubusercontent.com/pokemon-speedrunning/gambatte-core/5a41a68c25402421fb1983ddadc9faf2418ddb0f/test/hwtests/wram_dumper_dmg08.bin",
+                &path,
+            );
+        }
+        let mut bytes = fs::read(path).expect("failed to read Gambatte's DMG-08 WRAM capture");
+        assert_eq!(
+            common::hex_digest(&Sha256::digest(&bytes)),
+            "7e61bddb1ad17637da2f761e334b3b56a87628824f29657c54a5a4cc0511533a"
+        );
+        // The dumper attempts all eight CGB banks. Only the first 8 KiB
+        // map to distinct physical cells on its DMG-08 reference unit.
+        bytes.truncate(0x2000);
+        bytes
+    })
+}
+
 fn execute_mode(
     rom: &Path,
     mode: Mode,
@@ -262,6 +286,11 @@ fn execute_mode(
     let cart = Cartridge::from_bytes(rom_data);
     let mut gb = GameBoy::new(model);
     if mode == Mode::Dmg {
+        // Some probes read uninitialized memory. Use the same specimen's
+        // power-on state for every DMG probe that compares its observations.
+        gb.mmu.wram[..2]
+            .as_flattened_mut()
+            .copy_from_slice(dmg08_wram());
         // The DMG-08 reference unit samples the written BGP on the write
         // dot. AGE's photographed DMG-C instead samples the bitwise OR.
         gb.mmu

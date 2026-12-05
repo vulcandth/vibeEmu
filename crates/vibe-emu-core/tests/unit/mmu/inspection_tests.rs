@@ -229,6 +229,32 @@ fn joypad_irq_observes_falling_pin_levels_on_key_and_row_changes() {
 }
 
 #[test]
+fn oam_dma_high_source_pages_follow_the_model_bus_wiring() {
+    for model in [Model::default(), Model::Cgb(CgbRevision::RevE)] {
+        let mut mmu = Mmu::new(model);
+        mmu.write_byte(0xff40, 0);
+        for page in [0xde_u8, 0xdf, 0xfe, 0xff] {
+            for seed in [0x00, 0x42, 0xff] {
+                let data: [u8; 160] = std::array::from_fn(|i| (i as u8).wrapping_mul(13) ^ seed);
+                let base = u16::from(page & !0x20) << 8;
+                for (index, &byte) in data.iter().enumerate() {
+                    mmu.write_byte(base + index as u16, byte);
+                }
+                mmu.ppu.oam.fill(0x55);
+                mmu.write_byte(0xff46, page);
+                mmu.dma_step(648);
+                let expected = if model.is_cgb() && page >= 0xe0 {
+                    [0xff; 160]
+                } else {
+                    data
+                };
+                assert_eq!(mmu.ppu.oam, expected, "{model:?}, page {page:02x}");
+            }
+        }
+    }
+}
+
+#[test]
 fn power_on_wram_tracks_cell_polarity_without_excluding_byte_values() {
     for model in [
         Model::default(),
