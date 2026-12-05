@@ -116,8 +116,9 @@ impl GameBoy {
 
     /// Wait for the next frame for at most the specified dot budget plus
     /// instruction overshoot. An already completed frame does not satisfy
-    /// this request. Inspect the returned reason and service serial yields
-    /// before calling again with the remaining budget.
+    /// this request. This has the same stop conditions as [`Self::run_for_dots`].
+    /// Inspect the returned reason and service serial yields before calling
+    /// again with the remaining budget.
     pub fn run_until_frame(&mut self, max_dots: u64) -> RunResult {
         self.run_until(max_dots, &[])
     }

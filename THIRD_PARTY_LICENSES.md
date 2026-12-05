@@ -7011,7 +7011,7 @@ SOFTWARE.
 ### MIT License
 
 Used by:
-- [vibe-emu-core 0.0.3](https://github.com/vulcandth/vibeEmu)
+- [vibe-emu-core 0.1.0](https://github.com/vulcandth/vibeEmu)
 - [vibe-emu-mobile 0.0.1](https://github.com/vulcandth/vibeEmu)
 - [vibe-emu-mobile-sys 0.0.1](https://github.com/vulcandth/vibeEmu)
 - [vibe-emu-ui 0.0.1](https://github.com/vulcandth/vibeEmu)

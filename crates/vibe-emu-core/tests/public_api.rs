@@ -551,3 +551,182 @@ fn interrupt_entry_reports_the_stack_write_without_an_instruction_pc() {
         }
     )));
 }
+
+#[test]
+fn player_can_copy_frames_and_reconcile_input_without_a_joypad_edge() {
+    let mut gb = GameBoy::new(Model::Sgb);
+    let mut pixels = vec![u32::MAX; 1];
+    for source in [
+        FrameSource::Display,
+        FrameSource::GameArea,
+        FrameSource::Lcd,
+    ] {
+        let frame = gb.frame(source);
+        frame.copy_to(&mut pixels);
+        let (width, height) = frame.dimensions();
+        assert_eq!(pixels.len(), width * height);
+        assert!(frame.rows().eq(pixels.chunks_exact(width)));
+        assert_eq!(frame.contiguous_pixels().is_some(), width == frame.stride());
+    }
+
+    gb.edit().write(0xff00, 0x10).unwrap();
+    gb.edit().write(0xff0f, 0).unwrap();
+    let held = Buttons::default().with(Button::A, true);
+    gb.restore_buttons(Player::One, held);
+    assert_eq!(gb.inspect().peek(0xff00) & 1, 0);
+    assert_eq!(gb.inspect().timer().requested & 0x10, 0);
+    gb.set_buttons(Player::One, held.with(Button::A, false));
+    gb.set_buttons(Player::One, held);
+    assert_ne!(gb.inspect().timer().requested & 0x10, 0);
+}
+
+#[test]
+fn host_can_clock_an_external_transfer_and_reuse_the_endpoint() {
+    use vibe_emu_core::serial::NullLinkPort;
+    let mut gb = machine(&[0x18, 0xfe]);
+    let mut open = gb.replace_link(Box::new(NullLinkPort::new(true)));
+    assert_eq!(open.transfer(0x42), 0xff);
+    gb.edit().write(0xff0f, 0).unwrap();
+    gb.edit().write(0xff01, 0x96).unwrap();
+    gb.edit().write(0xff02, 0x80).unwrap();
+    assert_eq!(gb.pending_external_byte(), Some(0x96));
+    assert_eq!(gb.run_for_dots(64).stop, RunStop::Serial);
+    gb.clock_link(7);
+    assert!(gb.inspect().serial().active);
+    assert_eq!(gb.inspect().timer().requested & 8, 0);
+    gb.clock_link(1);
+    assert_eq!(gb.pending_external_byte(), None);
+    assert_eq!(gb.inspect().serial().data, 0x96);
+    assert_ne!(gb.inspect().timer().requested & 8, 0);
+    let mut loopback = gb.take_link();
+    assert_eq!(loopback.transfer(0x42), 0x42);
+}
+
+#[test]
+fn a_host_can_round_trip_an_installed_cartridge_battery() {
+    let mut gb = GameBoy::default();
+    assert!(gb.export_battery(UNIX_EPOCH).is_none());
+    let mut rom = vec![0; 0x8000];
+    rom[0x147] = 3;
+    rom[0x149] = 2;
+    let cart = Cartridge::try_from_bytes(rom).unwrap();
+    let mut image = cart.export_battery(UNIX_EPOCH).unwrap();
+    image.ram[0x1234] = 0x5a;
+    assert!(gb.import_battery(&image, BatteryClock::Emulated).is_err());
+    gb.load_cart(cart);
+    gb.import_battery(&image, BatteryClock::Emulated).unwrap();
+    assert_eq!(
+        gb.inspect().region(Region::CartridgeRam(0)).unwrap()[0x1234],
+        0x5a
+    );
+    gb.reset_power_on();
+    assert_eq!(gb.export_battery(UNIX_EPOCH), Some(image));
+    gb.flush_battery().unwrap();
+}
+
+#[test]
+fn reconnecting_audio_redirects_future_samples_and_allows_draining_the_old_queue() {
+    let mut gb = machine(&[0x18, 0xfe]);
+    let old = gb.enable_audio(48_000);
+    assert_eq!(gb.run_for_dots(4096).stop, RunStop::Budget);
+    let queued = old.len();
+    assert!(queued > 0);
+    let current = gb.enable_audio(44_100);
+    assert_eq!(gb.run_for_dots(4096).stop, RunStop::Budget);
+    assert!(!current.is_empty());
+    assert_eq!(std::iter::from_fn(|| old.pop_stereo()).count(), queued);
+    gb.disable_audio();
+    let remaining = current.len();
+    gb.run_for_dots(4096);
+    assert_eq!(current.len(), remaining);
+    let muted = gb.enable_audio(0);
+    gb.run_for_dots(4096);
+    assert!(muted.is_empty());
+}
+
+#[test]
+fn debugger_can_read_device_state_during_color_boot_without_mutating_the_machine() {
+    let mut rom = vec![0; 0x8000];
+    rom[0x134..0x138].copy_from_slice(b"TEST");
+    rom[0x143] = 0x80;
+    rom[0x146] = 3;
+    rom[0x14b] = 0x33;
+    let cart = Cartridge::try_from_bytes(rom).unwrap();
+    assert_eq!(cart.title(), "TEST");
+    assert!(cart.supports_cgb() && cart.supports_sgb());
+    assert!(cart.export_battery(UNIX_EPOCH).is_none());
+    let mut gb = GameBoy::with_cartridge(Model::Agb, cart, Some(vec![0; 0x900])).unwrap();
+    gb.edit().write(0xff70, 7).unwrap();
+    gb.edit().write(0xff40, 0).unwrap();
+    gb.edit().write(0xff26, 0).unwrap();
+    let before = gb.save_state_at(UNIX_EPOCH).unwrap();
+    let view = gb.inspect();
+    assert_eq!(gb.model(), Model::Agb);
+    assert!(gb.has_boot_rom() && view.boot_mapped());
+    assert_eq!(view.wram_bank(), 7);
+    assert!(!view.video().enabled);
+    assert_eq!(view.video().line, 0);
+    assert_eq!(view.audio().nr52 & 0x80, 0);
+    assert_eq!(view.pcm_samples(), [0; 4]);
+    assert!(view.sgb2_bus().is_none());
+    assert_eq!(gb.save_state_at(UNIX_EPOCH).unwrap(), before);
+    gb.edit().write(0xff50, 1).unwrap();
+    assert!(gb.has_boot_rom() && !gb.inspect().boot_mapped());
+}
+
+#[test]
+fn editing_a_monochrome_machine_preserves_display_settings_and_reports_invalid_banks() {
+    use vibe_emu_core::hardware::DmgBgpWriteSample;
+    let mut gb = machine(&[]);
+    let colors = [0xe8f8c0, 0x98b850, 0x506830, 0x182818];
+    gb.set_dmg_palette(colors);
+    gb.set_dmg_bgp_write_sample(DmgBgpWriteSample::BitwiseOr);
+    gb.reset();
+    assert_eq!(gb.inspect().dmg_palette(), colors);
+    let err = gb
+        .edit()
+        .write_region(Region::VideoRam(1), 2, &[3])
+        .unwrap_err();
+    assert_eq!((err.region, err.offset), (Region::VideoRam(1), 2));
+    assert!(err.to_string().contains("VideoRam(1)"));
+    let err = gb.edit().write(0xfea0, 3).unwrap_err();
+    assert_eq!(err.address, 0xfea0);
+    assert!(err.to_string().contains("0xfea0"));
+    assert_eq!(format!("{:03X}", BankMatch::Rom(256)), "100");
+    assert_eq!(format!("{:X}", BankMatch::Boot), "BOOT");
+    assert_eq!(format!("{:X}", BankMatch::Any), "*");
+}
+
+#[test]
+fn tpp1_battery_round_trips_and_rejects_an_invalid_rtc_sidecar() {
+    let mut rom = vec![0; 0x8000];
+    rom[0x147..0x14b].copy_from_slice(&[0xbc, 1, 0xc1, 0x65]);
+    rom[0x150..0x154].copy_from_slice(&[1, 0, 1, 0x0c]);
+    let mut gb = GameBoy::with_cartridge(
+        Model::default(),
+        Cartridge::try_from_bytes(rom.clone()).unwrap(),
+        None,
+    )
+    .unwrap();
+    let image = gb.export_battery(UNIX_EPOCH).unwrap();
+    assert!(image.rtc.is_some());
+    gb.import_battery(
+        &image,
+        BatteryClock::CatchUpTo(UNIX_EPOCH + Duration::from_secs(60)),
+    )
+    .unwrap();
+    // The TPP1 counter is stopped at power-on.
+    assert_eq!(gb.export_battery(UNIX_EPOCH).unwrap(), image);
+    let mut broken = image.clone();
+    broken.rtc.as_mut().unwrap().truncate(5);
+    assert!(gb.import_battery(&broken, BatteryClock::Emulated).is_err());
+    assert_eq!(gb.export_battery(UNIX_EPOCH).unwrap(), image);
+    let dir = tempfile::tempdir().unwrap();
+    let path = dir.path().join("clock.gb");
+    std::fs::write(&path, rom).unwrap();
+    std::fs::write(path.with_extension("rtc"), broken.rtc.unwrap()).unwrap();
+    assert_eq!(
+        Cartridge::from_file(path).unwrap_err().kind(),
+        std::io::ErrorKind::InvalidData
+    );
+}

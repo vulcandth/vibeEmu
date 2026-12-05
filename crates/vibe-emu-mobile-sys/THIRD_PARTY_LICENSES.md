@@ -869,8 +869,8 @@ Public License instead of this License.  But first, please read
 ### Apache License 2.0
 
 Used by:
-- [cc 1.11.1](https://github.com/rust-lang/cc-rs)
-- [find-msvc-tools 0.1.15](https://github.com/rust-lang/cc-rs)
+- [cc 1.12.0](https://github.com/rust-lang/cc-rs)
+- [find-msvc-tools 0.1.16](https://github.com/rust-lang/cc-rs)
 
 ```text
                               Apache License

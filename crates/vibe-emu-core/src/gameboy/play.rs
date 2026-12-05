@@ -295,8 +295,14 @@ impl GameBoy {
     pub fn set_dmg_palette(&mut self, colors: [u32; 4]) {
         self.mmu.ppu.set_dmg_palette(colors);
     }
-    /// Connect a new stereo sample queue at the requested sample rate in Hz.
-    /// Move the returned consumer to the host audio callback.
+    /// Connect a new stereo queue at the host's sample rate in Hz. Move the
+    /// returned consumer to the audio callback and drain it with
+    /// [`AudioConsumer::pop_stereo`]. Each frame contains a signed 16-bit
+    /// left and right sample. A full queue drops arriving frames.
+    ///
+    /// Calling this again redirects future samples to the new consumer. The
+    /// previous consumer can still drain its queued frames. A rate of zero
+    /// produces no samples.
     pub fn enable_audio(&mut self, sample_rate: u32) -> AudioConsumer {
         self.mmu.apu.enable_output(sample_rate)
     }
@@ -314,7 +320,11 @@ impl GameBoy {
     pub fn pending_external_byte(&self) -> Option<u8> {
         self.mmu.serial.pending_external_clock_outgoing()
     }
-    /// Deliver external clock pulses, including the interrupt on transfer completion.
+    /// Deliver up to `pulses` bits of an externally clocked serial transfer.
+    /// The eighth accepted pulse completes the byte and requests the serial
+    /// interrupt. Pulses have no effect in internal-clock mode or while the
+    /// connected endpoint is still waiting for its incoming byte. A host can
+    /// inspect [`Self::pending_external_byte`] before offering more pulses.
     pub fn clock_link(&mut self, pulses: u8) {
         self.mmu
             .serial
