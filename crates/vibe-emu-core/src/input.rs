@@ -2,6 +2,8 @@
 #[derive(Debug, serde::Serialize, serde::Deserialize)]
 pub struct Input {
     p1: u8,
+    #[serde(skip)]
+    pub(crate) selected_player: usize,
     state: u8,
     #[serde(with = "crate::save_state::arrays")]
     extra_players: [u8; 3],
@@ -12,6 +14,7 @@ impl Input {
     pub fn new() -> Self {
         Self {
             p1: 0xCF,
+            selected_player: 0,
             state: 0xFF,
             extra_players: [0xff; 3],
         }
@@ -19,15 +22,12 @@ impl Input {
 
     /// Read the current P1 register value based on the selected button row.
     pub fn read(&self) -> u8 {
-        let mut res = self.p1 & 0xF0;
-        if self.p1 & 0x10 == 0 {
-            res |= self.state & 0x0F;
-        } else if self.p1 & 0x20 == 0 {
-            res |= (self.state >> 4) & 0x0F;
+        if self.p1 & 0x30 == 0x30 {
+            // An SGB multiplayer adapter drives the controller ID between polls.
+            (self.p1 & 0xf0) | (15 - self.selected_player as u8)
         } else {
-            res |= 0x0F;
+            self.read_player(self.selected_player)
         }
-        res
     }
 
     /// Read a zero-based SGB controller, combining selected button groups.
@@ -56,16 +56,17 @@ impl Input {
         }
     }
 
-    /// Update an SGB controller and request a joypad interrupt on a press.
+    /// Update an SGB controller and request an interrupt when a P1 input goes low.
     /// Invalid player indices are ignored, just as in `set_player_state`.
     pub fn update_player_state(&mut self, player: usize, state: u8, if_reg: &mut u8) {
-        if player == 0 {
-            self.update_state(state, if_reg);
-        } else if let Some(slot) = self.extra_players.get_mut(player - 1) {
-            if *slot & !state != 0 {
-                *if_reg |= 0x10;
-            }
-            *slot = state;
+        let before = self.read();
+        self.set_player_state(player, state);
+        self.request_falling_edges(before, if_reg);
+    }
+
+    pub(crate) fn request_falling_edges(&self, before: u8, if_reg: &mut u8) {
+        if before & !self.read() & 0x0f != 0 {
+            *if_reg |= 0x10;
         }
     }
 
@@ -79,8 +80,7 @@ impl Input {
         self.state = state;
     }
 
-    /// Update the input state and set the joypad interrupt flag if any
-    /// button transitioned from released to pressed.
+    /// Update the input state and set the joypad interrupt flag when a selected input line falls.
     ///
     /// The `state` byte uses Game Boy active-low encoding: bit = 0 means
     /// pressed. Bits 0–3 are the D-pad (right/left/up/down) and bits 4–7 are
@@ -99,12 +99,7 @@ impl Input {
     /// assert_eq!(if_reg & 0x10, 0x10); // joypad interrupt requested
     /// ```
     pub fn update_state(&mut self, state: u8, if_reg: &mut u8) {
-        // Bits are active-low: 0 = pressed
-        let newly_pressed = self.state & !state;
-        if newly_pressed != 0 {
-            *if_reg |= 0x10; // Joypad interrupt
-        }
-        self.state = state;
+        self.update_player_state(0, state, if_reg);
     }
 }
 

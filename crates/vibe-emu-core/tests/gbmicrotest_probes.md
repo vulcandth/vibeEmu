@@ -59,13 +59,55 @@ in the assembled program.
 
 ## Reference provenance and limits
 
-The nine frame digests and the digests of the 160-byte OAM and 8192-byte VRAM
+### Window enable at the WX comparison
+
+For `ppu_win_vs_wx`, the ROM sets WX to LY minus one and writes LCDC
+twice per scanline. A falling WIN_EN selects the background map on the next
+tile-name fetch. Pixels already queued for the LCD retain their color.
+
+The DMG-B reference comes from the ROM author's independent gate simulation.
+With [MetroBoy 36797ad](https://github.com/aappleby/MetroBoy/tree/36797ad4cf77b3e04ffe45716218a79b5280076a)
+and [MetroLib 617e42f](https://github.com/aappleby/MetroLib/tree/617e42fe6e7f2ae929c75c200ebe750842a244b1),
+build GateBoy in CONFIG_RELEASE, call `GateBoy::reset()`, and run the ROM for
+six frame periods with `run_phases(rom, 6 * 140448)`. Map each byte of
+`mem.framebuffer` to a grey level with `255 - 85 * shade`, then hash the
+big-endian 0x00RRGGBB pixels. Fourteen periods produce the same frame.
+The old SameBoy 1.0.2 digest differs by one eight-pixel tile on ten lines.
+
+GateBoy also reproduces all 23,040 pixels of the
+[Mealybug DMG-B reference](https://github.com/mattcurrie/mealybug-tearoom-tests/tree/master/expected)
+for `m3_lcdc_win_en_change_multiple_wx`. On lines 16 and 44, WIN_EN rises
+one dot after the WX match. The DMG-blob reference starts the window one
+LCD pixel later on both lines. The DMG-C GBMicrotest expectation applies
+that observed difference to the equivalent rising edge on line 97.
+Starting from the GateBoy capture, pixel (89, 97) retains the white
+background. This revision-C expectation is a prediction from the Mealybug
+images. A physical capture of this GBMicrotest ROM would test it directly.
+
+### Background enable at the output mux
+
+The Mealybug DMG-B and DMG-blob images for `m3_lcdc_bg_en_change` show
+a one-dot revision difference on the rising BG_EN edge. The reference for
+`803-ppu-latch-bgdisplay` previously used the DMG-B result for both boards.
+Unmodified GateBoy reproduces the existing DMG-B digest. To reproduce the
+DMG-C prediction, delay only rising BGEN at the two pixel output gates
+RAJY and TADE. On each GateBoy half-dot, supply the AND of the current
+VYXE value and its value two half-dots earlier to both gates. Keep all
+other circuit connections as in the DMG-B capture above. That single change
+reproduces the exact set of 228 pixels differing between the two Mealybug
+revision images, including their old and new colors. In GBMicrotest it changes 108
+pixels at LCD column 1, where the ROM's box pattern is opaque. A write to
+BG_EN affects both background bitplanes together, independently of OAM.
+
+### Other probes
+
+The remaining seven frame digests and the digests of the 160-byte OAM and 8192-byte VRAM
 captures come from the original reference files generated independently with
 [SameBoy 1.0.2](https://github.com/LIJI32/SameBoy/tree/v1.0.2), using its DMG-B model,
 a real DMG boot ROM, the GREY palette and six normal VBlank callbacks after boot.
 OAM is zeroed once at boot handoff to match vibeEmu's deterministic initial RAM;
 these probes do not all initialize OAM themselves. There is no input injection.
-The harness runs vibeEmu's normal skipped-boot DMG-C profile.
+The harness runs vibeEmu's normal skipped-boot DMG-B and DMG-C profiles.
 
 These are **emulator reference outputs, not hardware captures**. Their expected
 patterns were checked against the ROM assembly, and the memory/result probes

@@ -9,7 +9,7 @@ use vibe_emu_core::{
 
 pub fn handles(name: &str) -> bool {
     vram_result(name).is_some()
-        || frame_digest(name).is_some()
+        || frame_digest(name, DmgRevision::RevB).is_some()
         || matches!(
             name,
             "001-vram_unlocked.gb"
@@ -39,7 +39,7 @@ fn vram_result(name: &str) -> Option<u8> {
     })
 }
 
-fn frame_digest(name: &str) -> Option<&'static str> {
+fn frame_digest(name: &str, revision: DmgRevision) -> Option<&'static str> {
     Some(match name {
         "800-ppu-latch-scx.gb" => {
             "b6e13d2d7183c9f2d16c3115cb0b502fbe1184bc8c1856659f98c3145c3db55d"
@@ -49,6 +49,9 @@ fn frame_digest(name: &str) -> Option<&'static str> {
         }
         "802-ppu-latch-tileselect.gb" => {
             "a110b3f320f9823df84ac4d33a520b9403dc102e7967983e1bc085c4b679d395"
+        }
+        "803-ppu-latch-bgdisplay.gb" if revision == DmgRevision::RevC => {
+            "ca3abb4c6cba4dc4202425c968180d9608ee37e9e629ed4b1eceded828720a11"
         }
         "803-ppu-latch-bgdisplay.gb" => {
             "eba58964cd642faee5cf2a050fa3fe5c1259085b7de8b9e2ee888940c64fec38"
@@ -60,7 +63,11 @@ fn frame_digest(name: &str) -> Option<&'static str> {
         "ppu_sprite_testbench.gb" => {
             "59535865ce3e4179101661a1ba1e3416efe759545f62f4adf85316ce9b94e78b"
         }
-        "ppu_win_vs_wx.gb" => "003aa3c249b6e2bc565f9b07e386add0149c29b8e3707fadba2f5f15640943b9",
+        // GateBoy DMG-B capture and the DMG-blob comparator edge. See gbmicrotest_probes.md.
+        "ppu_win_vs_wx.gb" if revision == DmgRevision::RevC => {
+            "d41e866d6d21831987a880b31a8ce8152ab81197b6115a2268d659516e291524"
+        }
+        "ppu_win_vs_wx.gb" => "de79c196e453c97d9615e1112ee074cde21b338fbcaed8192c887a0a1f19e716",
         "ppu_wx_early.gb" => "89d5e16a8afb5a55ea57544f6043df9dff0b46b25dffd1cad17209113020d2e9",
         _ => return None,
     })
@@ -141,7 +148,7 @@ pub fn run(name: &str, rom: Vec<u8>, revision: DmgRevision) -> Result<(), String
             gb.cpu.pc
         ));
     }
-    if let Some(expected) = frame_digest(name) {
+    if let Some(expected) = frame_digest(name, revision) {
         return compare_digest(
             name,
             super::common::frame_digest(gb.mmu.ppu.framebuffer()),

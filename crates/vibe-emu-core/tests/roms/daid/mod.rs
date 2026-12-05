@@ -160,6 +160,11 @@ fn daid_stop_instr_dmg_on(model: Model) {
     }
     assert!(gb.cpu.stopped, "CPU never entered STOP in DMG mode");
 
+    gb.mmu
+        .ppu
+        .set_dmg_palette([0xffffff, 0xaaaaaa, 0x555555, 0]);
+    common::completed_frames(&mut gb, 2);
+    assert_framebuffer_matches_png(&gb, "daid/stop_instr.dmg.png");
     let stopped_pc = gb.cpu.pc;
     for _ in 0..10_000 {
         gb.cpu.step(&mut gb.mmu);
@@ -179,8 +184,8 @@ fn daid_stop_instr_cgb() {
 }
 
 fn daid_stop_instr_cgb_on(model: Model) {
-    // In CGB mode, STOP should keep the PPU running but prevent it from accessing
-    // VRAM, resulting in a black screen.
+    // STOP in VBlank leaves the CGB LCD running without access to
+    // palette RAM, resulting in a black screen.
     let mut gb = GameBoy::new(model);
     let rom = std::fs::read(common::rom_path("daid/stop_instr.gb")).expect("rom not found");
     gb.mmu.load_cart(Cartridge::from_bytes(rom));

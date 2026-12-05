@@ -114,6 +114,11 @@ between register/memory observations, stopping before interrupt and DMA events.
 Use `Cpu::step` for debugger/single-instruction execution. Custom `LinkPort` implementations retain instruction-level polling
 by default; self-contained endpoints can override `requires_instruction_polling`.
 
+While the CPU is in STOP, keep stepping the machine and delivering input.
+A button on a selected JOYP row wakes it even when joypad interrupts are
+disabled. DMG delivers blank host frames while its LCD counters are stopped.
+On CGB the LCD continues to scan with the bus ownership it had at STOP entry.
+
 For a full integration example, see the
 [vibe-emu-ui](https://github.com/vulcandth/vibeEmu/tree/main/crates/vibe-emu-ui)
 crate in the workspace.

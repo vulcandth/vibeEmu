@@ -13,6 +13,7 @@ use crate::ppu::OamBugAccess;
 mod sgb2_bus;
 pub use sgb2_bus::{Sgb2BusCycle, Sgb2BusPins};
 
+#[cfg(feature = "ppu-trace")]
 fn env_bool_or_false(var: &str) -> bool {
     std::env::var_os(var)
         .map(|v| {
@@ -29,35 +30,11 @@ fn trace_oambug_enabled() -> bool {
     *ENABLED.get_or_init(|| env_bool_or_false("VIBEEMU_TRACE_OAMBUG"))
 }
 
-#[cfg(not(feature = "ppu-trace"))]
-#[inline]
-fn trace_oambug_enabled() -> bool {
-    false
-}
-
 #[cfg(feature = "ppu-trace")]
 fn trace_lcdc_enabled() -> bool {
     use std::sync::OnceLock;
     static ENABLED: OnceLock<bool> = OnceLock::new();
     *ENABLED.get_or_init(|| env_bool_or_false("VIBEEMU_TRACE_LCDC"))
-}
-
-#[cfg(not(feature = "ppu-trace"))]
-#[inline]
-fn trace_lcdc_enabled() -> bool {
-    false
-}
-
-fn dmg_mode3_lcdc_delay_dots() -> u8 {
-    use std::sync::OnceLock;
-    static DELAY: OnceLock<u8> = OnceLock::new();
-    *DELAY.get_or_init(|| {
-        std::env::var("VIBEEMU_DMG_MODE3_LCDC_DELAY")
-            .ok()
-            .and_then(|v| v.trim().parse::<i16>().ok())
-            .map(|v| v.clamp(0, 8) as u8)
-            .unwrap_or(1)
-    })
 }
 
 const WRAM_BANK_SIZE: usize = 0x1000;
@@ -82,35 +59,46 @@ fn power_on_wram_seed(model: Model) -> u32 {
 }
 
 fn init_power_on_wram(wram: &mut [[u8; WRAM_BANK_SIZE]; 8], model: Model) {
-    if matches!(model, Model::Dmg(_)) {
-        // The physical DMG WRAM dump in Gambatte's mem_dumps.h alternates
-        // polarity by 256-byte page and reverses it in the upper half of
-        // each 4 KiB bank. Individual weak cells vary between units.
-        for bank in &mut wram[..2] {
-            for (addr, byte) in bank.iter_mut().enumerate() {
-                *byte = if (addr & 0x100 != 0) ^ (addr & 0x800 != 0) {
-                    0xff
-                } else {
-                    0
-                };
-            }
-        }
-        return;
-    }
+    // The DMG and early CGB hardware captures from Gambatte's wram_dumper
+    // show alternating cell polarity, with roughly 2% of bits differing from
+    // the predominant value. The same seed represents the same unit on reset.
     let mut state = power_on_wram_seed(model);
-
-    for bank_wram in wram {
-        for byte in bank_wram.iter_mut() {
-            // xorshift32
-            state ^= state << 13;
-            state ^= state >> 17;
-            state ^= state << 5;
-            let mut v = state as u8;
-            // Ensure we don't accidentally end up with all $00/$FF.
-            if v == 0x00 || v == 0xFF {
-                v ^= 0xA5;
-            }
-            *byte = v;
+    let mut noise = || {
+        state ^= state << 13;
+        state ^= state >> 17;
+        state ^= state << 5;
+        state
+    };
+    let banks = if model.is_cgb() { 8 } else { 2 };
+    for bank in &mut wram[..banks] {
+        for (addr, byte) in bank.iter_mut().enumerate() {
+            let bits = noise();
+            let sample = bits as u8;
+            *byte = match model {
+                Model::Dmg(_)
+                | Model::Cgb(
+                    CgbRevision::Rev0 | CgbRevision::RevA | CgbRevision::RevB | CgbRevision::RevC,
+                ) => {
+                    let high = if model.is_cgb() {
+                        (addr & 0x008 == 0) == (addr & 0x800 == 0)
+                    } else {
+                        (addr & 0x100 != 0) ^ (addr & 0x800 != 0)
+                    };
+                    // Six pseudorandom samples per bit give a 1/64 chance
+                    // of reversing its nominal polarity.
+                    let more = noise();
+                    let weak =
+                        (bits & (bits >> 8) & (bits >> 16) & (bits >> 24) & more & (more >> 8))
+                            as u8;
+                    if high { !weak } else { weak }
+                }
+                // D half-bank and SGB2 bit-lane biases follow reset_ram in
+                // SameBoy v1.0.2, Core/gb.c (Lior Halphon, MIT/Expat).
+                Model::Cgb(CgbRevision::RevD) if addr & 0x800 == 0 => sample | (bits >> 8) as u8,
+                Model::Cgb(CgbRevision::RevD) => sample & (bits >> 8) as u8,
+                Model::Sgb2 => 0x55 ^ (bits & (bits >> 8) & (bits >> 16)) as u8,
+                _ => sample,
+            };
         }
     }
 }
@@ -261,12 +249,6 @@ pub struct Mmu {
     #[serde(skip)]
     last_sgb2_bus_cycle: Option<Sgb2BusCycle>,
 
-    /// One-shot override for the next OAM access' corruption classification.
-    ///
-    /// Used for instructions like `LD A,[HL+]` / `LD A,[HL-]` that have a
-    /// distinct corruption pattern on DMG.
-    pub(crate) oam_bug_next_access: Option<OamBugAccess>,
-
     /// Backing storage for CGB's "not usable" OAM range ($FEA0-$FEFF).
     ///
     /// Real CGB hardware differs by revision here; DMG ignores this region.
@@ -297,6 +279,15 @@ impl std::fmt::Debug for Mmu {
 }
 
 impl Mmu {
+    pub(crate) fn sync_joypad_player(&mut self) {
+        self.input.selected_player = self
+            .ppu
+            .sgb
+            .as_ref()
+            .filter(|sgb| sgb.is_command_host())
+            .map_or(0, |sgb| sgb.current_player());
+    }
+
     pub(crate) fn validate_state(&mut self, model: Model) -> bool {
         self.model == model
             && self.wram_bank < 8
@@ -497,25 +488,15 @@ impl Mmu {
     }
 
     #[inline]
-    fn post_boot_div(model: Model, native_cgb: bool) -> u16 {
+    fn post_boot_div(model: Model) -> u16 {
         match model {
-            Model::Cgb(cgb_revision) => match cgb_revision {
-                CgbRevision::RevA
-                | CgbRevision::RevB
-                | CgbRevision::RevC
-                | CgbRevision::RevD
-                | CgbRevision::RevE => {
-                    // The boot ROM installs compatibility palettes only for
-                    // monochrome cartridges. Gambatte's native-CGB DIV pair
-                    // and Mooneye's boot_div-cgbABCDE (a DMG cartridge) measure
-                    // these different handoff phases on the same hardware.
-                    if native_cgb { 0x1EA0 } else { 0x2678 }
-                }
-                CgbRevision::Rev0 => 0x2884,
-            },
+            Model::Cgb(_) | Model::Agb0 | Model::Agb => {
+                crate::cgb_boot::BootColorization::default()
+                    .handoff(false, model)
+                    .div
+            }
             Model::Mgb => 0xABCC,
             Model::Sgb | Model::Sgb2 => 0, // Header-dependent phase is set when loading a cartridge.
-            Model::Agb0 | Model::Agb => 0x267C,
             Model::Dmg(dmg_revision) => match dmg_revision {
                 DmgRevision::Rev0 => 0x1830,
                 DmgRevision::RevA | DmgRevision::RevB | DmgRevision::RevC => 0xABCC,
@@ -643,7 +624,7 @@ impl Mmu {
         let dmg_revision = model.dmg_revision().unwrap_or_default();
 
         let mut timer = Timer::new();
-        timer.div = Self::post_boot_div(model, false);
+        timer.div = Self::post_boot_div(model);
 
         let dot_div = timer.div;
 
@@ -656,13 +637,11 @@ impl Mmu {
         init_power_on_wram(&mut wram, model);
         if cgb {
             wram[2] = [0; WRAM_BANK_SIZE];
-            wram[2][0] = 0x2E;
-            wram[2][8] = 0x1C;
-            wram[2][11] = 0x03;
             for i in 0..64 {
                 wram[2][2112 + i] = if i % 2 == 0 { 0xFF } else { 0x7F };
             }
-            crate::cgb_boot::init_palette_scratch(&mut wram[2]);
+            crate::cgb_boot::BootColorization::default()
+                .init_scratch(&mut wram[2], model == Model::Cgb(CgbRevision::Rev0));
         }
 
         let mut hram = [0; 0x7F];
@@ -758,7 +737,6 @@ impl Mmu {
             defer_ppu_ticks: false,
             pending_ppu_dots: 0,
             ppu_idle_remaining: 0,
-            oam_bug_next_access: None,
             cgb_unusable_oam: [0xFF; 0x60],
             last_cpu_pc: None,
             data_bus: 0xFF,
@@ -836,7 +814,6 @@ impl Mmu {
             defer_ppu_ticks: false,
             pending_ppu_dots: 0,
             ppu_idle_remaining: 0,
-            oam_bug_next_access: None,
             cgb_unusable_oam: [0xFF; 0x60],
             last_cpu_pc: None,
             data_bus: 0xFF,
@@ -913,36 +890,43 @@ impl Mmu {
         if let Some(sgb) = &mut self.ppu.sgb {
             sgb.set_cartridge_header(&cart.rom);
         }
-        let is_dmg = !cart.cgb;
         if self.post_boot_state {
-            if self.model.is_cgb() && self.cart.is_none() {
-                let (div, extra) = if self.model == Model::Cgb(CgbRevision::Rev0) {
-                    (Self::post_boot_div(self.model, cart.cgb), 0)
-                } else {
-                    crate::cgb_boot::handoff(&cart.rom, cart.cgb, self.model.is_agb())
-                };
-                self.timer.div = div;
-                self.dot_div = div;
-                self.apu.set_cgb_boot_audio_phase(cart.cgb, div, extra);
+            let mut write_logo_map = !self.model.is_cgb();
+            if self.model.is_cgb() {
+                let boot = crate::cgb_boot::BootColorization::from_header(&cart.rom);
+                if !cart.cgb {
+                    write_logo_map = boot.logo_tilemap_entry().is_some();
+                    self.input.write(0x30);
+                    self.ppu.install_dmg_compatibility_palettes(boot.colors());
+                    self.serial.set_dmg_compat_mode(true);
+                }
+                if self.cart.is_none() {
+                    boot.init_scratch(
+                        &mut self.wram[2],
+                        self.model == Model::Cgb(CgbRevision::Rev0),
+                    );
+                    let timing = boot.handoff(cart.cgb, self.model);
+                    self.timer.div = timing.div;
+                    self.dot_div = timing.div;
+                    self.apu.set_cgb_boot_audio_phase(
+                        cart.cgb,
+                        timing.div,
+                        timing.extra_chime_dots,
+                    );
+                    self.ppu.set_boot_vblank_phase(timing.lcd_frame_dot);
+                }
             }
             if self.model.is_sgb() {
                 self.apply_sgb_header_boot(&cart.rom);
             }
             let logo = cart.rom.get(0x0104..0x0134).unwrap_or(&[]);
-            self.ppu.apply_dmg_post_boot_vram(logo);
+            self.ppu.apply_dmg_post_boot_vram(logo, write_logo_map);
 
             if self.model.is_cgb() {
-                let header = cart.rom.get(0x0104..0x0134).unwrap_or(&[]);
-                let copy_len = header.len().min(self.hram.len());
-                self.hram[..copy_len].copy_from_slice(&header[..copy_len]);
+                self.hram[..logo.len()].copy_from_slice(logo);
             }
         }
         self.cart = Some(cart);
-        if self.model.is_cgb() && is_dmg && self.post_boot_state {
-            self.input.write(0x30);
-            self.ppu.apply_dmg_compatibility_palettes();
-            self.serial.set_dmg_compat_mode(true);
-        }
     }
 
     // Reproduce the SGB boot ROM's six header packets and their timing without
@@ -981,7 +965,7 @@ impl Mmu {
         dots += 76;
         self.timer.div = (270848u32 + dots + 8) as u16;
         self.dot_div = self.timer.div;
-        self.ppu.apply_sgb_boot_phase((dots + 6) % 70224);
+        self.ppu.set_boot_vblank_phase((dots + 6) % 70224);
     }
 
     /// Flush battery-backed cartridge RAM to disk.
@@ -1036,7 +1020,7 @@ impl Mmu {
         Ok(())
     }
 
-    fn read_byte_inner(&mut self, addr: u16, allow_dma: bool) -> u8 {
+    fn read_byte_inner(&mut self, addr: u16, allow_dma: bool, access: OamBugAccess) -> u8 {
         if !allow_dma
             && self.dma_cycles > 0
             && let Some(value) = self.read_byte_dma_blocked_value(addr)
@@ -1107,20 +1091,19 @@ impl Mmu {
                     let value = self.ppu.vram[self.ppu.vram_bank][(addr - 0x8000) as usize];
                     #[cfg(feature = "ppu-trace")]
                     {
-                        let (stage, cycle, mode, mode_clock) = self.ppu.debug_startup_snapshot();
+                        let mode = self.ppu.mode();
+                        let mode_clock = self.ppu.mode_clock();
                         let pc_str = self
                             .last_cpu_pc
                             .map(|p| format!("{:04X}", p))
                             .unwrap_or_else(|| "<none>".to_string());
                         core_trace!(
                             target: "vibe_emu_core::ppu",
-                            "VRAM read allow addr={:04X} val={:02X} bank={} pc={} stage={:?} cycle={:?} mode={} mode_clock={}",
+                            "VRAM read allow addr={:04X} val={:02X} bank={} pc={} mode={} mode_clock={}",
                             addr,
                             value,
                             self.ppu.vram_bank,
                             pc_str,
-                            stage,
-                            cycle,
                             mode,
                             mode_clock
                         );
@@ -1129,19 +1112,18 @@ impl Mmu {
                 } else {
                     #[cfg(feature = "ppu-trace")]
                     {
-                        let (stage, cycle, mode, mode_clock) = self.ppu.debug_startup_snapshot();
+                        let mode = self.ppu.mode();
+                        let mode_clock = self.ppu.mode_clock();
                         let pc_str = self
                             .last_cpu_pc
                             .map(|p| format!("{:04X}", p))
                             .unwrap_or_else(|| "<none>".to_string());
                         core_trace!(
                             target: "vibe_emu_core::ppu",
-                            "VRAM read blocked addr={:04X} bank={} pc={} stage={:?} cycle={:?} mode={} mode_clock={}",
+                            "VRAM read blocked addr={:04X} bank={} pc={} mode={} mode_clock={}",
                             addr,
                             self.ppu.vram_bank,
                             pc_str,
-                            stage,
-                            cycle,
                             mode,
                             mode_clock
                         );
@@ -1163,8 +1145,8 @@ impl Mmu {
             0xF000..=0xFDFF => self.wram[self.wram_bank][(addr - 0xF000) as usize],
             0xFE00..=0xFE9F => {
                 if self.ppu.oam_read_accessible_at_speed(self.key1 & 0x80 != 0) {
-                    self.oam_bug_next_access = None;
                     let val = self.ppu.oam[(addr - 0xFE00) as usize];
+                    #[cfg(feature = "ppu-trace")]
                     if trace_oambug_enabled() && self.ppu.lcd_enabled() {
                         let pc_str = self
                             .last_cpu_pc
@@ -1172,10 +1154,10 @@ impl Mmu {
                             .unwrap_or_else(|| "<none>".to_string());
                         let (mode, mode_clock, accessed_row, row) =
                             self.ppu.debug_oam_bug_snapshot();
-                        let (stage, cycle, _, _) = self.ppu.debug_startup_snapshot();
+
                         core_trace!(
                             target: "vibe_emu_core::oambug",
-                            "read ok pc={} addr={:04X} val={:02X} ppu_mode={} mode_clock={} accessed_oam_row={:?} row={:?} dmg_stage={:?} dmg_cycle={:?}",
+                            "read ok pc={} addr={:04X} val={:02X} ppu_mode={} mode_clock={} accessed_oam_row={:?} row={:?}",
                             pc_str,
                             addr,
                             val,
@@ -1183,17 +1165,12 @@ impl Mmu {
                             mode_clock,
                             accessed_row,
                             row,
-                            stage,
-                            cycle
                         );
                     }
                     val
                 } else {
                     if !self.model.is_cgb() {
-                        let access = self
-                            .oam_bug_next_access
-                            .take()
-                            .unwrap_or(OamBugAccess::Read);
+                        #[cfg(feature = "ppu-trace")]
                         if trace_oambug_enabled() {
                             let pc_str = self
                                 .last_cpu_pc
@@ -1201,10 +1178,10 @@ impl Mmu {
                                 .unwrap_or_else(|| "<none>".to_string());
                             let (mode, mode_clock, accessed_row, row) =
                                 self.ppu.debug_oam_bug_snapshot();
-                            let (stage, cycle, _, _) = self.ppu.debug_startup_snapshot();
+
                             core_trace!(
                                 target: "vibe_emu_core::oambug",
-                                "read blocked pc={} addr={:04X} access={:?} ppu_mode={} mode_clock={} accessed_oam_row={:?} row={:?} dmg_stage={:?} dmg_cycle={:?}",
+                                "read blocked pc={} addr={:04X} access={:?} ppu_mode={} mode_clock={} accessed_oam_row={:?} row={:?}",
                                 pc_str,
                                 addr,
                                 access,
@@ -1212,46 +1189,25 @@ impl Mmu {
                                 mode_clock,
                                 accessed_row,
                                 row,
-                                stage,
-                                cycle
                             );
                         }
                         self.ppu.oam_bug_access(addr, access);
-                    } else {
-                        self.oam_bug_next_access = None;
                     }
                     0xFF
                 }
             }
             0xFEA0..=0xFEFF => {
                 if self.model.is_cgb() {
-                    self.oam_bug_next_access = None;
                     return self.read_cgb_unusable_oam(addr);
                 }
                 if self.ppu.oam_read_accessible() {
-                    self.oam_bug_next_access = None;
                     0
                 } else {
-                    let access = self
-                        .oam_bug_next_access
-                        .take()
-                        .unwrap_or(OamBugAccess::Read);
                     self.ppu.oam_bug_access(addr, access);
                     0xff
                 }
             }
-            0xFF00 => {
-                if let Some(sgb) = self.ppu.sgb.as_ref().filter(|sgb| sgb.is_command_host()) {
-                    let value = self.input.read_player(sgb.current_player());
-                    if value & 0x30 == 0x30 {
-                        (value & 0xf0) | sgb.controller_id()
-                    } else {
-                        value
-                    }
-                } else {
-                    self.input.read()
-                }
-            }
+            0xFF00 => self.input.read(),
             0xFF01 | 0xFF02 => self.serial.read(addr),
             0xFF04..=0xFF07 => self.timer.read(addr),
             // IF: upper 3 bits are unused and read back as 1 on hardware.
@@ -1388,12 +1344,22 @@ impl Mmu {
             0xFF69 | 0xFF6B => self.ppu.peek_palette_data(addr),
             // The remaining RAM and I/O reads have no read-side effects. Bypass
             // DMA ownership checks, which can themselves access the cartridge.
-            _ => self.read_byte_inner(addr, true),
+            _ => self.read_byte_inner(addr, true, OamBugAccess::Read),
         }
     }
 
     /// Read a byte from the memory map, subject to DMA blocking and bus-open rules.
     pub fn read_byte(&mut self, addr: u16) -> u8 {
+        self.read_cpu_bus(addr, OamBugAccess::Read)
+    }
+
+    /// Read while the CPU's 16-bit increment/decrement unit drives the address bus.
+    pub(crate) fn read_byte_with_idu(&mut self, addr: u16) -> u8 {
+        self.read_cpu_bus(addr, OamBugAccess::ReadDuringIncDec)
+    }
+
+    #[inline]
+    fn read_cpu_bus(&mut self, addr: u16, access: OamBugAccess) -> u8 {
         // Ordinary memory neither observes peripheral clocks nor changes bus
         // ownership. Keep it in this small dispatcher; device reads and ROM
         // overlays/conflicts retain the synchronized path below.
@@ -1408,7 +1374,7 @@ impl Mmu {
                 self.wram[self.wram_bank][usize::from(addr & 0xfff)]
             }
             0xff80..=0xfffe => self.hram[usize::from(addr - 0xff80)],
-            _ => return self.read_byte_observed(addr),
+            _ => return self.read_byte_observed(addr, access),
         };
         self.latch_cpu_bus(addr, value, false);
         self.watchpoints.note_read(self.last_cpu_pc, addr, value);
@@ -1416,12 +1382,12 @@ impl Mmu {
     }
 
     #[inline(never)]
-    fn read_byte_observed(&mut self, addr: u16) -> u8 {
+    fn read_byte_observed(&mut self, addr: u16, access: OamBugAccess) -> u8 {
         self.synchronize_ppu_access(addr);
         if (0xff04..=0xff07).contains(&addr) {
             self.synchronize_timer();
         }
-        let value = self.read_byte_inner(addr, false);
+        let value = self.read_byte_inner(addr, false, access);
         self.latch_cpu_bus(addr, value, false);
         self.watchpoints.note_read(self.last_cpu_pc, addr, value);
         value
@@ -1431,7 +1397,7 @@ impl Mmu {
     pub fn debug_io_snapshot(&mut self) -> [u8; 0x80] {
         let mut io = [0u8; 0x80];
         for (index, byte) in io.iter_mut().enumerate() {
-            *byte = self.read_byte_inner(0xFF00 + index as u16, true);
+            *byte = self.read_byte_inner(0xFF00 + index as u16, true, OamBugAccess::Read);
         }
         io
     }
@@ -1451,7 +1417,7 @@ impl Mmu {
         if (0x8000..=0x9fff).contains(&addr) {
             return self.ppu.vram[self.ppu.vram_bank][(addr & 0x1fff) as usize];
         }
-        self.read_byte_inner(addr, true)
+        self.read_byte_inner(addr, true, OamBugAccess::Read)
     }
 
     /// Write a byte to the memory map.
@@ -1492,22 +1458,22 @@ impl Mmu {
         match addr {
             0x8000..=0x9FFF => {
                 let allow = self.ppu.vram_write_accessible();
+                #[cfg(feature = "ppu-trace")]
                 if trace_lcdc_enabled() && val == 0x81 {
                     let pc_str = self
                         .last_cpu_pc
                         .map(|p| format!("{:04X}", p))
                         .unwrap_or_else(|| "<none>".to_string());
-                    let (stage, cycle, mode, mode_clock) = self.ppu.debug_startup_snapshot();
+                    let mode = self.ppu.mode();
+                    let mode_clock = self.ppu.mode_clock();
                     core_trace!(
                         target: "vibe_emu_core::lcdc",
-                        "VRAM write pc={} addr={:04X} val={:02X} bank={} allow={} dmg_stage={:?} dmg_cycle={:?} ppu_mode={} mode_clock={}",
+                        "VRAM write pc={} addr={:04X} val={:02X} bank={} allow={} ppu_mode={} mode_clock={}",
                         pc_str,
                         addr,
                         val,
                         self.ppu.vram_bank,
                         allow,
-                        stage,
-                        cycle,
                         mode,
                         mode_clock
                     );
@@ -1547,34 +1513,31 @@ impl Mmu {
                 let allow = self
                     .ppu
                     .oam_write_accessible_at_speed(self.key1 & 0x80 != 0);
+                #[cfg(feature = "ppu-trace")]
                 if trace_lcdc_enabled() && val == 0x81 {
                     let pc_str = self
                         .last_cpu_pc
                         .map(|p| format!("{:04X}", p))
                         .unwrap_or_else(|| "<none>".to_string());
-                    let (stage, cycle, mode, mode_clock) = self.ppu.debug_startup_snapshot();
+                    let mode = self.ppu.mode();
+                    let mode_clock = self.ppu.mode_clock();
                     core_trace!(
                         target: "vibe_emu_core::lcdc",
-                        "OAM write pc={} addr={:04X} val={:02X} allow={} dmg_stage={:?} dmg_cycle={:?} ppu_mode={} mode_clock={}",
+                        "OAM write pc={} addr={:04X} val={:02X} allow={} ppu_mode={} mode_clock={}",
                         pc_str,
                         addr,
                         val,
                         allow,
-                        stage,
-                        cycle,
                         mode,
                         mode_clock
                     );
                 }
 
                 if allow {
-                    self.oam_bug_next_access = None;
                     self.ppu.write_oam_byte(addr, val);
                 } else if !self.model.is_cgb() {
-                    let access = self
-                        .oam_bug_next_access
-                        .take()
-                        .unwrap_or(OamBugAccess::Write);
+                    let access = OamBugAccess::Write;
+                    #[cfg(feature = "ppu-trace")]
                     if trace_oambug_enabled() {
                         let pc_str = self
                             .last_cpu_pc
@@ -1582,10 +1545,10 @@ impl Mmu {
                             .unwrap_or_else(|| "<none>".to_string());
                         let (mode, mode_clock, accessed_row, row) =
                             self.ppu.debug_oam_bug_snapshot();
-                        let (stage, cycle, _, _) = self.ppu.debug_startup_snapshot();
+
                         core_trace!(
                             target: "vibe_emu_core::oambug",
-                            "write blocked pc={} addr={:04X} val={:02X} access={:?} ppu_mode={} mode_clock={} accessed_oam_row={:?} row={:?} dmg_stage={:?} dmg_cycle={:?}",
+                            "write blocked pc={} addr={:04X} val={:02X} access={:?} ppu_mode={} mode_clock={} accessed_oam_row={:?} row={:?}",
                             pc_str,
                             addr,
                             val,
@@ -1594,41 +1557,31 @@ impl Mmu {
                             mode_clock,
                             accessed_row,
                             row,
-                            stage,
-                            cycle
                         );
                     }
                     self.ppu.oam_bug_access(addr, access);
-                } else {
-                    self.oam_bug_next_access = None;
                 }
             }
             0xFEA0..=0xFEFF => {
                 if self.model.is_cgb() {
-                    self.oam_bug_next_access = None;
                     self.write_cgb_unusable_oam(addr, val);
                     return;
                 }
                 // Unusable region: ignore writes, but the CPU still drives the address bus.
                 // On DMG, blocked CPU accesses in $FE00-$FEFF during mode 2 can trigger
                 // the OAM corruption bug even if the address is in the unusable subrange.
-                if !self.model.is_cgb() && !self.ppu.oam_write_accessible() {
-                    let access = self
-                        .oam_bug_next_access
-                        .take()
-                        .unwrap_or(OamBugAccess::Write);
-                    // No extra tracing here; just route the blocked write to the PPU OAM-bug
-                    // handler. Tracing was removed to keep logs clean.
-                    self.ppu.oam_bug_access(addr, access);
-                } else {
-                    self.oam_bug_next_access = None;
+                if !self.ppu.oam_write_accessible() {
+                    self.ppu.oam_bug_access(addr, OamBugAccess::Write);
                 }
             }
             0xFF00 => {
+                let before = self.input.read();
                 if let Some(sgb) = &mut self.ppu.sgb {
                     sgb.write_joyp(val);
                 }
+                self.sync_joypad_player();
                 self.input.write(val);
+                self.input.request_falling_edges(before, &mut self.if_reg);
             }
             0xFF01 | 0xFF02 => self.serial.write(addr, val),
             0xFF04 => {
@@ -1650,6 +1603,7 @@ impl Mmu {
                 let lcd_was_on = self.ppu.lcd_enabled();
                 let was_hblank = self.ppu.in_hblank();
                 let old = self.ppu.read_reg(0xFF40);
+                #[cfg(feature = "ppu-trace")]
                 if trace_lcdc_enabled() {
                     let pc_str = self
                         .last_cpu_pc
@@ -1672,12 +1626,7 @@ impl Mmu {
                     let transitional = ((old & !1) | (val & 1)) & (val | !2);
                     self.ppu.write_reg(addr, transitional);
                     if val != transitional {
-                        let delay = dmg_mode3_lcdc_delay_dots();
-                        if delay == 0 {
-                            self.ppu.write_reg(addr, val);
-                        } else {
-                            self.ppu.queue_lcdc_write(val, delay);
-                        }
+                        self.ppu.queue_lcdc_write(val, 1);
                     }
                 } else {
                     self.ppu.write_reg(addr, val);
@@ -2093,7 +2042,9 @@ impl Mmu {
         }
         let src = self.hdma.src;
         let byte = match src {
-            0x0000..=0x7fff | 0xa000..=0xdfff => self.read_byte_inner(src, true),
+            0x0000..=0x7fff | 0xa000..=0xdfff => {
+                self.read_byte_inner(src, true, OamBugAccess::Read)
+            }
             _ => 0xff,
         };
         self.hdma.latched_byte = Some(byte);

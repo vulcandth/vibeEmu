@@ -231,6 +231,11 @@ fn check_sgb2_cartridge_bus(image: Vec<u8>, name: &str) -> Result<(), String> {
     let mut gb = GameBoy::new(Model::Sgb2);
     // The EMS flash cartridge in the capture has SRAM at A000-BFFF.
     gb.load_cart(Cartridge::from_bytes_with_ram(image, 0x2000));
+    if !write {
+        // The ROM initializes DFFF, but FDFF mirrors DDFF. The read VCD
+        // records 00 on D0–D7 for that otherwise uninitialized WRAM byte.
+        gb.mmu.write_byte(0xddff, 0);
+    }
     let mut expected = reference.lines();
     let mut sampling = false;
     while gb.cpu.cycles < 2 * 70_224 {

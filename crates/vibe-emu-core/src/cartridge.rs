@@ -1762,30 +1762,22 @@ impl Cartridge {
 }
 
 fn detect_mbc1_multicart(rom: &[u8]) -> bool {
-    // Mooneye's MBC1 multicart test targets the common 8 Mbit (64 bank) wiring.
-    // This hardware variant can't be reliably detected from the header alone,
-    // so we use a conservative heuristic: many multicart dumps include a copy
-    // of the header logo in multiple banks (bank0+bank1+bank2...).
-    let bank_count = rom.len() / 0x4000;
-    if bank_count != 64 {
+    // BANK2 drives ROM A18/A19 on MBC1M boards. Each game's bank zero
+    // therefore starts at a 256 KiB boundary. The mapper ID in the header
+    // is shared with standard MBC1, so the repeated boot logo is evidence
+    // of the wiring. See Gekkio's GBCTR, "MBC1 multicarts".
+    const GAME_SLOT: usize = 16 * 0x4000;
+    if !matches!(rom.len(), 0x80000 | 0x100000) {
         return false;
     }
-
-    let logo0 = match rom.get(0x0104..0x0134) {
-        Some(s) if !s.iter().all(|&b| b == 0) => s,
-        _ => return false,
-    };
-
-    for bank in 1..=2 {
-        let start = bank * 0x4000 + 0x0104;
-        let end = start + 0x30;
-        match rom.get(start..end) {
-            Some(s) if s == logo0 => {}
-            _ => return false,
-        }
-    }
-
-    true
+    let logo = &rom[0x104..0x134];
+    logo.windows(2).any(|pair| pair[0] != pair[1])
+        && rom
+            .as_chunks::<GAME_SLOT>()
+            .0
+            .iter()
+            .skip(1)
+            .any(|slot| &slot[0x104..0x134] == logo)
 }
 
 struct Header<'a> {

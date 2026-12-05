@@ -153,6 +153,7 @@ impl GameBoy {
                 .unwrap()
                 .set_cartridge_header(&cart.rom);
         }
+        self.mmu.sync_joypad_player();
     }
 
     /// Run an isolated SGB startup and retain only its first completed border.
@@ -199,6 +200,7 @@ impl GameBoy {
                 donor.mmu.ppu.clear_frame_flag();
                 if let Some(border) = donor.mmu.ppu.sgb.as_ref().and_then(|sgb| sgb.border()) {
                     self.mmu.ppu.set_sgb_border(border);
+                    self.mmu.sync_joypad_player();
                     return true;
                 }
             }
@@ -218,18 +220,8 @@ impl GameBoy {
                 };
             }
             if self.model.is_cgb() && !cart.cgb {
-                let nintendo = cart.rom.get(0x14b) == Some(&1)
-                    || (cart.rom.get(0x14b) == Some(&0x33)
-                        && cart.rom.get(0x144..0x146) == Some(b"01"));
-                let checksum = if nintendo {
-                    cart.rom
-                        .get(0x134..0x144)
-                        .unwrap_or(&[])
-                        .iter()
-                        .fold(0u8, |sum, b| sum.wrapping_add(*b))
-                } else {
-                    0
-                };
+                let boot = crate::cgb_boot::BootColorization::from_header(&cart.rom);
+                let checksum = boot.checksum;
                 // CGB leaves the title checksum in B and clears A with XOR.
                 // The AGB boot ROM follows that instruction with INC B.
                 self.cpu.b = checksum;
@@ -240,7 +232,7 @@ impl GameBoy {
                 }
                 self.cpu.d = 0;
                 self.cpu.e = 8;
-                let hl: u16 = if matches!(checksum, 0x43 | 0x58) {
+                let hl: u16 = if boot.logo_tilemap_entry().is_some() {
                     0x991a
                 } else {
                     0x007c

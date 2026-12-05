@@ -1230,14 +1230,18 @@ impl Apu {
             self.ch1_env_clock.should_lock = true;
         }
         if self.cgb_mode() {
-            for i in 0..16 {
-                self.write_reg(0xff30 + i, if i & 1 == 0 { 0 } else { 0xff });
+            // CGB0 skips the wave RAM initialization loop.
+            if self.model != Model::Cgb(CgbRevision::Rev0) {
+                for i in 0..16 {
+                    self.write_reg(0xff30 + i, if i & 1 == 0 { 0 } else { 0xff });
+                }
             }
             self.ch1.duty_pos = 6;
             self.ch1_env_countdown = 2;
             self.ch2_env_countdown = 1;
             self.ch4.volume_countdown = 1;
-            self.set_cgb_boot_audio_phase(false, 0x267c, 0);
+            let timing = crate::cgb_boot::BootColorization::default().handoff(false, self.model);
+            self.set_cgb_boot_audio_phase(false, timing.div, timing.extra_chime_dots);
         } else {
             self.ch1_env_countdown = if self.model.is_sgb() { 6 } else { 1 };
             self.ch2_env_countdown = 6;
@@ -1672,10 +1676,6 @@ impl Apu {
         let old_period = old_v & 0x07;
         let new_period = new_v & 0x07;
         let new_add = new_v & 0x08 != 0;
-        // If the envelope clock is currently high, countdown would reload to new period.
-        if lock.clock {
-            // Our countdown is kept externally; observable effect is handled by secondary event.
-        }
         let mut should_tick = (new_period != 0) && (old_period == 0) && !lock.locked;
         let should_invert = (new_v ^ old_v) & 0x08 != 0;
 
@@ -1711,85 +1711,34 @@ impl Apu {
         vol & 0x0F
     }
 
-    /// Apply the NRX2 write glitch ("zombie mode") to the given current volume for a square channel.
-    // Adapted from SameBoy v1.0.2, Core/apu.c (nrx2_glitch).
-    // Copyright (c) 2015-2025 Lior Halphon. MIT (Expat).
-    fn apply_nrx2_glitch_square(&mut self, ch: u8, vol: u8, old_val: u8, new_val: u8) -> u8 {
-        let model = self.model;
-        let lock = if ch == 1 {
-            &mut self.ch1_env_clock
-        } else {
-            &mut self.ch2_env_clock
-        };
-        // On pre CGB-D models (DMG and up to CGB-C) the glitch behaves as if two writes happen via 0xFF
-        let is_old_model = !model.is_cgb()
-            || matches!(
-                model.cgb_revision(),
-                Some(CgbRevision::Rev0 | CgbRevision::RevA | CgbRevision::RevB | CgbRevision::RevC)
-            );
-        if is_old_model {
-            let v1 = Apu::nrx2_glitch_step(vol, 0xFF, old_val, lock);
-            Apu::nrx2_glitch_step(v1, new_val, 0xFF, lock)
-        } else {
-            Apu::nrx2_glitch_step(vol, new_val, old_val, lock)
-        }
-    }
-
-    // Adapted from SameBoy v1.0.2, Core/apu.c (_nrx2_glitch).
-    // Copyright (c) 2015-2025 Lior Halphon. MIT (Expat).
-    fn nrx2_glitch_noise_step(&mut self, new_val: u8, old_val: u8) {
-        let lock = &mut self.ch4_env_clock;
+    // All three envelope generators sample the running volume and timer on
+    // NRX2 writes. Through CGB-C the data passes through FF before settling.
+    // SameBoy v1.0.2, Core/apu.c nrx2_glitch (Lior Halphon, MIT/Expat).
+    fn write_active_envelope(
+        through_ff: bool,
+        envelope: &mut Envelope,
+        countdown: &mut u8,
+        lock: &mut EnvelopeClock,
+        old: u8,
+        new: u8,
+    ) {
         if lock.clock {
-            self.ch4.volume_countdown = new_val & 0x07;
+            *countdown = new & 7;
         }
-
-        let mut should_tick = (new_val & 0x07) != 0 && (old_val & 0x07) == 0 && !lock.locked;
-        let should_invert = (new_val ^ old_val) & 0x08 != 0;
-
-        if (new_val & 0x0F) == 0x08 && (old_val & 0x0F) == 0x08 && !lock.locked {
-            should_tick = true;
-        }
-
-        if should_invert {
-            if new_val & 0x08 != 0 {
-                if (old_val & 0x07) == 0 && !lock.locked {
-                    self.ch4.current_volume ^= 0x0F;
-                } else {
-                    self.ch4.current_volume =
-                        (0x0E_u8.wrapping_sub(self.ch4.current_volume)) & 0x0F;
-                }
-                should_tick = false;
-            } else {
-                self.ch4.current_volume = (0x10_u8.wrapping_sub(self.ch4.current_volume)) & 0x0F;
-            }
-        }
-
-        if should_tick {
-            if new_val & 0x08 != 0 {
-                self.ch4.current_volume = (self.ch4.current_volume + 1) & 0x0F;
-            } else {
-                self.ch4.current_volume = self.ch4.current_volume.wrapping_sub(1) & 0x0F;
-            }
-        } else if (new_val & 0x07) == 0 && lock.clock {
-            Apu::set_envelope_clock(lock, false, false, 0);
-        }
-
-        self.ch4.envelope.volume = self.ch4.current_volume;
-    }
-
-    // Adapted from SameBoy v1.0.2, Core/apu.c (nrx2_glitch).
-    // Copyright (c) 2015-2025 Lior Halphon. MIT (Expat).
-    fn apply_nrx2_glitch_noise(&mut self, old_val: u8, new_val: u8) {
-        if self.is_pre_de_revision() {
-            self.nrx2_glitch_noise_step(0xFF, old_val);
-            self.nrx2_glitch_noise_step(new_val, 0xFF);
+        let (volume, previous) = if through_ff {
+            (
+                Self::nrx2_glitch_step(envelope.volume, 0xff, old, lock),
+                0xff,
+            )
         } else {
-            self.nrx2_glitch_noise_step(new_val, old_val);
-        }
-        self.ch4.envelope.initial = new_val >> 4;
-        self.ch4.envelope.period = new_val & 0x07;
-        self.ch4.envelope.add = new_val & 0x08 != 0;
+            (envelope.volume, old)
+        };
+        envelope.volume = Self::nrx2_glitch_step(volume, new, previous, lock);
+        envelope.initial = new >> 4;
+        envelope.period = new & 7;
+        envelope.add = new & 8 != 0;
     }
+
     fn new_internal() -> Self {
         let mut apu = Self {
             defer_cpu_ticks: false,
@@ -2320,17 +2269,14 @@ impl Apu {
             }
             0xFF12 => {
                 if self.ch1.enabled {
-                    // Apply NRX2 glitch to current volume and update envelope params without resetting volume
-                    let clock_high = self.ch1_env_clock.clock;
-                    let new_vol =
-                        self.apply_nrx2_glitch_square(1, self.ch1.envelope.volume, old_val, val);
-                    self.ch1.envelope.volume = new_vol & 0x0F;
-                    self.ch1.envelope.initial = val >> 4;
-                    self.ch1.envelope.period = val & 0x07;
-                    self.ch1.envelope.add = val & 0x08 != 0;
-                    if clock_high {
-                        self.ch1_env_countdown = self.ch1.envelope.period & 7;
-                    }
+                    Self::write_active_envelope(
+                        self.is_pre_de_revision(),
+                        &mut self.ch1.envelope,
+                        &mut self.ch1_env_countdown,
+                        &mut self.ch1_env_clock,
+                        old_val,
+                        val,
+                    );
                 } else {
                     self.ch1.envelope.reset(val);
                     // When disabled, clear envelope lock state
@@ -2374,16 +2320,14 @@ impl Apu {
             }
             0xFF17 => {
                 if self.ch2.enabled {
-                    let clock_high = self.ch2_env_clock.clock;
-                    let new_vol =
-                        self.apply_nrx2_glitch_square(2, self.ch2.envelope.volume, old_val, val);
-                    self.ch2.envelope.volume = new_vol & 0x0F;
-                    self.ch2.envelope.initial = val >> 4;
-                    self.ch2.envelope.period = val & 0x07;
-                    self.ch2.envelope.add = val & 0x08 != 0;
-                    if clock_high {
-                        self.ch2_env_countdown = self.ch2.envelope.period & 7;
-                    }
+                    Self::write_active_envelope(
+                        self.is_pre_de_revision(),
+                        &mut self.ch2.envelope,
+                        &mut self.ch2_env_countdown,
+                        &mut self.ch2_env_clock,
+                        old_val,
+                        val,
+                    );
                 } else {
                     self.ch2.envelope.reset(val);
                     self.ch2_env_clock = EnvelopeClock::default();
@@ -2491,7 +2435,16 @@ impl Apu {
             0xFF21 => {
                 let new_dac = val & 0xF8 != 0;
                 if self.ch4.enabled {
-                    self.apply_nrx2_glitch_noise(old_val, val);
+                    self.ch4.envelope.volume = self.ch4.current_volume;
+                    Self::write_active_envelope(
+                        self.is_pre_de_revision(),
+                        &mut self.ch4.envelope,
+                        &mut self.ch4.volume_countdown,
+                        &mut self.ch4_env_clock,
+                        old_val,
+                        val,
+                    );
+                    self.ch4.current_volume = self.ch4.envelope.volume;
                 } else {
                     self.ch4.envelope.reset(val);
                     self.ch4.current_volume = self.ch4.envelope.volume & 0x0F;
@@ -2657,7 +2610,6 @@ impl Apu {
             if reload_phase != 0 {
                 ch.clock_2mhz(reload_phase);
             }
-            let force_unsurpressed = false;
             let mut extra_delay = 0;
 
             if !was_active {
@@ -2666,7 +2618,7 @@ impl Apu {
                 let delay = 6 - lf_div;
                 ch.delay = delay;
                 ch.sample_countdown = ((ch.sample_length ^ 0x07FF) as i32) * 2 + ch.delay;
-                ch.sample_surpressed = ch.dac_enabled && !force_unsurpressed;
+                ch.sample_surpressed = ch.dac_enabled;
             } else {
                 if de_window {
                     if !prev_just_reloaded && (value & 0x04) == 0 {
@@ -2693,21 +2645,12 @@ impl Apu {
 
             ch.pending_reset = true;
 
-            if ch.dac_enabled {
-                let level = DUTY_TABLE[ch.duty as usize][ch.duty_pos as usize];
-                let sample = if ch.sample_surpressed {
-                    0
-                } else {
-                    level * ch.envelope.volume
-                };
-                if was_active || force_unsurpressed {
-                    ch.output_pipeline.fill(sample);
-                } else if !was_active {
-                    ch.output_pipeline.fill(0);
-                }
+            let sample = if was_active && ch.dac_enabled && !ch.sample_surpressed {
+                DUTY_TABLE[ch.duty as usize][ch.duty_pos as usize] * ch.envelope.volume
             } else {
-                ch.output_pipeline.fill(0);
-            }
+                0
+            };
+            ch.output_pipeline.fill(sample);
 
             let mut new_timer = ch.period();
             if was_active {

@@ -48,6 +48,40 @@ fn edited_state(bytes: &[u8], edit: impl FnOnce(&mut serde_json::Value)) -> Vec<
 }
 
 #[test]
+fn legacy_stop_bus_grants_survive_restore_and_release_on_wake() {
+    let mut gb = machine(Model::from_cgb_flag(true), 0, 0);
+    gb.mmu.write_byte(0xff00, 0x10);
+    let state = gb.save_state().unwrap();
+    for blocked in [false, true] {
+        let legacy = edited_state(&state, |json| {
+            let machine = &mut json["machine"];
+            machine["cpu"]["stopped"] = true.into();
+            machine["cpu"]["stop_vram_blocked"] = blocked.into();
+            let ppu = machine["mmu"]["ppu"].as_object_mut().unwrap();
+            for field in ["stop_buses", "line_stop_buses", "stop_bus_events"] {
+                ppu.remove(field);
+            }
+            ppu.insert("render_vram_blocked".into(), blocked.into());
+        });
+        gb.load_state(&legacy).unwrap();
+        assert!(gb.cpu.stopped);
+        let migrated = serde_json::to_value(&gb.mmu.ppu).unwrap();
+        let grants = serde_json::json!({"vram": blocked, "oam": blocked, "palettes": blocked});
+        assert_eq!(migrated["stop_buses"], grants);
+        assert_eq!(migrated["line_stop_buses"], grants);
+
+        gb.mmu.input.update_state(0xef, &mut gb.mmu.if_reg); // Press A on P10.
+        gb.cpu.step(&mut gb.mmu);
+        assert!(!gb.cpu.stopped);
+        let awake = serde_json::to_value(&gb.mmu.ppu).unwrap();
+        assert_eq!(
+            awake["stop_buses"],
+            serde_json::json!({"vram": false, "oam": false, "palettes": false})
+        );
+    }
+}
+
+#[test]
 fn imported_audio_phase_is_bounded_before_install_or_recovery_write() {
     for model in [
         Model::default(),

@@ -1,6 +1,6 @@
 use crate::{
     hardware::{CgbRevision, Model},
-    ppu::Ppu,
+    ppu::{MODE2_CYCLES, Ppu},
 };
 
 #[test]
@@ -819,4 +819,108 @@ fn bg_disable_yields_color0() {
     ppu.step(456, &mut if_reg);
     assert_eq!(ppu.framebuffer[0], 0x009BBC0F);
     assert_eq!(ppu.framebuffer[159], 0x009BBC0F);
+}
+
+#[test]
+fn masked_sprite_keeps_priority_over_later_objects() {
+    for model in [Model::default(), Model::Cgb(CgbRevision::default())] {
+        let mut ppu = Ppu::new(model);
+        ppu.write_reg(0xff40, 0x93);
+        ppu.write_reg(0xff47, 0xe4);
+        ppu.write_reg(0xff48, 0xe4);
+        ppu.set_dmg_palette([0, 1, 2, 3]);
+        ppu.cgb_bg_color_table[..4].copy_from_slice(&[0, 1, 2, 3]);
+        ppu.cgb_obj_color_table[..4].copy_from_slice(&[0, 1, 2, 3]);
+        ppu.vram[0][0..2].fill(0xff); // Opaque BG color 3.
+        ppu.vram[0][16] = 0x80; // First OBJ is opaque at its first pixel.
+        ppu.vram[0][33] = 0xff; // Second OBJ has color 2 throughout.
+        ppu.oam[..8].copy_from_slice(&[16, 48, 1, 0x80, 16, 48, 2, 0]);
+        ppu.skip_startup_for_test();
+        ppu.step(456, &mut 0);
+        assert_eq!(
+            &ppu.framebuffer[40..48],
+            &[3, 2, 2, 2, 2, 2, 2, 2],
+            "{model:?}"
+        );
+    }
+}
+
+#[test]
+fn both_object_palettes_sample_writes_during_transfer() {
+    for fine in 0..8 {
+        for palette in 0..=1 {
+            let mut ppu = Ppu::new(Model::default());
+            ppu.write_reg(0xff40, 0x93);
+            ppu.set_dmg_palette([0, 1, 2, 3]);
+            ppu.write_reg(0xff43, fine);
+            let register = 0xff48 + u16::from(palette);
+            ppu.write_reg(register, 0xe4);
+            ppu.vram[0][16] = 0xff;
+            for (i, x) in [24, 56, 112].into_iter().enumerate() {
+                ppu.oam[i * 4..i * 4 + 4].copy_from_slice(&[16, x, 1, palette << 4]);
+            }
+            ppu.skip_startup_for_test();
+            ppu.step(MODE2_CYCLES + 80, &mut 0);
+            ppu.write_reg(register, 0x0c);
+            ppu.step(456 - MODE2_CYCLES - 80, &mut 0);
+            assert_eq!(&ppu.framebuffer[16..24], &[1; 8], "SCX={fine} OBP{palette}");
+            assert_eq!(
+                &ppu.framebuffer[104..112],
+                &[3; 8],
+                "SCX={fine} OBP{palette}"
+            );
+        }
+    }
+}
+
+#[test]
+fn cgb_stop_holds_lcd_bus_owners_until_wake() {
+    for compat in [false, true] {
+        let mut ppu = Ppu::new(Model::Cgb(CgbRevision::RevE));
+        ppu.write_reg(0xff40, 0);
+        ppu.write_reg(0xff68, 0x80);
+        for _ in 0..32 {
+            // every color in every BG palette is red
+            ppu.write_reg(0xff69, 0x1f);
+            ppu.write_reg(0xff69, 0);
+        }
+        ppu.set_dmg_compat_mode(compat);
+        ppu.write_reg(0xff40, 0x91);
+        ppu.skip_startup_for_test();
+        let mut irq = 0;
+        ppu.step(320, &mut irq); // HBlank grants all three buses to the CPU
+        let color = ppu.framebuffer()[0];
+        assert_ne!(color, 0);
+        ppu.enter_stop(false);
+        assert_eq!(ppu.vram_read_for_render(0, 0), 0xff);
+        assert_eq!(ppu.oam_read_for_ppu(0), 0xff);
+        ppu.step(456, &mut irq);
+        assert!(ppu.framebuffer()[160..320].iter().all(|&p| p == 0));
+        ppu.step(300, &mut irq); // resume partway through line 2
+        assert_eq!(ppu.mode(), 3);
+        ppu.leave_stop();
+        ppu.step(156, &mut irq);
+        let line = &ppu.framebuffer()[320..480];
+        let split = line.iter().position(|&p| p == color).unwrap();
+        assert!((1..160).contains(&split));
+        assert!(line[..split].iter().all(|&p| p == 0));
+        assert!(line[split..].iter().all(|&p| p == color));
+        ppu.step(300, &mut irq); // enter during mode 3 with buses owned by LCD
+        ppu.enter_stop(false);
+        ppu.step(456, &mut irq);
+        assert!(ppu.framebuffer()[480..640].iter().all(|&p| p == color));
+    }
+}
+
+#[test]
+fn all_queued_writes_reach_the_bus_in_strobe_order() {
+    let mut ppu = Ppu::new(Model::default());
+    for dot in 1..=20 {
+        ppu.queue_reg_write(0xff43, dot * 2, dot);
+        ppu.queue_reg_write(0xff43, dot * 2 + 1, dot);
+    }
+    for dot in 1..=20 {
+        ppu.step(1, &mut 0);
+        assert_eq!(ppu.read_reg(0xff43), dot * 2 + 1);
+    }
 }
