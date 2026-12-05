@@ -64,13 +64,15 @@ fn buffers_restore_hardware_and_audio_without_a_state_store() {
             reference.mmu.ppu.clear_frame_flag();
             restored.mmu.ppu.clear_frame_flag();
         }
-        let before = restored.save_state().unwrap();
+        // Each save adds a wall-clock timestamp. Compare the serialized machine
+        // itself to check that rejecting a truncated buffer is atomic.
+        let before = serde_json::to_vec(&restored).unwrap();
         assert!(
             restored
                 .load_state(&checkpoint[..checkpoint.len() / 2])
                 .is_err()
         );
-        assert_eq!(restored.save_state().unwrap(), before);
+        assert_eq!(serde_json::to_vec(&restored).unwrap(), before);
     }
 }
 
