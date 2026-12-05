@@ -1366,23 +1366,6 @@ impl Apu {
 
     /// Enable lock-free audio output and return a consumer handle that can be
     /// drained by the audio backend.
-    ///
-    /// # Examples
-    ///
-    /// ```
-    /// use vibe_emu_core::apu::Apu;
-    /// use vibe_emu_core::hardware::Model;
-    ///
-    /// let mut apu = Apu::new(Model::default());
-    /// let consumer = apu.enable_output(44_100);
-    ///
-    /// // The consumer can be sent to an audio callback thread.
-    /// // After the APU produces samples, drain them:
-    /// while let Some((left, right)) = consumer.pop_stereo() {
-    ///     // send left/right to the audio device
-    ///     let _ = (left, right);
-    /// }
-    /// ```
     pub fn enable_output(&mut self, sample_rate: u32) -> AudioConsumer {
         self.set_sample_rate(sample_rate);
         let capacity_frames = Self::max_frames_for_rate(sample_rate);
@@ -3881,29 +3864,30 @@ impl Apu {
         }
     }
 
+    pub(crate) fn channel_samples(&self) -> [u8; 4] {
+        [
+            self.ch1.peek_sample() & 15,
+            self.ch2.peek_sample() & 15,
+            self.ch3.peek_sample() & 15,
+            self.ch4.peek_sample() & 15,
+        ]
+    }
+
     fn refresh_pcm_regs(&mut self) {
-        let mut samples = [0u8; 4];
+        let samples = self.channel_samples();
         let mut active = [false; 4];
 
-        let ch1_sample = self.ch1.peek_sample() & 0x0F;
         let ch1_active = self.ch1.enabled && self.ch1.dac_enabled && !self.ch1.sample_surpressed;
-        samples[0] = ch1_sample;
         active[0] = ch1_active;
 
-        let ch2_sample = self.ch2.peek_sample() & 0x0F;
         let ch2_active = self.ch2.enabled && self.ch2.dac_enabled && !self.ch2.sample_surpressed;
-        samples[1] = ch2_sample;
         active[1] = ch2_active;
 
-        let ch3_sample = self.ch3.peek_sample() & 0x0F;
         let ch3_active =
             self.ch3.enabled && self.ch3.dac_enabled && !self.ch3.sample_suppressed.get();
-        samples[2] = ch3_sample;
         active[2] = ch3_active;
 
-        let ch4_sample = self.ch4.peek_sample() & 0x0F;
         let ch4_active = self.ch4.enabled && self.ch4.dac_enabled && !self.ch4.sample_suppressed;
-        samples[3] = ch4_sample;
         active[3] = ch4_active;
 
         let mut mask = [0xFFu8; 2];

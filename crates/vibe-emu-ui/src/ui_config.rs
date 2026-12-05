@@ -73,11 +73,14 @@ impl EmulationMode {
         self,
         cart: &vibe_emu_core::cartridge::Cartridge,
     ) -> vibe_emu_core::hardware::Model {
-        let sgb = cart.rom.get(0x146) == Some(&3) && cart.rom.get(0x14b) == Some(&0x33);
-        if sgb && (self == Self::AutoPreferSgb || (self == Self::AutoPreferCgb && !cart.cgb)) {
+        let sgb = cart.supports_sgb();
+        if sgb
+            && (self == Self::AutoPreferSgb
+                || (self == Self::AutoPreferCgb && !cart.supports_cgb()))
+        {
             vibe_emu_core::hardware::Model::Sgb
         } else {
-            self.model(cart.cgb)
+            self.model(cart.supports_cgb())
         }
     }
 }

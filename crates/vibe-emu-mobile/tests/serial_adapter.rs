@@ -34,28 +34,30 @@ impl Console {
         let mut gb = GameBoy::new(Model::Cgb(CgbRevision::RevE));
         let mut rom = vec![0; 0x8000];
         rom[0x143] = 0x80;
+        rom[0x100] = 0x76; // HALT until an enabled interrupt arrives.
         gb.load_cart(Cartridge::from_bytes(rom));
-        gb.cpu.halted = true;
-        gb.mmu.ie_reg = 0;
-        gb.mmu.write_byte(0xff40, 0);
-        gb.mmu
-            .serial
-            .connect(Box::new(MobileLinkPort::new(adapter.clone())));
+
+        gb.edit().write(0xffff, 0).unwrap();
+        gb.step();
+        gb.edit().write(0xff40, 0).unwrap();
+        gb.replace_link(Box::new(MobileLinkPort::new(adapter.clone())));
         Self { gb, adapter }
     }
 
     fn advance(&mut self, dots: u16) {
-        self.gb.mmu.ppu.clear_frame_flag();
-        self.gb.cpu.run_for_dots(&mut self.gb.mmu, dots);
+        let end = self.gb.elapsed_dots() + u64::from(dots);
+        while self.gb.elapsed_dots() < end {
+            self.gb.run_for_dots(end - self.gb.elapsed_dots());
+        }
     }
 
     fn byte(&mut self, value: u8) -> u8 {
-        self.gb.mmu.write_byte(0xff01, value);
-        self.gb.mmu.write_byte(0xff02, 0x83);
+        self.gb.edit().write(0xff01, value).unwrap();
+        self.gb.edit().write(0xff02, 0x83).unwrap();
         for _ in 0..128 {
             self.advance(128);
-            if self.gb.mmu.read_byte(0xff02) & 0x80 == 0 {
-                return self.gb.mmu.read_byte(0xff01);
+            if self.gb.inspect().peek(0xff02) & 0x80 == 0 {
+                return self.gb.inspect().peek(0xff01);
             }
         }
         panic!("serial clock did not finish transfer");
@@ -183,11 +185,7 @@ fn p2p_session_cleanup_and_config_reopen() {
     console.begin();
     console.command(0x11, &[]);
     assert!(console.gb.save_state().is_err());
-    console
-        .gb
-        .mmu
-        .serial
-        .connect(Box::<NullLinkPort>::default());
+    console.gb.replace_link(Box::<NullLinkPort>::default());
     assert!(console.gb.save_state().is_ok());
     drop(console);
     let mut adapter = MobileAdapter::new_std(path).unwrap();
@@ -253,8 +251,8 @@ fn idle_emulated_time_expires_a_session() {
     let dir = tempfile::tempdir().unwrap();
     let mut console = Console::new(&dir.path().join("timer.cfg"), &MobileSettings::default());
     console.begin();
-    let start = console.gb.cpu.cycles;
-    while console.gb.cpu.cycles - start < 4 * u64::from(console.gb.model.clock_hz()) {
+    let start = console.gb.elapsed_dots();
+    while console.gb.elapsed_dots() - start < 4 * u64::from(console.gb.model().clock_hz()) {
         console.advance(u16::MAX);
     }
     console.begin();

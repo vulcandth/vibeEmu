@@ -49,6 +49,16 @@ pub enum BankMatch {
     Boot,
 }
 
+impl std::fmt::UpperHex for BankMatch {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        match self {
+            Self::Rom(n) => std::fmt::UpperHex::fmt(n, f),
+            Self::Boot => f.write_str("BOOT"),
+            Self::Any => f.write_str("*"),
+        }
+    }
+}
+
 /// A pre-execution stop at a logical address in the requested mapping.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, PartialOrd, Ord)]
 pub struct Breakpoint {

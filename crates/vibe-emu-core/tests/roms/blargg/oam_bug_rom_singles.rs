@@ -1,4 +1,5 @@
 use crate::common;
+use vibe_emu_core::debug::Region;
 
 use vibe_emu_core::{cartridge::Cartridge, gameboy::GameBoy, hardware::Model};
 
@@ -20,12 +21,12 @@ fn decode_blargg_tile_ascii_index(tile: u8) -> char {
     }
 }
 
-fn dump_bg_map_ascii(vram: &[[u8; 0x2000]; 2], base: usize, decode: fn(u8) -> char) -> String {
+fn dump_bg_map_ascii(vram: &[u8], base: usize, decode: fn(u8) -> char) -> String {
     let mut out = String::new();
     // Visible screen is 20x18 tiles.
     for row in 0..18usize {
         let start = base + row * 32;
-        let line: String = vram[0][start..start + 20]
+        let line: String = vram[start..start + 20]
             .iter()
             .copied()
             .map(decode)
@@ -51,13 +52,10 @@ fn tilemap_contains_word(map: &[u8], needle: &[u8]) -> bool {
     false
 }
 
-fn screen_contains_pass_fail(vram: &[[u8; 0x2000]; 2]) -> Option<bool> {
+fn screen_contains_pass_fail(vram: &[u8]) -> Option<bool> {
     // Scan both possible tilemap bases (LCDC bit 3 / bit 6 select BG/WIN maps).
     // Layout in our VRAM array: tilemap @ 0x9800 == offset 0x1800, @ 0x9C00 == 0x1C00.
-    let maps = [
-        &vram[0][0x1800..0x1800 + 1024],
-        &vram[0][0x1C00..0x1C00 + 1024],
-    ];
+    let maps = [&vram[0x1800..0x1800 + 1024], &vram[0x1C00..0x1C00 + 1024]];
 
     // Two common encodings:
     // - tile index == ASCII code
@@ -93,50 +91,55 @@ fn run_until_passed_or_failed(
 ) -> Result<(), String> {
     let transcript = crate::common::SerialTranscript::attach(gb, false);
     let mut frames = 0u32;
-    let start_cycles = gb.cpu.cycles;
+    let start_cycles = gb.elapsed_dots();
     let mut last_check_cycles = start_cycles;
 
-    while frames < max_frames && gb.cpu.cycles.wrapping_sub(start_cycles) < max_dot_cycles {
-        gb.cpu.step(&mut gb.mmu);
+    while frames < max_frames && gb.elapsed_dots().wrapping_sub(start_cycles) < max_dot_cycles {
+        let step = gb.step();
 
         let mut should_check = false;
-        if gb.mmu.ppu.frame_ready() {
-            gb.mmu.ppu.clear_frame_flag();
+        if step.frames != 0 {
             frames += 1;
             should_check = true;
         }
 
         // Some failures (or LCD-off states) might never produce frame_ready.
         // Check periodically based on dot-cycles so tests can't hang.
-        let cycles = gb.cpu.cycles;
+        let cycles = gb.elapsed_dots();
         if cycles.wrapping_sub(last_check_cycles) >= 10_000 {
             last_check_cycles = cycles;
             should_check = true;
         }
 
         if should_check {
-            match screen_contains_pass_fail(&gb.mmu.ppu.vram) {
+            match screen_contains_pass_fail(gb.inspect().region(Region::VideoRam(0)).unwrap()) {
                 Some(true) => return Ok(()),
                 Some(false) => {
                     let map_9800_space0 = dump_bg_map_ascii(
-                        &gb.mmu.ppu.vram,
+                        gb.inspect().region(Region::VideoRam(0)).unwrap(),
                         0x1800,
                         decode_blargg_tile_space_at_zero,
                     );
                     let map_9c00_space0 = dump_bg_map_ascii(
-                        &gb.mmu.ppu.vram,
+                        gb.inspect().region(Region::VideoRam(0)).unwrap(),
                         0x1C00,
                         decode_blargg_tile_space_at_zero,
                     );
-                    let map_9800_ascii =
-                        dump_bg_map_ascii(&gb.mmu.ppu.vram, 0x1800, decode_blargg_tile_ascii_index);
-                    let map_9c00_ascii =
-                        dump_bg_map_ascii(&gb.mmu.ppu.vram, 0x1C00, decode_blargg_tile_ascii_index);
+                    let map_9800_ascii = dump_bg_map_ascii(
+                        gb.inspect().region(Region::VideoRam(0)).unwrap(),
+                        0x1800,
+                        decode_blargg_tile_ascii_index,
+                    );
+                    let map_9c00_ascii = dump_bg_map_ascii(
+                        gb.inspect().region(Region::VideoRam(0)).unwrap(),
+                        0x1C00,
+                        decode_blargg_tile_ascii_index,
+                    );
 
                     return Err(format!(
                         "screen reported Failed\nframes={frames} cycles={} lcd_enabled={}\n--- BG map @ 0x9800 (space-at-0 decode) ---\n{map_9800_space0}\n--- BG map @ 0x9C00 (space-at-0 decode) ---\n{map_9c00_space0}\n--- BG map @ 0x9800 (ascii-index decode) ---\n{map_9800_ascii}\n--- BG map @ 0x9C00 (ascii-index decode) ---\n{map_9c00_ascii}\nserial={}\n",
-                        gb.cpu.cycles.wrapping_sub(start_cycles),
-                        gb.mmu.ppu.lcd_enabled(),
+                        gb.elapsed_dots().wrapping_sub(start_cycles),
+                        gb.inspect().video().enabled,
                         String::from_utf8_lossy(&transcript.read())
                     ));
                 }
@@ -145,18 +148,30 @@ fn run_until_passed_or_failed(
         }
     }
 
-    let map_9800_space0 =
-        dump_bg_map_ascii(&gb.mmu.ppu.vram, 0x1800, decode_blargg_tile_space_at_zero);
-    let map_9c00_space0 =
-        dump_bg_map_ascii(&gb.mmu.ppu.vram, 0x1C00, decode_blargg_tile_space_at_zero);
-    let map_9800_ascii =
-        dump_bg_map_ascii(&gb.mmu.ppu.vram, 0x1800, decode_blargg_tile_ascii_index);
-    let map_9c00_ascii =
-        dump_bg_map_ascii(&gb.mmu.ppu.vram, 0x1C00, decode_blargg_tile_ascii_index);
+    let map_9800_space0 = dump_bg_map_ascii(
+        gb.inspect().region(Region::VideoRam(0)).unwrap(),
+        0x1800,
+        decode_blargg_tile_space_at_zero,
+    );
+    let map_9c00_space0 = dump_bg_map_ascii(
+        gb.inspect().region(Region::VideoRam(0)).unwrap(),
+        0x1C00,
+        decode_blargg_tile_space_at_zero,
+    );
+    let map_9800_ascii = dump_bg_map_ascii(
+        gb.inspect().region(Region::VideoRam(0)).unwrap(),
+        0x1800,
+        decode_blargg_tile_ascii_index,
+    );
+    let map_9c00_ascii = dump_bg_map_ascii(
+        gb.inspect().region(Region::VideoRam(0)).unwrap(),
+        0x1C00,
+        decode_blargg_tile_ascii_index,
+    );
     Err(format!(
         "timeout waiting for Passed on-screen (max_frames={max_frames}, max_cycles={max_dot_cycles})\nframes={frames} cycles={} lcd_enabled={}\n--- BG map @ 0x9800 (space-at-0 decode) ---\n{map_9800_space0}\n--- BG map @ 0x9C00 (space-at-0 decode) ---\n{map_9c00_space0}\n--- BG map @ 0x9800 (ascii-index decode) ---\n{map_9800_ascii}\n--- BG map @ 0x9C00 (ascii-index decode) ---\n{map_9c00_ascii}\nserial={}\n",
-        gb.cpu.cycles.wrapping_sub(start_cycles),
-        gb.mmu.ppu.lcd_enabled(),
+        gb.elapsed_dots().wrapping_sub(start_cycles),
+        gb.inspect().video().enabled,
         String::from_utf8_lossy(&transcript.read())
     ))
 }
@@ -186,7 +201,7 @@ fn blargg_oam_bug_rom_singles_dmg() {
         }
         let mut gb = GameBoy::new(Model::default());
         let rom = std::fs::read(common::rom_path(rel)).expect("rom not found");
-        gb.mmu.load_cart(Cartridge::from_bytes(rom));
+        gb.load_cart(Cartridge::from_bytes(rom));
 
         // These are small single-purpose ROMs; they should finish quickly.
         // Use a hard limit in dot-cycles so the test can't run forever even if

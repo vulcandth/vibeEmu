@@ -123,13 +123,20 @@ impl VibeEmuApp {
             while self.frame_rx.try_recv().is_ok() {}
             if let Ok(mut gb) = self.gb.lock() {
                 // Host input must be reconciled after restoring historical input.
-                gb.mmu.input.set_state(self.joypad_state);
+                gb.restore_buttons(
+                    crate::Player::One,
+                    crate::Buttons::from_active_low(self.joypad_state),
+                );
                 for (i, state) in self.sgb_joypad_states.iter().enumerate() {
-                    gb.mmu.input.set_player_state(i + 1, *state);
+                    gb.restore_buttons(
+                        crate::Player::from_index(i + 1).unwrap(),
+                        crate::Buttons::from_active_low(*state),
+                    );
                 }
-                self.framebuffer = gb.mmu.ppu.display_framebuffer().to_vec();
+                gb.frame(crate::FrameSource::Display)
+                    .copy_to(&mut self.framebuffer);
                 self._audio_stream = audio::start_stream(
-                    &mut gb.mmu.apu,
+                    &mut gb,
                     true,
                     self.sound_enabled.clone(),
                     self.audio_controls.clone(),
@@ -256,19 +263,21 @@ mod tests {
         gb.load_cart(Cartridge::from_bytes(vec![0; 0x8000]));
         let list = execute(&mut gb, &root, Request::List);
         assert_eq!(list.rows.len(), 12);
-        gb.cpu.a = 17;
+        gb.edit()
+            .set_register(vibe_emu_core::debug::Register::AF, 17 << 8);
         assert!(!execute(&mut gb, &root, Request::Save(Slot::Quick)).restored);
-        gb.cpu.a = 42;
+        gb.edit()
+            .set_register(vibe_emu_core::debug::Register::AF, 42 << 8);
         assert!(execute(&mut gb, &root, Request::Load(Slot::Quick)).restored);
-        assert_eq!(gb.cpu.a, 17);
+        assert_eq!(gb.inspect().cpu().a, 17);
         assert!(execute(&mut gb, &root, Request::Load(Slot::Recovery)).restored);
-        assert_eq!(gb.cpu.a, 42);
+        assert_eq!(gb.inspect().cpu().a, 42);
         assert!(execute(&mut gb, &root, Request::Load(Slot::Recovery)).restored);
-        assert_eq!(gb.cpu.a, 17);
+        assert_eq!(gb.inspect().cpu().a, 17);
         let failed = execute(&mut gb, &root, Request::Import(root.join("missing")));
         assert!(!failed.restored);
         assert!(failed.message.contains("failed"));
-        assert_eq!(gb.cpu.a, 17);
+        assert_eq!(gb.inspect().cpu().a, 17);
         std::fs::remove_dir_all(root).unwrap();
     }
 }

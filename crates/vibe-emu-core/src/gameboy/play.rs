@@ -1,11 +1,6 @@
 use super::GameBoy;
-use crate::{
-    audio_queue::AudioConsumer,
-    cartridge::Cartridge,
-    hardware::Model,
-    ppu::{SCREEN_HEIGHT, SCREEN_WIDTH},
-    serial::LinkPort,
-};
+pub use crate::ppu::{SCREEN_HEIGHT, SCREEN_WIDTH};
+use crate::{audio_queue::AudioConsumer, cartridge::Cartridge, hardware::Model, serial::LinkPort};
 use std::fmt;
 
 /// A rejected boot image. The model determines which address ranges are mapped.
@@ -85,6 +80,25 @@ impl<'a> FrameView<'a> {
     pub fn number(self) -> u64 {
         self.number
     }
+    /// A contiguous visible pixel slice when the view has no row padding.
+    pub fn contiguous_pixels(self) -> Option<&'a [u32]> {
+        (self.width == self.stride)
+            .then(|| &self.pixels[self.y * self.stride..(self.y + self.height) * self.stride])
+    }
+
+    /// Copy the visible pixels in row-major order, reusing caller-owned storage.
+    pub fn copy_to(self, out: &mut Vec<u32>) {
+        out.clear();
+        if let Some(pixels) = self.contiguous_pixels() {
+            out.extend_from_slice(pixels);
+        } else {
+            out.reserve(self.width * self.height);
+            for row in self.rows() {
+                out.extend_from_slice(row);
+            }
+        }
+    }
+
     /// Visible rows in display order, excluding the cropped border and padding.
     pub fn rows(self) -> impl ExactSizeIterator<Item = &'a [u32]> {
         self.pixels
@@ -175,16 +189,21 @@ impl GameBoy {
         cart: Cartridge,
         boot: Option<Vec<u8>>,
     ) -> Result<Self, BootRomError> {
-        let mut machine = if let Some(image) = boot {
+        let mut machine = Self::from_boot_rom(model, boot)?;
+        machine.load_cart(cart);
+        Ok(machine)
+    }
+    /// Create an empty console in power-on state with a validated boot image,
+    /// or post-boot state when `boot` is `None`. Insert a cartridge with [`Self::load_cart`].
+    pub fn from_boot_rom(model: Model, boot: Option<Vec<u8>>) -> Result<Self, BootRomError> {
+        Ok(if let Some(image) = boot {
             let image = normalize_boot_rom(model, image)?;
             let mut gb = Self::new_power_on(model);
             gb.mmu.load_boot_rom(image);
             gb
         } else {
             Self::new(model)
-        };
-        machine.load_cart(cart);
-        Ok(machine)
+        })
     }
     /// Hardware family and revision selected at construction.
     pub fn model(&self) -> Model {
@@ -195,6 +214,48 @@ impl GameBoy {
     pub fn elapsed_dots(&self) -> u64 {
         self.cpu.cycles
     }
+    /// Installed cartridge metadata and persistence operations, if present.
+    pub fn cartridge(&self) -> Option<&Cartridge> {
+        self.mmu.cart.as_ref()
+    }
+    /// Capture the installed cartridge's battery for host-managed persistence.
+    pub fn export_battery(
+        &self,
+        timestamp: std::time::SystemTime,
+    ) -> Option<crate::cartridge::BatteryImage> {
+        self.cartridge()?.export_battery(timestamp)
+    }
+    /// Apply a host-managed battery image. A missing cartridge or incompatible image returns an error.
+    pub fn import_battery(
+        &mut self,
+        image: &crate::cartridge::BatteryImage,
+        clock: crate::cartridge::BatteryClock,
+    ) -> std::io::Result<()> {
+        self.mmu
+            .cart
+            .as_mut()
+            .ok_or_else(|| crate::save_state::invalid("No cartridge installed"))?
+            .import_battery(image, clock)
+    }
+    /// True when a boot image is installed, including after the overlay has been disabled.
+    pub fn has_boot_rom(&self) -> bool {
+        self.mmu.boot_rom.is_some()
+    }
+    /// Reconcile physical controller state after a restore without synthesizing a new button edge.
+    pub fn restore_buttons(&mut self, player: Player, buttons: Buttons) {
+        self.mmu
+            .input
+            .set_player_state(player as usize, buttons.active_low());
+    }
+    /// Select the DMG BGP write-dot sampling profile of the emulated LCD.
+    pub fn set_dmg_bgp_write_sample(&mut self, sample: crate::hardware::DmgBgpWriteSample) {
+        self.mmu.ppu.set_dmg_bgp_write_sample(sample);
+    }
+    /// Detach the current link endpoint, replacing it with an open cable.
+    pub fn take_link(&mut self) -> Box<dyn LinkPort> {
+        self.mmu.serial.take_port()
+    }
+
     /// Borrow a frame without clearing its completion flag or allocating pixels.
     pub fn frame(&self, source: FrameSource) -> FrameView<'_> {
         let ppu = &self.mmu.ppu;

@@ -62,20 +62,48 @@ pub enum MbcType {
     Unknown(u8),
 }
 
+/// Observable cartridge clock at the current instruction boundary.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum RtcSnapshot {
+    /// MBC3 or MBC30 day-based clock.
+    Mbc3 {
+        /// Current counter values.
+        live: RtcRegisters,
+        /// Last latched values, when a latch has occurred.
+        latched: Option<RtcRegisters>,
+        /// Elapsed 4,194,304 Hz RTC ticks within the current second.
+        subsecond_ticks: u32,
+    },
+    /// TPP1 week-based clock.
+    Tpp1 {
+        /// Live register bytes in RTCW, RTCDH, RTCM, RTCS order. RTCDH stores
+        /// the weekday in bits 7–5 and the hour in bits 4–0.
+        live: [u8; 4],
+        /// TPP1's separate latched window in the same order.
+        latched: [u8; 4],
+        /// The clock is advancing.
+        running: bool,
+        /// Sticky week-counter overflow.
+        overflow: bool,
+        /// Elapsed 4,194,304 Hz RTC ticks within the current second.
+        subsecond_ticks: u32,
+    },
+}
+
 /// A loaded Game Boy cartridge including ROM, RAM, and MBC state.
 #[derive(Debug, serde::Serialize, serde::Deserialize)]
 pub struct Cartridge {
     /// Raw ROM data.
     #[serde(skip)]
-    pub rom: Vec<u8>,
+    pub(crate) rom: Vec<u8>,
     /// Cartridge RAM (battery-backed save RAM).
-    pub ram: Vec<u8>,
+    pub(crate) ram: Vec<u8>,
     /// The MBC type parsed from the cartridge header.
-    pub mbc: MbcType,
+    pub(crate) mbc: MbcType,
     /// Whether this cartridge declares CGB compatibility.
-    pub cgb: bool,
+    pub(crate) cgb: bool,
     /// Game title extracted from the cartridge header.
-    pub title: String,
+    pub(crate) title: String,
     cart_type: u8,
     #[serde(skip)]
     save_path: Option<PathBuf>,
@@ -84,7 +112,7 @@ pub struct Cartridge {
     mbc_state: MbcState,
     cart_bus: Cell<u8>,
     // Invalidated by mapper writes; length checking also covers direct mutation
-    // of the public ROM Vec. Offsets cache mapping, never ROM bytes or pointers.
+    // of the ROM buffer during state restoration. Offsets cache mapping, never ROM bytes or pointers.
     #[serde(skip)]
     rom_mapping_len: usize,
     #[serde(skip)]
@@ -144,14 +172,21 @@ enum Tpp1Mapping {
     RtcLatched,
 }
 
-#[derive(Debug, Clone, Copy, Default, serde::Serialize, serde::Deserialize)]
-struct RtcRegisters {
-    seconds: u8,
-    minutes: u8,
-    hours: u8,
-    days: u16,
-    halt: bool,
-    carry: bool,
+/// Raw live or latched register values of an MBC3-family clock.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
+pub struct RtcRegisters {
+    /// Six-bit seconds register. Software may write values above 59.
+    pub seconds: u8,
+    /// Six-bit minutes register.
+    pub minutes: u8,
+    /// Five-bit hours register.
+    pub hours: u8,
+    /// Nine-bit day counter.
+    pub days: u16,
+    /// Clock advancement is paused.
+    pub halt: bool,
+    /// Sticky day-counter overflow flag.
+    pub carry: bool,
 }
 
 #[derive(Debug, Clone, serde::Serialize, serde::Deserialize)]
@@ -816,7 +851,7 @@ impl Cartridge {
     ///
     /// let rom = vec![0u8; 0x8000];
     /// let cart = Cartridge::from_bytes_with_ram(rom, 8192);
-    /// assert_eq!(cart.ram.len(), 8192);
+    /// assert_eq!(cart.ram().len(), 8192);
     /// ```
     pub fn from_bytes_with_ram(data: Vec<u8>, ram_size: usize) -> Self {
         let mut c = Self::from_bytes(data);
@@ -839,7 +874,7 @@ impl Cartridge {
     /// use vibe_emu_core::cartridge::Cartridge;
     ///
     /// let cart = Cartridge::from_file("game.gb").expect("ROM file not found");
-    /// println!("Loaded: {} (CGB: {})", cart.title, cart.cgb);
+    /// println!("Loaded: {} (CGB: {})", cart.title(), cart.supports_cgb());
     /// ```
     pub fn from_file<P: AsRef<Path>>(path: P) -> io::Result<Self> {
         let data = fs::read(&path)?;
@@ -931,7 +966,7 @@ impl Cartridge {
     /// // A minimal ROM: 32 KiB of zeroes is enough for a NoMbc cartridge.
     /// let rom = vec![0u8; 0x8000];
     /// let cart = Cartridge::from_bytes(rom);
-    /// assert!(!cart.cgb); // no CGB flag set in header
+    /// assert!(!cart.supports_cgb()); // no CGB flag set in header
     /// ```
     pub fn from_bytes(data: Vec<u8>) -> Self {
         let header = Header::parse(&data);
@@ -1790,6 +1825,49 @@ impl Cartridge {
             }
             _ => None,
         }
+    }
+
+    pub(crate) fn rtc_snapshot(&self) -> Option<RtcSnapshot> {
+        match &self.mbc_state {
+            MbcState::Mbc3 { rtc: Some(rtc), .. } | MbcState::Mbc30 { rtc: Some(rtc), .. } => {
+                Some(RtcSnapshot::Mbc3 {
+                    live: rtc.regs,
+                    latched: rtc.latched_active.then_some(rtc.latched),
+                    subsecond_ticks: rtc.subsecond_cycles,
+                })
+            }
+            MbcState::Tpp1 { rtc: Some(rtc), .. } => {
+                let bytes = |r: Tpp1RtcRegisters| [r.rtcw, r.rtcdh, r.rtcm, r.rtcs];
+                Some(RtcSnapshot::Tpp1 {
+                    live: bytes(rtc.regs),
+                    latched: bytes(rtc.latched),
+                    running: rtc.running,
+                    overflow: rtc.overflow,
+                    subsecond_ticks: rtc.subsecond_cycles,
+                })
+            }
+            _ => None,
+        }
+    }
+    /// Physical cartridge RAM in bank order, including batteryless RAM.
+    pub fn ram(&self) -> &[u8] {
+        &self.ram
+    }
+    /// Complete immutable ROM bytes, including any in-memory debugger patches.
+    pub fn rom(&self) -> &[u8] {
+        &self.rom
+    }
+    /// Title decoded from the cartridge header.
+    pub fn title(&self) -> &str {
+        &self.title
+    }
+    /// Whether the header requests or supports CGB features.
+    pub fn supports_cgb(&self) -> bool {
+        self.cgb
+    }
+    /// Whether the header advertises SGB support.
+    pub fn supports_sgb(&self) -> bool {
+        self.rom.get(0x146) == Some(&3) && self.rom.get(0x14b) == Some(&0x33)
     }
 
     /// Capture battery contents for host-managed storage. Supply a fixed

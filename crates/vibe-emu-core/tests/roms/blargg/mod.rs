@@ -21,8 +21,8 @@ fn check_serial(rom: &Path, max_cycles: u64) {
         gb.load_cart(Cartridge::from_bytes(bytes.clone()));
         let transcript = crate::common::SerialTranscript::attach(&mut gb, false);
         let mut checked = 0;
-        while gb.cpu.cycles < max_cycles {
-            gb.cpu.step(&mut gb.mmu);
+        while gb.elapsed_dots() < max_cycles {
+            gb.step();
             if common::serial_contains_result(&transcript.read(), &mut checked) {
                 break;
             }

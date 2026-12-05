@@ -3,6 +3,8 @@
 #![cfg_attr(all(windows, not(debug_assertions)), windows_subsystem = "windows")]
 
 use std::path::PathBuf;
+use vibe_emu_core::gameboy::{BankMatch, Breakpoint, RunStop};
+use vibe_emu_core::gameboy::{Buttons, FrameSource, Player};
 mod app_settings;
 mod audio;
 mod crash_report;
@@ -34,7 +36,7 @@ use std::sync::{Arc, Mutex, RwLock, mpsc};
 use std::thread;
 use std::time::{Duration, Instant};
 use vibe_emu_core::serial::{LinkPort, NullLinkPort};
-use vibe_emu_core::{cartridge::Cartridge, gameboy::GameBoy, hardware::Model, mmu::Mmu};
+use vibe_emu_core::{cartridge::Cartridge, gameboy::GameBoy, hardware::Model};
 use vibe_emu_mobile::{
     MobileAdapter, MobileAdapterDevice, MobileAddr, MobileConfig, MobileHost, MobileLinkPort,
     MobileNumber, MobileSockType, StdMobileHost,
@@ -517,24 +519,19 @@ fn create_machine(cart: Option<Cartridge>, config: &LoadConfig) -> Result<Box<Ga
     // Keep machine ownership on the heap across startup, loader messages and
     // UI replacement. Returning GameBoy by value creates several large stack
     // temporaries, overflowing the Windows main thread before the window opens.
-    let mut gb = Box::new(if boot.is_some() {
-        GameBoy::new_power_on(model)
-    } else {
-        GameBoy::new(model)
-    });
-    if let Some(boot) = boot {
-        gb.mmu.load_boot_rom(boot);
-    }
+    let mut gb = match cart {
+        Some(cart) => {
+            Box::new(GameBoy::with_cartridge(model, cart, boot).map_err(|error| error.to_string())?)
+        }
+        None => Box::new(GameBoy::from_boot_rom(model, boot).map_err(|error| error.to_string())?),
+    };
     if config.emulation_mode == EmulationMode::ForceCgbSgb {
         gb.enable_sgb_extensions();
     }
-    if let Some(cart) = cart {
-        gb.load_cart(cart);
-    }
     if config.emulation_mode == EmulationMode::CgbInitialSgbBorder
-        && gb.mmu.cart.as_ref().is_some_and(|cart| {
-            cart.cgb && cart.rom.get(0x146) == Some(&3) && cart.rom.get(0x14b) == Some(&0x33)
-        })
+        && gb
+            .cartridge()
+            .is_some_and(|c| c.supports_cgb() && c.supports_sgb())
     {
         let boot = configured_bootrom_data(config, Model::Sgb, true)?;
         if !gb.borrow_sgb_border(boot.as_deref(), 600) {
@@ -542,9 +539,7 @@ fn create_machine(cart: Option<Cartridge>, config: &LoadConfig) -> Result<Box<Ga
         }
     }
     if config.dmg_neutral {
-        gb.mmu
-            .ppu
-            .set_dmg_palette([0xffffff, 0xaaaaaa, 0x555555, 0]);
+        gb.set_dmg_palette([0xffffff, 0xaaaaaa, 0x555555, 0]);
     }
     Ok(gb)
 }
@@ -582,19 +577,13 @@ enum EmuCommand {
     Shutdown,
 }
 
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-enum RegisterId {
-    AF,
-    BC,
-    DE,
-    HL,
-    SP,
-    PC,
-}
+use vibe_emu_core::debug::Register as RegisterId;
 
 enum EmuEvent {
     Frame { frame: Vec<u32>, frame_index: u64 },
-    BreakpointHit { bank: u8, addr: u16 },
+    BreakpointHit { bank: BankMatch, addr: u16 },
+    WatchpointHit(vibe_emu_core::watchpoints::WatchpointHit),
+    CpuFault,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -797,8 +786,6 @@ fn run_emulator_thread(
     link_timestamp: Arc<std::sync::atomic::AtomicU32>,
     link_doublespeed: Arc<std::sync::atomic::AtomicBool>,
 ) {
-    use std::collections::HashSet;
-
     let EmuThreadChannels {
         rx,
         frame_tx,
@@ -809,7 +796,7 @@ fn run_emulator_thread(
     let mut paused = initial_paused;
     let mut frame_count = 0u64;
     let mut next_frame = Instant::now() + FRAME_TIME;
-    let mut breakpoints: HashSet<(u8, u16)> = HashSet::new();
+    let mut breakpoints: Vec<Breakpoint> = Vec::new();
     let mut cumulative_bgb_timestamp: u32 = 0;
     let mut input_queue = input_timing::InputQueue::default();
     let mut deferred_commands = std::collections::VecDeque::new();
@@ -825,11 +812,14 @@ fn run_emulator_thread(
                 EmuCommand::State(request, root, reply) => {
                     let result = match gb.lock() {
                         Ok(mut gb) => {
-                            input_queue.apply_all(&mut gb.mmu);
+                            input_queue.apply_all(&mut gb);
                             let result = save_states::execute(&mut gb, &root, request);
                             if result.restored {
                                 for player in 0..4 {
-                                    gb.mmu.input.set_player_state(player, 0xff);
+                                    gb.restore_buttons(
+                                        Player::from_index(player).unwrap(),
+                                        Buttons::default(),
+                                    );
                                 }
                                 input_queue = input_timing::InputQueue::default();
                                 next_frame = Instant::now() + FRAME_TIME;
@@ -843,8 +833,8 @@ fn run_emulator_thread(
                 EmuCommand::Reset => {
                     info!("[reset] emu-thread reset start");
                     if let Ok(mut gb) = gb.lock() {
-                        input_queue.apply_all(&mut gb.mmu);
-                        if gb.mmu.boot_rom.is_some() {
+                        input_queue.apply_all(&mut gb);
+                        if gb.has_boot_rom() {
                             gb.reset_power_on();
                         } else {
                             gb.reset();
@@ -865,41 +855,26 @@ fn run_emulator_thread(
                 }
                 EmuCommand::UpdateSgbInput(states) => {
                     if let Ok(mut gb) = gb.lock() {
-                        let mmu = &mut gb.mmu;
                         for (player, state) in states.into_iter().enumerate() {
-                            mmu.input
-                                .update_player_state(player + 1, state, &mut mmu.if_reg);
+                            gb.set_buttons(
+                                Player::from_index(player + 1).unwrap(),
+                                Buttons::from_active_low(state),
+                            );
                         }
                     }
                 }
                 EmuCommand::UpdateBreakpoints(bps) => {
                     breakpoints.clear();
                     for bp in bps {
-                        breakpoints.insert((bp.bank, bp.addr));
+                        breakpoints.push(Breakpoint {
+                            address: bp.addr,
+                            bank: bp.bank,
+                        });
                     }
                 }
                 EmuCommand::SetRegister { reg, value } => {
                     if let Ok(mut gb) = gb.lock() {
-                        match reg {
-                            RegisterId::AF => {
-                                gb.cpu.a = (value >> 8) as u8;
-                                gb.cpu.f = (value & 0xF0) as u8;
-                            }
-                            RegisterId::BC => {
-                                gb.cpu.b = (value >> 8) as u8;
-                                gb.cpu.c = (value & 0xFF) as u8;
-                            }
-                            RegisterId::DE => {
-                                gb.cpu.d = (value >> 8) as u8;
-                                gb.cpu.e = (value & 0xFF) as u8;
-                            }
-                            RegisterId::HL => {
-                                gb.cpu.h = (value >> 8) as u8;
-                                gb.cpu.l = (value & 0xFF) as u8;
-                            }
-                            RegisterId::SP => gb.cpu.sp = value,
-                            RegisterId::PC => gb.cpu.pc = value,
-                        }
+                        gb.edit().set_register(reg, value);
                     }
                 }
                 EmuCommand::Shutdown => {
@@ -910,13 +885,16 @@ fn run_emulator_thread(
 
         if paused {
             if let Ok(mut gb) = gb.lock() {
-                input_queue.apply_all(&mut gb.mmu);
+                input_queue.apply_all(&mut gb);
             }
             std::thread::sleep(Duration::from_millis(10));
             continue;
         }
 
-        let clock_hz = gb.lock().map(|gb| gb.model.clock_hz()).unwrap_or(4_194_304);
+        let clock_hz = gb
+            .lock()
+            .map(|gb| gb.model().clock_hz())
+            .unwrap_or(4_194_304);
         let frame_duration =
             Duration::from_secs_f64(70_224.0 / (f64::from(clock_hz) * speed.factor as f64));
         let input_frame = input_timing::InputFrame {
@@ -951,63 +929,47 @@ fn run_emulator_thread(
             .try_recv()
             .unwrap_or_else(|_| vec![0u32; 160 * 144]);
 
-        let mut bp_hit: Option<(u8, u16)> = None;
+        let mut pause_event = None;
 
         if let Ok(mut gb) = gb.lock() {
             crash_report::record(&mut gb, "frame begin");
-            let GameBoy { cpu, mmu, .. } = &mut **gb;
-            mmu.ppu.clear_frame_flag();
-            let frame_start_dots = cpu.cycles;
+            let frame_count_before = gb.frame(FrameSource::Display).number();
+            let frame_start_dots = gb.elapsed_dots();
 
             let mut ext_clock_active = false;
             let mut ext_clock_bits_remaining: u8 = 0;
             let mut ext_clock_cycle_accum: u32 = 0;
             let mut ext_clock_dot_cycles_per_bit: u32 = 512;
 
-            while !mmu.ppu.frame_ready() {
+            while gb.frame(FrameSource::Display).number() == frame_count_before {
                 poll_frame_commands(&rx, &mut deferred_commands, &mut input_queue);
-                let elapsed = cpu.cycles - frame_start_dots;
-                input_queue.apply_due(mmu, elapsed, input_frame);
+                let elapsed = gb.elapsed_dots() - frame_start_dots;
+                input_queue.apply_due(&mut gb, elapsed, input_frame);
                 let input_budget = input_queue.budget(elapsed, input_frame);
-                // Check breakpoints before executing
-                if !breakpoints.is_empty() {
-                    let pc = cpu.pc;
-                    let bank = if (0x4000..=0x7FFF).contains(&pc) {
-                        mmu.cart
-                            .as_ref()
-                            .map(|c| c.current_rom_bank().min(0xFF) as u8)
-                            .unwrap_or(1)
-                    } else if pc < 0x4000 {
-                        0
-                    } else {
-                        0xFF
-                    };
-
-                    if breakpoints.contains(&(bank, pc)) || breakpoints.contains(&(0xFF, pc)) {
-                        bp_hit = Some((bank, pc));
-                        break;
-                    }
-                }
-
-                let prev_dot_div = mmu.dot_div;
-                // Active serial transfers retain M-cycle polling in the core.
-                // Idle batches stop before PPU events, including frame delivery.
-                if breakpoints.is_empty() {
-                    cpu.run_for_dots(mmu, input_budget);
-                } else {
-                    cpu.step_with_halt_batch(mmu, input_budget.min(256));
-                }
-                let dot_div_delta = mmu.dot_div.wrapping_sub(prev_dot_div) as u32;
-
+                let prev_dot_div = gb.inspect().timer().dot_div;
+                let result = gb.run_until(input_budget.into(), &breakpoints);
+                pause_event = match result.stop {
+                    RunStop::Breakpoint(point) => Some(EmuEvent::BreakpointHit {
+                        bank: point.bank,
+                        addr: point.address,
+                    }),
+                    RunStop::Watchpoint(hit) => Some(EmuEvent::WatchpointHit(hit)),
+                    RunStop::Fault => Some(EmuEvent::CpuFault),
+                    _ => None,
+                };
+                let dot_div_delta = gb.inspect().timer().dot_div.wrapping_sub(prev_dot_div) as u32;
                 // Update cumulative timestamp for BGB protocol (2 MiHz = dot_div / 2)
                 // BGB expects a 31-bit timestamp that grows continuously, not a wrapped 16-bit value
                 cumulative_bgb_timestamp = cumulative_bgb_timestamp.wrapping_add(dot_div_delta / 2);
                 let bgb_ts = cumulative_bgb_timestamp & 0x7FFF_FFFF;
                 link_timestamp.store(bgb_ts, std::sync::atomic::Ordering::Release);
-                link_doublespeed.store(cpu.double_speed, std::sync::atomic::Ordering::Release);
+                link_doublespeed.store(
+                    gb.inspect().cpu().double_speed,
+                    std::sync::atomic::Ordering::Release,
+                );
 
                 // Update slave ready state for the network thread
-                if let Some(byte) = mmu.serial.pending_external_clock_outgoing() {
+                if let Some(byte) = gb.pending_external_byte() {
                     slave_ready.set_ready(byte);
                 } else {
                     slave_ready.set_not_ready();
@@ -1017,7 +979,7 @@ fn run_emulator_thread(
                 // Check if the network received a byte from master AND the game has set up
                 // an external clock transfer
                 let ext_pending = external_clock_pending.is_pending();
-                let has_transfer = mmu.serial.has_external_clock_transfer_pending();
+                let has_transfer = gb.pending_external_byte().is_some();
                 if ext_pending && has_transfer {
                     if !ext_clock_active {
                         ext_clock_active = true;
@@ -1037,18 +999,16 @@ fn run_emulator_thread(
                         && ext_clock_cycle_accum >= ext_clock_dot_cycles_per_bit
                     {
                         ext_clock_cycle_accum -= ext_clock_dot_cycles_per_bit;
-                        mmu.serial.external_clock_pulse(1, &mut mmu.if_reg);
+                        gb.clock_link(1);
 
-                        if !mmu.serial.has_external_clock_transfer_pending() {
+                        if !gb.pending_external_byte().is_some() {
                             break;
                         }
 
                         ext_clock_bits_remaining = ext_clock_bits_remaining.saturating_sub(1);
                     }
 
-                    if !mmu.serial.has_external_clock_transfer_pending()
-                        || ext_clock_bits_remaining == 0
-                    {
+                    if !gb.pending_external_byte().is_some() || ext_clock_bits_remaining == 0 {
                         ext_clock_active = false;
                         ext_clock_bits_remaining = 0;
                         ext_clock_cycle_accum = 0;
@@ -1063,14 +1023,16 @@ fn run_emulator_thread(
                     ext_clock_cycle_accum = 0;
                     ext_clock_dot_cycles_per_bit = 512;
                 }
+                if pause_event.is_some() {
+                    break;
+                }
             }
-            frame_buf.clear();
-            frame_buf.extend_from_slice(mmu.ppu.display_framebuffer());
+            gb.frame(FrameSource::Display).copy_to(&mut frame_buf);
         }
 
-        if let Some((bank, addr)) = bp_hit {
+        if let Some(event) = pause_event {
             paused = true;
-            let _ = frame_tx.try_send(EmuEvent::BreakpointHit { bank, addr });
+            let _ = frame_tx.send(event);
             continue;
         }
 
@@ -1465,7 +1427,7 @@ impl VibeEmuApp {
         audio_controls.set(ui_config.preferences.volume, ui_config.preferences.mono);
         let audio_stream = if let Ok(mut gb_lock) = gb.lock() {
             audio::start_stream(
-                &mut gb_lock.mmu.apu,
+                &mut gb_lock,
                 true,
                 sound_enabled.clone(),
                 audio_controls.clone(),
@@ -1477,11 +1439,16 @@ impl VibeEmuApp {
         if let Some(palette) = ui_config.dmg_palette
             && let Ok(mut gb) = gb.lock()
         {
-            gb.mmu.ppu.set_dmg_palette(palette);
+            gb.set_dmg_palette(palette);
         }
         let framebuffer = gb
             .lock()
-            .map(|gb| gb.mmu.ppu.display_framebuffer().to_vec())
+            .map(|gb| {
+                gb.frame(FrameSource::Display)
+                    .contiguous_pixels()
+                    .unwrap()
+                    .to_vec()
+            })
             .unwrap_or_else(|_| vec![0; 160 * 144]);
         let mut app = Self {
             gb,
@@ -2026,13 +1993,10 @@ impl VibeEmuApp {
 
         #[cfg(not(target_os = "android"))]
         if let Some(gamepad) = &mut self.gamepad {
-            let multiplayer = self.gb.lock().is_ok_and(|gb| {
-                gb.mmu
-                    .ppu
-                    .sgb
-                    .as_ref()
-                    .is_some_and(|sgb| sgb.is_command_host())
-            });
+            let multiplayer = self
+                .gb
+                .lock()
+                .is_ok_and(|gb| gb.inspect().sgb().is_some_and(|sgb| sgb.command_host));
             let (pad_states, pad_ff) = gamepad.sample(multiplayer);
             new_state &= pad_states[0];
             let extra = [pad_states[1], pad_states[2], pad_states[3]]
@@ -2078,6 +2042,18 @@ impl VibeEmuApp {
                     let _ = self.frame_pool_tx.try_send(frame);
                     self.frame_count_since_update += 1;
                 }
+                EmuEvent::WatchpointHit(hit) => {
+                    self.paused = true;
+                    self.debugger_state.note_watchpoint_hit(&hit);
+                    self.debugger_snapshot =
+                        self.gb.lock().ok().map(|gb| UiSnapshot::from_gb(&gb, true));
+                }
+                EmuEvent::CpuFault => {
+                    self.paused = true;
+                    self.debugger_state.set_status("CPU fault".to_string());
+                    self.debugger_snapshot =
+                        self.gb.lock().ok().map(|gb| UiSnapshot::from_gb(&gb, true));
+                }
                 EmuEvent::BreakpointHit { bank, addr } => {
                     self.paused = true;
                     self.debugger_state.note_breakpoint_hit(bank, addr);
@@ -2119,7 +2095,7 @@ impl VibeEmuApp {
                                 Arc::clone(&self.link_doublespeed),
                             );
                             if let Ok(mut gb) = self.gb.lock() {
-                                gb.mmu.serial.connect(Box::new(link_port));
+                                gb.replace_link(Box::new(link_port));
                             }
                         }
                     }
@@ -2127,7 +2103,7 @@ impl VibeEmuApp {
                         info!("Link cable disconnected");
                         self.link_cable_state = LinkCableState::Disconnected;
                         if let Ok(mut gb) = self.gb.lock() {
-                            gb.mmu.serial.connect(Box::new(NullLinkPort::default()));
+                            gb.replace_link(Box::new(NullLinkPort::default()));
                         }
                     }
                     LinkEvent::RemotePaused => {
@@ -2164,7 +2140,7 @@ impl VibeEmuApp {
         self.mobile_adapter = None;
 
         if let Ok(mut gb) = self.gb.lock() {
-            gb.mmu.serial.connect(Box::new(NullLinkPort::default()));
+            gb.replace_link(Box::new(NullLinkPort::default()));
         }
     }
 
@@ -2206,9 +2182,7 @@ impl VibeEmuApp {
                 self.gb
                     .lock()
                     .unwrap()
-                    .mmu
-                    .serial
-                    .connect(Box::new(MobileLinkPort::new(adapter.clone())));
+                    .replace_link(Box::new(MobileLinkPort::new(adapter.clone())));
                 self.mobile_adapter = Some(adapter);
                 self.mobile_error = None;
             }
@@ -2386,7 +2360,9 @@ impl VibeEmuApp {
         }
         // Save before re-reading this cartridge: applying a model must not lose current SRAM.
         if let Ok(mut gb) = self.gb.lock() {
-            gb.mmu.save_cart_ram();
+            if let Err(error) = gb.flush_battery() {
+                log::error!("Battery save failed: {error}");
+            }
         }
         self.paused = true;
         let _ = self.emu_tx.send(EmuCommand::SetPaused(true));
@@ -2424,23 +2400,31 @@ impl VibeEmuApp {
                     self.active_load_config = config;
                 }
                 if let Some(palette) = self.ui_config.dmg_palette {
-                    next.mmu.ppu.set_dmg_palette(palette);
+                    next.set_dmg_palette(palette);
                 }
                 if let Ok(mut gb) = self.gb.lock() {
                     // Keep an attached link/mobile peripheral across a model reload.
-                    next.mmu.serial.connect(gb.mmu.serial.take_port());
+                    next.replace_link(gb.take_link());
+                    next.set_watchpoints(self.watchpoints.clone());
                     *gb = next;
                     self._audio_stream = audio::start_stream(
-                        &mut gb.mmu.apu,
+                        &mut gb,
                         true,
                         self.sound_enabled.clone(),
                         self.audio_controls.clone(),
                     );
-                    gb.mmu.input.set_state(self.joypad_state);
+                    gb.restore_buttons(Player::One, Buttons::from_active_low(self.joypad_state));
                     for (i, state) in self.sgb_joypad_states.iter().enumerate() {
-                        gb.mmu.input.set_player_state(i + 1, *state);
+                        gb.restore_buttons(
+                            Player::from_index(i + 1).unwrap(),
+                            Buttons::from_active_low(*state),
+                        );
                     }
-                    self.framebuffer = gb.mmu.ppu.display_framebuffer().to_vec();
+                    self.framebuffer = gb
+                        .frame(FrameSource::Display)
+                        .contiguous_pixels()
+                        .unwrap()
+                        .to_vec();
                 }
                 while self.frame_rx.try_recv().is_ok() {}
                 self.states = Default::default();
@@ -2691,7 +2675,9 @@ impl eframe::App for VibeEmuApp {
         }
         self.persist_runtime_settings();
         if let Ok(mut gb) = self.gb.lock() {
-            gb.mmu.save_cart_ram();
+            if let Err(error) = gb.flush_battery() {
+                log::error!("Battery save failed: {error}");
+            }
         }
         let _ = self.emu_tx.send(EmuCommand::Shutdown);
     }
@@ -3059,8 +3045,10 @@ impl VibeEmuApp {
     fn do_single_step(&mut self) {
         if let Ok(mut gb) = self.gb.lock() {
             crash_report::record(&mut gb, "before single step");
-            let GameBoy { cpu, mmu, .. } = &mut **gb;
-            cpu.step(mmu);
+            let result = gb.step();
+            if let Some(hit) = result.hit {
+                self.debugger_state.note_watchpoint_hit(&hit);
+            }
             crash_report::record(&mut gb, "after single step");
             // Update snapshot immediately after step so disassembly shows correct memory
             self.debugger_snapshot = Some(UiSnapshot::from_gb(&mut gb, true));
@@ -3076,12 +3064,12 @@ impl VibeEmuApp {
         };
 
         // Process step over request
-        if let Ok(mut gb) = self.gb.lock() {
+        if let Ok(gb) = self.gb.lock() {
             let pc = snapshot.cpu.pc;
             self.debugger_state.handle_step_over_request(
                 self.paused,
                 pc,
-                |addr| gb.mmu.peek_byte(addr),
+                |addr| gb.inspect().peek(addr),
                 &snapshot,
             );
         }
@@ -3091,11 +3079,11 @@ impl VibeEmuApp {
             .handle_run_to_cursor_request(self.paused);
 
         // Process step out request
-        if let Ok(mut gb) = self.gb.lock() {
+        if let Ok(gb) = self.gb.lock() {
             self.debugger_state.handle_step_out_request(
                 self.paused,
                 snapshot.cpu.sp,
-                |addr| gb.mmu.peek_byte(addr),
+                |addr| gb.inspect().peek(addr),
                 &snapshot,
             );
         }
@@ -3119,7 +3107,7 @@ impl VibeEmuApp {
         if let Some(addr) = actions.request_jump_to_cursor
             && let Ok(mut gb) = self.gb.lock()
         {
-            gb.cpu.pc = addr;
+            gb.edit().set_register(RegisterId::PC, addr);
             self.debugger_snapshot = Some(UiSnapshot::from_gb(&mut gb, true));
             self.debugger_state.request_scroll_to_pc();
         }
@@ -3128,12 +3116,18 @@ impl VibeEmuApp {
         if let Some(addr) = actions.request_call_cursor
             && let Ok(mut gb) = self.gb.lock()
         {
-            let pc = gb.cpu.pc;
-            let sp = gb.cpu.sp.wrapping_sub(2);
-            gb.cpu.sp = sp;
-            gb.mmu.write_byte(sp, (pc & 0xFF) as u8);
-            gb.mmu.write_byte(sp.wrapping_add(1), (pc >> 8) as u8);
-            gb.cpu.pc = addr;
+            let pc = gb.inspect().cpu().pc;
+            let sp = gb.inspect().cpu().sp.wrapping_sub(2);
+            gb.edit().set_register(RegisterId::SP, sp);
+            if let Err(error) = gb
+                .edit()
+                .write(sp, (pc & 0xff) as u8)
+                .and_then(|()| gb.edit().write(sp.wrapping_add(1), (pc >> 8) as u8))
+            {
+                self.debugger_state.set_status(error.to_string());
+                return;
+            }
+            gb.edit().set_register(RegisterId::PC, addr);
             self.debugger_snapshot = Some(UiSnapshot::from_gb(&mut gb, true));
             self.debugger_state.request_scroll_to_pc();
         }
@@ -3142,12 +3136,12 @@ impl VibeEmuApp {
         if actions.request_jump_sp
             && let Ok(mut gb) = self.gb.lock()
         {
-            let sp = gb.cpu.sp;
-            let lo = gb.mmu.peek_byte(sp);
-            let hi = gb.mmu.peek_byte(sp.wrapping_add(1));
+            let sp = gb.inspect().cpu().sp;
+            let lo = gb.inspect().peek(sp);
+            let hi = gb.inspect().peek(sp.wrapping_add(1));
             let addr = (hi as u16) << 8 | lo as u16;
-            gb.cpu.sp = sp.wrapping_add(2);
-            gb.cpu.pc = addr;
+            gb.edit().set_register(RegisterId::SP, sp.wrapping_add(2));
+            gb.edit().set_register(RegisterId::PC, addr);
             self.debugger_snapshot = Some(UiSnapshot::from_gb(&mut gb, true));
             self.debugger_state.request_scroll_to_pc();
         }
@@ -3161,49 +3155,35 @@ impl VibeEmuApp {
     }
 
     fn execute_run_to(&mut self, run_to: ui::debugger::DebuggerRunToRequest) {
-        let target_bank = run_to.target.bank;
-        let target_addr = run_to.target.addr;
-        let ignore_breakpoints = run_to.ignore_breakpoints;
-
-        // Run until we hit target or breakpoint (max iterations to prevent infinite loop)
-        const MAX_STEPS: u32 = 10_000_000;
-
+        let mut points = vec![Breakpoint {
+            bank: run_to.target.bank,
+            address: run_to.target.addr,
+        }];
+        if !run_to.ignore_breakpoints {
+            points.extend(self.debugger_state.breakpoints().map(|point| Breakpoint {
+                bank: point.bank,
+                address: point.addr,
+            }));
+        }
         if let Ok(mut gb) = self.gb.lock() {
-            for _ in 0..MAX_STEPS {
-                let pc = gb.cpu.pc;
-                let current_bank = if (0x4000..=0x7FFF).contains(&pc) {
-                    gb.mmu
-                        .cart
-                        .as_ref()
-                        .map(|c| c.current_rom_bank().min(0xFF) as u8)
-                        .unwrap_or(1)
-                } else if pc < 0x4000 {
-                    0
-                } else {
-                    0xFF
-                };
-
-                // Check if we hit target
-                if pc == target_addr && (current_bank == target_bank || target_bank == 0xFF) {
-                    break;
-                }
-
-                // Check breakpoints (if not ignoring them)
-                if !ignore_breakpoints {
-                    let bp_spec = ui::debugger::BreakpointSpec {
-                        bank: current_bank,
-                        addr: pc,
-                    };
-                    if self.debugger_state.has_breakpoint(&bp_spec) == Some(true) {
-                        self.debugger_state.note_breakpoint_hit(current_bank, pc);
+            let mut remaining = 40_000_000;
+            while remaining > 0 {
+                let result = gb.run_until(remaining, &points);
+                remaining = remaining.saturating_sub(result.dots);
+                match result.stop {
+                    RunStop::Breakpoint(point) => {
+                        self.debugger_state
+                            .note_breakpoint_hit(point.bank, point.address);
                         break;
                     }
+                    RunStop::Watchpoint(hit) => {
+                        self.debugger_state.note_watchpoint_hit(&hit);
+                        break;
+                    }
+                    RunStop::Frame | RunStop::Serial => {}
+                    RunStop::Budget | RunStop::Fault => break,
                 }
-
-                let GameBoy { cpu, mmu, .. } = &mut **gb;
-                cpu.step(mmu);
             }
-
             self.debugger_snapshot = Some(UiSnapshot::from_gb(&mut gb, true));
         }
 
@@ -3418,7 +3398,9 @@ impl VibeEmuApp {
                             self.debugger_state.toggle_breakpoint(bp);
                         }
 
-                        let sym_label = self.debugger_state.first_label_for(bp.bank, bp.addr);
+                        let sym_label = self
+                            .debugger_state
+                            .first_label_for_mapping(bp.bank, bp.addr);
                         let label = if let Some(sym) = sym_label {
                             format!("{:02X}:{:04X}  {sym}", bp.bank, bp.addr)
                         } else {
@@ -3485,6 +3467,7 @@ impl VibeEmuApp {
     }
 
     fn draw_watchpoints_content(&mut self, ui: &mut egui::Ui) {
+        let mut changed = false;
         let mut to_remove: Option<usize> = None;
 
         // Watchpoint list (top portion, scrollable)
@@ -3621,6 +3604,7 @@ impl VibeEmuApp {
                 };
                 self.next_watchpoint_id += 1;
                 self.watchpoints.push(wp);
+                changed = true;
             }
 
             if ui.button("Delete").clicked()
@@ -3644,6 +3628,7 @@ impl VibeEmuApp {
                     wp.on_read = self.wp_edit_on_read;
                     wp.on_write = self.wp_edit_on_write;
                     wp.on_execute = self.wp_edit_on_execute;
+                    changed = true;
                     wp.on_jump = self.wp_edit_on_jump;
                     wp.value_match = value_match;
                     wp.message = if self.wp_edit_debug_msg.is_empty() {
@@ -3674,7 +3659,11 @@ impl VibeEmuApp {
         // Handle deletion
         if let Some(i) = to_remove {
             self.watchpoints.remove(i);
+            changed = true;
             self.wp_selected_index = None;
+        }
+        if changed && let Ok(mut gb) = self.gb.lock() {
+            gb.set_watchpoints(self.watchpoints.clone());
         }
     }
 
@@ -5436,18 +5425,18 @@ impl VibeEmuApp {
 
 /// Run one complete PPU frame without requiring an observation after each instruction.
 fn run_headless_frame(gb: &mut GameBoy) -> Result<(), &'static str> {
-    gb.mmu.ppu.clear_frame_flag();
-    while !gb.mmu.ppu.frame_ready() {
-        let before = gb.cpu.cycles;
-        gb.cpu.run_for_dots(&mut gb.mmu, 4096);
-        if gb.cpu.faulted {
-            return Err("CPU faulted before completing a frame");
-        }
-        if gb.cpu.cycles == before {
-            return Err("CPU made no progress before completing a frame");
+    let mut remaining = 2 * 70_224;
+    while remaining > 0 {
+        let result = gb.run_until_frame(remaining);
+        remaining = remaining.saturating_sub(result.dots);
+        match result.stop {
+            RunStop::Frame => return Ok(()),
+            RunStop::Serial => {}
+            RunStop::Fault => return Err("CPU faulted before completing a frame"),
+            _ => break,
         }
     }
-    Ok(())
+    Err("Frame deadline reached")
 }
 
 fn default_mobile_path() -> PathBuf {
@@ -5613,9 +5602,7 @@ fn main() {
             match result {
                 Ok(adapter) => {
                     let adapter = Arc::new(Mutex::new(adapter));
-                    gb.mmu
-                        .serial
-                        .connect(Box::new(MobileLinkPort::new(adapter.clone())));
+                    gb.replace_link(Box::new(MobileLinkPort::new(adapter.clone())));
                     Some(adapter)
                 }
                 Err(error) => {
@@ -5628,7 +5615,7 @@ fn main() {
         };
         let mut last_number = None;
         let target_frames = if let Some(s) = args.seconds {
-            let frames = (s as f64 * f64::from(gb.model.clock_hz()) / 70_224.0).ceil() as usize;
+            let frames = (s as f64 * f64::from(gb.model().clock_hz()) / 70_224.0).ceil() as usize;
             info!("Running headless for {s} seconds (~{frames} frames)");
             frames
         } else {
@@ -5720,7 +5707,7 @@ fn main() {
         .lock()
         .map(|gb| {
             if ui_config.show_sgb_border {
-                gb.mmu.ppu.display_dimensions()
+                gb.frame(FrameSource::Display).dimensions()
             } else {
                 (160, 144)
             }
@@ -5922,26 +5909,44 @@ mod tests {
                 rom[0x200..0x207].copy_from_slice(&[0x21, 0x00, 0xc0, 0x34, 0xc3, 0x03, 0x02]);
                 let machine = || {
                     let mut gb = GameBoy::new(model);
-                    gb.mmu.load_cart(Cartridge::from_bytes(rom.clone()));
-                    gb.cpu.pc = 0x200;
-                    gb.mmu.ie_reg = 0;
-                    gb.mmu.write_byte(0xff40, lcdc);
+                    gb.load_cart(Cartridge::from_bytes(rom.clone()));
+                    gb.edit()
+                        .set_register(vibe_emu_core::debug::Register::PC, 0x200);
+                    gb.edit().write(0xffff, 0).unwrap();
+                    gb.edit().write(0xff40, lcdc).unwrap();
                     gb
                 };
                 let mut batched = machine();
                 let mut scalar = machine();
                 for _ in 0..3 {
                     run_headless_frame(&mut batched).unwrap();
-                    scalar.mmu.ppu.clear_frame_flag();
-                    while !scalar.mmu.ppu.frame_ready() {
-                        scalar.cpu.step(&mut scalar.mmu);
+                    let frame = scalar
+                        .frame(vibe_emu_core::gameboy::FrameSource::Lcd)
+                        .number();
+                    while scalar.step().frames == 0 {}
+                    assert_eq!(batched.elapsed_dots(), scalar.elapsed_dots());
+                    assert_eq!(batched.inspect().cpu(), scalar.inspect().cpu());
+                    assert_eq!(
+                        batched.inspect().timer().requested,
+                        scalar.inspect().timer().requested
+                    );
+                    for bank in 0..8 {
+                        let region = vibe_emu_core::debug::Region::WorkRam(bank);
+                        assert_eq!(
+                            batched.inspect().region(region),
+                            scalar.inspect().region(region)
+                        );
                     }
-                    assert_eq!(batched.cpu.cycles, scalar.cpu.cycles);
-                    assert_eq!(batched.cpu.debug_state(), scalar.cpu.debug_state());
-                    assert_eq!(batched.mmu.if_reg, scalar.mmu.if_reg);
-                    assert_eq!(batched.mmu.wram, scalar.mmu.wram);
-                    assert_eq!(batched.mmu.ppu.framebuffer(), scalar.mmu.ppu.framebuffer());
-                    assert!(batched.mmu.ppu.frame_ready());
+                    assert_eq!(
+                        batched.inspect().lcd_pixels(),
+                        scalar.inspect().lcd_pixels()
+                    );
+                    assert_eq!(
+                        batched
+                            .frame(vibe_emu_core::gameboy::FrameSource::Lcd)
+                            .number(),
+                        frame + 1
+                    );
                 }
             }
         }
@@ -5950,7 +5955,9 @@ mod tests {
     #[test]
     fn headless_fault_returns_error_instead_of_waiting_forever() {
         let mut gb = vibe_emu_core::gameboy::GameBoy::default();
-        gb.cpu.faulted = true;
+        let mut rom = vec![0; 0x8000];
+        rom[0x100] = 0xd3;
+        gb.load_cart(vibe_emu_core::Cartridge::from_bytes(rom));
         assert!(super::run_headless_frame(&mut gb).is_err());
     }
 
@@ -6018,18 +6025,22 @@ mod tests {
                 .unwrap();
             assert_eq!(data[0], label.as_bytes()[0]);
             let gb = create_machine(None, &config).unwrap();
-            assert_eq!(gb.cpu.pc, 0);
-            assert_eq!(gb.mmu.boot_rom.as_ref().unwrap(), &data);
+            assert_eq!(gb.inspect().cpu().pc, 0);
+            assert_eq!(
+                gb.inspect()
+                    .region(vibe_emu_core::debug::Region::Boot)
+                    .unwrap(),
+                &data
+            );
         }
         config.emulation_mode = EmulationMode::ForceCgbSgb;
         assert!(
             create_machine(None, &config)
                 .unwrap()
-                .mmu
-                .ppu
-                .sgb
+                .inspect()
+                .sgb()
                 .unwrap()
-                .is_command_host()
+                .command_host
         );
         config.bootrom_override = Some(vec![0xa5; 0x800]);
         let data = configured_bootrom_data(&config, Model::from_cgb_flag(true), false)
@@ -6053,7 +6064,7 @@ mod tests {
         config.emulation_mode = EmulationMode::CgbInitialSgbBorder;
         // No SGB header: an unrelated missing donor ROM must not block CGB play.
         let gb = create_machine(Some(Cartridge::from_bytes(vec![0; 0x8000])), &config).unwrap();
-        assert!(gb.mmu.ppu.sgb.is_none());
+        assert!(gb.inspect().sgb().is_none());
         std::fs::remove_dir_all(directory).unwrap();
     }
 
@@ -6070,10 +6081,10 @@ mod tests {
         let mut deferred = std::collections::VecDeque::new();
         let mut input = crate::input_timing::InputQueue::default();
         poll_frame_commands(&rx, &mut deferred, &mut input);
-        let mut mmu = vibe_emu_core::mmu::Mmu::new(Default::default());
-        mmu.input.write(0x20);
-        input.apply_all(&mut mmu);
-        assert_eq!(mmu.input.read() & 0xF, 0xE);
+        let mut gb = vibe_emu_core::GameBoy::default();
+        gb.edit().write(0xff00, 0x20).unwrap();
+        input.apply_all(&mut gb);
+        assert_eq!(gb.inspect().peek(0xff00) & 0xF, 0xE);
         assert!(matches!(deferred.pop_front(), Some(EmuCommand::Reset)));
         assert!(matches!(
             deferred.pop_front(),

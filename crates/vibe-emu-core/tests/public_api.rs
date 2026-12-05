@@ -53,7 +53,7 @@ fn boot_and_cartridge_errors_identify_bad_inputs() {
         Cartridge::try_from_bytes(rom).unwrap_err().to_string(),
         "unsupported cartridge mapper 0xfc"
     );
-    assert!(Cartridge::from_bytes(vec![]).rom.is_empty());
+    assert!(Cartridge::from_bytes(vec![]).rom().is_empty());
     let model = Model::Agb;
     let compact = vec![0x23; 0x800];
     let expanded = normalize_boot_rom(model, compact.clone()).unwrap();

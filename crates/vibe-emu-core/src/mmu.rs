@@ -941,18 +941,6 @@ impl Mmu {
     ///
     /// In the post-boot state this also applies logo/header data to VRAM so the
     /// screen reflects the expected boot-time state for the inserted title.
-    ///
-    /// # Examples
-    ///
-    /// ```
-    /// use vibe_emu_core::mmu::Mmu;
-    /// use vibe_emu_core::cartridge::Cartridge;
-    /// use vibe_emu_core::hardware::Model;
-    ///
-    /// let mut mmu = Mmu::new(Model::default());
-    /// mmu.load_cart(Cartridge::from_bytes(vec![0u8; 0x8000]));
-    /// assert!(mmu.cart.is_some());
-    /// ```
     pub fn load_cart(&mut self, cart: Cartridge) {
         if let Some(sgb) = &mut self.ppu.sgb {
             sgb.set_cartridge_header(&cart.rom);

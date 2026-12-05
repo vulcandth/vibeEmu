@@ -1,5 +1,6 @@
 //! AGE ROMs from the pinned c-sp bundle. See age-test-roms/game-boy-test-roms-howto.md.
 use crate::common;
+use vibe_emu_core::debug::Region;
 
 use std::collections::BTreeSet;
 use std::fs;
@@ -62,44 +63,57 @@ fn collect_roms(dir: &Path, roms: &mut Vec<PathBuf>) {
 
 fn run_case(rom: &Path, device: Device, png: Option<&Path>) -> Result<(), String> {
     let cart = Cartridge::from_bytes(fs::read(rom).map_err(|err| err.to_string())?);
-    if (device.family == "ncm" && cart.cgb) || (device.family == "cgb" && !cart.cgb) {
+    if (device.family == "ncm" && cart.supports_cgb())
+        || (device.family == "cgb" && !cart.supports_cgb())
+    {
         return Err("ROM header does not match the requested AGE mode".into());
     }
     let mut gb = GameBoy::new(device.model);
-    gb.mmu.load_cart(cart);
-    gb.mmu
-        .ppu
-        .set_dmg_palette([0xFFFFFF, 0xAAAAAA, 0x555555, 0]);
+    gb.load_cart(cart);
+    gb.set_dmg_palette([0xFFFFFF, 0xAAAAAA, 0x555555, 0]);
 
-    while gb.cpu.cycles < MAX_CYCLES {
+    while gb.elapsed_dots() < MAX_CYCLES {
         // AGE's LD B,B completion marker is used by both numerical and visual
         // tests. Any non-Fibonacci register result is a failure, not a timeout.
-        if !gb.cpu.halted && !gb.cpu.stopped && gb.mmu.read_byte(gb.cpu.pc) == 0x40 {
+        if !gb.inspect().cpu().halted
+            && !gb.inspect().cpu().stopped
+            && gb.inspect().peek(gb.inspect().cpu().pc) == 0x40
+        {
             if let Some(png) = png {
                 return compare_screen(&gb, png);
             }
-            let registers = [gb.cpu.b, gb.cpu.c, gb.cpu.d, gb.cpu.e, gb.cpu.h, gb.cpu.l];
+            let registers = [
+                gb.inspect().cpu().b,
+                gb.inspect().cpu().c,
+                gb.inspect().cpu().d,
+                gb.inspect().cpu().e,
+                gb.inspect().cpu().h,
+                gb.inspect().cpu().l,
+            ];
             return if registers == FIBONACCI {
                 Ok(())
             } else {
                 Err(format!(
                     "AGE failure at PC={:04X}, BC/DE/HL={registers:02X?}; WRAM results={:02X?}",
-                    gb.cpu.pc,
-                    &gb.mmu.wram[0][..129]
+                    gb.inspect().cpu().pc,
+                    &gb.inspect().region(Region::WorkRam(0)).unwrap()[..129]
                 ))
             };
         }
-        gb.cpu.step(&mut gb.mmu);
-        if gb.cpu.stopped {
-            return Err(format!("unexpected STOP at PC={:04X}", gb.cpu.pc));
+        gb.step();
+        if gb.inspect().cpu().stopped {
+            return Err(format!(
+                "unexpected STOP at PC={:04X}",
+                gb.inspect().cpu().pc
+            ));
         }
-        if gb.cpu.faulted {
-            return Err(format!("CPU fault at PC={:04X}", gb.cpu.pc));
+        if gb.inspect().cpu().faulted {
+            return Err(format!("CPU fault at PC={:04X}", gb.inspect().cpu().pc));
         }
     }
     Err(format!(
         "AGE timed out after {MAX_CYCLES} cycles at PC={:04X}",
-        gb.cpu.pc
+        gb.inspect().cpu().pc
     ))
 }
 
@@ -109,9 +123,8 @@ fn compare_screen(gb: &GameBoy, png: &Path) -> Result<(), String> {
         return Err(format!("invalid reference dimensions: {width}x{height}"));
     }
     let mismatches: Vec<_> = gb
-        .mmu
-        .ppu
-        .framebuffer()
+        .inspect()
+        .lcd_pixels()
         .iter()
         .zip(expected.iter())
         .enumerate()

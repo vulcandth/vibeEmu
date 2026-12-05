@@ -4,7 +4,10 @@ use std::{
     collections::VecDeque,
     time::{Duration, Instant},
 };
-use vibe_emu_core::mmu::Mmu;
+use vibe_emu_core::{
+    GameBoy,
+    gameboy::{Buttons, Player},
+};
 
 const FRAME_DOTS: u128 = 70_224;
 
@@ -38,16 +41,16 @@ impl InputQueue {
         })
     }
 
-    pub fn apply_due(&mut self, mmu: &mut Mmu, dots: u64, frame: InputFrame) {
+    pub fn apply_due(&mut self, gb: &mut GameBoy, dots: u64, frame: InputFrame) {
         while self.next_dot(frame).is_some_and(|at| at <= dots) {
             let (_, state) = self.events.pop_front().unwrap();
-            mmu.input.update_state(state, &mut mmu.if_reg);
+            gb.set_buttons(Player::One, Buttons::from_active_low(state));
         }
     }
 
-    pub fn apply_all(&mut self, mmu: &mut Mmu) {
+    pub fn apply_all(&mut self, gb: &mut GameBoy) {
         while let Some((_, state)) = self.events.pop_front() {
-            mmu.input.update_state(state, &mut mmu.if_reg);
+            gb.set_buttons(Player::One, Buttons::from_active_low(state));
         }
     }
 
@@ -74,26 +77,26 @@ mod tests {
     fn presses_and_releases_keep_their_subframe_phase_and_raise_interrupts() {
         let frame = frame();
         let mut queue = InputQueue::default();
-        let mut mmu = Mmu::new(Model::default());
-        mmu.input.write(0x20);
-        mmu.if_reg = 0;
+        let mut gb = GameBoy::new(Model::default());
+        gb.edit().write(0xff00, 0x20).unwrap();
+        gb.edit().write(0xff0f, 0).unwrap();
         queue.push(frame.start + Duration::from_nanos(456 * 17), 0xFE);
         queue.push(frame.start + Duration::from_nanos(456 * 63), 0xFF);
         queue.push(frame.start + Duration::from_nanos(456 * 119), 0xFD);
         for dot in 0..70_224 {
-            queue.apply_due(&mut mmu, dot, frame);
+            queue.apply_due(&mut gb, dot, frame);
             match dot {
-                7751 => assert_eq!(mmu.if_reg & 0x10, 0),
+                7751 => assert_eq!(gb.inspect().timer().requested & 0x10, 0),
                 7752 => {
-                    assert_eq!(mmu.if_reg & 0x10, 0x10);
-                    assert_eq!(mmu.input.read() & 0xF, 0xE);
-                    mmu.if_reg = 0;
+                    assert_eq!(gb.inspect().timer().requested & 0x10, 0x10);
+                    assert_eq!(gb.inspect().peek(0xff00) & 0xF, 0xE);
+                    gb.edit().write(0xff0f, 0).unwrap();
                 }
                 28728 => {
-                    assert_eq!(mmu.input.read() & 0xF, 0xF);
-                    assert_eq!(mmu.if_reg & 0x10, 0);
+                    assert_eq!(gb.inspect().peek(0xff00) & 0xF, 0xF);
+                    assert_eq!(gb.inspect().timer().requested & 0x10, 0);
                 }
-                54264 => assert_eq!(mmu.if_reg & 0x10, 0x10),
+                54264 => assert_eq!(gb.inspect().timer().requested & 0x10, 0x10),
                 _ => {}
             }
         }
@@ -104,46 +107,46 @@ mod tests {
     fn future_inputs_cross_frame_boundaries_and_bound_cpu_batches() {
         let frame = frame();
         let mut queue = InputQueue::default();
-        let mut mmu = Mmu::new(Model::default());
-        mmu.if_reg = 0;
+        let mut gb = GameBoy::new(Model::default());
+        gb.edit().write(0xff0f, 0).unwrap();
         queue.push(
             frame.start + frame.duration + Duration::from_nanos(100),
             0xFE,
         );
-        queue.apply_due(&mut mmu, 70_224, frame);
-        assert_eq!(mmu.if_reg & 0x10, 0);
+        queue.apply_due(&mut gb, 70_224, frame);
+        assert_eq!(gb.inspect().timer().requested & 0x10, 0);
         let next = InputFrame {
             start: frame.start + frame.duration,
             ..frame
         };
         assert_eq!(queue.budget(0, next), 100);
         assert_eq!(queue.budget(96, next), 4);
-        queue.apply_due(&mut mmu, 100, next);
-        assert_eq!(mmu.if_reg & 0x10, 0x10);
+        queue.apply_due(&mut gb, 100, next);
+        assert_eq!(gb.inspect().timer().requested & 0x10, 0x10);
     }
 
     #[test]
     fn late_paused_and_fast_forward_inputs_do_not_get_stuck() {
         let frame = frame();
         let mut queue = InputQueue::default();
-        let mut mmu = Mmu::new(Model::default());
-        mmu.input.write(0x20);
+        let mut gb = GameBoy::new(Model::default());
+        gb.edit().write(0xff00, 0x20).unwrap();
         queue.push(frame.start - Duration::from_millis(1), 0xFE);
-        queue.apply_due(&mut mmu, 0, frame);
-        assert_eq!(mmu.input.read() & 0xF, 0xE);
+        queue.apply_due(&mut gb, 0, frame);
+        assert_eq!(gb.inspect().peek(0xff00) & 0xF, 0xE);
         queue.push(frame.start + frame.duration, 0xFF);
-        queue.apply_all(&mut mmu); // paused: no emulated time advances
-        assert_eq!(mmu.input.read() & 0xF, 0xF);
+        queue.apply_all(&mut gb); // paused: no emulated time advances
+        assert_eq!(gb.inspect().peek(0xff00) & 0xF, 0xF);
         queue.push(frame.start + frame.duration * 2, 0xFD);
         queue.apply_due(
-            &mut mmu,
+            &mut gb,
             0,
             InputFrame {
                 fast: true,
                 ..frame
             },
         );
-        assert_eq!(mmu.input.read() & 0xF, 0xD);
+        assert_eq!(gb.inspect().peek(0xff00) & 0xF, 0xD);
         assert!(queue.events.is_empty());
     }
 }

@@ -5,12 +5,13 @@ use std::{
     fs,
     path::{Path, PathBuf},
 };
+use vibe_emu_core::debug::Region;
 use vibe_emu_core::{
     cartridge::Cartridge,
+    debug::Sgb2BusCycle,
+    debug::SgbLcdEvent,
     gameboy::GameBoy,
     hardware::{CgbRevision, DmgRevision, Model},
-    mmu::Sgb2BusCycle,
-    sgb::SgbLcdEvent,
 };
 
 const PASS: [u8; 6] = [3, 5, 8, 13, 21, 34];
@@ -136,7 +137,8 @@ fn check_hwio_dump(gb: &GameBoy, wilbertpol: bool) -> Result<(), String> {
             write!(text, "{byte:02X}").unwrap();
         }
         let offset = 0x1800 + row * 32;
-        let actual = &gb.mmu.ppu.vram[0][offset..offset + text.len()];
+        let actual =
+            &gb.inspect().region(Region::VideoRam(0)).unwrap()[offset..offset + text.len()];
         if actual != text.as_bytes() {
             return Err(format!(
                 "HWIO dump row {row}: expected {text}, got {}",
@@ -150,19 +152,32 @@ fn check_hwio_dump(gb: &GameBoy, wilbertpol: bool) -> Result<(), String> {
 fn check_bootrom_dumper(gb: &mut GameBoy) -> Result<(), String> {
     // The v7.0 bundle contains the DMG dumper. On an ordinary boot it
     // copies the cartridge's first page to SRAM and displays the sad face.
-    let cart = gb.mmu.cart.as_mut().unwrap();
-    cart.ram.fill(0xa5);
-    while gb.cpu.cycles < MAX_CYCLES && !gb.cpu.faulted && !gb.cpu.halted {
-        gb.cpu.step(&mut gb.mmu);
+    for bank in 0..=u8::MAX {
+        let Some(bytes) = gb.inspect().region(Region::CartridgeRam(bank)) else {
+            break;
+        };
+        let len = bytes.len();
+        gb.edit()
+            .write_region(Region::CartridgeRam(bank), 0, &vec![0xa5; len])
+            .unwrap();
     }
-    let cart = gb.mmu.cart.as_ref().unwrap();
-    if !gb.cpu.halted
-        || gb.mmu.boot_mapped
-        || gb.mmu.hram[0] != 0
-        || cart.ram[..256] != cart.rom[..256]
-        || cart.ram[256..].iter().any(|&b| b != 0xa5)
+    while gb.elapsed_dots() < MAX_CYCLES
+        && !gb.inspect().cpu().faulted
+        && !gb.inspect().cpu().halted
     {
-        return Err(format!("incorrect DMG boot dump at PC={:04X}", gb.cpu.pc));
+        gb.step();
+    }
+    let cart = gb.cartridge().unwrap();
+    if !gb.inspect().cpu().halted
+        || gb.inspect().boot_mapped()
+        || gb.inspect().region(Region::HighRam).unwrap()[0] != 0
+        || cart.ram()[..256] != cart.rom()[..256]
+        || cart.ram()[256..].iter().any(|&b| b != 0xa5)
+    {
+        return Err(format!(
+            "incorrect DMG boot dump at PC={:04X}",
+            gb.inspect().cpu().pc
+        ));
     }
     let face = [
         "....##........##....",
@@ -179,7 +194,9 @@ fn check_bootrom_dumper(gb: &mut GameBoy) -> Result<(), String> {
     for (row, text) in face.iter().enumerate() {
         let start = 0x1880 + row * 32;
         for (x, pixel) in text.bytes().enumerate() {
-            if gb.mmu.ppu.vram[0][start + x] != if pixel == b'#' { 0xff } else { 0 } {
+            if gb.inspect().region(Region::VideoRam(0)).unwrap()[start + x]
+                != if pixel == b'#' { 0xff } else { 0 }
+            {
                 return Err(format!(
                     "DMG boot dumper displayed an unexpected tile at ({x},{row})"
                 ));
@@ -234,14 +251,14 @@ fn check_sgb2_cartridge_bus(image: Vec<u8>, name: &str) -> Result<(), String> {
     if !write {
         // The ROM initializes DFFF, but FDFF mirrors DDFF. The read VCD
         // records 00 on D0–D7 for that otherwise uninitialized WRAM byte.
-        gb.mmu.write_byte(0xddff, 0);
+        gb.edit().write(0xddff, 0).unwrap();
     }
     let mut expected = reference.lines();
     let mut sampling = false;
-    while gb.cpu.cycles < 2 * 70_224 {
-        let start = gb.cpu.cycles;
-        gb.cpu.step(&mut gb.mmu);
-        let Some(cycle) = gb.mmu.last_sgb2_bus_cycle() else {
+    while gb.elapsed_dots() < 2 * 70_224 {
+        let start = gb.elapsed_dots();
+        gb.step();
+        let Some(cycle) = gb.inspect().sgb2_bus() else {
             continue;
         };
         let pins = cycle.pins_at(5).unwrap();
@@ -250,8 +267,11 @@ fn check_sgb2_cartridge_bus(image: Vec<u8>, name: &str) -> Result<(), String> {
             sampling = !pins.a15 && pins.address_low_15 == Some(0x3fff) && pins.wr_low == write;
         }
         if sampling {
-            if gb.cpu.cycles - start != 16 {
-                return Err(format!("expected four bus cycles at PC={:04X}", gb.cpu.pc));
+            if gb.elapsed_dots() - start != 16 {
+                return Err(format!(
+                    "expected four bus cycles at PC={:04X}",
+                    gb.inspect().cpu().pc
+                ));
             }
             let samples = cartridge_bus_samples(cycle);
             let row = expected
@@ -260,10 +280,10 @@ fn check_sgb2_cartridge_bus(image: Vec<u8>, name: &str) -> Result<(), String> {
             if samples != row {
                 return Err(format!(
                     "PC={:04X}\nexpected {row}\n  actual {samples}",
-                    gb.cpu.pc
+                    gb.inspect().cpu().pc
                 ));
             }
-            if gb.mmu.peek_byte(gb.cpu.pc) == 0x76 {
+            if gb.inspect().peek(gb.inspect().cpu().pc) == 0x76 {
                 return if expected.next().is_none() {
                     Ok(())
                 } else {
@@ -278,17 +298,25 @@ fn check_sgb2_cartridge_bus(image: Vec<u8>, name: &str) -> Result<(), String> {
 fn check_sgb_scx(image: Vec<u8>) -> Result<(), String> {
     let mut gb = GameBoy::new(Model::Sgb);
     gb.load_cart(Cartridge::from_bytes(image));
-    while gb.cpu.cycles < 16 * 70_224 {
-        gb.cpu.step(&mut gb.mmu);
-        if gb.cpu.halted && gb.mmu.ppu.ly() == 8 && gb.mmu.peek_byte(0xff41) & 0x78 == 8 {
-            gb.mmu.ppu.trace_sgb_background_line(8);
+    let capture = std::sync::Arc::new(std::sync::Mutex::new(Vec::new()));
+    while gb.elapsed_dots() < 16 * 70_224 {
+        gb.step();
+        if gb.inspect().cpu().halted
+            && gb.inspect().video().line == 8
+            && gb.inspect().peek(0xff41) & 0x78 == 8
+        {
+            let output = capture.clone();
+            assert!(
+                gb.observe_sgb_line(8, Box::new(move |event| output.lock().unwrap().push(event)))
+            );
             break;
         }
     }
-    let deadline = gb.cpu.cycles + 456;
-    while gb.cpu.cycles < deadline {
-        gb.cpu.step(&mut gb.mmu);
-        if let Some(events) = gb.mmu.ppu.take_sgb_lcd_trace() {
+    let deadline = gb.elapsed_dots() + 456;
+    while gb.elapsed_dots() < deadline {
+        gb.step();
+        let events = std::mem::take(&mut *capture.lock().unwrap());
+        if !events.is_empty() {
             let mut samples: Vec<_> = events
                 .into_iter()
                 .map(|event| match event {
@@ -329,51 +357,41 @@ fn run(path: &Path, name: &str, wilbertpol: bool, model: Model, boot: bool) -> R
     let hwio_dump = name == "utils/dump_boot_hwio.gb";
     let cart = Cartridge::from_bytes(image);
     let cgb = model.is_cgb();
-    let mut gb = if boot {
-        GameBoy::new_power_on(model)
+    let image = if boot {
+        Some(fs::read(crate::common::model_boot_rom_path(model)).map_err(|e| e.to_string())?)
     } else {
-        GameBoy::new(model)
+        None
     };
-    if boot {
-        let boot_path = crate::common::model_boot_rom_path(model);
-        gb.mmu
-            .load_boot_rom(fs::read(boot_path).map_err(|e| e.to_string())?);
-    }
-    gb.load_cart(cart);
+    let mut gb = GameBoy::with_cartridge(model, cart, image).map_err(|e| e.to_string())?;
     if dumper {
         return check_bootrom_dumper(&mut gb);
     }
     if hwio_dump {
         for (offset, value) in WAVE_RAM_IMAGE.iter().enumerate() {
-            gb.mmu.write_byte(0xff30 + offset as u16, *value);
+            gb.edit().write(0xff30 + offset as u16, *value).unwrap();
         }
     }
-    gb.mmu
-        .ppu
-        .set_dmg_palette([0xffffff, 0xaaaaaa, 0x555555, 0]);
+    gb.set_dmg_palette([0xffffff, 0xaaaaaa, 0x555555, 0]);
     if name == "madness/mgb_oam_dma_halt_sprites.gb" {
         // This ROM deliberately HALTs forever with interrupts disabled. Its
         // supplied screenshot, not the register quit protocol, is the verdict.
-        while !gb.cpu.halted && gb.cpu.cycles < MAX_CYCLES {
-            gb.cpu.step(&mut gb.mmu);
+        while !gb.inspect().cpu().halted && gb.elapsed_dots() < MAX_CYCLES {
+            gb.step();
         }
-        if !gb.cpu.halted {
+        if !gb.inspect().cpu().halted {
             return Err("MGB DMA test did not reach HALT".into());
         }
-        gb.mmu
-            .ppu
-            .set_dmg_palette([0xffffff, 0xb0b0b0, 0x686868, 0]);
-        let end = gb.cpu.cycles + 3 * 70224;
-        while gb.cpu.cycles < end {
-            gb.cpu.step(&mut gb.mmu);
+        gb.set_dmg_palette([0xffffff, 0xb0b0b0, 0x686868, 0]);
+        let end = gb.elapsed_dots() + 3 * 70224;
+        while gb.elapsed_dots() < end {
+            gb.step();
         }
         let reference = path.with_file_name("mgb_oam_dma_halt_sprites_expected.png");
         let (w, h, expected) = crate::common::load_png_rgb(reference);
         assert_eq!((w, h), (160, 144));
         let mismatches = gb
-            .mmu
-            .ppu
-            .framebuffer()
+            .inspect()
+            .lcd_pixels()
             .iter()
             .zip(expected.iter())
             .filter(|(actual, rgb)| {
@@ -390,34 +408,35 @@ fn run(path: &Path, name: &str, wilbertpol: bool, model: Model, boot: bool) -> R
         };
     }
     let completion = if wilbertpol { 0xed } else { 0x40 };
-    while gb.cpu.cycles < MAX_CYCLES {
-        let pc = gb.cpu.pc;
-        if !gb.cpu.halted && !gb.mmu.boot_mapped && gb.mmu.peek_byte(pc) == completion {
+    while gb.elapsed_dots() < MAX_CYCLES {
+        let pc = gb.inspect().cpu().pc;
+        if !gb.inspect().cpu().halted
+            && !gb.inspect().boot_mapped()
+            && gb.inspect().peek(pc) == completion
+        {
             if hwio_dump
                 && (wilbertpol
-                    || [gb.cpu.b, gb.cpu.c, gb.cpu.d, gb.cpu.e, gb.cpu.h, gb.cpu.l] == PASS)
+                    || [
+                        gb.inspect().cpu().b,
+                        gb.inspect().cpu().c,
+                        gb.inspect().cpu().d,
+                        gb.inspect().cpu().e,
+                        gb.inspect().cpu().h,
+                        gb.inspect().cpu().l,
+                    ] == PASS)
             {
                 return check_hwio_dump(&gb, wilbertpol);
             }
             if name == "manual-only/sprite_priority.gb" {
-                // The old suite breaks immediately after LCD enable; the new
-                // suite waits two VBlanks first. Freeze CPU execution at the
-                // marker and give the PPU two complete frames in either case.
-                gb.mmu.ppu.clear_frame_flag();
-                let mut frames = 0;
-                for _ in 0..3 * 154 {
-                    gb.mmu.ppu.step(456, &mut gb.mmu.if_reg);
-                    if gb.mmu.ppu.frame_ready() {
-                        gb.mmu.ppu.clear_frame_flag();
-                        frames += 1;
-                        if frames == 3 {
-                            break;
-                        }
-                    }
-                }
-                if frames != 3 {
-                    return Err("screenshot did not finish rendering".into());
-                }
+                // Both ROMs have initialized video at the marker. Park the CPU in
+                // an interrupt-free HRAM loop while the final image is scanned out.
+                gb.edit().write(0xffff, 0).unwrap();
+                gb.edit()
+                    .write_region(Region::HighRam, 0, &[0x18, 0xfe])
+                    .unwrap();
+                gb.edit()
+                    .set_register(vibe_emu_core::debug::Register::PC, 0xff80);
+                crate::common::completed_frames(&mut gb, 3);
                 let reference = path.with_file_name(format!(
                     "sprite_priority-{}.png",
                     if cgb { "cgb" } else { "dmg" }
@@ -425,9 +444,8 @@ fn run(path: &Path, name: &str, wilbertpol: bool, model: Model, boot: bool) -> R
                 let (w, h, expected) = crate::common::load_png_rgb(reference);
                 assert_eq!((w, h), (160, 144));
                 for (i, (&actual, &[r, g, b])) in gb
-                    .mmu
-                    .ppu
-                    .framebuffer()
+                    .inspect()
+                    .lcd_pixels()
                     .iter()
                     .zip(expected.iter())
                     .enumerate()
@@ -443,28 +461,38 @@ fn run(path: &Path, name: &str, wilbertpol: bool, model: Model, boot: bool) -> R
                 }
                 return Ok(());
             }
-            let regs = [gb.cpu.b, gb.cpu.c, gb.cpu.d, gb.cpu.e, gb.cpu.h, gb.cpu.l];
+            let regs = [
+                gb.inspect().cpu().b,
+                gb.inspect().cpu().c,
+                gb.inspect().cpu().d,
+                gb.inspect().cpu().e,
+                gb.inspect().cpu().h,
+                gb.inspect().cpu().l,
+            ];
             if regs == PASS {
                 return Ok(());
             }
             if wilbertpol || regs == FAIL {
                 return Err(format!(
                     "failure at PC={pc:04X}, cycles={}, regs={regs:02X?}, HRAM={:02X?}, WRAM={:02X?}",
-                    gb.cpu.cycles,
-                    &gb.mmu.hram[..48],
-                    &gb.mmu.wram[0][..64]
+                    gb.elapsed_dots(),
+                    &gb.inspect().region(Region::HighRam).unwrap()[..48],
+                    &gb.inspect().region(Region::WorkRam(0)).unwrap()[..64]
                 ));
             }
         }
-        gb.cpu.step(&mut gb.mmu);
-        if gb.cpu.faulted || gb.cpu.stopped {
-            return Err(format!("CPU fault/STOP at PC={:04X}", gb.cpu.pc));
+        gb.step();
+        if gb.inspect().cpu().faulted || gb.inspect().cpu().stopped {
+            return Err(format!(
+                "CPU fault/STOP at PC={:04X}",
+                gb.inspect().cpu().pc
+            ));
         }
     }
     Err(format!(
         "timeout after {MAX_CYCLES} dots at PC={:04X}, HRAM={:02X?}",
-        gb.cpu.pc,
-        &gb.mmu.hram[..48]
+        gb.inspect().cpu().pc,
+        &gb.inspect().region(Region::HighRam).unwrap()[..48]
     ))
 }
 

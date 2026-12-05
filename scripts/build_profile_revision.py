@@ -62,6 +62,7 @@ def main():
             ["git", "rev-parse", "HEAD"], cwd=repo, text=True,
         ).strip()
         shutil.copytree(repo / "crates/vibe-emu-core/src", core / "src")
+        shutil.copytree(repo / "crates/vibe-emu-core/examples", core / "examples")
         shutil.copyfile(repo / "crates/vibe-emu-core/Cargo.toml", core / "Cargo.toml")
         for name in ("Cargo.toml", "Cargo.lock"):
             if (repo / name).exists():
@@ -75,14 +76,32 @@ def main():
     example = "profile_polished_room.rs" if args.workload == "polished-room" else "profile_core.rs"
     harness = (repo / "crates/vibe-emu-core/examples" / example).read_text()
     revision += "\nworkload: " + args.workload
-    bounded_run = "gb.cpu\n                .run_for_dots(&mut gb.mmu, (target - gb.cpu.cycles).min(4096) as u16);"
-    if "pub fn run_for_dots(" not in (core / "src/cpu.rs").read_text():
-        if harness.count(bounded_run) != 1:
-            raise SystemExit("profiling harness changed; review the old-CPU-API adaptation")
-        harness = harness.replace(bounded_run, "gb.cpu.step(&mut gb.mmu);")
-        revision += "\nharness CPU API: step"
+    if (core / "src/gameboy/run.rs").is_file():
+        revision += "\nharness CPU API: GameBoy::run_for_dots"
     else:
-        revision += "\nharness CPU API: run_for_dots"
+        # Preserve the workload and hash policy when profiling pre-0.1 cores.
+        harness = harness.replace("use vibe_emu_core::gameboy::{Buttons, Player};\n", "")
+        for current, historical in [
+            ("gb.elapsed_dots()", "gb.cpu.cycles"),
+            ("gb.inspect().cpu().pc", "gb.cpu.pc"),
+            ("gb.inspect().lcd_pixels()", "gb.mmu.ppu.framebuffer()"),
+            ("gb.load_cart(", "gb.mmu.load_cart("),
+            ("gb.enable_audio(", "gb.mmu.apu.enable_output("),
+            ("gb.set_buttons(Player::One, Buttons::from_active_low(buttons));",
+             "gb.mmu.input.update_state(buttons, &mut gb.mmu.if_reg);"),
+        ]:
+            harness = harness.replace(current, historical)
+        call = "gb.run_for_dots((target - gb.cpu.cycles).min(4096));"
+        if harness.count(call) != 1:
+            raise SystemExit("profiling harness changed; review the historical API adaptation")
+        if "pub fn run_for_dots(" in (core / "src/cpu.rs").read_text():
+            replacement = ("gb.cpu.run_for_dots(&mut gb.mmu, (target - gb.cpu.cycles).min(4096) as u16);"
+                           "\n            gb.mmu.ppu.clear_frame_flag();")
+            revision += "\nharness CPU API: run_for_dots"
+        else:
+            replacement = "gb.cpu.step(&mut gb.mmu);"
+            revision += "\nharness CPU API: step"
+        harness = harness.replace(call, replacement)
     harness_path = output / "profile_core.rs"
     harness_path.write_text(harness)
     (output / "revision.txt").write_text(revision + "\n")
@@ -120,6 +139,7 @@ codegen-units = 1
     # Include untracked source files in provenance as well as the tracked diff.
     snapshot_files = [source / "Cargo.toml", core / "Cargo.toml", harness_path]
     snapshot_files.extend(sorted((core / "src").rglob("*")))
+    snapshot_files.extend(sorted((core / "examples").glob("*.rs")))
     snapshot_files.extend([original_lock, core / "build.rs"])
     (output / "source-files.sha256").write_text("".join(
         f"{hashlib.sha256(path.read_bytes()).hexdigest()}  {path.relative_to(output)}\n"

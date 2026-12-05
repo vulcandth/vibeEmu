@@ -1,4 +1,6 @@
 use crate::common;
+use vibe_emu_core::debug::Region;
+use vibe_emu_core::gameboy::FrameSource;
 
 use std::{fs, io::Read, path::PathBuf, sync::Mutex};
 use vibe_emu_core::{
@@ -40,9 +42,7 @@ fn archive_rom(url: &str, member: &str) -> Vec<u8> {
 fn boot(rom: Vec<u8>, model: Model) -> GameBoy {
     let mut gb = GameBoy::new(model);
     gb.load_cart(Cartridge::from_bytes(rom));
-    gb.mmu
-        .ppu
-        .set_dmg_palette([0xffffff, 0xaaaaaa, 0x555555, 0]);
+    gb.set_dmg_palette([0xffffff, 0xaaaaaa, 0x555555, 0]);
     gb
 }
 
@@ -57,7 +57,7 @@ fn until(gb: &mut GameBoy, frames: usize, description: &str, reached: impl Fn(&G
             return;
         }
     }
-    let map = &gb.mmu.ppu.vram[0][0x1800..0x1a40];
+    let map = &gb.inspect().region(Region::VideoRam(0)).unwrap()[0x1800..0x1a40];
     let rows: Vec<_> = map
         .as_chunks::<32>()
         .0
@@ -66,13 +66,13 @@ fn until(gb: &mut GameBoy, frames: usize, description: &str, reached: impl Fn(&G
         .collect();
     panic!(
         "Timed out waiting for {description} at PC={:04x}: {rows:?}",
-        gb.cpu.pc
+        gb.inspect().cpu().pc
     );
 }
 
 fn tiles(gb: &GameBoy, row: usize, col: usize, text: &[u8]) -> bool {
     let start = 0x1800 + row * 32 + col;
-    gb.mmu.ppu.vram[0][start..].starts_with(text)
+    gb.inspect().region(Region::VideoRam(0)).unwrap()[start..].starts_with(text)
 }
 
 #[test]
@@ -92,14 +92,16 @@ fn which_model_identification() {
             Model::Cgb(CgbRevision::RevE) => "CPU CGB E",
             Model::Agb0 | Model::Agb => "CPU AGB 0/A/A E",
         };
-        let mut gb = GameBoy::new_power_on(model);
-        gb.mmu
-            .load_boot_rom(fs::read(common::model_boot_rom_path(model)).unwrap());
+        let mut gb = GameBoy::from_boot_rom(
+            model,
+            Some(fs::read(common::model_boot_rom_path(model)).unwrap()),
+        )
+        .unwrap();
         gb.load_cart(Cartridge::from_bytes(
             fs::read(fixture(&format!("{SHOOTOUT}/testroms/acid/which.gb"))).unwrap(),
         ));
         until(&mut gb, 410, label, |g| {
-            let row = &g.mmu.ppu.vram[0][0x18a0..0x18b4];
+            let row = &g.inspect().region(Region::VideoRam(0)).unwrap()[0x18a0..0x18b4];
             row.starts_with(label.as_bytes())
                 && row[label.len()..]
                     .iter()
@@ -128,7 +130,7 @@ fn shootout_screen(name: &str, model: Model) {
         .map(|&[r, g, b]| u32::from_be_bytes([0, r, g, b]))
         .collect();
     until(&mut gb, 300, name, |g| {
-        g.mmu.ppu.framebuffer().as_slice() == expected
+        g.inspect().lcd_pixels().as_slice() == expected
     });
 }
 
@@ -165,13 +167,15 @@ fn whichboot_hardware_handoff() {
         let regs = format!("CPU AF:{regs}");
         let pairs = format!("    DE:{pairs}");
         let timing = format!(" LY:{timing}");
-        let mut gb = GameBoy::new_power_on(model);
+        let mut gb = GameBoy::from_boot_rom(
+            model,
+            Some(fs::read(common::model_boot_rom_path(model)).unwrap()),
+        )
+        .unwrap();
         gb.load_cart(Cartridge::from_bytes(archive_rom(
             WHICHBOOT,
             "whichboot.gb",
         )));
-        gb.mmu
-            .load_boot_rom(fs::read(common::model_boot_rom_path(model)).unwrap());
         until(
             &mut gb,
             420,
@@ -240,7 +244,7 @@ fn sketch_interrupt_priority() {
             tiles(g, 3, 1, b"Test OK!")
         });
         for (i, vector) in [0x40, 0x48, 0x50, 0x58, 0x60].into_iter().enumerate() {
-            assert_eq!(gb.mmu.read_byte(0xc000 + i as u16), vector);
+            assert_eq!(gb.inspect().peek(0xc000 + i as u16), vector);
         }
     }
 }
@@ -259,7 +263,7 @@ fn sketch_model_detector() {
         };
         let mut gb = boot(archive_rom(SKETCH, "other/model_detector.gb"), model);
         until(&mut gb, 120, name, |g| tiles(g, 3, 1, name.as_bytes()));
-        assert_eq!(gb.mmu.read_byte(0xc000), code);
+        assert_eq!(gb.inspect().peek(0xc000), code);
     }
 }
 
@@ -312,7 +316,7 @@ fn uaflag_cgb_and_sgb() {
             (160, 0, 0)
         };
         until(&mut gb, 90, "all four flag bands", |g| {
-            let display = g.mmu.ppu.display_framebuffer();
+            let display = g.frame(FrameSource::Display).contiguous_pixels().unwrap();
             (0..144).all(|y| {
                 let color = match y {
                     16..72 => 0x0052b5,
@@ -361,7 +365,10 @@ fn trn_stress_sgb_scrambles() {
             }
             // draw_arrow_cursor puts the selected menu row in the first OAM entry.
             // Multiple methods use the same artwork, so verify the actual selection.
-            assert_eq!(&gb.mmu.ppu.oam[..3], &[24 + scramble * 8, 52, 0]);
+            assert_eq!(
+                &gb.inspect().region(Region::Oam).unwrap()[..3],
+                &[24 + scramble * 8, 52, 0]
+            );
             common::press(&mut gb, 0x10);
             let expected = if (2..=3).contains(&scramble) {
                 &cocoa
@@ -372,7 +379,10 @@ fn trn_stress_sgb_scrambles() {
                 &mut gb,
                 350,
                 &format!("TRN Stress scramble {scramble}"),
-                |g| g.mmu.ppu.display_framebuffer() == expected.as_slice(),
+                |g| {
+                    g.frame(FrameSource::Display).contiguous_pixels().unwrap()
+                        == expected.as_slice()
+                },
             );
             // The program finishes unfreezing the screen before accepting a key.
             common::run_frames(&mut gb, 30);
@@ -383,10 +393,13 @@ fn trn_stress_sgb_scrambles() {
         // contains the same glyphs. A real SGB can sample on frames 1 through 3.
         common::run_frames(&mut gb, 150);
         common::press(&mut gb, 0x08);
-        assert_eq!(&gb.mmu.ppu.oam[..3], &[24 + 16 * 8, 52, 0]);
+        assert_eq!(
+            &gb.inspect().region(Region::Oam).unwrap()[..3],
+            &[24 + 16 * 8, 52, 0]
+        );
         common::press(&mut gb, 0x10);
         common::run_frames(&mut gb, 300);
-        let frame = gb.mmu.ppu.display_framebuffer();
+        let frame = gb.frame(FrameSource::Display).contiguous_pixels().unwrap();
         let tile = |x: usize, y: usize| -> [u32; 64] {
             std::array::from_fn(|i| frame[(y * 8 + i / 8) * 256 + x * 8 + i % 8])
         };
@@ -404,16 +417,13 @@ fn trn_stress_sgb_scrambles() {
 fn shootout_startup_screen() {
     let mut gb = load(&format!("{SHOOTOUT}/startup_time_test.gb"), DMG);
     // The runner uses this two-color image to detect when an emulator started.
-    gb.mmu
-        .ppu
-        .set_dmg_palette([0xe0f8d0, 0xaaaaaa, 0x555555, 0x091921]);
+    gb.set_dmg_palette([0xe0f8d0, 0xaaaaaa, 0x555555, 0x091921]);
     let (w, h, pixels) =
         common::load_png_rgb(fixture(&format!("{SHOOTOUT}/startup_time_test.png")));
     assert_eq!((w, h), (160, 144));
     until(&mut gb, 60, "startup calibration image", |g| {
-        g.mmu
-            .ppu
-            .framebuffer()
+        g.inspect()
+            .lcd_pixels()
             .iter()
             .zip(pixels.iter())
             .all(|(&pixel, &[r, g, b])| pixel == u32::from_be_bytes([0, r, g, b]))
@@ -421,14 +431,16 @@ fn shootout_startup_screen() {
 }
 
 fn next_lcd_frame(gb: &mut GameBoy) {
-    let deadline = gb.cpu.cycles + 2 * 70_224;
-    gb.mmu.ppu.clear_frame_flag();
-    while !gb.mmu.ppu.frame_ready() {
-        gb.cpu.run_for_dots(&mut gb.mmu, 4096);
+    let deadline = gb.elapsed_dots() + 2 * 70_224;
+    let frame = gb.frame(FrameSource::Lcd).number();
+    while gb.frame(FrameSource::Lcd).number() == frame {
+        gb.run_for_dots(4096);
         assert!(
-            gb.cpu.cycles < deadline && !gb.cpu.faulted && !gb.cpu.stopped,
+            gb.elapsed_dots() < deadline
+                && !gb.inspect().cpu().faulted
+                && !gb.inspect().cpu().stopped,
             "no frame at PC={:04x}",
-            gb.cpu.pc
+            gb.inspect().cpu().pc
         );
     }
 }
@@ -461,7 +473,7 @@ fn gb_video_player_raster_subframes() {
         // Only the first 156 dots of the shifted subframe have source pixels.
         (0..143).all(|y| {
             (0..160 - shift).all(|x| {
-                gb.mmu.ppu.framebuffer()[160 * y + x]
+                gb.inspect().lcd_pixels()[160 * y + x]
                     == source[(phase * 144 + y + 1) * 20 + (x + shift) / 8]
             })
         })
@@ -507,7 +519,7 @@ fn demotronic_greetings_and_checkerboard() {
         let mut matched = false;
         for _ in 0..budget {
             next_lcd_frame(&mut gb);
-            let frame = gb.mmu.ppu.framebuffer();
+            let frame = gb.inspect().lcd_pixels();
             if frame.iter().zip(&pattern).all(|(&p, &i)| p == frame[i])
                 && first
                     .values()

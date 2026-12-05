@@ -53,19 +53,10 @@ The core requires Rust 1.88 or newer.
 - Optional tracing features behind feature flags (`ppu-trace`, `apu-trace`,
   `cpu-trace`)
 
-The default `state-store` Cargo feature provides filesystem-backed save slots
-and recovery through `state_store`. Consumers that supply their own storage
-can use `default-features = false` to omit that module and its `tempfile`
-dependency. `GameBoy::save_state`, `prepare_state`, and `load_state` remain
-available and preserve the complete machine as validated byte buffers. This
-does not change emulation, rendering, audio, or the save-state format, and it
-does not make the core `no_std`.
-
-For example, a target with its own filesystem adapter can depend on:
-
-```toml
-vibe-emu-core = { version = "0.0.2", default-features = false }
-```
+The default `state-store` feature provides filesystem slots and recovery.
+Applications supplying their own storage can select `default-features = false`.
+Buffer-based checkpoints, battery images, and all machine-control and inspection
+operations are available in either configuration. The core requires `std`.
 
 Audio output stays connected across software APU power cycles (`NR52`): the
 existing consumer receives silence while powered off and resumes on power-on.
@@ -74,61 +65,66 @@ receiving digital zero (a positive DC offset), including the audible transitions
 used by sample players. DAC attack and decay are currently instantaneous
 approximations; the output high-pass filter removes steady DC offsets.
 
-## Usage
-
-Add `vibe-emu-core` to your `Cargo.toml`:
+## Embedding the core
 
 ```toml
 [dependencies]
-vibe-emu-core = "0.0.3"
+vibe-emu-core = "0.1"
 ```
 
-The main entry point is `GameBoy`, which holds the `cpu` and `mmu` fields.
-Run bounded CPU intervals to advance emulation and read the framebuffer from
-`mmu.ppu`:
+Use `Cartridge::try_from_bytes` for a game image and `GameBoy::with_cartridge`
+to select the hardware model and boot policy. The checked loader reports a short
+header or unsupported mapper. Header checksums and declared image sizes are
+not authenticity checks. The permissive `Cartridge::from_bytes` also accepts
+synthetic images, which is convenient for instruction tests.
 
-```rust
-use vibe_emu_core::{cartridge::Cartridge, gameboy::GameBoy, hardware::Model};
+Two runnable examples use self-contained ROMs. Run
+`cargo run -p vibe-emu-core --example play` to present a frame and consume
+stereo audio, or `cargo run -p vibe-emu-core --example debug` to stop in a
+banked routine, identify a watched write and repeat it from a checkpoint.
+Both examples are compiled and exercised by the crate's documentation tests.
 
-// Load a ROM from bytes
-let rom = std::fs::read("game.gb").unwrap();
-let cart = Cartridge::from_bytes(rom);
+| Task | API and observable behavior |
+| --- | --- |
+| Start a machine | `GameBoy::with_cartridge(model, cart, None)` applies header-dependent post-boot state. Supply a boot ROM to execute from power-on. Monochrome models take 256 bytes. Color models accept 2048-byte compact or 2304-byte mapped images. |
+| Run a player | `run_until_frame(max_dots)` returns elapsed dots, completed frames and a stop reason. Service serial yields and subtract elapsed time from the remaining budget. Handle faults and watchpoints explicitly. A CPU step can cross the budget by its final instruction. Use `model.clock_hz()` for pacing. |
+| Display and audio | `frame(FrameSource::Display)` borrows row-major `0x00RRGGBB` pixels. `GameArea` retains SGB coloring and crops its border. Use `rows()` for cropped views or `copy_to` to reuse host storage. Move the consumer from `enable_audio(rate_hz)` to the audio callback and drain pairs of signed 16-bit samples. A full queue drops new samples. |
+| Input and cable | Deliver a full `Buttons` state to `set_buttons(Player::One, ...)`. Four players are available to an SGB host. Implement `serial::LinkPort` to connect an endpoint. `pending_external_byte` and `clock_link` support an external clock. |
+| Inspect or edit | `inspect()` lends a passive view of CPU, timers, DMA, video, audio, serial, cartridge and input. `peek` and `read` follow current mappings. `region` borrows physical storage even when banked out. `edit().write` patches visible memory or applies an I/O register effect. `write_region` addresses a physical bank directly. Both edits leave the emulated clock unchanged. |
+| Debug execution | `step()` reports a decoded instruction or idle/DMA interval. `run_until` accepts pre-execution bank-qualified breakpoints. Read, write, execute and taken-branch watchpoints report the first matching event of a step. CPU and serial observers deliver events synchronously to their caller. Tools own transcripts, trace buffers, symbols and analysis. |
+| Persist | `save_state` captures a versioned buffer. `load_state` validates integrity, hardware and ROM identity before installation. File-backed cartridges load adjacent SRAM/RTC data and expose failures through `flush_battery`. Buffer-backed hosts can export/import `BatteryImage` with an explicit offline clock policy. |
 
-let mut gb = GameBoy::new(Model::default());
-gb.load_cart(cart);
+When the CPU enters STOP, keep advancing the machine and delivering input. A
+button on a selected JOYP row wakes it even with joypad interrupts disabled.
+DMG delivers blank host frames while its LCD counters are stopped. On CGB the
+LCD continues to scan with the bus ownership it had at STOP entry.
 
-// Run one frame
-gb.mmu.ppu.clear_frame_flag();
-while !gb.mmu.ppu.frame_ready() {
-    gb.cpu.run_for_dots(&mut gb.mmu, 4096);
-}
+### Reset, restore and ownership
 
-// Access the 160×144 ARGB framebuffer
-let pixels = gb.mmu.ppu.framebuffer();
-```
+| State | `reset()` | `reset_power_on()` | Successful `load_state()` |
+| --- | --- | --- | --- |
+| CPU and devices | Model-specific post-boot values | Power-on values, PC zero | Saved boundary and clock |
+| Installed boot image | Retained, overlay disabled | Retained, overlay enabled if supplied | Existing image must match saved identity |
+| Cartridge and clock | Retains mapper, SRAM and RTC | Resets mapper controls, retains SRAM and RTC | Restores saved mapper, SRAM and RTC, keeps current file paths |
+| Controller input | Released | Released | Restores saved input. Use `restore_buttons` to reconcile physical controllers without a synthetic edge. |
+| Link, audio and debugger | Keeps endpoint, audio connection, observers and watchpoint rules | Same as soft reset | Restores the saved portable link stub. Keeps current audio connection, CPU/serial observers and watchpoint rules. External link sessions reject checkpoint operations. |
+| SGB display | Preserves command-host mode or borrowed border | Same as soft reset | Validates host mode and restores saved display state |
 
-`run_for_dots` stops at a frame boundary or active serial transfer and finishes
-the current instruction even if it exceeds the dot budget. APU and PPU state
-are fully synchronized when it returns. DMG and CGB PPU clocks are combined
-between register/memory observations, stopping before interrupt and DMA events.
-Use `Cpu::step` for debugger/single-instruction execution. Custom `LinkPort` implementations retain instruction-level polling
-by default; self-contained endpoints can override `requires_instruction_polling`.
+A one-shot SGB scanline observation ends on reset or restore. Clocks, frame
+numbers and PC can move backward when a checkpoint is installed. Save buffers
+include a host creation timestamp. Compare machine observations when testing
+deterministic replay.
 
-While the CPU is in STOP, keep stepping the machine and delivering input.
-A button on a selected JOYP row wakes it even when joypad interrupts are
-disabled. DMG delivers blank host frames while its LCD counters are stopped.
-On CGB the LCD continues to scan with the bus ownership it had at STOP entry.
+### Migrating from 0.0.3
 
-For a full integration example, see the
-[vibe-emu-ui](https://github.com/vulcandth/vibeEmu/tree/main/crates/vibe-emu-ui)
-crate in the workspace.
-
-## Audio queue ownership
-
-Starting in 0.0.3, move the `AudioConsumer` returned by `Apu::enable_output`
-into the audio callback. The APU owns the producer. Code using `audio_queue`
-directly should likewise move each endpoint to its owner. Both endpoints
-implement `Send` and have dropped their previous `Clone` and `Sync` implementations.
+Replace `gb.cpu.step(&mut gb.mmu)` with `gb.step()` and `gb.cpu.cycles` with
+`gb.elapsed_dots()`. Replace mutable bus reads from debugger windows with
+`gb.inspect().peek(address)`. Move register edits to `gb.edit().set_register`.
+Use `gb.frame(...)` and each run's frame count in place of clearing a shared
+PPU flag. Use `gb.set_serial_observer` to collect SB writes or completed
+transmissions into a host-owned buffer. Replace direct machine serialization
+with the validated checkpoint API. Existing version-1 checkpoints remain
+readable when their ROM, boot image and hardware match.
 
 ## Third-party licenses
 
@@ -154,8 +150,7 @@ startup registers as well as memory state. `Model::is_cgb()` includes AGB;
 SGB support covers the Game Boy subsystem, including header-dependent boot
 timing, plus the high-level graphics and controller host described below.
 AGB models run GB/GBC software, not native GBA software. AGB0 and AGB differ in
-boot ROM behavior; supply the matching image to `Mmu::load_boot_rom` when
-starting with `GameBoy::new_power_on`. Skipping boot initializes their shared
+boot ROM behavior; pass the matching image to `GameBoy::with_cartridge` to execute it. Skipping boot initializes their shared
 register state. Power-on phases remain approximations calibrated against ROM
 measurements; boot tests cover both real and skipped boot paths.
 
@@ -179,14 +174,10 @@ startup window; gameplay continues as normal CGB. Both reset methods retain
 the captured border without enabling JOYP commands or SGB multiplayer.
 
 
-For `Model::Sgb` and `Model::Sgb2`, use `ppu.display_dimensions()` and
-`ppu.display_framebuffer()` for the 256x224 image with borders. CGB hybrids and
-machines with a borrowed border use the same dimensions; unextended models
-return their normal 160x144 output. `ppu.framebuffer()`
-remains the uncolorized Game Boy LCD image for debugging and ROM comparisons.
-Set controllers 1?4 with `mmu.input.set_player_state(player, active_low_buttons)`
-using zero-based player indices 0?3;
-`ppu.sgb.as_ref().unwrap().player_count()` reports the game's requested count.
+For SGB output, `gb.frame(FrameSource::Display).dimensions()` reports 256×224.
+Unextended models return 160×144. `FrameSource::Lcd` selects the 160×144 LCD
+image before SGB composition. `gb.inspect().sgb()` reports the requested
+controller count and active player.
 
 The high-level host supports PAL01/23/03/12, PAL_SET/TRN, ATTR_BLK/LIN/DIV/CHR,
 ATTR_TRN/SET, CHR_TRN/PCT_TRN, MASK_EN, MLT_REQ, and ICON_EN command disabling.
@@ -195,7 +186,7 @@ frames. Screen freeze preserves the shade image while allowing palettes and
 borders to change. Commands require the cartridge's SGB flag and licensee marker.
 No SNES BIOS is needed. SNES sound, native SNES programs, OBJ_TRN, BIOS menus,
 and startup/border animations are not implemented. Unsupported command IDs are
-reported by `Sgb::unsupported_commands()` as a bit mask.
+reported by the inspector’s `SgbSnapshot::unsupported_commands` as a bit mask.
 
 Protocol references: [Pan Docs](https://gbdev.io/pandocs/SGB_Command_Summary.html),
 [SameBoy's high-level host](https://github.com/LIJI32/SameBoy/blob/master/Core/sgb.c),

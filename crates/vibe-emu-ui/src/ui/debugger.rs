@@ -9,11 +9,11 @@ use std::{
 };
 use vibe_emu_core::watchpoints::{WatchpointHit, WatchpointTrigger};
 
-const NO_BANK: u8 = 0xFF;
+use vibe_emu_core::gameboy::BankMatch;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash)]
 pub struct BreakpointSpec {
-    pub bank: u8,
+    pub bank: BankMatch,
     pub addr: u16,
 }
 
@@ -45,8 +45,8 @@ struct DisasmCacheKey {
 #[derive(Debug, Clone)]
 struct DisasmRow {
     addr: u16,
-    bp_bank: u8,
-    display_bank: u8,
+    bp_bank: BankMatch,
+    display_bank: u16,
     label: Option<String>,
     bytes: String,
     text: String,
@@ -59,7 +59,7 @@ pub enum DebuggerPauseReason {
     Step,
     DebuggerFocus,
     Breakpoint {
-        bank: u8,
+        bank: BankMatch,
         addr: u16,
     },
     Watchpoint {
@@ -149,7 +149,7 @@ impl DebuggerState {
         self.pending_scroll_to_addr.take()
     }
 
-    pub fn note_breakpoint_hit(&mut self, bank: u8, addr: u16) {
+    pub fn note_breakpoint_hit(&mut self, bank: BankMatch, addr: u16) {
         self.pause_reason = Some(DebuggerPauseReason::Breakpoint { bank, addr });
         self.pending_scroll_to_addr = Some(addr);
         self.pending_scroll_to_pc = false;
@@ -467,12 +467,20 @@ impl DebuggerState {
         self.cursor
     }
 
-    pub fn lookup_symbol(&self, name: &str) -> Option<(u8, u16)> {
+    pub fn lookup_symbol(&self, name: &str) -> Option<(u16, u16)> {
         self.sym.as_ref()?.lookup_name(name)
     }
 
-    pub fn first_label_for(&self, bank: u8, addr: u16) -> Option<&str> {
+    pub fn first_label_for(&self, bank: u16, addr: u16) -> Option<&str> {
         self.sym.as_ref()?.first_label_for(bank, addr)
+    }
+
+    pub fn first_label_for_mapping(&self, bank: BankMatch, addr: u16) -> Option<&str> {
+        match bank {
+            BankMatch::Rom(n) => self.first_label_for(n, addr),
+            BankMatch::Any => self.first_label_for(0, addr),
+            BankMatch::Boot => None,
+        }
     }
 
     pub fn parse_breakpoint_input(
@@ -489,7 +497,7 @@ impl DebuggerState {
             return;
         }
 
-        let mut found: Option<(Option<u8>, u16)> = None;
+        let mut found: Option<(Option<u16>, u16)> = None;
 
         if let Some(sym) = self.sym.as_ref()
             && let Some((bank, addr)) = sym.lookup_name(trimmed)
@@ -510,12 +518,10 @@ impl DebuggerState {
         };
 
         if let Some(bank) = bank {
-            if (0x4000..=0x7FFF).contains(&addr)
-                && bank != snapshot.debugger.active_rom_bank.min(0xFF) as u8
-            {
+            if (0x4000..=0x7FFF).contains(&addr) && bank != snapshot.debugger.active_rom_bank {
                 self.status_line = Some(format!(
                     "Symbol is in ROM bank {bank:02X}, active bank is {:02X} (view may not match)",
-                    snapshot.debugger.active_rom_bank.min(0xFF) as u8
+                    snapshot.debugger.active_rom_bank
                 ));
             } else {
                 self.status_line = None;
@@ -670,7 +676,7 @@ impl DebuggerState {
     /// Only color bytes identified as code by execution/flow analysis. Unknown
     /// data stays neutral rather than pretending every memory byte is an opcode.
     pub fn memory_byte_role(&self, snapshot: &UiSnapshot, addr: u16) -> super::highlight::Role {
-        let bank = snapshot.debugger.active_rom_bank.min(0xff) as u8;
+        let bank = snapshot.debugger.active_rom_bank;
         let Some(mem) = &snapshot.debugger.mem_image else {
             return super::highlight::Role::Plain;
         };
@@ -693,26 +699,22 @@ impl DebuggerState {
 }
 
 #[allow(dead_code)]
-fn display_bank_for_addr(addr: u16, snapshot: &UiSnapshot) -> u8 {
+fn display_bank_for_addr(addr: u16, snapshot: &UiSnapshot) -> u16 {
     match addr {
-        0x0000..=0x3FFF => 0,
-        0x4000..=0x7FFF => snapshot.debugger.active_rom_bank.min(0xFF) as u8,
-        0x8000..=0x9FFF => snapshot.debugger.vram_bank,
-        0xA000..=0xBFFF => snapshot.debugger.sram_bank,
+        0x0000..=0x3FFF => snapshot.debugger.lower_rom_bank,
+        0x4000..=0x7FFF => snapshot.debugger.active_rom_bank,
+        0x8000..=0x9FFF => snapshot.debugger.vram_bank.into(),
+        0xA000..=0xBFFF => snapshot.debugger.sram_bank.into(),
         0xC000..=0xCFFF => 0,
-        0xD000..=0xDFFF => snapshot.debugger.wram_bank,
+        0xD000..=0xDFFF => snapshot.debugger.wram_bank.into(),
         0xE000..=0xEFFF => 0,
-        0xF000..=0xFDFF => snapshot.debugger.wram_bank,
+        0xF000..=0xFDFF => snapshot.debugger.wram_bank.into(),
         _ => 0,
     }
 }
 
-fn bp_bank_for_addr(addr: u16, snapshot: &UiSnapshot) -> u8 {
-    match addr {
-        0x0000..=0x3FFF => 0,
-        0x4000..=0x7FFF => snapshot.debugger.active_rom_bank.min(0xFF) as u8,
-        _ => NO_BANK,
-    }
+fn bp_bank_for_addr(addr: u16, snapshot: &UiSnapshot) -> BankMatch {
+    snapshot.breakpoint_bank(addr)
 }
 
 fn parse_breakpoint_input(
@@ -728,7 +730,11 @@ fn parse_breakpoint_input(
     if let Some((bank_str, addr_str)) = trimmed.split_once(':') {
         let bank_str = bank_str.trim_start_matches('$').trim_start_matches("0x");
         let addr_str = addr_str.trim_start_matches('$').trim_start_matches("0x");
-        let bank = u8::from_str_radix(bank_str, 16).ok()?;
+        let bank = match bank_str {
+            "*" => BankMatch::Any,
+            "BOOT" => BankMatch::Boot,
+            _ => BankMatch::Rom(u16::from_str_radix(bank_str, 16).ok()?),
+        };
         let addr = u16::from_str_radix(addr_str, 16).ok()?;
         return Some(BreakpointSpec { bank, addr });
     }
@@ -736,7 +742,14 @@ fn parse_breakpoint_input(
     if let Some(sym) = sym
         && let Some((bank, addr)) = sym.lookup_name(trimmed)
     {
-        return Some(BreakpointSpec { bank, addr });
+        return Some(BreakpointSpec {
+            bank: if addr < 0x8000 {
+                BankMatch::Rom(bank)
+            } else {
+                BankMatch::Any
+            },
+            addr,
+        });
     }
 
     let t = trimmed.trim_start_matches('$').trim_start_matches("0x");
@@ -747,8 +760,8 @@ fn parse_breakpoint_input(
 
 #[derive(Debug, Default, Clone)]
 pub struct RgbdsSymbols {
-    by_bank_addr: HashMap<(u8, u16), Vec<String>>,
-    by_name: HashMap<String, (u8, u16)>,
+    by_bank_addr: HashMap<(u16, u16), Vec<String>>,
+    by_name: HashMap<String, (u16, u16)>,
 }
 
 impl RgbdsSymbols {
@@ -768,7 +781,7 @@ impl RgbdsSymbols {
                 continue;
             };
 
-            let bank = u8::from_str_radix(bank_s, 16)
+            let bank = u16::from_str_radix(bank_s, 16)
                 .map_err(|e| format!("line {}: invalid bank '{bank_s}': {e}", line_no + 1))?;
             let addr = u16::from_str_radix(addr_s, 16)
                 .map_err(|e| format!("line {}: invalid addr '{addr_s}': {e}", line_no + 1))?;
@@ -788,7 +801,7 @@ impl RgbdsSymbols {
         Ok(out)
     }
 
-    pub fn first_label_for(&self, bank: u8, addr: u16) -> Option<&str> {
+    pub fn first_label_for(&self, bank: u16, addr: u16) -> Option<&str> {
         self.by_bank_addr
             .get(&(bank, addr))
             .and_then(|v| {
@@ -799,17 +812,17 @@ impl RgbdsSymbols {
             .map(|s| s.as_str())
     }
 
-    pub fn lookup_name(&self, name: &str) -> Option<(u8, u16)> {
+    pub fn lookup_name(&self, name: &str) -> Option<(u16, u16)> {
         self.by_name.get(name).copied()
     }
 
-    pub fn labels_for(&self, bank: u8, addr: u16) -> Option<&[String]> {
+    pub fn labels_for(&self, bank: u16, addr: u16) -> Option<&[String]> {
         self.by_bank_addr.get(&(bank, addr)).map(|v| v.as_slice())
     }
 
     /// Find the nearest label at or before the given address within the same bank.
     /// Returns (label_name, offset_from_label).
-    pub fn nearest_label_for(&self, bank: u8, addr: u16) -> Option<(&str, u16)> {
+    pub fn nearest_label_for(&self, bank: u16, addr: u16) -> Option<(&str, u16)> {
         // Search backwards from addr to find the nearest label
         for offset in 0..=addr {
             let check_addr = addr.wrapping_sub(offset);
@@ -832,7 +845,7 @@ mod tests {
         let mut state = DebuggerState::default();
         state.request_scroll_to_pc();
         assert_eq!(state.take_pending_scroll(0x9000), Some(0x9000));
-        state.note_breakpoint_hit(0xff, 0xffff);
+        state.note_breakpoint_hit(BankMatch::Any, 0xffff);
         assert_eq!(state.take_pending_scroll(0x100), Some(0xffff));
         assert_eq!(state.take_pending_scroll(0x100), None);
     }
@@ -849,7 +862,7 @@ mod tests {
     fn parse_breakpoint_with_bank() {
         let snap = UiSnapshot::default();
         let bp = parse_breakpoint_input("03:4000", &snap, None).unwrap();
-        assert_eq!(bp.bank, 0x03);
+        assert_eq!(bp.bank, BankMatch::Rom(0x03));
         assert_eq!(bp.addr, 0x4000);
     }
 
@@ -858,7 +871,7 @@ mod tests {
         let mut snap = UiSnapshot::default();
         snap.debugger.active_rom_bank = 5;
         let bp = parse_breakpoint_input("$4100", &snap, None).unwrap();
-        assert_eq!(bp.bank, 0x05);
+        assert_eq!(bp.bank, BankMatch::Rom(0x05));
         assert_eq!(bp.addr, 0x4100);
     }
 
@@ -869,7 +882,7 @@ mod tests {
         snap.debugger.active_rom_bank = 3;
 
         let bp = parse_breakpoint_input("Start", &snap, Some(&sym)).unwrap();
-        assert_eq!(bp.bank, 0x03);
+        assert_eq!(bp.bank, BankMatch::Rom(0x03));
         assert_eq!(bp.addr, 0x4000);
     }
 }

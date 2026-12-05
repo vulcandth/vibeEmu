@@ -99,7 +99,7 @@ struct EmulatorHandle {
 impl EmulatorHandle {
     fn new(emulation_mode: EmulationMode) -> Self {
         let mut gb = GameBoy::new(emulation_mode.model(&[]));
-        let audio = gb.mmu.apu.enable_output(44_100);
+        let audio = gb.enable_audio(44_100);
         Self {
             gb,
             frame: vec![0; FB_PIXELS],
@@ -123,9 +123,7 @@ impl EmulatorHandle {
         };
         let adapter = Arc::new(Mutex::new(adapter));
         self.gb
-            .mmu
-            .serial
-            .connect(Box::new(MobileLinkPort::new(adapter.clone())));
+            .replace_link(Box::new(MobileLinkPort::new(adapter.clone())));
         self.mobile = Some(adapter);
         true
     }
@@ -137,30 +135,28 @@ impl EmulatorHandle {
             let _ = locked.stop();
         }
 
-        self.gb
-            .mmu
-            .serial
-            .connect(Box::new(NullLinkPort::default()));
+        self.gb.replace_link(Box::new(NullLinkPort::default()));
     }
 
     fn load_cart(&mut self, cart: Cartridge) -> bool {
         self.save();
-        let model = self.emulation_mode.model(&cart.rom);
+        let model = self.emulation_mode.model(cart.rom());
         let boot = self.bootroms[bootrom_index(model)].clone();
-        let port = self.gb.mmu.serial.take_port();
+
         let Ok(mut machine) = GameBoy::with_cartridge(model, cart, boot) else {
             return false;
         };
         if self.emulation_mode == EmulationMode::CgbSgb {
             machine.enable_sgb_extensions();
         }
+        let port = self.gb.take_link();
         self.gb = machine;
         if self.emulation_mode == EmulationMode::CgbInitialBorder {
             self.gb
                 .borrow_sgb_border(self.bootroms[bootrom_index(Model::Sgb)].as_deref(), 600);
         }
         self.audio = self.gb.enable_audio(44_100);
-        self.gb.mmu.serial.connect(port);
+        self.gb.replace_link(port);
         self.set_dmg_neutral_palette(self.dmg_neutral_palette);
         self.copy_frame();
         true
@@ -180,9 +176,8 @@ impl EmulatorHandle {
     }
 
     fn reset(&mut self) {
-        if self.gb.mmu.boot_rom.is_some() {
+        if self.gb.has_boot_rom() {
             self.gb.reset_power_on();
-            self.gb.cpu.pc = 0x0000;
         } else {
             self.gb.reset();
         }
@@ -271,7 +266,9 @@ impl EmulatorHandle {
     }
 
     fn save(&mut self) {
-        self.gb.mmu.save_cart_ram();
+        if let Err(error) = self.gb.flush_battery() {
+            eprintln!("Battery flush failed: {error}");
+        }
     }
 }
 

@@ -35,16 +35,16 @@ pub fn set_rom(path: Option<&std::path::Path>) {
 /// Bounded breadcrumbs, once per frame/step, without collecting execution traces.
 /// The panic hook uses this independent buffer and never locks the emulator.
 pub fn record(gb: &mut GameBoy, operation: &'static str) {
-    let cpu = &gb.cpu;
-    let rom_bank = gb
-        .mmu
-        .cart
-        .as_ref()
-        .map_or(0, |cart| cart.current_rom_bank());
-    let mut peek = |address| gb.mmu.peek_byte(address);
+    let view = gb.inspect();
+    let cpu = view.cpu();
+    let rom_bank = match view.rom_mapping(0x4000) {
+        Some(vibe_emu_core::gameboy::BankMatch::Rom(b)) => b,
+        _ => 0,
+    };
+    let peek = |address| view.peek(address);
     let context = MachineContext {
         operation,
-        model: gb.model,
+        model: gb.model(),
         pc: cpu.pc,
         sp: cpu.sp,
         af_bc_de_hl: [
@@ -54,7 +54,7 @@ pub fn record(gb: &mut GameBoy, operation: &'static str) {
             u16::from_be_bytes([cpu.h, cpu.l]),
         ],
         ime: cpu.ime,
-        cycles: cpu.cycles,
+        cycles: cpu.dots,
         rom_bank,
         instruction_bytes: std::array::from_fn(|n| peek(cpu.pc.wrapping_add(n as u16))),
         stack_bytes: std::array::from_fn(|n| peek(cpu.sp.wrapping_add(n as u16))),
@@ -144,7 +144,8 @@ mod tests {
         install(&PathBuf::from(directory).join("ui.toml"));
         set_rom(Some(std::path::Path::new("diagnostic-test.gb")));
         let mut gb = GameBoy::new(Model::Sgb2);
-        gb.cpu.pc = 0x7123;
+        gb.edit()
+            .set_register(vibe_emu_core::debug::Register::PC, 0x7123);
         record(&mut gb, "regression panic checkpoint");
         let machine = Mutex::new(gb);
         let _held = machine.lock().unwrap();

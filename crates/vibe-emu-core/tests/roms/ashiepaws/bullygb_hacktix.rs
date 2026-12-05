@@ -31,15 +31,13 @@ fn run_bullygb(model: Model) {
 
     // Force DMG/CGB mode explicitly (even if the ROM header is CGB-compatible)
     // and start from a power-on state so we can execute the real boot ROM.
-    let mut gb = GameBoy::new_power_on(model);
-    gb.mmu.load_cart(cart);
-    gb.mmu.load_boot_rom(boot_rom_bytes);
+    let mut gb = GameBoy::with_cartridge(model, cart, Some(boot_rom_bytes)).unwrap();
 
     let transcript = crate::common::SerialTranscript::attach(&mut gb, true);
     let mut serial_len = 0;
     let mut last_output_cycle = 0;
-    while gb.cpu.cycles < MAX_CYCLES {
-        gb.cpu.step(&mut gb.mmu);
+    while gb.elapsed_dots() < MAX_CYCLES {
+        gb.step();
 
         // PrintString writes each character to SB in its own instruction.
         // Both verdict paths enter a permanent loop after printing.
@@ -49,8 +47,8 @@ fn run_bullygb(model: Model) {
                 return;
             }
             serial_len = serial.len();
-            last_output_cycle = gb.cpu.cycles;
-        } else if serial_len > 0 && gb.cpu.cycles - last_output_cycle > SERIAL_IDLE_CYCLES {
+            last_output_cycle = gb.elapsed_dots();
+        } else if serial_len > 0 && gb.elapsed_dots() - last_output_cycle > SERIAL_IDLE_CYCLES {
             break;
         }
     }
@@ -59,8 +57,8 @@ fn run_bullygb(model: Model) {
     panic!(
         "BullyGB did not report the expected verdict before timeout (mode={}); pc={:04X} cycles={}\nserial=\n{}",
         format_args!("{model:?}"),
-        gb.cpu.pc,
-        gb.cpu.cycles,
+        gb.inspect().cpu().pc,
+        gb.elapsed_dots(),
         String::from_utf8_lossy(&out)
     );
 }

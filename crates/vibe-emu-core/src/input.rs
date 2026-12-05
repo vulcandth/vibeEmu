@@ -94,19 +94,6 @@ impl Input {
     /// The `state` byte uses Game Boy active-low encoding: bit = 0 means
     /// pressed. Bits 0–3 are the D-pad (right/left/up/down) and bits 4–7 are
     /// the buttons (A/B/Select/Start).
-    ///
-    /// # Examples
-    ///
-    /// ```
-    /// use vibe_emu_core::input::Input;
-    ///
-    /// let mut input = Input::new();
-    /// let mut if_reg = 0u8;
-    ///
-    /// // Press the A button (bit 4 active-low = 0).
-    /// input.update_state(0b1110_1111, &mut if_reg);
-    /// assert_eq!(if_reg & 0x10, 0x10); // joypad interrupt requested
-    /// ```
     pub fn update_state(&mut self, state: u8, if_reg: &mut u8) {
         self.update_player_state(0, state, if_reg);
     }

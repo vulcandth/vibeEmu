@@ -1,3 +1,4 @@
+use vibe_emu_core::gameboy::{Buttons, Player};
 pub mod bootrom_download;
 pub mod models;
 
@@ -554,41 +555,39 @@ pub fn serial_contains_result(serial: &[u8], checked_up_to: &mut usize) -> bool 
 
 /// Advance a bounded amount of emulated time, even when the ROM disables the LCD.
 pub fn run_frames(gb: &mut vibe_emu_core::gameboy::GameBoy, frames: u32) {
-    let end = gb.cpu.cycles + u64::from(frames) * 70_224;
-    while gb.cpu.cycles < end {
-        let before = gb.cpu.cycles;
-        gb.mmu.ppu.clear_frame_flag();
-        gb.cpu
-            .run_for_dots(&mut gb.mmu, (end - before).min(u64::from(u16::MAX)) as u16);
+    let end = gb.elapsed_dots() + u64::from(frames) * 70_224;
+    while gb.elapsed_dots() < end {
+        let before = gb.elapsed_dots();
+        gb.run_for_dots((end - before).min(u64::from(u16::MAX)));
         assert!(
-            gb.cpu.cycles > before && !gb.cpu.faulted && !gb.cpu.stopped,
+            gb.elapsed_dots() > before
+                && !gb.inspect().cpu().faulted
+                && !gb.inspect().cpu().stopped,
             "CPU stopped at {:04x}",
-            gb.cpu.pc
+            gb.inspect().cpu().pc
         );
     }
 }
 
 pub fn press(gb: &mut vibe_emu_core::gameboy::GameBoy, mask: u8) {
-    gb.mmu.input.update_state(!mask, &mut gb.mmu.if_reg);
+    gb.set_buttons(Player::One, Buttons::from_active_low(!mask));
     run_frames(gb, 2);
-    gb.mmu.input.update_state(0xff, &mut gb.mmu.if_reg);
+    gb.set_buttons(Player::One, Buttons::from_active_low(0xff));
     run_frames(gb, 2);
 }
 
 /// Wait for complete LCD frames, including ROM initialization or speed changes.
 pub fn completed_frames(gb: &mut vibe_emu_core::gameboy::GameBoy, count: u32) {
-    let deadline = gb.cpu.cycles + (u64::from(count) + 120) * 2 * 70_224;
+    let deadline = gb.elapsed_dots() + (u64::from(count) + 120) * 2 * 70_224;
     let mut completed = 0;
     while completed < count {
         assert!(
-            gb.cpu.cycles < deadline && !gb.cpu.faulted,
+            gb.elapsed_dots() < deadline && !gb.inspect().cpu().faulted,
             "frame {completed}/{count} on {:?} at PC={:04X}",
-            gb.model,
-            gb.cpu.pc
+            gb.model(),
+            gb.inspect().cpu().pc
         );
-        gb.cpu.step(&mut gb.mmu);
-        if gb.mmu.ppu.frame_ready() {
-            gb.mmu.ppu.clear_frame_flag();
+        if gb.step().frames != 0 {
             completed += 1;
         }
     }
@@ -599,16 +598,13 @@ pub fn check_rom_screen(rom: &str, model: vibe_emu_core::hardware::Model, png: &
     gb.load_cart(vibe_emu_core::cartridge::Cartridge::from_bytes(
         fs::read(rom_path(rom)).unwrap(),
     ));
-    gb.mmu
-        .ppu
-        .set_dmg_palette([0xffffff, 0xaaaaaa, 0x555555, 0]);
+    gb.set_dmg_palette([0xffffff, 0xaaaaaa, 0x555555, 0]);
     completed_frames(&mut gb, frames);
     let (width, height, expected) = load_png_rgb(rom_path(png));
     assert_eq!((width, height), (160, 144));
     for (i, (&actual, &[r, g, b])) in gb
-        .mmu
-        .ppu
-        .framebuffer()
+        .inspect()
+        .lcd_pixels()
         .iter()
         .zip(expected.iter())
         .enumerate()

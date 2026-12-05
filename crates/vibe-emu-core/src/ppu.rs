@@ -263,9 +263,7 @@ pub struct Ppu {
 
     model: Model,
     #[serde(skip)]
-    sgb_trace_line: Option<u8>,
-    #[serde(skip)]
-    sgb_lcd_trace: Option<Vec<SgbLcdEvent>>,
+    sgb_trace_line: Option<(u8, crate::debug::SgbLcdObserver)>,
     /// True when running a DMG cartridge on CGB hardware (DMG compatibility mode).
     dmg_compat: bool,
 
@@ -834,7 +832,6 @@ impl Ppu {
             stop_bus_events: Vec::new(),
             model,
             sgb_trace_line: None,
-            sgb_lcd_trace: None,
             dmg_compat: false,
             lcdc: 0,
             stat: 0,
@@ -1522,18 +1519,16 @@ impl Ppu {
         self.dmg_bgp_write_sample = sample;
     }
 
-    /// Request the next background-only transfer on a visible SGB scanline.
-    /// The dot renderer records VRAM reads and LCD clocks while producing
-    /// the frame. A single completed scanline is retained for inspection.
-    pub fn trace_sgb_background_line(&mut self, line: u8) {
-        self.sgb_trace_line =
-            (self.model == Model::Sgb && usize::from(line) < SCREEN_HEIGHT).then_some(line);
-        self.sgb_lcd_trace = None;
-    }
-
-    /// Take the requested SGB transfer once the scanline has finished.
-    pub fn take_sgb_lcd_trace(&mut self) -> Option<Vec<SgbLcdEvent>> {
-        self.sgb_lcd_trace.take()
+    pub(crate) fn observe_sgb_line(
+        &mut self,
+        line: u8,
+        observer: crate::debug::SgbLcdObserver,
+    ) -> bool {
+        if self.model != Model::Sgb || usize::from(line) >= SCREEN_HEIGHT {
+            return false;
+        }
+        self.sgb_trace_line = Some((line, observer));
+        true
     }
 
     pub(crate) fn copy_dmg_lcd_settings(&mut self, previous: &Self) {
@@ -4217,16 +4212,17 @@ impl Ppu {
             self.dmg_window_start_pending = self.wy_matched && self.wx == 166;
         }
         if bg_enabled || dynamic {
-            if self.sgb_trace_line == Some(self.ly)
+            if self
+                .sgb_trace_line
+                .as_ref()
+                .is_some_and(|(line, _)| *line == self.ly)
                 && self.mode3_lcdc_base & 0x22 == 0
                 && self.mode3_lcdc_event_count == 0
             {
-                let mut trace = Vec::new();
-                self.render_scanline_with_dot_fetcher::<true>(&mut trace);
-                self.sgb_lcd_trace = Some(trace);
-                self.sgb_trace_line = None;
+                let (_, mut observer) = self.sgb_trace_line.take().unwrap();
+                self.render_scanline_with_dot_fetcher::<true>(&mut observer);
             } else if dynamic {
-                self.render_scanline_with_dot_fetcher::<false>(&mut Vec::new());
+                self.render_scanline_with_dot_fetcher::<false>(&mut |_| {});
             } else if cgb_render {
                 self.render_cgb_static_line();
             } else {
@@ -5733,7 +5729,7 @@ impl Ppu {
     /// FIFO cannot advance the LCD while either fetcher is serving that OBJ.
     fn render_scanline_with_dot_fetcher<const TRACE: bool>(
         &mut self,
-        trace: &mut Vec<SgbLcdEvent>,
+        trace: &mut impl FnMut(SgbLcdEvent),
     ) {
         let mut window = self.take_carried_window();
         let native = self.is_cgb_native_mode();
@@ -5780,7 +5776,7 @@ impl Ppu {
             }
             if TRACE {
                 for (dot, address) in [(0, map), (2, plane), (4, plane + 1)] {
-                    trace.push(SgbLcdEvent::VramRead {
+                    trace(SgbLcdEvent::VramRead {
                         dot,
                         address: address as u16,
                     });
@@ -5976,10 +5972,10 @@ impl Ppu {
             } else if !x_match && let Some(pixel) = fifo.pop_front() {
                 if TRACE {
                     if first_pop {
-                        trace.push(SgbLcdEvent::StartClock(t + 2));
+                        trace(SgbLcdEvent::StartClock(t + 2));
                         first_pop = false;
                     } else if position > 0 {
-                        trace.push(SgbLcdEvent::ShiftClock(t + 2));
+                        trace(SgbLcdEvent::ShiftClock(t + 2));
                     }
                 }
                 if position < -8 {
@@ -6056,7 +6052,7 @@ impl Ppu {
                     let addr = base + usize::from(y >> 3) * 32 + (col & 31) as usize;
                     tile = read_vram(0, addr);
                     if TRACE {
-                        trace.push(SgbLcdEvent::VramRead {
+                        trace(SgbLcdEvent::VramRead {
                             dot: t + 2,
                             address: addr as u16,
                         });
@@ -6070,7 +6066,7 @@ impl Ppu {
                     plane_tileset = lcdc & 0x10 != 0;
                     plane_address = Self::bg_tile_row_plane_addr(tile, row, plane_tileset, high);
                     if TRACE {
-                        trace.push(SgbLcdEvent::VramRead {
+                        trace(SgbLcdEvent::VramRead {
                             dot: t + 2,
                             address: plane_address as u16,
                         });

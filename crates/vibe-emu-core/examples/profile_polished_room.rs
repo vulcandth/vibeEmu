@@ -1,6 +1,7 @@
 //! Repeatable Polished Crystal 3.2.3 indoor movement workload.
 //! See docs/PERFORMANCE_WORKFLOW.md for setup, provenance and measurement limits.
 use std::{env, error::Error, fs, time::Instant};
+use vibe_emu_core::gameboy::{Buttons, Player};
 use vibe_emu_core::{cartridge::Cartridge, gameboy::GameBoy, hardware::Model};
 
 fn main() -> Result<(), Box<dyn Error>> {
@@ -26,8 +27,8 @@ fn main() -> Result<(), Box<dyn Error>> {
     };
     let mut gb = GameBoy::new(model);
     // Loading bytes avoids save files and wall-clock RTC synchronization.
-    gb.mmu.load_cart(Cartridge::from_bytes(rom));
-    let consumer = audio.then(|| gb.mmu.apu.enable_output(48_000));
+    gb.load_cart(Cartridge::from_bytes(rom));
+    let consumer = audio.then(|| gb.enable_audio(48_000));
     let mut video_hash = 0xcbf29ce484222325u64;
     let mut audio_hash = video_hash;
     let mut samples = 0u64;
@@ -51,31 +52,28 @@ fn main() -> Result<(), Box<dyn Error>> {
         } else {
             [0xfe, 0xf7, 0xfd, 0xfb][((frame - 6120) / 90 % 4) as usize]
         };
-        gb.mmu.input.update_state(buttons, &mut gb.mmu.if_reg);
-        let start_dots = gb.cpu.cycles;
+        gb.set_buttons(Player::One, Buttons::from_active_low(buttons));
+        let start_dots = gb.elapsed_dots();
         let start = Instant::now();
         // Fixed dot budgets also work with the LCD disabled. Carry instruction
         // overshoot forward so every run executes the same amount of hardware time.
         let target = (frame + 1) * 70_224;
-        while gb.cpu.cycles < target {
-            gb.cpu
-                .run_for_dots(&mut gb.mmu, (target - gb.cpu.cycles).min(4096) as u16);
-            // Consume the runner's frame notification before the next batch.
-            gb.mmu.ppu.clear_frame_flag();
+        while gb.elapsed_dots() < target {
+            gb.run_for_dots((target - gb.elapsed_dots()).min(4096));
         }
         if frame % 1200 == 1199
             && let Ok(directory) = env::var("VIBE_PERF_SCREENSHOTS")
         {
             let mut ppm = b"P6\n160 144\n255\n".to_vec();
-            for &pixel in gb.mmu.ppu.framebuffer() {
+            for &pixel in gb.inspect().lcd_pixels() {
                 ppm.extend_from_slice(&[(pixel >> 16) as u8, (pixel >> 8) as u8, pixel as u8]);
             }
             fs::write(format!("{directory}/frame-{}.ppm", frame + 1), ppm)?;
         }
         if frame >= warmup {
             elapsed += start.elapsed();
-            dots += gb.cpu.cycles - start_dots;
-            for &pixel in gb.mmu.ppu.framebuffer() {
+            dots += gb.elapsed_dots() - start_dots;
+            for &pixel in gb.inspect().lcd_pixels() {
                 video_hash = (video_hash ^ u64::from(pixel)).wrapping_mul(0x100000001b3);
             }
         }
@@ -94,7 +92,7 @@ fn main() -> Result<(), Box<dyn Error>> {
         "model={model:?} frames={frames} warmup={warmup} audio={audio} seconds={seconds:.6} fps={:.2} realtime={:.2}x dots={dots} video={video_hash:016x} audio_hash={audio_hash:016x} samples={samples} pc={:04x}",
         frames as f64 / seconds,
         dots as f64 / 4_194_304.0 / seconds,
-        gb.cpu.pc,
+        gb.inspect().cpu().pc,
     );
     Ok(())
 }

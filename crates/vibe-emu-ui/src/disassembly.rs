@@ -8,12 +8,12 @@ impl VibeEmuApp {
             return;
         };
         let pc = snapshot.cpu.pc;
-        let bank = snapshot.debugger.active_rom_bank.min(0xff) as u8;
+        let bank = snapshot.debugger.active_rom_bank;
         // Each viewport follows independently; one panel must not consume another
         // panel's follow request. Manual Go still takes precedence in this frame.
         let follow_id = ui.scope_id().with("last-disassembly-pc");
         let changed = ui.data_mut(|data| {
-            let previous = data.get_temp::<(u16, u8)>(follow_id);
+            let previous = data.get_temp::<(u16, u16)>(follow_id);
             data.insert_temp(follow_id, (pc, bank));
             previous != Some((pc, bank))
         });
@@ -23,7 +23,7 @@ impl VibeEmuApp {
             .or_else(|| changed.then_some(pc));
         let bank_for = |addr| {
             if addr < 0x4000 {
-                0
+                snapshot.debugger.lower_rom_bank
             } else if addr < 0x8000 {
                 bank
             } else {
@@ -70,12 +70,12 @@ impl VibeEmuApp {
                 let (addr, label_row) = rows[index];
                 let bp = BreakpointSpec {
                     addr,
-                    bank: bank_for(addr),
+                    bank: snapshot.breakpoint_bank(addr),
                 };
                 if label_row {
                     let name = self
                         .debugger_state
-                        .first_label_for(bp.bank, addr)
+                        .first_label_for_mapping(bp.bank, addr)
                         .unwrap_or_default();
                     let (short_name, local) = label_name(name);
                     ui.horizontal(|ui| {

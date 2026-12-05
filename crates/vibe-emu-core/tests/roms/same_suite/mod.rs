@@ -72,13 +72,13 @@ fn execute(
     gb.load_cart(cart);
     let transcript = crate::common::SerialTranscript::attach(&mut gb, false);
     let start = Instant::now();
-    while gb.cpu.cycles < max_cycles {
+    while gb.elapsed_dots() < max_cycles {
         assert!(
             start.elapsed() < TIMEOUT,
             "{} on {model:?} timed out",
             path.display()
         );
-        gb.cpu.step(&mut gb.mmu);
+        gb.step();
         if transcript.read().len() >= 6 {
             break;
         }
@@ -87,7 +87,7 @@ fn execute(
 }
 
 fn run_same_suite_model<P: AsRef<Path>>(rom_path: P, max_cycles: u64, model: Model) -> bool {
-    let (mut gb, transcript) = execute(rom_path.as_ref(), max_cycles, model);
+    let (gb, transcript) = execute(rom_path.as_ref(), max_cycles, model);
     let out = transcript.read();
     let ok = out.len() >= 6 && out[0..6] == FIB_SEQ;
     if !ok {
@@ -95,10 +95,10 @@ fn run_same_suite_model<P: AsRef<Path>>(rom_path: P, max_cycles: u64, model: Mod
 
         // SameSuite stores results at $C000 and sets RESULT_CODE at $CFFE.
         // Dump a fixed window for quick diagnosis.
-        let result_code = gb.mmu.read_byte(0xCFFE);
+        let result_code = gb.inspect().peek(0xCFFE);
         let mut results = [0u8; 144];
         for (i, b) in results.iter_mut().enumerate() {
-            *b = gb.mmu.read_byte(0xC000 + i as u16);
+            *b = gb.inspect().peek(0xC000 + i as u16);
         }
         eprintln!("same suite RESULT_CODE: 0x{result_code:02X}");
         for row in 0..18 {
@@ -130,16 +130,16 @@ fn dump_dma_debug_info<P: AsRef<std::path::Path>>(rom_path: P, max_cycles: u64) 
     if std::env::var_os("VIBEEMU_LOG_SERIAL").is_none() {
         return;
     }
-    let (mut gb, _) = execute(rom_path.as_ref(), max_cycles, Model::Cgb(CgbRevision::RevE));
+    let (gb, _) = execute(rom_path.as_ref(), max_cycles, Model::Cgb(CgbRevision::RevE));
     let mut vram = [0u8; 32];
     for (i, byte) in vram.iter_mut().enumerate() {
-        *byte = gb.mmu.read_byte(0x8800 + i as u16);
+        *byte = gb.inspect().peek(0x8800 + i as u16);
     }
-    let hdma_src_hi = gb.mmu.read_byte(0xFF51);
-    let hdma_src_lo = gb.mmu.read_byte(0xFF52);
-    let hdma_dst_hi = gb.mmu.read_byte(0xFF53);
-    let hdma_dst_lo = gb.mmu.read_byte(0xFF54);
-    let hdma_len = gb.mmu.read_byte(0xFF55);
+    let hdma_src_hi = gb.inspect().peek(0xFF51);
+    let hdma_src_lo = gb.inspect().peek(0xFF52);
+    let hdma_dst_hi = gb.inspect().peek(0xFF53);
+    let hdma_dst_lo = gb.inspect().peek(0xFF54);
+    let hdma_len = gb.inspect().peek(0xFF55);
     eprintln!(
         "VRAM[8800..8820]: {:02X?} | HDMA src {:02X}{:02X} dst {:02X}{:02X} len {:02X}",
         vram, hdma_src_hi, hdma_src_lo, hdma_dst_hi, hdma_dst_lo, hdma_len
@@ -154,13 +154,13 @@ fn same_suite__apu__channel_1__channel_1_align_gb() {
         0x08, 0x08, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x08,
         0x08, 0x08, 0x08,
     ];
-    for mut gb in run_same_suite_gbs(
+    for gb in run_same_suite_gbs(
         common::rom_path("same-suite/apu/channel_1/channel_1_align.gb"),
         20_000_000,
     ) {
         let mut results = [0u8; EXPECTED.len()];
         for (i, byte) in results.iter_mut().enumerate() {
-            *byte = gb.mmu.read_byte(0xC000 + i as u16);
+            *byte = gb.inspect().peek(0xC000 + i as u16);
         }
         if results != EXPECTED {
             println!("correct: {:02X?}", EXPECTED);
@@ -185,13 +185,13 @@ fn same_suite__apu__channel_1__channel_1_align_cpu_gb() {
         0x08, 0x08, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00,
         0x08, 0x08, 0x08,
     ];
-    for mut gb in run_same_suite_gbs(
+    for gb in run_same_suite_gbs(
         common::rom_path("same-suite/apu/channel_1/channel_1_align_cpu.gb"),
         20_000_000,
     ) {
         let mut results = [0u8; EXPECTED.len()];
         for (i, byte) in results.iter_mut().enumerate() {
-            *byte = gb.mmu.read_byte(0xC000 + i as u16);
+            *byte = gb.inspect().peek(0xC000 + i as u16);
         }
         if results != EXPECTED {
             println!("correct: {:02X?}", EXPECTED);
@@ -215,13 +215,13 @@ fn same_suite__apu__channel_1__channel_1_delay_gb() {
         0x00, 0x00, 0x00, 0x08, 0x08, 0x08, 0x08, 0x08, 0x08, 0x08, 0x08, 0x08, 0x08, 0x08, 0x08,
         0x00, 0x00,
     ];
-    for mut gb in run_same_suite_gbs(
+    for gb in run_same_suite_gbs(
         common::rom_path("same-suite/apu/channel_1/channel_1_delay.gb"),
         20_000_000,
     ) {
         let mut results = [0u8; EXPECTED.len()];
         for (i, byte) in results.iter_mut().enumerate() {
-            *byte = gb.mmu.read_byte(0xC000 + i as u16);
+            *byte = gb.inspect().peek(0xC000 + i as u16);
         }
         if results != EXPECTED {
             println!("correct: {:02X?}", EXPECTED);
@@ -262,13 +262,13 @@ fn same_suite__apu__channel_1__channel_1_duty_delay_gb() {
         0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00,
     ];
 
-    for mut gb in run_same_suite_gbs(
+    for gb in run_same_suite_gbs(
         common::rom_path("same-suite/apu/channel_1/channel_1_duty_delay.gb"),
         20_000_000,
     ) {
         let mut results = [0u8; EXPECTED.len()];
         for (i, byte) in results.iter_mut().enumerate() {
-            *byte = gb.mmu.read_byte(0xC000 + i as u16);
+            *byte = gb.inspect().peek(0xC000 + i as u16);
         }
         if results != EXPECTED {
             println!("correct: {:02X?}", EXPECTED);
@@ -291,13 +291,13 @@ fn same_suite__apu__channel_1__channel_1_extra_length_clocking_cgb0B_gb() {
         0xF1, 0xF1, 0xF0, 0xF0, 0xF0, 0xF0, 0xF0, 0xF0, 0xF1, 0xF1, 0xF1, 0xF1, 0xF1, 0xF1, 0xF1,
         0xF1, 0xF1, 0xF1, 0xF0, 0xF0, 0xF0, 0xF0, 0xF0, 0xF0,
     ];
-    for mut gb in run_same_suite_gbs(
+    for gb in run_same_suite_gbs(
         common::rom_path("same-suite/apu/channel_1/channel_1_extra_length_clocking-cgb0B.gb"),
         20_000_000,
     ) {
         let mut results = [0u8; EXPECTED.len()];
         for (i, byte) in results.iter_mut().enumerate() {
-            *byte = gb.mmu.read_byte(0xC000 + i as u16);
+            *byte = gb.inspect().peek(0xC000 + i as u16);
         }
         if results != EXPECTED {
             println!("correct: {:02X?}", EXPECTED);
@@ -569,13 +569,13 @@ fn same_suite__apu__channel_2__channel_2_stop_restart_gb() {
 #[test]
 fn same_suite__apu__channel_2__channel_2_volume_gb() {
     const EXPECTED: [u8; 8] = [0x80, 0x80, 0x00, 0x00, 0x80, 0x80, 0x80, 0x80];
-    for mut gb in run_same_suite_gbs(
+    for gb in run_same_suite_gbs(
         common::rom_path("same-suite/apu/channel_2/channel_2_volume.gb"),
         20_000_000,
     ) {
         let mut results = [0u8; EXPECTED.len()];
         for (i, byte) in results.iter_mut().enumerate() {
-            *byte = gb.mmu.read_byte(0xC000 + i as u16);
+            *byte = gb.inspect().peek(0xC000 + i as u16);
         }
         if results != EXPECTED {
             println!("correct: {:02X?}", EXPECTED);
@@ -657,13 +657,13 @@ fn same_suite__apu__channel_3__channel_3_freq_change_delay_gb() {
 
 #[test]
 fn same_suite__apu__channel_3__channel_3_restart_delay_gb() {
-    for mut gb in run_same_suite_gbs(
+    for gb in run_same_suite_gbs(
         common::rom_path("same-suite/apu/channel_3/channel_3_restart_delay.gb"),
         20_000_000,
     ) {
         let mut results = [0u8; 8];
         for (i, byte) in results.iter_mut().enumerate() {
-            *byte = gb.mmu.read_byte(0xC000 + i as u16);
+            *byte = gb.inspect().peek(0xC000 + i as u16);
         }
         println!("restart_delay results: {:02X?}", results);
         let expected = [0x0F, 0x0F, 0x0F, 0x0F, 0x0F, 0x0E, 0x0E, 0x0E];
@@ -765,13 +765,13 @@ fn same_suite__apu__channel_4__channel_4_align_gb() {
         0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, // Row 7
         0x00, 0x00, 0x00, 0x00, 0x00, 0xF0, 0xF0, 0xF0,
     ];
-    for mut gb in run_same_suite_gbs(
+    for gb in run_same_suite_gbs(
         common::rom_path("same-suite/apu/channel_4/channel_4_align.gb"),
         20_000_000,
     ) {
         let mut results = [0u8; EXPECTED.len()];
         for (i, byte) in results.iter_mut().enumerate() {
-            *byte = gb.mmu.read_byte(0xC000 + i as u16);
+            *byte = gb.inspect().peek(0xC000 + i as u16);
         }
         if results != EXPECTED {
             println!("correct: {:02X?}", EXPECTED);

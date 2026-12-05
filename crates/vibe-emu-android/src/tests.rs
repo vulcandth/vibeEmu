@@ -1,7 +1,15 @@
 use super::*;
+use vibe_emu_core::debug::Region;
 
 #[path = "../../vibe-emu-core/tests/common/sgb_rom.rs"]
 mod sgb_rom;
+
+fn fill_sram(gb: &mut GameBoy, value: u8) {
+    let mut battery = gb.export_battery(std::time::UNIX_EPOCH).unwrap();
+    battery.ram.fill(value);
+    gb.import_battery(&battery, vibe_emu_core::cartridge::BatteryClock::Emulated)
+        .unwrap();
+}
 
 fn rom(cgb: bool, sgb: bool) -> Vec<u8> {
     let mut rom = vec![0; 0x8000];
@@ -72,15 +80,15 @@ fn every_model_uses_its_own_validated_boot_slot() {
             assert_eq!(expanded[0x200], id as u8);
         }
         assert!(handle.load_rom(rom(model.is_cgb(), model.is_sgb())));
-        assert_eq!(handle.gb.model, model);
-        assert_eq!(handle.gb.cpu.pc, 0);
-        assert_eq!(handle.gb.mmu.read_byte(4), id as u8);
+        assert_eq!(handle.gb.model(), model);
+        assert_eq!(handle.gb.inspect().cpu().pc, 0);
+        assert_eq!(handle.gb.inspect().peek(4), id as u8);
         assert!(handle.run_frame());
         handle.reset();
-        assert_eq!(handle.gb.cpu.pc, 0);
+        assert_eq!(handle.gb.inspect().cpu().pc, 0);
         handle.clear_boot_rom(slot);
         assert!(handle.load_rom(rom(model.is_cgb(), model.is_sgb())));
-        assert_eq!(handle.gb.cpu.pc, 0x100);
+        assert_eq!(handle.gb.inspect().cpu().pc, 0x100);
     }
 }
 
@@ -109,10 +117,15 @@ fn native_frames_preserve_sgb_viewport_when_border_hidden() {
         for player in 0..4 {
             handle.set_player_input(player, !(1 << player));
         }
-        handle.gb.mmu.input.write(0x20);
+        handle.gb.edit().write(0xff00, 0x20).unwrap();
         for player in 0..4 {
             assert_eq!(
-                handle.gb.mmu.input.read_player(player) & 15,
+                handle
+                    .gb
+                    .inspect()
+                    .buttons(Player::from_index(player).unwrap())
+                    .active_low()
+                    & 15,
                 15 ^ (1 << player)
             );
         }
@@ -131,20 +144,29 @@ fn initial_border_uses_separate_boots_and_survives_android_reset() {
     cgb_boot[252..256].copy_from_slice(&[0x3e, 0x11, 0xe0, 0x50]);
     assert!(handle.set_boot_rom(1, cgb_boot));
     let mut cart = Cartridge::from_bytes(sgb_rom::initial_border_rom());
-    cart.ram[0] = 0x57;
+    let mut image = cart.export_battery(std::time::UNIX_EPOCH).unwrap();
+    image.ram[0] = 0x57;
+    cart.import_battery(&image, vibe_emu_core::cartridge::BatteryClock::Emulated)
+        .unwrap();
     assert!(handle.load_cart(cart));
     assert_eq!(handle.dimensions(), (256, 224));
     assert_eq!(handle.frame[0], 0x00ff00);
-    assert_eq!(handle.gb.cpu.pc, 0);
-    assert!(!handle.gb.mmu.ppu.sgb.as_ref().unwrap().is_command_host());
-    assert_eq!(handle.gb.mmu.cart.as_ref().unwrap().ram[0], 0x57);
+    assert_eq!(handle.gb.inspect().cpu().pc, 0);
+    assert!(!handle.gb.inspect().sgb().unwrap().command_host);
+    assert_eq!(handle.gb.cartridge().unwrap().ram()[0], 0x57);
     assert!(handle.run_frame());
-    assert_eq!(handle.gb.mmu.wram[0][0], 0x42);
+    assert_eq!(
+        handle.gb.inspect().region(Region::WorkRam(0)).unwrap()[0],
+        0x42
+    );
     handle.reset();
-    assert_eq!(handle.gb.cpu.pc, 0);
+    assert_eq!(handle.gb.inspect().cpu().pc, 0);
     assert_eq!(handle.frame[0], 0x00ff00);
     assert!(handle.run_frame());
-    assert_eq!(handle.gb.mmu.wram[0][0], 0x42);
+    assert_eq!(
+        handle.gb.inspect().region(Region::WorkRam(0)).unwrap()[0],
+        0x42
+    );
 }
 
 #[test]
@@ -164,18 +186,16 @@ fn state_operations_restore_sram_and_report_failed_imports() {
     data[0x147] = 3;
     data[0x149] = 3;
     handle.load_rom(data);
-    handle.gb.mmu.cart.as_mut().unwrap().ram.fill(11);
+    fill_sram(&mut handle.gb, 11);
     assert_eq!(handle.state_operation(&root, 1, 11, &root)["ok"], true);
-    handle.gb.mmu.cart.as_mut().unwrap().ram.fill(22);
+    fill_sram(&mut handle.gb, 22);
     assert_eq!(handle.state_operation(&root, 2, 11, &root)["ok"], true);
     assert!(
         handle
             .gb
-            .mmu
-            .cart
-            .as_ref()
+            .cartridge()
             .unwrap()
-            .ram
+            .ram()
             .iter()
             .all(|&b| b == 11)
     );
@@ -183,11 +203,9 @@ fn state_operations_restore_sram_and_report_failed_imports() {
     assert!(
         handle
             .gb
-            .mmu
-            .cart
-            .as_ref()
+            .cartridge()
             .unwrap()
-            .ram
+            .ram()
             .iter()
             .all(|&b| b == 22)
     );
@@ -210,7 +228,7 @@ fn running_android_states_validate_each_slot_before_offering_resume() {
         assert!(handle.run_frame());
     }
     let saved_frame = handle.frame.clone();
-    let saved_cycles = handle.gb.cpu.cycles;
+    let saved_cycles = handle.gb.elapsed_dots();
     let saved = handle.state_operation(&root, 1, 11, &root);
     assert_eq!(saved["ok"], true);
     let quick = &saved["rows"][10];
@@ -223,11 +241,12 @@ fn running_android_states_validate_each_slot_before_offering_resume() {
         assert!(handle.run_frame());
     }
     assert_eq!(handle.state_operation(&root, 2, 11, &root)["ok"], true);
-    assert_eq!(handle.gb.cpu.cycles, saved_cycles);
+    assert_eq!(handle.gb.elapsed_dots(), saved_cycles);
     assert_eq!(handle.frame, saved_frame);
     handle.copy_frame();
     assert_eq!(
-        handle.gb.cpu.cycles, saved_cycles,
+        handle.gb.elapsed_dots(),
+        saved_cycles,
         "paused redraw must not advance CPU"
     );
 
@@ -244,7 +263,7 @@ fn running_android_states_validate_each_slot_before_offering_resume() {
     assert_eq!(damaged["rows"][0]["available"], false);
     std::fs::remove_file(store.path(Slot::Quick).unwrap()).unwrap();
     assert_eq!(handle.state_operation(&root, 2, 11, &root)["ok"], false);
-    assert_eq!(handle.gb.cpu.cycles, saved_cycles);
+    assert_eq!(handle.gb.elapsed_dots(), saved_cycles);
     let blocked = root.join("blocked-store");
     std::fs::write(&blocked, b"not a directory").unwrap();
     let unreadable = handle.state_operation(&blocked, 0, 11, &root);
@@ -272,11 +291,11 @@ fn repeated_handle_lifecycle_preserves_saved_ram_and_rejects_retired_ids() {
         assert!(id > previous);
         handles::with(id, |handle| {
             assert!(handle.load_rom_from_file(path.clone()));
-            handle.gb.mmu.cart.as_mut().unwrap().ram.fill(value);
+            fill_sram(&mut handle.gb, value);
             assert_eq!(handle.state_operation(&root, 1, 11, &path)["ok"], true);
-            handle.gb.mmu.cart.as_mut().unwrap().ram.fill(0);
+            fill_sram(&mut handle.gb, 0);
             assert_eq!(handle.state_operation(&root, 2, 11, &path)["ok"], true);
-            assert_eq!(handle.gb.mmu.cart.as_ref().unwrap().ram[0], value);
+            assert_eq!(handle.gb.cartridge().unwrap().ram()[0], value);
         })
         .unwrap();
         handles::destroy(id);
@@ -287,8 +306,8 @@ fn repeated_handle_lifecycle_preserves_saved_ram_and_rejects_retired_ids() {
         assert!(candidate > id);
         handles::with(candidate, |handle| {
             assert!(handle.load_rom_from_file(path.clone()));
-            assert_eq!(handle.gb.mmu.cart.as_ref().unwrap().ram[0], value);
-            handle.gb.mmu.cart.as_mut().unwrap().ram.fill(0xff);
+            assert_eq!(handle.gb.cartridge().unwrap().ram()[0], value);
+            fill_sram(&mut handle.gb, 0xff);
         })
         .unwrap();
         handles::discard(candidate);

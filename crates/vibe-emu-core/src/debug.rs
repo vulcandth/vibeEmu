@@ -12,6 +12,10 @@ use crate::{
 };
 use std::fmt;
 
+pub use crate::apu::ApuDebugState;
+pub use crate::mmu::{Sgb2BusCycle, Sgb2BusPins};
+pub use crate::sgb::SgbLcdEvent;
+
 /// Independently addressable memory storage.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Region {
@@ -222,10 +226,35 @@ impl<'a> Inspector<'a> {
             Region::HighRam => Some(&m.hram),
         }
     }
+    /// Current bank mapped into the switchable work RAM window at 0xd000.
+    pub fn wram_bank(self) -> u8 {
+        self.0.mmu.wram_bank as u8
+    }
+    /// Whether the boot ROM overlay is active.
+    pub fn boot_mapped(self) -> bool {
+        self.0.mmu.boot_mapped
+    }
+
     /// Backing ROM for this logical address, including the lower MBC1 window.
     /// Returns `None` outside ROM or when no byte is mapped.
     pub fn rom_mapping(self, address: u16) -> Option<BankMatch> {
         self.0.mmu.rom_mapping(address)
+    }
+    /// Native LCD image, contiguous and borrowed, before SGB composition.
+    pub fn lcd_pixels(self) -> &'a [u32; crate::ppu::SCREEN_WIDTH * crate::ppu::SCREEN_HEIGHT] {
+        self.0.mmu.ppu.framebuffer()
+    }
+    /// Currently configured display colors for the four monochrome LCD shades.
+    pub fn dmg_palette(self) -> [u32; 4] {
+        self.0.mmu.ppu.dmg_palette()
+    }
+    /// Four unmasked digital PCM samples in channel order, before mixing.
+    pub fn pcm_samples(self) -> [u8; 4] {
+        self.0.mmu.apu.channel_samples()
+    }
+    /// Most recent CPU cycle routed to the SGB2 cartridge connector.
+    pub fn sgb2_bus(self) -> Option<Sgb2BusCycle> {
+        self.0.mmu.last_sgb2_bus_cycle()
     }
     /// Divider, timer and interrupt registers.
     pub fn timer(self) -> TimerSnapshot {
@@ -267,7 +296,7 @@ impl<'a> Inspector<'a> {
         })
     }
     /// Snapshot of power, DAC, length counters and channel activity for the four sound channels.
-    pub fn audio(self) -> crate::apu::ApuDebugState {
+    pub fn audio(self) -> ApuDebugState {
         self.0.mmu.apu.debug_state()
     }
     /// Serial registers and pending external transfer.
@@ -298,6 +327,10 @@ impl<'a> Inspector<'a> {
             rom_bytes: c.rom.len(),
             ram_bytes: c.ram.len(),
         })
+    }
+    /// Inspect live and latched cartridge clocks without latching or advancing them.
+    pub fn rtc(self) -> Option<crate::cartridge::RtcSnapshot> {
+        self.0.cartridge()?.rtc_snapshot()
     }
     /// Super Game Boy host status when the display is composed by an SGB host.
     pub fn sgb(self) -> Option<SgbSnapshot> {
@@ -343,6 +376,25 @@ impl fmt::Display for EditError {
 }
 impl std::error::Error for EditError {}
 
+/// A physical bank is absent or the requested range exceeds its length.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct RegionError {
+    /// Requested physical storage.
+    pub region: Region,
+    /// Starting byte offset within that bank.
+    pub offset: usize,
+}
+impl fmt::Display for RegionError {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        write!(
+            f,
+            "range outside {:?} at offset {:#x}",
+            self.region, self.offset
+        )
+    }
+}
+impl std::error::Error for RegionError {}
+
 /// Explicit state edits at the current execution boundary.
 pub struct Editor<'a>(&'a mut GameBoy);
 impl Editor<'_> {
@@ -354,6 +406,42 @@ impl Editor<'_> {
             .mmu
             .debug_write_byte(address, value)
             .map_err(|reason| EditError { address, reason })
+    }
+    /// Write a contiguous physical region without changing mapper registers or
+    /// generating CPU bus traffic. Bounds are checked before any byte is changed.
+    /// ROM and boot edits change the identity used to validate save states.
+    pub fn write_region(
+        &mut self,
+        region: Region,
+        offset: usize,
+        bytes: &[u8],
+    ) -> Result<(), RegionError> {
+        let m = &mut self.0.mmu;
+        let storage: Option<&mut [u8]> = match region {
+            Region::Boot => m.boot_rom.as_deref_mut(),
+            Region::Rom(n) => m
+                .cart
+                .as_mut()
+                .and_then(|c| c.rom.chunks_mut(0x4000).nth(n.into())),
+            Region::CartridgeRam(n) => m
+                .cart
+                .as_mut()
+                .and_then(|c| c.ram.chunks_mut(0x2000).nth(n.into())),
+            Region::VideoRam(n) if n == 0 || m.is_cgb() => {
+                m.ppu.vram.get_mut(usize::from(n)).map(|v| &mut v[..])
+            }
+            Region::WorkRam(n) if n < 2 || m.is_cgb() => {
+                m.wram.get_mut(usize::from(n)).map(|v| &mut v[..])
+            }
+            Region::WorkRam(_) | Region::VideoRam(_) => None,
+            Region::HighRam => Some(&mut m.hram),
+            Region::Oam => Some(&mut m.ppu.oam),
+        };
+        let dest = storage
+            .and_then(|s| s.get_mut(offset..)?.get_mut(..bytes.len()))
+            .ok_or(RegionError { region, offset })?;
+        dest.copy_from_slice(bytes);
+        Ok(())
     }
     /// Change a register pair without executing an instruction.
     pub fn set_register(&mut self, register: Register, value: u16) {
@@ -432,7 +520,18 @@ pub enum CpuEvent {
 /// forward records in caller-owned storage. Dropping the listener ends capture.
 pub type CpuObserver = Box<dyn FnMut(CpuEvent) + Send>;
 
+/// Per-machine callback for events in a requested SGB1 scanline.
+pub type SgbLcdObserver = Box<dyn FnMut(SgbLcdEvent) + Send>;
+
 impl GameBoy {
+    /// Stream the next eligible SGB1 background-only transfer on this scanline.
+    /// A valid request replaces any outstanding request. Sprite/window activity
+    /// can postpone delivery. The callback runs synchronously during rendering;
+    /// the caller owns any capture buffer. Reset and restore cancel the request.
+    /// Returns false for a different hardware model or a line outside 0..144.
+    pub fn observe_sgb_line(&mut self, line: u8, observer: SgbLcdObserver) -> bool {
+        self.mmu.ppu.observe_sgb_line(line, observer)
+    }
     /// Observe SB writes and completed outgoing bytes without connecting a
     /// link peer. Reset and restore preserve the listener; pass `None` to detach.
     pub fn set_serial_observer(&mut self, observer: Option<crate::serial::SerialObserver>) {

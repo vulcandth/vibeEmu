@@ -25,29 +25,26 @@ fn main() -> Result<(), Box<dyn Error>> {
     };
     let mut gb = GameBoy::new(model);
     // Loading bytes avoids save files and wall-clock RTC synchronization.
-    gb.mmu.load_cart(Cartridge::from_bytes(rom));
-    let consumer = audio.then(|| gb.mmu.apu.enable_output(48_000));
+    gb.load_cart(Cartridge::from_bytes(rom));
+    let consumer = audio.then(|| gb.enable_audio(48_000));
     let mut video_hash = 0xcbf29ce484222325u64;
     let mut audio_hash = video_hash;
     let mut samples = 0u64;
     let mut elapsed = std::time::Duration::ZERO;
     let mut dots = 0;
     for frame in 0..warmup + frames {
-        let start_dots = gb.cpu.cycles;
+        let start_dots = gb.elapsed_dots();
         let start = Instant::now();
         // Fixed dot budgets also work with the LCD disabled. Carry instruction
         // overshoot forward so every run executes the same amount of hardware time.
         let target = (frame + 1) * 70_224;
-        while gb.cpu.cycles < target {
-            gb.cpu
-                .run_for_dots(&mut gb.mmu, (target - gb.cpu.cycles).min(4096) as u16);
-            // Consume the runner's frame notification before the next batch.
-            gb.mmu.ppu.clear_frame_flag();
+        while gb.elapsed_dots() < target {
+            gb.run_for_dots((target - gb.elapsed_dots()).min(4096));
         }
         if frame >= warmup {
             elapsed += start.elapsed();
-            dots += gb.cpu.cycles - start_dots;
-            for &pixel in gb.mmu.ppu.framebuffer() {
+            dots += gb.elapsed_dots() - start_dots;
+            for &pixel in gb.inspect().lcd_pixels() {
                 video_hash = (video_hash ^ u64::from(pixel)).wrapping_mul(0x100000001b3);
             }
         }
@@ -66,7 +63,7 @@ fn main() -> Result<(), Box<dyn Error>> {
         "model={model:?} frames={frames} warmup={warmup} audio={audio} seconds={seconds:.6} fps={:.2} realtime={:.2}x dots={dots} video={video_hash:016x} audio_hash={audio_hash:016x} samples={samples} pc={:04x}",
         frames as f64 / seconds,
         dots as f64 / 4_194_304.0 / seconds,
-        gb.cpu.pc,
+        gb.inspect().cpu().pc,
     );
     Ok(())
 }

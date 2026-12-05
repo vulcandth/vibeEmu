@@ -68,32 +68,40 @@ fn run_until_ld_b_b(
     let cart = Cartridge::from_bytes(std::fs::read(rom_path).expect("rom not found"));
     let mut gb = GameBoy::new(model);
     let transcript = crate::common::SerialTranscript::attach(&mut gb, false);
-    gb.mmu.load_cart(cart);
+    gb.load_cart(cart);
 
-    while gb.cpu.cycles < max_cycles {
-        let pc = gb.cpu.pc;
-        let opcode = gb.mmu.read_byte(pc);
+    while gb.elapsed_dots() < max_cycles {
+        let pc = gb.inspect().cpu().pc;
+        let opcode = gb.inspect().peek(pc);
 
         // Mealybug Tearoom exit condition: execute LD B,B (0x40).
         // The suite expects the screenshot taken at the breakpoint, i.e. on
         // instruction execution rather than at fetch.
         if opcode == 0x40 {
-            gb.cpu.step(&mut gb.mmu);
+            gb.step();
             return (gb, transcript);
         }
 
-        gb.cpu.step(&mut gb.mmu);
+        gb.step();
     }
 
     println!("mealybug tearoom: timeout");
     println!(
         "pc={:04X} opcode={:02X}",
-        gb.cpu.pc,
-        gb.mmu.read_byte(gb.cpu.pc)
+        gb.inspect().cpu().pc,
+        gb.inspect().peek(gb.inspect().cpu().pc)
     );
     println!(
         "af={:02X}{:02X} bc={:02X}{:02X} de={:02X}{:02X} hl={:02X}{:02X} sp={:04X}",
-        gb.cpu.a, gb.cpu.f, gb.cpu.b, gb.cpu.c, gb.cpu.d, gb.cpu.e, gb.cpu.h, gb.cpu.l, gb.cpu.sp
+        gb.inspect().cpu().a,
+        gb.inspect().cpu().f,
+        gb.inspect().cpu().b,
+        gb.inspect().cpu().c,
+        gb.inspect().cpu().d,
+        gb.inspect().cpu().e,
+        gb.inspect().cpu().h,
+        gb.inspect().cpu().l,
+        gb.inspect().cpu().sp
     );
     println!("serial output (partial): {:?}", &transcript.read());
     panic!("mealybug tearoom: timeout");
@@ -116,7 +124,7 @@ fn assert_png_match(
         .map(|rgb| expected_rgb_to_frame_color(rgb, cgb))
         .collect();
 
-    let frame = gb.mmu.ppu.framebuffer();
+    let frame = gb.inspect().lcd_pixels();
     let mut mismatches = 0usize;
     let mut min_x = SCREEN_W;
     let mut min_y = SCREEN_H;
@@ -855,9 +863,9 @@ fn ppu_win_without_bg() {
     );
     // The breakpoint follows DMA. Give the PPU one full frame to display
     // the OAM text, including the ROM's two measured HBlank lengths.
-    let end = gb.cpu.cycles + 70_224 * 2;
-    while gb.cpu.cycles < end {
-        gb.cpu.step(&mut gb.mmu);
+    let end = gb.elapsed_dots() + 70_224 * 2;
+    while gb.elapsed_dots() < end {
+        gb.step();
     }
     assert_png_match(
         &gb,
@@ -879,7 +887,7 @@ fn assert_result(rom: &str, cgb: bool, max_cycles: u64) {
             continue;
         }
         let (gb, _) = run_until_ld_b_b(&path, model, max_cycles);
-        let cpu = &gb.cpu;
+        let cpu = gb.inspect().cpu();
         assert_eq!(
             [cpu.b, cpu.c, cpu.d, cpu.e, cpu.h, cpu.l],
             [3, 5, 8, 13, 21, 34],
