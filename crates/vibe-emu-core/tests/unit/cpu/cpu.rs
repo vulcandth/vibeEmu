@@ -107,6 +107,113 @@ fn oam_hl_increment_and_decrement_writes_use_write_corruption() {
 }
 
 #[test]
+fn oam_reads_sample_the_idu_on_the_matching_cpu_bus_cycle() {
+    let model = Model::default();
+    let machine = || {
+        let mut mmu = Mmu::new(model);
+        mmu.write_byte(0xff40, 0x91);
+        mmu.ppu.skip_startup_for_test();
+        mmu.ppu.oam = std::array::from_fn(|i| (i as u8).wrapping_mul(37) ^ 0xa5);
+        mmu
+    };
+    // Each tuple describes the opcode fetch location and the selected OAM
+    // reads as (machine cycle, address, simultaneous IDU activity).
+    type ReadCycle = (u16, u16, bool);
+    let cases: &[(u16, u8, &[ReadCycle])] = &[
+        (0xff80, 0x2a, &[(1, 0xfe25, true)]),  // LD A,[HL+]
+        (0xff80, 0x3a, &[(1, 0xfe25, true)]),  // LD A,[HL-]
+        (0xff80, 0x7e, &[(1, 0xfe25, false)]), // LD A,[HL]
+        (0xff80, 0xc1, &[(1, 0xfe25, true), (2, 0xfe26, false)]), // POP BC
+        (0xfdff, 0x06, &[(1, 0xfe00, true)]),  // LD B,n across the OAM boundary
+        (0xfe25, 0xff, &[(0, 0xfe25, true)]),  // blocked opcode fetch executes RST
+    ];
+    for &(pc, op, reads) in cases {
+        for start in [0, 8, 24, 52, 68] {
+            let mut mmu = machine();
+            let mut reference = machine();
+            let mut cpu = Cpu::new(model);
+            cpu.pc = pc;
+            cpu.h = 0xfe;
+            cpu.l = 0x25;
+            cpu.sp = if op == 0xc1 { 0xfe25 } else { 0xfffe };
+            if pc >> 8 != 0xfe {
+                mmu.write_byte(pc, op);
+            }
+            mmu.ppu.step(start, &mut mmu.if_reg);
+            cpu.step(&mut mmu);
+            let mut dot = 0;
+            for &(cycle, addr, idu) in reads {
+                let next_dot = start + cycle * 4;
+                reference.ppu.step(next_dot - dot, &mut reference.if_reg);
+                dot = next_dot;
+                if idu {
+                    reference.read_byte_with_idu(addr);
+                } else {
+                    reference.read_byte(addr);
+                }
+            }
+            assert_eq!(
+                mmu.ppu.oam, reference.ppu.oam,
+                "PC={pc:04x} OP={op:02x} dot={start}"
+            );
+        }
+    }
+}
+
+#[test]
+fn stack_push_drives_the_idu_before_both_memory_writes() {
+    let machine = || {
+        let mut mmu = Mmu::new(Model::default());
+        mmu.write_byte(0xff40, 0x91);
+        mmu.ppu.skip_startup_for_test();
+        mmu.ppu.oam = std::array::from_fn(|i| (i as u8).wrapping_mul(53) ^ 0x47);
+        mmu
+    };
+    for interrupt in [false, true] {
+        for sp in [0xfe00_u16, 0xfe01, 0xfe80, 0xff00] {
+            for start in [4, 12, 52, 68] {
+                let mut mmu = machine();
+                let mut reference = machine();
+                let mut cpu = Cpu::new(Model::default());
+                cpu.pc = 0xff80;
+                cpu.sp = sp;
+                let (before_idu, value) = if interrupt {
+                    mmu.write_byte(cpu.pc, 0); // NOP followed by IRQ entry
+                    cpu.ime = true;
+                    mmu.if_reg = 1;
+                    mmu.ie_reg = 1;
+                    (12, 0xff81_u16)
+                } else {
+                    mmu.write_byte(cpu.pc, 0xc5); // PUSH BC
+                    cpu.b = 0x34;
+                    cpu.c = 0x56;
+                    (4, 0x3456)
+                };
+                mmu.ppu.step(start, &mut mmu.if_reg);
+                cpu.step(&mut mmu);
+                reference
+                    .ppu
+                    .step(start + before_idu, &mut reference.if_reg);
+                if sp >> 8 == 0xfe {
+                    reference
+                        .ppu
+                        .oam_bug_access(sp, crate::ppu::OamBugAccess::Write);
+                }
+                for (i, byte) in value.to_be_bytes().into_iter().enumerate() {
+                    reference.ppu.step(4, &mut reference.if_reg);
+                    reference.write_byte(sp.wrapping_sub(i as u16 + 1), byte);
+                }
+                assert_eq!(cpu.sp, sp - 2);
+                assert_eq!(
+                    mmu.ppu.oam, reference.ppu.oam,
+                    "IRQ={interrupt} SP={sp:04x} dot={start}"
+                );
+            }
+        }
+    }
+}
+
+#[test]
 fn ei_halt_dispatches_without_waiting_for_a_second_interrupt() {
     for model in [Model::default(), Model::Cgb(CgbRevision::RevE)] {
         for pending in [2, 3] {

@@ -260,12 +260,6 @@ pub struct Mmu {
     #[serde(skip)]
     last_sgb2_bus_cycle: Option<Sgb2BusCycle>,
 
-    /// One-shot override for the next OAM access' corruption classification.
-    ///
-    /// Used for instructions like `LD A,[HL+]` / `LD A,[HL-]` that have a
-    /// distinct corruption pattern on DMG.
-    pub(crate) oam_bug_next_access: Option<OamBugAccess>,
-
     /// Backing storage for CGB's "not usable" OAM range ($FEA0-$FEFF).
     ///
     /// Real CGB hardware differs by revision here; DMG ignores this region.
@@ -754,7 +748,6 @@ impl Mmu {
             defer_ppu_ticks: false,
             pending_ppu_dots: 0,
             ppu_idle_remaining: 0,
-            oam_bug_next_access: None,
             cgb_unusable_oam: [0xFF; 0x60],
             last_cpu_pc: None,
             data_bus: 0xFF,
@@ -832,7 +825,6 @@ impl Mmu {
             defer_ppu_ticks: false,
             pending_ppu_dots: 0,
             ppu_idle_remaining: 0,
-            oam_bug_next_access: None,
             cgb_unusable_oam: [0xFF; 0x60],
             last_cpu_pc: None,
             data_bus: 0xFF,
@@ -1039,7 +1031,7 @@ impl Mmu {
         Ok(())
     }
 
-    fn read_byte_inner(&mut self, addr: u16, allow_dma: bool) -> u8 {
+    fn read_byte_inner(&mut self, addr: u16, allow_dma: bool, access: OamBugAccess) -> u8 {
         if !allow_dma
             && self.dma_cycles > 0
             && let Some(value) = self.read_byte_dma_blocked_value(addr)
@@ -1164,7 +1156,6 @@ impl Mmu {
             0xF000..=0xFDFF => self.wram[self.wram_bank][(addr - 0xF000) as usize],
             0xFE00..=0xFE9F => {
                 if self.ppu.oam_read_accessible_at_speed(self.key1 & 0x80 != 0) {
-                    self.oam_bug_next_access = None;
                     let val = self.ppu.oam[(addr - 0xFE00) as usize];
                     if trace_oambug_enabled() && self.ppu.lcd_enabled() {
                         let pc_str = self
@@ -1189,10 +1180,6 @@ impl Mmu {
                     val
                 } else {
                     if !self.model.is_cgb() {
-                        let access = self
-                            .oam_bug_next_access
-                            .take()
-                            .unwrap_or(OamBugAccess::Read);
                         if trace_oambug_enabled() {
                             let pc_str = self
                                 .last_cpu_pc
@@ -1214,25 +1201,17 @@ impl Mmu {
                             );
                         }
                         self.ppu.oam_bug_access(addr, access);
-                    } else {
-                        self.oam_bug_next_access = None;
                     }
                     0xFF
                 }
             }
             0xFEA0..=0xFEFF => {
                 if self.model.is_cgb() {
-                    self.oam_bug_next_access = None;
                     return self.read_cgb_unusable_oam(addr);
                 }
                 if self.ppu.oam_read_accessible() {
-                    self.oam_bug_next_access = None;
                     0
                 } else {
-                    let access = self
-                        .oam_bug_next_access
-                        .take()
-                        .unwrap_or(OamBugAccess::Read);
                     self.ppu.oam_bug_access(addr, access);
                     0xff
                 }
@@ -1374,12 +1353,22 @@ impl Mmu {
             0xFF69 | 0xFF6B => self.ppu.peek_palette_data(addr),
             // The remaining RAM and I/O reads have no read-side effects. Bypass
             // DMA ownership checks, which can themselves access the cartridge.
-            _ => self.read_byte_inner(addr, true),
+            _ => self.read_byte_inner(addr, true, OamBugAccess::Read),
         }
     }
 
     /// Read a byte from the memory map, subject to DMA blocking and bus-open rules.
     pub fn read_byte(&mut self, addr: u16) -> u8 {
+        self.read_cpu_bus(addr, OamBugAccess::Read)
+    }
+
+    /// Read while the CPU's 16-bit increment/decrement unit drives the address bus.
+    pub(crate) fn read_byte_with_idu(&mut self, addr: u16) -> u8 {
+        self.read_cpu_bus(addr, OamBugAccess::ReadDuringIncDec)
+    }
+
+    #[inline]
+    fn read_cpu_bus(&mut self, addr: u16, access: OamBugAccess) -> u8 {
         // Ordinary memory neither observes peripheral clocks nor changes bus
         // ownership. Keep it in this small dispatcher; device reads and ROM
         // overlays/conflicts retain the synchronized path below.
@@ -1394,7 +1383,7 @@ impl Mmu {
                 self.wram[self.wram_bank][usize::from(addr & 0xfff)]
             }
             0xff80..=0xfffe => self.hram[usize::from(addr - 0xff80)],
-            _ => return self.read_byte_observed(addr),
+            _ => return self.read_byte_observed(addr, access),
         };
         self.latch_cpu_bus(addr, value, false);
         self.watchpoints.note_read(self.last_cpu_pc, addr, value);
@@ -1402,12 +1391,12 @@ impl Mmu {
     }
 
     #[inline(never)]
-    fn read_byte_observed(&mut self, addr: u16) -> u8 {
+    fn read_byte_observed(&mut self, addr: u16, access: OamBugAccess) -> u8 {
         self.synchronize_ppu_access(addr);
         if (0xff04..=0xff07).contains(&addr) {
             self.synchronize_timer();
         }
-        let value = self.read_byte_inner(addr, false);
+        let value = self.read_byte_inner(addr, false, access);
         self.latch_cpu_bus(addr, value, false);
         self.watchpoints.note_read(self.last_cpu_pc, addr, value);
         value
@@ -1417,7 +1406,7 @@ impl Mmu {
     pub fn debug_io_snapshot(&mut self) -> [u8; 0x80] {
         let mut io = [0u8; 0x80];
         for (index, byte) in io.iter_mut().enumerate() {
-            *byte = self.read_byte_inner(0xFF00 + index as u16, true);
+            *byte = self.read_byte_inner(0xFF00 + index as u16, true, OamBugAccess::Read);
         }
         io
     }
@@ -1437,7 +1426,7 @@ impl Mmu {
         if (0x8000..=0x9fff).contains(&addr) {
             return self.ppu.vram[self.ppu.vram_bank][(addr & 0x1fff) as usize];
         }
-        self.read_byte_inner(addr, true)
+        self.read_byte_inner(addr, true, OamBugAccess::Read)
     }
 
     /// Write a byte to the memory map.
@@ -1552,13 +1541,9 @@ impl Mmu {
                 }
 
                 if allow {
-                    self.oam_bug_next_access = None;
                     self.ppu.write_oam_byte(addr, val);
                 } else if !self.model.is_cgb() {
-                    let access = self
-                        .oam_bug_next_access
-                        .take()
-                        .unwrap_or(OamBugAccess::Write);
+                    let access = OamBugAccess::Write;
                     if trace_oambug_enabled() {
                         let pc_str = self
                             .last_cpu_pc
@@ -1581,29 +1566,18 @@ impl Mmu {
                         );
                     }
                     self.ppu.oam_bug_access(addr, access);
-                } else {
-                    self.oam_bug_next_access = None;
                 }
             }
             0xFEA0..=0xFEFF => {
                 if self.model.is_cgb() {
-                    self.oam_bug_next_access = None;
                     self.write_cgb_unusable_oam(addr, val);
                     return;
                 }
                 // Unusable region: ignore writes, but the CPU still drives the address bus.
                 // On DMG, blocked CPU accesses in $FE00-$FEFF during mode 2 can trigger
                 // the OAM corruption bug even if the address is in the unusable subrange.
-                if !self.model.is_cgb() && !self.ppu.oam_write_accessible() {
-                    let access = self
-                        .oam_bug_next_access
-                        .take()
-                        .unwrap_or(OamBugAccess::Write);
-                    // No extra tracing here; just route the blocked write to the PPU OAM-bug
-                    // handler. Tracing was removed to keep logs clean.
-                    self.ppu.oam_bug_access(addr, access);
-                } else {
-                    self.oam_bug_next_access = None;
+                if !self.ppu.oam_write_accessible() {
+                    self.ppu.oam_bug_access(addr, OamBugAccess::Write);
                 }
             }
             0xFF00 => {
@@ -2073,7 +2047,9 @@ impl Mmu {
         }
         let src = self.hdma.src;
         let byte = match src {
-            0x0000..=0x7fff | 0xa000..=0xdfff => self.read_byte_inner(src, true),
+            0x0000..=0x7fff | 0xa000..=0xdfff => {
+                self.read_byte_inner(src, true, OamBugAccess::Read)
+            }
             _ => 0xff,
         };
         self.hdma.latched_byte = Some(byte);

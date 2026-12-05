@@ -470,7 +470,7 @@ impl Cpu {
     fn fetch8(&mut self, mmu: &mut crate::mmu::Mmu) -> u8 {
         self.synchronize_bus_access(mmu, self.pc, false);
         mmu.last_cpu_pc = Some(self.pc);
-        let val = mmu.read_byte(self.pc);
+        let val = mmu.read_byte_with_idu(self.pc);
         self.pc = self.pc.wrapping_add(1);
         self.tick(mmu, 1);
         val
@@ -488,6 +488,15 @@ impl Cpu {
         self.synchronize_bus_access(mmu, addr, false);
         mmu.last_cpu_pc = Some(self.pc);
         let val = mmu.read_byte(addr);
+        self.tick(mmu, 1);
+        val
+    }
+
+    #[inline(always)]
+    fn read8_with_idu(&mut self, mmu: &mut crate::mmu::Mmu, addr: u16) -> u8 {
+        self.synchronize_bus_access(mmu, addr, false);
+        mmu.last_cpu_pc = Some(self.pc);
+        let val = mmu.read_byte_with_idu(addr);
         self.tick(mmu, 1);
         val
     }
@@ -537,22 +546,19 @@ impl Cpu {
     }
 
     #[inline(always)]
-    fn dmg_oam_bug_idu_if_needed(
-        &mut self,
-        mmu: &mut crate::mmu::Mmu,
-        addr: u16,
-        access: OamBugAccess,
-    ) {
-        // Blargg oam_bug: corruption is triggered by the CPU's 16-bit
-        // inc/dec unit driving an address in $FE00-$FEFF during mode 2.
-        if (0xFE00..=0xFEFF).contains(&addr) {
+    fn tick_idu(&mut self, mmu: &mut crate::mmu::Mmu, addr: u16) {
+        // The 16-bit increment/decrement unit drives its input address
+        // during this internal M-cycle, even without a CPU write strobe.
+        if addr >> 8 == 0xfe {
             self.synchronize_clocks(mmu);
             mmu.synchronize_ppu();
-            mmu.ppu.oam_bug_access(addr, access);
+            mmu.ppu.oam_bug_access(addr, OamBugAccess::Write);
         }
+        self.tick(mmu, 1);
     }
 
     fn push_stack(&mut self, mmu: &mut crate::mmu::Mmu, val: u16) {
+        self.tick_idu(mmu, self.sp);
         self.sp = self.sp.wrapping_sub(1);
         self.write8(mmu, self.sp, (val >> 8) as u8);
         self.sp = self.sp.wrapping_sub(1);
@@ -560,14 +566,9 @@ impl Cpu {
     }
 
     fn pop_stack(&mut self, mmu: &mut crate::mmu::Mmu) -> u16 {
-        // POP performs two reads with an implied increment of SP after each read.
-        // The internal 16-bit incrementer can trigger the DMG OAM bug based on
-        // the current SP value during mode 2.
-        self.dmg_oam_bug_idu_if_needed(mmu, self.sp, OamBugAccess::ReadDuringIncDec);
-        let lo = self.read8(mmu, self.sp) as u16;
-        // POP counts as two increments of SP.
+        // Only the first stack read coincides with the IDU strobe.
+        let lo = self.read8_with_idu(mmu, self.sp) as u16;
         self.sp = self.sp.wrapping_add(1);
-        self.dmg_oam_bug_idu_if_needed(mmu, self.sp, OamBugAccess::ReadDuringIncDec);
         let hi = self.read8(mmu, self.sp) as u16;
         self.sp = self.sp.wrapping_add(1);
         (hi << 8) | lo
@@ -747,7 +748,8 @@ impl Cpu {
                     mmu.model().cgb_revision(),
                     Some(CgbRevision::RevB | CgbRevision::RevC)
                 );
-            self.tick(mmu, if immediate_stop_irq { 2 } else { 3 });
+            self.tick(mmu, if immediate_stop_irq { 1 } else { 2 });
+            self.tick_idu(mmu, self.sp);
 
             // Interrupt entry pushes the return address onto the stack.
             // If the upper-byte push targets IE ($FFFF), the write can change
@@ -756,7 +758,6 @@ impl Cpu {
             // push to match hardware (mooneye "interrupts/ie_push").
 
             // Upper byte push.
-            self.dmg_oam_bug_idu_if_needed(mmu, self.sp, OamBugAccess::Write);
             self.sp = self.sp.wrapping_sub(1);
             self.write8(mmu, self.sp, (return_pc >> 8) as u8);
 
@@ -787,7 +788,6 @@ impl Cpu {
             };
 
             // Lower byte push.
-            self.dmg_oam_bug_idu_if_needed(mmu, self.sp, OamBugAccess::Write);
             self.sp = self.sp.wrapping_sub(1);
             self.synchronize_bus_access(mmu, self.sp, true);
             mmu.last_cpu_pc = Some(self.pc);
@@ -1049,7 +1049,11 @@ impl Cpu {
         } else {
             self.synchronize_bus_access(mmu, self.pc, false);
             mmu.last_cpu_pc = Some(self.pc);
-            mmu.read_byte(self.pc)
+            if self.halt_bug {
+                mmu.read_byte(self.pc)
+            } else {
+                mmu.read_byte_with_idu(self.pc)
+            }
         };
         if self.halt_bug {
             self.halt_bug = false;
@@ -1079,12 +1083,7 @@ impl Cpu {
                 let old = self.get_bc();
                 let val = old.wrapping_add(1);
                 self.set_bc(val);
-                if (0xFE00..=0xFEFF).contains(&old) {
-                    self.synchronize_clocks(mmu);
-                    mmu.synchronize_ppu();
-                    mmu.ppu.oam_bug_access(old, OamBugAccess::Write);
-                }
-                self.tick(mmu, 1);
+                self.tick_idu(mmu, old);
             }
             0x04 => {
                 let res = self.b.wrapping_add(1);
@@ -1145,12 +1144,7 @@ impl Cpu {
                 let old = self.get_bc();
                 let val = old.wrapping_sub(1);
                 self.set_bc(val);
-                if (0xFE00..=0xFEFF).contains(&old) {
-                    self.synchronize_clocks(mmu);
-                    mmu.synchronize_ppu();
-                    mmu.ppu.oam_bug_access(old, OamBugAccess::Write);
-                }
-                self.tick(mmu, 1);
+                self.tick_idu(mmu, old);
             }
             0x0C => {
                 let res = self.c.wrapping_add(1);
@@ -1265,12 +1259,7 @@ impl Cpu {
                 let old = self.get_de();
                 let val = old.wrapping_add(1);
                 self.set_de(val);
-                if (0xFE00..=0xFEFF).contains(&old) {
-                    self.synchronize_clocks(mmu);
-                    mmu.synchronize_ppu();
-                    mmu.ppu.oam_bug_access(old, OamBugAccess::Write);
-                }
-                self.tick(mmu, 1);
+                self.tick_idu(mmu, old);
             }
             0x14 => {
                 let res = self.d.wrapping_add(1);
@@ -1331,12 +1320,7 @@ impl Cpu {
                 let old = self.get_de();
                 let val = old.wrapping_sub(1);
                 self.set_de(val);
-                if (0xFE00..=0xFEFF).contains(&old) {
-                    self.synchronize_clocks(mmu);
-                    mmu.synchronize_ppu();
-                    mmu.ppu.oam_bug_access(old, OamBugAccess::Write);
-                }
-                self.tick(mmu, 1);
+                self.tick_idu(mmu, old);
             }
             0x1C => {
                 let res = self.e.wrapping_add(1);
@@ -1379,11 +1363,6 @@ impl Cpu {
             }
             0x22 => {
                 let addr = self.get_hl();
-                if (0xFE00..=0xFEFF).contains(&addr) {
-                    // A write combined with IDU activity is a single write
-                    // corruption, unlike LD A,[HL+/-] read corruption.
-                    mmu.oam_bug_next_access = Some(OamBugAccess::Write);
-                }
                 self.write8(mmu, addr, self.a);
                 self.set_hl(addr.wrapping_add(1));
             }
@@ -1391,12 +1370,7 @@ impl Cpu {
                 let old = self.get_hl();
                 let val = old.wrapping_add(1);
                 self.set_hl(val);
-                if (0xFE00..=0xFEFF).contains(&old) {
-                    self.synchronize_clocks(mmu);
-                    mmu.synchronize_ppu();
-                    mmu.ppu.oam_bug_access(old, OamBugAccess::Write);
-                }
-                self.tick(mmu, 1);
+                self.tick_idu(mmu, old);
             }
             0x24 => {
                 let res = self.h.wrapping_add(1);
@@ -1462,22 +1436,14 @@ impl Cpu {
             }
             0x2A => {
                 let addr = self.get_hl();
-                if (0xFE00..=0xFEFF).contains(&addr) {
-                    mmu.oam_bug_next_access = Some(OamBugAccess::ReadDuringIncDec);
-                }
-                self.a = self.read8(mmu, addr);
+                self.a = self.read8_with_idu(mmu, addr);
                 self.set_hl(addr.wrapping_add(1));
             }
             0x2B => {
                 let old = self.get_hl();
                 let val = old.wrapping_sub(1);
                 self.set_hl(val);
-                if (0xFE00..=0xFEFF).contains(&old) {
-                    self.synchronize_clocks(mmu);
-                    mmu.synchronize_ppu();
-                    mmu.ppu.oam_bug_access(old, OamBugAccess::Write);
-                }
-                self.tick(mmu, 1);
+                self.tick_idu(mmu, old);
             }
             0x2C => {
                 let res = self.l.wrapping_add(1);
@@ -1519,23 +1485,13 @@ impl Cpu {
             }
             0x32 => {
                 let addr = self.get_hl();
-                if (0xFE00..=0xFEFF).contains(&addr) {
-                    // A write combined with IDU activity is a single write
-                    // corruption, unlike LD A,[HL+/-] read corruption.
-                    mmu.oam_bug_next_access = Some(OamBugAccess::Write);
-                }
                 self.write8(mmu, addr, self.a);
                 self.set_hl(addr.wrapping_sub(1));
             }
             0x33 => {
                 let old = self.sp;
                 self.sp = self.sp.wrapping_add(1);
-                if (0xFE00..=0xFEFF).contains(&old) {
-                    self.synchronize_clocks(mmu);
-                    mmu.synchronize_ppu();
-                    mmu.ppu.oam_bug_access(old, OamBugAccess::Write);
-                }
-                self.tick(mmu, 1);
+                self.tick_idu(mmu, old);
             }
             0x34 => {
                 let addr = self.get_hl();
@@ -1591,21 +1547,13 @@ impl Cpu {
             }
             0x3A => {
                 let addr = self.get_hl();
-                if (0xFE00..=0xFEFF).contains(&addr) {
-                    mmu.oam_bug_next_access = Some(OamBugAccess::ReadDuringIncDec);
-                }
-                self.a = self.read8(mmu, addr);
+                self.a = self.read8_with_idu(mmu, addr);
                 self.set_hl(addr.wrapping_sub(1));
             }
             0x3B => {
                 let old = self.sp;
                 self.sp = self.sp.wrapping_sub(1);
-                if (0xFE00..=0xFEFF).contains(&old) {
-                    self.synchronize_clocks(mmu);
-                    mmu.synchronize_ppu();
-                    mmu.ppu.oam_bug_access(old, OamBugAccess::Write);
-                }
-                self.tick(mmu, 1);
+                self.tick_idu(mmu, old);
             }
             0x3C => {
                 let res = self.a.wrapping_add(1);
@@ -1889,16 +1837,12 @@ impl Cpu {
             0xC4 => {
                 let addr = self.fetch16(mmu);
                 if self.f & FLAG_Z == 0 {
-                    self.dmg_oam_bug_idu_if_needed(mmu, self.sp, OamBugAccess::Write);
-                    self.tick(mmu, 1);
                     self.push_stack(mmu, self.pc);
                     self.pc = addr;
                 }
             }
             0xC5 => {
                 let val = self.get_bc();
-                self.dmg_oam_bug_idu_if_needed(mmu, self.sp, OamBugAccess::Write);
-                self.tick(mmu, 1);
                 self.push_stack(mmu, val);
             }
             0xC6 => {
@@ -1925,8 +1869,6 @@ impl Cpu {
                     0xFF => 0x38,
                     _ => unreachable!(),
                 };
-                self.dmg_oam_bug_idu_if_needed(mmu, self.sp, OamBugAccess::Write);
-                self.tick(mmu, 1);
                 self.push_stack(mmu, self.pc);
                 self.pc = target;
             }
@@ -1957,16 +1899,12 @@ impl Cpu {
             0xCC => {
                 let addr = self.fetch16(mmu);
                 if self.f & FLAG_Z != 0 {
-                    self.dmg_oam_bug_idu_if_needed(mmu, self.sp, OamBugAccess::Write);
-                    self.tick(mmu, 1);
                     self.push_stack(mmu, self.pc);
                     self.pc = addr;
                 }
             }
             0xCD => {
                 let addr = self.fetch16(mmu);
-                self.dmg_oam_bug_idu_if_needed(mmu, self.sp, OamBugAccess::Write);
-                self.tick(mmu, 1);
                 self.push_stack(mmu, self.pc);
                 self.pc = addr;
             }
@@ -2007,16 +1945,12 @@ impl Cpu {
             0xD4 => {
                 let addr = self.fetch16(mmu);
                 if self.f & FLAG_C == 0 {
-                    self.dmg_oam_bug_idu_if_needed(mmu, self.sp, OamBugAccess::Write);
-                    self.tick(mmu, 1);
                     self.push_stack(mmu, self.pc);
                     self.pc = addr;
                 }
             }
             0xD5 => {
                 let val = self.get_de();
-                self.dmg_oam_bug_idu_if_needed(mmu, self.sp, OamBugAccess::Write);
-                self.tick(mmu, 1);
                 self.push_stack(mmu, val);
             }
             0xD6 => {
@@ -2056,8 +1990,6 @@ impl Cpu {
             0xDC => {
                 let addr = self.fetch16(mmu);
                 if self.f & FLAG_C != 0 {
-                    self.dmg_oam_bug_idu_if_needed(mmu, self.sp, OamBugAccess::Write);
-                    self.tick(mmu, 1);
                     self.push_stack(mmu, self.pc);
                     self.pc = addr;
                 }
@@ -2092,8 +2024,6 @@ impl Cpu {
             }
             0xE5 => {
                 let val = self.get_hl();
-                self.dmg_oam_bug_idu_if_needed(mmu, self.sp, OamBugAccess::Write);
-                self.tick(mmu, 1);
                 self.push_stack(mmu, val);
             }
             0xE6 => {
@@ -2149,8 +2079,6 @@ impl Cpu {
             }
             0xF5 => {
                 let val = ((self.a as u16) << 8) | (self.f as u16 & 0xF0);
-                self.dmg_oam_bug_idu_if_needed(mmu, self.sp, OamBugAccess::Write);
-                self.tick(mmu, 1);
                 self.push_stack(mmu, val);
             }
             0xF6 => {

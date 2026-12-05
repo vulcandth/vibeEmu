@@ -54,7 +54,7 @@ fn memory_dispatch_preserves_full_bus_reads_and_observation_state() {
                 for addr in 0..=u16::MAX {
                     assert_eq!(
                         fast.read_byte(addr),
-                        reference.read_byte_observed(addr),
+                        reference.read_byte_observed(addr, OamBugAccess::Read),
                         "{model:?}, boot={boot}, DMA={dma_source:?}, address={addr:04x}"
                     );
                     assert_eq!(
@@ -109,7 +109,6 @@ fn inspection_preserves_bus_oam_palette_dma_and_watchpoint_state() {
         mmu.ppu.vram[0][0] = 0x67;
         mmu.write_byte(0xFF40, 0x91);
         mmu.ppu.step(24, &mut mmu.if_reg);
-        mmu.oam_bug_next_access = Some(OamBugAccess::Read);
         mmu.pending_ppu_dots = 4;
         mmu.dma_cycles = 640;
         mmu.dma_source = 0;
@@ -147,7 +146,6 @@ fn inspection_preserves_bus_oam_palette_dma_and_watchpoint_state() {
         assert!(format!("{:?}", mmu.cart) == cart, "cartridge state changed");
         assert_eq!(mmu.pending_ppu_dots, 4);
         assert_eq!(mmu.dma_cycles, 640);
-        assert!(matches!(mmu.oam_bug_next_access, Some(OamBugAccess::Read)));
         assert_eq!(
             (mmu.peek_byte(0xFF68), mmu.peek_byte(0xFF6A)),
             palette_indices
@@ -224,6 +222,44 @@ fn joypad_irq_observes_falling_pin_levels_on_key_and_row_changes() {
                     );
                 }
             }
+        }
+    }
+}
+
+#[test]
+fn idu_read_corrupts_the_scanned_oam_row_at_every_cpu_address() {
+    let initial = std::array::from_fn(|i| (i as u8).wrapping_mul(37) ^ ((i * i) >> 3) as u8);
+    for model in [Model::default(), Model::Cgb(CgbRevision::RevE)] {
+        let mut mmu = Mmu::new(model);
+        mmu.write_byte(0xff40, 0x91);
+        mmu.ppu.skip_startup_for_test();
+        for row in 1..=20 {
+            let mut expected = initial;
+            if !model.is_cgb() && row < 20 {
+                for lane in 0..8 {
+                    let i = row * 8 + lane;
+                    let previous = initial[i - 8];
+                    let value = match (lane < 2, (4..19).contains(&row)) {
+                        (false, _) => previous,
+                        (true, false) => previous | (initial[i] & initial[i - 4]),
+                        (true, true) => {
+                            let (a, c, d) = (initial[i - 16], initial[i], initial[i - 4]);
+                            (previous & (a | c | d)) | (a & c & d)
+                        }
+                    };
+                    expected[i] = value;
+                    if (4..19).contains(&row) {
+                        expected[i - 8] = value;
+                        expected[i - 16] = value;
+                    }
+                }
+            }
+            for addr in 0xfe00..=0xfeff {
+                mmu.ppu.oam = initial;
+                mmu.read_byte_with_idu(addr);
+                assert_eq!(mmu.ppu.oam, expected, "{model:?}, row {row}, {addr:04x}");
+            }
+            mmu.ppu.step(4, &mut mmu.if_reg);
         }
     }
 }

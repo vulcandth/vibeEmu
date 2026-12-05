@@ -2308,7 +2308,7 @@ impl Ppu {
         (
             self.mode,
             self.mode_clock,
-            self.oam_bug_current_accessed_oam_row(),
+            self.oam_bug_current_row().map(|row| row * 8),
             self.oam_bug_current_row(),
         )
     }
@@ -2979,46 +2979,10 @@ impl Ppu {
     }
 
     fn oam_bug_current_row(&self) -> Option<usize> {
-        if self.cgb() {
-            return None;
-        }
-        if self.mode != MODE_OAM {
-            return None;
-        }
-        // MODE2_CYCLES == 80 T-cycles == 20 M-cycles; one OAM row per M-cycle.
-        if self.mode_clock >= MODE2_CYCLES {
-            return None;
-        }
-        // Corruption is tied to the OAM row currently being scanned.
-        // We intentionally model rows 1..=19 (8..=152 bytes). The final
-        // mode-2 machine cycle does not perform a usable row access.
-        let row = (self.mode_clock / 4) as usize + 1;
-        if row > 19 {
-            return None;
-        }
-        Some(row)
-    }
-
-    #[inline]
-    fn oam_bug_current_accessed_oam_row(&self) -> Option<usize> {
-        if self.cgb() {
-            return None;
-        }
-        if self.mode != MODE_OAM {
-            return None;
-        }
-        if self.mode_clock >= MODE2_CYCLES {
-            return None;
-        }
-
-        // Approximation: during mode 2 (80 T-cycles), the PPU iterates over 40
-        // OAM entries with a 2 T-cycle cadence.
-        let oam_index = (self.mode_clock / 2) as usize; // 0..=39
-        let accessed_oam_row = (oam_index & !1) * 4 + 8;
-        if accessed_oam_row >= OAM_SIZE {
-            return None;
-        }
-        Some(accessed_oam_row)
+        // The DMG scanner advances one eight-byte row per M-cycle. On the
+        // last cycle the address has advanced past all twenty physical rows.
+        let row = usize::from(self.mode_clock / 4) + 1;
+        (!self.cgb() && self.mode == MODE_OAM && row < OAM_SIZE / 8).then_some(row)
     }
 
     // Adapted from SameBoy v1.0.2, Core/memory.c (bitwise_glitch family).
@@ -3076,140 +3040,47 @@ impl Ppu {
         self.oam[word_index * 2 + 1] = (value >> 8) as u8;
     }
 
-    fn oam_bug_apply_corruption(
-        &mut self,
-        row: usize,
-        word_in_row: usize,
-        glitch: fn(u16, u16, u16) -> u16,
-    ) {
-        if row == 0 {
-            return;
-        }
-        debug_assert!(word_in_row < 4);
-
+    fn oam_bug_apply_read_during_incdec(&mut self, row: usize) {
         let base = row * 4;
-        let prev = (row - 1) * 4;
-        let target = base + word_in_row;
-        let prev_same = prev + word_in_row;
-        let prev_plus2 = prev + ((word_in_row + 2) & 3);
-
-        let a = self.oam_get_word(target);
-        let b = self.oam_get_word(prev_same);
-        let c = self.oam_get_word(prev_plus2);
-        let new_val = glitch(a, b, c);
-
-        let prev_words = [
-            self.oam_get_word(prev),
-            self.oam_get_word(prev + 1),
-            self.oam_get_word(prev + 2),
-            self.oam_get_word(prev + 3),
-        ];
-        for (i, &word) in prev_words.iter().enumerate() {
-            self.oam_set_word(base + i, word);
-        }
-        self.oam_set_word(target, new_val);
-    }
-
-    fn oam_bug_apply_write_corruption(&mut self, row: usize, word_in_row: usize) {
-        self.oam_bug_apply_corruption(row, word_in_row, |a, b, c| ((a ^ c) & (b ^ c)) ^ c);
-    }
-
-    fn oam_bug_apply_read_corruption(&mut self, row: usize, word_in_row: usize) {
-        self.oam_bug_apply_corruption(row, word_in_row, |a, b, c| b | (a & c));
-    }
-
-    fn oam_bug_apply_read_during_incdec(&mut self, row: usize, word_in_row: usize) {
-        // First stage is suppressed for first four rows and the last row.
-        if (4..=18).contains(&row) {
-            let base = row * 4;
-            let prev = (row - 1) * 4;
-            let prev2 = (row - 2) * 4;
-
-            let a = self.oam_get_word(prev2);
-            let b = self.oam_get_word(prev);
-            let c = self.oam_get_word(base);
-            let d = self.oam_get_word(prev + 2);
-            let new_prev0 = (b & (a | c | d)) | (a & c & d);
-
-            self.oam_set_word(prev, new_prev0);
-
-            let row_words = [
-                self.oam_get_word(prev),
-                self.oam_get_word(prev + 1),
-                self.oam_get_word(prev + 2),
-                self.oam_get_word(prev + 3),
-            ];
-
-            for (i, &word) in row_words.iter().enumerate() {
-                self.oam_set_word(base + i, word);
-                self.oam_set_word(prev2 + i, word);
-            }
-        }
-
-        // Second stage is always a normal read corruption.
-        self.oam_bug_apply_read_corruption(row, word_in_row);
+        let prev = base - 4;
+        let first = self.oam_get_word(base);
+        let previous = self.oam_get_word(prev);
+        let third = self.oam_get_word(prev + 2);
+        // Only the middle rows propagate the IDU strobe back two rows.
+        // Both rows then drive the same word on the following read, so
+        // its usual b | (a & c) reduces to b.
+        let word = if (4..19).contains(&row) {
+            let earlier = self.oam_get_word(prev - 4);
+            let shared =
+                Self::oam_bug_bitwise_glitch_read_secondary(earlier, previous, first, third);
+            self.oam_set_word(prev, shared);
+            self.oam.copy_within((row - 1) * 8..row * 8, (row - 2) * 8);
+            shared
+        } else {
+            Self::oam_bug_bitwise_glitch_read(first, previous, third)
+        };
+        // The PPU selects the row and the first word, independent of the
+        // CPU address within FE00–FEFF (Pan Docs, OAM Corruption Bug).
+        self.oam.copy_within((row - 1) * 8..row * 8, row * 8);
+        self.oam_set_word(base, word);
     }
 
     /// Apply the DMG OAM corruption bug if the PPU is currently in mode 2.
     pub(crate) fn oam_bug_access(&mut self, addr: u16, access: OamBugAccess) {
-        let trace = oam_bug_trace_enabled() && !matches!(access, OamBugAccess::Write);
-        if trace {
+        let Some(row) = self.oam_bug_current_row() else {
+            return;
+        };
+        if oam_bug_trace_enabled() && !matches!(access, OamBugAccess::Write) {
             core_trace!(
                 target: "vibe_emu_core::oambug",
-                "trigger addr={:04X} access={:?} ppu_mode={} mode_clock={}",
-                addr,
-                access,
-                self.mode,
+                "addr={addr:04X} access={access:?} row={row} mode_clock={}",
                 self.mode_clock
             );
         }
-        // Most corruption depends only on the currently scanned OAM row (and
-        // not on the CPU's OAM address).
-        if matches!(access, OamBugAccess::Read | OamBugAccess::Write) {
-            let Some(accessed_oam_row) = self.oam_bug_current_accessed_oam_row() else {
-                if trace {
-                    core_trace!(target: "vibe_emu_core::oambug", "-> no accessed_oam_row (ignored)");
-                }
-                return;
-            };
-            if accessed_oam_row < 8 {
-                if trace {
-                    core_trace!(
-                        target: "vibe_emu_core::oambug",
-                        "-> accessed_oam_row={accessed_oam_row} (<8, ignored)"
-                    );
-                }
-                return;
-            }
-            if trace {
-                core_trace!(
-                    target: "vibe_emu_core::oambug",
-                    "-> accessed_oam_row={accessed_oam_row}"
-                );
-            }
-            match access {
-                OamBugAccess::Read => self.oam_bug_trigger_read(accessed_oam_row),
-                OamBugAccess::Write => self.oam_bug_trigger_write(accessed_oam_row),
-                OamBugAccess::ReadDuringIncDec => unreachable!(),
-            }
-            return;
-        }
-
-        let Some(row) = self.oam_bug_current_row() else {
-            if trace {
-                core_trace!(target: "vibe_emu_core::oambug", "-> no current_row (ignored)");
-            }
-            return;
-        };
-        let word_in_row = ((addr & 0x0006) >> 1) as usize;
-        if trace {
-            core_trace!(target: "vibe_emu_core::oambug", "-> row={row} word_in_row={word_in_row}");
-        }
         match access {
-            OamBugAccess::ReadDuringIncDec => {
-                self.oam_bug_apply_read_during_incdec(row, word_in_row)
-            }
-            OamBugAccess::Read | OamBugAccess::Write => unreachable!(),
+            OamBugAccess::Read => self.oam_bug_trigger_read(row * 8),
+            OamBugAccess::Write => self.oam_bug_trigger_write(row * 8),
+            OamBugAccess::ReadDuringIncDec => self.oam_bug_apply_read_during_incdec(row),
         }
     }
 
