@@ -82,35 +82,46 @@ fn power_on_wram_seed(model: Model) -> u32 {
 }
 
 fn init_power_on_wram(wram: &mut [[u8; WRAM_BANK_SIZE]; 8], model: Model) {
-    if matches!(model, Model::Dmg(_)) {
-        // The physical DMG WRAM dump in Gambatte's mem_dumps.h alternates
-        // polarity by 256-byte page and reverses it in the upper half of
-        // each 4 KiB bank. Individual weak cells vary between units.
-        for bank in &mut wram[..2] {
-            for (addr, byte) in bank.iter_mut().enumerate() {
-                *byte = if (addr & 0x100 != 0) ^ (addr & 0x800 != 0) {
-                    0xff
-                } else {
-                    0
-                };
-            }
-        }
-        return;
-    }
+    // The DMG and early CGB hardware captures from Gambatte's wram_dumper
+    // show alternating cell polarity, with roughly 2% of bits differing from
+    // the predominant value. The same seed represents the same unit on reset.
     let mut state = power_on_wram_seed(model);
-
-    for bank_wram in wram {
-        for byte in bank_wram.iter_mut() {
-            // xorshift32
-            state ^= state << 13;
-            state ^= state >> 17;
-            state ^= state << 5;
-            let mut v = state as u8;
-            // Ensure we don't accidentally end up with all $00/$FF.
-            if v == 0x00 || v == 0xFF {
-                v ^= 0xA5;
-            }
-            *byte = v;
+    let mut noise = || {
+        state ^= state << 13;
+        state ^= state >> 17;
+        state ^= state << 5;
+        state
+    };
+    let banks = if model.is_cgb() { 8 } else { 2 };
+    for bank in &mut wram[..banks] {
+        for (addr, byte) in bank.iter_mut().enumerate() {
+            let bits = noise();
+            let sample = bits as u8;
+            *byte = match model {
+                Model::Dmg(_)
+                | Model::Cgb(
+                    CgbRevision::Rev0 | CgbRevision::RevA | CgbRevision::RevB | CgbRevision::RevC,
+                ) => {
+                    let high = if model.is_cgb() {
+                        (addr & 0x008 == 0) == (addr & 0x800 == 0)
+                    } else {
+                        (addr & 0x100 != 0) ^ (addr & 0x800 != 0)
+                    };
+                    // Six pseudorandom samples per bit give a 1/64 chance
+                    // of reversing its nominal polarity.
+                    let more = noise();
+                    let weak =
+                        (bits & (bits >> 8) & (bits >> 16) & (bits >> 24) & more & (more >> 8))
+                            as u8;
+                    if high { !weak } else { weak }
+                }
+                // D half-bank and SGB2 bit-lane biases follow reset_ram in
+                // SameBoy v1.0.2, Core/gb.c (Lior Halphon, MIT/Expat).
+                Model::Cgb(CgbRevision::RevD) if addr & 0x800 == 0 => sample | (bits >> 8) as u8,
+                Model::Cgb(CgbRevision::RevD) => sample & (bits >> 8) as u8,
+                Model::Sgb2 => 0x55 ^ (bits & (bits >> 8) & (bits >> 16)) as u8,
+                _ => sample,
+            };
         }
     }
 }

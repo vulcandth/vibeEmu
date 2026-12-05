@@ -189,3 +189,38 @@ fn inspection_keeps_boot_overlay_and_selected_ram_banks() {
     mmu.write_byte(0x0000, 0);
     assert_eq!(mmu.peek_byte(0xA000), 0xFF);
 }
+
+#[test]
+fn power_on_wram_tracks_cell_polarity_without_excluding_byte_values() {
+    for model in [
+        Model::default(),
+        Model::Cgb(CgbRevision::RevB),
+        Model::Cgb(CgbRevision::RevE),
+    ] {
+        let a = Mmu::new_power_on(model);
+        let b = Mmu::new_power_on(model);
+        assert_eq!(a.wram, b.wram);
+        let banks = if model.is_cgb() { 8 } else { 2 };
+        for bytes in &a.wram[..banks] {
+            assert!(bytes.contains(&0) && bytes.contains(&0xff));
+            if model == Model::Cgb(CgbRevision::RevE) {
+                assert!(bytes.iter().filter(|&&v| v != 0 && v != 0xff).count() > 3900);
+                continue;
+            }
+            let mut differing = [0u32; 4];
+            for (addr, &byte) in bytes.iter().enumerate() {
+                let stripe = if model.is_cgb() { 8 } else { 256 };
+                let group = usize::from(addr & stripe != 0) + 2 * usize::from(addr & 2048 != 0);
+                let high = if model.is_cgb() {
+                    matches!(group, 0 | 3)
+                } else {
+                    matches!(group, 1 | 2)
+                };
+                differing[group] += if high { !byte } else { byte }.count_ones();
+            }
+            // A physical bank has 8192 bits per address group. Across these
+            // groups, 0.2%–6% differ in Gambatte's DMG08 and CGB captures.
+            assert!(differing.iter().all(|&n| (8..600).contains(&n)));
+        }
+    }
+}

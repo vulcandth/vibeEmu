@@ -47,6 +47,7 @@ the corresponding upstream functions.
 | --- | --- | --- |
 | `apu.rs` | Channel triggers, envelope writes, noise timing and DIV/sweep clocks | [Core/apu.c](https://github.com/LIJI32/SameBoy/blob/v1.0.2/Core/apu.c) |
 | `ppu.rs` | DMG OAM corruption, VRAM/DMA contention and window activation | [Core/memory.c](https://github.com/LIJI32/SameBoy/blob/v1.0.2/Core/memory.c), [Core/display.c](https://github.com/LIJI32/SameBoy/blob/v1.0.2/Core/display.c) |
+| `mmu.rs` | CGB-D and SGB2 power-on WRAM bit biases | [Core/gb.c](https://github.com/LIJI32/SameBoy/blob/v1.0.2/Core/gb.c) |
 | `cgb_boot.rs` | Title checksum order, fourth-letter keys and RGB555 palette data | [BootROMs/cgb_boot.asm](https://github.com/LIJI32/SameBoy/blob/v1.0.2/BootROMs/cgb_boot.asm) |
 | `sgb.rs`, `gameboy.rs` | Border transition, color fade and border borrowing | [Core/sgb.c](https://github.com/LIJI32/SameBoy/blob/v1.0.2/Core/sgb.c), [Core/gb.c](https://github.com/LIJI32/SameBoy/blob/v1.0.2/Core/gb.c) |
 
