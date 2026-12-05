@@ -223,7 +223,8 @@ Common arguments:
   prefer for dual-mode games. The legacy "Game Boy or GBC" option ignores SGB.
 - `--bootrom <path>`: load a boot ROM file matching the selected model.
   Settings provides separate saved paths for DMG, MGB, SGB, SGB2, CGB, AGB0,
-  and AGB. Boot ROMs are optional; a blank path skips boot execution.
+  and AGB. A blank path skips boot execution. On CGB and AGB, monochrome
+  games still receive the boot palette selected by their cartridge header.
 - `--sgb-bootrom <path>`: override the SGB boot ROM used for initial-border
   capture; `--bootrom` independently selects the CGB gameplay boot ROM.
 - `--headless`: run without a window or audio output.

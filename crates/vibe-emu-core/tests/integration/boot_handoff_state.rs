@@ -3,10 +3,10 @@ use crate::common;
 use vibe_emu_core::{
     cartridge::Cartridge,
     gameboy::{BootHandoffSnapshot, GameBoy},
-    hardware::Model,
+    hardware::{CgbRevision, DmgRevision, Model},
 };
 
-fn build_minimal_bootable_rom(cgb: bool, boot: &[u8]) -> Vec<u8> {
+fn build_minimal_bootable_rom(model: Model, cgb: bool, boot: &[u8]) -> Vec<u8> {
     let mut rom = vec![0u8; 0x8000];
 
     rom[0x0100] = 0x00;
@@ -15,7 +15,11 @@ fn build_minimal_bootable_rom(cgb: bool, boot: &[u8]) -> Vec<u8> {
     rom[0x0103] = 0x01;
 
     // The header must match the comparison bytes in the selected boot ROM.
-    let logo = if cgb { 0x42 } else { 0xa8 };
+    let logo = match model {
+        Model::Dmg(DmgRevision::Rev0) => 0xcb,
+        model if model.is_cgb() => 0x42,
+        _ => 0xa8,
+    };
     rom[0x0104..0x0134].copy_from_slice(&boot[logo..logo + 48]);
 
     let title = if cgb {
@@ -45,25 +49,18 @@ fn build_minimal_bootable_rom(cgb: bool, boot: &[u8]) -> Vec<u8> {
     rom
 }
 
-fn handoff_snapshots(cgb: bool) -> (BootHandoffSnapshot, BootHandoffSnapshot) {
-    let boot_rom_path = if cgb {
-        common::cgb_boot_rom_path()
-    } else {
-        common::dmg_boot_rom_path()
-    };
-    let boot_rom = std::fs::read(boot_rom_path).expect("failed to read boot ROM");
-
-    let cart = build_minimal_bootable_rom(cgb, &boot_rom);
-    let model = Model::from_cgb_flag(cgb);
+fn handoff_snapshots(model: Model, native_cgb: bool) -> (BootHandoffSnapshot, BootHandoffSnapshot) {
+    let boot_rom =
+        std::fs::read(common::model_boot_rom_path(model)).expect("failed to read boot ROM");
+    let cart = build_minimal_bootable_rom(model, native_cgb, &boot_rom);
     let skipped = {
         let mut gb = GameBoy::new(model);
-        gb.mmu
-            .load_cart(Cartridge::from_bytes_with_ram(cart.clone(), 0));
+        gb.load_cart(Cartridge::from_bytes_with_ram(cart.clone(), 0));
         gb.capture_boot_handoff_snapshot()
     };
     let mut gb = GameBoy::new_power_on(model);
     gb.mmu.load_boot_rom(boot_rom);
-    gb.mmu.load_cart(Cartridge::from_bytes_with_ram(cart, 0));
+    gb.load_cart(Cartridge::from_bytes_with_ram(cart, 0));
 
     let max_steps = 20_000_000usize;
     for _ in 0..max_steps {
@@ -223,32 +220,9 @@ fn assert_snapshot_eq(
         ));
     }
 
-    // The shared comparison excludes timing-dependent registers; the DMG
-    // case below checks LY and STAT against the exact boot-ROM handoff:
-    //   FF04 (DIV)  = index 0x04
-    //   FF41 (STAT) = index 0x41
-    //   FF44 (LY)   = index 0x44
-    const TIMING_IO_INDICES: &[usize] = &[0x04, 0x41, 0x44];
-    let io_diffs: usize = expected
-        .io
-        .iter()
-        .zip(actual.io.iter())
-        .enumerate()
-        .filter(|(i, (l, r))| !TIMING_IO_INDICES.contains(i) && l != r)
-        .count();
-    if io_diffs != 0 {
-        let details: Vec<_> = expected
-            .io
-            .iter()
-            .zip(actual.io.iter())
-            .enumerate()
-            .filter(|(i, (l, r))| !TIMING_IO_INDICES.contains(i) && l != r)
-            .map(|(i, (l, r))| (i, *l, *r))
-            .take(16)
-            .collect();
-        mismatches.push(format!(
-            "io: {io_diffs} byte diffs (excluding timing regs), details {details:?}"
-        ));
+    if expected.io != actual.io {
+        let details = first_diff_details(&expected.io, &actual.io, 16);
+        mismatches.push(format!("io register differences: {details:?}"));
     }
 
     if expected.apu != actual.apu {
@@ -266,23 +240,43 @@ fn assert_snapshot_eq(
     );
 }
 
-#[test]
-fn dmg_no_boot_matches_bootrom_handoff() {
-    let (bootrom_handoff, no_boot) = handoff_snapshots(false);
-
-    assert_snapshot_eq(&bootrom_handoff, &no_boot);
+fn assert_timing_handoff(bootrom_handoff: &BootHandoffSnapshot, no_boot: &BootHandoffSnapshot) {
     assert_eq!(
         (no_boot.ppu_mode, no_boot.ppu_mode_clock),
         (bootrom_handoff.ppu_mode, bootrom_handoff.ppu_mode_clock)
     );
+    assert_eq!(no_boot.timer_div, bootrom_handoff.timer_div);
+    assert_eq!(no_boot.dot_div, bootrom_handoff.dot_div);
     for register in [0x41, 0x44] {
         assert_eq!(no_boot.io[register], bootrom_handoff.io[register]);
     }
 }
 
 #[test]
-fn cgb_no_boot_matches_bootrom_handoff() {
-    let (bootrom_handoff, no_boot) = handoff_snapshots(true);
+fn dmg_no_boot_matches_bootrom_handoff() {
+    let (bootrom_handoff, no_boot) = handoff_snapshots(Model::from_cgb_flag(false), false);
 
     assert_snapshot_eq(&bootrom_handoff, &no_boot);
+    assert_timing_handoff(&bootrom_handoff, &no_boot);
+}
+
+#[test]
+fn cgb_no_boot_matches_bootrom_handoff() {
+    let (bootrom_handoff, no_boot) = handoff_snapshots(Model::from_cgb_flag(true), true);
+
+    assert_snapshot_eq(&bootrom_handoff, &no_boot);
+    assert_timing_handoff(&bootrom_handoff, &no_boot);
+}
+
+#[test]
+fn skipped_boot_starts_at_the_running_lcd_phase_on_early_and_compatibility_models() {
+    for model in [
+        Model::Dmg(DmgRevision::Rev0),
+        Model::Cgb(CgbRevision::Rev0),
+        Model::Agb,
+    ] {
+        let (boot, skipped) = handoff_snapshots(model, false);
+        assert_timing_handoff(&boot, &skipped);
+        assert_eq!(boot.apu.wave_ram, skipped.apu.wave_ram);
+    }
 }

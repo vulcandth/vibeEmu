@@ -497,25 +497,15 @@ impl Mmu {
     }
 
     #[inline]
-    fn post_boot_div(model: Model, native_cgb: bool) -> u16 {
+    fn post_boot_div(model: Model) -> u16 {
         match model {
-            Model::Cgb(cgb_revision) => match cgb_revision {
-                CgbRevision::RevA
-                | CgbRevision::RevB
-                | CgbRevision::RevC
-                | CgbRevision::RevD
-                | CgbRevision::RevE => {
-                    // The boot ROM installs compatibility palettes only for
-                    // monochrome cartridges. Gambatte's native-CGB DIV pair
-                    // and Mooneye's boot_div-cgbABCDE (a DMG cartridge) measure
-                    // these different handoff phases on the same hardware.
-                    if native_cgb { 0x1EA0 } else { 0x2678 }
-                }
-                CgbRevision::Rev0 => 0x2884,
-            },
+            Model::Cgb(_) | Model::Agb0 | Model::Agb => {
+                crate::cgb_boot::BootColorization::default()
+                    .handoff(false, model)
+                    .div
+            }
             Model::Mgb => 0xABCC,
             Model::Sgb | Model::Sgb2 => 0, // Header-dependent phase is set when loading a cartridge.
-            Model::Agb0 | Model::Agb => 0x267C,
             Model::Dmg(dmg_revision) => match dmg_revision {
                 DmgRevision::Rev0 => 0x1830,
                 DmgRevision::RevA | DmgRevision::RevB | DmgRevision::RevC => 0xABCC,
@@ -643,7 +633,7 @@ impl Mmu {
         let dmg_revision = model.dmg_revision().unwrap_or_default();
 
         let mut timer = Timer::new();
-        timer.div = Self::post_boot_div(model, false);
+        timer.div = Self::post_boot_div(model);
 
         let dot_div = timer.div;
 
@@ -656,13 +646,11 @@ impl Mmu {
         init_power_on_wram(&mut wram, model);
         if cgb {
             wram[2] = [0; WRAM_BANK_SIZE];
-            wram[2][0] = 0x2E;
-            wram[2][8] = 0x1C;
-            wram[2][11] = 0x03;
             for i in 0..64 {
                 wram[2][2112 + i] = if i % 2 == 0 { 0xFF } else { 0x7F };
             }
-            crate::cgb_boot::init_palette_scratch(&mut wram[2]);
+            crate::cgb_boot::BootColorization::default()
+                .init_scratch(&mut wram[2], model == Model::Cgb(CgbRevision::Rev0));
         }
 
         let mut hram = [0; 0x7F];
@@ -913,36 +901,43 @@ impl Mmu {
         if let Some(sgb) = &mut self.ppu.sgb {
             sgb.set_cartridge_header(&cart.rom);
         }
-        let is_dmg = !cart.cgb;
         if self.post_boot_state {
-            if self.model.is_cgb() && self.cart.is_none() {
-                let (div, extra) = if self.model == Model::Cgb(CgbRevision::Rev0) {
-                    (Self::post_boot_div(self.model, cart.cgb), 0)
-                } else {
-                    crate::cgb_boot::handoff(&cart.rom, cart.cgb, self.model.is_agb())
-                };
-                self.timer.div = div;
-                self.dot_div = div;
-                self.apu.set_cgb_boot_audio_phase(cart.cgb, div, extra);
+            let mut write_logo_map = !self.model.is_cgb();
+            if self.model.is_cgb() {
+                let boot = crate::cgb_boot::BootColorization::from_header(&cart.rom);
+                if !cart.cgb {
+                    write_logo_map = boot.logo_tilemap_entry().is_some();
+                    self.input.write(0x30);
+                    self.ppu.install_dmg_compatibility_palettes(boot.colors());
+                    self.serial.set_dmg_compat_mode(true);
+                }
+                if self.cart.is_none() {
+                    boot.init_scratch(
+                        &mut self.wram[2],
+                        self.model == Model::Cgb(CgbRevision::Rev0),
+                    );
+                    let timing = boot.handoff(cart.cgb, self.model);
+                    self.timer.div = timing.div;
+                    self.dot_div = timing.div;
+                    self.apu.set_cgb_boot_audio_phase(
+                        cart.cgb,
+                        timing.div,
+                        timing.extra_chime_dots,
+                    );
+                    self.ppu.set_boot_vblank_phase(timing.lcd_frame_dot);
+                }
             }
             if self.model.is_sgb() {
                 self.apply_sgb_header_boot(&cart.rom);
             }
             let logo = cart.rom.get(0x0104..0x0134).unwrap_or(&[]);
-            self.ppu.apply_dmg_post_boot_vram(logo);
+            self.ppu.apply_dmg_post_boot_vram(logo, write_logo_map);
 
             if self.model.is_cgb() {
-                let header = cart.rom.get(0x0104..0x0134).unwrap_or(&[]);
-                let copy_len = header.len().min(self.hram.len());
-                self.hram[..copy_len].copy_from_slice(&header[..copy_len]);
+                self.hram[..logo.len()].copy_from_slice(logo);
             }
         }
         self.cart = Some(cart);
-        if self.model.is_cgb() && is_dmg && self.post_boot_state {
-            self.input.write(0x30);
-            self.ppu.apply_dmg_compatibility_palettes();
-            self.serial.set_dmg_compat_mode(true);
-        }
     }
 
     // Reproduce the SGB boot ROM's six header packets and their timing without
@@ -981,7 +976,7 @@ impl Mmu {
         dots += 76;
         self.timer.div = (270848u32 + dots + 8) as u16;
         self.dot_div = self.timer.div;
-        self.ppu.apply_sgb_boot_phase((dots + 6) % 70224);
+        self.ppu.set_boot_vblank_phase((dots + 6) % 70224);
     }
 
     /// Flush battery-backed cartridge RAM to disk.

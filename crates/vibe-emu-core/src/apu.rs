@@ -1230,14 +1230,18 @@ impl Apu {
             self.ch1_env_clock.should_lock = true;
         }
         if self.cgb_mode() {
-            for i in 0..16 {
-                self.write_reg(0xff30 + i, if i & 1 == 0 { 0 } else { 0xff });
+            // CGB0 skips the wave RAM initialization loop.
+            if self.model != Model::Cgb(CgbRevision::Rev0) {
+                for i in 0..16 {
+                    self.write_reg(0xff30 + i, if i & 1 == 0 { 0 } else { 0xff });
+                }
             }
             self.ch1.duty_pos = 6;
             self.ch1_env_countdown = 2;
             self.ch2_env_countdown = 1;
             self.ch4.volume_countdown = 1;
-            self.set_cgb_boot_audio_phase(false, 0x267c, 0);
+            let timing = crate::cgb_boot::BootColorization::default().handoff(false, self.model);
+            self.set_cgb_boot_audio_phase(false, timing.div, timing.extra_chime_dots);
         } else {
             self.ch1_env_countdown = if self.model.is_sgb() { 6 } else { 1 };
             self.ch2_env_countdown = 6;

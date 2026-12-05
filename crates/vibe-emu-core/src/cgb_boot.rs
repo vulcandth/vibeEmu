@@ -1,124 +1,144 @@
-//! Clock phase at handoff from the CGB A–E and AGB boot programs.
+//! Cartridge-selected colors and palette work RAM at CGB and AGB boot handoff.
+//! The same lookup determines the clock phase.
 //! The title lookup runs before enabling the LCD. Palette installation happens
 //! after the last chime, so only the latter advances the pulse oscillator.
 
-// Measured with the external CGB boot ROM on SameBoy v1.0.2 (CGB-E).
-// For each title checksum, read DIV at PC=$0100 with licensee $01, first in
-// native CGB mode and then in compatibility mode. Preserve the checksum when
-// varying the fourth title byte or the CGB flag. Subtract the unlicensed
-// baseline in each mode. The native delta measures work before the last chime;
-// the additional compatibility delta measures work after it (palette install).
-fn title_phase_deltas(sum: u8, fourth: u8) -> (i32, i32) {
-    match (sum, fourth) {
-        (0x00, _) => (600, 0),
-        (0x01, _) => (5040, -416),
-        (0x0c, _) => (4344, -320),
-        (0x0d, b'E') => (4460, -512),
-        (0x0d, b'R') => (6888, -672),
-        (0x0d, _) => (4512, 0),
-        (0x10, _) => (4080, -416),
-        (0x14, _) => (2376, -384),
-        (0x15, _) => (3432, -672),
-        (0x16, _) => (2136, -320),
-        (0x17, _) => (4032, -448),
-        (0x18, b'I') => (4268, 0),
-        (0x18, b'K') => (5976, -512),
-        (0x18, _) => (4320, 0),
-        (0x19, _) => (1512, -704),
-        (0x1d, _) => (1368, -640),
-        (0x27, b'B') => (5880, -640),
-        (0x27, b'N') => (5972, -448),
-        (0x27, _) => (4224, 0),
-        (0x28, b'A') => (5420, -288),
-        (0x28, b'F') => (3888, -448),
-        (0x28, _) => (4032, 0),
-        (0x29, _) => (4752, -416),
-        (0x34, _) => (1896, -768),
-        (0x35, _) => (3000, -320),
-        (0x36, _) => (2544, -800),
-        (0x39, _) => (2328, -416),
-        (0x3c, _) => (1656, -544),
-        (0x3d, _) => (1080, -736),
-        (0x3e, _) => (3792, -704),
-        (0x3f, _) => (3624, 0),
-        (0x43, _) => (2616, 1024),
-        (0x46, b'E') => (3840, -576),
-        (0x46, b'R') => (5732, -256),
-        (0x46, _) => (3984, 0),
-        (0x49, _) => (4320, -640),
-        (0x4b, _) => (2136, -448),
-        (0x4e, _) => (4368, -544),
-        (0x52, _) => (4992, -416),
-        (0x58, _) => (2616, 1208),
-        (0x59, _) => (3216, -896),
-        (0x5c, _) => (2928, -640),
-        (0x5d, _) => (5280, -416),
-        (0x61, b'A') => (6020, -448),
-        (0x61, b'E') => (4848, -544),
-        (0x61, _) => (4272, 0),
-        (0x66, b'E') => (4224, -768),
-        (0x66, b'L') => (4316, 0),
-        (0x66, _) => (4368, 0),
-        (0x67, _) => (5016, -320),
-        (0x68, _) => (4464, -416),
-        (0x69, _) => (3984, -672),
-        (0x6a, b'I') => (4364, -736),
-        (0x6a, b'K') => (6072, -512),
-        (0x6a, _) => (4416, 0),
-        (0x6b, _) => (5472, -512),
-        (0x6d, _) => (5328, -416),
-        (0x6f, _) => (3384, -32),
-        (0x70, _) => (3120, -352),
-        (0x71, _) => (4776, -704),
-        (0x75, _) => (3192, -320),
-        (0x86, _) => (4896, -864),
-        (0x88, _) => (2088, -640),
-        (0x8b, _) => (4560, -448),
-        (0x8c, _) => (1704, -896),
-        (0x90, _) => (2184, -448),
-        (0x92, _) => (2472, -320),
-        (0x95, _) => (4320, -736),
-        (0x97, _) => (2088, -416),
-        (0x99, _) => (3288, -320),
-        (0x9a, _) => (3144, -448),
-        (0x9c, _) => (4104, -512),
-        (0x9d, _) => (5088, -480),
-        (0xa2, _) => (4272, -320),
-        (0xa5, b'A') => (5376, -288),
-        (0xa5, b'R') => (4028, -320),
-        (0xa5, _) => (4080, 0),
-        (0xa8, _) => (3408, -864),
-        (0xaa, _) => (2424, 0),
-        (0xb3, b'B') => (5592, -640),
-        (0xb3, b'R') => (6496, -736),
-        (0xb3, b'U') => (3884, -896),
-        (0xb3, _) => (4028, 0),
-        (0xb7, _) => (4488, -320),
-        (0xbd, _) => (3432, -448),
-        (0xbf, b' ') => (4320, -480),
-        (0xbf, b'C') => (6212, -832),
-        (0xbf, _) => (4464, 0),
-        (0xc6, b' ') => (4076, 0),
-        (0xc6, b'A') => (5784, -896),
-        (0xc6, _) => (4128, 0),
-        (0xc9, _) => (3024, -608),
-        (0xce, _) => (4656, -832),
-        (0xd1, _) => (2592, -832),
-        (0xd3, b'I') => (5924, -224),
-        (0xd3, b'R') => (4752, -480),
-        (0xd3, _) => (4176, 0),
-        (0xdb, _) => (2280, -672),
-        (0xe0, _) => (5232, -704),
-        (0xe8, _) => (4440, -288),
-        (0xf0, _) => (4608, -832),
-        (0xf2, _) => (3408, -672),
-        (0xf4, b' ') => (4508, -768),
-        (0xf4, b'-') => (6216, 0),
-        (0xf4, _) => (4560, 0),
-        (0xf6, _) => (4224, -416),
-        (0xf7, _) => (4176, -320),
-        (0xff, _) => (3480, -704),
-        _ => (4360, 0),
+use crate::hardware::{CgbRevision, Model};
+
+// Firmware checksum order and fourth-letter keys are also documented in
+// SameBoy v1.0.2, BootROMs/cgb_boot.asm (TitleChecksums, Dups4thLetterArray).
+// Copyright (c) 2015-2025 Lior Halphon. MIT (Expat).
+const CHECKSUMS: [u8; 79] = [
+    0x00, 0x88, 0x16, 0x36, 0xd1, 0xdb, 0xf2, 0x3c, 0x8c, 0x92, 0x3d, 0x5c, 0x58, 0xc9, 0x3e, 0x70,
+    0x1d, 0x59, 0x69, 0x19, 0x35, 0xa8, 0x14, 0xaa, 0x75, 0x95, 0x99, 0x34, 0x6f, 0x15, 0xff, 0x97,
+    0x4b, 0x90, 0x17, 0x10, 0x39, 0xf7, 0xf6, 0xa2, 0x49, 0x4e, 0x43, 0x68, 0xe0, 0x8b, 0xf0, 0xce,
+    0x0c, 0x29, 0xe8, 0xb7, 0x86, 0x9a, 0x52, 0x01, 0x9d, 0x71, 0x9c, 0xbd, 0x5d, 0x6d, 0x67, 0x3f,
+    0x6b, 0xb3, 0x46, 0x28, 0xa5, 0xc6, 0xd3, 0x27, 0x61, 0x18, 0x66, 0x6a, 0xbf, 0x0d, 0xf4,
+];
+const FIRST_AMBIGUOUS: usize = 65;
+const LETTER_COLUMNS: usize = CHECKSUMS.len() - FIRST_AMBIGUOUS;
+const FOURTH_LETTERS: &[u8] = b"BEFAARBEKEK R-URAR INAILICE R";
+
+// Read at cartridge handoff from WRAM bank 2 ($D008 and $D00B).
+// The low five bits select a triplet, the upper three route its OBJ colors.
+const PALETTE_SELECTIONS: [u8; FIRST_AMBIGUOUS + FOURTH_LETTERS.len()] = [
+    0x7c, 0x08, 0x12, 0xa3, 0xa2, 0x07, 0x87, 0x4b, 0x20, 0x12, 0x65, 0xa8, 0x16, 0xa9, 0x86, 0xb1,
+    0x68, 0xa0, 0x87, 0x66, 0x12, 0xa1, 0x30, 0x3c, 0x12, 0x85, 0x12, 0x64, 0x1b, 0x07, 0x06, 0x6f,
+    0x6e, 0x6e, 0xae, 0xaf, 0x6f, 0xb2, 0xaf, 0xb2, 0xa8, 0xab, 0x6f, 0xaf, 0x86, 0xae, 0xa2, 0xa2,
+    0x12, 0xaf, 0x13, 0x12, 0xa1, 0x6e, 0xaf, 0xaf, 0xad, 0x06, 0x4c, 0x6e, 0xaf, 0xaf, 0x12, 0x7c,
+    0xac, 0xa8, 0x6a, 0x6e, 0x13, 0xa0, 0x2d, 0xa8, 0x2b, 0xac, 0x64, 0xac, 0x6d, 0x87, 0xbc, 0x60,
+    0xb4, 0x13, 0x72, 0x7c, 0xb5, 0xae, 0xae, 0x7c, 0x7c, 0x65, 0xa2, 0x6c, 0x64, 0x85,
+];
+
+const DEFAULT_TRIPLET: u8 = PALETTE_SELECTIONS[0] & 31;
+
+pub(super) struct BootHandoff {
+    pub div: u16,
+    pub extra_chime_dots: i32,
+    pub lcd_frame_dot: u32,
+}
+
+#[derive(Clone, Copy)]
+pub(super) struct BootColorization {
+    pub(super) checksum: u8,
+    triplet: u8,
+    routing: u8,
+    setup_dots: i32,
+}
+
+impl Default for BootColorization {
+    fn default() -> Self {
+        Self {
+            checksum: 0,
+            triplet: DEFAULT_TRIPLET,
+            routing: PALETTE_SELECTIONS[0] >> 5,
+            setup_dots: 0,
+        }
+    }
+}
+
+impl BootColorization {
+    pub(super) fn from_header(rom: &[u8]) -> Self {
+        let old_licensee = rom.get(0x14b).copied();
+        let new_licensee = rom.get(0x144..0x146);
+        let mut boot = Self::default();
+        if old_licensee == Some(0x33) {
+            // The second ASCII digit is checked only after a leading '0'.
+            boot.setup_dots = if new_licensee.is_some_and(|code| code[0] == b'0') {
+                32
+            } else {
+                -4
+            };
+            if new_licensee != Some(b"01") {
+                return boot;
+            }
+        } else if old_licensee != Some(1) {
+            return boot;
+        }
+        let title = &rom[0x134..0x144];
+        boot.checksum = title.iter().fold(0u8, |sum, byte| sum.wrapping_add(*byte));
+        let (slot, search_dots) = Self::lookup(boot.checksum, title[3]);
+        let selection = PALETTE_SELECTIONS[slot];
+        boot.triplet = selection & 31;
+        boot.routing = selection >> 5;
+        // The firmware shuffles all 30 triplets. Each clear OBJ-select bit
+        // takes six additional M-cycles to move and restore the source pointer.
+        // Replacing OBJ1 with the second source takes another nine M-cycles.
+        let shuffle = 24 * (2 - (boot.routing & 3).count_ones() as i32)
+            + 36 * i32::from(boot.routing & 4 != 0);
+        boot.setup_dots += search_dots + 30 * shuffle;
+        boot
+    }
+
+    fn lookup(checksum: u8, fourth: u8) -> (usize, i32) {
+        // Dots relative to bypassing the licensed-title branch. A failed
+        // comparison in the checksum loop costs 12 M-cycles.
+        let Some(mut slot) = CHECKSUMS.iter().position(|&value| value == checksum) else {
+            return (0, 4360);
+        };
+        let mut dots = 600 + 48 * slot as i32;
+        if slot < FIRST_AMBIGUOUS {
+            return (slot, dots);
+        }
+        dots += 72; // Set up the fourth-letter column.
+        while let Some(&letter) = FOURTH_LETTERS.get(slot - FIRST_AMBIGUOUS) {
+            if letter == fourth {
+                return (slot, dots);
+            }
+            slot += LETTER_COLUMNS;
+            dots += 92;
+        }
+        // The last comparison exits to the default palette.
+        (0, dots - 40)
+    }
+
+    // The compatibility firmware searches this two-entry table before returning.
+    pub(super) fn logo_tilemap_entry(self) -> Option<usize> {
+        [0x58, 0x43].iter().position(|&sum| sum == self.checksum)
+    }
+
+    pub(super) fn handoff(self, native: bool, model: Model) -> BootHandoff {
+        let mut finish = 4 * i32::from(model.is_agb());
+        if !native {
+            // AddPalTripletOffset advances one 24-byte triplet per eight M-cycles.
+            finish += (i32::from(self.triplet) - i32::from(DEFAULT_TRIPLET)) * 32;
+            // Writing the DMG logo tilemap clobbers the search-loop counter;
+            // $43 matches the second entry, one iteration later than $58.
+            if let Some(entry) = self.logo_tilemap_entry() {
+                finish += 1400 + 40 * entry as i32;
+            }
+        }
+        // CGB0 spends 524 extra dots before the last chime (logo copy,
+        // wave setup and WRAM stores differ). It uses the same palette loops.
+        let setup = self.setup_dots + 524 * i32::from(model == Model::Cgb(CgbRevision::Rev0));
+        let after_lcd = if native { finish } else { 2012 + finish };
+        BootHandoff {
+            div: (0x1ea0 + setup + after_lcd) as u16,
+            extra_chime_dots: finish,
+            // Native firmware hands off on line 144. The compatibility
+            // path runs after the LCD starts and advances the active raster.
+            lcd_frame_dot: (144 * 456 + 166 + after_lcd) as u32,
+        }
     }
 }
 
@@ -145,12 +165,16 @@ const PAL_60: ScratchPalette = (0x60, [0x53ff, 0x4a5f, 0x7e52, 0x0000]);
 const PAL_68: ScratchPalette = (0x68, [0x4fff, 0x7ed2, 0x3a4c, 0x1ce0]);
 const PAL_70: ScratchPalette = (0x70, [0x03ed, 0x7fff, 0x255f, 0x0000]);
 const PAL_78: ScratchPalette = (0x78, [0x036a, 0x021f, 0x03ff, 0x7fff]);
+const PAL_7F: ScratchPalette = (0x7f, [0xff7f, 0xdf7f, 0x1201, 0x0001]);
 const PAL_80: ScratchPalette = (0x80, [0x7fff, 0x01df, 0x0112, 0x0000]);
 const PAL_88: ScratchPalette = (0x88, [0x231f, 0x035f, 0x00f2, 0x0009]);
 const PAL_90: ScratchPalette = (0x90, [0x7fff, 0x03ea, 0x011f, 0x0000]);
 const PAL_98: ScratchPalette = (0x98, [0x299f, 0x001a, 0x000c, 0x0000]);
 const PAL_A0: ScratchPalette = (0xa0, [0x7fff, 0x027f, 0x001f, 0x0000]);
 const PAL_A8: ScratchPalette = (0xa8, [0x7fff, 0x03e0, 0x0206, 0x0120]);
+const PAL_B0: ScratchPalette = (0xb0, [0x7fff, 0x7eeb, 0x001f, 0x7c00]);
+const PAL_B6: ScratchPalette = (0xb6, [0x7c00, 0x7fff, 0x3fff, 0x7e00]);
+const PAL_B8: ScratchPalette = (0xb8, [0x7fff, 0x3fff, 0x7e00, 0x001f]);
 const PAL_BF: ScratchPalette = (0xbf, [0xff00, 0xff7f, 0x1f03, 0x0000]);
 const PAL_C0: ScratchPalette = (0xc0, [0x7fff, 0x03ff, 0x001f, 0x0000]);
 const PAL_C8: ScratchPalette = (0xc8, [0x03ff, 0x001f, 0x000c, 0x0000]);
@@ -162,81 +186,85 @@ const PAL_E8: ScratchPalette = (0xe8, [0x7fff, 0x1bef, 0x6180, 0x0000]);
 // The final object selector reads beyond the palette table (WRAM $DCB8).
 const PAL_FF: ScratchPalette = (0xff, [0x2120, 0x8022, 0x8281, 0x1110]);
 
-/// Populate the palette selectors at $D900 and their RGB555 copies at $DA00.
-pub(super) fn init_palette_scratch(wram: &mut [u8; 0x1000]) {
-    // Both sprite slots get the object palette. The last six slots use palette zero.
-    const PAIRS: [(ScratchPalette, ScratchPalette); 32] = [
-        (PAL_80, PAL_40),
-        (PAL_88, PAL_68),
-        (PAL_DE, PAL_70),
-        (PAL_DE, PAL_78),
-        (PAL_20, PAL_38),
-        (PAL_20, PAL_90),
-        (PAL_20, PAL_A0),
-        (PAL_E0, PAL_C0),
-        (PAL_98, PAL_48),
-        (PAL_80, PAL_50),
-        (PAL_1E, PAL_58),
-        (PAL_20, PAL_E0),
-        (PAL_88, PAL_10),
-        (PAL_20, PAL_10),
-        (PAL_20, PAL_18),
-        (PAL_E0, PAL_00),
-        (PAL_18, PAL_20),
-        (PAL_A8, PAL_20),
-        (PAL_18, PAL_00),
-        (PAL_20, PAL_D8),
-        (PAL_C8, PAL_E0),
-        (PAL_00, PAL_40),
-        (PAL_28, PAL_28),
-        (PAL_18, PAL_60),
-        (PAL_20, PAL_E0),
-        (PAL_00, PAL_08),
-        (PAL_E0, PAL_30),
-        (PAL_D0, PAL_D0),
-        (PAL_20, PAL_E8),
-        (PAL_FF, PAL_BF),
-        (PAL_00, PAL_00),
-        (PAL_00, PAL_00),
-    ];
-    let slots = PAIRS.into_iter().flat_map(|(obj, bg)| [obj, obj, bg]);
-    for (index, (offset, colors)) in slots.enumerate() {
-        wram[0x900 + index] = offset;
-        let start = 0xa00 + index * 8;
-        for (word, rgb) in wram[start..start + 8]
-            .as_chunks_mut::<2>()
-            .0
-            .iter_mut()
-            .zip(colors)
-        {
-            *word = rgb.to_le_bytes();
-        }
-    }
-}
+// Boot work RAM contains 30 shuffled triplets followed by six zero selectors.
+// With independent OBJ0/OBJ1 routing (flags 5), the work area exposes all
+// three source offsets. The final triplet straddles the end of the table.
+const TRIPLETS: [[ScratchPalette; 3]; 30] = [
+    [PAL_80, PAL_B0, PAL_40],
+    [PAL_88, PAL_20, PAL_68],
+    [PAL_DE, PAL_00, PAL_70],
+    [PAL_DE, PAL_20, PAL_78],
+    [PAL_20, PAL_20, PAL_38],
+    [PAL_20, PAL_B0, PAL_90],
+    [PAL_20, PAL_B0, PAL_A0],
+    [PAL_E0, PAL_B0, PAL_C0],
+    [PAL_98, PAL_B6, PAL_48],
+    [PAL_80, PAL_E0, PAL_50],
+    [PAL_1E, PAL_1E, PAL_58],
+    [PAL_20, PAL_B8, PAL_E0],
+    [PAL_88, PAL_B0, PAL_10],
+    [PAL_20, PAL_00, PAL_10],
+    [PAL_20, PAL_E0, PAL_18],
+    [PAL_E0, PAL_18, PAL_00],
+    [PAL_18, PAL_E0, PAL_20],
+    [PAL_A8, PAL_E0, PAL_20],
+    [PAL_18, PAL_E0, PAL_00],
+    [PAL_20, PAL_18, PAL_D8],
+    [PAL_C8, PAL_18, PAL_E0],
+    [PAL_00, PAL_E0, PAL_40],
+    [PAL_28, PAL_28, PAL_28],
+    [PAL_18, PAL_E0, PAL_60],
+    [PAL_20, PAL_18, PAL_E0],
+    [PAL_00, PAL_00, PAL_08],
+    [PAL_E0, PAL_18, PAL_30],
+    [PAL_D0, PAL_D0, PAL_D0],
+    [PAL_20, PAL_E0, PAL_E8],
+    [PAL_FF, PAL_7F, PAL_BF],
+];
 
-/// Divider value and extra clocks after the chime relative to the unlicensed
-/// default-palette path for the same cartridge mode.
-pub(crate) fn handoff(rom: &[u8], native: bool, agb: bool) -> (u16, i32) {
-    let old = rom.get(0x14b).copied().unwrap_or(0);
-    let new = rom.get(0x144..0x146).unwrap_or(&[]);
-    let mut setup = match (old, new.first()) {
-        (0x33, Some(b'0')) => 32,
-        (0x33, _) => -4,
-        _ => 0,
-    };
-    let mut finish = 0;
-    if old == 1 || (old == 0x33 && new == b"01") {
-        let title = &rom[0x134..0x144];
-        let sum = title.iter().fold(0u8, |sum, &c| sum.wrapping_add(c));
-        let (lookup, compat_install) = title_phase_deltas(sum, title[3]);
-        setup += lookup;
-        if !native {
-            finish += compat_install;
+impl BootColorization {
+    fn routed_triplet(self, index: usize) -> [ScratchPalette; 3] {
+        let [first, second, bg] = TRIPLETS[index];
+        let obj0 = if self.routing & 1 != 0 { first } else { bg };
+        let obj1 = if self.routing & 4 != 0 {
+            second
+        } else if self.routing & 2 != 0 {
+            first
+        } else {
+            bg
+        };
+        [obj0, obj1, bg]
+    }
+
+    pub(super) fn colors(self) -> [[u16; 4]; 3] {
+        self.routed_triplet(usize::from(self.triplet))
+            .map(|(_, colors)| colors)
+    }
+
+    pub(super) fn init_scratch(self, wram: &mut [u8; 0x1000], revision_zero: bool) {
+        wram[0] = self.checksum;
+        wram[8] = self.triplet;
+        wram[11] = self.routing;
+        if revision_zero {
+            wram[6] = self.triplet;
+            wram[9] = self.routing;
+        }
+        let slots = (0..TRIPLETS.len())
+            .flat_map(|i| self.routed_triplet(i))
+            .chain([PAL_00; 6]);
+        for (index, (offset, colors)) in slots.enumerate() {
+            wram[0x900 + index] = offset;
+            let start = 0xa00 + index * 8;
+            for (word, rgb) in wram[start..start + 8]
+                .as_chunks_mut::<2>()
+                .0
+                .iter_mut()
+                .zip(colors)
+            {
+                *word = rgb.to_le_bytes();
+            }
         }
     }
-    finish += 4 * i32::from(agb);
-    let base = if native { 0x1ea0 } else { 0x267c };
-    ((base + setup + finish) as u16, finish)
 }
 
 #[cfg(test)]

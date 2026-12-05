@@ -197,10 +197,6 @@ pub(crate) enum OamBugAccess {
     ReadDuringIncDec,
 }
 
-// The revision-0 boot approximation retains its existing hold and half-cycle
-// phase. DMG A/B/C use the exact running LCD handoff state below.
-const BOOT_HOLD_CYCLES_DMG0: u16 = 8194;
-
 const DMG_STARTUP_STAGE0_END: u16 = 80;
 const DMG_STARTUP_STAGE1_END: u16 = 252;
 const DMG_STARTUP_STAGE2_END: u16 = 456;
@@ -408,7 +404,7 @@ pub struct Ppu {
     stat_mode_delay: u8,
     mode3_target_cycles: u16,
     mode0_target_cycles: u16,
-    // Boot handoff and CGB speed switching can pause the LCD clock.
+    // A CGB speed switch can shift the LCD strobe by one dot.
     clock_hold_cycles: u16,
     // The native renderer's dot origin is established by the LCD-enable
     // write. A running LCD retains that origin when the CPU changes speed.
@@ -2605,15 +2601,12 @@ impl Ppu {
         self.wy_matched = false;
         self.cgb_lcd_startup = false;
 
+        self.stat = 0x80;
+        self.lyc = 0;
+        self.clock_hold_cycles = 0;
         if self.cgb() {
-            self.stat = 0x80;
-            self.set_mode(MODE_VBLANK);
-            // Physical LCD phase at the skipped CGB boot handoff. LY and
-            // coincidence reads have their own offsets from this clock.
-            self.mode_clock = 166;
-            self.ly = 0x90;
-            self.ly_for_comparison = 0x90;
-            self.lyc = 0;
+            let timing = crate::cgb_boot::BootColorization::default().handoff(true, self.model);
+            self.set_boot_vblank_phase(timing.lcd_frame_dot);
             self.bgpi = 0xC0;
             self.obpi = 0xC1;
             // The native bootstrap fills all eight BG palettes with white.
@@ -2622,40 +2615,22 @@ impl Ppu {
                 .0
                 .fill(0x7fffu16.to_le_bytes());
             self.refresh_cgb_bg_color_table();
-            self.clock_hold_cycles = 0;
         } else {
-            self.stat = 0x80;
-            match dmg_revision.unwrap_or_default() {
-                DmgRevision::Rev0 => {
-                    // Keep the older revision's separate boot approximation.
-                    self.set_mode(MODE_TRANSFER);
-                    self.ly = 0x01;
-                    self.ly_for_comparison = 0x01;
-                    self.lyc = 0x00;
-                    self.clock_hold_cycles = BOOT_HOLD_CYCLES_DMG0;
-                }
-                DmgRevision::RevA | DmgRevision::RevB | DmgRevision::RevC => {
-                    // The boot ROM hands off late in physical line 153, after
-                    // readable LY and the coincidence comparator reset to 0.
-                    // Keep the LCD running: GBMicrotest samples these first
-                    // dots, while Mooneye reads LY=10 much later in its setup.
-                    self.set_mode(MODE_VBLANK);
-                    self.mode_clock = 398;
-                    self.ly = 153;
-                    self.ly_for_comparison = 0;
-                    self.cgb_line153_ly0_triggered = true;
-                    self.lyc = 0;
-                    self.clock_hold_cycles = 0;
-                }
-            }
+            // Both DMG boot programs leave the LCD running. At cartridge
+            // entry DMG0 is on line 145; the later firmware is on line 153
+            // after readable LY and the coincidence comparator reset to zero.
+            let frame_dot = match dmg_revision.unwrap_or_default() {
+                DmgRevision::Rev0 => 145 * 456 + 94,
+                _ => 153 * 456 + 398,
+            };
+            self.set_boot_vblank_phase(frame_dot);
         }
 
-        self.lyc_eq_ly = self.ly_for_comparison == self.lyc;
         self.stat_irq_line = false;
         self.dmg_mode2_vblank_irq_pending = false;
     }
 
-    pub(crate) fn apply_sgb_boot_phase(&mut self, frame_dot: u32) {
+    pub(crate) fn set_boot_vblank_phase(&mut self, frame_dot: u32) {
         self.ly = (frame_dot / 456) as u8;
         self.mode_clock = (frame_dot % 456) as u16;
         self.set_mode(MODE_VBLANK);
@@ -2672,7 +2647,7 @@ impl Ppu {
     /// execution and starting directly in post-boot state.
     ///
     /// `logo` is the cartridge-header logo slice (normally `0x0104..0x0134`).
-    pub(crate) fn apply_dmg_post_boot_vram(&mut self, logo: &[u8]) {
+    pub(crate) fn apply_dmg_post_boot_vram(&mut self, logo: &[u8], write_logo_map: bool) {
         let mut addr = DMG_BOOT_LOGO_VRAM_BASE;
         for i in 0..DMG_BOOT_LOGO_BYTES {
             let src = logo.get(i).copied().unwrap_or(0);
@@ -2688,10 +2663,8 @@ impl Ppu {
             self.vram[0][DMG_BOOT_TRADEMARK_VRAM_BASE + i * 2] = b;
         }
 
-        // The DMG boot ROM explicitly primes map entries around $9910/$992F.
-        // Keep that map initialization DMG-only; CGB post-boot DMG-compat
-        // palette mode does not rely on this DMG tilemap priming.
-        if self.cgb() {
+        // CGB compatibility firmware uses this same map for selected titles.
+        if !write_logo_map {
             return;
         }
 
@@ -2731,16 +2704,15 @@ impl Ppu {
     /// compatibility mode. These values are based on the behavior of the
     /// official boot ROM.
     pub fn apply_dmg_compatibility_palettes(&mut self) {
-        const OBJ_PAL: [u16; 4] = [0x7FFF, 0x421F, 0x1CF2, 0x0000];
-        const BG_PAL: [u16; 4] = [0x7FFF, 0x1BEF, 0x6180, 0x0000];
+        self.install_dmg_compatibility_palettes(
+            crate::cgb_boot::BootColorization::default().colors(),
+        );
+    }
 
-        let (obj0, rest) = self.obpd.split_at_mut(8);
-        let (obj1, _) = rest.split_at_mut(8);
-        Self::write_palette(obj0, OBJ_PAL);
-        Self::write_palette(obj1, OBJ_PAL);
-
-        let (bg0, _) = self.bgpd.split_at_mut(8);
-        Self::write_palette(bg0, BG_PAL);
+    pub(super) fn install_dmg_compatibility_palettes(&mut self, [obj0, obj1, bg]: [[u16; 4]; 3]) {
+        Self::write_palette(&mut self.obpd[..8], obj0);
+        Self::write_palette(&mut self.obpd[8..16], obj1);
+        Self::write_palette(&mut self.bgpd[..8], bg);
 
         // The boot ROM wrote four BG and eight OBJ colors with auto-increment.
         self.bgpi = 0x88;

@@ -77,7 +77,7 @@ fn palette_inspection_only_reads_data_ports_without_changing_indices() {
 }
 
 #[test]
-fn lcd_restart_discards_boot_hold() {
+fn lcd_restart_begins_at_dot_zero_on_each_revision() {
     for model in [
         Model::Dmg(DmgRevision::Rev0),
         Model::Dmg(DmgRevision::RevC),
