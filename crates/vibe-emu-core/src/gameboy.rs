@@ -61,8 +61,9 @@ pub(crate) struct BootHandoffSnapshot {
 pub struct GameBoy {
     /// CPU core.
     pub(crate) cpu: Cpu,
-    /// Memory map and attached devices (PPU/APU/timer/cartridge/etc).
-    pub(crate) mmu: Mmu,
+    /// Keep device storage on the heap so returning the machine through a
+    /// fallible constructor also fits on a Windows main-thread stack.
+    pub(crate) mmu: Box<Mmu>,
     /// Hardware model and revision of the emulated system.
     pub(crate) model: Model,
 }
@@ -128,7 +129,7 @@ impl GameBoy {
     pub fn new(model: Model) -> Self {
         Self {
             cpu: Cpu::new(model),
-            mmu: Mmu::new(model),
+            mmu: Box::new(Mmu::new(model)),
             model,
         }
     }
@@ -140,7 +141,7 @@ impl GameBoy {
     pub fn new_power_on(model: Model) -> Self {
         Self {
             cpu: Cpu::new_power_on(),
-            mmu: Mmu::new_power_on(model),
+            mmu: Box::new(Mmu::new_power_on(model)),
             model,
         }
     }

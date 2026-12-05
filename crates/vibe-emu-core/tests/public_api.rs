@@ -27,6 +27,32 @@ fn machine(program: &[u8]) -> GameBoy {
     .unwrap()
 }
 
+#[test]
+fn an_embedded_machine_can_boot_reset_and_restore_on_a_one_mib_stack() {
+    std::thread::Builder::new()
+        .stack_size(1024 * 1024)
+        .spawn(|| {
+            for model in [Model::default(), Model::Agb, Model::Sgb] {
+                let boot_size = if model.is_cgb() { 0x900 } else { 0x100 };
+                let cart = Cartridge::try_from_bytes(vec![0; 0x8000]).unwrap();
+                let mut gb =
+                    GameBoy::with_cartridge(model, cart, Some(vec![0; boot_size])).unwrap();
+                assert_eq!(gb.inspect().cpu().pc, 0);
+                gb.reset();
+                assert_eq!(gb.inspect().cpu().pc, 0x100);
+                let state = gb.save_state_at(UNIX_EPOCH).unwrap();
+                gb.reset_power_on();
+                assert!(gb.inspect().boot_mapped());
+                gb.load_state(&state).unwrap();
+                assert_eq!(gb.inspect().cpu().pc, 0x100);
+                assert!(!gb.inspect().boot_mapped());
+            }
+        })
+        .unwrap()
+        .join()
+        .unwrap();
+}
+
 fn point(trigger: WatchpointTrigger, addr: u16) -> Watchpoint {
     Watchpoint {
         id: 7,

@@ -37,7 +37,7 @@ pub struct Metadata {
 #[serde(remote = "GameBoy")]
 struct MachineWire {
     cpu: crate::cpu::Cpu,
-    mmu: crate::mmu::Mmu,
+    mmu: Box<crate::mmu::Mmu>,
     model: Model,
 }
 
