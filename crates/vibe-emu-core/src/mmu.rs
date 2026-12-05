@@ -13,6 +13,7 @@ use crate::ppu::OamBugAccess;
 mod sgb2_bus;
 pub use sgb2_bus::{Sgb2BusCycle, Sgb2BusPins};
 
+#[cfg(feature = "ppu-trace")]
 fn env_bool_or_false(var: &str) -> bool {
     std::env::var_os(var)
         .map(|v| {
@@ -29,23 +30,11 @@ fn trace_oambug_enabled() -> bool {
     *ENABLED.get_or_init(|| env_bool_or_false("VIBEEMU_TRACE_OAMBUG"))
 }
 
-#[cfg(not(feature = "ppu-trace"))]
-#[inline]
-fn trace_oambug_enabled() -> bool {
-    false
-}
-
 #[cfg(feature = "ppu-trace")]
 fn trace_lcdc_enabled() -> bool {
     use std::sync::OnceLock;
     static ENABLED: OnceLock<bool> = OnceLock::new();
     *ENABLED.get_or_init(|| env_bool_or_false("VIBEEMU_TRACE_LCDC"))
-}
-
-#[cfg(not(feature = "ppu-trace"))]
-#[inline]
-fn trace_lcdc_enabled() -> bool {
-    false
 }
 
 const WRAM_BANK_SIZE: usize = 0x1000;
@@ -1157,6 +1146,7 @@ impl Mmu {
             0xFE00..=0xFE9F => {
                 if self.ppu.oam_read_accessible_at_speed(self.key1 & 0x80 != 0) {
                     let val = self.ppu.oam[(addr - 0xFE00) as usize];
+                    #[cfg(feature = "ppu-trace")]
                     if trace_oambug_enabled() && self.ppu.lcd_enabled() {
                         let pc_str = self
                             .last_cpu_pc
@@ -1180,6 +1170,7 @@ impl Mmu {
                     val
                 } else {
                     if !self.model.is_cgb() {
+                        #[cfg(feature = "ppu-trace")]
                         if trace_oambug_enabled() {
                             let pc_str = self
                                 .last_cpu_pc
@@ -1467,6 +1458,7 @@ impl Mmu {
         match addr {
             0x8000..=0x9FFF => {
                 let allow = self.ppu.vram_write_accessible();
+                #[cfg(feature = "ppu-trace")]
                 if trace_lcdc_enabled() && val == 0x81 {
                     let pc_str = self
                         .last_cpu_pc
@@ -1521,6 +1513,7 @@ impl Mmu {
                 let allow = self
                     .ppu
                     .oam_write_accessible_at_speed(self.key1 & 0x80 != 0);
+                #[cfg(feature = "ppu-trace")]
                 if trace_lcdc_enabled() && val == 0x81 {
                     let pc_str = self
                         .last_cpu_pc
@@ -1544,6 +1537,7 @@ impl Mmu {
                     self.ppu.write_oam_byte(addr, val);
                 } else if !self.model.is_cgb() {
                     let access = OamBugAccess::Write;
+                    #[cfg(feature = "ppu-trace")]
                     if trace_oambug_enabled() {
                         let pc_str = self
                             .last_cpu_pc
@@ -1609,6 +1603,7 @@ impl Mmu {
                 let lcd_was_on = self.ppu.lcd_enabled();
                 let was_hblank = self.ppu.in_hblank();
                 let old = self.ppu.read_reg(0xFF40);
+                #[cfg(feature = "ppu-trace")]
                 if trace_lcdc_enabled() {
                     let pc_str = self
                         .last_cpu_pc

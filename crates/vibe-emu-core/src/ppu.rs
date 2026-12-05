@@ -2304,6 +2304,7 @@ impl Ppu {
         self.update_lyc_compare();
     }
 
+    #[cfg(feature = "ppu-trace")]
     pub(crate) fn debug_oam_bug_snapshot(&self) -> (u8, u16, Option<usize>, Option<usize>) {
         (
             self.mode,
