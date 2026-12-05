@@ -103,7 +103,7 @@ impl StateStore {
         let candidate = gb.prepare_state(bytes)?;
         let recovery = gb.save_state()?;
         write_atomic(&self.path(Slot::Recovery)?, &recovery)?;
-        gb.install_state(candidate);
+        gb.install_state(*candidate);
         Ok(())
     }
 

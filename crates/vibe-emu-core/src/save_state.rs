@@ -243,11 +243,11 @@ impl GameBoy {
     /// The current machine and its host connections survive any failure.
     pub fn load_state(&mut self, bytes: &[u8]) -> io::Result<()> {
         let next = self.prepare_state(bytes)?;
-        self.install_state(next);
+        self.install_state(*next);
         Ok(())
     }
 
-    pub(crate) fn install_state(&mut self, mut next: Box<GameBoy>) {
+    pub(crate) fn install_state(&mut self, mut next: GameBoy) {
         next.mmu
             .cart
             .as_mut()
@@ -260,7 +260,7 @@ impl GameBoy {
         next.mmu.observer = self.mmu.observer.take();
         next.mmu.watchpoints = std::mem::take(&mut self.mmu.watchpoints);
         next.mmu.watchpoints.clear_hit();
-        *self = *next;
+        *self = next;
     }
 }
 
