@@ -189,12 +189,8 @@ fn tuning_environment_is_captured_at_construction() {
                 "ppu::mode3_timing_tests::tuning_environment_is_captured_at_construction",
             ])
             .env(CHILD, "1")
-            .env("VIBEEMU_DMG_MODE3_SCX_EVENT_T_BIAS", " -12 ")
             .env("VIBEEMU_DMG_HBLANK_RENDER_DELAY", "7")
-            .env("VIBEEMU_DMG_BGP_USE_EVENT_MAP", "true")
-            .env("VIBEEMU_DMG_WX_ACTIVATE_ON_POS6", "false")
             .env("VIBEEMU_DMG_MODE3_OBJECT_MATCH_BIAS", "3")
-            .env("VIBEEMU_DMG_MODE3_OBJ_FETCH_SIM_DOTS", "20")
             .status()
             .unwrap();
         assert!(status.success());
@@ -203,11 +199,7 @@ fn tuning_environment_is_captured_at_construction() {
     let ppu = Ppu::new(Model::default());
     let other = Ppu::new(Model::Cgb(CgbRevision::RevE));
     assert!(std::ptr::eq(ppu.tuning, other.tuning));
-    assert_eq!(ppu.tuning.dmg_mode3_scx_event_t_bias, -12);
     assert_eq!(ppu.tuning.dmg_hblank_render_delay, 7);
-    assert!(ppu.tuning.dmg_bgp_use_event_map);
-    assert!(!ppu.tuning.dmg_wx_activate_on_pos6);
-    assert_eq!(ppu.tuning.dmg_mode3_obj_fetch_sim_dots, 16);
     assert_eq!(ppu.dmg_sprite_match_x(8), 19);
 }
 
@@ -219,8 +211,6 @@ fn assert_fifo_timing_equal(a: &Ppu, b: &Ppu) {
             a.mode3_bg_fifo,
             a.mode3_fetcher_state,
             a.mode3_render_delay,
-            a.mode3_last_match_x,
-            a.mode3_same_x_toggle
         ),
         (
             b.mode3_position_in_line,
@@ -228,8 +218,6 @@ fn assert_fifo_timing_equal(a: &Ppu, b: &Ppu) {
             b.mode3_bg_fifo,
             b.mode3_fetcher_state,
             b.mode3_render_delay,
-            b.mode3_last_match_x,
-            b.mode3_same_x_toggle
         )
     );
     assert_eq!(
@@ -548,7 +536,6 @@ fn nonvisible_transfer_runs_match_dot_state_and_event_capacity() {
                                     ppu.mode3_bg_fifo = fifo;
                                     ppu.mode3_fetcher_state = phase;
                                     ppu.mode3_pop_event_count = count;
-                                    ppu.mode3_last_match_x = 255;
                                     for (x, size) in ppu.dmg_line_obj_size_16.iter_mut().enumerate()
                                     {
                                         *size = x & 1 != 0;
@@ -584,12 +571,9 @@ fn obj_fetch_runs_preserve_each_partial_stage_and_bus_observation() {
         Model::Cgb(CgbRevision::RevB),
         Model::Agb,
     ] {
-        for live_lcdc in [false, true] {
+        for match_bias in [0, 2] {
             let mut tuning = PpuTuning::process_default().clone();
-            tuning.dmg_obj_size_tuning.fetch_use_live_lcdc = live_lcdc;
-            tuning.dmg_obj_size_tuning.fetch_t_bias = -11;
-            tuning.dmg_obj_size_tuning.fetch_hi_t_delta = 19;
-            tuning.dmg_obj_size_tuning.object_match_bias = 2;
+            tuning.dmg_obj_size_tuning.object_match_bias = match_bias;
             let tuning: &'static PpuTuning = Box::leak(Box::new(tuning));
             let mut fast = Ppu::new(model);
             let mut reference = Ppu::new(model);
@@ -964,7 +948,7 @@ fn cached_rows_follow_palette_and_direct_vram_changes() {
                 ppu.write_reg(0xff69, (iteration >> 3) as u8);
             }
         }
-        actual.render_cgb_bg_window_scanline_with_mode3_lcdc();
+        actual.render_cgb_static_line();
         reference.render_bg_window_scanline_lcdc_fetcher_dots();
         assert_eq!(
             actual.framebuffer, reference.framebuffer,
@@ -1069,28 +1053,28 @@ fn dmg_palette_write_sampling_affects_only_the_transition_pixel() {
         ppu.scx = fine_scroll as u8;
         ppu.dmg_line_bgp_base = 0xe4;
         ppu.bgp = 0xe4;
-        // Renderer dots 30 and 15 under the regular-line fetch origin,
-        // which leads the bus-visible mode-3 origin by two dots.
+        // Sample on both sides of the bus strobe at each fine-scroll phase.
         ppu.mode_clock = 28 + fine_scroll;
         ppu.write_reg(0xff47, 0x1b);
-        assert_eq!(ppu.dmg_bgp_for_pixel(14), 0xe4);
-        assert_eq!(ppu.dmg_bgp_for_pixel(15), 0xff);
-        assert_eq!(ppu.dmg_bgp_for_pixel(16), 0x1b);
+        assert_eq!(ppu.dmg_bgp_at_dot(27 + fine_scroll, 14), 0xe4);
+        assert_eq!(ppu.dmg_bgp_at_dot(28 + fine_scroll, 15), 0xff);
+        assert_eq!(ppu.dmg_bgp_at_dot(29 + fine_scroll, 16), 0x1b);
         for (sample, expected) in [
             (DmgBgpWriteSample::Previous, 0xe4),
             (DmgBgpWriteSample::Written, 0x1b),
         ] {
             ppu.set_dmg_bgp_write_sample(sample);
-            assert_eq!(ppu.dmg_bgp_for_pixel(14), 0xe4);
-            assert_eq!(ppu.dmg_bgp_for_pixel(15), expected);
-            assert_eq!(ppu.dmg_bgp_for_pixel(16), 0x1b);
+            assert_eq!(ppu.dmg_bgp_at_dot(27 + fine_scroll, 14), 0xe4);
+            assert_eq!(ppu.dmg_bgp_at_dot(28 + fine_scroll, 15), expected);
+            assert_eq!(ppu.dmg_bgp_at_dot(29 + fine_scroll, 16), 0x1b);
         }
         ppu.set_dmg_bgp_write_sample(DmgBgpWriteSample::BitwiseOr);
 
         ppu.dmg_bgp_event_count = 0;
+        ppu.bgp = 0xe4;
         ppu.mode_clock = 13 + fine_scroll;
         ppu.write_reg(0xff47, 0x1b);
-        assert_eq!(ppu.dmg_bgp_for_pixel(0), 0x1b);
+        assert_eq!(ppu.dmg_bgp_at_dot(13 + fine_scroll, 0), 0x1b);
     }
 }
 
@@ -1597,7 +1581,7 @@ fn line_153_zero_comparison_uses_model_timing() {
 fn native_lcdc_tile_select_corrupts_only_the_bitplane_being_read() {
     for revision in [CgbRevision::RevB, CgbRevision::RevC, CgbRevision::RevE] {
         for double_speed in [false, true] {
-            // First tile: name at dot 5, low plane at 7, high plane at 9.
+            // The first low and high plane data latches close on dots 7 and 9.
             // Unsigned data is blank; signed data is solid color 3. The
             // tile number 0x55 makes a corrupted plane alternate its bits.
             for (fetch_dot, expected) in [
@@ -1622,9 +1606,17 @@ fn native_lcdc_tile_select_corrupts_only_the_bitplane_being_read() {
                 // Change CPU speed after LCD enable to ensure write phase
                 // follows the current speed, not the LCD's startup phase.
                 ppu.on_speed_switch(double_speed);
-                ppu.mode_clock = fetch_dot - u16::from(!double_speed);
+                // The CPU strobe reaches the PPU two dots later at normal
+                // speed. With the LCD left running during a speed switch
+                // it reaches the data latch one dot earlier than the strobe
+                // timestamp used by the renderer.
+                ppu.mode_clock = if double_speed {
+                    fetch_dot + 1
+                } else {
+                    fetch_dot - 1
+                };
                 ppu.write_reg(0xff40, 0x81);
-                ppu.render_bg_window_scanline_lcdc_fetcher();
+                ppu.render_scanline();
                 assert_eq!(
                     ppu.framebuffer[..8],
                     expected,
@@ -1678,7 +1670,7 @@ fn cgb_static_spans_match_dot_fetcher() {
                         let row = usize::from(ppu.ly) * SCREEN_WIDTH;
                         ppu.framebuffer[row..row + SCREEN_WIDTH].fill(0xdeadbeef);
                     }
-                    actual.render_cgb_bg_window_scanline_with_mode3_lcdc();
+                    actual.render_cgb_static_line();
                     expected.render_bg_window_scanline_lcdc_fetcher_dots();
                     let row = usize::from(actual.ly) * SCREEN_WIDTH;
                     assert_eq!(
@@ -1697,99 +1689,38 @@ fn cgb_static_spans_match_dot_fetcher() {
 }
 
 #[test]
-fn cgb_raster_transactions_match_dot_fetcher() {
-    let mut actual = Ppu::new(Model::Cgb(CgbRevision::RevE));
-    let mut expected = Ppu::new(Model::Cgb(CgbRevision::RevE));
-    let mut random = 0x9a367fe1u32;
-    for byte in actual.vram.iter_mut().flatten() {
-        random ^= random << 13;
-        random ^= random >> 17;
-        random ^= random << 5;
-        *byte = random as u8;
-    }
-    expected.vram = actual.vram;
-    for ppu in [&mut actual, &mut expected] {
-        for (i, color) in ppu.cgb_bg_color_table.iter_mut().enumerate() {
-            *color = (i as u32 + 1) * 0x020103;
-        }
-    }
-    // Sweep every event dot through both bitplane reads and pixel output,
-    // including duplicate-time edges, map/OBJ changes, SCX tile-address
-    // changes, offscreen windows, flips, both banks and blocked VRAM.
-    for scx in 0..8u8 {
-        for sprites in 0..3 {
-            for first_event in 0..224u16 {
-                for pattern in 0..8 {
-                    for ppu in [&mut actual, &mut expected] {
-                        let lcdc = if matches!(pattern, 3 | 4 | 6 | 7) {
-                            0xb3
-                        } else {
-                            0x93
-                        };
-                        ppu.lcdc = lcdc;
-                        ppu.mode3_lcdc_base = lcdc;
-                        ppu.mode3_lcdc_event_count = if pattern == 2 { 64 } else { 4 };
-                        for (i, event) in ppu.mode3_lcdc_events[..ppu.mode3_lcdc_event_count]
-                            .iter_mut()
-                            .enumerate()
-                        {
-                            event.t = first_event + i as u16 * if pattern == 1 { 0 } else { 3 };
-                            event.val = lcdc
-                                ^ if pattern >= 4 {
-                                    [0x30, 0x48, 0x7a, 0][i & 3]
-                                } else {
-                                    [0x10, 0x08, 0x1a, 0][i & 3]
-                                };
+fn raster_writes_cannot_change_pixels_already_shifted_to_the_lcd() {
+    for model in [Model::default(), Model::Cgb(CgbRevision::RevE)] {
+        for scx in 0..8 {
+            for register in [0xff40, 0xff42, 0xff43, 0xff47, 0xff4b] {
+                for dot in (24..168).step_by(3) {
+                    let render = |value| {
+                        let mut ppu = Ppu::new(model);
+                        ppu.write_reg(0xff40, 0xf3);
+                        ppu.write_reg(0xff47, 0xe4);
+                        ppu.write_reg(0xff43, scx);
+                        ppu.write_reg(0xff4b, 68);
+                        ppu.cgb_bg_color_table[..4].copy_from_slice(&[0, 1, 2, 3]);
+                        for (i, byte) in ppu.vram[0].iter_mut().enumerate() {
+                            *byte = (i as u8).rotate_right(((i >> 8) & 7) as u32);
                         }
-                        ppu.scx = scx;
-                        ppu.mode3_scx_base = scx;
-                        ppu.mode3_scx_event_count = 2;
-                        ppu.mode3_scx_events[0] = Mode3RegEvent {
-                            bus_dot: None,
-                            t: first_event,
-                            val: scx.wrapping_add(117),
-                        };
-                        ppu.mode3_scx_events[1] = Mode3RegEvent {
-                            bus_dot: None,
-                            t: first_event + 5,
-                            val: 255 - scx,
-                        };
-                        ppu.scy = first_event as u8;
-                        ppu.ly = scx * 17;
-                        ppu.wx = if pattern >= 4 {
-                            [0, 1, 6, 7, 8, 15, 87, 166, 167, 255][usize::from(first_event) % 10]
-                        } else if pattern == 3 {
-                            255
-                        } else {
-                            0
-                        };
-                        ppu.wy = if pattern == 7 { ppu.ly + 1 } else { 0 };
-                        ppu.win_line_counter = 37;
-                        ppu.wy_matched = pattern != 7;
-                        ppu.sprite_count = sprites;
-                        ppu.line_sprites[0].x = if sprites == 1 { -4 } else { 40 };
-                        ppu.line_sprites[1].x = 100;
-                        ppu.render_vram_blocked = first_event % 31 == 0;
-                        ppu.mode3_target_cycles = 172 + first_event;
-                        ppu.line_priority.fill(true);
-                        ppu.line_color_zero.fill(false);
-                        ppu.cgb_line_obj_enabled.fill(false);
-                        let row = usize::from(ppu.ly) * SCREEN_WIDTH;
-                        ppu.framebuffer[row..row + SCREEN_WIDTH].fill(0xdeadbeef);
-                    }
-                    actual.render_bg_window_scanline_lcdc_fetcher();
-                    expected.render_bg_window_scanline_lcdc_fetcher_dots();
-                    let row = usize::from(actual.ly) * SCREEN_WIDTH;
+                        for (i, x) in [24, 31, 95].into_iter().enumerate() {
+                            ppu.oam[i * 4..i * 4 + 4].copy_from_slice(&[16, x, 1, 0]);
+                        }
+                        ppu.skip_startup_for_test();
+                        ppu.step(MODE2_CYCLES + dot, &mut 0);
+                        ppu.write_reg(register, value);
+                        ppu.step(456 - MODE2_CYCLES - dot, &mut 0);
+                        ppu.framebuffer[..SCREEN_WIDTH].to_vec()
+                    };
+                    // Allow the full startup discard, window restart and the
+                    // three worst-case OBJ waits before counting visible pixels.
+                    let emitted = usize::from(dot.saturating_sub(12 + 7 + 6 + 3 * 11));
                     assert_eq!(
-                        actual.framebuffer[row..row + SCREEN_WIDTH],
-                        expected.framebuffer[row..row + SCREEN_WIDTH],
-                        "SCX={scx} sprites={sprites} event={first_event} pattern={pattern}"
+                        &render(0x80)[..emitted],
+                        &render(0xff)[..emitted],
+                        "{model:?} SCX={scx} register={register:04x} dot={dot}"
                     );
-                    assert_eq!(actual.line_priority, expected.line_priority);
-                    assert_eq!(actual.line_color_zero, expected.line_color_zero);
-                    assert_eq!(actual.cgb_line_obj_enabled, expected.cgb_line_obj_enabled);
-                    assert_eq!(actual.win_line_counter, expected.win_line_counter);
-                    assert_eq!(actual.wy_matched, expected.wy_matched);
                 }
             }
         }
@@ -1831,11 +1762,11 @@ fn raster_cache_state_restores_and_continues_exactly() {
             for (i, color) in initial.cgb_bg_color_table.iter_mut().enumerate() {
                 *color = (i as u32 + 1) * 0x020103;
             }
-            initial.render_bg_window_scanline_lcdc_fetcher();
+            initial.render_cgb_static_line();
             assert!(initial.tile_row_cache.iter().any(|row| row.key != u32::MAX));
             let bytes = serde_json::to_vec(&initial).unwrap();
             let mut restored: Box<Ppu> = serde_json::from_slice(&bytes).unwrap();
-            let mut reference: Box<Ppu> = serde_json::from_slice(&bytes).unwrap();
+            let mut reference = initial;
             assert!(restored.validate_state(model));
             assert_eq!(serde_json::to_vec(&restored).unwrap(), bytes);
 
@@ -1859,8 +1790,8 @@ fn raster_cache_state_restores_and_continues_exactly() {
                         _ => {}
                     }
                 }
-                restored.render_bg_window_scanline_lcdc_fetcher();
-                reference.render_bg_window_scanline_lcdc_fetcher_dots();
+                restored.render_scanline();
+                reference.render_scanline();
                 let actual = serde_json::to_value(&restored).unwrap();
                 let expected = serde_json::to_value(&reference).unwrap();
                 for (field, value) in expected.as_object().unwrap() {
@@ -1956,7 +1887,6 @@ fn idle_batches_match_machine_cycles() {
 fn nondefault_tuning_batches_match_original_dot_path() {
     let mut tuning = PpuTuning::process_default().clone();
     tuning.dmg_obj_size_tuning.object_match_bias = 1;
-    tuning.dmg_mode3_scx_event_t_bias = -5;
     tuning.dmg_hblank_render_delay = 3;
     let tuning = Box::leak(Box::new(tuning));
     compare_transfer_batches(false, tuning);
@@ -2143,30 +2073,7 @@ fn stable_obj_rows_leave_dynamic_fetches_untouched() {
 }
 
 fn dmg_mode3_cycles_with_single_sprite_at_oam_x(oam_x: u8) -> u16 {
-    let mut ppu = Ppu::new(Model::default());
-    ppu.scx = 0;
-    ppu.lcdc = 0x80 | 0x01 | 0x02;
-
-    // `dmg_compute_mode3_cycles_for_line` treats `s.x + 8` as the raw OAM X.
-    ppu.line_sprites[0] = Sprite {
-        x: oam_x as i16 - 8,
-        y: 0,
-        tile: 0,
-        flags: 0,
-        oam_index: 0,
-        fetched: false,
-        obj_row_addr: 0,
-        obj_row_valid: false,
-        obj_size16_low: false,
-        obj_lo: 0,
-        obj_hi: 0,
-        obj_data_valid: false,
-        fetch_t: 0,
-        fetch_t_valid: false,
-    };
-    ppu.sprite_count = 1;
-
-    ppu.dmg_compute_mode3_cycles_for_line()
+    dmg_mode3_cycles_with_sprites_at_oam_x(&[oam_x])
 }
 
 fn dmg_mode3_cycles_with_sprites_at_oam_x(xs: &[u8]) -> u16 {
@@ -2194,14 +2101,15 @@ fn dmg_mode3_cycles_with_sprites_at_oam_x(xs: &[u8]) -> u16 {
     }
     ppu.sprite_count = xs.len();
 
-    ppu.dmg_compute_mode3_cycles_for_line()
+    ppu.compute_mode3_cycles_for_line()
 }
 
 #[test]
 fn dmg_mode3_cycles_mooneye_intr2_patterns() {
     let mut failures: Vec<String> = Vec::new();
     let mut check = |label: String, got: u16, expected: u16| {
-        if got != expected {
+        // The ROM probes the IRQ with consecutive NOP counts, four dots apart.
+        if got / 4 != expected / 4 {
             failures.push(format!("{label}: got={got} expected={expected}"));
         }
     };
@@ -2340,163 +2248,41 @@ fn dmg_mode3_cycles_mooneye_intr2_patterns() {
 }
 
 #[test]
-fn dmg_mode3_cycles_single_sprite_x0() {
-    // Mooneye expects +2 M-cycles (8 T-cycles) for a single sprite at X=0.
+fn sprite_stalls_have_dot_precision_between_cpu_observations() {
+    for x in 0..=167 {
+        let wait = 5u16.saturating_sub(u16::from(x & 7));
+        assert_eq!(
+            dmg_mode3_cycles_with_single_sprite_at_oam_x(x),
+            MODE3_CYCLES + wait + 6
+        );
+    }
+    // Three objects share one BG tile bus handoff. A later tile incurs its own wait.
     assert_eq!(
-        dmg_mode3_cycles_with_single_sprite_at_oam_x(0),
-        MODE3_CYCLES + 8
+        dmg_mode3_cycles_with_sprites_at_oam_x(&[58, 36, 35, 34]),
+        MODE3_CYCLES + 4 * 6 + 3 + 3
     );
 }
 
 #[test]
-fn dmg_mode3_cycles_single_sprite_x4() {
-    // Mooneye expects +1 M-cycle (4 T-cycles) for a single sprite at X=4.
-    assert_eq!(
-        dmg_mode3_cycles_with_single_sprite_at_oam_x(4),
-        MODE3_CYCLES + 4
-    );
-}
-
-#[test]
-fn dmg_mode3_cycles_single_sprite_x8() {
-    // Mooneye expects +2 M-cycles (8 T-cycles) for a single sprite at X=8.
-    assert_eq!(
-        dmg_mode3_cycles_with_single_sprite_at_oam_x(8),
-        MODE3_CYCLES + 8
-    );
-}
-
-#[test]
-fn dmg_mode3_cycles_single_sprite_x1() {
-    // Mooneye expects +2 M-cycles (8 T-cycles) for a single sprite at X=1.
-    assert_eq!(
-        dmg_mode3_cycles_with_single_sprite_at_oam_x(1),
-        MODE3_CYCLES + 8
-    );
-}
-
-#[test]
-fn dmg_mode3_cycles_single_sprite_x2() {
-    // Mooneye expects +2 M-cycles (8 T-cycles) for a single sprite at X=2.
-    assert_eq!(
-        dmg_mode3_cycles_with_single_sprite_at_oam_x(2),
-        MODE3_CYCLES + 8
-    );
-}
-
-#[test]
-fn dmg_mode3_cycles_single_sprite_x3() {
-    // Mooneye expects +2 M-cycles (8 T-cycles) for a single sprite at X=3.
-    assert_eq!(
-        dmg_mode3_cycles_with_single_sprite_at_oam_x(3),
-        MODE3_CYCLES + 8
-    );
-}
-
-#[test]
-fn dmg_mode3_cycles_two_sprites_x0() {
-    // Mooneye expects +4 M-cycles (16 T-cycles) for two sprites at X=0.
-    assert_eq!(
-        dmg_mode3_cycles_with_sprites_at_oam_x(&[0, 0]),
-        MODE3_CYCLES + 16
-    );
-}
-
-#[test]
-fn dmg_mode3_cycles_three_sprites_x0() {
-    // Mooneye expects +5 M-cycles (20 T-cycles) for three sprites at X=0.
-    assert_eq!(
-        dmg_mode3_cycles_with_sprites_at_oam_x(&[0, 0, 0]),
-        MODE3_CYCLES + 20
-    );
-}
-
-#[test]
-fn dmg_mode3_cycles_ten_sprites_x1() {
-    // Mooneye expects +16 M-cycles (64 T-cycles) for 10 sprites at X=1.
-    assert_eq!(
-        dmg_mode3_cycles_with_sprites_at_oam_x(&[1, 1, 1, 1, 1, 1, 1, 1, 1, 1]),
-        MODE3_CYCLES + 64
-    );
-}
-
-#[test]
-fn dmg_mode3_cycles_ten_sprites_x2() {
-    // Mooneye expects +15 M-cycles (60 T-cycles) for 10 sprites at X=2.
-    assert_eq!(
-        dmg_mode3_cycles_with_sprites_at_oam_x(&[2, 2, 2, 2, 2, 2, 2, 2, 2, 2]),
-        MODE3_CYCLES + 60
-    );
-}
-
-#[test]
-fn dmg_mode3_cycles_ten_sprites_x4() {
-    // Mooneye expects +15 M-cycles (60 T-cycles) for 10 sprites at X=4.
-    assert_eq!(
-        dmg_mode3_cycles_with_sprites_at_oam_x(&[4, 4, 4, 4, 4, 4, 4, 4, 4, 4]),
-        MODE3_CYCLES + 60
-    );
-}
-
-#[test]
-fn dmg_mode3_cycles_ten_sprites_x6() {
-    // Mooneye expects +15 M-cycles (60 T-cycles) for 10 sprites at X=6.
-    assert_eq!(
-        dmg_mode3_cycles_with_sprites_at_oam_x(&[6, 6, 6, 6, 6, 6, 6, 6, 6, 6]),
-        MODE3_CYCLES + 60
-    );
-}
-
-#[test]
-fn dmg_mode3_cycles_ten_sprites_x7() {
-    // Mooneye expects +15 M-cycles (60 T-cycles) for 10 sprites at X=7.
-    assert_eq!(
-        dmg_mode3_cycles_with_sprites_at_oam_x(&[7, 7, 7, 7, 7, 7, 7, 7, 7, 7]),
-        MODE3_CYCLES + 60
-    );
-}
-
-#[test]
-fn dmg_mode3_cycles_ten_sprites_x8() {
-    // Mooneye expects +16 M-cycles (64 T-cycles) for 10 sprites at X=8.
-    assert_eq!(
-        dmg_mode3_cycles_with_sprites_at_oam_x(&[8, 8, 8, 8, 8, 8, 8, 8, 8, 8]),
-        MODE3_CYCLES + 64
-    );
-}
-
-#[test]
-fn dmg_mode3_cycles_ten_sprites_x167() {
-    // Mooneye expects +15 M-cycles (60 T-cycles) for 10 sprites at X=167.
-    assert_eq!(
-        dmg_mode3_cycles_with_sprites_at_oam_x(&[167, 167, 167, 167, 167, 167, 167, 167, 167, 167]),
-        MODE3_CYCLES + 60
-    );
-}
-
-#[test]
-fn dmg_mode3_cycles_ten_sprites_x160() {
-    // Mooneye expects +16 M-cycles (64 T-cycles) for 10 sprites at X=160.
-    assert_eq!(
-        dmg_mode3_cycles_with_sprites_at_oam_x(&[160, 160, 160, 160, 160, 160, 160, 160, 160, 160]),
-        MODE3_CYCLES + 64
-    );
-}
-
-#[test]
-fn dmg_mode3_cycles_ten_sprites_x168() {
-    // Mooneye expects +0 M-cycles for 10 sprites at X=168 (off-screen / non-matching).
-    assert_eq!(
-        dmg_mode3_cycles_with_sprites_at_oam_x(&[168, 168, 168, 168, 168, 168, 168, 168, 168, 168]),
-        MODE3_CYCLES
-    );
-}
-
-#[test]
-fn dmg_mode3_cycles_split_0_and_160() {
-    // Mooneye expects +17 M-cycles (68 T-cycles) for 5 sprites at X=0 and 5 at X=160.
-    assert_eq!(
-        dmg_mode3_cycles_with_sprites_at_oam_x(&[0, 0, 0, 0, 0, 160, 160, 160, 160, 160]),
-        MODE3_CYCLES + 68
-    );
+fn long_transfer_retains_every_double_speed_scroll_write() {
+    let mut ppu = Ppu::new(Model::Cgb(CgbRevision::RevE));
+    ppu.write_reg(0xff40, 0x93);
+    ppu.on_lcd_enable(true);
+    for i in 0..MAX_SPRITES_PER_LINE {
+        ppu.oam[i * 4..i * 4 + 4].copy_from_slice(&[16, (8 * i + 8) as u8, 1, 0]);
+    }
+    ppu.skip_startup_for_test();
+    ppu.step(MODE2_CYCLES, &mut 0);
+    // LD [HL],r every two double-speed M-cycles gives four LCD dots per
+    // write. The ten OBJ fetches keep transfer active past the 64th write.
+    for value in 1..=68 {
+        assert_eq!(ppu.mode(), MODE_TRANSFER);
+        ppu.write_reg(0xff42, value);
+        ppu.step(4, &mut 0);
+    }
+    let writes = &ppu.mode3_scy_events[..ppu.mode3_scy_event_count];
+    assert_eq!(writes.len(), 68);
+    for (i, write) in writes.iter().enumerate() {
+        assert_eq!(write.val, i as u8 + 1);
+    }
 }

@@ -1,6 +1,6 @@
 use crate::{
     hardware::{CgbRevision, Model},
-    ppu::Ppu,
+    ppu::{MODE2_CYCLES, Ppu},
 };
 
 #[test]
@@ -819,4 +819,56 @@ fn bg_disable_yields_color0() {
     ppu.step(456, &mut if_reg);
     assert_eq!(ppu.framebuffer[0], 0x009BBC0F);
     assert_eq!(ppu.framebuffer[159], 0x009BBC0F);
+}
+
+#[test]
+fn masked_sprite_keeps_priority_over_later_objects() {
+    for model in [Model::default(), Model::Cgb(CgbRevision::default())] {
+        let mut ppu = Ppu::new(model);
+        ppu.write_reg(0xff40, 0x93);
+        ppu.write_reg(0xff47, 0xe4);
+        ppu.write_reg(0xff48, 0xe4);
+        ppu.set_dmg_palette([0, 1, 2, 3]);
+        ppu.cgb_bg_color_table[..4].copy_from_slice(&[0, 1, 2, 3]);
+        ppu.cgb_obj_color_table[..4].copy_from_slice(&[0, 1, 2, 3]);
+        ppu.vram[0][0..2].fill(0xff); // Opaque BG color 3.
+        ppu.vram[0][16] = 0x80; // First OBJ is opaque at its first pixel.
+        ppu.vram[0][33] = 0xff; // Second OBJ has color 2 throughout.
+        ppu.oam[..8].copy_from_slice(&[16, 48, 1, 0x80, 16, 48, 2, 0]);
+        ppu.skip_startup_for_test();
+        ppu.step(456, &mut 0);
+        assert_eq!(
+            &ppu.framebuffer[40..48],
+            &[3, 2, 2, 2, 2, 2, 2, 2],
+            "{model:?}"
+        );
+    }
+}
+
+#[test]
+fn both_object_palettes_sample_writes_during_transfer() {
+    for fine in 0..8 {
+        for palette in 0..=1 {
+            let mut ppu = Ppu::new(Model::default());
+            ppu.write_reg(0xff40, 0x93);
+            ppu.set_dmg_palette([0, 1, 2, 3]);
+            ppu.write_reg(0xff43, fine);
+            let register = 0xff48 + u16::from(palette);
+            ppu.write_reg(register, 0xe4);
+            ppu.vram[0][16] = 0xff;
+            for (i, x) in [24, 56, 112].into_iter().enumerate() {
+                ppu.oam[i * 4..i * 4 + 4].copy_from_slice(&[16, x, 1, palette << 4]);
+            }
+            ppu.skip_startup_for_test();
+            ppu.step(MODE2_CYCLES + 80, &mut 0);
+            ppu.write_reg(register, 0x0c);
+            ppu.step(456 - MODE2_CYCLES - 80, &mut 0);
+            assert_eq!(&ppu.framebuffer[16..24], &[1; 8], "SCX={fine} OBP{palette}");
+            assert_eq!(
+                &ppu.framebuffer[104..112],
+                &[3; 8],
+                "SCX={fine} OBP{palette}"
+            );
+        }
+    }
 }

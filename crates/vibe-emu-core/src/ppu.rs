@@ -61,126 +61,8 @@ macro_rules! define_ppu_tuning {
 }
 
 define_ppu_tuning! {
-    dmg_mode3_lcdc_event_t_bias: i16 = env_i16_or("VIBEEMU_DMG_MODE3_LCDC_EVENT_T_BIAS", -1),
-    dmg_mode3_lcdc_fetch_bits_t_bias: i16 = env_i16_or("VIBEEMU_DMG_MODE3_LCDC_FETCH_BITS_T_BIAS", -2),
-    dmg_mode3_lcdc_win_en_t_bias: i16 = env_i16_or("VIBEEMU_DMG_MODE3_LCDC_WIN_EN_T_BIAS", 2),
     dmg_mode3_scx_start_delay_bias: i16 = env_i16_or("VIBEEMU_DMG_MODE3_SCX_START_DELAY_BIAS", -1),
-    dmg_bgp_tail_pixels: i16 = env_i16_or("VIBEEMU_DMG_BGP_TAIL_PIXELS", 5),
-    dmg_bgp_fetcher_sample_t_bias: i16 = env_i16_or("VIBEEMU_DMG_BGP_FETCHER_SAMPLE_T_BIAS", -1),
-    dmg_bgp_fetcher_wx0_extra_t: i16 = env_i16_or("VIBEEMU_DMG_BGP_FETCHER_WX0_EXTRA_T", 8),
-    dmg_bg_fetch_lead_pixels: i16 = env_i16_or("VIBEEMU_DMG_BG_FETCH_LEAD_PIXELS", 9),
-    dmg_bg_fetch_sample_px_in_tile: i16 = env_i16_or("VIBEEMU_DMG_BG_FETCH_SAMPLE_PX_IN_TILE", 0),
-    dmg_bg_en_sample_t_bias: i16 = env_i16_or("VIBEEMU_DMG_BG_EN_SAMPLE_T_BIAS", -3),
-    dmg_bg_en_left_extra_bias: i16 = env_i16_or("VIBEEMU_DMG_BG_EN_LEFT_EXTRA_BIAS", 0),
-    dmg_bg_en_left_x_threshold: i16 = env_i16_or("VIBEEMU_DMG_BG_EN_LEFT_X_THRESHOLD", 0),
-    dmg_bg_en_left_raw_threshold: i16 = env_i16_or("VIBEEMU_DMG_BG_EN_LEFT_RAW_THRESHOLD", 1),
-    dmg_bg_en_first_event_t_adjust: i16 = env_i16_or("VIBEEMU_DMG_BG_EN_FIRST_EVENT_T_ADJUST", 0),
-    dmg_bg_fetch_first_event_t_adjust: i16 = env_i16_or("VIBEEMU_DMG_BG_FETCH_FIRST_EVENT_T_ADJUST", 8),
-    dmg_bg_en_left_raw_sample_shift: i16 = env_i16_or("VIBEEMU_DMG_BG_EN_LEFT_RAW_SAMPLE_SHIFT", 1),
-    dmg_bg_en_line0_sample_t_bias: i16 = env_i16_or("VIBEEMU_DMG_BG_EN_LINE0_SAMPLE_T_BIAS", -4),
-    dmg_bgp_sprite_lag_pixels: i16 = env_i16_or("VIBEEMU_DMG_BGP_SPRITE_LAG_PIXELS", 1),
-    dmg_bgp_sprite_lag_line0_pixels: i16 = env_i16_or("VIBEEMU_DMG_BGP_SPRITE_LAG_LINE0_PIXELS", 5),
-    dmg_obj_en_pixel_shift: i16 = env_i16_or("VIBEEMU_DMG_OBJ_EN_PIXEL_SHIFT", -1),
-    dmg_obj_en_shift_max_x: i16 = env_i16_or("VIBEEMU_DMG_OBJ_EN_SHIFT_MAX_X", 7),
-    dmg_bgp_use_event_map: bool = env_bool_or_false("VIBEEMU_DMG_BGP_USE_EVENT_MAP"),
-    dmg_bgp_use_t_sample: bool = env_bool_or_false("VIBEEMU_DMG_BGP_USE_T_SAMPLE"),
-    dmg_bgp_sample_t_bias: i16 = env_i16_or("VIBEEMU_DMG_BGP_SAMPLE_T_BIAS", 0),
-    dmg_bgp_line0_sample_t_bias: i16 = env_i16_or("VIBEEMU_DMG_BGP_LINE0_SAMPLE_T_BIAS", 0),
-    dmg_bgp_use_simple_event_x: bool = env_bool_or_false("VIBEEMU_DMG_BGP_USE_SIMPLE_EVENT_X"),
-    dmg_bgp_simple_event_x_bias: i16 = env_i16_or("VIBEEMU_DMG_BGP_SIMPLE_EVENT_X_BIAS", 0),
-    dmg_bgp_falling_edge_delay_t: i16 = env_i16_or("VIBEEMU_DMG_BGP_FALLING_EDGE_DELAY_T", 0),
-    dmg_bgp_rising_edge_delay_t: i16 = env_i16_or("VIBEEMU_DMG_BGP_RISING_EDGE_DELAY_T", 0),
-    dmg_bgp_t_sample_use_obj_x_corr: bool = env_bool_or_false("VIBEEMU_DMG_BGP_T_SAMPLE_USE_OBJ_X_CORR"),
-    dmg_bgp_t_sample_use_first_x_phase_corr: bool = env_bool_or_false("VIBEEMU_DMG_BGP_T_SAMPLE_USE_FIRST_X_PHASE_CORR"),
-    dmg_bgp_t_sample_include_line0: bool = env_bool_or_false("VIBEEMU_DMG_BGP_T_SAMPLE_INCLUDE_LINE0"),
-    dmg_bgp_line0_edge_backstep: bool = env_bool_or_false("VIBEEMU_DMG_BGP_LINE0_EDGE_BACKSTEP"),
-    dmg_bgp_t_sample_first_x_phase_corr_mag: i16 = env_i16_or("VIBEEMU_DMG_BGP_T_SAMPLE_FIRST_X_PHASE_CORR_MAG", 1),
     dmg_hblank_render_delay: u16 = env_u16_or("VIBEEMU_DMG_HBLANK_RENDER_DELAY", DMG_HBLANK_RENDER_DELAY),
-    dmg_obp0_sample_t_bias: i16 = env_i16_or("VIBEEMU_DMG_OBP0_SAMPLE_T_BIAS", -1),
-    dmg_mode3_scx_event_t_bias: i16 = env_i16_or("VIBEEMU_DMG_MODE3_SCX_EVENT_T_BIAS", -7),
-    dmg_mode3_scx_event_t_obj_bias: i16 = env_i16_or("VIBEEMU_DMG_MODE3_SCX_EVENT_T_OBJ_BIAS", -3),
-    dmg_mode3_scx_event_push_state_t_adjust: i16 = env_i16_or("VIBEEMU_DMG_MODE3_SCX_EVENT_PUSH_STATE_T_ADJUST", -8),
-    dmg_mode3_scx_event_first_x_ge8_t_adjust: i16 = env_i16_or("VIBEEMU_DMG_MODE3_SCX_EVENT_FIRST_X_GE8_T_ADJUST", 4),
-    dmg_mode3_scy_event_t_bias: i16 = env_i16_or("VIBEEMU_DMG_MODE3_SCY_EVENT_T_BIAS", -13),
-    cgb_mode3_scy_event_t_bias: i16 = env_i16_or("VIBEEMU_CGB_MODE3_SCY_EVENT_T_BIAS", -14),
-    dmg_mode3_scy_event_early_threshold_t: u16 = env_u16_or("VIBEEMU_DMG_MODE3_SCY_EVENT_EARLY_THRESHOLD_T", 25),
-    cgb_mode3_scy_event_early_threshold_t: u16 = env_u16_or("VIBEEMU_CGB_MODE3_SCY_EVENT_EARLY_THRESHOLD_T", 28),
-    cgb_dmg_mode3_scy_event_early_threshold_t: u16 = env_u16_or("VIBEEMU_CGB_DMG_MODE3_SCY_EVENT_EARLY_THRESHOLD_T", 21),
-    dmg_mode3_scy_event_early_t_adjust: i16 = env_i16_or("VIBEEMU_DMG_MODE3_SCY_EVENT_EARLY_T_ADJUST", 8),
-    cgb_mode3_scy_event_early_t_adjust: i16 = env_i16_or("VIBEEMU_CGB_MODE3_SCY_EVENT_EARLY_T_ADJUST", 5),
-    cgb_dmg_mode3_scy_event_early_t_adjust: i16 = env_i16_or("VIBEEMU_CGB_DMG_MODE3_SCY_EVENT_EARLY_T_ADJUST", -2),
-    cgb_dmg_mode3_scy_event_line0_t_adjust: i16 = env_i16_or("VIBEEMU_CGB_DMG_MODE3_SCY_EVENT_LINE0_T_ADJUST", 0),
-    cgb_mode3_scy_event_left_regime_t_adjust: i16 = env_i16_or("VIBEEMU_CGB_MODE3_SCY_EVENT_LEFT_REGIME_T_ADJUST", -2),
-    cgb_mode3_scy_event_left_regime_min_t: u16 = env_u16_or("VIBEEMU_CGB_MODE3_SCY_EVENT_LEFT_REGIME_MIN_T", 0),
-    cgb_mode3_scy_event_left_regime_max_t: u16 = env_u16_or("VIBEEMU_CGB_MODE3_SCY_EVENT_LEFT_REGIME_MAX_T", 0xFFFF),
-    cgb_mode3_scy_event_mid_regime_t_adjust: i16 = env_i16_or("VIBEEMU_CGB_MODE3_SCY_EVENT_MID_REGIME_T_ADJUST", -5),
-    cgb_mode3_scy_event_mid_regime_min_t: u16 = env_u16_or("VIBEEMU_CGB_MODE3_SCY_EVENT_MID_REGIME_MIN_T", 0),
-    cgb_mode3_scy_event_mid_regime_max_t: u16 = env_u16_or("VIBEEMU_CGB_MODE3_SCY_EVENT_MID_REGIME_MAX_T", 0xFFFF),
-    cgb_mode3_scy_event_right_regime_t_adjust: i16 = env_i16_or("VIBEEMU_CGB_MODE3_SCY_EVENT_RIGHT_REGIME_T_ADJUST", -2),
-    cgb_mode3_scy_event_right_regime_min_t: u16 = env_u16_or("VIBEEMU_CGB_MODE3_SCY_EVENT_RIGHT_REGIME_MIN_T", 0),
-    cgb_mode3_scy_event_right_regime_max_t: u16 = env_u16_or("VIBEEMU_CGB_MODE3_SCY_EVENT_RIGHT_REGIME_MAX_T", 0xFFFF),
-    cgb_mode3_scy_event_push_state_t_adjust: i16 = env_i16_or("VIBEEMU_CGB_MODE3_SCY_EVENT_PUSH_STATE_T_ADJUST", 6),
-    cgb_mode3_scy_event_push_state_x0_t_adjust: i16 = env_i16_or("VIBEEMU_CGB_MODE3_SCY_EVENT_PUSH_STATE_X0_T_ADJUST", -16),
-    cgb_mode3_scy_event_push_state_x0_min_t: u16 = env_u16_or("VIBEEMU_CGB_MODE3_SCY_EVENT_PUSH_STATE_X0_MIN_T", 16),
-    cgb_mode3_scy_event_push_state_x0_max_t: u16 = env_u16_or("VIBEEMU_CGB_MODE3_SCY_EVENT_PUSH_STATE_X0_MAX_T", 32),
-    cgb_mode3_scy_event_push_full_fifo_t_adjust: i16 = env_i16_or("VIBEEMU_CGB_MODE3_SCY_EVENT_PUSH_FULL_FIFO_T_ADJUST", 8),
-    cgb_mode3_scy_event_push_full_fifo_min_t: u16 = env_u16_or("VIBEEMU_CGB_MODE3_SCY_EVENT_PUSH_FULL_FIFO_MIN_T", 28),
-    cgb_mode3_scy_event_push_full_fifo_max_t: u16 = env_u16_or("VIBEEMU_CGB_MODE3_SCY_EVENT_PUSH_FULL_FIFO_MAX_T", 32),
-    cgb_mode3_scy_event_x0_t_adjust: i16 = env_i16_or("VIBEEMU_CGB_MODE3_SCY_EVENT_X0_T_ADJUST", 0),
-    cgb_mode3_scy_event_x0_min_t: u16 = env_u16_or("VIBEEMU_CGB_MODE3_SCY_EVENT_X0_MIN_T", 0),
-    cgb_mode3_scy_event_x0_max_t: u16 = env_u16_or("VIBEEMU_CGB_MODE3_SCY_EVENT_X0_MAX_T", 0xFFFF),
-    cgb_mode3_scy_event_x8_t_adjust: i16 = env_i16_or("VIBEEMU_CGB_MODE3_SCY_EVENT_X8_T_ADJUST", 0),
-    cgb_mode3_scy_event_x8_min_t: u16 = env_u16_or("VIBEEMU_CGB_MODE3_SCY_EVENT_X8_MIN_T", 0),
-    cgb_mode3_scy_event_x8_max_t: u16 = env_u16_or("VIBEEMU_CGB_MODE3_SCY_EVENT_X8_MAX_T", 0xFFFF),
-    cgb_dmg_mode3_scy_event_startup_threshold_t: u16 = env_u16_or("VIBEEMU_CGB_DMG_MODE3_SCY_EVENT_STARTUP_THRESHOLD_T", 16),
-    cgb_dmg_mode3_scy_event_startup_tile_t1_adjust: i16 = env_i16_or("VIBEEMU_CGB_DMG_MODE3_SCY_EVENT_STARTUP_TILE_T1_ADJUST", 15),
-    cgb_dmg_mode3_scy_event_startup_tile_t1_x0_adjust: i16 = env_i16_or("VIBEEMU_CGB_DMG_MODE3_SCY_EVENT_STARTUP_TILE_T1_X0_ADJUST", 0),
-    cgb_dmg_mode3_scy_event_startup_tile_t1_x8_adjust: i16 = env_i16_or("VIBEEMU_CGB_DMG_MODE3_SCY_EVENT_STARTUP_TILE_T1_X8_ADJUST", 0),
-    cgb_dmg_mode3_scy_event_startup_tile_t1_late_min_t: u16 = env_u16_or("VIBEEMU_CGB_DMG_MODE3_SCY_EVENT_STARTUP_TILE_T1_LATE_MIN_T", 17),
-    cgb_dmg_mode3_scy_event_startup_tile_t1_late_max_t: u16 = env_u16_or("VIBEEMU_CGB_DMG_MODE3_SCY_EVENT_STARTUP_TILE_T1_LATE_MAX_T", 31),
-    cgb_dmg_mode3_scy_event_startup_tile_t1_late_adjust: i16 = env_i16_or("VIBEEMU_CGB_DMG_MODE3_SCY_EVENT_STARTUP_TILE_T1_LATE_ADJUST", 8),
-    cgb_dmg_mode3_scy_event_startup_push_adjust: i16 = env_i16_or("VIBEEMU_CGB_DMG_MODE3_SCY_EVENT_STARTUP_PUSH_ADJUST", -13),
-    cgb_dmg_mode3_scy_event_startup_hi_t2_adjust: i16 = env_i16_or("VIBEEMU_CGB_DMG_MODE3_SCY_EVENT_STARTUP_HI_T2_ADJUST", 8),
-    dmg_mode3_scy_event_push_state_t_adjust: i16 = env_i16_or("VIBEEMU_DMG_MODE3_SCY_EVENT_PUSH_STATE_T_ADJUST", -2),
-    dmg_mode3_scy_event_push_state_min_t: u16 = env_u16_or("VIBEEMU_DMG_MODE3_SCY_EVENT_PUSH_STATE_MIN_T", 1),
-    dmg_mode3_scy_event_push_previsible_t_adjust: i16 = env_i16_or("VIBEEMU_DMG_MODE3_SCY_EVENT_PUSH_PREVISIBLE_T_ADJUST", -2),
-    dmg_mode3_scy_event_push_visible_t_adjust: i16 = env_i16_or("VIBEEMU_DMG_MODE3_SCY_EVENT_PUSH_VISIBLE_T_ADJUST", -3),
-    dmg_mode3_scy_event_lo_t1_t_adjust: i16 = env_i16_or("VIBEEMU_DMG_MODE3_SCY_EVENT_LO_T1_T_ADJUST", 2),
-    dmg_mode3_scy_event_tile_t1_t_adjust: i16 = env_i16_or("VIBEEMU_DMG_MODE3_SCY_EVENT_TILE_T1_T_ADJUST", 6),
-    dmg_mode3_scy_event_tile_t1_threshold_t: u16 = env_u16_or("VIBEEMU_DMG_MODE3_SCY_EVENT_TILE_T1_THRESHOLD_T", 3),
-    dmg_mode3_scy_event_tile_t2_t_adjust: i16 = env_i16_or("VIBEEMU_DMG_MODE3_SCY_EVENT_TILE_T2_T_ADJUST", 5),
-    dmg_mode3_scy_event_tile_t2_threshold_t: u16 = env_u16_or("VIBEEMU_DMG_MODE3_SCY_EVENT_TILE_T2_THRESHOLD_T", 13),
-    dmg_mode3_scy_event_hi_t2_t_adjust: i16 = env_i16_or("VIBEEMU_DMG_MODE3_SCY_EVENT_HI_T2_T_ADJUST", -3),
-    dmg_mode3_scy_event_hi_t2_threshold_t: u16 = env_u16_or("VIBEEMU_DMG_MODE3_SCY_EVENT_HI_T2_THRESHOLD_T", 210),
-    dmg_mode3_scy_event_lo_t1_threshold_t: u16 = env_u16_or("VIBEEMU_DMG_MODE3_SCY_EVENT_LO_T1_THRESHOLD_T", 208),
-    dmg_mode3_scy_use_stage_sample_t: bool = env_bool_or_false("VIBEEMU_DMG_MODE3_SCY_USE_STAGE_SAMPLE_T"),
-    dmg_mode3_scy_sample_tile_t_offset: i16 = env_i16_or("VIBEEMU_DMG_MODE3_SCY_SAMPLE_TILE_T_OFFSET", 0),
-    dmg_mode3_scy_sample_lo_t_offset: i16 = env_i16_or("VIBEEMU_DMG_MODE3_SCY_SAMPLE_LO_T_OFFSET", 0),
-    dmg_mode3_scy_sample_hi_t_offset: i16 = env_i16_or("VIBEEMU_DMG_MODE3_SCY_SAMPLE_HI_T_OFFSET", 0),
-    cgb_dmg_mode3_scy_latch_start_pos: i16 = env_i16_or("VIBEEMU_CGB_DMG_MODE3_SCY_LATCH_START_POS", -16),
-    cgb_dmg_mode3_scy_startup_allow_same_dot: bool = env_bool_or_false("VIBEEMU_CGB_DMG_MODE3_SCY_STARTUP_ALLOW_SAME_DOT"),
-    cgb_dmg_mode3_scy_push_full_allow_same_dot: bool = env_bool_or_false("VIBEEMU_CGB_DMG_MODE3_SCY_PUSH_FULL_ALLOW_SAME_DOT"),
-    dmg_mode3_scy_event_left_regime_t_adjust: i16 = env_i16_or("VIBEEMU_DMG_MODE3_SCY_EVENT_LEFT_REGIME_T_ADJUST", -8),
-    dmg_mode3_scy_event_left_edge_t_adjust: i16 = env_i16_or("VIBEEMU_DMG_MODE3_SCY_EVENT_LEFT_EDGE_T_ADJUST", 0),
-    dmg_mode3_scy_event_left_edge_min_t: u16 = env_u16_or("VIBEEMU_DMG_MODE3_SCY_EVENT_LEFT_EDGE_MIN_T", 0),
-    dmg_mode3_scy_event_left_edge_max_t: u16 = env_u16_or("VIBEEMU_DMG_MODE3_SCY_EVENT_LEFT_EDGE_MAX_T", 0),
-    dmg_mode3_scy_event_left_regime_min_t: u16 = env_u16_or("VIBEEMU_DMG_MODE3_SCY_EVENT_LEFT_REGIME_MIN_T", 19),
-    dmg_mode3_scy_event_left_regime_max_t: u16 = env_u16_or("VIBEEMU_DMG_MODE3_SCY_EVENT_LEFT_REGIME_MAX_T", 26),
-    dmg_mode3_scy_event_right_regime_t_adjust: i16 = env_i16_or("VIBEEMU_DMG_MODE3_SCY_EVENT_RIGHT_REGIME_T_ADJUST", -14),
-    dmg_mode3_scy_event_right_regime_min_t: u16 = env_u16_or("VIBEEMU_DMG_MODE3_SCY_EVENT_RIGHT_REGIME_MIN_T", 36),
-    dmg_mode3_scy_event_right_regime_max_t: u16 = env_u16_or("VIBEEMU_DMG_MODE3_SCY_EVENT_RIGHT_REGIME_MAX_T", 43),
-    dmg_mode3_scy_event_startup_threshold_t: u16 = env_u16_or("VIBEEMU_DMG_MODE3_SCY_EVENT_STARTUP_THRESHOLD_T", 15),
-    dmg_mode3_scy_event_startup_tile_t1_adjust: i16 = env_i16_or("VIBEEMU_DMG_MODE3_SCY_EVENT_STARTUP_TILE_T1_ADJUST", -8),
-    dmg_mode3_scy_event_startup_lo_t1_adjust: i16 = env_i16_or("VIBEEMU_DMG_MODE3_SCY_EVENT_STARTUP_LO_T1_ADJUST", 7),
-    dmg_mode3_scy_event_startup_tile_t2_adjust: i16 = env_i16_or("VIBEEMU_DMG_MODE3_SCY_EVENT_STARTUP_TILE_T2_ADJUST", 9),
-    dmg_mode3_scy_event_startup_hi_t2_adjust: i16 = env_i16_or("VIBEEMU_DMG_MODE3_SCY_EVENT_STARTUP_HI_T2_ADJUST", 6),
-    dmg_mode3_scy_event_startup_push_adjust: i16 = env_i16_or("VIBEEMU_DMG_MODE3_SCY_EVENT_STARTUP_PUSH_ADJUST", 2),
-    dmg_mode3_wx_event_t_bias: i16 = env_i16_or("VIBEEMU_DMG_MODE3_WX_EVENT_T_BIAS", 3),
-    dmg_mode3_wy_event_t_bias: i16 = env_i16_or("VIBEEMU_DMG_MODE3_WY_EVENT_T_BIAS", 0),
-    dmg_wx_activate_on_pos6: bool = env_bool_or_true("VIBEEMU_DMG_WX_ACTIVATE_ON_POS6"),
-    dmg_wx_previsible_phase_max: i16 = env_i16_or("VIBEEMU_DMG_WX_PREVISIBLE_PHASE_MAX", 0),
-    dmg_bg_window_use_pop_schedule_enabled: bool = env_bool_or_false("VIBEEMU_DMG_BG_WINDOW_USE_POP_SCHEDULE"),
-    dmg_mode3_obj_fetch_sim_dots: u16 = load_obj_fetch_sim_dots(),
     dmg_obj_size_tuning: DmgObjSizeTuning = load_obj_size_tuning(),
 }
 
@@ -244,7 +126,7 @@ const MODE2_CYCLES: u16 = 80; // OAM scan
 const MODE3_CYCLES: u16 = 172; // Pixel transfer
 // DMG mode 3 peaks around 289 dots on hardware; higher estimates distort
 // HBlank timing and split effects.
-const DMG_MODE3_MAX_CYCLES: u16 = 284;
+
 const DMG_HBLANK_RENDER_DELAY: u16 = 8;
 
 // Total number of T-cycles per scanline.
@@ -584,8 +466,6 @@ pub struct Ppu {
     mode3_obj_fetch_stage: u8,
     mode3_obj_fetch_sprite_index: usize,
     mode3_render_delay: u16,
-    mode3_last_match_x: u8,
-    mode3_same_x_toggle: bool,
     pub(crate) oam_dma_current_dest: u8,
     pub(crate) mgb_halted_dma_bus: Option<[u8; 2]>,
     /// Indicates a completed frame is available in `framebuffer`
@@ -630,12 +510,16 @@ pub struct Ppu {
     #[serde(with = "crate::save_state::arrays")]
     dmg_line_bgp_at_pixel: [u8; SCREEN_WIDTH],
     dmg_bgp_event_count: usize,
-    #[serde(with = "crate::save_state::arrays")]
-    dmg_bgp_events: [DmgBgpEvent; DMG_BGP_EVENTS_MAX],
+    dmg_bgp_events: Vec<DmgBgpEvent>,
     dmg_line_obp0_base: u8,
     dmg_obp0_event_count: usize,
-    #[serde(with = "crate::save_state::arrays")]
-    dmg_obp0_events: [Mode3RegEvent; MODE3_REG_EVENTS_MAX],
+    dmg_obp0_events: Vec<Mode3RegEvent>,
+    #[serde(default)]
+    dmg_line_obp1_base: Option<u8>,
+    #[serde(default)]
+    dmg_obp1_event_count: usize,
+    #[serde(default)]
+    dmg_obp1_events: Vec<Mode3RegEvent>,
     dmg_hblank_render_pending: bool,
     /// Unmapped BG/window color still connected to BGP on the last LCD dot.
     #[serde(default)]
@@ -650,28 +534,23 @@ pub struct Ppu {
     #[serde(default)]
     tile_data_latch: u8,
     mode3_lcdc_event_count: usize,
-    #[serde(with = "crate::save_state::arrays")]
-    mode3_lcdc_events: [Mode3LcdcEvent; MODE3_LCDC_EVENTS_MAX],
+    mode3_lcdc_events: Vec<Mode3LcdcEvent>,
     mode3_scx_base: u8,
     // The initial SCX comparator can wrap if software moves its target
     // behind the discard counter before the first pixel is accepted.
     #[serde(default)]
     mode3_fine_discard: Option<u16>,
     mode3_scx_event_count: usize,
-    #[serde(with = "crate::save_state::arrays")]
-    mode3_scx_events: [Mode3RegEvent; MODE3_REG_EVENTS_MAX],
+    mode3_scx_events: Vec<Mode3RegEvent>,
     mode3_scy_base: u8,
     mode3_scy_event_count: usize,
-    #[serde(with = "crate::save_state::arrays")]
-    mode3_scy_events: [Mode3RegEvent; MODE3_REG_EVENTS_MAX],
+    mode3_scy_events: Vec<Mode3RegEvent>,
     mode3_wx_base: u8,
     mode3_wx_event_count: usize,
-    #[serde(with = "crate::save_state::arrays")]
-    mode3_wx_events: [Mode3RegEvent; MODE3_REG_EVENTS_MAX],
+    mode3_wx_events: Vec<Mode3RegEvent>,
     mode3_wy_base: u8,
     mode3_wy_event_count: usize,
-    #[serde(with = "crate::save_state::arrays")]
-    mode3_wy_events: [Mode3RegEvent; MODE3_REG_EVENTS_MAX],
+    mode3_wy_events: Vec<Mode3RegEvent>,
     mode3_obj_fetch_base: u8,
     mode3_obj_fetch_event_count: usize,
     #[serde(with = "crate::save_state::arrays")]
@@ -712,10 +591,10 @@ struct DmgBgpEvent {
     val: u8,
 }
 
-const DMG_BGP_EVENTS_MAX: usize = 64;
+const INITIAL_RASTER_EVENTS: usize = 64;
 
-const MODE3_LCDC_EVENTS_MAX: usize = 64;
 const MODE3_REG_EVENTS_MAX: usize = 64;
+
 const MODE3_POP_EVENTS_MAX: usize = 256;
 const PENDING_REG_WRITES_MAX: usize = 8;
 
@@ -726,138 +605,26 @@ struct PendingRegWrite {
     delay: u8,
 }
 
-const DMG_OBJ_SIZE_CAPTURE_BIAS_DEFAULT: i16 = 2;
-const DMG_OBJ_SIZE_CAPTURE_PHASE_WEIGHT_DEFAULT: i16 = 0;
-const DMG_OBJ_SIZE_LINE_BIAS_DEFAULT: i16 = 0;
-const DMG_OBJ_SIZE_SAMPLE_BIAS_SCX0_DEFAULT: i16 = -8;
-const DMG_OBJ_SIZE_SAMPLE_BIAS_SCXNZ_DEFAULT: i16 = -7;
-const DMG_OBJ_SIZE_SCX_FINE_WEIGHT_DEFAULT: i16 = 2;
-const DMG_OBJ_SIZE_SAMPLE_PX_WEIGHT_DEFAULT: i16 = 7;
-const DMG_OBJ_SIZE_SAMPLE_HI_DELTA_DEFAULT: i16 = 0;
-const DMG_OBJ_SIZE_SCX0_USE_FETCH_CONTROL_DEFAULT: bool = false;
-const DMG_OBJ_SIZE_8X8_CLAMP_DEFAULT: bool = false;
-const DMG_OBJ_SIZE_CAPTURE_USE_POSITION_DEFAULT: bool = false;
-const DMG_OBJ_SIZE_FETCH_SAMPLE_PX_DEFAULT: i16 = 7;
-const DMG_OBJ_SIZE_FETCH_LATCH_DEFAULT: bool = false;
-const DMG_MODE3_OBJECT_MATCH_BIAS_DEFAULT: i16 = 0;
-const DMG_OBJ_SIZE_FETCH_T_BIAS_DEFAULT: i16 = -2;
-const DMG_OBJ_SIZE_FETCH_HI_T_DELTA_DEFAULT: i16 = 0;
-const DMG_OBJ_SIZE_FETCH_LO_SCXNZ_BIAS_DEFAULT: i16 = 3;
-const DMG_MODE3_OBJ_FETCH_STALL_EXTRA_DEFAULT: i16 = 0;
-const DMG_OBJ_SIZE_FETCH_USE_LIVE_LCDC_DEFAULT: bool = false;
-const DMG_OBJ_SIZE_SAMPLE_USE_T_DEFAULT: bool = false;
-const DMG_OBJ_SIZE_SAMPLE_T_BIAS_DEFAULT: i16 = 0;
-const DMG_OBJ_SIZE_USE_FETCH_T_FOR_FETCHED_DEFAULT: bool = false;
-const DMG_MODE3_OBJ_FETCH_READY_STATE_DEFAULT: i16 = 5;
-
 #[derive(Copy, Clone)]
 struct DmgObjSizeTuning {
     capture_bias: i16,
     capture_phase_weight: i16,
-    line_bias: i16,
-    sample_bias_scx0: i16,
-    sample_bias_scxnz: i16,
-    scx_fine_weight: i16,
-    scx0_use_fetch_control: bool,
-    size8_clamp: bool,
     capture_use_position: bool,
-    sample_px_weight: i16,
-    sample_hi_delta: i16,
-    fetch_sample_px: i16,
     use_fetch_latch: bool,
     object_match_bias: i16,
-    fetch_t_bias: i16,
-    fetch_hi_t_delta: i16,
-    fetch_lo_scxnz_bias: i16,
     fetch_stall_extra: i16,
-    fetch_use_live_lcdc: bool,
-    sample_use_t: bool,
-    sample_t_bias: i16,
-    use_fetch_t_for_fetched: bool,
     fetch_ready_state: i16,
-}
-
-fn load_obj_fetch_sim_dots() -> u16 {
-    std::env::var("VIBEEMU_DMG_MODE3_OBJ_FETCH_SIM_DOTS")
-        .ok()
-        .and_then(|v| v.trim().parse::<i16>().ok())
-        .map(|v| v.clamp(0, 16) as u16)
-        .unwrap_or(10)
 }
 
 fn load_obj_size_tuning() -> DmgObjSizeTuning {
     DmgObjSizeTuning {
-        capture_bias: env_i16_or(
-            "VIBEEMU_DMG_OBJ_SIZE_CAPTURE_BIAS",
-            DMG_OBJ_SIZE_CAPTURE_BIAS_DEFAULT,
-        ),
-        capture_phase_weight: env_i16_or(
-            "VIBEEMU_DMG_OBJ_SIZE_CAPTURE_PHASE_WEIGHT",
-            DMG_OBJ_SIZE_CAPTURE_PHASE_WEIGHT_DEFAULT,
-        ),
-        line_bias: env_i16_or(
-            "VIBEEMU_DMG_OBJ_SIZE_LINE_BIAS",
-            DMG_OBJ_SIZE_LINE_BIAS_DEFAULT,
-        ),
-        sample_bias_scx0: env_i16_or(
-            "VIBEEMU_DMG_OBJ_SIZE_SAMPLE_BIAS_SCX0",
-            DMG_OBJ_SIZE_SAMPLE_BIAS_SCX0_DEFAULT,
-        ),
-        sample_bias_scxnz: env_i16_or(
-            "VIBEEMU_DMG_OBJ_SIZE_SAMPLE_BIAS_SCXNZ",
-            DMG_OBJ_SIZE_SAMPLE_BIAS_SCXNZ_DEFAULT,
-        ),
-        scx_fine_weight: env_i16_or(
-            "VIBEEMU_DMG_OBJ_SIZE_SCX_FINE_WEIGHT",
-            DMG_OBJ_SIZE_SCX_FINE_WEIGHT_DEFAULT,
-        ),
-        scx0_use_fetch_control: env_bool_or_false("VIBEEMU_DMG_OBJ_SIZE_SCX0_USE_FETCH_CONTROL"),
-        size8_clamp: env_bool_or_false("VIBEEMU_DMG_OBJ_SIZE_8X8_CLAMP"),
+        capture_bias: env_i16_or("VIBEEMU_DMG_OBJ_SIZE_CAPTURE_BIAS", 2),
+        capture_phase_weight: env_i16_or("VIBEEMU_DMG_OBJ_SIZE_CAPTURE_PHASE_WEIGHT", 0),
         capture_use_position: env_bool_or_false("VIBEEMU_DMG_OBJ_SIZE_CAPTURE_USE_POSITION"),
-        sample_px_weight: env_i16_or(
-            "VIBEEMU_DMG_OBJ_SIZE_SAMPLE_PX_WEIGHT",
-            DMG_OBJ_SIZE_SAMPLE_PX_WEIGHT_DEFAULT,
-        ),
-        sample_hi_delta: env_i16_or(
-            "VIBEEMU_DMG_OBJ_SIZE_SAMPLE_HI_DELTA",
-            DMG_OBJ_SIZE_SAMPLE_HI_DELTA_DEFAULT,
-        ),
-        fetch_sample_px: env_i16_or(
-            "VIBEEMU_DMG_OBJ_SIZE_FETCH_SAMPLE_PX",
-            DMG_OBJ_SIZE_FETCH_SAMPLE_PX_DEFAULT,
-        ),
         use_fetch_latch: env_bool_or_false("VIBEEMU_DMG_OBJ_SIZE_FETCH_LATCH"),
-        object_match_bias: env_i16_or(
-            "VIBEEMU_DMG_MODE3_OBJECT_MATCH_BIAS",
-            DMG_MODE3_OBJECT_MATCH_BIAS_DEFAULT,
-        ),
-        fetch_t_bias: env_i16_or(
-            "VIBEEMU_DMG_OBJ_SIZE_FETCH_T_BIAS",
-            DMG_OBJ_SIZE_FETCH_T_BIAS_DEFAULT,
-        ),
-        fetch_hi_t_delta: env_i16_or(
-            "VIBEEMU_DMG_OBJ_SIZE_FETCH_HI_T_DELTA",
-            DMG_OBJ_SIZE_FETCH_HI_T_DELTA_DEFAULT,
-        ),
-        fetch_lo_scxnz_bias: env_i16_or(
-            "VIBEEMU_DMG_OBJ_SIZE_FETCH_LO_SCXNZ_BIAS",
-            DMG_OBJ_SIZE_FETCH_LO_SCXNZ_BIAS_DEFAULT,
-        ),
-        fetch_stall_extra: env_i16_or(
-            "VIBEEMU_DMG_MODE3_OBJ_FETCH_STALL_EXTRA",
-            DMG_MODE3_OBJ_FETCH_STALL_EXTRA_DEFAULT,
-        ),
-        fetch_use_live_lcdc: env_bool_or_false("VIBEEMU_DMG_OBJ_SIZE_FETCH_USE_LIVE_LCDC"),
-        sample_use_t: env_bool_or_false("VIBEEMU_DMG_OBJ_SIZE_SAMPLE_USE_T"),
-        sample_t_bias: env_i16_or(
-            "VIBEEMU_DMG_OBJ_SIZE_SAMPLE_T_BIAS",
-            DMG_OBJ_SIZE_SAMPLE_T_BIAS_DEFAULT,
-        ),
-        use_fetch_t_for_fetched: env_bool_or_false("VIBEEMU_DMG_OBJ_SIZE_USE_FETCH_T_FOR_FETCHED"),
-        fetch_ready_state: env_i16_or(
-            "VIBEEMU_DMG_MODE3_OBJ_FETCH_READY_STATE",
-            DMG_MODE3_OBJ_FETCH_READY_STATE_DEFAULT,
-        ),
+        object_match_bias: env_i16_or("VIBEEMU_DMG_MODE3_OBJECT_MATCH_BIAS", 0),
+        fetch_stall_extra: env_i16_or("VIBEEMU_DMG_MODE3_OBJ_FETCH_STALL_EXTRA", 0),
+        fetch_ready_state: env_i16_or("VIBEEMU_DMG_MODE3_OBJ_FETCH_READY_STATE", 5),
     }
 }
 
@@ -1116,14 +883,15 @@ impl Ppu {
             && self.mode3_sprite_latch_index <= MAX_SPRITES_PER_LINE
             && self.mode3_obj_fetch_sprite_index < MAX_SPRITES_PER_LINE
             && self.mode3_lcd_x <= SCREEN_WIDTH as u16
-            && self.dmg_bgp_event_count <= DMG_BGP_EVENTS_MAX
+            && self.dmg_bgp_event_count <= self.dmg_bgp_events.len()
             && self.dmg_final_bg_color.is_none_or(|id| id < 4)
-            && self.dmg_obp0_event_count <= MODE3_REG_EVENTS_MAX
-            && self.mode3_lcdc_event_count <= MODE3_LCDC_EVENTS_MAX
-            && self.mode3_scx_event_count <= MODE3_REG_EVENTS_MAX
-            && self.mode3_scy_event_count <= MODE3_REG_EVENTS_MAX
-            && self.mode3_wx_event_count <= MODE3_REG_EVENTS_MAX
-            && self.mode3_wy_event_count <= MODE3_REG_EVENTS_MAX
+            && self.dmg_obp0_event_count <= self.dmg_obp0_events.len()
+            && self.dmg_obp1_event_count <= self.dmg_obp1_events.len()
+            && self.mode3_lcdc_event_count <= self.mode3_lcdc_events.len()
+            && self.mode3_scx_event_count <= self.mode3_scx_events.len()
+            && self.mode3_scy_event_count <= self.mode3_scy_events.len()
+            && self.mode3_wx_event_count <= self.mode3_wx_events.len()
+            && self.mode3_wy_event_count <= self.mode3_wy_events.len()
             && self.mode3_obj_fetch_event_count <= MODE3_REG_EVENTS_MAX
             && self.mode3_pop_event_count <= MODE3_POP_EVENTS_MAX
             && self.pending_reg_write_count <= PENDING_REG_WRITES_MAX
@@ -1244,8 +1012,6 @@ impl Ppu {
             mode3_obj_fetch_stage: 0,
             mode3_obj_fetch_sprite_index: 0,
             mode3_render_delay: 0,
-            mode3_last_match_x: 0,
-            mode3_same_x_toggle: false,
             oam_dma_current_dest: 0xA1,
             mgb_halted_dma_bus: None,
             frame_ready: false,
@@ -1267,30 +1033,33 @@ impl Ppu {
             dmg_line_bgp_base: 0,
             dmg_line_bgp_at_pixel: [0; SCREEN_WIDTH],
             dmg_bgp_event_count: 0,
-            dmg_bgp_events: [DmgBgpEvent::default(); DMG_BGP_EVENTS_MAX],
+            dmg_bgp_events: vec![DmgBgpEvent::default(); INITIAL_RASTER_EVENTS],
             dmg_line_obp0_base: 0,
             dmg_obp0_event_count: 0,
-            dmg_obp0_events: [Mode3RegEvent::default(); MODE3_REG_EVENTS_MAX],
+            dmg_obp0_events: vec![Mode3RegEvent::default(); INITIAL_RASTER_EVENTS],
+            dmg_line_obp1_base: None,
+            dmg_obp1_event_count: 0,
+            dmg_obp1_events: Vec::new(),
             dmg_hblank_render_pending: false,
             dmg_final_bg_color: None,
 
             mode3_lcdc_base: 0,
             tile_data_latch: 0,
             mode3_lcdc_event_count: 0,
-            mode3_lcdc_events: [Mode3LcdcEvent::default(); MODE3_LCDC_EVENTS_MAX],
+            mode3_lcdc_events: vec![Mode3LcdcEvent::default(); INITIAL_RASTER_EVENTS],
             mode3_scx_base: 0,
             mode3_fine_discard: None,
             mode3_scx_event_count: 0,
-            mode3_scx_events: [Mode3RegEvent::default(); MODE3_REG_EVENTS_MAX],
+            mode3_scx_events: vec![Mode3RegEvent::default(); INITIAL_RASTER_EVENTS],
             mode3_scy_base: 0,
             mode3_scy_event_count: 0,
-            mode3_scy_events: [Mode3RegEvent::default(); MODE3_REG_EVENTS_MAX],
+            mode3_scy_events: vec![Mode3RegEvent::default(); INITIAL_RASTER_EVENTS],
             mode3_wx_base: 0,
             mode3_wx_event_count: 0,
-            mode3_wx_events: [Mode3RegEvent::default(); MODE3_REG_EVENTS_MAX],
+            mode3_wx_events: vec![Mode3RegEvent::default(); INITIAL_RASTER_EVENTS],
             mode3_wy_base: 0,
             mode3_wy_event_count: 0,
-            mode3_wy_events: [Mode3RegEvent::default(); MODE3_REG_EVENTS_MAX],
+            mode3_wy_events: vec![Mode3RegEvent::default(); INITIAL_RASTER_EVENTS],
             mode3_obj_fetch_base: 0,
             mode3_obj_fetch_event_count: 0,
             mode3_obj_fetch_events: [Mode3RegEvent::default(); MODE3_REG_EVENTS_MAX],
@@ -1539,6 +1308,8 @@ impl Ppu {
         self.dmg_bgp_event_count = 0;
         self.dmg_line_obp0_base = self.obp0;
         self.dmg_obp0_event_count = 0;
+        self.dmg_line_obp1_base = Some(self.obp1);
+        self.dmg_obp1_event_count = 0;
     }
 
     fn begin_mode3_line(&mut self) {
@@ -1570,9 +1341,7 @@ impl Ppu {
         self.dmg_line_obj_size_16.fill((self.lcdc & 0x04) != 0);
         self.mode3_obj_size_stable = true;
 
-        // Mirror the simplified DMG fetcher/FIFO timing model used by
-        // `dmg_compute_mode3_cycles_for_line` so Mode 3 sprite attribute reads
-        // (tile/flags) occur at realistic times relative to DMA.
+        // The LCD discards the hidden pipeline pixels before visible output.
         self.mode3_position_in_line = -16;
         self.mode3_lcd_x = 0;
         self.mode3_bg_fifo = 8;
@@ -1584,12 +1353,14 @@ impl Ppu {
         let scx_delay = (scx_delay + self.tuning.dmg_mode3_scx_start_delay_bias)
             .clamp(0, SCREEN_WIDTH as i16) as u16;
         self.mode3_render_delay = scx_delay;
-        self.mode3_last_match_x = 0;
-        self.mode3_same_x_toggle = false;
         if let Some((old, val)) = self.mode2_scy_write.take() {
             self.mode3_scy_base = old;
-            self.record_mode3_scy_event(0, val);
-            self.mode3_scy_events[0].bus_dot = Some(0);
+            Self::record_register_write(
+                &mut self.mode3_scy_events,
+                &mut self.mode3_scy_event_count,
+                0,
+                val,
+            );
         }
     }
 
@@ -1606,23 +1377,6 @@ impl Ppu {
     #[inline]
     pub(crate) fn is_cgb_dmg_compat_mode(&self) -> bool {
         self.cgb() && self.dmg_compat
-    }
-
-    // Returns true when all LCDC events in the current mode-3 window only
-    // toggled a single bit identified by `allowed_mask`.
-    fn lcdc_events_only_toggled_bit(&self, allowed_mask: u8) -> bool {
-        if self.mode3_lcdc_event_count == 0 {
-            return false;
-        }
-        let mut prev = self.mode3_lcdc_base;
-        for ev in self.mode3_lcdc_events[..self.mode3_lcdc_event_count].iter() {
-            let changed = prev ^ ev.val;
-            if changed == 0 || (changed & !allowed_mask) != 0 {
-                return false;
-            }
-            prev = ev.val;
-        }
-        true
     }
 
     #[inline]
@@ -1662,134 +1416,10 @@ impl Ppu {
     }
 
     fn record_mode3_lcdc_event(&mut self, mode3_t: u16, val: u8) {
-        let dmg_mode = self.is_dmg_mode();
-        let max_t = self.mode3_target_cycles.saturating_sub(1) as i16;
-        let mut bias = if self.is_cgb_dmg_compat_mode() {
-            // CGB running in DMG-compat mode samples most mode-3 LCDC writes
-            // closer to the nominal dot than DMG-CPU revisions.
-            0
-        } else if dmg_mode {
-            self.tuning.dmg_mode3_lcdc_event_t_bias
-        } else {
-            // Normal-speed writes reach the native fetcher one dot after the
-            // CPU bus timestamp; double-speed writes use that dot directly.
-            // This phase also selects which bitplane can see a TILE_SEL glitch.
-            i16::from(!self.cgb_double_speed)
-        };
-        if dmg_mode {
-            let changed = self.lcdc ^ val;
-            // Fetch-control LCDC bits (tile data select + window map select)
-            // are sampled by the BG/window fetcher and skew slightly earlier
-            // than BG-enable/object-size timing on DMG.
-            if (changed & 0x50) != 0 {
-                if self.is_cgb_dmg_compat_mode() {
-                    // CGB DMG-compat keeps a smaller fetch-control skew than
-                    // DMG overall, but WIN_MAP writes (bit 6) land one dot
-                    // earlier than TILE_SEL-only writes.
-                    if (changed & 0x40) != 0 {
-                        bias -= 2;
-                    } else {
-                        bias -= 1;
-                    }
-                } else {
-                    bias += self.tuning.dmg_mode3_lcdc_fetch_bits_t_bias;
-                }
-            }
-            if (changed & 0x20) != 0 {
-                bias += self.tuning.dmg_mode3_lcdc_win_en_t_bias;
-                if !self.cgb() && self.sprite_count == 0 && self.mode3_wx_event_count == 0 {
-                    // With stable WX and no OBJ stalls, the falling edge is
-                    // consumed at the next tile-address stage. The rising edge
-                    // can still arm the WX comparator on the current dot.
-                    if val & 0x20 == 0 {
-                        bias += 1;
-                    }
-                    // The WX=0 replay omits the first hidden window tile;
-                    // translate the live timestamp by that same eight dots.
-                    if self.mode3_wx_base == 0 {
-                        bias -= 8;
-                    }
-                }
-            }
-        }
-        let t = (mode3_t as i16 + bias).clamp(0, max_t) as u16;
-        let x = if dmg_mode && (self.lcdc & 0x02) != 0 {
-            // On DMG, use the live mode-3 pixel position so LCDC writes track
-            // sprite-stall timing similarly to mid-line BGP writes.
-            let phase = (t >> 2) & 1;
-            let raw = self
-                .mode3_lcd_x
-                .saturating_add(phase)
-                .min((SCREEN_WIDTH - 1) as u16) as u8;
-            let lag = if self.ly == 0 { 2 } else { 6 };
-            let mut x = raw.saturating_sub(lag);
-            if self.dmg_compat || self.cgb() {
-                if self.is_cgb_dmg_compat_mode()
-                    && self.mode3_lcdc_event_count == 0
-                    && self.sprite_count > 0
-                {
-                    let changed = self.mode3_lcdc_base ^ val;
-                    let first_x = self.line_sprites[0].x;
-                    let mut applied_special = false;
-                    if (changed & 0x02) != 0 && (changed & !0x02) == 0 {
-                        // In CGB DMG-compat mode, OBJ_EN-only writes track the
-                        // left-clipped sprite phase similarly to DMG post-boot.
-                        // Reuse the first-sprite positional projection that DMG
-                        // uses so early mode-3 OBJ_EN edges don't land too far
-                        // left on higher-X test lines.
-                        let offset = if first_x >= 0 {
-                            first_x - 3
-                        } else if first_x >= -5 {
-                            1
-                        } else {
-                            0
-                        };
-                        let xi = (x as i16 + offset + 1).clamp(0, (SCREEN_WIDTH - 1) as i16);
-                        x = xi as u8;
-                        applied_special = true;
-                    }
-                    if (changed & 0x01) != 0 && (changed & !0x01) == 0 && first_x < 0 {
-                        // In CGB DMG-compat mode, the first BG_EN edge on
-                        // left-clipped sprite lines appears one pixel later
-                        // than the generic mode3_lcd_x projection.
-                        let late = if first_x <= -6 { 2 } else { 1 };
-                        x = x.saturating_add(late);
-                        applied_special = true;
-                    }
-                    if !applied_special && (changed & !0x03) != 0 {
-                        // For other first mode-3 LCDC toggles, keep the DMG-like
-                        // first-sprite positional projection so window/map/tile
-                        // control edges don't stay pinned too far left.
-                        let offset = if first_x >= 0 {
-                            first_x - 3
-                        } else if first_x >= -5 {
-                            1
-                        } else {
-                            0
-                        };
-                        let xi = (x as i16 + offset).clamp(0, (SCREEN_WIDTH - 1) as i16);
-                        x = xi as u8;
-                    }
-                }
-                x
-            } else if self.mode3_lcdc_event_count == 0 && self.sprite_count > 0 {
-                let first_x = self.line_sprites[0].x;
-                let offset = if first_x >= 0 {
-                    first_x - 3
-                } else if first_x >= -5 {
-                    1
-                } else {
-                    0
-                };
-                let xi = (x as i16 + offset).clamp(0, (SCREEN_WIDTH - 1) as i16);
-                x = xi as u8;
-                x
-            } else {
-                x
-            }
-        } else {
-            t.min((SCREEN_WIDTH - 1) as u16) as u8
-        };
+        let t = self.clamp_mode3_t_for_events(
+            mode3_t + u16::from(self.is_cgb_native_mode() && !self.cgb_double_speed),
+        );
+        let x = self.mode3_lcd_x.min(SCREEN_WIDTH as u16) as u8;
         let prev_val = if self.mode3_lcdc_event_count > 0 {
             self.mode3_lcdc_events[self.mode3_lcdc_event_count - 1].val
         } else {
@@ -1798,26 +1428,18 @@ impl Ppu {
         if prev_val == val {
             return;
         }
-        if self.mode3_lcdc_event_count >= MODE3_LCDC_EVENTS_MAX {
-            self.mode3_lcdc_events[MODE3_LCDC_EVENTS_MAX - 1] = Mode3LcdcEvent {
+        Self::record_raster_event(
+            &mut self.mode3_lcdc_events,
+            &mut self.mode3_lcdc_event_count,
+            Mode3LcdcEvent {
                 bus_dot: Some(self.mode_clock),
                 t,
                 x,
                 val,
                 bg_fifo: self.mode3_bg_fifo,
                 fetcher_state: self.mode3_fetcher_state,
-            };
-            return;
-        }
-        self.mode3_lcdc_events[self.mode3_lcdc_event_count] = Mode3LcdcEvent {
-            bus_dot: Some(self.mode_clock),
-            t,
-            x,
-            val,
-            bg_fifo: self.mode3_bg_fifo,
-            fetcher_state: self.mode3_fetcher_state,
-        };
-        self.mode3_lcdc_event_count += 1;
+            },
+        );
     }
 
     fn clamp_mode3_t_for_events(&self, mode3_t: u16) -> u16 {
@@ -1854,426 +1476,34 @@ impl Ppu {
         *count += 1;
     }
 
-    fn push_mode3_reg_event_allow_same_t(
-        events: &mut [Mode3RegEvent; MODE3_REG_EVENTS_MAX],
+    // Register writes are consumed at their bus dot by the corresponding
+    // address, data, or output stage. Equal-dot writes retain CPU order.
+    fn record_register_write(
+        events: &mut Vec<Mode3RegEvent>,
         count: &mut usize,
-        t: u16,
+        dot: u16,
         val: u8,
     ) {
-        let t = if *count > 0 {
-            t.max(events[*count - 1].t)
-        } else {
-            t
-        };
-        if *count >= MODE3_REG_EVENTS_MAX {
-            events[MODE3_REG_EVENTS_MAX - 1] = Mode3RegEvent {
-                t,
+        Self::record_raster_event(
+            events,
+            count,
+            Mode3RegEvent {
+                t: dot,
+                bus_dot: Some(dot),
                 val,
-                bus_dot: None,
-            };
-            return;
+            },
+        );
+    }
+
+    // Reuse each scanline's storage. Double-speed writes can exceed the
+    // 64 slots used by older save states, particularly on OBJ-heavy lines.
+    fn record_raster_event<T>(events: &mut Vec<T>, count: &mut usize, event: T) {
+        if let Some(slot) = events.get_mut(*count) {
+            *slot = event;
+        } else {
+            events.push(event);
         }
-        events[*count] = Mode3RegEvent {
-            t,
-            val,
-            bus_dot: None,
-        };
         *count += 1;
-    }
-
-    fn record_mode3_scx_event(&mut self, mode3_t: u16, val: u8) {
-        let max_t = self.mode3_target_cycles.saturating_sub(1) as i16;
-        // Native CGB SCX writes map to the tile-address sampling stage,
-        // four dots before their position in the replay fetcher timeline.
-        // The DMG conflict bias would select the preceding tile instead.
-        let mut bias = if self.is_cgb_native_mode() {
-            -4
-        } else {
-            self.tuning.dmg_mode3_scx_event_t_bias
-        };
-        if self.is_cgb_dmg_compat_mode() {
-            // Retain the DMG fetcher phase for compatibility-mode fine-scroll
-            // writes and writes interrupted by an OBJ fetch.
-            bias -= 1;
-            let changed = self.scx ^ val;
-            if (changed & 0xF8) != 0 {
-                // On CGB in DMG compatibility mode, coarse SCX bits are sampled
-                // slightly later than DMG when changed during mode 3.
-                bias += 1;
-            } else if (changed & 0x07) != 0 {
-                // CGB DMG-compat samples fine-scroll SCX bits one dot later
-                // than the generic CGB mode-3 SCX baseline.
-                bias += 1;
-            }
-        }
-        if !self.cgb() && self.sprite_count > 0 {
-            bias += self.tuning.dmg_mode3_scx_event_t_obj_bias;
-            if self.line_sprites[0].x >= 8 {
-                bias += self.tuning.dmg_mode3_scx_event_first_x_ge8_t_adjust;
-            }
-        }
-        // Writes that land while the DMG fetcher is in PUSH affect SCX map
-        // selection slightly earlier than in other phases.
-        if !self.cgb() && self.mode3_fetcher_state == 6 {
-            bias += self.tuning.dmg_mode3_scx_event_push_state_t_adjust;
-        }
-        if self.cgb()
-            && self.dmg_compat
-            && self.sprite_count > 0
-            && self.line_sprites[0].x == 0
-            && self.mode3_fetcher_state == 6
-            && self.mode3_bg_fifo <= 3
-        {
-            // On CGB DMG-compat lines with active OBJ fetch contention, SCX
-            // writes that land in PUSH with a shallow FIFO can be observed by
-            // the next fetched BG tile one fetch slot earlier.
-            bias += self.tuning.dmg_mode3_scx_event_push_state_t_adjust;
-        }
-        // An uninterrupted DMG/compat BG fetch samples coarse SCX at the
-        // next tile-address stage. Fine-only writes and OBJ stalls retain
-        // the live fetcher's phase above.
-        if self.is_dmg_mode()
-            && (self.lcdc & 2 == 0 || self.sprite_count == 0)
-            && self.lcdc & 0x20 == 0
-            && (self.scx ^ val) & 0xF8 != 0
-            && ((self.scx ^ val) & 7 == 0 || mode3_t >= 16)
-        {
-            bias = 4;
-        }
-        if !self.cgb() && self.sprite_count == 0 && mode3_t < 16 && (self.scx ^ val) & 7 != 0 {
-            // Initial fine-scroll discard samples SCX before PUSH/coarse-map
-            // adjustments apply. A write can make the comparator wrap and
-            // discard another tile (gbmicrotest ppu_scx_vs_bgp).
-            bias = self.tuning.dmg_mode3_scx_event_t_bias;
-        }
-        let t = (mode3_t as i16 + bias).clamp(0, max_t) as u16;
-        if trace_scx_events_enabled() && trace_obj_debug_line_enabled(self.ly) {
-            let first_x = if self.sprite_count > 0 {
-                self.line_sprites[0].x
-            } else {
-                i16::MIN
-            };
-            eprintln!(
-                "SCXEV ly={} mode3_t={} t={} bias={} val={:02X} fetch_state={} bg_fifo={} sprites={} first_x={}",
-                self.ly,
-                mode3_t,
-                t,
-                bias,
-                val,
-                self.mode3_fetcher_state,
-                self.mode3_bg_fifo,
-                self.sprite_count,
-                first_x
-            );
-        }
-        Self::push_mode3_reg_event(
-            &mut self.mode3_scx_events,
-            &mut self.mode3_scx_event_count,
-            t,
-            val,
-        );
-    }
-
-    fn record_mode3_scy_event(&mut self, mode3_t: u16, val: u8) {
-        let max_t = self.mode3_target_cycles.saturating_sub(1) as i16;
-        if !self.cgb() && self.tuning.dmg_mode3_scy_use_stage_sample_t {
-            let t =
-                (mode3_t as i16 + self.tuning.dmg_mode3_scy_event_t_bias).clamp(0, max_t) as u16;
-            Self::push_mode3_reg_event(
-                &mut self.mode3_scy_events,
-                &mut self.mode3_scy_event_count,
-                t,
-                val,
-            );
-            return;
-        }
-        // Keep CGB SCY event baseline stable while allowing DMG-tuned timing.
-        let mut bias = if self.cgb() {
-            self.tuning.cgb_mode3_scy_event_t_bias
-        } else {
-            self.tuning.dmg_mode3_scy_event_t_bias
-        };
-        let (early_threshold, early_adjust) = if self.is_cgb_dmg_compat_mode() {
-            (
-                self.tuning.cgb_dmg_mode3_scy_event_early_threshold_t,
-                self.tuning.cgb_dmg_mode3_scy_event_early_t_adjust,
-            )
-        } else if self.cgb() {
-            (
-                self.tuning.cgb_mode3_scy_event_early_threshold_t,
-                self.tuning.cgb_mode3_scy_event_early_t_adjust,
-            )
-        } else {
-            (
-                self.tuning.dmg_mode3_scy_event_early_threshold_t,
-                self.tuning.dmg_mode3_scy_event_early_t_adjust,
-            )
-        };
-        if self.is_cgb_dmg_compat_mode() && self.ly == 0 {
-            bias += self.tuning.cgb_dmg_mode3_scy_event_line0_t_adjust;
-        }
-        if mode3_t <= early_threshold {
-            bias += early_adjust;
-        }
-        if self.is_cgb_dmg_compat_mode() && self.sprite_count > 0 {
-            let first_x = self.line_sprites[0].x;
-            if first_x <= -7
-                && mode3_t >= self.tuning.cgb_mode3_scy_event_left_regime_min_t
-                && mode3_t <= self.tuning.cgb_mode3_scy_event_left_regime_max_t
-            {
-                bias += self.tuning.cgb_mode3_scy_event_left_regime_t_adjust;
-            } else if (0..=1).contains(&first_x)
-                && self.mode3_fetcher_state == 5
-                && mode3_t >= self.tuning.cgb_mode3_scy_event_mid_regime_min_t
-                && mode3_t <= self.tuning.cgb_mode3_scy_event_mid_regime_max_t
-            {
-                bias += self.tuning.cgb_mode3_scy_event_mid_regime_t_adjust;
-            } else if first_x >= 8
-                && self.mode3_fetcher_state == 5
-                && mode3_t >= self.tuning.cgb_mode3_scy_event_right_regime_min_t
-                && mode3_t <= self.tuning.cgb_mode3_scy_event_right_regime_max_t
-            {
-                bias += self.tuning.cgb_mode3_scy_event_right_regime_t_adjust;
-            }
-            let x_regime_adjust_phase = self.mode3_fetcher_state == 5
-                || (self.mode3_fetcher_state == 6 && self.mode3_bg_fifo >= 8);
-            if x_regime_adjust_phase
-                && first_x == 0
-                && mode3_t >= self.tuning.cgb_mode3_scy_event_x0_min_t
-                && mode3_t <= self.tuning.cgb_mode3_scy_event_x0_max_t
-            {
-                bias += self.tuning.cgb_mode3_scy_event_x0_t_adjust;
-            } else if x_regime_adjust_phase
-                && first_x == 8
-                && mode3_t >= self.tuning.cgb_mode3_scy_event_x8_min_t
-                && mode3_t <= self.tuning.cgb_mode3_scy_event_x8_max_t
-            {
-                bias += self.tuning.cgb_mode3_scy_event_x8_t_adjust;
-            }
-            if self.mode3_fetcher_state == 6 && self.mode3_bg_fifo <= 3 {
-                bias += self.tuning.cgb_mode3_scy_event_push_state_t_adjust;
-                if first_x == 0
-                    && mode3_t >= self.tuning.cgb_mode3_scy_event_push_state_x0_min_t
-                    && mode3_t <= self.tuning.cgb_mode3_scy_event_push_state_x0_max_t
-                {
-                    bias += self.tuning.cgb_mode3_scy_event_push_state_x0_t_adjust;
-                }
-            } else if self.mode3_fetcher_state == 6
-                && self.mode3_bg_fifo >= 8
-                && first_x >= 0
-                && mode3_t >= self.tuning.cgb_mode3_scy_event_push_full_fifo_min_t
-                && mode3_t <= self.tuning.cgb_mode3_scy_event_push_full_fifo_max_t
-            {
-                // In CGB DMG-compat, SCY writes sampled while PUSH still holds
-                // a full FIFO land later than the low-FIFO PUSH regime.
-                bias += self.tuning.cgb_mode3_scy_event_push_full_fifo_t_adjust;
-            }
-            if mode3_t <= self.tuning.cgb_dmg_mode3_scy_event_startup_threshold_t {
-                match self.mode3_fetcher_state {
-                    0 => {
-                        bias += self.tuning.cgb_dmg_mode3_scy_event_startup_tile_t1_adjust;
-                        if first_x == 0 {
-                            bias += self
-                                .tuning
-                                .cgb_dmg_mode3_scy_event_startup_tile_t1_x0_adjust;
-                        } else if first_x == 8 {
-                            bias += self
-                                .tuning
-                                .cgb_dmg_mode3_scy_event_startup_tile_t1_x8_adjust;
-                        }
-                    }
-                    5 => bias += self.tuning.cgb_dmg_mode3_scy_event_startup_hi_t2_adjust,
-                    6 => bias += self.tuning.cgb_dmg_mode3_scy_event_startup_push_adjust,
-                    _ => {}
-                }
-            }
-            if self.mode3_fetcher_state == 0
-                && mode3_t
-                    >= self
-                        .tuning
-                        .cgb_dmg_mode3_scy_event_startup_tile_t1_late_min_t
-                && mode3_t
-                    <= self
-                        .tuning
-                        .cgb_dmg_mode3_scy_event_startup_tile_t1_late_max_t
-                && first_x >= 0
-            {
-                bias += self
-                    .tuning
-                    .cgb_dmg_mode3_scy_event_startup_tile_t1_late_adjust;
-            }
-        }
-        // Similar to SCX, some SCY writes sampled while the fetcher is in PUSH
-        // land slightly earlier in the effective fetch timeline.
-        if !self.cgb()
-            && self.mode3_fetcher_state == 6
-            && mode3_t >= self.tuning.dmg_mode3_scy_event_push_state_min_t
-        {
-            bias += self.tuning.dmg_mode3_scy_event_push_state_t_adjust;
-            if self.mode3_position_in_line < 0 {
-                bias += self.tuning.dmg_mode3_scy_event_push_previsible_t_adjust;
-            } else {
-                bias += self.tuning.dmg_mode3_scy_event_push_visible_t_adjust;
-            }
-        }
-        // Early writes that hit GET_LO_T1 on DMG can be sampled slightly
-        // earlier in the tile-row path than pure dot-time mapping suggests.
-        if !self.cgb()
-            && self.mode3_fetcher_state == 2
-            && mode3_t <= self.tuning.dmg_mode3_scy_event_lo_t1_threshold_t
-        {
-            bias += self.tuning.dmg_mode3_scy_event_lo_t1_t_adjust;
-        }
-        if !self.cgb()
-            && self.mode3_fetcher_state == 0
-            && mode3_t <= self.tuning.dmg_mode3_scy_event_tile_t1_threshold_t
-        {
-            bias += self.tuning.dmg_mode3_scy_event_tile_t1_t_adjust;
-        }
-        if !self.cgb()
-            && self.mode3_fetcher_state == 1
-            && mode3_t <= self.tuning.dmg_mode3_scy_event_tile_t2_threshold_t
-        {
-            bias += self.tuning.dmg_mode3_scy_event_tile_t2_t_adjust;
-        }
-        if !self.cgb()
-            && self.mode3_fetcher_state == 5
-            && mode3_t <= self.tuning.dmg_mode3_scy_event_hi_t2_threshold_t
-        {
-            bias += self.tuning.dmg_mode3_scy_event_hi_t2_t_adjust;
-        }
-        if !self.cgb() && self.sprite_count > 0 {
-            let first_x = self.line_sprites[0].x;
-            if first_x <= -6
-                && mode3_t >= self.tuning.dmg_mode3_scy_event_left_edge_min_t
-                && mode3_t <= self.tuning.dmg_mode3_scy_event_left_edge_max_t
-            {
-                bias += self.tuning.dmg_mode3_scy_event_left_edge_t_adjust;
-            }
-            if first_x < 0
-                && mode3_t >= self.tuning.dmg_mode3_scy_event_left_regime_min_t
-                && mode3_t <= self.tuning.dmg_mode3_scy_event_left_regime_max_t
-            {
-                bias += self.tuning.dmg_mode3_scy_event_left_regime_t_adjust;
-            }
-            if first_x >= 8
-                && mode3_t >= self.tuning.dmg_mode3_scy_event_right_regime_min_t
-                && mode3_t <= self.tuning.dmg_mode3_scy_event_right_regime_max_t
-            {
-                bias += self.tuning.dmg_mode3_scy_event_right_regime_t_adjust;
-            }
-        }
-        if !self.cgb() && mode3_t <= self.tuning.dmg_mode3_scy_event_startup_threshold_t {
-            // During fetcher startup, SCY sampling phase differs from steady state.
-            // Model this explicitly per stage instead of stretching global bias.
-            match self.mode3_fetcher_state {
-                0 => bias += self.tuning.dmg_mode3_scy_event_startup_tile_t1_adjust,
-                1 => bias += self.tuning.dmg_mode3_scy_event_startup_tile_t2_adjust,
-                2 => bias += self.tuning.dmg_mode3_scy_event_startup_lo_t1_adjust,
-                5 => bias += self.tuning.dmg_mode3_scy_event_startup_hi_t2_adjust,
-                6 => bias += self.tuning.dmg_mode3_scy_event_startup_push_adjust,
-                _ => {}
-            }
-        }
-        let t = (mode3_t as i16 + bias).clamp(0, max_t) as u16;
-        if trace_scy_events_enabled() && trace_obj_debug_line_enabled(self.ly) {
-            let first_x = if self.sprite_count > 0 {
-                self.line_sprites[0].x
-            } else {
-                -128
-            };
-            eprintln!(
-                "SCYDBG ly={} mode3_t={} t={} bias={} val={:02X} first_x={} fetcher_state={} bg_fifo={} pos={} lcd_x={} render_delay={}",
-                self.ly,
-                mode3_t,
-                t,
-                bias,
-                val,
-                first_x,
-                self.mode3_fetcher_state,
-                self.mode3_bg_fifo,
-                self.mode3_position_in_line,
-                self.mode3_lcd_x,
-                self.mode3_render_delay
-            );
-        }
-        let first_x = if self.sprite_count > 0 {
-            self.line_sprites[0].x
-        } else {
-            -128
-        };
-        let allow_startup_same_dot = self.cgb()
-            && self.dmg_compat
-            && first_x >= 0
-            && self.mode3_fetcher_state == 0
-            && mode3_t
-                >= self
-                    .tuning
-                    .cgb_dmg_mode3_scy_event_startup_tile_t1_late_min_t
-            && mode3_t
-                <= self
-                    .tuning
-                    .cgb_dmg_mode3_scy_event_startup_tile_t1_late_max_t
-            && self.tuning.cgb_dmg_mode3_scy_startup_allow_same_dot;
-        let allow_push_full_same_dot = self.cgb()
-            && self.dmg_compat
-            && first_x == 0
-            && self.mode3_fetcher_state == 6
-            && self.mode3_bg_fifo >= 8
-            && mode3_t >= self.tuning.cgb_mode3_scy_event_push_full_fifo_min_t
-            && mode3_t <= self.tuning.cgb_mode3_scy_event_push_full_fifo_max_t
-            && self.tuning.cgb_dmg_mode3_scy_push_full_allow_same_dot;
-        let allow_same_dot = allow_startup_same_dot || allow_push_full_same_dot;
-        if allow_same_dot {
-            Self::push_mode3_reg_event_allow_same_t(
-                &mut self.mode3_scy_events,
-                &mut self.mode3_scy_event_count,
-                t,
-                val,
-            );
-        } else {
-            Self::push_mode3_reg_event(
-                &mut self.mode3_scy_events,
-                &mut self.mode3_scy_event_count,
-                t,
-                val,
-            );
-        }
-    }
-
-    fn record_simple_mode3_reg_event(
-        events: &mut [Mode3RegEvent; MODE3_REG_EVENTS_MAX],
-        count: &mut usize,
-        mode3_t: u16,
-        max_mode3_t: u16,
-        bias: i16,
-        val: u8,
-    ) {
-        let max_t = max_mode3_t.saturating_sub(1) as i16;
-        let t = (mode3_t as i16 + bias).clamp(0, max_t) as u16;
-        Self::push_mode3_reg_event(events, count, t, val);
-    }
-
-    fn record_mode3_wx_event(&mut self, mode3_t: u16, val: u8) {
-        Self::record_simple_mode3_reg_event(
-            &mut self.mode3_wx_events,
-            &mut self.mode3_wx_event_count,
-            mode3_t,
-            self.mode3_target_cycles,
-            self.tuning.dmg_mode3_wx_event_t_bias,
-            val,
-        );
-    }
-
-    fn record_mode3_wy_event(&mut self, mode3_t: u16, val: u8) {
-        Self::record_simple_mode3_reg_event(
-            &mut self.mode3_wy_events,
-            &mut self.mode3_wy_event_count,
-            mode3_t,
-            self.mode3_target_cycles,
-            self.tuning.dmg_mode3_wy_event_t_bias,
-            val,
-        );
     }
 
     fn record_mode3_pop_event(&mut self, mode3_t: u16, position_in_line: i16) {
@@ -2306,12 +1536,8 @@ impl Ppu {
         );
     }
 
-    fn mode3_reg_value_at_t(
-        base: u8,
-        events: &[Mode3RegEvent; MODE3_REG_EVENTS_MAX],
-        count: usize,
-        t: u16,
-    ) -> u8 {
+    #[cfg(test)]
+    fn mode3_reg_value_at_t(base: u8, events: &[Mode3RegEvent], count: usize, t: u16) -> u8 {
         let mut current = base;
         for ev in events[..count].iter() {
             if ev.t > t {
@@ -2322,1060 +1548,42 @@ impl Ppu {
         current
     }
 
-    fn dmg_scx_for_mode3_t(&self, t: u16) -> u8 {
-        Self::mode3_reg_value_at_t(
-            self.mode3_scx_base,
-            &self.mode3_scx_events,
-            self.mode3_scx_event_count,
-            t,
-        )
-    }
-
-    fn dmg_scy_for_mode3_t(&self, t: u16) -> u8 {
-        Self::mode3_reg_value_at_t(
-            self.mode3_scy_base,
-            &self.mode3_scy_events,
-            self.mode3_scy_event_count,
-            t,
-        )
-    }
-
-    fn dmg_wx_for_mode3_t(&self, t: u16) -> u8 {
-        Self::mode3_reg_value_at_t(
-            self.mode3_wx_base,
-            &self.mode3_wx_events,
-            self.mode3_wx_event_count,
-            t,
-        )
-    }
-
-    fn dmg_wy_for_mode3_t(&self, t: u16) -> u8 {
-        Self::mode3_reg_value_at_t(
-            self.mode3_wy_base,
-            &self.mode3_wy_events,
-            self.mode3_wy_event_count,
-            t,
-        )
-    }
-
-    fn mode3_obj_fetch_active_for_t(&self, t: u16) -> bool {
-        Self::mode3_reg_value_at_t(
-            self.mode3_obj_fetch_base,
-            &self.mode3_obj_fetch_events,
-            self.mode3_obj_fetch_event_count,
-            t,
-        ) != 0
-    }
-
     fn record_dmg_bgp_event(&mut self, mode3_t: u16, val: u8) {
-        let dmg_mode = self.is_dmg_mode();
-        let cgb_dmg_obj_en_only_line =
-            self.is_cgb_dmg_compat_mode() && self.lcdc_events_only_toggled_bit(0x02);
-        // Convert MODE3 timestamp to an approximate output pixel coordinate.
-        //
-        // On DMG with OBJ enabled, the simplified mode 3 model tracks the live
-        // pixel position (`mode3_lcd_x`) including DMG fetch phase effects.
-        // Use that directly for tighter alignment of mid-line BGP writes.
-        //
-        // Otherwise, keep the linear timing model that works well for no-OBJ
-        // DMG lines and CGB DMG-compat behavior.
-        let uncontended_compat = self.is_cgb_dmg_compat_mode()
-            && self.lcdc & 0x20 == 0
-            && (self.sprite_count == 0 || self.lcdc & 0x02 == 0);
-        let mut x = if uncontended_compat {
-            // With no window restart or OBJ fetch, pixels leave the FIFO on
-            // successive dots after startup and the fine-scroll discard.
-            mode3_t
-                .saturating_add_signed(self.mode3_render_offset())
-                .saturating_sub(13 + u16::from(self.scx & 7))
-                .min(SCREEN_WIDTH as u16) as u8
-        } else if dmg_mode && (self.lcdc & 0x02) != 0 {
-            if self.sprite_count > 0 {
-                let phase = (mode3_t >> 2) & 1;
-                let raw = self
-                    .mode3_lcd_x
-                    .saturating_add(phase)
-                    .min((SCREEN_WIDTH - 1) as u16) as u8;
-                // With active sprites on DMG, palette writes trail visible output
-                // by a few pixels due to fetcher stalls and write phasing.
-                let lag = if self.ly == 0 { 2 } else { 6 };
-                raw.saturating_sub(lag)
-            } else if self.ly == 0 {
-                // On DMG line 0, Mode 2 -> Mode 3 interrupt/write phasing is
-                // offset versus subsequent lines; map by raw mode-3 dot time.
-                mode3_t.saturating_sub(11).min((SCREEN_WIDTH - 1) as u16) as u8
-            } else {
-                let phase = (mode3_t >> 2) & 1;
-                (self
-                    .mode3_lcd_x
-                    .saturating_add(phase)
-                    .min((SCREEN_WIDTH - 1) as u16)) as u8
-            }
-        } else {
-            let scx_fine = (self.scx & 7) as u16;
-            let delay = if !self.cgb() && self.lcdc & 0x20 == 0 {
-                // FIFO startup, fine-scroll discard, and the palette latch
-                // place an uncontended DMG BGP edge 15 dots behind the bus.
-                15u16
-            } else if self.dmg_compat {
-                3
-            } else {
-                6
-            };
-            // CGB DMG-compat warmup: 2 extra T-cycles covers writes that land
-            // after the delay constant but before pixel 0 is actually output.
-            let warmup_guard = if self.dmg_compat && self.lcdc & 0x20 != 0 {
-                2u16
-            } else {
-                0u16
-            };
-            let warmup = delay + scx_fine + warmup_guard;
-            let adjusted_t = if mode3_t < warmup {
-                0
-            } else {
-                mode3_t - delay - scx_fine
-            };
-            adjusted_t.min((SCREEN_WIDTH - 1) as u16) as u8
-        };
-        if dmg_mode
-            && (self.lcdc & 0x02) != 0
-            && self.sprite_count > 0
-            && self.dmg_bgp_event_count == 0
-        {
-            // The first BGP write in OBJ-heavy lines aligns with the first
-            // visible output pixels, which are delayed when the first sprite is
-            // positioned inside the left border.
-            let fx = self.line_sprites[0].x.max(0) as u8;
-            let add = if mode3_t < 168 {
-                fx.min(5)
-            } else if fx <= 2 {
-                0
-            } else if fx <= 5 {
-                fx - 2
-            } else if fx <= 7 {
-                3
-            } else {
-                fx.saturating_sub(4).min(5)
-            };
-            x = x.saturating_add(add);
-        }
-        if dmg_mode
-            && (self.lcdc & 0x02) != 0
-            && self.sprite_count > 0
-            && self.dmg_bgp_event_count == 1
-        {
-            let first_x_raw = self.line_sprites[0].x.max(0) as u8;
-            if first_x_raw >= 8 {
-                // The second write crosses an OBJ/fetch boundary when the first
-                // sprite starts near the left edge; transition leads visible
-                // output by up to two extra pixels as X approaches 8.
-                let extra = 10u8.saturating_sub(first_x_raw).min(2);
-                x = x.saturating_sub(2 + extra);
-            }
-        }
-        if dmg_mode
-            && (self.lcdc & 0x02) != 0
-            && self.sprite_count > 0
-            && mode3_t >= 168
-            && self.ly >= 8
-        {
-            // Very-late DMG BGP writes on OBJ-active lines transition one pixel
-            // earlier than the baseline mode3_lcd_x mapping.
-            x = x.saturating_sub(1);
-        }
-        if self.is_cgb_dmg_compat_mode() && cgb_dmg_obj_en_only_line && self.sprite_count > 0 {
-            // CGB DMG-compat OBJ_EN-only lines split into two regimes:
-            // - If the first sprite fetch has already started, BGP writes trail
-            //   by several pixels (phase depends on first sprite X).
-            // - If the first sprite has not been fetched yet (right-edge starts),
-            //   writes project earlier than the fetched-sprite regime.
-            let first = self.line_sprites[0];
-            if first.fetched {
-                let lag = if first.x <= -8 {
-                    5
-                } else if first.x < 0 {
-                    6
-                } else if first.x <= 2 {
-                    7
-                } else if first.x <= 3 {
-                    6
-                } else if first.x <= 4 {
-                    5
-                } else {
-                    4
-                };
-                x = x.saturating_add(lag);
-            } else {
-                let lead = if first.x >= 9 { 5 } else { 4 };
-                x = x.saturating_sub(lead);
-            }
-        }
-        if self.cgb()
-            && self.dmg_compat
-            && (self.lcdc & 0x02) != 0
-            && self.sprite_count > 0
-            && self.mode3_lcdc_event_count == 0
-        {
-            // On CGB DMG-compat sprite lines without mid-line LCDC control
-            // changes, BGP writes are observed several dots later than the
-            // DMG-oriented projection used for event-map sampling.
-            x = x.saturating_add(5);
-        }
+        // The output mux samples BGP on the LCD dot. Keep the live output
+        // position for debugger inspection.
+        let x = self.mode3_lcd_x.min(SCREEN_WIDTH as u16) as u8;
         let bus_dot = Some(if self.mode == MODE_HBLANK {
             self.mode3_target_cycles + self.mode_clock
         } else {
             self.mode_clock
         });
-        if self.dmg_bgp_event_count >= DMG_BGP_EVENTS_MAX {
-            // Saturate; keep the newest event so behavior remains stable.
-            self.dmg_bgp_events[DMG_BGP_EVENTS_MAX - 1] = DmgBgpEvent {
+        Self::record_raster_event(
+            &mut self.dmg_bgp_events,
+            &mut self.dmg_bgp_event_count,
+            DmgBgpEvent {
                 t: mode3_t,
                 bus_dot,
                 x,
                 val,
+            },
+        );
+    }
+
+    #[inline]
+    fn dmg_bgp_at_dot(&self, dot: u16, x: usize) -> u8 {
+        let mut palette = self.dmg_line_bgp_base;
+        for event in &self.dmg_bgp_events[..self.dmg_bgp_event_count] {
+            let strobe = event.bus_dot.unwrap_or(event.t);
+            if strobe > dot {
+                break;
+            }
+            palette = if !self.cgb() && x != 0 && strobe == dot {
+                self.dmg_bgp_write_sample.sample(palette, event.val)
+            } else {
+                event.val
             };
-            return;
         }
-        self.dmg_bgp_events[self.dmg_bgp_event_count] = DmgBgpEvent {
-            t: mode3_t,
-            bus_dot,
-            x,
-            val,
-        };
-        self.dmg_bgp_event_count += 1;
-    }
-
-    #[inline]
-    fn dmg_bgp_for_mode3_t(&self, t: u16) -> u8 {
-        let mut current = self.dmg_line_bgp_base;
-        let rise_delay = self.tuning.dmg_bgp_rising_edge_delay_t.clamp(-8, 8);
-        let fall_delay = self.tuning.dmg_bgp_falling_edge_delay_t.clamp(-8, 8);
-        for ev in self.dmg_bgp_events[..self.dmg_bgp_event_count].iter() {
-            let mut event_t = ev.t as i16;
-            if !self.cgb() {
-                if ev.val > current {
-                    event_t += rise_delay;
-                } else if ev.val < current {
-                    event_t += fall_delay;
-                }
-            }
-            let event_t =
-                event_t.clamp(0, self.mode3_target_cycles.saturating_sub(1) as i16) as u16;
-            if t < event_t {
-                break;
-            }
-            current = ev.val;
-        }
-        current
-    }
-
-    #[inline]
-    fn dmg_bgp_for_pixel(&self, x: usize) -> u8 {
-        if !self.cgb()
-            && self.tuning.dmg_bgp_use_t_sample
-            && self.sprite_count > 0
-            && self.mode3_lcdc_event_count == 0
-            && self.dmg_bgp_event_count > 0
-            && (self.ly != 0 || self.tuning.dmg_bgp_t_sample_include_line0)
-        {
-            let x = x.min(SCREEN_WIDTH - 1);
-            let mut sample_x = x;
-            if self.mode3_lcdc_event_count == 0
-                && self.sprite_count > 0
-                && self.tuning.dmg_bgp_t_sample_use_obj_x_corr
-                && x <= 12
-            {
-                sample_x = Self::dmg_adjust_obj_sample_x_for_unfetched(self.line_sprites[0].x, x);
-            }
-            let max_t = self.mode3_target_cycles.saturating_sub(1) as i16;
-            let mut bias = self.tuning.dmg_bgp_sample_t_bias;
-            if self.ly == 0 {
-                bias += self.tuning.dmg_bgp_line0_sample_t_bias;
-            }
-            let mut sample_t =
-                (self.dmg_line_mode3_t_at_pixel[sample_x] as i16 + bias).clamp(0, max_t);
-            if self.mode3_lcdc_event_count == 0
-                && self.sprite_count > 0
-                && self.tuning.dmg_bgp_t_sample_use_first_x_phase_corr
-            {
-                let first_x = self.line_sprites[0].x;
-                let mag = self
-                    .tuning
-                    .dmg_bgp_t_sample_first_x_phase_corr_mag
-                    .clamp(1, 24);
-                if first_x >= 0 && (x as i16) == first_x && (first_x <= 4 || first_x >= 8) {
-                    sample_t = (sample_t + mag).min(max_t);
-                }
-            }
-            let sample_t = sample_t as u16;
-            return self.dmg_bgp_for_mode3_t(sample_t);
-        }
-        if !self.cgb()
-            && self.sprite_count > 0
-            && self.mode3_lcdc_event_count == 0
-            && self.dmg_bgp_event_count > 0
-            && self.tuning.dmg_bgp_use_simple_event_x
-        {
-            let mut current = self.dmg_line_bgp_base;
-            let bias = self.tuning.dmg_bgp_simple_event_x_bias;
-            let sx = (x as i16 + bias).clamp(0, (SCREEN_WIDTH - 1) as i16) as u8;
-            for ev in self.dmg_bgp_events[..self.dmg_bgp_event_count].iter() {
-                if sx < ev.x {
-                    break;
-                }
-                current = ev.val;
-            }
-            return current;
-        }
-        if self.cgb()
-            && self.dmg_compat
-            && self.sprite_count > 0
-            && self.mode3_lcdc_event_count == 0
-            && self.mode3_scx_event_count == 0
-            && self.mode3_scy_event_count == 0
-            && self.mode3_wx_event_count == 0
-            && self.mode3_wy_event_count == 0
-        {
-            // For stable CGB DMG-compat sprite lines without mid-line control
-            // writes, use the per-pixel BGP latch map produced during mode 3.
-            // This captures sprite-stall phase effects better than event-X
-            // projection for `m3_bgp_change_sprites` timing.
-            let mut sample_x = x.min(SCREEN_WIDTH - 1);
-            if self.ly == 0 {
-                // CGB DMG-compat line 0 keeps an extra startup skew relative
-                // to later lines on sprite-active, write-free scanlines.
-                sample_x = sample_x.saturating_sub(4);
-            }
-            let first_x = self.line_sprites[0].x;
-            let ly_phase = self.ly & 0x07;
-            if (ly_phase <= 1 || ly_phase >= 6)
-                && sample_x as i16 == first_x
-                && ((0..=4).contains(&first_x) || first_x >= 8)
-            {
-                sample_x = (sample_x + 1).min(SCREEN_WIDTH - 1);
-            }
-            return self.dmg_line_bgp_at_pixel[sample_x];
-        }
-        // CGB running a DMG title observes mid-scanline BGP writes closer to
-        // the mode-3 write timestamp map than to the DMG line-latch fallback.
-        let use_event_map = self.tuning.dmg_bgp_use_event_map
-            || (!self.cgb() && self.sprite_count == 0)
-            || (self.is_cgb_dmg_compat_mode());
-        if use_event_map {
-            let mut current = self.dmg_line_bgp_base;
-            let x = x as u8;
-            let dmg_obj_phase_mix = !self.cgb() && (self.lcdc & 0x02) != 0;
-            // DMG BGP changes mix old/new values for the transition pixel.
-            // Pixel zero bypasses that mixed value (AGE m3-bg-bgp).
-            let dmg_bg_phase_mix = !self.cgb() && (self.lcdc & 0x22) == 0;
-            for (i, ev) in self.dmg_bgp_events[..self.dmg_bgp_event_count]
-                .iter()
-                .enumerate()
-            {
-                let phase = if dmg_obj_phase_mix {
-                    ((ev.t >> 2) & 1) as u8
-                } else {
-                    0
-                };
-                let transition_x = if dmg_obj_phase_mix && self.sprite_count > 0 && i == 0 {
-                    ev.x
-                } else {
-                    ev.x.saturating_sub(phase)
-                };
-                if x < transition_x {
-                    break;
-                }
-                if ((dmg_bg_phase_mix && x > 0) || dmg_obj_phase_mix)
-                    && ev.t != 0
-                    && x == transition_x
-                    && !(self.ly == 0 && phase == 1 && self.sprite_count == 0)
-                {
-                    return self.dmg_bgp_write_sample.sample(current, ev.val);
-                }
-                if ev.x <= x {
-                    current = ev.val;
-                } else {
-                    break;
-                }
-            }
-            return current;
-        }
-        if !self.cgb()
-            && self.ly == 0
-            && self.sprite_count > 0
-            && self.mode3_lcdc_event_count > 0
-            && self.dmg_bgp_event_count > 0
-        {
-            let first = self.dmg_bgp_events[0];
-            if first.t >= 168 {
-                // The first-line palette latch follows the renderer's OBJ
-                // fetch schedule, independently of the bus-visible mode-3
-                // duration (whose sprite stalls have single-dot precision).
-                let hold = self
-                    .dmg_compute_mode3_cycles_for_line()
-                    .saturating_sub(176)
-                    .min(6) as u8;
-                let x = x as u8;
-                if hold > 0 && x > first.x && x <= first.x.saturating_add(hold) {
-                    return self.dmg_line_bgp_base;
-                }
-            }
-        }
-        if !self.cgb()
-            && self.sprite_count > 0
-            && self.mode3_lcdc_event_count == 0
-            && self.dmg_bgp_event_count > 0
-        {
-            // On DMG sprite-active lines without mid-transfer LCDC writes,
-            // BGP output lags FIFO pop by one pixel. Line 0 keeps an extra
-            // 4-dot skew versus subsequent lines.
-            let lag = if self.ly == 0 {
-                self.tuning.dmg_bgp_sprite_lag_line0_pixels.clamp(0, 16) as usize
-            } else {
-                self.tuning.dmg_bgp_sprite_lag_pixels.clamp(0, 16) as usize
-            };
-            let mut sample_x = x.saturating_sub(lag);
-            if self.ly == 0
-                && self.tuning.dmg_bgp_line0_edge_backstep
-                && self.dmg_bgp_events[..self.dmg_bgp_event_count]
-                    .iter()
-                    .any(|ev| ev.x as usize == sample_x)
-            {
-                sample_x = sample_x.saturating_sub(1);
-            }
-            if sample_x + 1 < SCREEN_WIDTH {
-                let cur = self.dmg_line_bgp_at_pixel[sample_x];
-                let next = self.dmg_line_bgp_at_pixel[sample_x + 1];
-                if next > cur {
-                    // On DMG OBJ-active lines, the first pixel of a rising BGP
-                    // transition can sample the newer palette one dot earlier
-                    // than the steady-state lag model.
-                    sample_x += 1;
-                }
-            }
-            let first_x = self.line_sprites[0].x;
-            if first_x >= 0 {
-                let fx = first_x as usize;
-                if (first_x <= 4 && x == fx)
-                    || (first_x >= 8 && ((x as i16) == first_x || (x as i16) == first_x + 1))
-                {
-                    sample_x = (sample_x + 2).min(SCREEN_WIDTH - 1);
-                }
-            }
-            if trace_bgp_sample_enabled() && (self.ly == 64 || self.ly == 120) && x <= 16 {
-                eprintln!(
-                    "BGP_SAMPLE ly={} x={} first_x={} sample_x={} v={:02X}",
-                    self.ly,
-                    x,
-                    self.line_sprites[0].x,
-                    sample_x,
-                    self.dmg_line_bgp_at_pixel[sample_x]
-                );
-            }
-            return self.dmg_line_bgp_at_pixel[sample_x];
-        }
-        // DMG output samples BGP slightly later than FIFO pop; tail pixels can
-        // still pick up very-late writes near the end of mode 3.
-        let mut tail = self
-            .tuning
-            .dmg_bgp_tail_pixels
-            .clamp(0, SCREEN_WIDTH as i16) as usize;
-        if !self.cgb()
-            && (self.mode3_lcdc_base & 0x02) != 0
-            && self.sprite_count > 0
-            && self.mode3_lcdc_event_count > 0
-        {
-            // On lines with mid-transfer LCDC changes, fetched objects can
-            // stretch the late BGP tail by one pixel; aborted object fetches
-            // remove this extension.
-            let first_x = self.line_sprites[0].x.max(0);
-            if self.line_sprites[0].fetched {
-                if self.ly < 64 {
-                    tail = (9 - first_x).clamp(4, 9) as usize;
-                } else {
-                    tail = (10 - first_x).clamp(5, 10) as usize;
-                }
-            } else {
-                tail = (12 - first_x).clamp(3, 4) as usize;
-            }
-        }
-        if self.dmg_bgp_event_count > 0 && x.saturating_add(tail) >= SCREEN_WIDTH {
-            // Rendering may be deferred into HBlank. A subsequent register
-            // write must not recolor pixels already latched during transfer.
-            return self.dmg_bgp_events[self.dmg_bgp_event_count - 1].val;
-        }
-        self.dmg_line_bgp_at_pixel[x.min(SCREEN_WIDTH - 1)]
-    }
-
-    #[inline]
-    fn dmg_obp0_for_mode3_t(&self, t: u16) -> u8 {
-        let mut current = self.dmg_line_obp0_base;
-        for ev in self.dmg_obp0_events[..self.dmg_obp0_event_count].iter() {
-            if t < ev.t {
-                break;
-            }
-            current = ev.val;
-        }
-        current
-    }
-
-    fn dmg_obp0_for_pixel(&self, x: usize) -> u8 {
-        let x = x.min(SCREEN_WIDTH - 1);
-        let max_t = self.mode3_target_cycles.saturating_sub(1) as i16;
-        let bias = self.tuning.dmg_obp0_sample_t_bias;
-        let sample_t = (self.dmg_line_mode3_t_at_pixel[x] as i16 + bias).clamp(0, max_t) as u16;
-        self.dmg_obp0_for_mode3_t(sample_t)
-    }
-
-    #[inline]
-    fn dmg_lcdc_for_pixel(&self, x: usize) -> u8 {
-        let mut current = self.mode3_lcdc_base;
-        let x = x as u8;
-        let dmg_obj_mode3 =
-            !self.cgb() && (self.mode3_lcdc_base & 0x02) != 0 && self.sprite_count > 0;
-        for (i, ev) in self.mode3_lcdc_events[..self.mode3_lcdc_event_count]
-            .iter()
-            .enumerate()
-        {
-            let transition_x = if dmg_obj_mode3 {
-                let mut tx = ev.x;
-                if i > 0 {
-                    // DMG OBJ lines have a one-to-two pixel transition skew that
-                    // depends on the fetcher phase when LCDC is written.
-                    if self.ly == 0 {
-                        tx = tx.saturating_add(2);
-                    } else if ev.fetcher_state == 6 && ev.bg_fifo >= 2 {
-                        tx = tx.saturating_add(1);
-                    } else if ev.fetcher_state == 4 && ev.bg_fifo >= 7 {
-                        tx = tx.saturating_sub(1);
-                    }
-                }
-                tx
-            } else {
-                ev.x
-            };
-            if x < transition_x {
-                break;
-            }
-            current = ev.val;
-        }
-        current
-    }
-
-    #[inline]
-    fn dmg_lcdc_for_fetch_control_pixel(&self, x: usize) -> u8 {
-        // BG/window map and tile-data control bits are sampled by the fetcher.
-        // Keep sprite-phase corrections out of this path; they are tuned for
-        // output-pixel BG enable transitions (bit 0), not fetch control bits.
-        let mut current = self.mode3_lcdc_base;
-        let x = x as u8;
-        for (i, ev) in self.mode3_lcdc_events[..self.mode3_lcdc_event_count]
-            .iter()
-            .enumerate()
-        {
-            let first_fetch_edge = i == 0 && ev.fetcher_state == 0 && ev.bg_fifo == 8;
-            if if first_fetch_edge {
-                x <= ev.x
-            } else {
-                x < ev.x
-            } {
-                break;
-            }
-            current = ev.val;
-        }
-        current
-    }
-
-    #[inline]
-    fn dmg_bg_fetch_base_t_for_pixel(&self, x: usize) -> u16 {
-        // BG map/tile-data control bits are sampled by the fetcher before the
-        // corresponding tile pixels are popped. Use the recorded mode-3 dot of
-        // tile output and sample LCDC at a configurable dot backshift.
-        let mut backshift_t = self.tuning.dmg_bg_fetch_lead_pixels.clamp(0, 64) as u16;
-        if self.is_cgb_dmg_compat_mode() && self.sprite_count > 0 {
-            let first_x = self.line_sprites[0].x;
-            let mut bg_map_only_line = self.mode3_lcdc_event_count > 0;
-            let mut prev_lcdc = self.mode3_lcdc_base;
-            for ev in self.mode3_lcdc_events[..self.mode3_lcdc_event_count].iter() {
-                let changed = prev_lcdc ^ ev.val;
-                if changed == 0 || (changed & !0x08) != 0 {
-                    bg_map_only_line = false;
-                    break;
-                }
-                prev_lcdc = ev.val;
-            }
-            if bg_map_only_line && (-7..=2).contains(&first_x) {
-                // CGB DMG-compat lines with left-edge OBJ contention sample
-                // BG map fetch control a couple of dots earlier than the
-                // DMG baseline projection used by the simple renderer.
-                backshift_t = backshift_t.saturating_add(2);
-            }
-        }
-        let tile_x = x & !7usize;
-        let sample_px = {
-            let offset = self.tuning.dmg_bg_fetch_sample_px_in_tile.clamp(0, 7) as usize;
-            (tile_x + offset).min(SCREEN_WIDTH - 1)
-        };
-        self.dmg_line_mode3_t_at_pixel[sample_px].saturating_sub(backshift_t)
-    }
-
-    #[inline]
-    fn dmg_lcdc_for_mode3_t(&self, t: u16) -> u8 {
-        let mut current = self.mode3_lcdc_base;
-        for ev in self.mode3_lcdc_events[..self.mode3_lcdc_event_count].iter() {
-            if t < ev.t {
-                break;
-            }
-            current = ev.val;
-        }
-        current
-    }
-
-    #[inline]
-    fn dmg_lcdc_for_bg_en_mode3_t(&self, t: u16) -> u8 {
-        let mut current = self.mode3_lcdc_base;
-        let first_adj = self.tuning.dmg_bg_en_first_event_t_adjust.clamp(-32, 32);
-        for (i, ev) in self.mode3_lcdc_events[..self.mode3_lcdc_event_count]
-            .iter()
-            .enumerate()
-        {
-            let mut event_t = ev.t;
-            if !self.cgb() && i == 0 && ev.fetcher_state == 6 && ev.bg_fifo >= 6 {
-                if first_adj < 0 {
-                    event_t = event_t.saturating_sub((-first_adj) as u16);
-                } else if first_adj > 0 {
-                    event_t = event_t.saturating_add(first_adj as u16);
-                }
-            }
-            if t < event_t {
-                break;
-            }
-            current = ev.val;
-        }
-        current
-    }
-
-    #[inline]
-    fn dmg_lcdc_for_bg_fetch_t(&self, t: u16) -> u8 {
-        let mut current = self.mode3_lcdc_base;
-        let cgb_dmg_compat_tile_sel_only_line =
-            self.is_cgb_dmg_compat_mode() && self.lcdc_events_only_toggled_bit(0x10);
-        for (i, ev) in self.mode3_lcdc_events[..self.mode3_lcdc_event_count]
-            .iter()
-            .enumerate()
-        {
-            let mut event_t = ev.t;
-            if !self.cgb() && i == 0 {
-                let mut adj = 0i16;
-                let changed = self.mode3_lcdc_base ^ ev.val;
-                let tile_sel_only = (changed & 0x10) != 0
-                    && (changed & 0x40) == 0
-                    && (self.mode3_lcdc_base & 0x20) != 0;
-                if ev.fetcher_state == 6 && ev.bg_fifo >= 6 {
-                    // Writes that land while the fetcher is in PUSH with a mostly
-                    // full FIFO do not affect the immediate next fetched BG tile.
-                    if tile_sel_only {
-                        // TILE_SEL is sampled on tile-data stages and lags less
-                        // than map-control bits in this PUSH/full-FIFO case.
-                        adj = ((self.tuning.dmg_bg_fetch_first_event_t_adjust.clamp(-32, 32) * 5)
-                            / 8)
-                        .clamp(-16, 16);
-                    } else {
-                        adj = self.tuning.dmg_bg_fetch_first_event_t_adjust.clamp(-32, 32);
-                    }
-                } else if ev.fetcher_state == 6 && (changed & 0x50) != 0 {
-                    // With a partially drained FIFO, the first transition still
-                    // lags fetch control, but by fewer dots than the full-FIFO
-                    // PUSH case above.
-                    adj = ((self.tuning.dmg_bg_fetch_first_event_t_adjust.clamp(-32, 32) * 5) / 8)
-                        .clamp(-16, 16);
-                } else if ev.fetcher_state == 0
-                    && ev.bg_fifo == 8
-                    && (changed & 0x50) != 0
-                    && (self.mode3_lcdc_base & 0x20) != 0
-                {
-                    // If the write lands right as a new fetch cycle starts, the
-                    // first affected tile still trails by a small amount on
-                    // window-enabled lines.
-                    adj = (self.tuning.dmg_bg_fetch_first_event_t_adjust.clamp(-32, 32) / 2)
-                        .clamp(-16, 16);
-                }
-                if (changed & 0x40) != 0 {
-                    if self.ly == 0 {
-                        // Line 0 interrupt dispatch phase is earlier in this
-                        // test pattern; WIN_MAP takes effect one fetch slot
-                        // sooner than the generic line timing.
-                        adj -= 2;
-                    }
-                    if adj > 0 && self.sprite_count > 0 {
-                        let first_x = self.line_sprites[0].x;
-                        if first_x <= -5 || first_x >= 8 {
-                            // Left-clipped / right-edge-first sprites reduce
-                            // the effective first WIN_MAP fetch lag compared
-                            // to center-left sprite placements.
-                            adj -= 4;
-                        }
-                    }
-                }
-                if adj < 0 {
-                    event_t = event_t.saturating_sub((-adj) as u16);
-                } else if adj > 0 {
-                    event_t = event_t.saturating_add(adj as u16);
-                }
-            } else if self.is_cgb_dmg_compat_mode() {
-                let changed = self.mode3_lcdc_base ^ ev.val;
-                let bg_map_only = (changed & 0x08) != 0 && (changed & !0x08) == 0;
-                let win_map_only = (changed & 0x40) != 0 && (changed & !0x40) == 0;
-                let tile_sel_only = (changed & 0x10) != 0 && (changed & !0x10) == 0;
-                if bg_map_only && self.sprite_count > 0 {
-                    let first_x = self.line_sprites[0].x;
-                    if (-7..=2).contains(&first_x) {
-                        // CGB DMG-compat BG_MAP probe lines with left-edge OBJ
-                        // contention sample the first toggle one tile later.
-                        // The immediate restore write keeps that lag only when
-                        // the first probe sprite is not exactly at x=0.
-                        let delay = if i == 0 {
-                            if first_x == 0 {
-                                4
-                            } else if first_x == -6 || first_x == 2 {
-                                1
-                            } else {
-                                2
-                            }
-                        } else if first_x == -6 || first_x == 2 {
-                            2
-                        } else {
-                            0
-                        };
-                        event_t = event_t.saturating_add(delay as u16);
-                    }
-                }
-                if i == 0 && tile_sel_only && self.sprite_count > 0 {
-                    let mut adj = 0i16;
-                    let first_x = self.line_sprites[0].x;
-                    if ev.fetcher_state == 6 && ev.bg_fifo >= 6 {
-                        adj = (self.tuning.dmg_bg_fetch_first_event_t_adjust.clamp(-32, 32) / 2)
-                            .clamp(-16, 16);
-                    } else if ev.fetcher_state == 6 {
-                        adj = (self.tuning.dmg_bg_fetch_first_event_t_adjust.clamp(-32, 32) / 4)
-                            .clamp(-8, 8);
-                    } else if ev.fetcher_state == 0 && ev.bg_fifo == 8 {
-                        adj = (self.tuning.dmg_bg_fetch_first_event_t_adjust.clamp(-32, 32) / 2)
-                            .clamp(-16, 16);
-                    } else if ev.fetcher_state == 5 && ev.bg_fifo >= 3 && first_x <= -7 {
-                        adj = -8;
-                    }
-                    if first_x == -5 {
-                        // Startup-adjacent lines in CGB DMG-compat keep TILE_SEL
-                        // one fetch later than the DMG-tuned baseline.
-                        adj = 5;
-                    } else if (-3..=1).contains(&first_x) {
-                        // Mid-left phases hold bit-4 too long without an extra
-                        // first-event lag in CGB DMG-compat.
-                        adj += 4;
-                    } else if first_x == 3 {
-                        adj += 2;
-                    } else if first_x >= 8 {
-                        // Right-shifted lines need the first transition a bit
-                        // earlier, while the restore edge is delayed below.
-                        adj -= 1;
-                    }
-                    if first_x == 0
-                        && (self.mode3_lcdc_base & 0x20) != 0
-                        && self.ly as i16 == self.line_sprites[0].y
-                        && ev.fetcher_state == 6
-                        && ev.bg_fifo >= 8
-                    {
-                        // On the sprite-start row at x=0, CGB DMG-compat applies
-                        // the first TILE_SEL edge during the tile1 HI fetch phase.
-                        adj -= 4;
-                    }
-                    if self.ly == 0 {
-                        adj -= 2;
-                    }
-                    if adj > 0 {
-                        if first_x <= -5 {
-                            adj -= 4;
-                        } else if first_x >= 8 {
-                            adj -= 5;
-                        }
-                    }
-                    if adj < 0 {
-                        event_t = event_t.saturating_sub((-adj) as u16);
-                    } else if adj > 0 {
-                        event_t = event_t.saturating_add(adj as u16);
-                    }
-                }
-                if i > 0 && cgb_dmg_compat_tile_sel_only_line && self.sprite_count > 0 {
-                    let first_x = self.line_sprites[0].x;
-                    if first_x >= 8 {
-                        // Preserve bit-4 for one more fetch slot on right-edge
-                        // regimes so the second visible tile uses the toggled
-                        // tile-data bank.
-                        event_t = event_t.saturating_add(10);
-                    }
-                }
-                if i == 0 && win_map_only && self.sprite_count > 0 {
-                    let mut adj = 0i16;
-                    let first_x = self.line_sprites[0].x;
-                    if ev.fetcher_state == 6 && ev.bg_fifo >= 6 {
-                        adj = (self.tuning.dmg_bg_fetch_first_event_t_adjust.clamp(-32, 32) / 2)
-                            .clamp(-16, 16);
-                    } else if ev.fetcher_state == 6 {
-                        adj = (self.tuning.dmg_bg_fetch_first_event_t_adjust.clamp(-32, 32) / 4)
-                            .clamp(-8, 8);
-                    } else if ev.fetcher_state == 0
-                        && ev.bg_fifo == 8
-                        && (self.mode3_lcdc_base & 0x20) != 0
-                    {
-                        adj = (self.tuning.dmg_bg_fetch_first_event_t_adjust.clamp(-32, 32) / 2)
-                            .clamp(-16, 16);
-                    } else if ev.fetcher_state == 5 && ev.bg_fifo >= 3 && first_x <= -7 {
-                        // Left-clipped top-line regime reacts slightly earlier
-                        // in CGB DMG-compat WIN_MAP toggles.
-                        adj = -8;
-                    }
-                    if self.ly == 0 {
-                        adj -= 2;
-                    }
-                    if adj > 0 {
-                        if first_x <= -5 {
-                            adj -= 4;
-                        } else if first_x >= 8 {
-                            adj -= 3;
-                        }
-                    }
-                    if adj < 0 {
-                        event_t = event_t.saturating_sub((-adj) as u16);
-                    } else if adj > 0 {
-                        event_t = event_t.saturating_add(adj as u16);
-                    }
-                }
-            }
-            if t < event_t {
-                break;
-            }
-            current = ev.val;
-        }
-        current
-    }
-
-    #[inline]
-    fn dmg_lcdc_for_bg_fetch_tile_sel_simple_t(&self, t: u16) -> u8 {
-        // For bit-4-only LCDC toggles on DMG simple BG lines, the effective
-        // fetch-control transition depends on FIFO depth and fetcher stage at
-        // the write dot. This mirrors the left-clipped/edge-sprite behavior
-        // seen in mealybug TILE_SEL timing without affecting other LCDC bits.
-        let mut current = self.mode3_lcdc_base;
-        let max_t = self.mode3_target_cycles.saturating_sub(1) as i16;
-        let dmg_like = self.is_dmg_mode();
-        let first_x = if self.sprite_count > 0 {
-            self.line_sprites[0].x
-        } else {
-            0
-        };
-        for (i, ev) in self.mode3_lcdc_events[..self.mode3_lcdc_event_count]
-            .iter()
-            .enumerate()
-        {
-            let mut event_t = ev.t as i16;
-            let changed = current ^ ev.val;
-            if dmg_like && (changed & 0x10) != 0 && (changed & !0x10) == 0 {
-                let mut delay = if ev.fetcher_state == 6 {
-                    (ev.bg_fifo.min(8)) as i16
-                } else if ev.fetcher_state <= 1 && ev.bg_fifo >= 7 {
-                    7
-                } else {
-                    0
-                };
-                if self.is_cgb_dmg_compat_mode() && first_x >= 8 && i == 0 && delay >= 7 {
-                    // Right-edge-first CGB DMG-compat lines keep bit-4 latched
-                    // one more fetch slot before the first visible affected tile.
-                    let sprite_row0 = self.sprite_count > 0
-                        && self.ly as i16 == self.line_sprites[0].y
-                        && first_x == 8;
-                    delay = if sprite_row0 { 7 } else { 12 };
-                }
-                event_t += delay;
-            }
-            let event_t = event_t.clamp(0, max_t) as u16;
-            if t < event_t {
-                break;
-            }
-            current = ev.val;
-        }
-        current
-    }
-
-    #[inline]
-    fn dmg_lcdc_for_bg_fetch_window_map_pos(&self, position_in_line: i16) -> u8 {
-        // Window map (LCDC bit 6) transitions on DMG OBJ lines align more
-        // closely with the fetcher's output-position phase than with a raw
-        // mode-3 dot index. Reconstruct fetch-control sampling from recorded
-        // event X positions and keep the projected transitions monotonic.
-        let mut current = self.mode3_lcdc_base;
-        let x = position_in_line.clamp(0, (SCREEN_WIDTH - 1) as i16) as u8;
-        let right_edge_phase_bias = if self.sprite_count > 0 && self.line_sprites[0].x >= 9 {
-            1
-        } else {
-            0
-        };
-        let mut prev_transition_x = 0u8;
-        for (i, ev) in self.mode3_lcdc_events[..self.mode3_lcdc_event_count]
-            .iter()
-            .enumerate()
-        {
-            let mut transition_x = ev.x.saturating_sub(right_edge_phase_bias);
-            if i > 0 && transition_x <= prev_transition_x {
-                transition_x = prev_transition_x.saturating_add(1);
-            }
-            if x < transition_x {
-                break;
-            }
-            current = ev.val;
-            prev_transition_x = transition_x;
-        }
-        current
-    }
-
-    #[inline]
-    fn dmg_lcdc_for_bg_fetch_window_tile_sel_pos(
-        &self,
-        position_in_line: i16,
-        hi_phase: bool,
-    ) -> u8 {
-        // TILE_SEL (LCDC bit 4) uses the same fetch-control path as window-map
-        // selection but is sampled during tile-data fetch phases. On DMG OBJ
-        // lines this aligns better with fetch-position than mode-3 dot time.
-        let mut current = self.mode3_lcdc_base;
-        let x = position_in_line.clamp(0, (SCREEN_WIDTH - 1) as i16) as u8;
-        let mut prev_transition_x = 0u8;
-        let first_x = if self.sprite_count > 0 {
-            self.line_sprites[0].x
-        } else {
-            0
-        };
-        let left_sprite_regime = first_x < 0;
-        let right_sprite_regime = first_x >= 8;
-        for (i, ev) in self.mode3_lcdc_events[..self.mode3_lcdc_event_count]
-            .iter()
-            .enumerate()
-        {
-            let mut transition_x = ev.x;
-            if hi_phase && i == 0 {
-                if left_sprite_regime && ev.fetcher_state == 2 {
-                    // On left-clipped sprite lines, a TILE_SEL write landing
-                    // during LO setup is observed by the subsequent HI phase
-                    // one dot earlier than LO.
-                    if !(self.is_cgb_dmg_compat_mode()) {
-                        transition_x = transition_x.saturating_sub(1);
-                    }
-                } else if right_sprite_regime && ev.fetcher_state == 0 {
-                    // Right-edge-first lines keep the first TILE_SEL edge
-                    // slightly earlier on HI than LO.
-                    let hi_early = if self.is_cgb_dmg_compat_mode() {
-                        if first_x >= 9 { 4 } else { 3 }
-                    } else if first_x >= 9 {
-                        5
-                    } else {
-                        4
-                    };
-                    transition_x = transition_x.saturating_sub(hi_early);
-                }
-            }
-            if i == 0 && left_sprite_regime && ev.fetcher_state <= 1 {
-                // Left-clipped lines where the first write lands in an early
-                // fetch phase sample the first TILE_SEL edge slightly sooner.
-                //
-                // CGB DMG-compat keeps LO one step later than HI in this
-                // regime (producing the mixed low/high tile-data phase).
-                if self.is_cgb_dmg_compat_mode() {
-                    if hi_phase {
-                        transition_x = transition_x.saturating_sub(1);
-                    }
-                } else {
-                    transition_x = transition_x.saturating_sub(1);
-                }
-            }
-            if i > 0 && transition_x <= prev_transition_x {
-                // Right-edge-first lines use a wider effective spacing between
-                // successive TILE_SEL transition positions.
-                let step = if right_sprite_regime { 3 } else { 1 };
-                transition_x = prev_transition_x.saturating_add(step);
-            }
-            if self.is_cgb_dmg_compat_mode() && i > 0 && left_sprite_regime && ev.fetcher_state != 0
-            {
-                // CGB DMG-compat keeps restore edges one phase later on
-                // left-clipped non-state0 regimes.
-                transition_x = transition_x.saturating_add(1);
-            }
-            if x < transition_x {
-                break;
-            }
-            current = ev.val;
-            prev_transition_x = transition_x;
-        }
-        current
-    }
-
-    #[inline]
-    fn dmg_bg_en_for_pixel(&self, x: usize) -> bool {
-        if self.mode3_lcdc_event_count == 0 {
-            return (self.mode3_lcdc_base & 0x01) != 0;
-        }
-        let x = x.min(SCREEN_WIDTH - 1);
-        let dmg_mode = self.is_dmg_mode();
-        let mut raw_threshold = self
-            .tuning
-            .dmg_bg_en_left_raw_threshold
-            .clamp(0, SCREEN_WIDTH as i16);
-        if dmg_mode && self.sprite_count > 0 {
-            raw_threshold = raw_threshold.max(self.line_sprites[0].x.max(0) + 1);
-        }
-        let force_t_sample_left_edge = self.cgb()
-            && self.dmg_compat
-            && self.sprite_count > 0
-            && self.line_sprites[0].x < 0
-            && x == 0;
-        if dmg_mode && (x as i16) < raw_threshold && !force_t_sample_left_edge {
-            let mut shift = self.tuning.dmg_bg_en_left_raw_sample_shift;
-            if self.sprite_count > 0 {
-                let first_x = self.line_sprites[0].x;
-                if !(0..=8).contains(&first_x) {
-                    shift = 0;
-                }
-            }
-            let sample_x = (x as i16 + shift).clamp(0, (SCREEN_WIDTH - 1) as i16) as usize;
-            let en = (self.dmg_line_lcdc_at_pixel[sample_x] & 0x01) != 0;
-            return en;
-        }
-        let max_t = self.mode3_target_cycles.saturating_sub(1) as i16;
-        let mut bias = self.tuning.dmg_bg_en_sample_t_bias;
-        // A rising BG-enable edge enters the output gate one dot after the
-        // falling-edge sampling phase on an uninterrupted DMG line.
-        if !self.cgb() && self.mode3_lcdc_base & 1 == 0 && self.sprite_count == 0 {
-            bias += 1;
-        }
-        if !self.cgb() && matches!(self.dmg_revision(), DmgRevision::RevB) {
-            // DMG-CPU B samples BG enable transitions one dot later than the
-            // default DMG profile used by the blob screenshots.
-            bias += 1;
-        }
-        if dmg_mode && self.ly == 0 && self.mode3_lcdc_event_count > 0 {
-            bias += self.tuning.dmg_bg_en_line0_sample_t_bias;
-        }
-        if dmg_mode
-            && self.sprite_count > 0
-            && (x as i16)
-                < self
-                    .tuning
-                    .dmg_bg_en_left_x_threshold
-                    .clamp(0, SCREEN_WIDTH as i16)
-        {
-            bias += self.tuning.dmg_bg_en_left_extra_bias;
-        }
-        let sample_t = (self.dmg_line_mode3_t_at_pixel[x] as i16 + bias).clamp(0, max_t) as u16;
-        (self.dmg_lcdc_for_bg_en_mode3_t(sample_t) & 0x01) != 0
+        palette
     }
 
     #[inline]
@@ -3411,91 +1619,7 @@ impl Ppu {
     }
 
     #[inline]
-    fn dmg_sample_obj_size_for_x(&self, sample_x: usize, tuning: &DmgObjSizeTuning) -> bool {
-        let apply_bias = |x: usize, bias: i16| -> usize {
-            if bias < 0 {
-                x.saturating_sub((-bias) as usize)
-            } else {
-                x.saturating_add(bias as usize).min(SCREEN_WIDTH - 1)
-            }
-        };
-        let sample_with_scx_bias = if (self.scx & 0x07) == 0 {
-            apply_bias(sample_x, tuning.sample_bias_scx0)
-        } else {
-            let scx_bias =
-                tuning.sample_bias_scxnz + ((self.scx & 0x07) as i16) * tuning.scx_fine_weight;
-            apply_bias(sample_x, scx_bias)
-        };
-        if tuning.sample_use_t {
-            let max_t = self.mode3_target_cycles.saturating_sub(1) as i16;
-            let t = (sample_with_scx_bias as i16 + tuning.sample_t_bias).clamp(0, max_t) as u16;
-            return (self.dmg_lcdc_for_mode3_t(t) & 0x04) != 0;
-        }
-        if (self.scx & 0x07) == 0 {
-            if tuning.scx0_use_fetch_control {
-                (self.dmg_lcdc_for_fetch_control_pixel(sample_with_scx_bias) & 0x04) != 0
-            } else {
-                self.dmg_line_obj_size_16[sample_with_scx_bias]
-            }
-        } else {
-            (self.dmg_lcdc_for_fetch_control_pixel(sample_with_scx_bias) & 0x04) != 0
-        }
-    }
-
-    #[inline]
-    fn dmg_sample_obj_size_for_fetch_dot(&self, tuning: &DmgObjSizeTuning) -> bool {
-        let max_t = self.mode3_target_cycles.saturating_sub(1) as i16;
-        let fetch_t_bias = if (self.scx & 0x07) != 0 {
-            tuning.fetch_t_bias + tuning.fetch_lo_scxnz_bias
-        } else {
-            tuning.fetch_t_bias
-        } + self.dmg_obj_size_fetch_t_compat_adjust();
-        let fetch_px_term = tuning.fetch_sample_px.clamp(0, 7) - 7;
-        let t = (self.mode3_render_clock() as i16 + fetch_t_bias + fetch_px_term).clamp(0, max_t)
-            as u16;
-        (self.dmg_lcdc_for_mode3_t(t) & 0x04) != 0
-    }
-
-    #[inline]
-    fn dmg_obj_size_fetch_t_compat_adjust(&self) -> i16 {
-        if self.is_cgb_dmg_compat_mode() {
-            // CGB DMG-compat samples OBJ size a little earlier than DMG.
-            -2
-        } else {
-            0
-        }
-    }
-
-    #[inline]
-    fn dmg_obj_size_fetch_hi_t_compat_adjust(&self) -> i16 {
-        if self.is_cgb_dmg_compat_mode() && (self.scx & 0x07) != 0 {
-            // Fine-scroll OBJ fetches on CGB DMG-compat observe the high-byte
-            // size sample one dot later than the DMG-oriented baseline.
-            1
-        } else {
-            0
-        }
-    }
-
-    #[inline]
-    fn dmg_adjust_obj_sample_x_for_unfetched(sprite_x: i16, mut x: usize) -> usize {
-        if sprite_x <= 0 {
-            x = x.saturating_sub(2);
-        } else if sprite_x == 1 {
-            x = x.saturating_sub(1);
-        } else if sprite_x == 6 {
-            x = (x + 3).min(SCREEN_WIDTH - 1);
-        } else if sprite_x == 7 {
-            x = (x + 4).min(SCREEN_WIDTH - 1);
-        } else if sprite_x == 3 {
-            x = (x + 1).min(SCREEN_WIDTH - 1);
-        } else if (4..=5).contains(&sprite_x) {
-            x = (x + 2).min(SCREEN_WIDTH - 1);
-        }
-        x
-    }
-
-    /// Current user-selected DMG colors in 0x00RRGGBB order (not BGP register data).
+    /// Return the four user-selected DMG display colors.
     pub fn dmg_palette(&self) -> [u32; 4] {
         self.dmg_palette
     }
@@ -3735,12 +1859,10 @@ impl Ppu {
         }
         let render_clock = (self.mode_clock as i16 - offset).max(0) as u16;
         let obj_fetch_active_before = self.mode3_obj_fetch_active;
-        // Use the same simplified DMG pipeline model as
-        // `dmg_compute_mode3_cycles_for_line` to decide *when* an object match
-        // occurs and when the background fetcher can be stalled for sprite fetch.
-        // This keeps OAM tile/flags reads close to hardware timing so DMA overlap
-        // hits the intended bytes.
+        // Latch OAM attributes during transfer so an overlapping DMA can drive the bus.
         let obj_size_tuning = &self.tuning.dmg_obj_size_tuning;
+        // These per-pixel captures are debugger observations. The tile
+        // address uses the live LCDC size at each OBJ plane read.
         // The line initializer already captured a stable LCDC.2 at every
         // position. Writes to unrelated LCDC bits cannot change those values.
         // The unoptimized specialization preserves the original dot reference.
@@ -3827,11 +1949,6 @@ impl Ppu {
 
             let match_x = self.dmg_sprite_match_x(self.mode3_position_in_line);
 
-            if match_x != self.mode3_last_match_x {
-                self.mode3_last_match_x = match_x;
-                self.mode3_same_x_toggle = (match_x & 0x02) != 0 && (match_x & 0x04) == 0;
-            }
-
             let mut obj_fetch_stage_advanced = false;
             if self.mode3_obj_fetch_active {
                 obj_fetch_stage_advanced = true;
@@ -3859,50 +1976,15 @@ impl Ppu {
                         }
                         MODE3_OBJ_FETCH_STAGE_LOW_0 => {
                             let sprite = self.line_sprites[idx];
-                            let max_t = self.mode3_target_cycles.saturating_sub(1) as i16;
-                            // DMG object-size (LCDC bit 2) is sampled during the
-                            // low/high sprite data reads, not just at fetch start.
-                            // Use the current mode-3 dot to allow mixed low/high
-                            // bytes when LCDC.2 changes mid-fetch.
-                            let low_bias = if (self.scx & 0x07) != 0 {
-                                obj_size_tuning.fetch_t_bias + obj_size_tuning.fetch_lo_scxnz_bias
-                            } else {
-                                obj_size_tuning.fetch_t_bias
-                            } + self.dmg_obj_size_fetch_t_compat_adjust();
-                            let sample_t = (render_clock as i16 + low_bias).clamp(0, max_t) as u16;
-                            let mut size_16 = if obj_size_tuning.fetch_use_live_lcdc {
-                                (self.lcdc & 0x04) != 0
-                            } else {
-                                (self.dmg_lcdc_for_mode3_t(sample_t) & 0x04) != 0
-                            };
-                            // Fine-scroll alignment of a size transition only
-                            // applies after LCDC.2 actually changed. SCX alone
-                            // must never turn a stable 8x8 OBJ into an 8x16 OBJ.
-                            let size_changed = self.mode3_lcdc_events
-                                [..self.mode3_lcdc_event_count]
-                                .iter()
-                                .any(|ev| ((self.mode3_lcdc_base ^ ev.val) & 0x04) != 0);
-                            if size_changed
-                                && idx > 0
-                                && ((self.scx & 0x07) == 3
-                                    || (self.is_cgb_dmg_compat_mode() && (self.scx & 0x07) >= 4))
-                            {
-                                size_16 = true;
-                            }
-                            let lcdc_for_obj = if size_16 {
-                                self.lcdc | 0x04
-                            } else {
-                                self.lcdc & !0x04
-                            };
                             let addr_lo = self.compute_obj_row_addr_from_lcdc(
                                 sprite.y,
                                 sprite.tile,
                                 sprite.flags,
-                                lcdc_for_obj,
+                                self.lcdc,
                             );
                             self.line_sprites[idx].obj_row_addr = addr_lo as u16;
                             self.line_sprites[idx].obj_row_valid = true;
-                            self.line_sprites[idx].obj_size16_low = size_16;
+                            self.line_sprites[idx].obj_size16_low = self.lcdc & 4 != 0;
                             self.line_sprites[idx].obj_lo = self.vram_read_for_render(0, addr_lo);
                             self.mode3_obj_fetch_stage = MODE3_OBJ_FETCH_STAGE_LOW_1;
                         }
@@ -3911,35 +1993,11 @@ impl Ppu {
                         }
                         MODE3_OBJ_FETCH_STAGE_HIGH => {
                             let sprite = self.line_sprites[idx];
-                            let max_t = self.mode3_target_cycles.saturating_sub(1) as i16;
-                            let high_bias = obj_size_tuning.fetch_t_bias
-                                + obj_size_tuning.fetch_hi_t_delta
-                                + self.dmg_obj_size_fetch_t_compat_adjust()
-                                + self.dmg_obj_size_fetch_hi_t_compat_adjust();
-                            let sample_t = (render_clock as i16 + high_bias).clamp(0, max_t) as u16;
-                            let mut size_16 = if obj_size_tuning.fetch_use_live_lcdc {
-                                (self.lcdc & 0x04) != 0
-                            } else {
-                                (self.dmg_lcdc_for_mode3_t(sample_t) & 0x04) != 0
-                            };
-                            if (self.scx & 0x07) != 0
-                                && self.line_sprites[idx].obj_row_valid
-                                && self.line_sprites[idx].obj_size16_low
-                                && !size_16
-                                && !(self.is_cgb_dmg_compat_mode() && (self.scx & 0x07) >= 4)
-                            {
-                                size_16 = true;
-                            }
-                            let lcdc_for_obj = if size_16 {
-                                self.lcdc | 0x04
-                            } else {
-                                self.lcdc & !0x04
-                            };
                             let addr_hi = self.compute_obj_row_addr_from_lcdc(
                                 sprite.y,
                                 sprite.tile,
                                 sprite.flags,
-                                lcdc_for_obj,
+                                self.lcdc,
                             );
                             self.line_sprites[idx].obj_hi =
                                 self.vram_read_for_render(0, addr_hi + 1);
@@ -4022,20 +2080,7 @@ impl Ppu {
                             .saturating_add(obj_size_tuning.fetch_stall_extra as u16);
                     }
 
-                    // Back-to-back sprites at the same X incur additional delay.
-                    if self.mode3_sprite_latch_index < self.sprite_count {
-                        let next = self.line_sprites[self.mode3_sprite_latch_index];
-                        let next_raw_x = (next.x + 8).clamp(0, 255) as u8;
-                        if next_raw_x == match_x {
-                            if !self.mode3_same_x_toggle {
-                                self.mode3_fetcher_state = 4;
-                                self.mode3_bg_fifo = 0;
-                            } else {
-                                self.mode3_fetcher_state = 1;
-                            }
-                            self.mode3_same_x_toggle = !self.mode3_same_x_toggle;
-                        }
-                    }
+                    // OBJ leaves the BG fetch phase in place for the next X match.
                     tick_no_render(
                         &mut self.mode3_render_delay,
                         &mut self.mode3_bg_fifo,
@@ -4100,7 +2145,7 @@ impl Ppu {
                 self.line_sprites[idx].obj_data_valid = false;
                 self.line_sprites[idx].fetch_t_valid = false;
                 if obj_size_tuning.use_fetch_latch {
-                    let size_16 = self.dmg_sample_obj_size_for_fetch_dot(obj_size_tuning);
+                    let size_16 = self.lcdc & 4 != 0;
                     let lcdc_for_obj = if size_16 {
                         self.lcdc | 0x04
                     } else {
@@ -4236,11 +2281,6 @@ impl Ppu {
     }
 
     #[inline]
-    fn dmg_mode3_single_sprite_penalty_mcycles(x: u8) -> u16 {
-        if (x & 0x04) != 0 { 1 } else { 2 }
-    }
-
-    #[inline]
     fn advance_bg_fetcher(bg_fifo: &mut u8, fetcher_state: &mut u8) {
         if *fetcher_state == 6 {
             if *bg_fifo == 0 {
@@ -4253,376 +2293,6 @@ impl Ppu {
         if *fetcher_state > 6 {
             *fetcher_state = 0;
         }
-    }
-
-    // CGB DMG-compat sprite-aware sample_t computation for tile data fetches.
-    // LO and HI bitplane stages use slightly different first_x ranges.
-    #[inline]
-    fn cgb_compat_tile_data_sample_t(first_x: i16, t: u16, is_high: bool) -> u16 {
-        if is_high {
-            if (4..=6).contains(&first_x) {
-                t.saturating_sub(3)
-            } else if (2..=3).contains(&first_x) {
-                t.saturating_sub(2)
-            } else {
-                t
-            }
-        } else if (2..=6).contains(&first_x) {
-            t.saturating_sub(2)
-        } else {
-            t
-        }
-    }
-
-    #[inline]
-    fn dmg_mode3_phase_group_penalty_mcycles(phase: u8, high: u16, mid: u16, low: u16) -> u16 {
-        match phase & 0x07 {
-            0 | 1 => high,
-            2 | 3 => mid,
-            _ => low,
-        }
-    }
-
-    fn dmg_mode3_fastpath_penalty_mcycles(sprite_xs: &[u8]) -> Option<u16> {
-        let len = sprite_xs.len();
-        if len == 0 {
-            return Some(0);
-        }
-
-        let mut unique_xs: [u8; MAX_SPRITES_PER_LINE] = [0; MAX_SPRITES_PER_LINE];
-        let mut unique_counts: [u8; MAX_SPRITES_PER_LINE] = [0; MAX_SPRITES_PER_LINE];
-        let mut unique_len: usize = 0;
-        for &x in sprite_xs.iter() {
-            if unique_len == 0 || unique_xs[unique_len - 1] != x {
-                unique_xs[unique_len] = x;
-                unique_counts[unique_len] = 1;
-                unique_len += 1;
-            } else {
-                unique_counts[unique_len - 1] = unique_counts[unique_len - 1].saturating_add(1);
-            }
-        }
-
-        // All sprites at X=0 follow a known alternating scheduler cadence.
-        if unique_len == 1 && unique_xs[0] == 0 {
-            let n = len as u16;
-            let mut m: u16 = 0;
-            for i in 1..=n {
-                if i <= 2 {
-                    m += 2;
-                } else if i & 1 == 1 {
-                    m += 1;
-                } else {
-                    m += 2;
-                }
-            }
-            return Some(m);
-        }
-
-        // Single sprite penalty depends on X phase.
-        if len == 1 {
-            return Some(Self::dmg_mode3_single_sprite_penalty_mcycles(unique_xs[0]));
-        }
-
-        // Ten sprites at the same X are phase-sensitive.
-        if len == 10 && unique_len == 1 {
-            let x = unique_xs[0];
-            return Some(if matches!(x, 1 | 8 | 9 | 16 | 17 | 32 | 33 | 160 | 161) {
-                16
-            } else {
-                15
-            });
-        }
-
-        // Two 5-sprite clusters with fixed separation use the same phase table.
-        if len == 10 && unique_len == 2 && unique_counts[0] == 5 && unique_counts[1] == 5 {
-            let a = unique_xs[0];
-            let b = unique_xs[1];
-            if (a <= 7 && b == a.saturating_add(160))
-                || ((64..=71).contains(&a) && b == a.saturating_add(96))
-            {
-                return Some(Self::dmg_mode3_phase_group_penalty_mcycles(a, 17, 16, 15));
-            }
-        }
-
-        // Two sprites exactly 8 pixels apart.
-        if len == 2 && unique_len == 2 {
-            let a = unique_xs[0];
-            let b = unique_xs[1];
-            if b == a.saturating_add(8) {
-                return Some(Self::dmg_mode3_phase_group_penalty_mcycles(a, 5, 4, 3));
-            }
-        }
-
-        // Ten sprites in an 8-pixel stride chain.
-        if len == 10 && unique_len == 10 {
-            let start = unique_xs[0];
-            let stride_ok = unique_xs
-                .iter()
-                .copied()
-                .take(10)
-                .enumerate()
-                .all(|(i, x)| x == start.wrapping_add((i as u8) * 8));
-            if stride_ok {
-                let phase = (start & 0x07) as usize;
-                let base: [u16; 8] = [27, 25, 22, 20, 17, 15, 15, 15];
-                let mut m = base[phase];
-                // Right-shifted saturated chains pay additional prefetch cost
-                // that is not present in low-X mooneye calibration patterns.
-                if start >= 32 && phase >= 4 {
-                    m = m.saturating_add(2);
-                }
-                return Some(m);
-            }
-        }
-
-        None
-    }
-
-    fn dmg_compute_mode3_cycles_for_line(&self) -> u16 {
-        let mut sprite_xs: [u8; MAX_SPRITES_PER_LINE] = [0; MAX_SPRITES_PER_LINE];
-        let mut sprite_len = 0usize;
-        for s in self.line_sprites[..self.sprite_count].iter() {
-            let raw_x = s.x + 8;
-            if !(0..168).contains(&raw_x) {
-                continue;
-            }
-            sprite_xs[sprite_len] = raw_x as u8;
-            sprite_len += 1;
-        }
-
-        let window_line_possible =
-            (self.lcdc & 0x20) != 0 && self.wy_matched && self.wx <= WINDOW_X_MAX;
-
-        // Discard exactly SCX & 7 pixels, rather than rounding the delay to
-        // CPU M-cycles. AGE probes each fine-scroll value at the bus boundary.
-        if sprite_len == 0 && !window_line_possible {
-            return MODE3_CYCLES + u16::from(self.scx & 7);
-        }
-
-        // Sorted by X ascending already (DMG priority path). Ensure it here for safety.
-        sprite_xs[..sprite_len].sort_unstable();
-        let apply_attr_prefetch_dots = sprite_len == MAX_SPRITES_PER_LINE && sprite_xs[0] >= 32;
-
-        let scx_fine = (self.scx & 7) as u16;
-        let mut cycles: u16 = 0;
-
-        let sprites_enabled = self.lcdc & 0x02 != 0;
-        if !window_line_possible
-            && sprites_enabled
-            && let Some(m) = Self::dmg_mode3_fastpath_penalty_mcycles(&sprite_xs[..sprite_len])
-        {
-            return MODE3_CYCLES + scx_fine + (m * 4);
-        }
-
-        // Approximate the DMG fetch pipeline enough to satisfy mode 3 length
-        // tests. The pipeline begins with 8 junk pixels that are dropped while
-        // the internal X coordinate is negative.
-        let mut position_in_line: i16 = -16;
-        let mut lcd_x: u16 = 0;
-        let mut bg_fifo: u8 = 8;
-        let mut fetcher_state: u8 = 0;
-        let scx_start_delay = ((self.scx & 0x07) as i16
-            + self.tuning.dmg_mode3_scx_start_delay_bias)
-            .clamp(0, 160) as u16;
-        let mut render_delay: u16 = scx_start_delay;
-        let mut sprite_idx: usize = 0;
-        let mut wx_triggered = false;
-        let scx_low = self.scx & 0x07;
-        let wx = self.wx;
-
-        // Empirically, very early sprite X positions (1..3) behave like the
-        // X=0 case for Mode 3 length tests, adding a small fixed delay.
-        if sprites_enabled {
-            let first_x = sprite_xs[0];
-            if (1..=3).contains(&first_x) {
-                cycles = cycles.wrapping_add(first_x as u16);
-            }
-
-            if sprite_len >= 2 && (first_x == 6 || first_x == 7) {
-                cycles = cycles.wrapping_add(1);
-            }
-        }
-
-        let tick_no_render =
-            |cycles: &mut u16, render_delay: &mut u16, bg_fifo: &mut u8, fetcher_state: &mut u8| {
-                if *render_delay > 0 {
-                    *render_delay -= 1;
-                }
-                Self::advance_bg_fetcher(bg_fifo, fetcher_state);
-                *cycles = cycles.wrapping_add(1);
-            };
-
-        let tick_no_render_stall_fetcher =
-            |cycles: &mut u16,
-             render_delay: &mut u16,
-             _bg_fifo: &mut u8,
-             _fetcher_state: &mut u8| {
-                if *render_delay > 0 {
-                    *render_delay -= 1;
-                }
-                *cycles = cycles.wrapping_add(1);
-            };
-
-        while lcd_x < SCREEN_WIDTH as u16 || (sprites_enabled && sprite_idx < sprite_len) {
-            // Window activation restarts the BG fetcher and adds the
-            // corresponding mode-3 stall on DMG lines.
-            if !wx_triggered && window_line_possible {
-                // Adapted from SameBoy v1.0.2, Core/display.c (GB_display_run, WX comparison).
-                // Copyright (c) 2015-2025 Lior Halphon. MIT (Expat).
-                let mut should_activate_window = false;
-                let mut activated_on_pos6 = false;
-                if wx == 0 {
-                    if position_in_line == -7
-                        || (position_in_line == -16 && scx_low != 0)
-                        || (-15..=-8).contains(&position_in_line)
-                    {
-                        should_activate_window = true;
-                    }
-                } else if wx < 166 {
-                    let pos7 = position_in_line + 7;
-                    if (0..=255).contains(&pos7) && wx == pos7 as u8 {
-                        should_activate_window = true;
-                    } else {
-                        let pos6 = position_in_line + 6;
-                        if (0..=255).contains(&pos6) && wx == pos6 as u8 {
-                            should_activate_window = true;
-                            activated_on_pos6 = true;
-                        }
-                    }
-                }
-
-                if should_activate_window {
-                    wx_triggered = true;
-                    bg_fifo = 0;
-                    fetcher_state = 0;
-
-                    // DMG-only horizontal desync when activating on pos6.
-                    if activated_on_pos6 && lcd_x > 0 {
-                        lcd_x -= 1;
-                    }
-
-                    // WX=0 with non-zero SCX incurs an additional dot before
-                    // pixels resume after the window restart.
-                    if wx == 0 && scx_low != 0 {
-                        cycles = cycles.wrapping_add(1);
-                    }
-                }
-            }
-
-            // Object matching uses an internal X coordinate with special
-            // behavior while the renderer is in its negative pre-roll.
-            let match_x = if position_in_line < -7 {
-                0u8
-            } else {
-                ((position_in_line + 8) as u16).min(255) as u8
-            };
-
-            while sprite_idx < sprite_len && sprite_xs[sprite_idx] < match_x {
-                sprite_idx += 1;
-            }
-
-            let mut same_x_toggle = (match_x & 0x02) != 0 && (match_x & 0x04) == 0;
-            while sprites_enabled && sprite_idx < sprite_len && sprite_xs[sprite_idx] == match_x {
-                // Wait until the fetcher is late enough in its cycle and we have data.
-                while fetcher_state < 5 || bg_fifo == 0 {
-                    tick_no_render(
-                        &mut cycles,
-                        &mut render_delay,
-                        &mut bg_fifo,
-                        &mut fetcher_state,
-                    );
-                }
-
-                sprite_idx += 1;
-                if apply_attr_prefetch_dots {
-                    // In fully-saturated right-shifted sprite lines, the
-                    // simplified model underestimates prefetch overhead and
-                    // can terminate mode 3 before the last sprite row completes.
-                    tick_no_render(
-                        &mut cycles,
-                        &mut render_delay,
-                        &mut bg_fifo,
-                        &mut fetcher_state,
-                    );
-                    tick_no_render(
-                        &mut cycles,
-                        &mut render_delay,
-                        &mut bg_fifo,
-                        &mut fetcher_state,
-                    );
-                }
-
-                // Account for the object fetch micro-sequence (attr, low, high)
-                // that stalls visible output while sprite data is latched.
-                for _ in 0..self.tuning.dmg_mode3_obj_fetch_sim_dots {
-                    tick_no_render(
-                        &mut cycles,
-                        &mut render_delay,
-                        &mut bg_fifo,
-                        &mut fetcher_state,
-                    );
-                }
-
-                // Back-to-back sprites at the same X incur additional delay.
-                if sprite_idx < sprite_len && sprite_xs[sprite_idx] == match_x {
-                    if !same_x_toggle {
-                        fetcher_state = 4;
-                        bg_fifo = 0;
-                    } else {
-                        fetcher_state = 1;
-                    }
-                    same_x_toggle = !same_x_toggle;
-                }
-            }
-
-            // Rendering (including scrolling adjustment) does not occur while
-            // an x=0 sprite is still pending.
-            let x0_pending =
-                sprites_enabled && sprite_idx < sprite_len && sprite_xs[sprite_idx] == 0;
-
-            if lcd_x >= SCREEN_WIDTH as u16 {
-                tick_no_render(
-                    &mut cycles,
-                    &mut render_delay,
-                    &mut bg_fifo,
-                    &mut fetcher_state,
-                );
-                continue;
-            }
-
-            if x0_pending || render_delay > 0 || bg_fifo == 0 {
-                if x0_pending {
-                    tick_no_render_stall_fetcher(
-                        &mut cycles,
-                        &mut render_delay,
-                        &mut bg_fifo,
-                        &mut fetcher_state,
-                    );
-                } else {
-                    tick_no_render(
-                        &mut cycles,
-                        &mut render_delay,
-                        &mut bg_fifo,
-                        &mut fetcher_state,
-                    );
-                }
-                continue;
-            }
-
-            // Render one dot.
-            bg_fifo = bg_fifo.saturating_sub(1);
-            position_in_line += 1;
-            if position_in_line >= 0 {
-                lcd_x += 1;
-            }
-            Self::advance_bg_fetcher(&mut bg_fifo, &mut fetcher_state);
-            cycles = cycles.wrapping_add(1);
-        }
-
-        // The simplified simulation above already includes the baseline warmup
-        // and SCX fine-scroll adjustment, but can underflow/overflow relative
-        // to the original constant model. Keep it bounded to a reasonable range.
-        cycles.clamp(MODE3_CYCLES + scx_fine, DMG_MODE3_MAX_CYCLES)
     }
 
     fn window_restart_on_line(&self) -> Option<(u16, u16)> {
@@ -5227,12 +2897,6 @@ impl Ppu {
     #[inline]
     fn cgb_obj_color_from_color_id(&self, palette: u8, color_id: u8) -> u32 {
         self.cgb_obj_color_table[palette as usize * 4 + color_id as usize]
-    }
-
-    #[inline]
-    fn dmg_bg_color_for_pixel(&self, x: usize, color_id: u8) -> u32 {
-        let bgp = self.dmg_bgp_for_pixel(x);
-        self.dmg_bg_color_table[((bgp as usize) << 2) | color_id as usize]
     }
 
     #[inline]
@@ -6558,14 +4222,17 @@ impl Ppu {
                     self.mode2_scy_write = Some((old, val));
                 }
                 if self.should_record_mode3_reg_event() {
-                    self.record_mode3_scy_event(self.mode3_render_clock(), val);
-                    self.mode3_scy_events[self.mode3_scy_event_count - 1].bus_dot = Some(
-                        self.mode_clock
-                            + if self.switched_lcd_double_speed() {
-                                1
-                            } else {
-                                self.cgb_register_phase()
-                            },
+                    let dot = self.mode_clock
+                        + if self.switched_lcd_double_speed() {
+                            1
+                        } else {
+                            self.cgb_register_phase()
+                        };
+                    Self::record_register_write(
+                        &mut self.mode3_scy_events,
+                        &mut self.mode3_scy_event_count,
+                        dot,
+                        val,
                     );
                 }
                 self.scy = val;
@@ -6594,10 +4261,7 @@ impl Ppu {
                     // During startup, the fine SCX comparator is still
                     // running. Moving its target behind the current phase
                     // holds the LCD until the three-bit counter wraps.
-                    if self.mode == MODE_TRANSFER
-                        && (self.scx ^ val) & 7 != 0
-                        && (self.sprite_count == 0 || self.is_cgb_native_mode())
-                    {
+                    if (self.scx ^ val) & 7 != 0 {
                         // LCD startup skips the first DMG fetcher dot.
                         let first_pop =
                             4 - u16::from(!self.cgb() && self.lcd_startup_blank && self.ly == 0);
@@ -6627,9 +4291,12 @@ impl Ppu {
                                 remaining_line.saturating_sub(self.mode3_target_cycles);
                         }
                     }
-                    self.record_mode3_scx_event(self.mode3_render_clock(), val);
-                    self.mode3_scx_events[self.mode3_scx_event_count - 1].bus_dot =
-                        Some(self.mode_clock);
+                    Self::record_register_write(
+                        &mut self.mode3_scx_events,
+                        &mut self.mode3_scx_event_count,
+                        self.mode_clock,
+                        val,
+                    );
                 }
                 if trace_scx_writes_enabled()
                     && trace_frame_window_enabled(self.frame_counter)
@@ -6679,72 +4346,56 @@ impl Ppu {
                             sgb.capture_pixel(index, color);
                         }
                     }
-                    // Deferred rendering samples the same release dot. CGB
-                    // compatibility mode has a longer palette write interval.
-                    let mode3_t = if self.mode == MODE_TRANSFER {
-                        self.mode3_render_clock()
-                    } else if (self.is_cgb_dmg_compat_mode() || last_lcd_dot)
-                        && self.mode == MODE_HBLANK
-                        && self.mode_clock <= 8
-                        && (self.dmg_hblank_render_pending
-                            || (self.is_dmg_mode()
-                                && (self.lcdc & 0x02) != 0
-                                && self.mode3_lcdc_event_count > 0))
+                    // A restored state may still have a deferred HBlank render.
+                    if self.mode == MODE_TRANSFER
+                        || (last_lcd_dot && self.dmg_hblank_render_pending)
                     {
-                        self.mode3_target_cycles
-                            .saturating_add(self.mode_clock)
-                            .saturating_add_signed(-self.mode3_render_offset())
-                    } else {
-                        u16::MAX
-                    };
-                    if mode3_t != u16::MAX {
-                        self.record_dmg_bgp_event(mode3_t, val);
+                        self.record_dmg_bgp_event(self.mode_clock, val);
                     }
                 }
                 self.bgp = val;
             }
-            0xFF48 => {
-                if self.is_dmg_mode()
-                    && self.mode == MODE_TRANSFER
-                    && self.ly < SCREEN_HEIGHT as u8
-                    && (self.lcdc & 0x80) != 0
-                {
-                    let t = self.clamp_mode3_t_for_events(self.mode3_render_clock());
-                    if !self.cgb() {
-                        // DMG palette registers exhibit a short transitional
-                        // value window during mode-3 contention.
-                        let transitional = self.obp0 | val;
-                        Self::push_mode3_reg_event(
-                            &mut self.dmg_obp0_events,
-                            &mut self.dmg_obp0_event_count,
-                            t,
-                            transitional,
-                        );
-                        let t_final = self.clamp_mode3_t_for_events(t.saturating_add(1));
-                        Self::push_mode3_reg_event(
-                            &mut self.dmg_obp0_events,
-                            &mut self.dmg_obp0_event_count,
-                            t_final,
-                            val,
-                        );
-                    } else {
-                        Self::push_mode3_reg_event(
-                            &mut self.dmg_obp0_events,
-                            &mut self.dmg_obp0_event_count,
-                            t,
-                            val,
-                        );
-                        self.dmg_obp0_events[self.dmg_obp0_event_count - 1].bus_dot =
-                            Some(self.mode_clock);
+            0xFF48 | 0xFF49 => {
+                let is_dmg = !self.cgb();
+                let record = self.is_dmg_mode() && self.should_record_mode3_reg_event();
+                let (palette, events, count) = if addr == 0xff48 {
+                    (
+                        &mut self.obp0,
+                        &mut self.dmg_obp0_events,
+                        &mut self.dmg_obp0_event_count,
+                    )
+                } else {
+                    if record {
+                        self.dmg_line_obp1_base.get_or_insert(self.obp1);
                     }
+                    (
+                        &mut self.obp1,
+                        &mut self.dmg_obp1_events,
+                        &mut self.dmg_obp1_event_count,
+                    )
+                };
+                if record {
+                    if is_dmg {
+                        Self::record_register_write(events, count, self.mode_clock, *palette | val);
+                    }
+                    Self::record_register_write(
+                        events,
+                        count,
+                        self.mode_clock + u16::from(is_dmg),
+                        val,
+                    );
                 }
-                self.obp0 = val;
+                *palette = val;
             }
-            0xFF49 => self.obp1 = val,
             0xFF4A => {
                 let old = self.wy;
                 if self.should_record_mode3_reg_event() {
-                    self.record_mode3_wy_event(self.mode3_render_clock(), val);
+                    Self::record_register_write(
+                        &mut self.mode3_wy_events,
+                        &mut self.mode3_wy_event_count,
+                        self.mode_clock,
+                        val,
+                    );
                 }
                 self.wy = val;
                 self.schedule_window_y_check();
@@ -6767,7 +4418,12 @@ impl Ppu {
             0xFF4B => {
                 let old = self.wx;
                 if self.should_record_mode3_reg_event() {
-                    self.record_mode3_wx_event(self.mode3_render_clock(), val);
+                    Self::record_register_write(
+                        &mut self.mode3_wx_events,
+                        &mut self.mode3_wx_event_count,
+                        self.mode_clock,
+                        val,
+                    );
                 }
                 self.wx = val;
                 self.update_window_restart(None);
@@ -6913,63 +4569,6 @@ impl Ppu {
         }
     }
 
-    fn mode3_window_activation_possible_this_line(&self) -> bool {
-        let mut lcdc = self.mode3_lcdc_base;
-        let mut wx = self.mode3_wx_base;
-        let mut scx = self.mode3_scx_base;
-
-        let mut lcdc_idx = 0usize;
-        let mut wx_idx = 0usize;
-        let mut scx_idx = 0usize;
-
-        // Approximate fetcher activation timing to reject late WX/WY writes
-        // that can no longer trigger a visible window start.
-        let max_t = self.mode3_target_cycles.saturating_sub(1);
-        for t in 0..=max_t {
-            while lcdc_idx < self.mode3_lcdc_event_count && self.mode3_lcdc_events[lcdc_idx].t == t
-            {
-                lcdc = self.mode3_lcdc_events[lcdc_idx].val;
-                lcdc_idx += 1;
-            }
-            while wx_idx < self.mode3_wx_event_count && self.mode3_wx_events[wx_idx].t == t {
-                wx = self.mode3_wx_events[wx_idx].val;
-                wx_idx += 1;
-            }
-            while scx_idx < self.mode3_scx_event_count && self.mode3_scx_events[scx_idx].t == t {
-                scx = self.mode3_scx_events[scx_idx].val;
-                scx_idx += 1;
-            }
-
-            if (lcdc & 0x20) == 0 || self.mode3_wy_match_dot.is_none_or(|start| t < start) {
-                continue;
-            }
-
-            let position_in_line = t as i16 - 16;
-            if wx == 0 {
-                if position_in_line == -7
-                    || (position_in_line == -16 && (scx & 0x07) != 0)
-                    || (-15..=-9).contains(&position_in_line)
-                {
-                    return true;
-                }
-            } else if wx < 166 {
-                let pos7 = position_in_line + 7;
-                let pos6 = position_in_line + 6;
-                if (0..=255).contains(&pos7) && wx == pos7 as u8 {
-                    return true;
-                }
-                if (0..=255).contains(&pos6)
-                    && wx == pos6 as u8
-                    && self.tuning.dmg_wx_activate_on_pos6
-                {
-                    return true;
-                }
-            }
-        }
-
-        false
-    }
-
     fn trace_obj_debug_line(&self, cgb_render: bool) {
         eprintln!(
             "OBJDBG_LINE ly={} scx={} mode={} mode_clock={} mode3_target={} lcdc_base={:02X} lcdc_now={:02X} obj_events={} bgp_events={} bgp_base={:02X} bgp_now={:02X}",
@@ -7112,12 +4711,6 @@ impl Ppu {
         }
 
         let cgb_render = self.is_cgb_native_mode();
-        let dmg_bg_en_const = if !cgb_render && self.mode3_lcdc_event_count == 0 {
-            Some((self.mode3_lcdc_base & 0x01) != 0)
-        } else {
-            None
-        };
-
         // LCDC.0 may rise during mode 3 even if BG was off at line entry.
         // Render those pixels and let the per-pixel output gate mask the rest.
         let bg_enabled = cgb_render
@@ -7138,130 +4731,21 @@ impl Ppu {
         let cgb_bg_color0 = self.cgb_bg_color_from_color_id(0, 0);
         if cgb_render {
             self.framebuffer[row_base..row_base + SCREEN_WIDTH].fill(cgb_bg_color0);
-        } else if self.dmg_bgp_event_count == 0 {
-            self.framebuffer[row_base..row_base + SCREEN_WIDTH]
-                .fill(self.dmg_bg_color_table[(self.dmg_line_bgp_base as usize) << 2]);
         } else {
-            for x in 0..SCREEN_WIDTH {
-                self.framebuffer[row_base + x] = self.dmg_bg_color_for_pixel(x, 0);
-            }
+            self.framebuffer[row_base..row_base + SCREEN_WIDTH]
+                .fill(self.dmg_bg_color_table[usize::from(self.dmg_line_bgp_base) * 4]);
         }
 
-        let physical_obp = self.is_cgb_dmg_compat_mode()
-            && self.dmg_obp0_event_count != 0
-            && self.needs_dot_fetcher()
-            && bg_enabled;
-        let mut window_line_active_for_continuity = false;
-        let prev1_window_active = self.dmg_prev_line_window_active;
-        if bg_enabled {
-            let window_line_active = (self.mode3_lcdc_base & 0x20) != 0
-                && self.mode3_wy_match_dot == Some(0)
-                && self.mode3_wx_base <= WINDOW_X_MAX;
-            window_line_active_for_continuity = window_line_active;
-            // Keep static left-edge continuity to the immediately previous
-            // line. Two-line continuity is reserved for dynamic WX/WY
-            // transition handling below.
-            let prev_static_window_active = prev1_window_active;
-            let prev_dynamic_window_active =
-                prev1_window_active || self.dmg_prev2_line_window_active;
-            // SCX/SCY writes can affect BG fetch timing regardless of window
-            // state. WX/WY writes only matter when the window can actually
-            // activate on this line.
-            let window_event_activity =
-                self.mode3_wx_event_count > 0 || self.mode3_wy_event_count > 0;
-            let window_possible_this_line = if window_event_activity {
-                self.mode3_window_activation_possible_this_line()
-            } else {
-                false
-            };
-            let has_mode3_reg_events = self.mode3_scx_event_count > 0
-                || self.mode3_scy_event_count > 0
-                || (window_event_activity && window_possible_this_line);
-            let right_edge_wx = self.mode3_wx_base == 166
-                || self.mode3_wx_events[..self.mode3_wx_event_count]
-                    .iter()
-                    .any(|ev| ev.val == 166);
-            let window_enabled = self.mode3_lcdc_base & 0x20 != 0
-                || self.mode3_lcdc_events[..self.mode3_lcdc_event_count]
-                    .iter()
-                    .any(|ev| ev.val & 0x20 != 0);
-            let right_edge_window = !self.cgb()
-                && window_enabled
-                && (self.dmg_window_start_pending
-                    || (self.mode3_wy_match_dot.is_some() && right_edge_wx));
-            if !window_enabled && !self.cgb() {
-                self.dmg_window_start_pending = self.wy_matched && self.wx == 166;
-            }
-            let use_fetcher = right_edge_window
-                || has_mode3_reg_events
-                || (!cgb_render
-                    && ((window_line_active
-                        && self.mode3_lcdc_events[..self.mode3_lcdc_event_count]
-                            .iter()
-                            .any(|ev| (ev.val ^ self.mode3_lcdc_base) & 0x20 != 0))
-                        || (window_line_active && self.mode3_wx_base <= 7)
-                        || (prev_static_window_active
-                            && self.mode3_wx_base <= 7
-                            && self.mode3_lcdc_base & 0x20 != 0)
-                        || (prev_dynamic_window_active && self.mode3_wx_event_count > 0)
-                        || (prev_dynamic_window_active
-                            && window_possible_this_line
-                            && self.mode3_wy_event_count > 0)));
-            if trace_window_event_gate_enabled() && window_event_activity && !window_line_active {
-                eprintln!(
-                    "WINGATE frame={} ly={} cgb_render={} use_fetcher={} win_possible={} wx_base={} wy_base={} lcdc_base={:02X} scx_ev={} scy_ev={} wx_ev={} wy_ev={} target={}",
-                    self.frame_counter,
-                    self.ly,
-                    if cgb_render { 1 } else { 0 },
-                    if use_fetcher { 1 } else { 0 },
-                    if window_possible_this_line { 1 } else { 0 },
-                    self.mode3_wx_base,
-                    self.mode3_wy_base,
-                    self.mode3_lcdc_base,
-                    self.mode3_scx_event_count,
-                    self.mode3_scy_event_count,
-                    self.mode3_wx_event_count,
-                    self.mode3_wy_event_count,
-                    self.mode3_target_cycles
-                );
-                for (i, ev) in self.mode3_wx_events[..self.mode3_wx_event_count]
-                    .iter()
-                    .enumerate()
-                {
-                    eprintln!("  WINGATE_WX i={} t={} val={:02X}", i, ev.t, ev.val);
-                }
-                for (i, ev) in self.mode3_wy_events[..self.mode3_wy_event_count]
-                    .iter()
-                    .enumerate()
-                {
-                    eprintln!("  WINGATE_WY i={} t={} val={:02X}", i, ev.t, ev.val);
-                }
-                for (i, ev) in self.mode3_lcdc_events[..self.mode3_lcdc_event_count]
-                    .iter()
-                    .enumerate()
-                {
-                    eprintln!("  WINGATE_LCDC i={} t={} val={:02X}", i, ev.t, ev.val);
-                }
-            }
-            if trace_bg_fetcher_enabled() {
-                let (scx_t0, scx_v0) = if self.mode3_scx_event_count > 0 {
-                    (self.mode3_scx_events[0].t, self.mode3_scx_events[0].val)
-                } else {
-                    (u16::MAX, 0)
-                };
-                eprintln!(
-                    "BGFETCH ly={} use_fetcher={} window_line_active={} scx_ev={} scx_t0={} scx_v0={:02X} scy_ev={} wx_ev={} wy_ev={}",
-                    self.ly,
-                    use_fetcher,
-                    window_line_active,
-                    self.mode3_scx_event_count,
-                    scx_t0,
-                    scx_v0,
-                    self.mode3_scy_event_count,
-                    self.mode3_wx_event_count,
-                    self.mode3_wy_event_count
-                );
-            }
+        let window_enabled = self.mode3_lcdc_base & 0x20 != 0;
+        let dynamic = self.needs_dot_fetcher()
+            || self.dmg_window_start_pending
+            || (window_enabled
+                && self.wy_matched
+                && (self.mode3_wx_base < 7 || self.mode3_wx_base == 166));
+        if !window_enabled && !self.cgb() && !dynamic {
+            self.dmg_window_start_pending = self.wy_matched && self.wx == 166;
+        }
+        if bg_enabled || dynamic {
             if self.sgb_trace_line == Some(self.ly)
                 && self.mode3_lcdc_base & 0x22 == 0
                 && self.mode3_lcdc_event_count == 0
@@ -7270,30 +4754,13 @@ impl Ppu {
                 self.render_scanline_with_dot_fetcher::<true>(&mut trace);
                 self.sgb_lcd_trace = Some(trace);
                 self.sgb_trace_line = None;
-            } else if self.needs_dot_fetcher() {
+            } else if dynamic {
                 self.render_scanline_with_dot_fetcher::<false>(&mut Vec::new());
-            } else if use_fetcher {
-                self.render_bg_window_scanline_with_mode3_fifo();
             } else if cgb_render {
-                self.render_cgb_bg_window_scanline_with_mode3_lcdc();
-            } else if self.mode3_lcdc_base & 0x20 == 0
-                && (self.mode3_lcdc_base & 0x02 == 0 || self.sprite_count == 0)
-                && self.lcdc_events_only_toggled_bit(0x18)
-            {
-                // Map/data selection belongs to tile fetches, whose boundaries
-                // shift with SCX. Screen-aligned groups of eight pixels cannot
-                // represent these writes when fine scrolling is nonzero.
-                self.render_bg_window_scanline_lcdc_fetcher();
+                self.render_cgb_static_line();
             } else {
-                self.render_dmg_bg_window_scanline_simple();
+                self.render_dmg_static_scanline();
             }
-        }
-        if !cgb_render {
-            self.dmg_prev2_line_window_active = prev1_window_active;
-            self.dmg_prev_line_window_active = window_line_active_for_continuity;
-        } else {
-            self.dmg_prev2_line_window_active = false;
-            self.dmg_prev_line_window_active = false;
         }
 
         // sprites
@@ -7307,68 +4774,12 @@ impl Ppu {
                     .iter()
                     .any(|ev| (ev.val & 0x02) != 0)
         };
-        let dmg_obj_en_toggled_this_line = !cgb_render
-            && self.mode3_lcdc_events[..self.mode3_lcdc_event_count]
-                .iter()
-                .any(|ev| ((self.mode3_lcdc_base ^ ev.val) & 0x02) != 0);
-
         if any_obj_enabled {
-            if !cgb_render && trace_dmg_right_obj_enabled() {
-                let right_invalid = self.line_sprites[..self.sprite_count]
-                    .iter()
-                    .filter(|s| (120..=159).contains(&s.x) && !s.obj_data_valid)
-                    .count();
-                if right_invalid > 0 {
-                    let mut sprite_xs: [u8; MAX_SPRITES_PER_LINE] = [0; MAX_SPRITES_PER_LINE];
-                    let mut sprite_len = 0usize;
-                    for s in self.line_sprites[..self.sprite_count].iter() {
-                        let raw_x = s.x + 8;
-                        if !(0..168).contains(&raw_x) {
-                            continue;
-                        }
-                        sprite_xs[sprite_len] = raw_x as u8;
-                        sprite_len += 1;
-                    }
-                    sprite_xs[..sprite_len].sort_unstable();
-                    let window_line_possible = (self.mode3_lcdc_base & 0x20) != 0
-                        && self.wy_matched
-                        && self.wx <= WINDOW_X_MAX;
-                    let sprites_enabled = (self.mode3_lcdc_base & 0x02) != 0;
-                    let fast_m = if !window_line_possible && sprites_enabled {
-                        Self::dmg_mode3_fastpath_penalty_mcycles(&sprite_xs[..sprite_len])
-                    } else {
-                        None
-                    };
-                    let first_raw_x = if sprite_len > 0 {
-                        sprite_xs[0] as i16
-                    } else {
-                        -1
-                    };
-                    eprintln!(
-                        "DMG_RIGHT_OBJ frame={} ly={} sprites={} right_invalid={} mode3_target={} mode_clock={} scx={} scx_base={} wx={} wy={} lcdc={:02X} fast_m={} first_raw_x={} sprite_len={} window_line={}",
-                        self.frame_counter,
-                        self.ly,
-                        self.sprite_count,
-                        right_invalid,
-                        self.mode3_target_cycles,
-                        self.mode_clock,
-                        self.scx,
-                        self.mode3_scx_base,
-                        self.wx,
-                        self.wy,
-                        self.lcdc,
-                        fast_m.map(|v| v as i16).unwrap_or(-1),
-                        first_raw_x,
-                        sprite_len,
-                        if window_line_possible { 1 } else { 0 }
-                    );
-                }
-            }
             let trace_obj_line = !cgb_render && trace_obj_debug_line_enabled(self.ly);
             if trace_obj_line {
                 self.trace_obj_debug_line(cgb_render);
             }
-            let mut drawn = [false; SCREEN_WIDTH];
+            let mut obj_occupied = [false; SCREEN_WIDTH];
             for s in &self.line_sprites[..self.sprite_count] {
                 if s.x <= -8 {
                     continue;
@@ -7376,8 +4787,6 @@ impl Ppu {
                 if !cgb_render && s.x >= SCREEN_WIDTH as i16 {
                     break;
                 }
-                let line_offset = (self.ly as i16 - s.y).max(0) as usize;
-                let mut first_nonzero_obj_pixel = true;
                 let bank = if cgb_render {
                     ((s.flags >> 3) & 0x01) as usize
                 } else {
@@ -7385,86 +4794,26 @@ impl Ppu {
                 };
                 for px in 0..8 {
                     let sx = s.x + px as i16;
-                    if !(0i16..SCREEN_WIDTH as i16).contains(&sx) || drawn[sx as usize] {
+                    if !(0i16..SCREEN_WIDTH as i16).contains(&sx) || obj_occupied[sx as usize] {
                         continue;
                     }
 
-                    if cgb_render && !self.cgb_line_obj_enabled[sx as usize] {
+                    if !self.cgb_line_obj_enabled[sx as usize] {
                         continue;
                     }
 
                     let bit = if s.flags & 0x20 != 0 { px } else { 7 - px };
-                    let color_id = if cgb_render {
-                        // Mid-line LCDC writes can toggle OBJ size during mode 3.
-                        // Sample the effective LCDC value at this output pixel.
-                        let lcdc_for_obj = self.dmg_lcdc_for_pixel(sx as usize);
-                        let sprite_height = if (lcdc_for_obj & 0x04) != 0 {
-                            16usize
-                        } else {
-                            8usize
-                        };
-                        let mut sprite_line = if sprite_height == 16 {
-                            line_offset & 0x0F
-                        } else {
-                            line_offset & 0x07
-                        };
-                        if s.flags & 0x40 != 0 {
-                            sprite_line = if sprite_height == 16 {
-                                15usize.saturating_sub(sprite_line)
-                            } else {
-                                7usize.saturating_sub(sprite_line)
-                            };
-                        }
-
-                        let mut tile = s.tile;
-                        if sprite_height == 16 {
-                            tile &= 0xFE;
-                            tile = tile.wrapping_add((sprite_line >> 3) as u8);
-                        }
-                        let addr = tile as usize * 16 + (sprite_line & 0x07) * 2;
+                    let color_id = if cgb_render && !s.obj_data_valid {
+                        let addr = self.compute_obj_row_addr_from_lcdc(
+                            s.y,
+                            s.tile,
+                            s.flags,
+                            self.mode3_lcdc_base,
+                        );
                         let lo = self.vram_read_for_render(bank, addr);
                         let hi = self.vram_read_for_render(bank, addr + 1);
                         ((hi >> bit) & 1) << 1 | ((lo >> bit) & 1)
                     } else {
-                        let (obj_en_shift_base, obj_en_shift_max_x) =
-                            if self.is_cgb_dmg_compat_mode() {
-                                // CGB DMG-compat samples OBJ_EN one pixel earlier on
-                                // the left edge than the DMG-oriented baseline.
-                                (-2, 8)
-                            } else {
-                                (
-                                    self.tuning.dmg_obj_en_pixel_shift,
-                                    self.tuning.dmg_obj_en_shift_max_x,
-                                )
-                            };
-                        let apply_shift =
-                            sx <= obj_en_shift_max_x || (s.x >= 8 && sx >= 0 && sx <= s.x);
-                        let obj_en_shift = if apply_shift { obj_en_shift_base } else { 0 };
-                        let obj_en_sample_x =
-                            (sx + obj_en_shift).clamp(0, (SCREEN_WIDTH - 1) as i16) as usize;
-                        let mut obj_enabled =
-                            (self.dmg_line_lcdc_at_pixel[obj_en_sample_x] & 0x02) != 0;
-                        if !obj_enabled
-                            && self.cgb()
-                            && self.dmg_compat
-                            && dmg_obj_en_toggled_this_line
-                            && s.x <= -6
-                            && obj_en_sample_x == 0
-                        {
-                            // CGB DMG-compat keeps the first left-clipped OBJ
-                            // pixel alive for OBJ_EN-only mode-3 toggles.
-                            obj_enabled = true;
-                        }
-                        if !obj_enabled {
-                            if trace_obj_line {
-                                eprintln!(
-                                    "  OBJDBG_PX ly={} sx={} spr_oam={} px={} skipped=obj_en obj_en_sample_x={}",
-                                    self.ly, sx, s.oam_index, px, obj_en_sample_x
-                                );
-                            }
-                            continue;
-                        }
-
                         let (lo, hi, dbg_addr_lo, dbg_addr_hi) = if s.obj_data_valid {
                             let row_addr = s.obj_row_addr as usize;
                             (s.obj_lo, s.obj_hi, row_addr, row_addr + 1)
@@ -7503,14 +4852,9 @@ impl Ppu {
                         continue;
                     }
 
-                    let bg_zero = !bg_enabled
-                        || (!cgb_render
-                            && !if let Some(v) = dmg_bg_en_const {
-                                v
-                            } else {
-                                self.dmg_bg_en_for_pixel(sx as usize)
-                            })
-                        || self.line_color_zero[sx as usize];
+                    // Object priority selects one opaque pixel before BG priority is applied.
+                    obj_occupied[sx as usize] = true;
+                    let bg_zero = !bg_enabled || self.line_color_zero[sx as usize];
                     if master_priority {
                         if cgb_render && self.line_priority[sx as usize] && !bg_zero {
                             continue;
@@ -7525,8 +4869,15 @@ impl Ppu {
                     } else {
                         // DMG and CGB DMG-compat both use OBP0/OBP1 mapping.
                         let (pal_reg, pal_idx) = if s.flags & 0x10 != 0 {
-                            (self.obp1, 1usize)
-                        } else if physical_obp {
+                            (
+                                Self::scroll_at_dot(
+                                    self.dmg_line_obp1_base.unwrap_or(self.obp1),
+                                    &self.dmg_obp1_events[..self.dmg_obp1_event_count],
+                                    self.dmg_line_mode3_t_at_pixel[sx as usize],
+                                ),
+                                1usize,
+                            )
+                        } else {
                             (
                                 Self::scroll_at_dot(
                                     self.dmg_line_obp0_base,
@@ -7535,15 +4886,7 @@ impl Ppu {
                                 ),
                                 0,
                             )
-                        } else {
-                            let sample_x = if first_nonzero_obj_pixel && sx >= 7 {
-                                (sx + 1).min((SCREEN_WIDTH - 1) as i16) as usize
-                            } else {
-                                sx as usize
-                            };
-                            (self.dmg_obp0_for_pixel(sample_x), 0usize)
                         };
-                        first_nonzero_obj_pixel = false;
                         let shade = Self::dmg_shade(pal_reg, color_id) as usize;
                         self.dmg_obj_color_from_shade(pal_idx, shade)
                     };
@@ -7551,7 +4894,6 @@ impl Ppu {
                     if sx as usize == SCREEN_WIDTH - 1 {
                         self.dmg_final_bg_color = None;
                     }
-                    drawn[sx as usize] = true;
                 }
             }
         }
@@ -7713,11 +5055,7 @@ impl Ppu {
         if position < -7 {
             return 0;
         }
-        let fine = self.scx & 7;
-        (position + 8 + self.tuning.dmg_obj_size_tuning.object_match_bias
-            - i16::from(fine >= 2)
-            - i16::from(fine >= 3))
-        .clamp(0, 255) as u8
+        (position + 8 + self.tuning.dmg_obj_size_tuning.object_match_bias).clamp(0, 255) as u8
     }
 
     // Raster writes do not prevent a stable run: the current LCDC value is
@@ -7778,11 +5116,6 @@ impl Ppu {
     fn advance_dmg_fifo_run(&mut self, dots: u16) {
         if !self.mode3_obj_size_stable {
             self.capture_obj_sizes_for_run::<true>(dots);
-        }
-        let last_match = self.dmg_sprite_match_x(self.mode3_position_in_line + dots as i16 - 1);
-        if last_match != self.mode3_last_match_x {
-            self.mode3_last_match_x = last_match;
-            self.mode3_same_x_toggle = last_match & 2 != 0 && last_match & 4 == 0;
         }
         let fifo = u16::from(self.mode3_bg_fifo);
         if dots < fifo || fifo <= u16::from(6 - self.mode3_fetcher_state) {
@@ -7851,12 +5184,6 @@ impl Ppu {
             } else {
                 self.capture_obj_sizes_for_run::<false>(dots);
             }
-        }
-        let final_position = self.mode3_position_in_line + if hidden { dots as i16 - 1 } else { 0 };
-        let last_match = self.dmg_sprite_match_x(final_position);
-        if last_match != self.mode3_last_match_x {
-            self.mode3_last_match_x = last_match;
-            self.mode3_same_x_toggle = last_match & 2 != 0 && last_match & 4 == 0;
         }
         if hidden {
             let fifo = u16::from(self.mode3_bg_fifo);
@@ -7941,34 +5268,21 @@ impl Ppu {
             sprite.fetch_t = clock;
             sprite.fetch_t_valid = true;
         }
-        // Without LCDC events every biased time sample resolves to the line
-        // base. The live-sampling tuning still reads the current register.
-        let size_16 = if self.tuning.dmg_obj_size_tuning.fetch_use_live_lcdc {
-            self.lcdc & 4 != 0
-        } else {
-            self.mode3_lcdc_base & 4 != 0
-        };
         if stage <= MODE3_OBJ_FETCH_STAGE_LOW_0 && next_stage > MODE3_OBJ_FETCH_STAGE_LOW_0 {
             let sprite = self.line_sprites[idx];
-            let lcdc = (self.lcdc & !4) | (u8::from(size_16) << 2);
+            let lcdc = self.lcdc;
             let addr =
                 self.compute_obj_row_addr_from_lcdc(sprite.y, sprite.tile, sprite.flags, lcdc);
             let lo = self.vram_read_for_render(0, addr);
             let sprite = &mut self.line_sprites[idx];
             sprite.obj_row_addr = addr as u16;
             sprite.obj_row_valid = true;
-            sprite.obj_size16_low = size_16;
+            sprite.obj_size16_low = lcdc & 4 != 0;
             sprite.obj_lo = lo;
         }
         if next_stage > MODE3_OBJ_FETCH_STAGE_HIGH {
             let sprite = self.line_sprites[idx];
-            let fine = self.scx & 7;
-            let size_16 = size_16
-                || (fine != 0
-                    && sprite.obj_row_valid
-                    && sprite.obj_size16_low
-                    && !(self.is_cgb_dmg_compat_mode() && fine >= 4));
-            let lcdc = (self.lcdc & !4) | (u8::from(size_16) << 2);
+            let lcdc = self.lcdc;
             let addr =
                 self.compute_obj_row_addr_from_lcdc(sprite.y, sprite.tile, sprite.flags, lcdc);
             self.line_sprites[idx].obj_hi = self.vram_read_for_render(0, addr + 1);
@@ -7977,11 +5291,6 @@ impl Ppu {
             self.mode3_obj_fetch_stage = 0;
         } else {
             self.mode3_obj_fetch_stage = next_stage;
-        }
-        let match_x = self.dmg_sprite_match_x(self.mode3_position_in_line);
-        if match_x != self.mode3_last_match_x {
-            self.mode3_last_match_x = match_x;
-            self.mode3_same_x_toggle = match_x & 2 != 0 && match_x & 4 == 0;
         }
         let until_push = u16::from(7 - self.mode3_fetcher_state);
         if self.mode3_bg_fifo == 0 && dots >= until_push {
@@ -8612,23 +5921,8 @@ impl Ppu {
                         self.mode_clock -= offset.max(0) as u16;
                         self.complete_stable_obj_rows();
                         self.mode_clock -= target;
-                        if self.is_dmg_mode() {
-                            let obj_toggle_line = self.is_dmg_mode()
-                                && self.mode3_lcdc_events[..self.mode3_lcdc_event_count]
-                                    .iter()
-                                    .any(|ev| ((self.mode3_lcdc_base ^ ev.val) & 0x02) != 0);
-                            let delay_render = self.dmg_bgp_event_count > 0
-                                && self.dmg_bgp_events[self.dmg_bgp_event_count - 1].x >= 140
-                                || (obj_toggle_line && self.dmg_bgp_event_count == 0);
-                            if delay_render {
-                                self.dmg_hblank_render_pending = true;
-                            } else {
-                                self.render_scanline();
-                                self.dmg_hblank_render_pending = false;
-                            }
-                        } else {
-                            self.render_scanline();
-                        }
+                        self.render_scanline();
+                        self.dmg_hblank_render_pending = false;
                         self.set_mode(MODE_HBLANK);
                         hblank_triggered = true;
                         #[cfg(feature = "ppu-trace")]
@@ -8680,7 +5974,7 @@ impl Ppu {
         hblank_triggered
     }
 
-    fn render_dmg_bg_window_scanline_simple(&mut self) {
+    fn render_dmg_static_scanline(&mut self) {
         let row_base = self.ly as usize * SCREEN_WIDTH;
         let track_bg_zero = self.sprite_count > 0;
         // After a window start, clearing WIN_EN can insert color ID 0 at
@@ -8694,238 +5988,96 @@ impl Ppu {
             && self.mode3_wx_base <= 166
             && (self.mode3_wx_base & 7) == 7 - (self.mode3_scx_base & 7))
             .then_some(i16::from(self.mode3_wx_base) - 7);
-        let zero_event_fast_path = !self.cgb()
-            && self.mode3_lcdc_event_count == 0
-            && self.mode3_scx_event_count == 0
-            && self.mode3_scy_event_count == 0
-            && self.dmg_bgp_event_count == 0;
+        let bg_enabled = (self.mode3_lcdc_base & 0x01) != 0;
+        let lcdc = self.mode3_lcdc_base;
+        let bg_map_base = if (lcdc & 0x08) != 0 {
+            BG_MAP_1_BASE
+        } else {
+            BG_MAP_0_BASE
+        };
+        let bg_tile_data_unsigned = (lcdc & 0x10) != 0;
+        let scx = self.mode3_scx_base as u16;
+        let scy = self.mode3_scy_base as u16;
+        let bgp = self.dmg_line_bgp_base;
 
-        if zero_event_fast_path {
-            let bg_enabled = (self.mode3_lcdc_base & 0x01) != 0;
-            let lcdc = self.mode3_lcdc_base;
-            let bg_map_base = if (lcdc & 0x08) != 0 {
-                BG_MAP_1_BASE
-            } else {
-                BG_MAP_0_BASE
-            };
-            let bg_tile_data_unsigned = (lcdc & 0x10) != 0;
-            let scx = self.mode3_scx_base as u16;
-            let scy = self.mode3_scy_base as u16;
-            let bgp = self.dmg_line_bgp_base;
-
-            if bg_enabled {
-                let py = (self.ly as u16).wrapping_add(scy) & 0xFF;
-                let tile_row = ((py / 8) as usize) & 31;
-                let tile_y = (py % 8) as usize;
+        if bg_enabled {
+            let py = (self.ly as u16).wrapping_add(scy) & 0xFF;
+            let tile_row = ((py / 8) as usize) & 31;
+            let tile_y = (py % 8) as usize;
+            self.render_dmg_static_tile_span(
+                0,
+                glitch_x.map_or(SCREEN_WIDTH, |x| x.max(0) as usize),
+                row_base,
+                bg_map_base,
+                tile_row,
+                tile_y,
+                scx,
+                true,
+                bg_tile_data_unsigned,
+                bgp,
+                track_bg_zero,
+            );
+            if let Some(x) = glitch_x {
+                let start = (x + 1).max(0) as usize;
                 self.render_dmg_static_tile_span(
-                    0,
-                    glitch_x.map_or(SCREEN_WIDTH, |x| x.max(0) as usize),
+                    start,
+                    SCREEN_WIDTH,
                     row_base,
                     bg_map_base,
                     tile_row,
                     tile_y,
-                    scx,
+                    scx.wrapping_add(start as u16).wrapping_sub(1),
                     true,
                     bg_tile_data_unsigned,
                     bgp,
                     track_bg_zero,
                 );
-                if let Some(x) = glitch_x {
-                    let start = (x + 1).max(0) as usize;
-                    self.render_dmg_static_tile_span(
-                        start,
-                        SCREEN_WIDTH,
-                        row_base,
-                        bg_map_base,
-                        tile_row,
-                        tile_y,
-                        scx.wrapping_add(start as u16).wrapping_sub(1),
-                        true,
-                        bg_tile_data_unsigned,
-                        bgp,
-                        track_bg_zero,
-                    );
-                    if x >= 0 {
-                        if x as usize == SCREEN_WIDTH - 1 {
-                            self.dmg_final_bg_color = (!self.cgb()).then_some(0);
-                        }
-                        self.framebuffer[row_base + x as usize] =
-                            self.dmg_bg_color_for_pixel(x as usize, 0);
-                        if track_bg_zero {
-                            self.line_color_zero[x as usize] = true;
-                        }
+                if x >= 0 {
+                    if x as usize == SCREEN_WIDTH - 1 {
+                        self.dmg_final_bg_color = (!self.cgb()).then_some(0);
+                    }
+                    self.framebuffer[row_base + x as usize] =
+                        self.dmg_bg_color_table[usize::from(bgp) * 4];
+                    if track_bg_zero {
+                        self.line_color_zero[x as usize] = true;
                     }
                 }
             }
-
-            let mut window_drawn = false;
-            if (lcdc & 0x20) != 0
-                && self.mode3_wy_match_dot == Some(0)
-                && self.mode3_wx_base <= WINDOW_X_MAX
-            {
-                let window_map_base = if (lcdc & 0x40) != 0 {
-                    BG_MAP_1_BASE
-                } else {
-                    BG_MAP_0_BASE
-                };
-                let wx_reg = self.mode3_wx_base;
-                let window_origin_x = wx_reg as i16 - 7;
-                let start_x = wx_reg.saturating_sub(7) as u16;
-                let window_y = self.win_line_counter as usize;
-
-                if bg_enabled {
-                    self.render_dmg_static_tile_span(
-                        start_x as usize,
-                        SCREEN_WIDTH,
-                        row_base,
-                        window_map_base,
-                        window_y / 8,
-                        window_y % 8,
-                        start_x.wrapping_add_signed(-window_origin_x),
-                        false,
-                        bg_tile_data_unsigned,
-                        bgp,
-                        track_bg_zero,
-                    );
-                }
-                window_drawn = true;
-            }
-
-            if window_drawn {
-                self.win_line_counter = self.win_line_counter.wrapping_add(1);
-            }
-            return;
         }
 
-        let bg_en_const = if self.mode3_lcdc_event_count == 0 {
-            Some((self.mode3_lcdc_base & 0x01) != 0)
-        } else {
-            None
-        };
-        let simple_tile_sel_only_line = self.is_dmg_mode()
-            && self.sprite_count > 0
-            && self.mode3_lcdc_event_count > 0
-            && {
-                let first_x = self.line_sprites[0].x;
-                first_x <= -6 || first_x >= 8
-            }
-            && self.mode3_lcdc_events[..self.mode3_lcdc_event_count]
-                .iter()
-                .all(|ev| ((self.mode3_lcdc_base ^ ev.val) & !0x10) == 0);
-
-        // draw background
-        for x in 0..SCREEN_WIDTH as u16 {
-            if !if let Some(v) = bg_en_const {
-                v
-            } else {
-                self.dmg_bg_en_for_pixel(x as usize)
-            } {
-                continue;
-            }
-            let fetch_t = self.dmg_bg_fetch_base_t_for_pixel(x as usize);
-            let lcdc_b = self.dmg_lcdc_for_bg_fetch_t(fetch_t);
-            let lcdc_lo = if simple_tile_sel_only_line {
-                self.dmg_lcdc_for_bg_fetch_tile_sel_simple_t(fetch_t)
-            } else {
-                self.dmg_lcdc_for_bg_fetch_t(fetch_t)
-            };
-            let lcdc_hi = if simple_tile_sel_only_line {
-                self.dmg_lcdc_for_bg_fetch_tile_sel_simple_t(fetch_t.saturating_add(2))
-            } else {
-                self.dmg_lcdc_for_bg_fetch_t(fetch_t.saturating_add(2))
-            };
-            let tile_map_base = if (lcdc_b & 0x08) != 0 {
+        let mut window_drawn = false;
+        if (lcdc & 0x20) != 0
+            && self.mode3_wy_match_dot == Some(0)
+            && self.mode3_wx_base <= WINDOW_X_MAX
+        {
+            let window_map_base = if (lcdc & 0x40) != 0 {
                 BG_MAP_1_BASE
             } else {
                 BG_MAP_0_BASE
             };
-            let scx = self.dmg_scx_for_mode3_t(fetch_t) as u16;
-            let scy = self.dmg_scy_for_mode3_t(fetch_t) as u16;
-            let shifted = glitch_x.is_some_and(|glitch| x as i16 > glitch);
-            let px = x.wrapping_add(scx).wrapping_sub(u16::from(shifted)) & 0xFF;
-            let py = (self.ly as u16).wrapping_add(scy) & 0xFF;
-            let tile_col = (px / 8) as usize;
-            let tile_row = (py / 8) as usize;
-            let tile_y = (py % 8) as usize;
-
-            let tile_index = self.vram_read_for_render(0, tile_map_base + tile_row * 32 + tile_col);
-            let addr_lo =
-                Self::bg_tile_row_plane_addr(tile_index, tile_y, (lcdc_lo & 0x10) != 0, false);
-            let addr_hi =
-                Self::bg_tile_row_plane_addr(tile_index, tile_y, (lcdc_hi & 0x10) != 0, true);
-            let bit = 7 - (px % 8) as usize;
-            let lo = self.vram_read_for_render(0, addr_lo);
-            let hi = self.vram_read_for_render(0, addr_hi);
-            let color_id = if glitch_x == Some(x as i16) {
-                0
-            } else {
-                ((hi >> bit) & 1) << 1 | ((lo >> bit) & 1)
-            };
-            let color = self.dmg_bg_color_for_pixel(x as usize, color_id);
-            self.framebuffer[row_base + x as usize] = color;
-            if x as usize == SCREEN_WIDTH - 1 {
-                self.dmg_final_bg_color = (!self.cgb()).then_some(color_id);
-            }
-            if track_bg_zero {
-                // OBJ priority compares against raw BG color ID zero, not BGP-mapped shade.
-                self.line_color_zero[x as usize] = color_id == 0;
-            }
-        }
-
-        // window
-        let mut window_drawn = false;
-        if (self.mode3_lcdc_base & 0x20) != 0
-            && self.mode3_wy_match_dot == Some(0)
-            && self.mode3_wx_base <= WINDOW_X_MAX
-        {
             let wx_reg = self.mode3_wx_base;
             let window_origin_x = wx_reg as i16 - 7;
             let start_x = wx_reg.saturating_sub(7) as u16;
             let window_y = self.win_line_counter as usize;
-            for x in start_x..SCREEN_WIDTH as u16 {
-                if !if let Some(v) = bg_en_const {
-                    v
-                } else {
-                    self.dmg_bg_en_for_pixel(x as usize)
-                } {
-                    continue;
-                }
-                let fetch_t = self.dmg_bg_fetch_base_t_for_pixel(x as usize);
-                let lcdc_b = self.dmg_lcdc_for_bg_fetch_t(fetch_t);
-                let lcdc_lo = self.dmg_lcdc_for_bg_fetch_t(fetch_t);
-                let lcdc_hi = self.dmg_lcdc_for_bg_fetch_t(fetch_t.saturating_add(2));
-                let window_map_base = if (lcdc_b & 0x40) != 0 {
-                    BG_MAP_1_BASE
-                } else {
-                    BG_MAP_0_BASE
-                };
-                let window_x = (x as i16 - window_origin_x) as usize;
-                let tile_col = window_x / 8;
-                let tile_row = window_y / 8;
-                let tile_y = window_y % 8;
-                let tile_x = window_x % 8;
-                let tile_index =
-                    self.vram_read_for_render(0, window_map_base + tile_row * 32 + tile_col);
-                let addr_lo =
-                    Self::bg_tile_row_plane_addr(tile_index, tile_y, (lcdc_lo & 0x10) != 0, false);
-                let addr_hi =
-                    Self::bg_tile_row_plane_addr(tile_index, tile_y, (lcdc_hi & 0x10) != 0, true);
-                let bit = 7 - tile_x;
-                let lo = self.vram_read_for_render(0, addr_lo);
-                let hi = self.vram_read_for_render(0, addr_hi);
-                let color_id = ((hi >> bit) & 1) << 1 | ((lo >> bit) & 1);
-                let color = self.dmg_bg_color_for_pixel(x as usize, color_id);
-                self.framebuffer[row_base + x as usize] = color;
-                if x as usize == SCREEN_WIDTH - 1 {
-                    self.dmg_final_bg_color = (!self.cgb()).then_some(color_id);
-                }
-                if track_bg_zero && (x as usize) < SCREEN_WIDTH {
-                    // Same rule for window pixels: priority uses raw color ID.
-                    self.line_color_zero[x as usize] = color_id == 0;
-                }
+
+            if bg_enabled {
+                self.render_dmg_static_tile_span(
+                    start_x as usize,
+                    SCREEN_WIDTH,
+                    row_base,
+                    window_map_base,
+                    window_y / 8,
+                    window_y % 8,
+                    start_x.wrapping_add_signed(-window_origin_x),
+                    false,
+                    bg_tile_data_unsigned,
+                    bgp,
+                    track_bg_zero,
+                );
             }
             window_drawn = true;
         }
+
         if window_drawn {
             self.win_line_counter = self.win_line_counter.wrapping_add(1);
         }
@@ -8983,786 +6135,11 @@ impl Ppu {
         }
     }
 
-    fn render_bg_window_scanline_with_mode3_fifo(&mut self) {
-        let native = self.is_cgb_native_mode();
-        let row_base = self.ly as usize * SCREEN_WIDTH;
-        let track_bg_zero = self.sprite_count > 0;
-        let bg_en_const = if self.mode3_lcdc_event_count == 0 {
-            Some((self.mode3_lcdc_base & 0x01) != 0)
+    fn render_cgb_static_line(&mut self) {
+        if self.sprite_count > 0 {
+            self.render_cgb_static_scanline::<true>();
         } else {
-            None
-        };
-        const FETCH_GET_TILE_T1: u8 = 0;
-        const FETCH_GET_TILE_T2: u8 = 1;
-        const FETCH_GET_LO_T1: u8 = 2;
-        const FETCH_GET_LO_T2: u8 = 3;
-        const FETCH_GET_HI_T1: u8 = 4;
-        const FETCH_GET_HI_T2: u8 = 5;
-        const FETCH_PUSH: u8 = 6;
-
-        let use_pop_schedule = self.tuning.dmg_bg_window_use_pop_schedule_enabled;
-
-        let mut t_schedule = [0u16; SCREEN_WIDTH];
-        let mut use_t_schedule = true;
-        if !use_pop_schedule {
-            let mut prev_t = 0u16;
-            for (x, dst) in t_schedule.iter_mut().enumerate() {
-                let t = self.dmg_line_mode3_t_at_pixel[x];
-                if x > 0 && t < prev_t {
-                    use_t_schedule = false;
-                    break;
-                }
-                *dst = t;
-                prev_t = t;
-            }
-            if prev_t == 0 {
-                use_t_schedule = false;
-            }
-        }
-        let use_t_schedule_initial = use_t_schedule;
-        let has_win_en_toggle = self.mode3_lcdc_events[..self.mode3_lcdc_event_count]
-            .iter()
-            .any(|ev| ((self.mode3_lcdc_base ^ ev.val) & 0x20) != 0);
-        let base_window_line_active = (self.mode3_lcdc_base & 0x20) != 0
-            && self.mode3_wy_match_dot == Some(0)
-            && self.mode3_wx_base <= WINDOW_X_MAX;
-        let has_window_activity = self.mode3_wx_event_count > 0
-            || self.mode3_wy_event_count > 0
-            || has_win_en_toggle
-            || base_window_line_active;
-        let has_win_map_toggle = self.mode3_lcdc_events[..self.mode3_lcdc_event_count]
-            .iter()
-            .any(|ev| ((self.mode3_lcdc_base ^ ev.val) & 0x40) != 0);
-        let has_tile_sel_toggle = self.mode3_lcdc_events[..self.mode3_lcdc_event_count]
-            .iter()
-            .any(|ev| ((self.mode3_lcdc_base ^ ev.val) & 0x10) != 0);
-        let use_window_map_pos_sampling = has_win_map_toggle && self.sprite_count > 0 && {
-            let first_x = self.line_sprites[0].x;
-            first_x <= -6 || first_x >= 8
-        };
-        let use_window_tile_sel_pos_sampling = has_tile_sel_toggle && self.sprite_count > 0 && {
-            let first_x = self.line_sprites[0].x;
-            first_x <= -1 || first_x >= 8
-        };
-        // The fixed output schedule assumes the original fine-scroll discard.
-        // Early SCX writes can extend it, so replay the actual FIFO pops instead.
-        if has_window_activity
-            || self.mode3_scx_events[..self.mode3_scx_event_count]
-                .iter()
-                .any(|ev| ev.t < 16 && (ev.val ^ self.mode3_scx_base) & 7 != 0)
-        {
-            use_t_schedule = false;
-        }
-
-        let mut max_t = self
-            .mode3_target_cycles
-            .max(MODE3_CYCLES)
-            .saturating_add(256);
-        if use_pop_schedule {
-            max_t = max_t.max(
-                self.mode3_pop_events[self.mode3_pop_event_count - 1]
-                    .t
-                    .saturating_add(64),
-            );
-        } else if use_t_schedule {
-            max_t = max_t.max(t_schedule[SCREEN_WIDTH - 1].saturating_add(64));
-        }
-
-        let mut bg_fifo = PixelFifo::<u8>::new();
-        for _ in 0..8 {
-            bg_fifo.push_back(0);
-        }
-
-        let mut lcdc_cur = self.mode3_lcdc_base;
-        let mut scx_cur = self.mode3_scx_base;
-        let mut scy_cur = self.mode3_scy_base;
-        let mut wx_cur = self.mode3_wx_base;
-
-        let mut lcdc_event_idx = 0usize;
-        let mut scx_event_idx = 0usize;
-        let mut scy_event_idx = 0usize;
-        let mut wx_event_idx = 0usize;
-
-        let use_stage_scy_sampling = (!self.cgb() && self.tuning.dmg_mode3_scy_use_stage_sample_t)
-            || (self.is_cgb_dmg_compat_mode());
-        let max_mode3_t_i16 = self.mode3_target_cycles.saturating_sub(1) as i16;
-
-        if has_win_en_toggle && self.mode3_wx_event_count > 0 && self.mode3_wx_events[0].t <= 7 {
-            // WIN_EN toggle sequences that write WX early in mode 3 effectively
-            // use the new WX value before the first visible output pixels.
-            wx_cur = self.mode3_wx_events[0].val;
-            wx_event_idx = 1;
-        }
-
-        let mut fetcher_state = FETCH_GET_TILE_T1;
-        let mut position_in_line: i16 = -16;
-        let mut lcd_x: i16 = 0;
-        let mut next_out_x = 0usize;
-        let mut pop_event_idx = 0usize;
-        let mut visible_written = 0usize;
-
-        let mut current_tile = 0u8;
-        let mut attr = 0u8;
-        let mut current_lo = 0u8;
-        let mut current_hi = 0u8;
-        let mut tile_index_addr = 0usize;
-        let mut tile_lo_addr = 0usize;
-        let mut tile_hi_addr = 0usize;
-        let mut bg_fetcher_y_latched = self.ly.wrapping_add(scy_cur);
-
-        let carried_window = self.take_carried_window();
-        let mut wx_triggered = carried_window;
-        let mut window_is_being_fetched = carried_window;
-        let mut disable_window_pixel_insertion_glitch = false;
-        let mut window_tile_x = u8::from(carried_window);
-        let mut window_line = self.win_line_counter;
-        let mut window_activations = u8::from(carried_window);
-        let trace_win_map_fetch =
-            trace_win_map_fetch_enabled() && trace_obj_debug_line_enabled(self.ly);
-        let suppress_wx0_previsible_shortcuts = self.mode3_wx_base == 0
-            && self.mode3_wx_event_count > 0
-            && self.mode3_wx_events[0].val != 0
-            && self.mode3_wx_events[0].t <= 8;
-        let wx_zero_armed_by_mode3_write = self.mode3_wx_base != 0
-            && self.mode3_wx_event_count > 0
-            && self.mode3_wx_events[0].val == 0
-            && self.mode3_wx_events[0].t <= 8;
-        let default_pop_before_fetch = if has_window_activity
-            && self.dmg_bgp_event_count > 0
-            && self.mode3_scx_event_count == 0
-            && !has_win_en_toggle
-        {
-            false
-        } else {
-            has_window_activity
-        };
-        let pop_before_fetch = default_pop_before_fetch;
-
-        macro_rules! pop_one_dot {
-            ($t:expr) => {{
-                let should_pop = if use_pop_schedule {
-                    pop_event_idx < self.mode3_pop_event_count
-                        && self.mode3_pop_events[pop_event_idx].t == $t
-                } else if bg_fifo.is_empty() {
-                    false
-                } else if position_in_line < 0 {
-                    true
-                } else if use_t_schedule {
-                    next_out_x < SCREEN_WIDTH && t_schedule[next_out_x] == $t
-                } else {
-                    true
-                };
-
-                if should_pop {
-                    let had_fifo_pixel = !bg_fifo.is_empty();
-                    let fifo_pixel = if had_fifo_pixel {
-                        bg_fifo.pop_front().unwrap_or(0)
-                    } else {
-                        0
-                    };
-
-                    let color_id_raw = fifo_pixel & 3;
-                    if use_pop_schedule {
-                        position_in_line = self.mode3_pop_events[pop_event_idx].position_in_line;
-                        pop_event_idx += 1;
-                    } else {
-                        // Left-edge window start cases (WX<=5) are sensitive to how
-                        // pre-visible dots interact with SCX fine-scroll on DMG.
-                        if !suppress_wx0_previsible_shortcuts
-                            && (carried_window || (wx_cur as i16) <= self.tuning.dmg_wx_previsible_phase_max)
-                            && (position_in_line + 16) < 8
-                        {
-                            if position_in_line == -17 {
-                                position_in_line = -16;
-                            } else if (position_in_line & 7) == (scx_cur as i16 & 7) {
-                                position_in_line = -8;
-                            } else if window_is_being_fetched
-                                && (position_in_line & 7) == 6
-                                && (scx_cur & 7) == 7
-                            {
-                                position_in_line = -8;
-                            } else if position_in_line == -9 {
-                                position_in_line = -16;
-                                window_is_being_fetched = false;
-                                continue;
-                            }
-                        }
-                    }
-
-                    window_is_being_fetched = false;
-
-                    // A late WX activation can shift LCD output relative to
-                    // the fetch position. Keep emitting through LCD pixel 159.
-                    if had_fifo_pixel && position_in_line >= 0 && (if use_pop_schedule || use_t_schedule { position_in_line < SCREEN_WIDTH as i16 } else { lcd_x < SCREEN_WIDTH as i16 }) {
-                        let out_x = if use_pop_schedule {
-                            position_in_line as usize
-                        } else if use_t_schedule {
-                            next_out_x.min(SCREEN_WIDTH - 1)
-                        } else {
-                            lcd_x.clamp(0, (SCREEN_WIDTH - 1) as i16) as usize
-                        };
-                        if out_x < SCREEN_WIDTH {
-                            let bg_en = if let Some(v) = bg_en_const {
-                                v
-                            } else {
-                                self.dmg_bg_en_for_pixel(out_x)
-                            };
-                            let color_id = if native || bg_en {
-                                color_id_raw
-                            } else {
-                                0
-                            };
-                            let max_t = self.mode3_target_cycles.saturating_sub(1) as i16;
-                            let mut sample_t = $t as i16 + self.tuning.dmg_bgp_fetcher_sample_t_bias;
-                            if wx_triggered && wx_cur == 0 {
-                                if wx_zero_armed_by_mode3_write {
-                                    // If WX is forced to 0 during early mode 3, the
-                                    // first visible window pixels align to an earlier
-                                    // palette sample phase than steady-state WX=0 lines.
-                                    sample_t -= 4;
-                                } else {
-                                    sample_t += self.tuning.dmg_bgp_fetcher_wx0_extra_t;
-                                    if self.mode3_wx_base == 0
-                                        && self.mode3_wx_event_count == 0
-                                        && (scx_cur & 0x07) == 0
-                                    {
-                                        // On steady WX=0 lines at SCX phase 0, DMG
-                                        // palette effects land one dot earlier than
-                                        // the generic WX=0 fetcher phase.
-                                        sample_t -= 1;
-                                        if self.ly == 0 {
-                                            // Line 0 keeps an additional 4-dot phase
-                                            // offset in this path (mode-2 interrupt
-                                            // dispatch compensation in the test ROM).
-                                            sample_t -= 4;
-                                        }
-                                    }
-                                }
-                            }
-                            let sample_t = sample_t.clamp(0, max_t) as u16;
-                            let color = if native {
-                                self.line_priority[out_x] = fifo_pixel & 0x80 != 0;
-                                self.cgb_line_obj_enabled[out_x] = lcdc_cur & 2 != 0;
-                                self.cgb_bg_color_from_color_id((fifo_pixel >> 2) & 7, color_id)
-                            } else {
-                                let bgp = self.dmg_bgp_for_mode3_t(sample_t);
-                                self.dmg_bg_color_table[((bgp as usize) << 2) | color_id as usize]
-                            };
-                            self.framebuffer[row_base + out_x] = color;
-                            if out_x == SCREEN_WIDTH - 1 {
-                                self.dmg_final_bg_color = (!self.cgb()).then_some(color_id);
-                            }
-                            if track_bg_zero {
-                                // Sprite priority compares against the raw BG color ID
-                                // (color-0 test), not the post-BGP mapped shade.
-                                self.line_color_zero[out_x] = color_id == 0;
-                            }
-                            self.dmg_line_lcdc_at_pixel[out_x] = lcdc_cur;
-                            visible_written += 1;
-                            if trace_win_map_fetch && out_x < 24 {
-                                eprintln!(
-                                    "WMAP_OUT ly={} t={} out_x={} cid_raw={} wx_trig={} wx_cur={} win_line={} lcdc_cur={:02X}",
-                                    self.ly,
-                                    $t,
-                                    out_x,
-                                    color_id_raw,
-                                    wx_triggered,
-                                    wx_cur,
-                                    window_line,
-                                    lcdc_cur
-                                );
-                            }
-                        }
-                        if !use_pop_schedule && use_t_schedule && next_out_x < SCREEN_WIDTH {
-                            next_out_x += 1;
-                        }
-                        if !use_pop_schedule && !use_t_schedule {
-                            lcd_x += 1;
-                        }
-                    }
-
-                    if !use_pop_schedule {
-                        position_in_line += 1;
-                    }
-                }
-            }};
-        }
-
-        for t in 0..max_t {
-            let mut wx_just_changed = false;
-            let mut activated_on_pos6 = false;
-            let mut win_en_just_enabled = false;
-
-            while lcdc_event_idx < self.mode3_lcdc_event_count
-                && self.mode3_lcdc_events[lcdc_event_idx].t == t
-            {
-                let prev_lcdc = lcdc_cur;
-                lcdc_cur = self.mode3_lcdc_events[lcdc_event_idx].val;
-                if !self.cgb() && (prev_lcdc & 0x20) == 0 && (lcdc_cur & 0x20) != 0 {
-                    win_en_just_enabled = true;
-                }
-                if !self.cgb()
-                    && (prev_lcdc & 0x20) != 0
-                    && (lcdc_cur & 0x20) == 0
-                    && window_is_being_fetched
-                {
-                    disable_window_pixel_insertion_glitch = true;
-                }
-                lcdc_event_idx += 1;
-            }
-            while scx_event_idx < self.mode3_scx_event_count
-                && self.mode3_scx_events[scx_event_idx].t == t
-            {
-                scx_cur = self.mode3_scx_events[scx_event_idx].val;
-                scx_event_idx += 1;
-            }
-            while scy_event_idx < self.mode3_scy_event_count
-                && self.mode3_scy_events[scy_event_idx].t == t
-            {
-                if trace_scy_render_enabled() && trace_obj_debug_line_enabled(self.ly) {
-                    eprintln!(
-                        "SCYREN ly={} t={} i={} val={:02X} state={} pos={} fifo={} wx_trig={}",
-                        self.ly,
-                        t,
-                        scy_event_idx,
-                        self.mode3_scy_events[scy_event_idx].val,
-                        fetcher_state,
-                        position_in_line,
-                        bg_fifo.len(),
-                        wx_triggered
-                    );
-                }
-                scy_cur = self.mode3_scy_events[scy_event_idx].val;
-                scy_event_idx += 1;
-            }
-            while wx_event_idx < self.mode3_wx_event_count
-                && self.mode3_wx_events[wx_event_idx].t == t
-            {
-                wx_cur = self.mode3_wx_events[wx_event_idx].val;
-                wx_event_idx += 1;
-                wx_just_changed = true;
-            }
-            let wy_triggered = self.mode3_wy_match_dot.is_some_and(|start| t >= start);
-            // The last DMG WX comparison leaves a start request on the bus.
-            // The next line consumes it before checking its own WX or WY.
-            if !self.cgb()
-                && wx_cur == 166
-                && position_in_line == 159
-                && wy_triggered
-                && !self.dmg_window_start_pending
-            {
-                self.dmg_window_start_pending = true;
-                if !wx_triggered && lcdc_cur & 0x20 != 0 {
-                    window_activations = window_activations.wrapping_add(1);
-                }
-            }
-            if !wx_triggered && wy_triggered && (lcdc_cur & 0x20) != 0 {
-                // Adapted from SameBoy v1.0.2, Core/display.c (GB_display_run, WX comparison).
-                // Copyright (c) 2015-2025 Lior Halphon. MIT (Expat).
-                let mut should_activate_window = false;
-                if wx_cur == 0 {
-                    if position_in_line == -7
-                        || (position_in_line == -16 && (scx_cur & 0x07) != 0)
-                        || (-15..=-9).contains(&position_in_line)
-                    {
-                        should_activate_window = true;
-                    }
-                } else if wx_cur < 166 {
-                    let mut win_en_will_disable_next_t = false;
-                    if !self.cgb() {
-                        let mut next_idx = lcdc_event_idx;
-                        while next_idx < self.mode3_lcdc_event_count
-                            && self.mode3_lcdc_events[next_idx].t == t.saturating_add(1)
-                        {
-                            if (self.mode3_lcdc_events[next_idx].val & 0x20) == 0 {
-                                win_en_will_disable_next_t = true;
-                                break;
-                            }
-                            next_idx += 1;
-                        }
-                    }
-                    let pos7 = position_in_line + 7;
-                    let pos6 = position_in_line + 6;
-                    if (0..=255).contains(&pos7)
-                        && wx_cur == pos7 as u8
-                        && !win_en_will_disable_next_t
-                    {
-                        should_activate_window = true;
-                    } else if (0..=255).contains(&pos6)
-                        && wx_cur == pos6 as u8
-                        && !self.cgb()
-                        && self.tuning.dmg_wx_activate_on_pos6
-                        && !wx_just_changed
-                    {
-                        should_activate_window = true;
-                        activated_on_pos6 = true;
-                    }
-                }
-
-                if should_activate_window {
-                    if trace_win_map_fetch {
-                        eprintln!(
-                            "WMAP_ACT ly={} t={} pos={} wx_cur={} activated_pos6={} lcd_x={} fifo={}",
-                            self.ly,
-                            t,
-                            position_in_line,
-                            wx_cur,
-                            activated_on_pos6,
-                            lcd_x,
-                            bg_fifo.len()
-                        );
-                    }
-                    window_tile_x = 0;
-                    bg_fifo.clear();
-                    wx_triggered = true;
-                    window_is_being_fetched = true;
-                    fetcher_state = FETCH_GET_TILE_T1;
-                    if activated_on_pos6
-                        && !self.cgb()
-                        && (!win_en_just_enabled
-                            || self.dmg_revision() == DmgRevision::RevB
-                            || (self.sprite_count == 0 && self.mode3_wx_event_count == 0))
-                        && lcd_x > 0
-                    {
-                        lcd_x -= 1;
-                    }
-                    if window_activations == 0 {
-                        window_line = self.win_line_counter;
-                    } else {
-                        window_line = window_line.wrapping_add(1);
-                    }
-                    window_activations = window_activations.wrapping_add(1);
-                }
-            }
-
-            if wx_triggered
-                && !window_is_being_fetched
-                && fetcher_state == FETCH_GET_TILE_T1
-                && bg_fifo.len() == 8
-            {
-                let logical_position = position_in_line + 7;
-                if (0..=255).contains(&logical_position) && wx_cur == logical_position as u8 {
-                    bg_fifo.push_front(0);
-                }
-            }
-
-            if pop_before_fetch {
-                pop_one_dot!(t);
-            }
-
-            // Shared tile-data address computation for LO and HI bitplane
-            // fetch stages. Differences between LO/HI are parameterized:
-            // SCY sample offset, high-plane flag, output addr, trace tag, next state.
-            macro_rules! fetch_tile_data_addr {
-                ($scy_offset:ident, $is_high:expr, $out_addr:ident, $tag:literal, $next_state:expr) => {{
-                    let fetcher_y = if wx_triggered {
-                        window_line
-                    } else if self.cgb() && matches!(self.cgb_revision(), CgbRevision::RevD | CgbRevision::RevE) {
-                        if !native && self.sprite_count > 0
-                            && position_in_line < self.tuning.cgb_dmg_mode3_scy_latch_start_pos
-                        {
-                            let sample_t = (t as i16 + self.tuning.$scy_offset)
-                                .clamp(0, max_mode3_t_i16)
-                                as u16;
-                            self.ly.wrapping_add(self.dmg_scy_for_mode3_t(sample_t))
-                        } else {
-                            bg_fetcher_y_latched
-                        }
-                    } else if use_stage_scy_sampling {
-                        let sample_t = (t as i16 + self.tuning.$scy_offset)
-                            .clamp(0, max_mode3_t_i16)
-                            as u16;
-                        self.ly.wrapping_add(self.dmg_scy_for_mode3_t(sample_t))
-                    } else {
-                        self.ly.wrapping_add(scy_cur)
-                    };
-                    let cgb_dmg_compat_use_win_tile_sel_pos =
-                        self.is_cgb_dmg_compat_mode() && wx_triggered && self.sprite_count > 0 && {
-                            let first_x = self.line_sprites[0].x;
-                            first_x <= -1 || first_x >= 7
-                        };
-                    let lcdc_fetch = if (!self.cgb()
-                        && wx_triggered
-                        && use_window_tile_sel_pos_sampling)
-                        || cgb_dmg_compat_use_win_tile_sel_pos
-                    {
-                        self.dmg_lcdc_for_bg_fetch_window_tile_sel_pos(position_in_line, $is_high)
-                    } else {
-                        let sample_t =
-                            if self.is_cgb_dmg_compat_mode() && wx_triggered && self.sprite_count > 0
-                            {
-                                Self::cgb_compat_tile_data_sample_t(
-                                    self.line_sprites[0].x,
-                                    t,
-                                    $is_high,
-                                )
-                            } else {
-                                t
-                            };
-                        self.dmg_lcdc_for_bg_fetch_t(sample_t)
-                    };
-                    let tile_base =
-                        Self::bg_tile_row_base_addr(current_tile, (lcdc_fetch & 0x10) != 0);
-                    $out_addr = tile_base + (usize::from(if attr & 0x40 != 0 { !fetcher_y } else { fetcher_y }) & 7) * 2
-                        + if $is_high { 1 } else { 0 };
-                    if trace_win_map_fetch
-                        && wx_triggered
-                        && window_tile_x < 6
-                        && (-16..48).contains(&position_in_line)
-                    {
-                        eprintln!(
-                            concat!($tag, " ly={} t={} pos={} tile_x={} lcdc_fetch={:02X} tile_base={:04X} tile_idx={:02X} y={} fifo={} wx_cur={}"),
-                            self.ly, t, position_in_line, window_tile_x, lcdc_fetch, tile_base, current_tile, fetcher_y, bg_fifo.len(), wx_cur
-                        );
-                    }
-                    fetcher_state = $next_state;
-                }};
-            }
-
-            match fetcher_state {
-                FETCH_GET_TILE_T1 => {
-                    if (lcdc_cur & 0x20) == 0 && !(carried_window && t <= 3) {
-                        wx_triggered = false;
-                    }
-                    let mut fetcher_y = if wx_triggered {
-                        window_line
-                    } else if use_stage_scy_sampling {
-                        let sample_t = (t as i16 + self.tuning.dmg_mode3_scy_sample_tile_t_offset)
-                            .clamp(0, max_mode3_t_i16)
-                            as u16;
-                        self.ly.wrapping_add(self.dmg_scy_for_mode3_t(sample_t))
-                    } else {
-                        self.ly.wrapping_add(scy_cur)
-                    };
-                    if self.cgb()
-                        && self.dmg_compat
-                        && !wx_triggered
-                        && self.ly == 0
-                        && self.mode3_scy_event_count > 0
-                        && self.sprite_count > 0
-                        && self.line_sprites[0].x <= -7
-                        && position_in_line < 0
-                    {
-                        fetcher_y = fetcher_y.wrapping_sub(1);
-                    }
-                    bg_fetcher_y_latched = fetcher_y;
-                    let cgb_dmg_compat_use_win_map_pos = self.cgb()
-                        && self.dmg_compat
-                        && wx_triggered
-                        && self.sprite_count > 0
-                        && self.line_sprites[0].x >= 8;
-                    let lcdc_fetch = if (!self.cgb() && wx_triggered && use_window_map_pos_sampling)
-                        || cgb_dmg_compat_use_win_map_pos
-                    {
-                        self.dmg_lcdc_for_bg_fetch_window_map_pos(position_in_line)
-                    } else {
-                        self.dmg_lcdc_for_bg_fetch_t(t)
-                    };
-                    let map_base = if wx_triggered {
-                        if (lcdc_fetch & 0x40) != 0 {
-                            BG_MAP_1_BASE
-                        } else {
-                            BG_MAP_0_BASE
-                        }
-                    } else if (lcdc_fetch & 0x08) != 0 {
-                        BG_MAP_1_BASE
-                    } else {
-                        BG_MAP_0_BASE
-                    };
-
-                    let tile_x = if wx_triggered {
-                        window_tile_x
-                    } else if (position_in_line + 16) < 8 {
-                        scx_cur >> 3
-                    } else {
-                        // The CGB tile-address counter trails the output
-                        // position by one dot outside OBJ fetches.
-                        let cgb_non_obj_bias =
-                            if self.cgb() && !self.mode3_obj_fetch_active_for_t(t) {
-                                1
-                            } else {
-                                0
-                            };
-                        (((scx_cur as i16 + position_in_line + 8 - cgb_non_obj_bias) >> 3) & 0x1F)
-                            as u8
-                    };
-                    if trace_win_map_fetch
-                        && wx_triggered
-                        && tile_x < 6
-                        && (-16..48).contains(&position_in_line)
-                    {
-                        eprintln!(
-                            "WMAP_FETCH ly={} t={} pos={} tile_x={} win_line={} lcdc_fetch={:02X} map={} state={} fifo={} wx_cur={}",
-                            self.ly,
-                            t,
-                            position_in_line,
-                            tile_x,
-                            window_line,
-                            lcdc_fetch,
-                            if map_base == BG_MAP_1_BASE { 1 } else { 0 },
-                            fetcher_state,
-                            bg_fifo.len(),
-                            wx_cur
-                        );
-                    }
-
-                    tile_index_addr = map_base
-                        + ((fetcher_y as usize >> 3) & 0x1F) * 32
-                        + (tile_x as usize & 0x1F);
-                    fetcher_state = FETCH_GET_TILE_T2;
-                }
-                FETCH_GET_TILE_T2 => {
-                    current_tile = self.vram_read_for_render(0, tile_index_addr);
-                    if native {
-                        attr = self.vram_read_for_render(1, tile_index_addr);
-                    }
-                    if trace_win_map_fetch
-                        && wx_triggered
-                        && window_tile_x < 6
-                        && (-16..48).contains(&position_in_line)
-                    {
-                        eprintln!(
-                            "WMAP_TILE ly={} t={} pos={} tile_x={} tile_idx={:02X} fifo={} wx_cur={}",
-                            self.ly,
-                            t,
-                            position_in_line,
-                            window_tile_x,
-                            current_tile,
-                            bg_fifo.len(),
-                            wx_cur
-                        );
-                    }
-                    fetcher_state = FETCH_GET_LO_T1;
-                }
-                FETCH_GET_LO_T1 => {
-                    fetch_tile_data_addr!(
-                        dmg_mode3_scy_sample_lo_t_offset,
-                        false,
-                        tile_lo_addr,
-                        "WMAP_LO",
-                        FETCH_GET_LO_T2
-                    );
-                }
-                FETCH_GET_LO_T2 => {
-                    current_lo =
-                        self.vram_read_for_render(usize::from(attr & 8 != 0), tile_lo_addr);
-                    fetcher_state = FETCH_GET_HI_T1;
-                }
-                FETCH_GET_HI_T1 => {
-                    fetch_tile_data_addr!(
-                        dmg_mode3_scy_sample_hi_t_offset,
-                        true,
-                        tile_hi_addr,
-                        "WMAP_HI",
-                        FETCH_GET_HI_T2
-                    );
-                }
-                FETCH_GET_HI_T2 => {
-                    current_hi =
-                        self.vram_read_for_render(usize::from(attr & 8 != 0), tile_hi_addr);
-                    if wx_triggered {
-                        window_tile_x = window_tile_x.wrapping_add(1) & 0x1F;
-                    }
-                    fetcher_state = FETCH_PUSH;
-                }
-                _ => {
-                    if bg_fifo.is_empty() {
-                        if !self.cgb()
-                            && wy_triggered
-                            && (lcdc_cur & 0x20) == 0
-                            && !disable_window_pixel_insertion_glitch
-                        {
-                            // DMG quirk: disabling WIN_EN during mode 3 can still
-                            // inject a single color-0 window pixel at WX alignment.
-                            let mut logical_pos = ((position_in_line + 7) & 0xFF) as u8;
-                            if logical_pos > 167 {
-                                logical_pos = 0;
-                            }
-                            if wx_cur == logical_pos {
-                                bg_fifo.push_back(0);
-                                if !pop_before_fetch {
-                                    // Insertion still consumes this dot's FIFO
-                                    // output when popping follows fetching.
-                                    pop_one_dot!(t);
-                                }
-                                continue;
-                            }
-                        }
-                        for i in 0..8u8 {
-                            let bit = if attr & 0x20 != 0 { i } else { 7 - i };
-                            let color_id =
-                                (((current_hi >> bit) & 1) << 1) | ((current_lo >> bit) & 1);
-                            bg_fifo.push_back(color_id | ((attr & 7) << 2) | (attr & 0x80));
-                        }
-                        fetcher_state = FETCH_GET_TILE_T1;
-                    }
-                }
-            }
-
-            if !pop_before_fetch {
-                pop_one_dot!(t);
-            }
-
-            if use_pop_schedule {
-                if visible_written >= SCREEN_WIDTH {
-                    break;
-                }
-            } else if use_t_schedule {
-                if next_out_x >= SCREEN_WIDTH {
-                    break;
-                }
-            } else if lcd_x >= SCREEN_WIDTH as i16 {
-                break;
-            }
-        }
-
-        if window_activations > 0 {
-            self.win_line_counter = self.win_line_counter.wrapping_add(window_activations);
-        }
-
-        if trace_dmg_bg_output_enabled()
-            && trace_frame_window_enabled(self.frame_counter)
-            && trace_bg_output_line_enabled(self.ly)
-        {
-            eprintln!(
-                "BGOUT frame={} ly={} visible={} use_pop={} use_t={} use_t_init={} has_win_act={} pop_bf={} scx_ev={} wx_ev={} wy_ev={} next_out_x={} lcd_x={} pos={} fifo={} wx_trig={} win_acts={} win_en_toggle={} mode3_target={}",
-                self.frame_counter,
-                self.ly,
-                visible_written,
-                if use_pop_schedule { 1 } else { 0 },
-                if use_t_schedule { 1 } else { 0 },
-                if use_t_schedule_initial { 1 } else { 0 },
-                if has_window_activity { 1 } else { 0 },
-                if pop_before_fetch { 1 } else { 0 },
-                self.mode3_scx_event_count,
-                self.mode3_wx_event_count,
-                self.mode3_wy_event_count,
-                next_out_x,
-                lcd_x,
-                position_in_line,
-                bg_fifo.len(),
-                if wx_triggered { 1 } else { 0 },
-                window_activations,
-                if has_win_en_toggle { 1 } else { 0 },
-                self.mode3_target_cycles
-            );
-        }
-    }
-
-    fn render_cgb_bg_window_scanline_with_mode3_lcdc(&mut self) {
-        if self.mode3_lcdc_event_count == 0
-            && self.mode3_scx_event_count == 0
-            && self.mode3_scy_event_count == 0
-            && self.mode3_wx_event_count == 0
-            && self.mode3_wy_event_count == 0
-        {
-            if self.sprite_count > 0 {
-                self.render_cgb_static_scanline::<true>();
-            } else {
-                self.render_cgb_static_scanline::<false>();
-            }
-        } else {
-            self.render_bg_window_scanline_lcdc_fetcher();
+            self.render_cgb_static_scanline::<false>();
         }
     }
 
@@ -9899,227 +6276,6 @@ impl Ppu {
         row.key = key;
     }
 
-    fn render_bg_window_scanline_lcdc_fetcher(&mut self) {
-        if self.is_cgb_native_mode() {
-            let window_possible = self.wy_matched
-                && self.wx <= WINDOW_X_MAX
-                && (self.mode3_lcdc_base & 0x20 != 0
-                    || self.mode3_lcdc_events[..self.mode3_lcdc_event_count]
-                        .iter()
-                        .any(|event| event.val & 0x20 != 0));
-            match (self.sprite_count > 0, window_possible) {
-                (true, true) => self.render_cgb_raster_scanline::<true, true>(),
-                (false, true) => self.render_cgb_raster_scanline::<false, true>(),
-                (true, false) => self.render_cgb_raster_scanline::<true, false>(),
-                (false, false) => self.render_cgb_raster_scanline::<false, false>(),
-            }
-        } else {
-            self.render_bg_window_scanline_lcdc_fetcher_dots();
-        }
-    }
-
-    // Before the window restart, this fetcher's visible BG FIFO outputs one
-    // pixel per dot after its startup/fine-scroll delay. Find the first dot
-    // where both WX and LCDC.5 permit a restart, consuming same-dot writes
-    // together. Once started, this renderer keeps the window active.
-    fn cgb_window_activation_dot(&self, first_bg_pixel: u16, max_dots: u16) -> Option<u16> {
-        if !self.wy_matched || self.wx > WINDOW_X_MAX {
-            return None;
-        }
-        let x = u16::from(self.wx.saturating_sub(7));
-        let mut trigger = if x == 0 { 0 } else { first_bg_pixel + x };
-        let mut lcdc = self.mode3_lcdc_base;
-        for event in &self.mode3_lcdc_events[..self.mode3_lcdc_event_count] {
-            if event.t > trigger {
-                if lcdc & 0x20 != 0 {
-                    break;
-                }
-                trigger = event.t;
-            }
-            lcdc = event.val;
-        }
-        (lcdc & 0x20 != 0 && trigger < max_dots && trigger < first_bg_pixel + SCREEN_WIDTH as u16)
-            .then_some(trigger)
-    }
-
-    // Advance one chronological LCDC reader, reporting a falling TILE_SEL
-    // edge on this exact dot. Fetch and output readers advance independently:
-    // the next tile's reads overlap the current tile's FIFO output.
-    fn advance_raster_lcdc_sample(&self, index: &mut usize, value: &mut u8, t: u16) -> bool {
-        let events = &self.mode3_lcdc_events[..self.mode3_lcdc_event_count];
-        let mut falling_edge = false;
-        while *index < events.len() && events[*index].t <= t {
-            let event = events[*index];
-            falling_edge |= event.t == t && *value & 0x10 != 0 && event.val & 0x10 == 0;
-            *value = event.val;
-            *index += 1;
-        }
-        falling_edge
-    }
-
-    // Between startup and the window restart, or after that restart, the FIFO
-    // drains one row between pushes. Sample name/low/high at the original dots
-    // and copy decoded spans, truncating BG output at the restart. LCDC still
-    // gates each OBJ output and can independently corrupt either bitplane.
-    fn render_cgb_raster_scanline<const TRACK_PRIORITY: bool, const WINDOW: bool>(&mut self) {
-        let scx = if self.mode3_scx_event_count > 0 {
-            self.mode3_scx_base
-        } else {
-            self.scx
-        };
-        let row_base = usize::from(self.ly) * SCREEN_WIDTH;
-        let left_obj = self.mode3_lcdc_base & 2 != 0
-            && self.line_sprites[..self.sprite_count]
-                .iter()
-                .any(|sprite| sprite.x <= 0);
-        let startup = 4 + u16::from(left_obj) * 6;
-        let mut name_t = startup + 1;
-        let max_dots = self
-            .mode3_target_cycles
-            .max(MODE3_CYCLES)
-            .saturating_add(64);
-        let mut fetch_lcdc = self.mode3_lcdc_base;
-        let mut fetch_event = 0;
-        let mut output_lcdc = self.mode3_lcdc_base;
-        let mut output_event = 0;
-        let mut tile_index = 0;
-        let mut discard = usize::from(scx & 7);
-        let first_bg_pixel = name_t + 6 + discard as u16;
-        let window_t = if WINDOW {
-            self.cgb_window_activation_dot(first_bg_pixel, max_dots)
-        } else {
-            None
-        };
-        let window_x = window_t.map_or(SCREEN_WIDTH, |t| {
-            usize::from(t.saturating_sub(first_bg_pixel))
-        });
-        let mut window_active = false;
-        let mut x = 0;
-        while x < SCREEN_WIDTH {
-            if WINDOW
-                && !window_active
-                && x == window_x
-                && let Some(t) = window_t
-            {
-                window_active = true;
-                discard = 0;
-                tile_index = 0;
-                // Reset fetch phases, retaining any unconsumed startup stall.
-                name_t = t.max(startup) + 1;
-            }
-            let end = if window_active {
-                SCREEN_WIDTH
-            } else {
-                window_x
-            };
-            let output_t = name_t + 6 + discard as u16;
-            let run = (8 - discard)
-                .min(end - x)
-                .min(usize::from(max_dots.saturating_sub(output_t)));
-            if run == 0 {
-                break;
-            }
-            self.advance_raster_lcdc_sample(&mut fetch_event, &mut fetch_lcdc, name_t);
-            let map_bit = if window_active { 0x40 } else { 0x08 };
-            let map = if fetch_lcdc & map_bit != 0 {
-                BG_MAP_1_BASE
-            } else {
-                BG_MAP_0_BASE
-            };
-            let y_at = |t| {
-                if window_active {
-                    self.win_line_counter
-                } else {
-                    self.ly.wrapping_add(if self.mode3_scy_event_count == 0 {
-                        self.scy
-                    } else {
-                        self.dmg_scy_for_mode3_t(t)
-                    })
-                }
-            };
-            let name_y = y_at(name_t);
-            let pixel = if window_active {
-                tile_index * 8
-            } else {
-                let fetch_scx = Self::mode3_reg_value_at_t(
-                    scx,
-                    &self.mode3_scx_events,
-                    self.mode3_scx_event_count,
-                    name_t,
-                );
-                i32::from(fetch_scx) - i32::from(scx & 7) + tile_index * 8
-            };
-            let map_addr = map + usize::from(name_y >> 3) * 32 + ((pixel >> 3) & 31) as usize;
-            let tile = self.vram_read_for_render(0, map_addr);
-            let attr = self.vram_read_for_render(1, map_addr);
-            let bank = usize::from(attr & 8 != 0);
-            // Through CGB-C each bitplane separately samples SCY. CGB-D
-            // and later latch the row when the tile map is addressed.
-            let row_at = |t| {
-                let y = if matches!(self.cgb_revision(), CgbRevision::RevD | CgbRevision::RevE) {
-                    name_y
-                } else {
-                    y_at(t)
-                };
-                usize::from((if attr & 0x40 != 0 { !y } else { y }) & 7)
-            };
-            let lo_glitch =
-                self.advance_raster_lcdc_sample(&mut fetch_event, &mut fetch_lcdc, name_t + 2);
-            let lo = if lo_glitch {
-                tile
-            } else {
-                let addr = Self::bg_tile_row_plane_addr(
-                    tile,
-                    row_at(name_t + 2),
-                    fetch_lcdc & 0x10 != 0,
-                    false,
-                );
-                self.vram_read_for_render(bank, addr)
-            };
-            let hi_glitch =
-                self.advance_raster_lcdc_sample(&mut fetch_event, &mut fetch_lcdc, name_t + 4);
-            let hi = if hi_glitch {
-                tile
-            } else {
-                let addr = Self::bg_tile_row_plane_addr(
-                    tile,
-                    row_at(name_t + 4),
-                    fetch_lcdc & 0x10 != 0,
-                    true,
-                );
-                self.vram_read_for_render(bank, addr)
-            };
-            let key = u32::from(lo)
-                | (u32::from(hi) << 8)
-                | (u32::from(attr & 7) << 16)
-                | (u32::from(attr & 0x20) << 14);
-            self.copy_cached_tile_row::<TRACK_PRIORITY>(key, row_base, x, discard, run);
-            if TRACK_PRIORITY {
-                self.line_priority[x..x + run].fill(attr & 0x80 != 0);
-                let mut offset = 0;
-                while offset < run {
-                    let t = output_t + offset as u16;
-                    self.advance_raster_lcdc_sample(&mut output_event, &mut output_lcdc, t);
-                    let next = if output_event < self.mode3_lcdc_event_count {
-                        usize::from(self.mode3_lcdc_events[output_event].t - t).min(run - offset)
-                    } else {
-                        run - offset
-                    };
-                    self.cgb_line_obj_enabled[x + offset..x + offset + next]
-                        .fill(output_lcdc & 2 != 0);
-                    offset += next;
-                }
-            }
-            x += run;
-            discard = 0;
-            tile_index += 1;
-            name_t += 8;
-        }
-        if window_active {
-            self.win_line_counter = self.win_line_counter.wrapping_add(1);
-        }
-    }
-
     fn switched_lcd_double_speed(&self) -> bool {
         self.cgb_double_speed && !self.cgb_lcd_started_double_speed
     }
@@ -10161,39 +6317,14 @@ impl Ppu {
     }
 
     fn needs_dot_fetcher(&self) -> bool {
-        let scroll = self.mode3_scx_event_count > 0 || self.mode3_scy_event_count > 0;
-        let palette = self.is_dmg_mode()
-            && (self.dmg_bgp_event_count != 0
-                || (self.is_cgb_dmg_compat_mode() && self.dmg_obp0_event_count != 0))
-            && (self.mode3_lcdc_event_count == 0 || self.lcdc_events_only_toggled_bit(2));
-        let window_gate = self.mode3_wy_event_count == 0
-            && self.dmg_bgp_event_count == 0
-            && self.lcdc_events_only_toggled_bit(0x20);
-        if window_gate
-            && (self.is_cgb_native_mode() || self.dmg_window_start_pending)
-            && (7..=166).contains(&self.mode3_wx_base)
-            && self.mode3_wx_events[..self.mode3_wx_event_count]
-                .iter()
-                .all(|e| e.val >= 7)
-        {
-            return true;
-        }
-        if self.mode3_lcdc_base & 0x20 != 0 {
-            return self.mode3_wx_event_count == 0
-                && self.mode3_wy_event_count == 0
-                && (7..=165).contains(&self.mode3_wx_base)
-                && self.dmg_bgp_event_count == 0
-                && self.lcdc_events_only_toggled_bit(if self.is_cgb_native_mode() {
-                    0x59
-                } else {
-                    0x58
-                });
-        }
-        palette
-            || ((!self.cgb() || self.is_cgb_native_mode()) && self.lcdc_events_only_toggled_bit(1))
-            || (self.dmg_bgp_event_count == 0
-                && ((scroll && self.mode3_lcdc_event_count == 0)
-                    || self.lcdc_events_only_toggled_bit(0x18)))
+        self.mode3_lcdc_event_count != 0
+            || self.mode3_scx_event_count != 0
+            || self.mode3_scy_event_count != 0
+            || self.mode3_wx_event_count != 0
+            || self.mode3_wy_event_count != 0
+            || self.dmg_bgp_event_count != 0
+            || self.dmg_obp0_event_count != 0
+            || self.dmg_obp1_event_count != 0
     }
 
     fn scroll_at_dot(base: u8, events: &[Mode3RegEvent], dot: u16) -> u8 {
@@ -10218,16 +6349,16 @@ impl Ppu {
         let mut lcdc_events = self.mode3_lcdc_events[..self.mode3_lcdc_event_count]
             .iter()
             .peekable();
-        let gate_events = &self.mode3_lcdc_events[..self.mode3_lcdc_event_count];
-        let mut gate_events = gate_events.iter().peekable();
+        let mut gate_events = lcdc_events.clone();
         let mut bg_gate = lcdc & 1 != 0;
-        let mut obj_events = self.mode3_lcdc_events[..self.mode3_lcdc_event_count]
-            .iter()
-            .peekable();
+        let mut obj_events = lcdc_events.clone();
+        let mut window_events = lcdc_events.clone();
+        let mut win_gate = lcdc & 0x20 != 0;
+        let mut inhibit_window_insertion = false;
+        let mut output_events = obj_events.clone();
+        let mut output_gate = lcdc & 2 != 0;
         let mut obj_enabled = lcdc & 2 != 0;
-        let early_rise = !self.cgb()
-            && (self.dmg_revision() == DmgRevision::RevB
-                || (self.sprite_count == 0 && self.mode3_lcdc_base & 1 == 0));
+        let early_rise = !self.cgb() && self.dmg_revision() == DmgRevision::RevB;
         let mut tile_glitch_dot = None;
         let mut plane_address = 0;
         let mut plane_tileset = false;
@@ -10272,9 +6403,17 @@ impl Ppu {
         let mut objects = self.line_sprites;
         let count = self.sprite_count;
         objects[..count].sort_unstable_by_key(|s| (s.x, s.oam_index));
+        let mut row_data = [(0u8, 0u8, false); TOTAL_SPRITES];
+        let obj_plane_phase = if self.cgb() {
+            -(self.cgb_register_phase() as i16)
+        } else {
+            2
+        };
         let mut next_obj = 0;
         let mut obj_dots = 0;
         let mut position: i16 = -16;
+        let mut lcd_x = 0usize;
+        let mut window_fetch_started = window;
         let mut phase = 0;
         let mut tile = 0;
         let mut attr = 0;
@@ -10293,39 +6432,85 @@ impl Ppu {
                 if self.cgb() && (lcdc ^ ev.val) & 0x10 != 0 {
                     tile_glitch_dot = Some(t);
                 }
-                if ev.val & 0x20 == 0 {
-                    window = false;
-                }
                 lcdc = ev.val;
             }
             // The DMG output gate samples LCDC separately from the tile address
             // bus. On CPU B a rising edge reaches this gate one dot early.
             while let Some(ev) = gate_events.next_if(|ev| {
-                ev.bus_dot.unwrap_or(ev.t)
-                    <= t + u16::from(position == 0 || (early_rise && ev.val & 1 != 0))
+                ev.bus_dot.unwrap_or(ev.t) + u16::from(self.is_cgb_dmg_compat_mode())
+                    <= t + u16::from(
+                        !self.is_cgb_dmg_compat_mode()
+                            && (position == 0 || (early_rise && ev.val & 1 != 0)),
+                    )
             }) {
                 bg_gate = ev.val & 1 != 0;
             }
+            while let Some(ev) = output_events
+                .next_if(|ev| ev.bus_dot.unwrap_or(ev.t) <= t + u16::from(position == 0))
+            {
+                output_gate = ev.val & 2 != 0;
+            }
+            let prev_gate = win_gate;
+            while let Some(ev) = window_events
+                .next_if(|ev| ev.bus_dot.unwrap_or(ev.t) + self.cgb_register_phase() <= t + 1)
+            {
+                if win_gate && ev.val & 0x20 == 0 && window_fetch_started {
+                    inhibit_window_insertion = true;
+                }
+                win_gate = ev.val & 0x20 != 0;
+            }
             let scx = Self::scroll_at_dot(self.mode3_scx_base, scx_events, t);
-            let wx = Self::scroll_at_dot(self.mode3_wx_base, wx_events, t);
-            if self.mode3_wy_match_dot.is_some_and(|start| t >= start)
-                && position == i16::from(wx) - 7
+            // Window activation and the DMG late-match LCD clock hold follow
+            // SameBoy v1.0.2 Core/display.c (Lior Halphon, MIT/Expat).
+            // WX is latched one dot before the position comparator.
+            let wx_t = t - 1;
+            let wx = Self::scroll_at_dot(self.mode3_wx_base, wx_events, wx_t);
+            let wx_changed = wx_events.iter().any(|e| e.bus_dot.unwrap_or(e.t) == wx_t);
+            let late_match =
+                !self.cgb() && wx < 166 && !wx_changed && position + 6 == i16::from(wx);
+            let fractional_wx_zero = wx == 0 && scx & 7 != 0;
+            if (native || lcdc & 1 != 0)
+                && self.mode3_wy_match_dot.is_some_and(|start| t >= start)
+                && (position == i16::from(wx) - 7
+                    || (fractional_wx_zero && position == -16)
+                    || late_match)
                 && obj_dots == 0
                 && !fifo.is_empty()
             {
                 if !self.cgb() && wx == 166 {
                     self.dmg_window_start_pending = true;
-                    if !window && lcdc & 0x20 != 0 {
+                    if !window && win_gate {
                         window_rows = window_rows.wrapping_add(1);
                     }
-                } else if !window && lcdc & 0x20 != 0 {
+                } else if !window && win_gate {
                     window = true;
+                    window_fetch_started = true;
+                    if late_match && (prev_gate || self.dmg_revision() == DmgRevision::RevB) {
+                        lcd_x = lcd_x.saturating_sub(1);
+                    }
                     window_line = self.win_line_counter.wrapping_add(window_rows);
                     window_rows = window_rows.wrapping_add(1);
                     window_col = 0;
                     fifo.clear();
                     phase = 0;
+                    if fractional_wx_zero {
+                        continue;
+                    }
                 }
+            }
+            // A new WX match on a window tile-name read inserts color zero.
+            if window
+                && !window_fetch_started
+                && phase == 0
+                && fifo.len() == 8
+                && position + 7 == i16::from(wx)
+            {
+                fifo.push_front(0);
+            }
+            // WIN_EN drives the map address at the start of each tile fetch.
+            // Pixels already in the FIFO finish shifting after the falling edge.
+            if phase == 0 && lcdc & 0x20 == 0 {
+                window = false;
             }
             let y = if window {
                 window_line
@@ -10351,21 +6536,36 @@ impl Ppu {
             }
             if obj_dots != 0 {
                 obj_dots -= 1;
+                if matches!(obj_dots, 2 | 0) {
+                    let sprite = objects[next_obj - 1];
+                    let at = t.saturating_add_signed(obj_plane_phase);
+                    let control = self.mode3_lcdc_events[..self.mode3_lcdc_event_count]
+                        .iter()
+                        .rev()
+                        .find(|ev| ev.bus_dot.unwrap_or(ev.t) <= at)
+                        .map_or(self.mode3_lcdc_base, |ev| ev.val);
+                    let high = obj_dots == 0;
+                    let addr = self.compute_obj_row_addr_from_lcdc(
+                        sprite.y,
+                        sprite.tile,
+                        sprite.flags,
+                        control,
+                    );
+                    let data = self.vram_read_for_render(
+                        usize::from(native && sprite.flags & 8 != 0),
+                        addr + usize::from(high),
+                    );
+                    let row = &mut row_data[sprite.oam_index];
+                    if high {
+                        row.1 = data;
+                        row.2 = true;
+                        vram_latch = data;
+                    } else {
+                        row.0 = data;
+                    }
+                }
                 // The two initial OBJ clocks overlap the end of a BG fetch.
                 if obj_dots < 4 {
-                    if obj_dots == 0 {
-                        let sprite = objects[next_obj - 1];
-                        let addr = self.compute_obj_row_addr_from_lcdc(
-                            sprite.y,
-                            sprite.tile,
-                            sprite.flags,
-                            lcdc,
-                        );
-                        vram_latch = self.vram_read_for_render(
-                            usize::from(native && sprite.flags & 8 != 0),
-                            addr + 1,
-                        );
-                    }
                     continue;
                 }
             } else if !x_match && let Some(pixel) = fifo.pop_front() {
@@ -10387,8 +6587,10 @@ impl Ppu {
                         position = -17;
                     }
                 }
+                window_fetch_started = false;
                 if position >= 0 {
-                    let x = position as usize;
+                    let x = lcd_x;
+                    lcd_x += 1;
                     let id = if !native && !bg_gate { 0 } else { pixel & 3 };
                     if x == SCREEN_WIDTH - 1 {
                         self.dmg_final_bg_color =
@@ -10397,23 +6599,10 @@ impl Ppu {
                     self.framebuffer[line + x] = if native {
                         self.cgb_bg_color_from_color_id((pixel >> 2) & 7, id)
                     } else {
-                        let mut bgp = self.dmg_line_bgp_base;
-                        for ev in &self.dmg_bgp_events[..self.dmg_bgp_event_count] {
-                            let strobe = ev.bus_dot.unwrap_or(ev.t);
-                            if strobe > t + 1 {
-                                break;
-                            }
-                            // On DMG the old and new palette bits can both
-                            // drive the LCD on the write dot (AGE m3-bg-bgp).
-                            bgp = if !self.cgb() && x != 0 && strobe == t + 1 {
-                                self.dmg_bgp_write_sample.sample(bgp, ev.val)
-                            } else {
-                                ev.val
-                            };
-                        }
+                        let bgp = self.dmg_bgp_at_dot(t + 1, x);
                         self.dmg_bg_color_table[usize::from(bgp) * 4 + usize::from(id)]
                     };
-                    if self.dmg_obp0_event_count != 0 {
+                    if self.dmg_obp0_event_count != 0 || self.dmg_obp1_event_count != 0 {
                         // Palette RAM drives the LCD on the dot after the FIFO pop.
                         self.dmg_line_mode3_t_at_pixel[x] = t + 1;
                     }
@@ -10421,10 +6610,14 @@ impl Ppu {
                     // pixel mux, leaving the actual color on the LCD.
                     self.line_color_zero[x] = id == 0 || (native && lcdc & 1 == 0);
                     self.line_priority[x] = pixel & 0x80 != 0;
-                    self.cgb_line_obj_enabled[x] = lcdc & 2 != 0;
+                    self.cgb_line_obj_enabled[x] = if self.cgb() {
+                        lcdc & 2 != 0
+                    } else {
+                        output_gate
+                    };
                 }
                 position += 1;
-                if position == SCREEN_WIDTH as i16 {
+                if lcd_x == SCREEN_WIDTH {
                     break;
                 }
             }
@@ -10514,7 +6707,8 @@ impl Ppu {
                 // comparator with WIN_EN clear. If WX matches the next
                 // output position, one color-zero pixel precedes this tile.
                 if !self.cgb()
-                    && lcdc & 0x20 == 0
+                    && !inhibit_window_insertion
+                    && !win_gate
                     && self.mode3_wy_match_dot.is_some_and(|start| t >= start)
                     && position == i16::from(wx) - 7
                 {
@@ -10537,8 +6731,15 @@ impl Ppu {
         }
         self.win_line_counter = self.win_line_counter.wrapping_add(window_rows);
         self.tile_data_latch = vram_latch;
+        if self.mode3_obj_data_stable {
+            for sprite in &mut self.line_sprites[..self.sprite_count] {
+                (sprite.obj_lo, sprite.obj_hi, sprite.obj_data_valid) = row_data[sprite.oam_index];
+            }
+        }
     }
 
+    // Independent scalar reference for the static tile-row cache.
+    #[cfg(test)]
     fn render_bg_window_scanline_lcdc_fetcher_dots(&mut self) {
         #[derive(Clone, Copy, Default)]
         struct FifoPixel {
@@ -10784,7 +6985,8 @@ impl Ppu {
                     let color = if self.is_cgb_native_mode() {
                         self.cgb_bg_color_from_color_id(pix.palette, pix.color_id)
                     } else {
-                        self.dmg_bg_color_for_pixel(out_x, pix.color_id)
+                        self.dmg_bg_color_table
+                            [usize::from(self.dmg_line_bgp_base) * 4 + usize::from(pix.color_id)]
                     };
                     self.framebuffer[row_base + out_x] = color;
                     if out_x == SCREEN_WIDTH - 1 {
