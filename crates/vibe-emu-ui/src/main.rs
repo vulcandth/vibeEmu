@@ -3645,18 +3645,11 @@ impl VibeEmuApp {
 
             ui.add_space(20.0);
 
-            if ui.button("Disable").clicked()
-                && let Some(i) = self.wp_selected_index
-                && let Some(wp) = self.watchpoints.get_mut(i)
-            {
-                wp.enabled = false;
-            }
-
-            if ui.button("Enable").clicked()
-                && let Some(i) = self.wp_selected_index
-                && let Some(wp) = self.watchpoints.get_mut(i)
-            {
-                wp.enabled = true;
+            for enabled in [false, true] {
+                let selected = self
+                    .wp_selected_index
+                    .and_then(|i| self.watchpoints.get_mut(i));
+                changed |= ui::watchpoints::enable_button(ui, selected, enabled).changed();
             }
         });
 
