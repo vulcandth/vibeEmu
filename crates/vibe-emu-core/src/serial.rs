@@ -132,17 +132,34 @@ impl LinkPort for NullLinkPort {
     }
 }
 
+/// Diagnostic byte emitted synchronously by the serial engine.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum SerialEvent {
+    /// A write to SB (FF01), including writes that never start a transfer.
+    DataWrite(u8),
+    /// The byte driven out during a completed transfer, captured at its start.
+    Transmitted(u8),
+}
+
+/// Listener for serial test output. The caller owns any retained bytes.
+pub type SerialObserver = Box<dyn FnMut(SerialEvent) + Send>;
+
 /// Represents the Game Boy serial registers.
 /// This struct handles SB/SC behavior and raises the serial interrupt
 /// when a transfer completes.
 #[derive(serde::Serialize, serde::Deserialize)]
-pub struct Serial {
+pub(crate) struct Serial {
     sb: u8,
     #[serde(default)]
     stub_loopback: bool,
     sc: u8,
-    pub(crate) out_buf: Vec<u8>,
-    sb_out_buf: Vec<u8>,
+    // Older v1 readers require these fields. Old capture history is ignored on load.
+    #[serde(rename = "out_buf", skip_deserializing)]
+    legacy_out: [(); 0],
+    #[serde(rename = "sb_out_buf", skip_deserializing)]
+    legacy_sb: [(); 0],
+    #[serde(skip)]
+    pub(crate) observer: Option<SerialObserver>,
     #[serde(skip, default = "default_port")]
     port: Box<dyn LinkPort + Send>,
     transfer: Option<TransferState>,
@@ -230,8 +247,9 @@ impl Serial {
             sb: 0,
             stub_loopback: false,
             sc: 0x7E,
-            out_buf: Vec::new(),
-            sb_out_buf: Vec::new(),
+            legacy_out: [],
+            legacy_sb: [],
+            observer: None,
             port: Box::new(NullLinkPort::default()),
             transfer: None,
             model,
@@ -284,11 +302,9 @@ impl Serial {
         match addr {
             0xFF01 => {
                 self.sb = val;
-                // Many test ROMs (and some emulator test harnesses) treat writes to SB (rSB)
-                // as a debug output channel even when a full serial transfer is never started.
-                // Keep this separate from `out_buf` (completed transfers) so callers can
-                // choose the appropriate interpretation.
-                self.sb_out_buf.push(val);
+                if let Some(sink) = self.observer.as_mut() {
+                    sink(SerialEvent::DataWrite(val));
+                }
             }
             0xFF02 => {
                 // SC restarts the serial divider stage, not the CPU divider.
@@ -459,30 +475,6 @@ impl Serial {
         }
     }
 
-    /// Take and return all bytes that have been received since the last call.
-    pub fn take_output(&mut self) -> Vec<u8> {
-        let out = self.out_buf.clone();
-        self.out_buf.clear();
-        out
-    }
-
-    /// Borrow the receive buffer without consuming it.
-    pub fn peek_output(&self) -> &[u8] {
-        &self.out_buf
-    }
-
-    /// Take the captured stream of raw writes to SB (rSB / FF01).
-    pub fn take_sb_output(&mut self) -> Vec<u8> {
-        let out = self.sb_out_buf.clone();
-        self.sb_out_buf.clear();
-        out
-    }
-
-    /// Peek the captured stream of raw writes to SB (rSB / FF01).
-    pub fn peek_sb_output(&self) -> &[u8] {
-        &self.sb_out_buf
-    }
-
     /// Returns `true` if there is a pending transfer using external clock.
     ///
     /// This is useful for link cable emulation where the remote side needs to
@@ -541,7 +533,9 @@ impl Serial {
     }
 
     fn finish_transfer(&mut self, outgoing: u8, if_reg: &mut u8) {
-        self.out_buf.push(outgoing);
+        if let Some(sink) = self.observer.as_mut() {
+            sink(SerialEvent::Transmitted(outgoing));
+        }
         self.sc &= 0x7F;
         *if_reg |= 0x08;
         self.transfer = None;

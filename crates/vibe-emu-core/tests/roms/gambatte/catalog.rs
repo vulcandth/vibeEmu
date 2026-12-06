@@ -1,5 +1,6 @@
 #![allow(non_snake_case)]
 use crate::common;
+use vibe_emu_core::debug::Region;
 #[path = "../../common/gambatte_expectations.rs"]
 mod expectations;
 use expectations::{Mode, cgb_png_color, detect_out_string, is_silent};
@@ -288,28 +289,24 @@ fn execute_mode(
     if mode == Mode::Dmg {
         // Some probes read uninitialized memory. Use the same specimen's
         // power-on state for every DMG probe that compares its observations.
-        gb.mmu.wram[..2]
-            .as_flattened_mut()
-            .copy_from_slice(dmg08_wram());
+        for (bank, bytes) in dmg08_wram().chunks(4096).enumerate() {
+            gb.edit()
+                .write_region(Region::WorkRam(bank as u8), 0, bytes)
+                .unwrap();
+        }
         // The DMG-08 reference unit samples the written BGP on the write
         // dot. AGE's photographed DMG-C instead samples the bitwise OR.
-        gb.mmu
-            .ppu
-            .set_dmg_bgp_write_sample(DmgBgpWriteSample::Written);
+        gb.set_dmg_bgp_write_sample(DmgBgpWriteSample::Written);
         // The upstream runner presents DMG shades 0–3 as exact grayscale
         // levels. The frontend's green display palette merges two levels
         // under a luminance conversion.
-        gb.mmu
-            .ppu
-            .set_dmg_palette([0xffffff, 0xaaaaaa, 0x555555, 0]);
+        gb.set_dmg_palette([0xffffff, 0xaaaaaa, 0x555555, 0]);
     }
-    gb.mmu.load_cart(cart);
+    gb.load_cart(cart);
 
     // Attach before execution, then drain once per frame to avoid overruns.
     // Upstream checks the final frame's stereo audio, not startup transients.
-    let consumer = requirements
-        .needs_audio
-        .then(|| gb.mmu.apu.enable_output(44_100));
+    let consumer = requirements.needs_audio.then(|| gb.enable_audio(44_100));
     let mut audio = requirements.needs_audio.then(Vec::new);
     let mut frames = 0u32;
     let mut frame = if requirements.needs_frame {
@@ -317,12 +314,11 @@ fn execute_mode(
     } else {
         None
     };
-    let start_cycles = gb.cpu.cycles;
-    while frames < TARGET_FRAMES && gb.cpu.cycles - start_cycles <= MAX_CYCLES {
-        gb.cpu.step(&mut gb.mmu);
-        if gb.mmu.ppu.frame_ready() {
+    let start_cycles = gb.elapsed_dots();
+    while frames < TARGET_FRAMES && gb.elapsed_dots() - start_cycles <= MAX_CYCLES {
+        if gb.step().frames != 0 {
             if let Some(buffer) = frame.as_mut() {
-                buffer.copy_from_slice(gb.mmu.ppu.framebuffer());
+                buffer.copy_from_slice(gb.inspect().lcd_pixels());
             }
             if let (Some(consumer), Some(samples)) = (&consumer, &mut audio) {
                 samples.clear();
@@ -330,7 +326,6 @@ fn execute_mode(
                     samples.push((left, right));
                 }
             }
-            gb.mmu.ppu.clear_frame_flag();
             frames += 1;
             if frames >= MAX_FRAMES {
                 break;

@@ -1,20 +1,10 @@
 use vibe_emu_core::gameboy::GameBoy;
 
-#[derive(Clone, Copy, Debug, Default)]
-pub struct CpuSnapshot {
-    pub a: u8,
-    pub f: u8,
-    pub b: u8,
-    pub c: u8,
-    pub d: u8,
-    pub e: u8,
-    pub h: u8,
-    pub l: u8,
-    pub sp: u16,
-    pub pc: u16,
-    pub ime: bool,
-    pub cycles: u64,
-}
+pub use vibe_emu_core::debug::CpuSnapshot;
+use vibe_emu_core::{
+    debug::Region,
+    gameboy::{BankMatch, FrameSource},
+};
 
 #[cfg(test)]
 mod tests {
@@ -31,8 +21,8 @@ mod tests {
                 // Repeatedly increment WRAM while video/audio hardware runs.
                 rom[0x100..0x109]
                     .copy_from_slice(&[0xFA, 0x00, 0xC0, 0x3C, 0xEA, 0x00, 0xC0, 0x18, 0xF7]);
-                gb.mmu.load_cart(Cartridge::from_bytes(rom));
-                gb.mmu.watchpoints.set_watchpoints(vec![Watchpoint {
+                gb.load_cart(Cartridge::from_bytes(rom));
+                gb.set_watchpoints(vec![Watchpoint {
                     id: 1,
                     enabled: true,
                     range: 0xFE00..=0xFFFF,
@@ -48,35 +38,21 @@ mod tests {
             let mut inspected = make_machine();
             let mut reference = make_machine();
             for step in 0..5000 {
-                inspected.cpu.step(&mut inspected.mmu);
-                reference.cpu.step(&mut reference.mmu);
+                assert_eq!(inspected.step(), reference.step());
                 if step % 97 == 0 {
-                    UiSnapshot::from_gb(&mut inspected, step % 2 == 0);
-                    assert!(inspected.mmu.watchpoints.take_hit().is_none());
+                    UiSnapshot::from_gb(&inspected, step % 2 == 0);
                 }
             }
+            // Compare private device and bus state as well as displayed registers.
+            let time = std::time::UNIX_EPOCH;
             assert_eq!(
-                format!("{:?}", inspected.cpu),
-                format!("{:?}", reference.cpu)
-            );
-            assert_eq!(inspected.mmu.wram, reference.mmu.wram);
-            assert_eq!(inspected.mmu.ppu.oam, reference.mmu.ppu.oam);
-            assert_eq!(
-                inspected.mmu.ppu.framebuffer(),
-                reference.mmu.ppu.framebuffer()
-            );
-            assert_eq!(
-                inspected.mmu.apu.debug_state(),
-                reference.mmu.apu.debug_state()
-            );
-            assert_eq!(
-                inspected.mmu.apu.debug_boot_snapshot(),
-                reference.mmu.apu.debug_boot_snapshot()
+                inspected.save_state_at(time).unwrap(),
+                reference.save_state_at(time).unwrap()
             );
             for addr in 0xFF00..=0xFFFF {
                 assert_eq!(
-                    inspected.mmu.peek_byte(addr),
-                    reference.mmu.peek_byte(addr),
+                    inspected.inspect().peek(addr),
+                    reference.inspect().peek(addr),
                     "register {addr:04X}"
                 );
             }
@@ -138,6 +114,8 @@ pub struct DebuggerSnapshot {
     pub if_reg: u8,
     pub ie_reg: u8,
     pub active_rom_bank: u16,
+    pub lower_rom_bank: u16,
+    pub boot_mapped: bool,
     pub disassembly_base: u16,
     pub disassembly_bytes: Vec<u8>,
     pub stack_base: u16,
@@ -160,6 +138,8 @@ impl Default for DebuggerSnapshot {
             if_reg: 0,
             ie_reg: 0,
             active_rom_bank: 1,
+            lower_rom_bank: 0,
+            boot_mapped: false,
             disassembly_base: 0,
             disassembly_bytes: vec![0; 0x200],
             stack_base: 0,
@@ -175,105 +155,81 @@ impl Default for DebuggerSnapshot {
 }
 
 impl UiSnapshot {
+    pub fn breakpoint_bank(&self, addr: u16) -> BankMatch {
+        if self.debugger.boot_mapped
+            && (addr < 0x100 || (self.debugger.cgb_mode && (0x200..0x900).contains(&addr)))
+        {
+            return BankMatch::Boot;
+        }
+        match addr {
+            0..=0x3fff => BankMatch::Rom(self.debugger.lower_rom_bank),
+            0x4000..=0x7fff => BankMatch::Rom(self.debugger.active_rom_bank),
+            _ => BankMatch::Any,
+        }
+    }
+
     /// Capture passive inspection data; this must never perform CPU bus reads.
-    pub fn from_gb(gb: &mut GameBoy, paused: bool) -> Self {
-        let cpu = CpuSnapshot {
-            a: gb.cpu.a,
-            f: gb.cpu.f,
-            b: gb.cpu.b,
-            c: gb.cpu.c,
-            d: gb.cpu.d,
-            e: gb.cpu.e,
-            h: gb.cpu.h,
-            l: gb.cpu.l,
-            sp: gb.cpu.sp,
-            pc: gb.cpu.pc,
-            ime: gb.cpu.ime,
-            cycles: gb.cpu.cycles,
+    pub fn from_gb(gb: &GameBoy, paused: bool) -> Self {
+        let view = gb.inspect();
+        let cpu = view.cpu();
+        let video = view.video();
+        let colors = |object| {
+            std::array::from_fn(|i| view.color_palette(object, i as u8).unwrap_or_default())
         };
-
-        let ppu = &mut gb.mmu.ppu;
-        let mut cgb_bg_colors = [[0u32; 4]; 8];
-        let mut cgb_ob_colors = [[0u32; 4]; 8];
-        if ppu.is_cgb() {
-            for pal in 0..8 {
-                for col in 0..4 {
-                    cgb_bg_colors[pal][col] = ppu.bg_palette_color(pal, col);
-                    cgb_ob_colors[pal][col] = ppu.ob_palette_color(pal, col);
-                }
-            }
-        }
-
         let ppu_snap = PpuSnapshot {
-            frame_counter: ppu.frames(),
-            cgb: ppu.is_cgb(),
-            lcdc: ppu.read_reg(0xFF40),
-            stat: ppu.read_reg(0xFF41),
-            scy: ppu.read_reg(0xFF42),
-            scx: ppu.read_reg(0xFF43),
-            ly: ppu.read_reg(0xFF44),
-            bgp: ppu.read_reg(0xFF47),
-            obp0: ppu.read_reg(0xFF48),
-            obp1: ppu.read_reg(0xFF49),
-            vram0: ppu.vram[0].to_vec(),
-            vram1: ppu.vram[1].to_vec(),
-            oam: ppu.oam.to_vec(),
-            framebuffer: ppu.framebuffer().to_vec(),
-            cgb_bg_colors,
-            cgb_ob_colors,
+            frame_counter: gb.frame(FrameSource::Lcd).number(),
+            cgb: gb.model().is_cgb(),
+            lcdc: view.peek(0xff40),
+            stat: view.peek(0xff41),
+            scy: view.peek(0xff42),
+            scx: view.peek(0xff43),
+            ly: view.peek(0xff44),
+            bgp: view.peek(0xff47),
+            obp0: view.peek(0xff48),
+            obp1: view.peek(0xff49),
+            vram0: view.region(Region::VideoRam(0)).unwrap().to_vec(),
+            vram1: view
+                .region(Region::VideoRam(1))
+                .map_or_else(|| vec![0; 0x2000], |bytes| bytes.to_vec()),
+            oam: view.region(Region::Oam).unwrap().to_vec(),
+            framebuffer: gb
+                .frame(FrameSource::Lcd)
+                .contiguous_pixels()
+                .unwrap()
+                .to_vec(),
+            cgb_bg_colors: colors(false),
+            cgb_ob_colors: colors(true),
         };
-
-        let active_rom_bank = gb
-            .mmu
-            .cart
-            .as_ref()
-            .map(|c| c.current_rom_bank())
-            .unwrap_or(1);
-
-        let sram_bank = gb
-            .mmu
-            .cart
-            .as_ref()
-            .map(|c| c.current_ram_bank())
-            .unwrap_or(0);
-
-        let sram_enabled = gb
-            .mmu
-            .cart
-            .as_ref()
-            .map(|c| c.ram_enabled())
-            .unwrap_or(false);
-
-        let cgb_mode = gb.mmu.is_cgb();
-        let vram_bank = gb.mmu.ppu.vram_bank as u8;
-        let wram_bank = gb.mmu.wram_bank as u8;
-
-        let mem_image = if paused {
-            let mut mem = Box::new([0u8; 0x10000]);
-            for (addr, b) in mem.iter_mut().enumerate() {
-                *b = gb.mmu.peek_byte(addr as u16);
-            }
-            Some(mem)
-        } else {
-            None
+        let bank_at = |addr, fallback| match view.rom_mapping(addr) {
+            Some(BankMatch::Rom(bank)) => bank,
+            _ => fallback,
         };
-
+        let active_rom_bank = bank_at(0x4000, 1);
+        let lower_rom_bank = bank_at(0x100, 0);
+        let mapper = view.mapper();
+        let sram_bank = mapper.map_or(0, |m| m.ram_selector);
+        let sram_enabled = mapper.is_some_and(|m| m.ram_enabled);
+        let cgb_mode = gb.model().is_cgb();
+        let vram_bank = video.bank;
+        let wram_bank = view.wram_bank();
+        let mem_image = paused.then(|| {
+            let mut image = Box::new([0u8; 0x10000]);
+            view.read(0, &mut image[..]);
+            image
+        });
         let disassembly_base = cpu.pc.saturating_sub(0x40);
-        let mut disassembly_bytes = vec![0u8; 0x200];
-        for (i, b) in disassembly_bytes.iter_mut().enumerate() {
-            *b = gb.mmu.peek_byte(disassembly_base.wrapping_add(i as u16));
-        }
-
+        let mut disassembly_bytes = vec![0; 0x200];
+        view.read(disassembly_base, &mut disassembly_bytes);
         let stack_base = cpu.sp;
-        let mut stack_bytes = vec![0u8; 0x40];
-        for (i, b) in stack_bytes.iter_mut().enumerate() {
-            *b = gb.mmu.peek_byte(stack_base.wrapping_add(i as u16));
-        }
+        let mut stack_bytes = vec![0; 0x40];
+        view.read(stack_base, &mut stack_bytes);
 
         let dbg = DebuggerSnapshot {
             paused,
-            if_reg: gb.mmu.if_reg,
-            ie_reg: gb.mmu.ie_reg,
+            if_reg: view.timer().requested,
+            ie_reg: view.timer().enabled,
+            lower_rom_bank,
+            boot_mapped: view.boot_mapped(),
             active_rom_bank,
             disassembly_base,
             disassembly_bytes,

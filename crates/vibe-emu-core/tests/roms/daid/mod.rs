@@ -1,4 +1,5 @@
 use crate::common;
+use vibe_emu_core::debug::Region;
 
 use vibe_emu_core::{
     cartridge::Cartridge,
@@ -11,7 +12,7 @@ fn assert_framebuffer_matches_png(gb: &GameBoy, png_relative_path: &str) {
     assert_eq!(width, 160);
     assert_eq!(height, 144);
 
-    let frame = gb.mmu.ppu.framebuffer();
+    let frame = gb.inspect().lcd_pixels();
 
     for (idx, pixel) in expected.iter().enumerate() {
         let &[r, g, b] = pixel;
@@ -36,7 +37,7 @@ fn daid_speed_switch_timing_div_on(model: Model) {
     let mut gb = GameBoy::new(model);
     let rom =
         std::fs::read(common::rom_path("daid/speed_switch_timing_div.gbc")).expect("rom not found");
-    gb.mmu.load_cart(Cartridge::from_bytes(rom));
+    gb.load_cart(Cartridge::from_bytes(rom));
 
     common::completed_frames(&mut gb, 120);
     assert_framebuffer_matches_png(&gb, "daid/speed_switch_timing_div.png");
@@ -59,7 +60,7 @@ fn daid_speed_switch_timing_ly_on(model: Model) {
     let mut gb = GameBoy::new(model);
     let rom =
         std::fs::read(common::rom_path("daid/speed_switch_timing_ly.gbc")).expect("rom not found");
-    gb.mmu.load_cart(Cartridge::from_bytes(rom));
+    gb.load_cart(Cartridge::from_bytes(rom));
 
     const EXPECT: [u8; 128] = [
         0x85, 0x86, 0x86, 0x86, 0x86, 0x86, 0x86, 0x86, 0x86, 0x86, 0x86, 0x86, 0x86, 0x86, 0x86,
@@ -75,7 +76,7 @@ fn daid_speed_switch_timing_ly_on(model: Model) {
 
     common::completed_frames(&mut gb, 120);
 
-    let actual = &gb.mmu.wram[0][0..EXPECT.len()];
+    let actual = &gb.inspect().region(Region::WorkRam(0)).unwrap()[0..EXPECT.len()];
     if let Some((idx, (&got, &exp))) = actual
         .iter()
         .zip(EXPECT.iter())
@@ -106,7 +107,7 @@ fn daid_speed_switch_timing_stat_on(model: Model) {
     let mut gb = GameBoy::new(model);
     let rom = std::fs::read(common::rom_path("daid/speed_switch_timing_stat.gbc"))
         .expect("rom not found");
-    gb.mmu.load_cart(Cartridge::from_bytes(rom));
+    gb.load_cart(Cartridge::from_bytes(rom));
 
     const EXPECT: [u8; 64] = [
         0x80, 0x82, 0x82, 0x82, 0x82, 0x82, 0x82, 0x82, 0x82, 0x83, 0x83, 0x83, 0x83, 0x83, 0x83,
@@ -118,7 +119,7 @@ fn daid_speed_switch_timing_stat_on(model: Model) {
 
     common::completed_frames(&mut gb, 120);
 
-    let actual = &gb.mmu.wram[0][0..EXPECT.len()];
+    let actual = &gb.inspect().region(Region::WorkRam(0)).unwrap()[0..EXPECT.len()];
     if let Some((idx, (&got, &exp))) = actual
         .iter()
         .zip(EXPECT.iter())
@@ -148,29 +149,37 @@ fn daid_stop_instr_dmg() {
 fn daid_stop_instr_dmg_on(model: Model) {
     let mut gb = GameBoy::new(model);
     let rom = std::fs::read(common::rom_path("daid/stop_instr.gb")).expect("rom not found");
-    gb.mmu.load_cart(Cartridge::from_bytes(rom));
+    gb.load_cart(Cartridge::from_bytes(rom));
 
     // The ROM prints a failure message and then executes STOP with the LCD on.
     // If STOP returns, it will print "STOP not stopping..." (failure).
     // In DMG mode, validate that we do enter STOP and remain stopped.
     let mut steps = 0u64;
-    while !gb.cpu.stopped && steps < 5_000_000 {
-        gb.cpu.step(&mut gb.mmu);
+    while !gb.inspect().cpu().stopped && steps < 5_000_000 {
+        gb.step();
         steps += 1;
     }
-    assert!(gb.cpu.stopped, "CPU never entered STOP in DMG mode");
+    assert!(
+        gb.inspect().cpu().stopped,
+        "CPU never entered STOP in DMG mode"
+    );
 
-    gb.mmu
-        .ppu
-        .set_dmg_palette([0xffffff, 0xaaaaaa, 0x555555, 0]);
+    gb.set_dmg_palette([0xffffff, 0xaaaaaa, 0x555555, 0]);
     common::completed_frames(&mut gb, 2);
     assert_framebuffer_matches_png(&gb, "daid/stop_instr.dmg.png");
-    let stopped_pc = gb.cpu.pc;
+    let stopped_pc = gb.inspect().cpu().pc;
     for _ in 0..10_000 {
-        gb.cpu.step(&mut gb.mmu);
+        gb.step();
     }
-    assert!(gb.cpu.stopped, "CPU unexpectedly left STOP in DMG mode");
-    assert_eq!(gb.cpu.pc, stopped_pc, "PC changed while stopped");
+    assert!(
+        gb.inspect().cpu().stopped,
+        "CPU unexpectedly left STOP in DMG mode"
+    );
+    assert_eq!(
+        gb.inspect().cpu().pc,
+        stopped_pc,
+        "PC changed while stopped"
+    );
 }
 
 #[test]
@@ -188,7 +197,7 @@ fn daid_stop_instr_cgb_on(model: Model) {
     // palette RAM, resulting in a black screen.
     let mut gb = GameBoy::new(model);
     let rom = std::fs::read(common::rom_path("daid/stop_instr.gb")).expect("rom not found");
-    gb.mmu.load_cart(Cartridge::from_bytes(rom));
+    gb.load_cart(Cartridge::from_bytes(rom));
 
     common::completed_frames(&mut gb, 120);
     assert_framebuffer_matches_png(&gb, "daid/stop_instr.gbc.png");
@@ -210,7 +219,7 @@ fn daid_stop_instr_cgb_mode3_on(model: Model) {
     let mut gb = GameBoy::new(model);
     let rom =
         std::fs::read(common::rom_path("daid/stop_instr_gbc_mode3.gb")).expect("rom not found");
-    gb.mmu.load_cart(Cartridge::from_bytes(rom));
+    gb.load_cart(Cartridge::from_bytes(rom));
 
     common::completed_frames(&mut gb, 120);
     assert_framebuffer_matches_png(&gb, "daid/stop_instr_gbc_mode3.png");
@@ -232,7 +241,7 @@ fn daid_ppu_scanline_bgp_gbc_on(model: Model) {
     let rom = std::fs::read(common::rom_path("daid/ppu_scanline_bgp.gb")).expect("rom not found");
 
     let mut gb = GameBoy::new(model);
-    gb.mmu.load_cart(Cartridge::from_bytes(rom));
+    gb.load_cart(Cartridge::from_bytes(rom));
 
     common::completed_frames(&mut gb, 60);
     if matches!(
@@ -244,7 +253,7 @@ fn daid_ppu_scanline_bgp_gbc_on(model: Model) {
         // Early CGBs sample BGP one dot later. SameBoy v1.0.2 produces
         // this RGB frame on CGB 0/A/B/C with the matching boot ROMs.
         assert_eq!(
-            common::frame_digest(gb.mmu.ppu.framebuffer()),
+            common::frame_digest(gb.inspect().lcd_pixels()),
             "b0caf015f90754703652b4071dc7d2577511c58f0956aa9d66ba719a69c3bc95",
             "{model:?}"
         );
@@ -267,12 +276,10 @@ fn daid_ppu_scanline_bgp_dmg_on(model: Model) {
     let rom = std::fs::read(common::rom_path("daid/ppu_scanline_bgp.gb")).expect("rom not found");
 
     let mut gb = GameBoy::new(model);
-    gb.mmu.load_cart(Cartridge::from_bytes(rom));
+    gb.load_cart(Cartridge::from_bytes(rom));
 
     // Use grayscale palette to match the reference screenshots
-    gb.mmu
-        .ppu
-        .set_dmg_palette([0xFFFFFF, 0xAAAAAA, 0x555555, 0x000000]);
+    gb.set_dmg_palette([0xFFFFFF, 0xAAAAAA, 0x555555, 0x000000]);
 
     common::completed_frames(&mut gb, 60);
     // Upstream accepts three hardware captures (testroms/daid.py). The DMG-C

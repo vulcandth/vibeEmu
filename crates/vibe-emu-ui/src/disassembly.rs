@@ -8,12 +8,12 @@ impl VibeEmuApp {
             return;
         };
         let pc = snapshot.cpu.pc;
-        let bank = snapshot.debugger.active_rom_bank.min(0xff) as u8;
+        let bank = snapshot.debugger.active_rom_bank;
         // Each viewport follows independently; one panel must not consume another
         // panel's follow request. Manual Go still takes precedence in this frame.
         let follow_id = ui.scope_id().with("last-disassembly-pc");
         let changed = ui.data_mut(|data| {
-            let previous = data.get_temp::<(u16, u8)>(follow_id);
+            let previous = data.get_temp::<(u16, u16)>(follow_id);
             data.insert_temp(follow_id, (pc, bank));
             previous != Some((pc, bank))
         });
@@ -21,15 +21,7 @@ impl VibeEmuApp {
             .debugger_state
             .take_pending_scroll(pc)
             .or_else(|| changed.then_some(pc));
-        let bank_for = |addr| {
-            if addr < 0x4000 {
-                0
-            } else if addr < 0x8000 {
-                bank
-            } else {
-                0xff
-            }
-        };
+        let bank_for = |addr| snapshot.breakpoint_bank(addr);
         let addresses =
             ui::disasm::instruction_addresses(mem.as_slice(), &[pc, target.unwrap_or(pc)]);
         let mut rows = Vec::with_capacity(addresses.len());
@@ -37,7 +29,7 @@ impl VibeEmuApp {
         for addr in addresses {
             if self
                 .debugger_state
-                .first_label_for(bank_for(addr), addr)
+                .first_label_for_mapping(bank_for(addr), addr)
                 .is_some()
             {
                 rows.push((addr, true));
@@ -70,12 +62,12 @@ impl VibeEmuApp {
                 let (addr, label_row) = rows[index];
                 let bp = BreakpointSpec {
                     addr,
-                    bank: bank_for(addr),
+                    bank: snapshot.breakpoint_bank(addr),
                 };
                 if label_row {
                     let name = self
                         .debugger_state
-                        .first_label_for(bp.bank, addr)
+                        .first_label_for_mapping(bp.bank, addr)
                         .unwrap_or_default();
                     let (short_name, local) = label_name(name);
                     ui.horizontal(|ui| {
@@ -118,7 +110,7 @@ impl VibeEmuApp {
                 if let Some(target) = operand_target
                     && let Some(name) = self
                         .debugger_state
-                        .first_label_for(bank_for(target), target)
+                        .first_label_for_mapping(bank_for(target), target)
                         .or_else(|| self.debugger_state.first_label_for(0, target))
                 {
                     text = text.replace(&format!("${target:04X}"), name);

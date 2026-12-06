@@ -1,4 +1,5 @@
 use crate::common;
+use vibe_emu_core::debug::Region;
 
 use vibe_emu_core::{cartridge::Cartridge, gameboy::GameBoy, hardware::Model};
 
@@ -6,18 +7,16 @@ fn run_rom(name: &str, model: Model) -> GameBoy {
     let rom = std::fs::read(common::rom_path(format!("little-things-gb/{name}")))
         .expect("failed to read little-things ROM");
     let mut gb = GameBoy::new(model);
-    gb.mmu.load_cart(Cartridge::from_bytes(rom));
+    gb.load_cart(Cartridge::from_bytes(rom));
     // Match the four grayscale levels in the author's digital SGB capture.
-    gb.mmu
-        .ppu
-        .set_dmg_palette([0xFFFFFF, 0xBFBFBF, 0x7F7F7F, 0x3F3F3F]);
+    gb.set_dmg_palette([0xFFFFFF, 0xBFBFBF, 0x7F7F7F, 0x3F3F3F]);
     // Bound execution even if the ROM locks up or disables the LCD.
-    while gb.cpu.cycles < 70_224 * 60 {
-        gb.cpu.step(&mut gb.mmu);
+    while gb.elapsed_dots() < 70_224 * 60 {
+        gb.step();
         assert!(
-            !gb.cpu.stopped && !gb.cpu.faulted,
+            !gb.inspect().cpu().stopped && !gb.inspect().cpu().faulted,
             "{name} stopped or faulted at PC={:04X}",
-            gb.cpu.pc
+            gb.inspect().cpu().pc
         );
     }
     gb
@@ -29,13 +28,16 @@ fn double_halt_cancel(name: &str, model: Model, fractional_div: u8) {
     // RST $38, return address +1, LY=1, and the exact DIV phase. Checking the
     // ROM's own PASS marker also catches lockups and incomplete execution.
     assert_eq!(
-        &gb.mmu.ppu.vram[0][0x18c8..0x18cd],
+        &gb.inspect().region(Region::VideoRam(0)).unwrap()[0x18c8..0x18cd],
         b"PASS!",
         "captured HRAM: {:02X?}",
-        &gb.mmu.hram[..7]
+        &gb.inspect().region(Region::HighRam).unwrap()[..7]
     );
     // HRAM layout from the pinned v1.0 source: ret_type, LY, DIV, DIV fraction.
-    assert_eq!(&gb.mmu.hram[3..7], &[0, 1, 2, fractional_div]);
+    assert_eq!(
+        &gb.inspect().region(Region::HighRam).unwrap()[3..7],
+        &[0, 1, 2, fractional_div]
+    );
 }
 
 #[test]
@@ -62,9 +64,8 @@ fn windesync_validate_dmg() {
         ));
         assert_eq!((width, height), (160, 144));
         let mismatches: Vec<_> = gb
-            .mmu
-            .ppu
-            .framebuffer()
+            .inspect()
+            .lcd_pixels()
             .iter()
             .zip(expected.iter())
             .enumerate()

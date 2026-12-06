@@ -4,6 +4,21 @@
 //! Frontends (desktop UI, mobile) live in separate crates and drive the core via
 //! the [`gameboy`] facade.
 
+//!
+//! Use [`GameBoy::step`] for one CPU boundary, [`GameBoy::run_for_dots`] for
+//! a bounded interval, and [`GameBoy::inspect`] for side-effect-free reads.
+//! [`debug`] describes physical memory, register edits and per-machine observations.
+//! [`save_state`] is the portable checkpoint interface. Filesystem-backed slots
+//! are available with the default `state-store` feature.
+//!
+//! ## Play a frame
+#![doc = "```"]
+#![doc = include_str!("../examples/play.rs")]
+#![doc = "```"]
+//! ## Debug and repeat a write
+#![doc = "```"]
+#![doc = include_str!("../examples/debug.rs")]
+#![doc = "```"]
 #![forbid(unsafe_code)]
 #![allow(non_snake_case)]
 #![allow(dead_code)]
@@ -11,6 +26,8 @@
 
 /// Diagnostic logging infrastructure for the emulator core.
 pub mod diagnostics;
+
+pub mod debug;
 
 /// Semantic version of this `vibe-emu-core` crate.
 ///
@@ -51,7 +68,7 @@ macro_rules! core_warn {
 }
 
 /// Audio Processing Unit (APU) emulation.
-pub mod apu;
+mod apu;
 
 /// Lock-free audio ring buffer used by the APU.
 pub mod audio_queue;
@@ -62,34 +79,38 @@ mod cgb_boot;
 mod persistence;
 
 /// LR35902 CPU core.
-pub mod cpu;
+mod cpu;
 
 /// High-level facade that wires the CPU and MMU into a single machine.
 pub mod gameboy;
+
+pub use cartridge::Cartridge;
+pub use gameboy::GameBoy;
+pub use hardware::Model;
 
 /// Hardware revisions and revision-specific quirks.
 pub mod hardware;
 
 /// Joypad input register and edge-triggered interrupt behavior.
-pub mod input;
+mod input;
 
 /// Memory map and hardware plumbing.
-pub mod mmu;
+mod mmu;
 
 /// Optional debugger watchpoints (read/write/execute/jump).
 pub mod watchpoints;
 
 /// Pixel Processing Unit (PPU) emulation.
-pub mod ppu;
+mod ppu;
 
 /// Serial unit and link cable plumbing.
 pub mod serial;
 
 /// Divider/timer unit.
-pub mod timer;
+mod timer;
 
 /// Super Game Boy host hardware.
-pub mod sgb;
+mod sgb;
 
 /// Versioned, validated machine snapshots.
 pub mod save_state;
@@ -97,3 +118,15 @@ pub mod save_state;
 /// Durable save-state slots and recovery (the default `state-store` feature).
 #[cfg(feature = "state-store")]
 pub mod state_store;
+
+#[cfg(test)]
+extern crate self as vibe_emu_core;
+#[cfg(test)]
+#[path = "../tests/common/mod.rs"]
+mod common;
+#[cfg(test)]
+#[path = "../tests/integration/hardware_tests.rs"]
+mod hardware_tests;
+#[cfg(test)]
+#[path = "../tests/common/sgb_rom.rs"]
+mod sgb_rom;

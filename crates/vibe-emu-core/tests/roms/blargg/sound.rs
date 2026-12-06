@@ -1,4 +1,5 @@
 use crate::common;
+use vibe_emu_core::debug::Region;
 
 use std::fmt::Write as _;
 
@@ -13,16 +14,16 @@ fn tile_id_ascii(tile_id: u8) -> char {
 }
 
 fn bg_tilemap_ascii_dump(gb: &mut GameBoy) -> String {
-    let lcdc = gb.mmu.read_byte(0xFF40);
-    let scy = gb.mmu.read_byte(0xFF42);
-    let scx = gb.mmu.read_byte(0xFF43);
+    let lcdc = gb.inspect().peek(0xFF40);
+    let scy = gb.inspect().peek(0xFF42);
+    let scx = gb.inspect().peek(0xFF43);
 
     let bg_map_base = if lcdc & 0x08 != 0 {
         0x1C00usize
     } else {
         0x1800usize
     };
-    let vram = &gb.mmu.ppu.vram[0];
+    let vram = &gb.inspect().region(Region::VideoRam(0)).unwrap();
 
     let tile_row0 = (scy / 8) as usize;
     let tile_col0 = (scx / 8) as usize;
@@ -86,14 +87,14 @@ pub(super) fn check(model: Model, name: &str, frames_to_run: u32, expected_diges
     .join(name);
     let mut gb = GameBoy::new(model);
     let rom = std::fs::read(rom_path).expect("rom not found");
-    gb.mmu.load_cart(Cartridge::from_bytes(rom));
+    gb.load_cart(Cartridge::from_bytes(rom));
 
     common::completed_frames(&mut gb, frames_to_run);
 
-    let actual = common::frame_digest(gb.mmu.ppu.framebuffer());
+    let actual = common::frame_digest(gb.inspect().lcd_pixels());
     if actual != expected_digest {
         let tilemap = bg_tilemap_ascii_dump(&mut gb);
-        let apu_state = gb.mmu.apu.debug_state();
+        let apu_state = gb.inspect().audio();
         panic!(
             "{name} on {model:?}: expected frame {expected_digest}, got {actual}\nAPU: {apu_state:?}\n{tilemap}"
         );

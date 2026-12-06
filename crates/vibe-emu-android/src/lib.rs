@@ -16,7 +16,10 @@ use std::{
 
 use jni::sys::jint;
 use vibe_emu_core::{
-    audio_queue::AudioConsumer, cartridge::Cartridge, gameboy::GameBoy, hardware::Model,
+    audio_queue::AudioConsumer,
+    cartridge::Cartridge,
+    gameboy::{Buttons, FrameSource, GameBoy, Player, RunStop, normalize_boot_rom},
+    hardware::Model,
     serial::NullLinkPort,
 };
 use vibe_emu_mobile::{MobileAdapter, MobileLinkPort, MobileSettings};
@@ -96,7 +99,7 @@ struct EmulatorHandle {
 impl EmulatorHandle {
     fn new(emulation_mode: EmulationMode) -> Self {
         let mut gb = GameBoy::new(emulation_mode.model(&[]));
-        let audio = gb.mmu.apu.enable_output(44_100);
+        let audio = gb.enable_audio(44_100);
         Self {
             gb,
             frame: vec![0; FB_PIXELS],
@@ -120,9 +123,7 @@ impl EmulatorHandle {
         };
         let adapter = Arc::new(Mutex::new(adapter));
         self.gb
-            .mmu
-            .serial
-            .connect(Box::new(MobileLinkPort::new(adapter.clone())));
+            .replace_link(Box::new(MobileLinkPort::new(adapter.clone())));
         self.mobile = Some(adapter);
         true
     }
@@ -134,43 +135,35 @@ impl EmulatorHandle {
             let _ = locked.stop();
         }
 
-        self.gb
-            .mmu
-            .serial
-            .connect(Box::new(NullLinkPort::default()));
+        self.gb.replace_link(Box::new(NullLinkPort::default()));
     }
 
     fn load_cart(&mut self, cart: Cartridge) -> bool {
         self.save();
-        let model = self.emulation_mode.model(&cart.rom);
+        let model = self.emulation_mode.model(cart.rom());
         let boot = self.bootroms[bootrom_index(model)].clone();
-        let port = self.gb.mmu.serial.take_port();
-        self.gb = if boot.is_some() {
-            GameBoy::new_power_on(model)
-        } else {
-            GameBoy::new(model)
+
+        let Ok(mut machine) = GameBoy::with_cartridge(model, cart, boot) else {
+            return false;
         };
-        if let Some(boot) = boot {
-            self.gb.mmu.load_boot_rom(boot);
-        }
         if self.emulation_mode == EmulationMode::CgbSgb {
-            self.gb.enable_sgb_extensions();
+            machine.enable_sgb_extensions();
         }
-        // The facade applies MGB/AGB header-dependent boot registers.
-        self.gb.load_cart(cart);
+        let port = self.gb.take_link();
+        self.gb = machine;
         if self.emulation_mode == EmulationMode::CgbInitialBorder {
             self.gb
                 .borrow_sgb_border(self.bootroms[bootrom_index(Model::Sgb)].as_deref(), 600);
         }
-        self.audio = self.gb.mmu.apu.enable_output(44_100);
-        self.gb.mmu.serial.connect(port);
+        self.audio = self.gb.enable_audio(44_100);
+        self.gb.replace_link(port);
         self.set_dmg_neutral_palette(self.dmg_neutral_palette);
         self.copy_frame();
         true
     }
 
     fn load_rom(&mut self, rom: Vec<u8>) -> bool {
-        self.load_cart(Cartridge::from_bytes(rom))
+        Cartridge::try_from_bytes(rom).is_ok_and(|cart| self.load_cart(cart))
     }
 
     fn load_rom_from_file(&mut self, path: PathBuf) -> bool {
@@ -183,14 +176,13 @@ impl EmulatorHandle {
     }
 
     fn reset(&mut self) {
-        if self.gb.mmu.boot_rom.is_some() {
+        if self.gb.has_boot_rom() {
             self.gb.reset_power_on();
-            self.gb.cpu.pc = 0x0000;
         } else {
             self.gb.reset();
         }
 
-        self.audio = self.gb.mmu.apu.enable_output(44_100);
+        self.audio = self.gb.enable_audio(44_100);
         self.set_dmg_neutral_palette(self.dmg_neutral_palette);
         self.copy_frame();
     }
@@ -198,8 +190,8 @@ impl EmulatorHandle {
     fn set_dmg_neutral_palette(&mut self, enabled: bool) {
         self.dmg_neutral_palette = enabled;
 
-        if !self.gb.model.is_cgb() {
-            self.gb.mmu.ppu.set_dmg_palette(if enabled {
+        if !self.gb.model().is_cgb() {
+            self.gb.set_dmg_palette(if enabled {
                 NEUTRAL_DMG_PALETTE
             } else {
                 DEFAULT_DMG_PALETTE
@@ -207,21 +199,15 @@ impl EmulatorHandle {
         }
     }
 
-    fn set_boot_rom(&mut self, mode: usize, mut data: Vec<u8>) -> bool {
+    fn set_boot_rom(&mut self, mode: usize, data: Vec<u8>) -> bool {
         let Some(slot) = self.bootroms.get_mut(mode) else {
             return false;
         };
-        let color = matches!(mode, 1 | 5 | 6);
-        if !(if color {
-            matches!(data.len(), 0x800 | 0x900)
-        } else {
-            data.len() == 0x100
-        }) {
+        // CGB, AGB0, and AGB use the color boot image layout.
+        let model = Model::from_cgb_flag(matches!(mode, 1 | 5 | 6));
+        let Ok(data) = normalize_boot_rom(model, data) else {
             return false;
-        }
-        if color && data.len() == 0x800 {
-            data.splice(0x100..0x100, [0; 0x100]);
-        }
+        };
         *slot = Some(data);
         true
     }
@@ -233,53 +219,56 @@ impl EmulatorHandle {
     }
 
     fn set_player_input(&mut self, player: usize, state: u8) {
-        let mmu = &mut self.gb.mmu;
-        mmu.input
-            .update_player_state(player, state, &mut mmu.if_reg);
-    }
-
-    fn dimensions(&self) -> (usize, usize) {
-        if self.show_border {
-            self.gb.mmu.ppu.display_dimensions()
-        } else {
-            (FB_WIDTH, FB_HEIGHT)
+        if let Some(player) = Player::from_index(player) {
+            self.gb.set_buttons(player, Buttons::from_active_low(state));
         }
     }
 
-    fn copy_frame(&mut self) {
-        let fb = self.gb.mmu.ppu.display_framebuffer();
-        self.frame.clear();
-        if !self.show_border && self.gb.mmu.ppu.display_dimensions() == (256, 224) {
-            for row in fb.as_chunks::<256>().0.iter().skip(40).take(144) {
-                self.frame.extend_from_slice(&row[48..208]);
-            }
+    fn frame_source(&self) -> FrameSource {
+        if self.show_border {
+            FrameSource::Display
         } else {
-            self.frame.extend_from_slice(fb);
+            FrameSource::GameArea
+        }
+    }
+
+    fn dimensions(&self) -> (usize, usize) {
+        self.gb.frame(self.frame_source()).dimensions()
+    }
+
+    fn copy_frame(&mut self) {
+        let view = self.gb.frame(self.frame_source());
+        self.frame.clear();
+        for row in view.rows() {
+            self.frame.extend_from_slice(row);
         }
         self.argb.resize(self.frame.len(), 0);
     }
 
     fn set_input(&mut self, state: u8) {
-        let mmu = &mut self.gb.mmu;
-        mmu.input.update_state(state, &mut mmu.if_reg);
+        self.set_player_input(0, state);
     }
 
     fn run_frame(&mut self) -> bool {
-        while !self.gb.mmu.ppu.frame_ready() {
-            let before = self.gb.cpu.cycles;
-            self.gb.cpu.run_for_dots(&mut self.gb.mmu, 4096);
-            if self.gb.cpu.faulted || self.gb.cpu.cycles == before {
-                return false;
+        let mut remaining = 2 * 70_224;
+        while remaining > 0 {
+            let result = self.gb.run_until_frame(remaining);
+            match result.stop {
+                RunStop::Frame => {
+                    self.copy_frame();
+                    return true;
+                }
+                RunStop::Serial => remaining = remaining.saturating_sub(result.dots),
+                _ => return false,
             }
         }
-
-        self.copy_frame();
-        self.gb.mmu.ppu.clear_frame_flag();
-        true
+        false
     }
 
     fn save(&mut self) {
-        self.gb.mmu.save_cart_ram();
+        if let Err(error) = self.gb.flush_battery() {
+            eprintln!("Battery flush failed: {error}");
+        }
     }
 }
 

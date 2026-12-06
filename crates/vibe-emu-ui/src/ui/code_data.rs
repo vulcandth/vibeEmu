@@ -31,7 +31,7 @@ pub enum BlockKind {
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub struct BlockRange {
-    pub bank: u8,
+    pub bank: u16,
     pub start: u16,
     pub end_inclusive: u16,
     pub kind: BlockKind,
@@ -39,14 +39,15 @@ pub struct BlockRange {
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub struct ExecutedInstruction {
-    pub bank: u8,
+    pub bank: u16,
     pub addr: u16,
     pub len: u8,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 struct TrackerKey {
-    active_rom_bank: u8,
+    lower_rom_bank: u16,
+    active_rom_bank: u16,
     seed_revision: u64,
     forced_revision: u64,
 }
@@ -59,12 +60,11 @@ struct TrackerKey {
 pub struct CodeDataTracker {
     key: Option<TrackerKey>,
 
-    rom0: Vec<CellKind>,
-    romx: HashMap<u8, Vec<CellKind>>,
+    banks: HashMap<u16, Vec<CellKind>>,
 
     forced_blocks: Vec<BlockRange>,
 
-    observed_entrypoints: HashSet<(u8, u16)>,
+    observed_entrypoints: HashSet<(u16, u16)>,
     seed_revision: u64,
     forced_revision: u64,
     revision: u64,
@@ -80,8 +80,7 @@ impl CodeDataTracker {
     pub fn new() -> Self {
         Self {
             key: None,
-            rom0: vec![CellKind::Unknown; 0x4000],
-            romx: HashMap::new(),
+            banks: HashMap::new(),
             forced_blocks: Vec::new(),
             observed_entrypoints: HashSet::new(),
             seed_revision: 0,
@@ -101,10 +100,7 @@ impl CodeDataTracker {
                 continue;
             }
 
-            let mut bank = e.bank;
-            if e.addr < 0x4000 {
-                bank = 0;
-            }
+            let bank = e.bank;
 
             let len = e.len.max(1);
 
@@ -125,7 +121,7 @@ impl CodeDataTracker {
     pub fn apply_forced_blocks(&mut self, blocks: impl IntoIterator<Item = BlockRange>) {
         self.forced_blocks.clear();
         self.forced_blocks.extend(blocks);
-        let code_seeds: Vec<(u8, u16)> = self
+        let code_seeds: Vec<(u16, u16)> = self
             .forced_blocks
             .iter()
             .filter(|b| matches!(b.kind, BlockKind::Code))
@@ -139,7 +135,7 @@ impl CodeDataTracker {
         self.key = None;
     }
 
-    pub fn observe_entrypoint(&mut self, bank: u8, addr: u16) -> bool {
+    pub fn observe_entrypoint(&mut self, bank: u16, addr: u16) -> bool {
         let inserted = self.observed_entrypoints.insert((bank, addr));
         if !inserted {
             return false;
@@ -150,19 +146,11 @@ impl CodeDataTracker {
         true
     }
 
-    pub fn kind_at(&self, addr: u16, active_rom_bank: u8) -> CellKind {
-        if addr < 0x4000 {
-            return self
-                .rom0
-                .get(addr as usize)
-                .copied()
-                .unwrap_or(CellKind::Unknown);
-        }
-
+    pub fn kind_at(&self, addr: u16, active_rom_bank: u16) -> CellKind {
         if addr < 0x8000 {
-            let idx = (addr - 0x4000) as usize;
+            let idx = usize::from(addr & 0x3fff);
             return self
-                .romx
+                .banks
                 .get(&active_rom_bank)
                 .and_then(|cells| cells.get(idx))
                 .copied()
@@ -172,7 +160,7 @@ impl CodeDataTracker {
         CellKind::Data
     }
 
-    pub fn code_len_at(&self, addr: u16, active_rom_bank: u8) -> Option<u8> {
+    pub fn code_len_at(&self, addr: u16, active_rom_bank: u16) -> Option<u8> {
         match self.kind_at(addr, active_rom_bank) {
             CellKind::CodeStart { len } if len != 0 => Some(len),
             _ => None,
@@ -182,8 +170,7 @@ impl CodeDataTracker {
     pub fn ensure_up_to_date(&mut self, snapshot: &UiSnapshot) {
         let Some(mem) = snapshot.debugger.mem_image.as_deref().map(|m| m.as_slice()) else {
             self.key = None;
-            self.rom0.fill(CellKind::Unknown);
-            self.romx.clear();
+            self.banks.clear();
             return;
         };
 
@@ -191,8 +178,17 @@ impl CodeDataTracker {
         // entrypoint, we rebuild even when the mapper state hasn't changed.
         self.observe_common_entrypoints(snapshot);
 
-        let active_bank = snapshot.debugger.active_rom_bank.min(0xFF) as u8;
+        let active_bank = snapshot.debugger.active_rom_bank;
+        let lower_bank = snapshot.debugger.lower_rom_bank;
+        let mapped = |addr| {
+            if addr < 0x4000 {
+                lower_bank
+            } else {
+                active_bank
+            }
+        };
         let key = TrackerKey {
+            lower_rom_bank: lower_bank,
             active_rom_bank: active_bank,
             seed_revision: self.seed_revision,
             forced_revision: self.forced_revision,
@@ -204,11 +200,11 @@ impl CodeDataTracker {
 
         self.key = Some(key);
 
-        let mut work: Vec<(u8, u16)> = Vec::new();
-        let mut queued: HashSet<(u8, u16)> = HashSet::new();
+        let mut work: Vec<(u16, u16)> = Vec::new();
+        let mut queued: HashSet<(u16, u16)> = HashSet::new();
 
         for &(bank, addr) in &self.observed_entrypoints {
-            if (bank == 0 || bank == active_bank) && queued.insert((bank, addr)) {
+            if (bank == mapped(addr)) && queued.insert((bank, addr)) {
                 work.push((bank, addr));
             }
         }
@@ -222,7 +218,7 @@ impl CodeDataTracker {
             }
 
             // For ROMX addresses we can only analyze the *active* bank, since mem is a mapped view.
-            if (0x4000..0x8000).contains(&start) && bank != active_bank {
+            if bank != mapped(start) {
                 continue;
             }
 
@@ -235,11 +231,12 @@ impl CodeDataTracker {
                     break;
                 }
 
+                let bank = mapped(pc);
                 if is_forced_non_code(&self.forced_blocks, bank, pc) {
                     break;
                 }
 
-                let (existing_len, already_boundary) = match self.kind_at(pc, active_bank) {
+                let (existing_len, already_boundary) = match self.kind_at(pc, bank) {
                     CellKind::CodeStart { len } => (len.max(1), true),
                     CellKind::CodeBody => break,
                     _ => (0, false),
@@ -258,13 +255,13 @@ impl CodeDataTracker {
 
                 let flows = flow_edges(pc, opcode, mem, len, active_bank);
                 if let Some(target) = flows.jump_target {
-                    let target_bank = if target < 0x4000 { 0 } else { bank };
+                    let target_bank = mapped(target);
                     if queued.insert((target_bank, target)) {
                         work.push((target_bank, target));
                     }
                 }
                 if let Some(target) = flows.call_target {
-                    let target_bank = if target < 0x4000 { 0 } else { bank };
+                    let target_bank = mapped(target);
                     if queued.insert((target_bank, target)) {
                         work.push((target_bank, target));
                     }
@@ -276,6 +273,7 @@ impl CodeDataTracker {
 
                 pc = pc.wrapping_add(len as u16);
 
+                let bank = mapped(pc);
                 if is_forced_non_code(&self.forced_blocks, bank, pc) {
                     break;
                 }
@@ -283,33 +281,41 @@ impl CodeDataTracker {
         }
 
         // Apply forced blocks as the final authority.
-        self.apply_forced_block_overlay(active_bank);
+        self.apply_forced_block_overlay(lower_bank, active_bank);
 
         self.revision = self.revision.wrapping_add(1);
     }
 
     fn observe_common_entrypoints(&mut self, snapshot: &UiSnapshot) {
-        let active_bank = snapshot.debugger.active_rom_bank.min(0xFF) as u8;
+        let active_bank = snapshot.debugger.active_rom_bank;
 
         // Cartridge entrypoint (ROM0). After the boot ROM, execution continues at $0100.
-        let _ = self.observe_entrypoint(0, 0x0100);
+        let _ = self.observe_entrypoint(snapshot.debugger.lower_rom_bank, 0x0100);
 
         // Current PC as an execution hint.
         let pc = snapshot.cpu.pc;
-        let bank = if pc < 0x4000 { 0 } else { active_bank };
+        let bank = if pc < 0x4000 {
+            snapshot.debugger.lower_rom_bank
+        } else {
+            active_bank
+        };
         let _ = self.observe_entrypoint(bank, pc);
     }
 
-    fn apply_forced_block_overlay(&mut self, active_rom_bank: u8) {
+    fn apply_forced_block_overlay(&mut self, lower_bank: u16, active_rom_bank: u16) {
         let forced_blocks = self.forced_blocks.clone();
         for b in forced_blocks {
             let end = b.end_inclusive.max(b.start);
             let mut addr = b.start;
             loop {
-                let mapped_bank = if addr < 0x4000 { 0 } else { active_rom_bank };
+                let mapped_bank = if addr < 0x4000 {
+                    lower_bank
+                } else {
+                    active_rom_bank
+                };
                 if mapped_bank == b.bank {
                     let cell = match b.kind {
-                        BlockKind::Code => self.kind_at(addr, active_rom_bank),
+                        BlockKind::Code => self.kind_at(addr, mapped_bank),
                         BlockKind::Data => CellKind::Data,
                         BlockKind::Text => CellKind::Text,
                         BlockKind::Image => CellKind::Image,
@@ -329,7 +335,7 @@ impl CodeDataTracker {
         }
     }
 
-    fn mark_code(&mut self, bank: u8, addr: u16, len: u8) -> bool {
+    fn mark_code(&mut self, bank: u16, addr: u16, len: u8) -> bool {
         let len = len.max(1);
         let mut changed = false;
 
@@ -358,18 +364,11 @@ impl CodeDataTracker {
         changed
     }
 
-    fn set_cell(&mut self, bank: u8, addr: u16, kind: CellKind) {
-        if addr < 0x4000 {
-            if let Some(cell) = self.rom0.get_mut(addr as usize) {
-                *cell = kind;
-            }
-            return;
-        }
-
+    fn set_cell(&mut self, bank: u16, addr: u16, kind: CellKind) {
         if addr < 0x8000 {
-            let idx = (addr - 0x4000) as usize;
+            let idx = usize::from(addr & 0x3fff);
             let bank_cells = self
-                .romx
+                .banks
                 .entry(bank)
                 .or_insert_with(|| vec![CellKind::Unknown; 0x4000]);
             if let Some(cell) = bank_cells.get_mut(idx) {
@@ -383,7 +382,7 @@ fn is_rom_addr(addr: u16) -> bool {
     addr <= 0x7FFF
 }
 
-fn is_forced_non_code(blocks: &[BlockRange], bank: u8, addr: u16) -> bool {
+fn is_forced_non_code(blocks: &[BlockRange], bank: u16, addr: u16) -> bool {
     blocks.iter().any(|b| {
         b.bank == bank
             && addr >= b.start
@@ -422,7 +421,7 @@ pub fn sm83_instr_len(opcode: u8) -> u8 {
     }
 }
 
-fn flow_edges(pc: u16, opcode: u8, mem: &[u8], len: u8, active_rom_bank: u8) -> Flow {
+fn flow_edges(pc: u16, opcode: u8, mem: &[u8], len: u8, active_rom_bank: u16) -> Flow {
     let mut out = Flow::default();
 
     match opcode {
@@ -522,7 +521,7 @@ mod tests {
         let mut tracker = CodeDataTracker::new();
         tracker.ensure_up_to_date(&snap);
 
-        let active_bank = snap.debugger.active_rom_bank.min(0xFF) as u8;
+        let active_bank = snap.debugger.lower_rom_bank;
 
         assert!(matches!(
             tracker.kind_at(0x0100, active_bank),

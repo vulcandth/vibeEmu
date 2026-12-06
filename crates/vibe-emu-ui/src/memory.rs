@@ -64,12 +64,12 @@ impl VibeEmuApp {
             });
             if let Some((addr, byte)) = apply {
                 if let Ok(mut gb) = self.gb.lock() {
-                    match gb.mmu.debug_write_byte(addr, byte) {
+                    match gb.edit().write(addr, byte) {
                         Ok(()) => {
-                            self.debugger_snapshot = Some(UiSnapshot::from_gb(&mut gb, true));
+                            self.debugger_snapshot = Some(UiSnapshot::from_gb(&gb, true));
                             self.mem_edit = None;
                         }
-                        Err(error) => self.load_error = Some(error.to_owned()),
+                        Err(error) => self.load_error = Some(error.to_string()),
                     }
                 }
                 ui.ctx().request_repaint();
@@ -198,7 +198,7 @@ impl VibeEmuApp {
         // Try parsing as bank:address format (e.g., 00:c000 or 05:4200)
         if let Some((bank_str, addr_str)) = trimmed.split_once(':')
             && let (Ok(bank), Ok(addr)) = (
-                u8::from_str_radix(bank_str.trim_start_matches('$'), 16),
+                u16::from_str_radix(bank_str.trim_start_matches('$'), 16),
                 u16::from_str_radix(addr_str.trim_start_matches('$'), 16),
             )
         {
@@ -231,7 +231,7 @@ impl VibeEmuApp {
         match addr {
             0x0000..=0x3FFF => "RO00".to_string(),
             0x4000..=0x7FFF => {
-                let bank = snapshot.debugger.active_rom_bank.min(0xFF) as u8;
+                let bank = snapshot.debugger.active_rom_bank;
                 format!("RO{:02X}", bank)
             }
             0x8000..=0x9FFF => format!("VR{:02X}", snapshot.debugger.vram_bank),
@@ -250,14 +250,14 @@ impl VibeEmuApp {
         }
     }
 
-    fn bank_for_address(&self, addr: u16, snapshot: &UiSnapshot) -> u8 {
+    fn bank_for_address(&self, addr: u16, snapshot: &UiSnapshot) -> u16 {
         match addr {
-            0x0000..=0x3FFF => 0,
-            0x4000..=0x7FFF => snapshot.debugger.active_rom_bank.min(0xFF) as u8,
-            0x8000..=0x9FFF => snapshot.debugger.vram_bank,
-            0xA000..=0xBFFF => snapshot.debugger.sram_bank,
+            0x0000..=0x3FFF => snapshot.debugger.lower_rom_bank,
+            0x4000..=0x7FFF => snapshot.debugger.active_rom_bank,
+            0x8000..=0x9FFF => snapshot.debugger.vram_bank.into(),
+            0xA000..=0xBFFF => snapshot.debugger.sram_bank.into(),
             0xC000..=0xCFFF => 0,
-            0xD000..=0xDFFF => snapshot.debugger.wram_bank,
+            0xD000..=0xDFFF => snapshot.debugger.wram_bank.into(),
             _ => 0,
         }
     }

@@ -66,13 +66,18 @@ fn buffers_restore_hardware_and_audio_without_a_state_store() {
         }
         // Each save adds a wall-clock timestamp. Compare the serialized machine
         // itself to check that rejecting a truncated buffer is atomic.
-        let before = serde_json::to_vec(&restored).unwrap();
+        let machine_payload = |machine: &GameBoy| {
+            let state: serde_json::Value =
+                serde_json::from_slice(&machine.save_state().unwrap()[44..]).unwrap();
+            state["machine"].clone()
+        };
+        let before = machine_payload(&restored);
         assert!(
             restored
                 .load_state(&checkpoint[..checkpoint.len() / 2])
                 .is_err()
         );
-        assert_eq!(serde_json::to_vec(&restored).unwrap(), before);
+        assert_eq!(machine_payload(&restored), before);
     }
 }
 

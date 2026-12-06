@@ -30,7 +30,8 @@ pub struct Watchpoint {
     pub on_execute: bool,
     /// Trigger on jump/branch targets.
     pub on_jump: bool,
-    /// Optional value filter; `None` matches any value.
+    /// Optional byte filter. Reads and writes match the bus value, execute
+    /// matches the decoded opcode, and a jump matches only an absent filter.
     pub value_match: Option<u8>,
     /// Optional human-readable label shown when the watchpoint fires.
     pub message: Option<String>,
@@ -61,48 +62,30 @@ pub struct WatchpointHit {
     pub trigger: WatchpointTrigger,
     /// The memory address that caused the hit.
     pub addr: u16,
-    /// The value read or written, if applicable.
+    /// Byte read, written or decoded. Taken branches have no associated byte.
     pub value: Option<u8>,
-    /// The CPU program counter at the time of the hit, if known.
+    /// Address of the responsible instruction. Interrupt-entry bus cycles have no instruction PC.
     pub pc: Option<u16>,
 }
 
 /// Engine that evaluates a set of watchpoints against memory accesses.
-///
-/// # Examples
-///
-/// ```
-/// use vibe_emu_core::watchpoints::{Watchpoint, WatchpointEngine, WatchpointTrigger};
-///
-/// let mut engine = WatchpointEngine::default();
-/// engine.set_watchpoints(vec![Watchpoint {
-///     id: 1,
-///     enabled: true,
-///     range: 0xC000..=0xC000,
-///     on_read: true,
-///     on_write: false,
-///     on_execute: false,
-///     on_jump: false,
-///     value_match: None,
-///     message: None,
-/// }]);
-///
-/// engine.note_read(Some(0x0100), 0xC000, 0x42);
-/// if let Some(hit) = engine.take_hit() {
-///     assert_eq!(hit.trigger, WatchpointTrigger::Read);
-///     assert_eq!(hit.addr, 0xC000);
-/// }
-/// ```
 #[derive(Debug, Default, Clone)]
-pub struct WatchpointEngine {
+pub(crate) struct WatchpointEngine {
     watchpoints: Vec<Watchpoint>,
     has_read: bool,
     has_write: bool,
+    has_execute: bool,
+    has_jump: bool,
+    pub(crate) instruction_pc: Option<u16>,
     suspended: bool,
     pending_hit: Option<WatchpointHit>,
 }
 
 impl WatchpointEngine {
+    pub(crate) fn active(&self) -> bool {
+        !self.suspended && (self.has_read || self.has_write || self.has_execute || self.has_jump)
+    }
+
     /// Replace the active watchpoint list.
     pub fn set_watchpoints(&mut self, watchpoints: Vec<Watchpoint>) {
         self.watchpoints = watchpoints;
@@ -146,49 +129,63 @@ impl WatchpointEngine {
             return;
         }
 
-        for wp in &self.watchpoints {
-            if !wp.enabled || !wp.on_read || !wp.matches_addr(addr) {
-                continue;
-            }
-            if !wp.matches_value(Some(value)) {
-                continue;
-            }
-            self.pending_hit = Some(WatchpointHit {
-                id: wp.id,
-                trigger: WatchpointTrigger::Read,
-                addr,
-                value: Some(value),
-                pc,
-            });
-            return;
+        self.record(WatchpointTrigger::Read, pc, addr, Some(value));
+    }
+
+    /// Notify the engine of a CPU write to the bus.
+    pub fn note_write(&mut self, pc: Option<u16>, addr: u16, value: u8) {
+        if self.has_write && !self.suspended && self.pending_hit.is_none() {
+            self.record(WatchpointTrigger::Write, pc, addr, Some(value));
         }
     }
 
-    /// Notify the engine of a memory write of `value` to `addr`.
-    pub fn note_write(&mut self, pc: Option<u16>, addr: u16, value: u8) {
-        if self.suspended || !self.has_write || self.pending_hit.is_some() {
-            return;
+    pub(crate) fn execute(&mut self, pc: u16, opcode: u8) {
+        if self.has_execute && !self.suspended && self.pending_hit.is_none() {
+            self.record(WatchpointTrigger::Execute, Some(pc), pc, Some(opcode));
         }
+    }
 
-        for wp in &self.watchpoints {
-            if !wp.enabled || !wp.on_write || !wp.matches_addr(addr) {
-                continue;
-            }
-            if !wp.matches_value(Some(value)) {
-                continue;
-            }
+    pub(crate) fn jump(&mut self, pc: u16, target: u16) {
+        if self.has_jump && !self.suspended && self.pending_hit.is_none() {
+            self.record(WatchpointTrigger::Jump, Some(pc), target, None);
+        }
+    }
+
+    #[cold]
+    fn record(
+        &mut self,
+        trigger: WatchpointTrigger,
+        pc: Option<u16>,
+        addr: u16,
+        value: Option<u8>,
+    ) {
+        if let Some(wp) = self.watchpoints.iter().find(|wp| {
+            wp.enabled
+                && wp.matches_addr(addr)
+                && wp.matches_value(value)
+                && match trigger {
+                    WatchpointTrigger::Read => wp.on_read,
+                    WatchpointTrigger::Write => wp.on_write,
+                    WatchpointTrigger::Execute => wp.on_execute,
+                    WatchpointTrigger::Jump => wp.on_jump,
+                }
+        }) {
             self.pending_hit = Some(WatchpointHit {
                 id: wp.id,
-                trigger: WatchpointTrigger::Write,
+                trigger,
                 addr,
-                value: Some(value),
+                value,
                 pc,
             });
-            return;
         }
     }
 
     fn recompute_fast_paths(&mut self) {
+        self.has_jump = self.watchpoints.iter().any(|wp| wp.enabled && wp.on_jump);
+        self.has_execute = self
+            .watchpoints
+            .iter()
+            .any(|wp| wp.enabled && wp.on_execute);
         self.has_read = self.watchpoints.iter().any(|wp| wp.enabled && wp.on_read);
         self.has_write = self.watchpoints.iter().any(|wp| wp.enabled && wp.on_write);
     }

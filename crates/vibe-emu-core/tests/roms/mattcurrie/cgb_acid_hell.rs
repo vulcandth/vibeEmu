@@ -22,7 +22,7 @@ fn cgb_acid_hell() {
             ));
             common::completed_frames(&mut gb, 120);
             assert_eq!(
-                common::frame_digest(gb.mmu.ppu.framebuffer()),
+                common::frame_digest(gb.inspect().lcd_pixels()),
                 "c01644c11c0777a2bc2f46fd5a128ca2fbbc6101948af3f96c7a671e7e26868a"
             );
         } else {

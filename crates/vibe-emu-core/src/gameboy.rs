@@ -1,3 +1,8 @@
+mod run;
+pub use run::*;
+mod play;
+pub use play::*;
+
 use crate::{apu::ApuBootSnapshot, cpu::Cpu, hardware::Model, mmu::Mmu};
 
 use crate::cartridge::Cartridge;
@@ -5,7 +10,7 @@ use crate::cartridge::Cartridge;
 /// CPU register snapshot for boot-handoff parity checks.
 #[doc(hidden)]
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub struct CpuBootSnapshot {
+pub(crate) struct CpuBootSnapshot {
     pub a: u8,
     pub f: u8,
     pub b: u8,
@@ -25,7 +30,7 @@ pub struct CpuBootSnapshot {
 /// End-to-end machine snapshot captured at boot-ROM handoff.
 #[doc(hidden)]
 #[derive(Debug, Clone, PartialEq, Eq)]
-pub struct BootHandoffSnapshot {
+pub(crate) struct BootHandoffSnapshot {
     pub model: Model,
     pub cpu: CpuBootSnapshot,
     pub boot_mapped: bool,
@@ -52,20 +57,21 @@ pub struct BootHandoffSnapshot {
 ///
 /// `GameBoy` owns the CPU and MMU and provides constructors for common initial
 /// states (post-boot vs. power-on) across DMG/CGB modes and hardware revisions.
-#[derive(Debug, serde::Serialize, serde::Deserialize)]
+#[derive(Debug)]
 pub struct GameBoy {
     /// CPU core.
-    pub cpu: Cpu,
-    /// Memory map and attached devices (PPU/APU/timer/cartridge/etc).
-    pub mmu: Mmu,
+    pub(crate) cpu: Cpu,
+    /// Keep device storage on the heap so returning the machine through a
+    /// fallible constructor also fits on a Windows main-thread stack.
+    pub(crate) mmu: Box<Mmu>,
     /// Hardware model and revision of the emulated system.
-    pub model: Model,
+    pub(crate) model: Model,
 }
 
 impl GameBoy {
     /// Captures a machine snapshot used to compare boot-ROM handoff parity.
     #[doc(hidden)]
-    pub fn capture_boot_handoff_snapshot(&mut self) -> BootHandoffSnapshot {
+    pub(crate) fn capture_boot_handoff_snapshot(&mut self) -> BootHandoffSnapshot {
         let io = self.mmu.debug_io_snapshot();
 
         BootHandoffSnapshot {
@@ -117,13 +123,13 @@ impl GameBoy {
     ///
     /// let dmg = GameBoy::new(Model::Dmg(DmgRevision::default()));
     /// let cgb = GameBoy::new(Model::Cgb(CgbRevision::default()));
-    /// assert!(dmg.model.is_dmg());
-    /// assert!(cgb.model.is_cgb());
+    /// assert!(dmg.model().is_dmg());
+    /// assert!(cgb.model().is_cgb());
     /// ```
     pub fn new(model: Model) -> Self {
         Self {
             cpu: Cpu::new(model),
-            mmu: Mmu::new(model),
+            mmu: Box::new(Mmu::new(model)),
             model,
         }
     }
@@ -135,7 +141,7 @@ impl GameBoy {
     pub fn new_power_on(model: Model) -> Self {
         Self {
             cpu: Cpu::new_power_on(),
-            mmu: Mmu::new_power_on(model),
+            mmu: Box::new(Mmu::new_power_on(model)),
             model,
         }
     }
@@ -209,7 +215,8 @@ impl GameBoy {
     }
 
     /// Load a cartridge and apply header-dependent CPU state when skipping boot.
-    /// Prefer this to loading directly into the MMU for header-dependent boot registers.
+    /// Replacing a running cartridge keeps CPU and device clocks. Flush a file-backed
+    /// battery before replacement. Construct a fresh machine to start a new game.
     pub fn load_cart(&mut self, cart: Cartridge) {
         if !self.mmu.boot_mapped && self.cpu.pc == 0x100 && self.cpu.cycles == 0 {
             if self.model == Model::Mgb {
@@ -254,14 +261,13 @@ impl GameBoy {
     /// use vibe_emu_core::hardware::Model;
     ///
     /// let mut gb = GameBoy::new(Model::default());
-    /// gb.mmu.load_cart(Cartridge::from_bytes(vec![0u8; 0x8000]));
-    /// gb.cpu.step(&mut gb.mmu);
-    /// let pc_before = gb.cpu.pc;
+    /// gb.load_cart(Cartridge::from_bytes(vec![0u8; 0x8000]));
+    /// gb.step();
     ///
     /// gb.reset();
     ///
-    /// assert_eq!(gb.cpu.pc, 0x0100); // PC restored to post-boot entry point
-    /// assert!(gb.mmu.cart.is_some()); // cartridge preserved
+    /// assert_eq!(gb.inspect().cpu().pc, 0x0100); // PC restored to post-boot entry point
+    /// assert!(gb.cartridge().is_some()); // cartridge preserved
     /// ```
     pub fn reset(&mut self) {
         let sgb_extensions = self

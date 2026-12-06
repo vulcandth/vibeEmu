@@ -27,15 +27,40 @@ pub struct Metadata {
     pub rom_sha256: String,
     /// Hardware model and revision.
     pub model: Model,
-    /// CPU cycles at capture.
+    /// Elapsed LCD dot periods at capture, including CGB double-speed execution.
     pub cycles: u64,
 }
 
+// The wire layout is private. Direct deserialization would bypass ROM identity,
+// hardware validation, host-resource handling and the bounded decoder stack.
 #[derive(Serialize, Deserialize)]
-struct Snapshot<T> {
+#[serde(remote = "GameBoy")]
+struct MachineWire {
+    cpu: crate::cpu::Cpu,
+    mmu: Box<crate::mmu::Mmu>,
+    model: Model,
+}
+
+#[derive(Serialize)]
+struct Snapshot<'a> {
     metadata: Metadata,
     boot_sha256: Option<String>,
-    machine: T,
+    #[serde(serialize_with = "MachineWire::serialize")]
+    machine: &'a GameBoy,
+}
+
+#[derive(Deserialize)]
+struct DecodedSnapshot {
+    metadata: Metadata,
+    boot_sha256: Option<String>,
+    #[serde(deserialize_with = "decode_machine")]
+    machine: Box<GameBoy>,
+}
+
+fn decode_machine<'de, D: serde::Deserializer<'de>>(
+    deserializer: D,
+) -> Result<Box<GameBoy>, D::Error> {
+    MachineWire::deserialize(deserializer).map(Box::new)
 }
 
 pub(crate) fn invalid(message: &str) -> io::Error {
@@ -86,7 +111,25 @@ pub fn metadata(bytes: &[u8]) -> io::Result<Metadata> {
 impl GameBoy {
     /// Capture the entire machine at an instruction boundary, including SRAM,
     /// RTC fractions, pending hardware events, and SGB/hybrid border state.
+    /// ROM bytes, host audio buffers, observer callbacks, debugger rules and
+    /// filesystem paths are excluded. The envelope has a host creation time.
+    ///
+    /// # Errors
+    /// Returns an error without an installed cartridge, with an external link
+    /// endpoint that cannot be represented by a portable stub, or when the
+    /// encoded payload exceeds the format limit.
     pub fn save_state(&self) -> io::Result<Vec<u8>> {
+        self.save_state_at(std::time::SystemTime::now())
+    }
+
+    /// Capture a checkpoint with a caller-selected creation time. Supply the
+    /// same time when comparing serialized checkpoints of identical machines.
+    /// The timestamp is stored in whole Unix seconds, saturating at zero for
+    /// instants before the epoch. It never advances a cartridge clock.
+    ///
+    /// # Errors
+    /// Returns the same validation and encoding errors as [`Self::save_state`].
+    pub fn save_state_at(&self, created: std::time::SystemTime) -> io::Result<Vec<u8>> {
         if !self.mmu.serial.state_supported() {
             return Err(invalid(
                 "Disconnect link cable / Mobile Adapter before using save states",
@@ -100,7 +143,7 @@ impl GameBoy {
         let snapshot = Snapshot {
             metadata: Metadata {
                 version: VERSION,
-                created_unix: std::time::SystemTime::now()
+                created_unix: created
                     .duration_since(std::time::UNIX_EPOCH)
                     .unwrap_or_default()
                     .as_secs(),
@@ -126,6 +169,11 @@ impl GameBoy {
 
     /// Decode and check a state without mutating this machine or its battery file.
     /// The returned candidate has no host resources or persistence paths.
+    /// It can be stepped independently with the same ROM and boot image.
+    ///
+    /// # Errors
+    /// Rejects malformed or incompatible data, including a different ROM
+    /// hash, boot ROM, hardware revision, SGB mode, or invalid device state.
     pub fn prepare_state(&self, bytes: &[u8]) -> io::Result<Box<GameBoy>> {
         if !self.mmu.serial.state_supported() {
             return Err(invalid(
@@ -135,7 +183,7 @@ impl GameBoy {
         // Serde constructs the large fixed PPU/SGB arrays by value. Use a
         // bounded worker stack rather than the caller's UI/JNI/default stack.
         let data = payload(bytes)?.to_vec();
-        let snapshot: Snapshot<Box<GameBoy>> = std::thread::Builder::new()
+        let snapshot: DecodedSnapshot = std::thread::Builder::new()
             .name("state-decoder".into())
             .stack_size(16 * 1024 * 1024)
             .spawn(move || serde_json::from_slice(&data).map_err(io::Error::other))?
@@ -185,14 +233,21 @@ impl GameBoy {
     }
 
     /// Restore a checked state atomically in memory. Callers needing durable
-    /// undo should persist `save_state()` before calling this method.
+    /// undo should persist [`Self::save_state`] before calling this method.
+    /// A successful restore retains audio output, battery file paths, watchpoint
+    /// rules, and CPU/serial observers. It clears a pending watchpoint and
+    /// restores the saved portable link stub. No battery file is written.
+    ///
+    /// # Errors
+    /// See [`Self::prepare_state`] for compatibility and validation failures.
+    /// The current machine and its host connections survive any failure.
     pub fn load_state(&mut self, bytes: &[u8]) -> io::Result<()> {
         let next = self.prepare_state(bytes)?;
-        self.install_state(next);
+        self.install_state(*next);
         Ok(())
     }
 
-    pub(crate) fn install_state(&mut self, mut next: Box<GameBoy>) {
+    pub(crate) fn install_state(&mut self, mut next: GameBoy) {
         next.mmu
             .cart
             .as_mut()
@@ -201,9 +256,11 @@ impl GameBoy {
         next.mmu
             .apu
             .restore_output_state(self.mmu.apu.take_output_state());
+        next.mmu.serial.observer = self.mmu.serial.observer.take();
+        next.mmu.observer = self.mmu.observer.take();
         next.mmu.watchpoints = std::mem::take(&mut self.mmu.watchpoints);
         next.mmu.watchpoints.clear_hit();
-        *self = *next;
+        *self = next;
     }
 }
 

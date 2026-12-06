@@ -39,10 +39,13 @@ fn full_queue_preserves_oldest_frames_across_wraparound() {
 fn concurrent_endpoints_deliver_each_stereo_pair_in_order() {
     let (producer, consumer) = audio_queue(7);
     let frames = 100_000u32;
-    let deadline = std::time::Instant::now() + std::time::Duration::from_secs(30);
+    // A slow machine can take longer than 30 seconds to transfer the entire
+    // sequence. Bound each wait for progress on the other end of the queue.
+    let stall_timeout = std::time::Duration::from_secs(30);
     std::thread::scope(|scope| {
         scope.spawn(move || {
             for i in 0..frames {
+                let deadline = std::time::Instant::now() + stall_timeout;
                 while !producer.push_stereo(i as i16, (i >> 16) as i16) {
                     assert!(std::time::Instant::now() < deadline, "producer stalled");
                     std::thread::yield_now();
@@ -50,6 +53,7 @@ fn concurrent_endpoints_deliver_each_stereo_pair_in_order() {
             }
         });
         for i in 0..frames {
+            let deadline = std::time::Instant::now() + stall_timeout;
             let frame = loop {
                 if let Some(frame) = consumer.pop_stereo() {
                     break frame;

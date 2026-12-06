@@ -324,3 +324,45 @@ fn power_on_wram_tracks_cell_polarity_without_excluding_byte_values() {
         }
     }
 }
+
+#[test]
+fn edits_apply_device_semantics_and_preserve_cpu_bus_and_pending_hit() {
+    let mut mmu = Mmu::new(Model::Sgb2);
+    let mut rom = vec![0; 0x8000];
+    rom[0x147] = 3;
+    rom[0x149] = 3;
+    mmu.load_cart(Cartridge::from_bytes(rom));
+    mmu.write_byte(0, 0x0a);
+    mmu.timer.div = 0xbeef;
+    mmu.watchpoints.set_watchpoints(vec![Watchpoint {
+        id: 1,
+        enabled: true,
+        range: 0..=u16::MAX,
+        on_read: false,
+        on_write: true,
+        on_execute: false,
+        on_jump: false,
+        value_match: None,
+        message: None,
+    }]);
+    mmu.write_byte(0xc000, 0xab);
+    let latches = (
+        mmu.data_bus,
+        mmu.main_bus,
+        mmu.last_sgb2_bus_cycle().and_then(|cycle| cycle.pins_at(5)),
+    );
+    mmu.debug_write_byte(0xa012, 0x34).unwrap();
+    assert_eq!(mmu.peek_byte(0xa012), 0x34);
+    assert_eq!(mmu.watchpoints.take_hit().unwrap().addr, 0xc000);
+    mmu.debug_write_byte(0xff04, 0x56).unwrap();
+    assert_eq!(mmu.timer.div, 0);
+    assert!(mmu.watchpoints.take_hit().is_none());
+    assert_eq!(
+        (
+            mmu.data_bus,
+            mmu.main_bus,
+            mmu.last_sgb2_bus_cycle().and_then(|cycle| cycle.pins_at(5))
+        ),
+        latches
+    );
+}

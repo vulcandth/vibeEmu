@@ -296,7 +296,7 @@ pub extern "system" fn Java_com_example_vibeemua_NativeBridge_clockHz(
     _this: JObject,
     handle: jlong,
 ) -> jint {
-    protect(|| handles::with(handle, |h| h.gb.model.clock_hz() as jint)).unwrap_or(4_194_304)
+    protect(|| handles::with(handle, |h| h.gb.model().clock_hz() as jint)).unwrap_or(4_194_304)
 }
 
 #[unsafe(no_mangle)]
@@ -306,11 +306,7 @@ pub extern "system" fn Java_com_example_vibeemua_NativeBridge_sgbHost(
     handle: jlong,
 ) -> jboolean {
     with_handle(handle, |h| {
-        h.gb.mmu
-            .ppu
-            .sgb
-            .as_ref()
-            .is_some_and(|sgb| sgb.is_command_host())
+        h.gb.inspect().sgb().is_some_and(|sgb| sgb.command_host)
     })
 }
 

@@ -187,6 +187,7 @@ pub struct Mmu {
     #[serde(with = "crate::save_state::arrays")]
     pub hram: [u8; 0x7F],
     /// The inserted cartridge, if any.
+    #[serde(with = "crate::cartridge::checkpoint")]
     pub cart: Option<Cartridge>,
     /// Optional boot ROM image.
     #[serde(skip)]
@@ -255,6 +256,9 @@ pub struct Mmu {
     #[serde(with = "crate::save_state::arrays")]
     cgb_unusable_oam: [u8; 0x60],
 
+    #[serde(skip)]
+    pub(crate) observer: Option<crate::debug::CpuObserver>,
+
     /// Active debugger watchpoints.
     #[serde(skip)]
     pub watchpoints: crate::watchpoints::WatchpointEngine,
@@ -279,6 +283,69 @@ impl std::fmt::Debug for Mmu {
 }
 
 impl Mmu {
+    #[inline(always)]
+    pub(crate) fn note_branch<const OBSERVE: bool>(&mut self, pc: u16, target: u16, dot: u64) {
+        if OBSERVE {
+            self.watchpoints.jump(pc, target);
+            self.observe(crate::debug::CpuEvent::Branch { dot, pc, target });
+        }
+    }
+
+    pub(crate) fn observed(&self) -> bool {
+        self.observer.is_some() || self.watchpoints.active()
+    }
+
+    #[inline(always)]
+    pub(crate) fn observe(&mut self, event: crate::debug::CpuEvent) {
+        if let Some(sink) = self.observer.as_mut() {
+            sink(event);
+        }
+    }
+
+    #[inline(always)]
+    pub(crate) fn trace_read<const OBSERVE: bool>(
+        &mut self,
+        address: u16,
+        access: OamBugAccess,
+        dot: u64,
+    ) -> u8 {
+        let value = self.read_cpu_bus(address, access);
+        if OBSERVE {
+            self.observe(crate::debug::CpuEvent::Bus {
+                dot,
+                pc: self.watchpoints.instruction_pc,
+                address,
+                value,
+                write: false,
+            });
+        }
+        value
+    }
+
+    #[inline(always)]
+    pub(crate) fn trace_write(&mut self, address: u16, value: u8, dot: u64) {
+        self.observe(crate::debug::CpuEvent::Bus {
+            dot,
+            pc: self.watchpoints.instruction_pc,
+            address,
+            value,
+            write: true,
+        });
+        self.write_byte(address, value);
+    }
+
+    pub(crate) fn dma_snapshot(&self) -> crate::debug::DmaSnapshot {
+        crate::debug::DmaSnapshot {
+            oam_active: self.dma_active(),
+            oam_source: self.dma_source,
+            oam_dots: self.dma_cycles,
+            video_source: self.hdma.src,
+            video_destination: self.hdma.dst,
+            burst_bytes: self.hdma.burst_bytes,
+            video_active: self.hdma.active,
+        }
+    }
+
     pub(crate) fn sync_joypad_player(&mut self) {
         self.input.selected_player = self
             .ppu
@@ -742,6 +809,7 @@ impl Mmu {
             data_bus: 0xFF,
             main_bus: 0xFF,
             last_sgb2_bus_cycle: None,
+            observer: None,
             watchpoints: crate::watchpoints::WatchpointEngine::default(),
         }
     }
@@ -819,6 +887,7 @@ impl Mmu {
             data_bus: 0xFF,
             main_bus: 0xFF,
             last_sgb2_bus_cycle: None,
+            observer: None,
             watchpoints: crate::watchpoints::WatchpointEngine::default(),
         }
     }
@@ -857,6 +926,10 @@ impl Mmu {
         let mut replacement = Box::new(Self::new(model));
         replacement.apu.restore_output_state(output_state);
         replacement.serial.connect(self.serial.take_port());
+        replacement.serial.observer = self.serial.observer.take();
+        replacement.observer = self.observer.take();
+        replacement.watchpoints = std::mem::take(&mut self.watchpoints);
+        replacement.watchpoints.clear_hit();
         replacement.ppu.copy_dmg_lcd_settings(&self.ppu);
         *self = *replacement;
     }
@@ -866,6 +939,10 @@ impl Mmu {
         let mut replacement = Box::new(Self::new_power_on(model));
         replacement.apu.restore_output_state(output_state);
         replacement.serial.connect(self.serial.take_port());
+        replacement.serial.observer = self.serial.observer.take();
+        replacement.observer = self.observer.take();
+        replacement.watchpoints = std::mem::take(&mut self.watchpoints);
+        replacement.watchpoints.clear_hit();
         replacement.ppu.copy_dmg_lcd_settings(&self.ppu);
         *self = *replacement;
     }
@@ -874,18 +951,6 @@ impl Mmu {
     ///
     /// In the post-boot state this also applies logo/header data to VRAM so the
     /// screen reflects the expected boot-time state for the inserted title.
-    ///
-    /// # Examples
-    ///
-    /// ```
-    /// use vibe_emu_core::mmu::Mmu;
-    /// use vibe_emu_core::cartridge::Cartridge;
-    /// use vibe_emu_core::hardware::Model;
-    ///
-    /// let mut mmu = Mmu::new(Model::default());
-    /// mmu.load_cart(Cartridge::from_bytes(vec![0u8; 0x8000]));
-    /// assert!(mmu.cart.is_some());
-    /// ```
     pub fn load_cart(&mut self, cart: Cartridge) {
         if let Some(sgb) = &mut self.ppu.sgb {
             sgb.set_cartridge_header(&cart.rom);
@@ -1015,7 +1080,12 @@ impl Mmu {
             0xfe00..=0xfe9f => self.ppu.oam[(addr - 0xfe00) as usize] = value,
             0xfea0..=0xfeff => return Err("This address has no writable memory"),
             0xff80..=0xfffe => self.hram[(addr - 0xff80) as usize] = value,
-            _ => self.write_byte(addr, value),
+            0xa000..=0xbfff => {
+                if let Some(cart) = self.cart.as_mut() {
+                    cart.write_mapped(addr, value);
+                }
+            }
+            _ => self.write_mapped(addr, value),
         }
         Ok(())
     }
@@ -1207,12 +1277,25 @@ impl Mmu {
                     0xff
                 }
             }
+            0xFF10..=0xFF3F => self.apu.read_reg(addr),
+            0xFF76 | 0xFF77 => {
+                if self.model.is_cgb() {
+                    self.apu.read_pcm(addr)
+                } else {
+                    0xFF
+                }
+            }
+            _ => self.read_io(addr),
+        }
+    }
+
+    fn read_io(&self, addr: u16) -> u8 {
+        match addr {
             0xFF00 => self.input.read(),
             0xFF01 | 0xFF02 => self.serial.read(addr),
             0xFF04..=0xFF07 => self.timer.read(addr),
             // IF: upper 3 bits are unused and read back as 1 on hardware.
             0xFF0F => self.if_reg | 0xE0,
-            0xFF10..=0xFF3F => self.apu.read_reg(addr),
             0xFF41 => self.ppu.read_stat(self.key1 & 0x80 != 0),
             0xFF44 => self.ppu.read_ly(self.key1 & 0x80 != 0),
             0xFF40 | 0xFF42..=0xFF43 | 0xFF45 | 0xFF47..=0xFF4B | 0xFF68..=0xFF6B => {
@@ -1293,16 +1376,23 @@ impl Mmu {
                     0xFF
                 }
             }
-            0xFF76 | 0xFF77 => {
-                if self.model.is_cgb() {
-                    self.apu.read_pcm(addr)
-                } else {
-                    0xFF
-                }
-            }
             0xFF80..=0xFFFE => self.hram[(addr - 0xFF80) as usize],
             0xFFFF => self.ie_reg,
             _ => 0xFF,
+        }
+    }
+
+    pub(crate) fn rom_mapping(&self, addr: u16) -> Option<crate::gameboy::BankMatch> {
+        use crate::gameboy::BankMatch;
+        if self.boot_mapped
+            && (addr <= 0xff || (self.model.is_cgb() && (0x200..=0x8ff).contains(&addr)))
+        {
+            Some(BankMatch::Boot)
+        } else {
+            self.cart
+                .as_ref()?
+                .mapped_rom_bank(addr)
+                .map(BankMatch::Rom)
         }
     }
 
@@ -1313,7 +1403,7 @@ impl Mmu {
     /// remain inspectable during DMA/rendering. Cartridge RAM still follows its
     /// mapper's enable/bank selection. Deferred device state is not synchronized;
     /// in particular PCM registers show the last cached output.
-    pub fn peek_byte(&mut self, addr: u16) -> u8 {
+    pub fn peek_byte(&self, addr: u16) -> u8 {
         match addr {
             0x0000..=0x7FFF
                 if self.boot_mapped
@@ -1327,7 +1417,7 @@ impl Mmu {
             }
             0x0000..=0x7FFF | 0xA000..=0xBFFF => self
                 .cart
-                .as_mut()
+                .as_ref()
                 .map(|cart| cart.peek_with_open_bus(addr, self.main_bus))
                 .unwrap_or(0xFF),
             0x8000..=0x9FFF => self.ppu.vram[self.ppu.vram_bank][(addr - 0x8000) as usize],
@@ -1342,9 +1432,11 @@ impl Mmu {
             }
             0xFF10..=0xFF3F | 0xFF76..=0xFF77 => self.apu.peek_reg(addr),
             0xFF69 | 0xFF6B => self.ppu.peek_palette_data(addr),
-            // The remaining RAM and I/O reads have no read-side effects. Bypass
-            // DMA ownership checks, which can themselves access the cartridge.
-            _ => self.read_byte_inner(addr, true, OamBugAccess::Read),
+            0xC000..=0xCFFF | 0xE000..=0xEFFF => self.wram[0][usize::from(addr & 0xfff)],
+            0xD000..=0xDFFF | 0xF000..=0xFDFF => {
+                self.wram[self.wram_bank][usize::from(addr & 0xfff)]
+            }
+            _ => self.read_io(addr),
         }
     }
 
@@ -1377,7 +1469,8 @@ impl Mmu {
             _ => return self.read_byte_observed(addr, access),
         };
         self.latch_cpu_bus(addr, value, false);
-        self.watchpoints.note_read(self.last_cpu_pc, addr, value);
+        self.watchpoints
+            .note_read(self.watchpoints.instruction_pc, addr, value);
         value
     }
 
@@ -1389,7 +1482,8 @@ impl Mmu {
         }
         let value = self.read_byte_inner(addr, false, access);
         self.latch_cpu_bus(addr, value, false);
-        self.watchpoints.note_read(self.last_cpu_pc, addr, value);
+        self.watchpoints
+            .note_read(self.watchpoints.instruction_pc, addr, value);
         value
     }
 
@@ -1424,7 +1518,8 @@ impl Mmu {
     pub fn write_byte(&mut self, addr: u16, val: u8) {
         self.synchronize_ppu_access(addr);
         self.latch_cpu_bus(addr, val, true);
-        self.watchpoints.note_write(self.last_cpu_pc, addr, val);
+        self.watchpoints
+            .note_write(self.watchpoints.instruction_pc, addr, val);
         if self.dma_cycles > 0 {
             match self.oam_dma_access(addr) {
                 OamDmaAccess::Independent => {}
@@ -1455,6 +1550,10 @@ impl Mmu {
             }
         }
 
+        self.write_mapped(addr, val);
+    }
+
+    fn write_mapped(&mut self, addr: u16, val: u8) {
         match addr {
             0x8000..=0x9FFF => {
                 let allow = self.ppu.vram_write_accessible();
@@ -1811,11 +1910,6 @@ impl Mmu {
         self.ppu.vram[self.ppu.vram_bank][(addr - 0x8000) as usize] = val;
     }
 
-    /// Take and return all bytes output by the serial link since the last call.
-    pub fn take_serial(&mut self) -> Vec<u8> {
-        self.serial.take_output()
-    }
-
     pub(crate) fn set_dma_halted(&mut self, halted: bool) {
         if self.model != Model::Mgb {
             self.ppu.mgb_halted_dma_bus = None;
@@ -2141,6 +2235,11 @@ impl Mmu {
             self.hdma.requested = true;
         }
         self.hdma.halted_outside_hblank = false;
+    }
+
+    pub(crate) fn vram_dma_precedes_instruction(&self) -> bool {
+        self.gdma_active()
+            || (self.hdma.requested && !self.hdma.resume_instruction_owns_bus && self.hdma_armed())
     }
 
     pub(crate) fn service_hdma_request(&mut self) {

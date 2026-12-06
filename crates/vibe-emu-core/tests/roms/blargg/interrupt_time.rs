@@ -1,4 +1,5 @@
 use crate::common;
+use vibe_emu_core::debug::Region;
 use vibe_emu_core::{cartridge::Cartridge, gameboy::GameBoy, hardware::Model};
 
 const DMG_PALETTE: [u32; 4] = [0x009BBC0F, 0x008BAC0F, 0x00306230, 0x000F380F];
@@ -8,7 +9,7 @@ fn interrupt_time_dmg_png() {
     let mut gb = GameBoy::new(Model::default());
     let rom = std::fs::read(common::rom_path("blargg/interrupt_time/interrupt_time.gb"))
         .expect("rom not found");
-    gb.mmu.load_cart(Cartridge::from_bytes(rom));
+    gb.load_cart(Cartridge::from_bytes(rom));
 
     common::completed_frames(&mut gb, 120);
 
@@ -18,7 +19,7 @@ fn interrupt_time_dmg_png() {
     assert_eq!(width, 160);
     assert_eq!(height, 144);
 
-    let frame = gb.mmu.ppu.framebuffer();
+    let frame = gb.inspect().lcd_pixels();
     for (idx, pixel) in expected.iter().enumerate() {
         let pixel = *pixel;
         let expected_color = match pixel {
@@ -41,9 +42,10 @@ fn interrupt_time_cgb_png() {
 
 fn check_cgb(model: Model) {
     let mut gb = GameBoy::new(model);
+    let transcript = crate::common::SerialTranscript::attach(&mut gb, false);
     let rom = std::fs::read(common::rom_path("blargg/interrupt_time/interrupt_time.gb"))
         .expect("rom not found");
-    gb.mmu.load_cart(Cartridge::from_bytes(rom));
+    gb.load_cart(Cartridge::from_bytes(rom));
 
     common::completed_frames(&mut gb, 120);
 
@@ -53,7 +55,7 @@ fn check_cgb(model: Model) {
     assert_eq!(width, 160);
     assert_eq!(height, 144);
 
-    let frame = gb.mmu.ppu.framebuffer();
+    let frame = gb.inspect().lcd_pixels();
 
     let mut mismatches = 0usize;
     let mut min_x = 160u32;
@@ -81,12 +83,12 @@ fn check_cgb(model: Model) {
             if c <= 0x5F { (c + 0x20) as char } else { '.' }
         }
 
-        fn dump_map(vram: &[[u8; 0x2000]; 2], base: usize) -> String {
+        fn dump_map(vram: &[u8], base: usize) -> String {
             let mut out = String::new();
             // Visible screen is 20x18 tiles.
             for row in 0..18usize {
                 let start = base + row * 32;
-                let line: String = vram[0][start..start + 20]
+                let line: String = vram[start..start + 20]
                     .iter()
                     .copied()
                     .map(decode_tile)
@@ -97,11 +99,11 @@ fn check_cgb(model: Model) {
             out
         }
 
-        fn dump_map_hex(vram: &[[u8; 0x2000]; 2], base: usize, rows: usize) -> String {
+        fn dump_map_hex(vram: &[u8], base: usize, rows: usize) -> String {
             let mut out = String::new();
             for row in 0..rows {
                 let start = base + row * 32;
-                for &tile in &vram[0][start..start + 20] {
+                for &tile in &vram[start..start + 20] {
                     out.push_str(&format!("{tile:02X} "));
                 }
                 out.push('\n');
@@ -110,19 +112,23 @@ fn check_cgb(model: Model) {
         }
 
         // BG map base is controlled by LCDC bit 3; dump both common bases.
-        let map_9800 = dump_map(&gb.mmu.ppu.vram, 0x1800);
-        let map_9c00 = dump_map(&gb.mmu.ppu.vram, 0x1C00);
+        let map_9800 = dump_map(gb.inspect().region(Region::VideoRam(0)).unwrap(), 0x1800);
+        let map_9c00 = dump_map(gb.inspect().region(Region::VideoRam(0)).unwrap(), 0x1C00);
         println!("--- BG map @ 0x9800 ---\n{}", map_9800);
         println!("--- BG map @ 0x9C00 ---\n{}", map_9c00);
 
         println!(
             "--- BG map @ 0x9800 (hex, first 10 rows) ---\n{}",
-            dump_map_hex(&gb.mmu.ppu.vram, 0x1800, 10)
+            dump_map_hex(
+                gb.inspect().region(Region::VideoRam(0)).unwrap(),
+                0x1800,
+                10
+            )
         );
 
         // Decode the *reference* PNG into characters using the font tiles the
         // ROM has uploaded into VRAM (tile index == ASCII code).
-        fn glyph_on(vram: &[u8; 0x2000], ascii: u8, x: usize, y: usize) -> bool {
+        fn glyph_on(vram: &[u8], ascii: u8, x: usize, y: usize) -> bool {
             let base = ascii as usize * 16;
             if base + 15 >= vram.len() {
                 return false;
@@ -134,7 +140,7 @@ fn check_cgb(model: Model) {
             color != 0
         }
 
-        fn decode_reference_png(expected_rgb: &[[u8; 3]], vram: &[[u8; 0x2000]; 2]) -> String {
+        fn decode_reference_png(expected_rgb: &[[u8; 3]], vram: &[u8]) -> String {
             let mut out = String::new();
             for ty in 0..18usize {
                 for tx in 0..20usize {
@@ -161,7 +167,7 @@ fn check_cgb(model: Model) {
                             for px in 0..8usize {
                                 let idx = (ty * 8 + py) * 160 + (tx * 8 + px);
                                 let on = expected_rgb[idx] != bg;
-                                if on != glyph_on(&vram[0], ascii, px, py) {
+                                if on != glyph_on(vram, ascii, px, py) {
                                     continue 'ascii;
                                 }
                             }
@@ -179,13 +185,13 @@ fn check_cgb(model: Model) {
 
         println!(
             "--- Decoded reference CGB PNG (best-effort) ---\n{}",
-            decode_reference_png(&expected, &gb.mmu.ppu.vram)
+            decode_reference_png(&expected, gb.inspect().region(Region::VideoRam(0)).unwrap())
         );
     }
 
     assert!(
         mismatches == 0,
         "CGB PNG mismatch: {mismatches} pixels differ (bbox x={min_x}..={max_x}, y={min_y}..={max_y}); serial={}",
-        String::from_utf8_lossy(gb.mmu.serial.peek_output())
+        String::from_utf8_lossy(&transcript.read())
     );
 }

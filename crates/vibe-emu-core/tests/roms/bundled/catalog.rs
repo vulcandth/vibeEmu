@@ -1,5 +1,8 @@
 //! Remaining bundled ROMs; protocols and diagnostic exceptions: rom_inventory.md.
 use crate::common;
+use vibe_emu_core::debug::Region;
+use vibe_emu_core::gameboy::FrameSource;
+use vibe_emu_core::gameboy::{Buttons, Player};
 
 use libtest_mimic::{Failed, Trial};
 use std::{collections::BTreeMap, fs};
@@ -90,20 +93,23 @@ impl Case {
 }
 
 fn run_dots(gb: &mut GameBoy, dots: u64) -> Result<(), String> {
-    let end = gb.cpu.cycles + dots;
-    while gb.cpu.cycles < end {
-        gb.cpu.step(&mut gb.mmu);
-        if gb.cpu.faulted || gb.cpu.stopped {
-            return Err(format!("CPU fault/STOP at PC={:04X}", gb.cpu.pc));
+    let end = gb.elapsed_dots() + dots;
+    while gb.elapsed_dots() < end {
+        gb.step();
+        if gb.inspect().cpu().faulted || gb.inspect().cpu().stopped {
+            return Err(format!(
+                "CPU fault/STOP at PC={:04X}",
+                gb.inspect().cpu().pc
+            ));
         }
     }
     Ok(())
 }
 
 fn press(gb: &mut GameBoy, bit: u8) -> Result<(), String> {
-    gb.mmu.input.update_state(!(1 << bit), &mut gb.mmu.if_reg);
+    gb.set_buttons(Player::One, Buttons::from_active_low(!(1 << bit)));
     run_dots(gb, 2 * FRAME)?;
-    gb.mmu.input.update_state(0xff, &mut gb.mmu.if_reg);
+    gb.set_buttons(Player::One, Buttons::from_active_low(0xff));
     // Release long enough for Scribbl's five-VBlank input cooldown, too.
     run_dots(gb, 8 * FRAME)
 }
@@ -114,12 +120,12 @@ fn screenshot(gb: &mut GameBoy, png: &str) -> Result<(), String> {
 
 fn screenshot_from(gb: &mut GameBoy, png: &str, path: std::path::PathBuf) -> Result<(), String> {
     // Capture a completed frame, never the partially rendered working buffer.
-    gb.mmu.ppu.clear_frame_flag();
-    let deadline = gb.cpu.cycles + 2 * FRAME;
-    while !gb.mmu.ppu.frame_ready() && gb.cpu.cycles < deadline {
+    let frame = gb.frame(FrameSource::Lcd).number();
+    let deadline = gb.elapsed_dots() + 2 * FRAME;
+    while gb.frame(FrameSource::Lcd).number() == frame && gb.elapsed_dots() < deadline {
         run_dots(gb, 4)?;
     }
-    if !gb.mmu.ppu.frame_ready() {
+    if gb.frame(FrameSource::Lcd).number() == frame {
         return Err("LCD produced no complete frame".into());
     }
     compare_frame(gb, png, path)
@@ -129,9 +135,8 @@ fn compare_frame(gb: &GameBoy, png: &str, path: std::path::PathBuf) -> Result<()
     let (w, h, pixels) = common::load_png_rgb(path);
     assert_eq!((w, h), (160, 144), "invalid reference dimensions");
     let differences: Vec<_> = gb
-        .mmu
-        .ppu
-        .framebuffer()
+        .inspect()
+        .lcd_pixels()
         .iter()
         .zip(pixels.iter())
         .enumerate()
@@ -164,22 +169,16 @@ fn compare_frame(gb: &GameBoy, png: &str, path: std::path::PathBuf) -> Result<()
 
 fn run(case: Case, model: Model) -> Result<(), String> {
     let boot = matches!(case.check, Check::Bully);
-    let mut gb = if boot {
-        GameBoy::new_power_on(model)
+    let image = if boot {
+        Some(fs::read(common::model_boot_rom_path(model)).map_err(|e| e.to_string())?)
     } else {
-        GameBoy::new(model)
+        None
     };
-    gb.mmu.load_cart(Cartridge::from_bytes(
+    let mut gb = GameBoy::from_boot_rom(model, image).map_err(|e| e.to_string())?;
+    gb.load_cart(Cartridge::from_bytes(
         fs::read(common::rom_path(&case.rom)).map_err(|e| e.to_string())?,
     ));
-    gb.mmu
-        .ppu
-        .set_dmg_palette([0xffffff, 0xaaaaaa, 0x555555, 0]);
-    if boot {
-        let path = common::model_boot_rom_path(model);
-        gb.mmu
-            .load_boot_rom(fs::read(path).map_err(|e| e.to_string())?);
-    }
+    gb.set_dmg_palette([0xffffff, 0xaaaaaa, 0x555555, 0]);
     match case.check {
         Check::Screenshot { png, dots } => {
             run_dots(&mut gb, dots)?;
@@ -214,7 +213,7 @@ fn run(case: Case, model: Model) -> Result<(), String> {
             // statcount.sm83: Start runs the selected one-NOP probe and writes
             // ASCII "OK" to BG tiles $98A7/8 only after comparing StatTestData.
             // Inspect VRAM directly: CPU reads can be blocked during mode 3.
-            let result = &gb.mmu.ppu.vram[0][0x18a7..0x18a9];
+            let result = &gb.inspect().region(Region::VideoRam(0)).unwrap()[0x18a7..0x18a9];
             if result == b"OK" {
                 Ok(())
             } else {
@@ -224,19 +223,20 @@ fn run(case: Case, model: Model) -> Result<(), String> {
             }
         }
         Check::Blargg { seconds } => {
+            let transcript = common::SerialTranscript::attach(&mut gb, false);
             let mut seen_running = false;
-            let deadline = gb.cpu.cycles + seconds * SECOND;
-            while gb.cpu.cycles < deadline {
+            let deadline = gb.elapsed_dots() + seconds * SECOND;
+            while gb.elapsed_dots() < deadline {
                 run_dots(&mut gb, FRAME)?;
                 // Blargg's documented cartridge-RAM protocol: signature plus
                 // $80 while running, then a final result (zero means pass).
                 if [
-                    gb.mmu.read_byte(0xa001),
-                    gb.mmu.read_byte(0xa002),
-                    gb.mmu.read_byte(0xa003),
+                    gb.inspect().peek(0xa001),
+                    gb.inspect().peek(0xa002),
+                    gb.inspect().peek(0xa003),
                 ] == [0xde, 0xb0, 0x61]
                 {
-                    let result = gb.mmu.read_byte(0xa000);
+                    let result = gb.inspect().peek(0xa000);
                     // The ROM writes the signature before setting $A000 to
                     // $80. Do not mistake that initialization window for a
                     // completed test with a zero result.
@@ -246,7 +246,7 @@ fn run(case: Case, model: Model) -> Result<(), String> {
                             return Ok(());
                         }
                         let message: Vec<_> = (0xa004..0xa400)
-                            .map(|a| gb.mmu.read_byte(a))
+                            .map(|a| gb.inspect().peek(a))
                             .take_while(|&b| b != 0)
                             .collect();
                         return Err(format!(
@@ -256,7 +256,8 @@ fn run(case: Case, model: Model) -> Result<(), String> {
                     }
                 }
                 // Older CPU/memory ROMs use serial rather than the RAM protocol.
-                let serial = String::from_utf8_lossy(gb.mmu.serial.peek_output());
+                let bytes = transcript.read();
+                let serial = String::from_utf8_lossy(&bytes);
                 if serial.contains("Passed") {
                     return Ok(());
                 }
@@ -264,8 +265,8 @@ fn run(case: Case, model: Model) -> Result<(), String> {
                     return Err(serial.into_owned());
                 }
             }
-            let status: Vec<_> = (0xa000..0xa008).map(|a| gb.mmu.read_byte(a)).collect();
-            let screen: String = gb.mmu.ppu.vram[0][0x1800..0x1c00]
+            let status: Vec<_> = (0xa000..0xa008).map(|a| gb.inspect().peek(a)).collect();
+            let screen: String = gb.inspect().region(Region::VideoRam(0)).unwrap()[0x1800..0x1c00]
                 .chunks(32)
                 .map(|row| {
                     row.iter()
@@ -282,49 +283,41 @@ fn run(case: Case, model: Model) -> Result<(), String> {
                 .collect();
             Err(format!(
                 "Blargg timeout at PC={:04X}, status={status:02X?}: {}\n{screen}",
-                gb.cpu.pc,
-                String::from_utf8_lossy(gb.mmu.serial.peek_output())
+                gb.inspect().cpu().pc,
+                String::from_utf8_lossy(&transcript.read())
             ))
         }
         Check::Bully => {
+            let transcript = common::SerialTranscript::attach(&mut gb, true);
             for _ in 0..600 {
                 run_dots(&mut gb, FRAME)?;
-                if gb
-                    .mmu
-                    .serial
-                    .peek_sb_output()
-                    .windows(13)
-                    .any(|s| s == b"All tests OK!")
-                {
+                if transcript.read().windows(13).any(|s| s == b"All tests OK!") {
                     return Ok(());
                 }
             }
             Err(format!(
                 "Bully did not pass: {}",
-                String::from_utf8_lossy(gb.mmu.serial.peek_sb_output())
+                String::from_utf8_lossy(&transcript.read())
             ))
         }
         Check::Fairylake => {
             let model = if case.cgb { "cgb" } else { "dmg" };
-            let deadline = gb.cpu.cycles + 600 * FRAME;
+            let deadline = gb.elapsed_dots() + 600 * FRAME;
             // Cloud scroll, frame divider, ripple index and direction identify
             // frames 0 and 3 of the author’s animation before its VBlank ISR.
             for (frame, counters) in [(0, [83, 1, 5, 1]), (3, [86, 1, 0, 1])] {
                 loop {
-                    if gb.cpu.cycles >= deadline {
+                    if gb.elapsed_dots() >= deadline {
                         return Err(format!("Fairylake never reached frame {frame}"));
                     }
-                    gb.cpu.step(&mut gb.mmu);
-                    if gb.mmu.ppu.frame_ready() {
-                        gb.mmu.ppu.clear_frame_flag();
-                        if gb.mmu.read_byte(0xff4a) == 96
-                            && [0xc000, 0xc005, 0xc006, 0xc007].map(|a| gb.mmu.read_byte(a))
-                                == counters
-                        {
-                            let png = format!("scribbltests/fairylake-{frame}-{model}.png");
-                            compare_frame(&gb, &png, common::test_assets_dir().join(&png))?;
-                            break;
-                        }
+                    if gb.step().frames != 0
+                        && gb.inspect().peek(0xff4a) == 96
+                        && [0xc000, 0xc005, 0xc006, 0xc007].map(|a| gb.inspect().peek(a))
+                            == counters
+                    {
+                        let png = format!("scribbltests/fairylake-{frame}-{model}.png");
+                        compare_frame(&gb, &png, common::test_assets_dir().join(&png))?;
+                        break;
                     }
                 }
             }

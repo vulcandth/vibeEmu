@@ -87,8 +87,8 @@ impl VibeEmuApp {
     pub(super) fn draw_develop_workspace(&mut self, ui: &mut egui::Ui) {
         if self.current_rom_path.is_some() {
             self.process_debugger_actions();
-            if let Ok(mut gb) = self.gb.try_lock() {
-                self.debugger_snapshot = Some(UiSnapshot::from_gb(&mut gb, self.paused));
+            if let Ok(gb) = self.gb.try_lock() {
+                self.debugger_snapshot = Some(UiSnapshot::from_gb(&gb, self.paused));
             }
         }
         let snapshot = self
@@ -190,9 +190,8 @@ impl VibeEmuApp {
                     }
                     if self.current_rom_path.is_some() {
                         self.process_debugger_actions();
-                        if let Ok(mut gb) = self.gb.try_lock() {
-                            self.debugger_snapshot =
-                                Some(UiSnapshot::from_gb(&mut gb, self.paused));
+                        if let Ok(gb) = self.gb.try_lock() {
+                            self.debugger_snapshot = Some(UiSnapshot::from_gb(&gb, self.paused));
                         }
                     }
                     let snapshot = self

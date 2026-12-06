@@ -4,7 +4,7 @@ use std::sync::{
     Arc,
     atomic::{AtomicBool, AtomicU8, Ordering},
 };
-use vibe_emu_core::apu::Apu;
+use vibe_emu_core::GameBoy;
 
 pub struct OutputControls {
     volume: AtomicU8,
@@ -54,7 +54,7 @@ impl OutputControls {
 /// responsible for invoking [`cpal::Stream::play`] once any warm-up work
 /// completes. Returns the configured stream on success.
 pub fn start_stream(
-    apu: &mut Apu,
+    gb: &mut GameBoy,
     autoplay: bool,
     sound_enabled: Arc<AtomicBool>,
     controls: Arc<OutputControls>,
@@ -85,7 +85,7 @@ pub fn start_stream(
     };
     let sample_format = supported.sample_format();
     let config: cpal::StreamConfig = supported.into();
-    let consumer = apu.enable_output(config.sample_rate);
+    let consumer = gb.enable_audio(config.sample_rate);
     let channels = config.channels as usize;
     let buffer_label = match &config.buffer_size {
         cpal::BufferSize::Default => "default".to_string(),

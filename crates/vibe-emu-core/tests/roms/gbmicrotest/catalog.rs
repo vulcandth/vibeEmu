@@ -1,6 +1,7 @@
 //! GBMicrotest from the pinned c-sp bundle, using HRAM and source-audited probe results.
 //! Upstream verifies DMG hardware; the DMG-CPU-08 board may carry revision B or C.
 use crate::common;
+use vibe_emu_core::debug::Region;
 mod probes;
 
 use std::collections::BTreeSet;
@@ -47,41 +48,48 @@ fn run_case(path: &Path, revision: DmgRevision) -> Result<(), String> {
         return probes::run(name, rom, revision);
     }
     let mut gb = GameBoy::new(Model::Dmg(revision));
-    gb.mmu.load_cart(Cartridge::from_bytes(rom));
-    while gb.cpu.cycles < MAX_CYCLES {
+    gb.load_cart(Cartridge::from_bytes(rom));
+    while gb.elapsed_dots() < MAX_CYCLES {
         // Observe the result-store instruction, rather than accepting an
         // uninitialized HRAM byte or bytes copied there as DMA test code.
         // Both macros.inc:test_end2 and the MBC tests use LDH [$82],A.
-        let result_store = !gb.cpu.halted
-            && !gb.cpu.stopped
-            && gb.mmu.read_byte(gb.cpu.pc) == 0xe0
-            && gb.mmu.read_byte(gb.cpu.pc.wrapping_add(1)) == 0x82
-            && matches!(gb.cpu.a, 1 | 0xff);
-        gb.cpu.step(&mut gb.mmu);
+        let result_store = !gb.inspect().cpu().halted
+            && !gb.inspect().cpu().stopped
+            && gb.inspect().peek(gb.inspect().cpu().pc) == 0xe0
+            && gb.inspect().peek(gb.inspect().cpu().pc.wrapping_add(1)) == 0x82
+            && matches!(gb.inspect().cpu().a, 1 | 0xff);
+        gb.step();
         if result_store {
             // Only FF82 is authoritative: some failures intentionally store
             // identical actual/expected bytes in FF80 and FF81.
-            return match gb.mmu.hram[2] {
+            return match gb.inspect().region(Region::HighRam).unwrap()[2] {
                 1 => Ok(()),
                 0xff => Err(format!(
                     "reported failure: actual={:02X}, expected={:02X}, PC={:04X}, cycles={}",
-                    gb.mmu.hram[0], gb.mmu.hram[1], gb.cpu.pc, gb.cpu.cycles
+                    gb.inspect().region(Region::HighRam).unwrap()[0],
+                    gb.inspect().region(Region::HighRam).unwrap()[1],
+                    gb.inspect().cpu().pc,
+                    gb.elapsed_dots()
                 )),
                 value => Err(format!("result store did not complete: FF82={value:02X}")),
             };
         }
-        if gb.cpu.stopped || gb.cpu.faulted {
+        if gb.inspect().cpu().stopped || gb.inspect().cpu().faulted {
             return Err(format!(
                 "CPU {} at PC={:04X}",
-                if gb.cpu.stopped { "stopped" } else { "faulted" },
-                gb.cpu.pc
+                if gb.inspect().cpu().stopped {
+                    "stopped"
+                } else {
+                    "faulted"
+                },
+                gb.inspect().cpu().pc
             ));
         }
     }
     Err(format!(
         "no completion after {MAX_CYCLES} cycles: PC={:04X}, HRAM={:02X?}",
-        gb.cpu.pc,
-        &gb.mmu.hram[..3]
+        gb.inspect().cpu().pc,
+        &gb.inspect().region(Region::HighRam).unwrap()[..3]
     ))
 }
 

@@ -287,7 +287,7 @@ impl VibeEmuApp {
                 self.ui_config.show_sgb_border = true;
                 self.ui_config.dmg_palette = None;
                 if let Ok(mut gb) = self.gb.lock() {
-                    gb.mmu.ppu.set_dmg_palette(if self.dmg_neutral {
+                    gb.set_dmg_palette(if self.dmg_neutral {
                         [0xffffff, 0xaaaaaa, 0x555555, 0]
                     } else {
                         [0x9bbc0f, 0x8bac0f, 0x306230, 0x0f380f]
@@ -590,7 +590,7 @@ impl VibeEmuApp {
         let mut palette = self
             .gb
             .lock()
-            .map(|gb| gb.mmu.ppu.dmg_palette())
+            .map(|gb| gb.inspect().dmg_palette())
             .unwrap_or([0xffffff, 0xaaaaaa, 0x555555, 0]);
         let original = palette;
         ui.horizontal(|ui| {
@@ -625,7 +625,7 @@ impl VibeEmuApp {
         if original != palette {
             self.ui_config.dmg_palette = Some(palette);
             if let Ok(mut gb) = self.gb.lock() {
-                gb.mmu.ppu.set_dmg_palette(palette);
+                gb.set_dmg_palette(palette);
             }
             self.save_ui_config();
         }

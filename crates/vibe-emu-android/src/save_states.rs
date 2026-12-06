@@ -35,9 +35,12 @@ impl EmulatorHandle {
                 _ => return Err(std::io::Error::other("Invalid state operation")),
             }
             if matches!(operation, 2 | 3) {
-                self.audio = self.gb.mmu.apu.enable_output(44_100);
+                self.audio = self.gb.enable_audio(44_100);
                 for player in 0..4 {
-                    self.gb.mmu.input.set_player_state(player, 0xff);
+                    self.gb.restore_buttons(
+                        crate::Player::from_index(player).unwrap(),
+                        crate::Buttons::default(),
+                    );
                 }
                 self.copy_frame();
             }

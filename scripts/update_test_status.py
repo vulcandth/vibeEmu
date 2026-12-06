@@ -174,6 +174,9 @@ def categorize_tests(
         if hint.startswith("doc/"):
             category = "Doc Tests"
             module = full_name.split(" - ", 1)[0]
+        elif hint.startswith("unit/") and full_name.startswith("hardware_tests::"):
+            category = "Integration Tests"
+            module = full_name.split("::")[1]
         elif hint.startswith("unit/"):
             category = "Unit Tests"
             module = f"{hint[5:]} / {module}"

@@ -226,22 +226,23 @@ fn multiple_sequential_transfers() {
 #[test]
 fn sb_output_captures_writes() {
     let mut serial = Serial::new(Model::default());
-
-    serial.write(0xFF01, 0x41); // 'A'
-    serial.write(0xFF01, 0x42); // 'B'
-    serial.write(0xFF01, 0x43); // 'C'
-
-    let output = serial.take_sb_output();
-    assert_eq!(output, vec![0x41, 0x42, 0x43]);
-
-    // Should be cleared after take
-    assert!(serial.peek_sb_output().is_empty());
+    let (tx, rx) = std::sync::mpsc::channel();
+    serial.observer = Some(Box::new(move |event| tx.send(event).unwrap()));
+    for byte in b"ABC" {
+        serial.write(0xff01, *byte);
+    }
+    assert_eq!(
+        rx.try_iter().collect::<Vec<_>>(),
+        (*b"ABC").map(super::SerialEvent::DataWrite)
+    );
 }
 
 #[test]
 fn out_buf_captures_completed_transfers() {
     let responses = RecordingLinkPort::new([0x11, 0x22]);
     let mut serial = Serial::new(Model::default());
+    let (tx, rx) = std::sync::mpsc::channel();
+    serial.observer = Some(Box::new(move |event| tx.send(event).unwrap()));
     serial.connect(Box::new(responses));
 
     serial.write(0xFF01, 0xAA);
@@ -253,8 +254,16 @@ fn out_buf_captures_completed_transfers() {
     serial.write(0xFF02, 0x81);
     serial.step(4096, 8192, false, &mut if_reg);
 
-    let output = serial.take_output();
-    assert_eq!(output, vec![0xAA, 0xBB]);
+    use super::SerialEvent::{DataWrite, Transmitted};
+    assert_eq!(
+        rx.try_iter().collect::<Vec<_>>(),
+        [
+            DataWrite(0xaa),
+            Transmitted(0xaa),
+            DataWrite(0xbb),
+            Transmitted(0xbb)
+        ]
+    );
 }
 
 #[test]

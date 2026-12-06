@@ -1108,28 +1108,47 @@ impl std::fmt::Debug for Apu {
 }
 
 /// Lightweight snapshot of APU state for test diagnostics.
-#[doc(hidden)]
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct ApuDebugState {
+    /// Sound power and channel status register (NR52).
     pub nr52: u8,
+    /// Channel 1 digital enable flag.
     pub ch1_enabled: bool,
+    /// Channel 1 output activity flag.
     pub ch1_active: bool,
+    /// Channel 1 analog DAC enable.
     pub ch1_dac_enabled: bool,
+    /// Channel 1 remaining length counter.
     pub ch1_length: u8,
+    /// Channel 1 length counter clock enable.
     pub ch1_length_enable: bool,
+    /// Channel 2 digital enable flag.
     pub ch2_enabled: bool,
+    /// Channel 2 output activity flag.
     pub ch2_active: bool,
+    /// Channel 2 analog DAC enable.
     pub ch2_dac_enabled: bool,
+    /// Channel 2 remaining length counter.
     pub ch2_length: u8,
+    /// Channel 2 length counter clock enable.
     pub ch2_length_enable: bool,
+    /// Channel 3 digital enable flag.
     pub ch3_enabled: bool,
+    /// Channel 3 analog DAC enable.
     pub ch3_dac_enabled: bool,
+    /// Channel 3 remaining length counter.
     pub ch3_length: u16,
+    /// Channel 3 length counter clock enable.
     pub ch3_length_enable: bool,
+    /// Channel 4 digital enable flag.
     pub ch4_enabled: bool,
+    /// Channel 4 analog DAC enable.
     pub ch4_dac_enabled: bool,
+    /// Channel 4 remaining length counter.
     pub ch4_length: u8,
+    /// Channel 4 length counter clock enable.
     pub ch4_length_enable: bool,
+    /// Current eight-step frame sequencer phase.
     pub sequencer_step: u8,
 }
 
@@ -1347,23 +1366,6 @@ impl Apu {
 
     /// Enable lock-free audio output and return a consumer handle that can be
     /// drained by the audio backend.
-    ///
-    /// # Examples
-    ///
-    /// ```
-    /// use vibe_emu_core::apu::Apu;
-    /// use vibe_emu_core::hardware::Model;
-    ///
-    /// let mut apu = Apu::new(Model::default());
-    /// let consumer = apu.enable_output(44_100);
-    ///
-    /// // The consumer can be sent to an audio callback thread.
-    /// // After the APU produces samples, drain them:
-    /// while let Some((left, right)) = consumer.pop_stereo() {
-    ///     // send left/right to the audio device
-    ///     let _ = (left, right);
-    /// }
-    /// ```
     pub fn enable_output(&mut self, sample_rate: u32) -> AudioConsumer {
         self.set_sample_rate(sample_rate);
         let capacity_frames = Self::max_frames_for_rate(sample_rate);
@@ -3862,29 +3864,30 @@ impl Apu {
         }
     }
 
+    pub(crate) fn channel_samples(&self) -> [u8; 4] {
+        [
+            self.ch1.peek_sample() & 15,
+            self.ch2.peek_sample() & 15,
+            self.ch3.peek_sample() & 15,
+            self.ch4.peek_sample() & 15,
+        ]
+    }
+
     fn refresh_pcm_regs(&mut self) {
-        let mut samples = [0u8; 4];
+        let samples = self.channel_samples();
         let mut active = [false; 4];
 
-        let ch1_sample = self.ch1.peek_sample() & 0x0F;
         let ch1_active = self.ch1.enabled && self.ch1.dac_enabled && !self.ch1.sample_surpressed;
-        samples[0] = ch1_sample;
         active[0] = ch1_active;
 
-        let ch2_sample = self.ch2.peek_sample() & 0x0F;
         let ch2_active = self.ch2.enabled && self.ch2.dac_enabled && !self.ch2.sample_surpressed;
-        samples[1] = ch2_sample;
         active[1] = ch2_active;
 
-        let ch3_sample = self.ch3.peek_sample() & 0x0F;
         let ch3_active =
             self.ch3.enabled && self.ch3.dac_enabled && !self.ch3.sample_suppressed.get();
-        samples[2] = ch3_sample;
         active[2] = ch3_active;
 
-        let ch4_sample = self.ch4.peek_sample() & 0x0F;
         let ch4_active = self.ch4.enabled && self.ch4.dac_enabled && !self.ch4.sample_suppressed;
-        samples[3] = ch4_sample;
         active[3] = ch4_active;
 
         let mut mask = [0xFFu8; 2];

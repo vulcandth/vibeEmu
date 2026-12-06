@@ -1,5 +1,7 @@
 //! Tests built from the authors' assembly sources by scripts/prepare_shootout_roms.sh.
 use crate::common;
+use vibe_emu_core::debug::Region;
+use vibe_emu_core::gameboy::FrameSource;
 
 use libtest_mimic::Trial;
 use std::{fs, path::Path};
@@ -8,28 +10,33 @@ use vibe_emu_core::{cartridge::Cartridge, gameboy::GameBoy, hardware::Model};
 fn tpp1(gb: &mut GameBoy, _: &Path) {
     // Let the ROM initialize HRAM before looking for its completed-run counter.
     common::run_frames(gb, 160);
-    assert_eq!(gb.mmu.read_byte(0xff92), 0);
+    assert_eq!(gb.inspect().peek(0xff92), 0);
     for _ in 0..700 {
         // A advances the initial report, selects "Run all tests", and pages text.
         common::press(gb, 0x10);
         common::run_frames(gb, 4);
-        if gb.mmu.read_byte(0xff92) == 1 {
+        if gb.inspect().peek(0xff92) == 1 {
             // RunAllTests increments hComplianceTestRun before copying the
             // three-byte error count. Give it time to finish that copy.
             common::run_frames(gb, 1);
-            assert_eq!(&gb.mmu.hram[0x13..0x16], &[0; 3], "TPP1 compliance errors");
+            assert_eq!(
+                &gb.inspect().region(Region::HighRam).unwrap()[0x13..0x16],
+                &[0; 3],
+                "TPP1 compliance errors"
+            );
             return;
         }
     }
-    panic!("TPP1 did not complete RunAllTests, PC={:04x}", gb.cpu.pc);
+    panic!(
+        "TPP1 did not complete RunAllTests, PC={:04x}",
+        gb.inspect().cpu().pc
+    );
 }
 
 fn redfromoam(gb: &mut GameBoy, _: &Path) {
-    gb.mmu
-        .ppu
-        .set_dmg_palette([0xffffff, 0xaaaaaa, 0x555555, 0]);
+    gb.set_dmg_palette([0xffffff, 0xaaaaaa, 0x555555, 0]);
     common::run_frames(gb, 100);
-    let pixels = gb.mmu.ppu.framebuffer();
+    let pixels = gb.inspect().lcd_pixels();
     // The DMA-conflicted test objects must fetch the same flipped $FF tile
     // and inverted OBP1 as the control objects. Only row four has opaque dots.
     for top in [64, 80] {
@@ -58,9 +65,9 @@ fn sgbears(gb: &mut GameBoy, dir: &Path, delay: u8, image: &str) {
     let (w, h, rgb) = common::load_png_rgb(dir.join(image));
     assert_eq!((w, h), (256, 224));
     for (i, (&p, &color)) in gb
-        .mmu
-        .ppu
-        .display_framebuffer()
+        .frame(FrameSource::Display)
+        .contiguous_pixels()
+        .unwrap()
         .iter()
         .zip(rgb.iter())
         .enumerate()
