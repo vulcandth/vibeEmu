@@ -496,16 +496,15 @@ fn mbc1_breakpoint_uses_the_actual_lower_window() {
 fn observed_and_batched_double_speed_agree_on_dot_deadlines() {
     let mut rom = vec![0; 0x8000];
     rom[0x143] = 0x80;
+    rom[0x147] = 0x0f;
     rom[0x100..0x10c].copy_from_slice(&[
         0x3e, 1, 0xe0, 0x4d, 0x10, 0, 0x21, 0, 0xc0, 0x34, 0x18, 0xfd,
     ]);
     let make = || {
-        GameBoy::with_cartridge(
-            Model::from_cgb_flag(true),
-            Cartridge::try_from_bytes(rom.clone()).unwrap(),
-            None,
-        )
-        .unwrap()
+        let mut cart = Cartridge::try_from_bytes(rom.clone()).unwrap();
+        // A short cartridge second exercises rollovers during the speed switch.
+        cart.set_mbc3_rtc_divisor_offset(4_096 - 4_194_304).unwrap();
+        GameBoy::with_cartridge(Model::from_cgb_flag(true), cart, None).unwrap()
     };
     let mut fast = make();
     let mut observed = make();
@@ -514,6 +513,17 @@ fn observed_and_batched_double_speed_agree_on_dot_deadlines() {
         assert_eq!(fast.run_for_dots(budget), observed.run_for_dots(budget));
         assert_eq!(fast.inspect().cpu(), observed.inspect().cpu());
         assert_eq!(fast.inspect().timer(), observed.inspect().timer());
+        assert_eq!(fast.inspect().rtc(), observed.inspect().rtc());
+        let Some(vibe_emu_core::cartridge::RtcSnapshot::Mbc3 {
+            live,
+            subsecond_ticks,
+            ..
+        }) = fast.inspect().rtc()
+        else {
+            panic!("expected an MBC3 clock")
+        };
+        assert_eq!(u64::from(live.seconds), fast.elapsed_dots() / 4_096);
+        assert_eq!(u64::from(subsecond_ticks), fast.elapsed_dots() % 4_096);
         assert_eq!(fast.inspect().peek(0xc000), observed.inspect().peek(0xc000));
         assert_eq!(fast.inspect().lcd_pixels(), observed.inspect().lcd_pixels());
     }
@@ -755,4 +765,36 @@ fn tpp1_battery_round_trips_and_rejects_an_invalid_rtc_sidecar() {
         Cartridge::from_file(path).unwrap_err().kind(),
         std::io::ErrorKind::InvalidData
     );
+}
+
+#[test]
+fn mbc3_calibration_is_cartridge_specific_and_restored_by_checkpoints() {
+    let mut untimed = Cartridge::try_from_bytes(vec![0; 0x8000]).unwrap();
+    assert_eq!(untimed.mbc3_rtc_divisor_offset(), None);
+    assert_eq!(
+        untimed.set_mbc3_rtc_divisor_offset(0).unwrap_err().kind(),
+        std::io::ErrorKind::InvalidInput
+    );
+    let mut rom = vec![0; 0x8000];
+    rom[0x147] = 0x0f;
+    let mut cart = Cartridge::try_from_bytes(rom.clone()).unwrap();
+    assert_eq!(cart.mbc3_rtc_divisor_offset(), Some(0));
+    cart.set_mbc3_rtc_divisor_offset(-69).unwrap();
+    for invalid in [i32::MIN, -4_194_304] {
+        assert!(cart.set_mbc3_rtc_divisor_offset(invalid).is_err());
+    }
+    let mut gb = GameBoy::with_cartridge(Model::Agb, cart, None).unwrap();
+    gb.step();
+    let phase = gb.inspect().rtc();
+    let state = gb.save_state_at(UNIX_EPOCH).unwrap();
+    gb.reset_power_on();
+    assert_eq!(gb.cartridge().unwrap().mbc3_rtc_divisor_offset(), Some(-69));
+    let mut other =
+        GameBoy::with_cartridge(Model::Agb, Cartridge::try_from_bytes(rom).unwrap(), None).unwrap();
+    other.load_state(&state).unwrap();
+    assert_eq!(
+        other.cartridge().unwrap().mbc3_rtc_divisor_offset(),
+        Some(-69)
+    );
+    assert_eq!(other.inspect().rtc(), phase);
 }
