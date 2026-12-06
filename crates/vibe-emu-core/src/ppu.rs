@@ -2252,9 +2252,10 @@ impl Ppu {
             } else {
                 5u16.saturating_sub(fetch_position & 7)
             };
-            // OAM supplies tile and flags after BG releases the fetcher and
-            // before either tile-data plane is read from VRAM.
-            attribute_dots[idx] = trigger + wait + 2;
+            // The native color OBJ reads the OAM word on the handoff from
+            // the BG fetcher. Convert that edge to the bus-visible dot using
+            // the LCD/CPU phase, including an LCD left running through STOP.
+            attribute_dots[idx] = trigger + wait - 1 + self.cgb_register_phase();
             let mut cost = wait + 6;
             if !self.cgb()
                 && let Some(off) = events[at_trigger..].iter().find(|e| e.val & 2 == 0)

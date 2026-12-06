@@ -343,6 +343,37 @@ fn disabled_window_glitch_resets_at_new_frame_and_lcd_disable() {
 }
 
 #[test]
+fn native_obj_latches_the_contending_dma_word_at_the_fetch_handoff() {
+    // An OBJ at raw X=45 with SCX=0 can take over the BG fetcher immediately.
+    // A timed WRAM-to-OAM transfer distinguishes adjacent words at this edge.
+    for model in [Model::Cgb(CgbRevision::RevC), Model::Agb] {
+        for (double_speed, started_double, latch_dot) in
+            [(false, false, 51), (true, true, 50), (true, false, 49)]
+        {
+            let mut ppu = Ppu::new(model);
+            ppu.write_reg(0xff40, 0x93);
+            ppu.cgb_double_speed = double_speed;
+            ppu.cgb_lcd_started_double_speed = started_double;
+            ppu.oam[..4].copy_from_slice(&[16, 45, 1, 0]);
+            ppu.oam[0x20..0x24].copy_from_slice(&[2, 0x40, 3, 0x20]);
+            ppu.skip_startup_for_test();
+            let mut interrupts = 0;
+            ppu.step(456 + 80, &mut interrupts);
+            assert_eq!(ppu.sprite_count, 1);
+            ppu.oam_dma_current_dest = 0x20;
+            ppu.step(latch_dot - 1, &mut interrupts);
+            assert!(!ppu.line_sprites[0].fetched);
+            ppu.step(1, &mut interrupts);
+            ppu.oam_dma_current_dest = 0x22;
+            ppu.step(2, &mut interrupts);
+            let sprite = ppu.line_sprites[0];
+            assert!(sprite.fetched);
+            assert_eq!((sprite.tile, sprite.flags), (2, 0x40));
+        }
+    }
+}
+
+#[test]
 fn sprite_tiles_do_not_depend_on_background_scroll() {
     for model in [Model::default(), Model::Cgb(CgbRevision::default())] {
         for scx in 0..8 {
