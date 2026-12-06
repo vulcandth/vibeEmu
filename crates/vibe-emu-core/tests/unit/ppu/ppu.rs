@@ -343,6 +343,70 @@ fn disabled_window_glitch_resets_at_new_frame_and_lcd_disable() {
 }
 
 #[test]
+fn obj_stalls_do_not_advance_the_window_x_comparator() {
+    let objects = [32, 40, 48, 56, 68, 69, 70, 80];
+    let schedule = |enable_window| {
+        let mut ppu = Ppu::new(Model::Agb);
+        ppu.write_reg(0xff4a, 0);
+        ppu.write_reg(0xff4b, 69);
+        ppu.write_reg(0xff40, if enable_window { 0xb3 } else { 0x93 });
+        for (&raw_x, entry) in objects.iter().zip(ppu.oam.as_chunks_mut::<4>().0) {
+            *entry = [16, raw_x, 1, 0];
+        }
+        ppu.skip_startup_for_test();
+        ppu.step(456 + 80, &mut 0);
+        assert_eq!(ppu.sprite_count, objects.len());
+        assert_eq!(ppu.mode3_window_restart.is_some(), enable_window);
+        ppu.line_sprites[..objects.len()]
+            .iter()
+            .map(|s| s.fetch_t)
+            .collect::<Vec<_>>()
+    };
+    let bg = schedule(false);
+    let window = schedule(true);
+    for ((x, before), after) in objects.into_iter().zip(bg).zip(window) {
+        // OBJ X is screen X+8, while WX is screen X+7. The first
+        // object inside the window therefore has raw X = WX+1.
+        if x <= 69 {
+            assert_eq!(before, after, "raw X={x}");
+        } else {
+            assert!(after > before, "raw X={x}");
+        }
+    }
+}
+
+#[test]
+fn native_obj_latches_the_contending_dma_word_at_the_fetch_handoff() {
+    // An OBJ at raw X=45 with SCX=0 can take over the BG fetcher immediately.
+    // A timed WRAM-to-OAM transfer distinguishes adjacent words at this edge.
+    for model in [Model::Cgb(CgbRevision::RevC), Model::Agb] {
+        for (double_speed, started_double, latch_dot) in
+            [(false, false, 51), (true, true, 50), (true, false, 49)]
+        {
+            let mut ppu = Ppu::new(model);
+            ppu.write_reg(0xff40, 0x93);
+            ppu.cgb_double_speed = double_speed;
+            ppu.cgb_lcd_started_double_speed = started_double;
+            ppu.oam[..4].copy_from_slice(&[16, 45, 1, 0]);
+            ppu.oam[0x20..0x24].copy_from_slice(&[2, 0x40, 3, 0x20]);
+            ppu.skip_startup_for_test();
+            let mut interrupts = 0;
+            ppu.step(456 + 80, &mut interrupts);
+            assert_eq!(ppu.sprite_count, 1);
+            ppu.oam_dma_current_dest = 0x20;
+            ppu.step(latch_dot - 1, &mut interrupts);
+            assert!(!ppu.line_sprites[0].fetched);
+            ppu.step(1, &mut interrupts);
+            ppu.oam_dma_current_dest = 0x22;
+            ppu.step(2, &mut interrupts);
+            let sprite = ppu.line_sprites[0];
+            assert!(sprite.fetched);
+            assert_eq!((sprite.tile, sprite.flags), (2, 0x40));
+        }
+    }
+}
+
+#[test]
 fn sprite_tiles_do_not_depend_on_background_scroll() {
     for model in [Model::default(), Model::Cgb(CgbRevision::default())] {
         for scx in 0..8 {
@@ -424,6 +488,65 @@ fn visible_sprites_are_not_dropped_by_fetch_timing() {
                         );
                     }
                 }
+            }
+        }
+    }
+}
+
+#[test]
+fn fine_scroll_comparator_samples_the_cpu_write_edge() {
+    for model in [Model::default(), Model::Cgb(CgbRevision::RevC), Model::Agb] {
+        for double_speed in [false, true] {
+            if double_speed && !model.is_cgb() {
+                continue;
+            }
+            for fine in 1..8 {
+                let render = |write_dot: u16| {
+                    let mut ppu = Ppu::new(model);
+                    ppu.cgb_double_speed = double_speed;
+                    ppu.write_reg(0xff40, 0x91);
+                    ppu.write_reg(0xff47, 0xe4);
+                    ppu.cgb_bg_color_table[..4].copy_from_slice(&[0, 1, 2, 3]);
+                    ppu.write_reg(0xff43, fine);
+                    for row in 0..8 {
+                        ppu.vram[0][2 * row] = 0xa8;
+                    }
+                    for col in 0..32 {
+                        ppu.vram[0][0x1800 + col] = u8::from(col % 4 != 0);
+                    }
+                    ppu.skip_startup_for_test();
+                    let mut interrupts = 0;
+                    ppu.step(456 + 80 + write_dot, &mut interrupts);
+                    ppu.write_reg(0xff43, 0);
+                    let duration = ppu.mode3_target_cycles;
+                    ppu.step(300, &mut interrupts);
+                    // Ignore the initial prefetched tile. Compare three whole
+                    // map periods after the coarse scroll write has settled.
+                    (duration, ppu.framebuffer[192..288].to_vec())
+                };
+                // Writing zero after the counter passed zero forces an eight-dot
+                // wrap, unless the old fine-scroll value has already matched.
+                let cutoff = u16::from(fine)
+                    + if !model.is_cgb() {
+                        6
+                    } else if double_speed {
+                        5
+                    } else {
+                        4
+                    };
+                let early_pixels = render(2).1;
+                let late_pixels = render(16).1;
+                assert_ne!(early_pixels, late_pixels);
+                assert_eq!(
+                    render(cutoff - 1),
+                    (180, early_pixels),
+                    "{model:?}, speed={double_speed}, fine={fine}"
+                );
+                assert_eq!(
+                    render(cutoff),
+                    (172 + u16::from(fine), late_pixels),
+                    "{model:?}, speed={double_speed}, fine={fine}"
+                );
             }
         }
     }

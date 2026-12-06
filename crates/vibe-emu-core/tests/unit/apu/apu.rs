@@ -842,6 +842,24 @@ fn nr44_length_enable_read_write() {
 }
 
 #[test]
+fn checkpoint_accepts_envelope_delay_before_the_sequencer_clock() {
+    let model = Model::Agb;
+    let mut apu = Apu::new(model);
+    apu.write_reg(0xff26, 0x80);
+    apu.sequencer.step = 6;
+    for (envelope, trigger) in [(0xff12, 0xff14), (0xff17, 0xff19), (0xff21, 0xff23)] {
+        apu.write_reg(envelope, 0xf0);
+        apu.write_reg(trigger, 0x80);
+    }
+    assert_eq!(apu.ch1.envelope.timer, 9);
+    assert_eq!(apu.ch2.envelope.timer, 9);
+    assert_eq!(apu.ch4.envelope.timer, 9);
+    assert!(apu.validate_state(model));
+    apu.ch4.envelope.timer = 10;
+    assert!(!apu.validate_state(model));
+}
+
+#[test]
 fn nr12_period_zero_sets_timer_to_8() {
     let mut apu = Apu::new(Model::default());
     apu.write_reg(0xFF26, 0x80);

@@ -455,3 +455,80 @@ fn mbc1_multicart_uses_headers_at_game_slot_boundaries() {
         assert_eq!(cart.read(0x4200), if multicart { 17 } else { 33 });
     }
 }
+
+#[test]
+fn mbc3_calibration_preserves_phase_and_independent_battery_time_policy() {
+    let mut rom = vec![0; 0x8000];
+    rom[0x147] = 0x0f;
+    let mut cart = Cartridge::from_bytes(rom);
+    let nominal = RTC_CYCLES_PER_SECOND;
+    cart.step_rtc_dots(nominal / 2, nominal);
+    let image = cart.export_battery(UNIX_EPOCH).unwrap();
+    for offset in [-69, 69, i32::MAX] {
+        cart.set_mbc3_rtc_divisor_offset(offset).unwrap();
+        cart.import_battery(&image, BatteryClock::Emulated).unwrap();
+        let divisor = nominal.checked_add_signed(offset).unwrap();
+        let half = divisor / 2;
+        assert_eq!(cart.rtc_mut().unwrap().subsecond_cycles, half);
+        assert_eq!(cart.export_battery(UNIX_EPOCH).unwrap().rtc.unwrap()[17], 0);
+        cart.step_rtc_dots(divisor - half - 1, nominal);
+        assert_eq!(cart.rtc_mut().unwrap().regs.seconds, 0);
+        cart.step_rtc_dots(1, nominal);
+        assert_eq!(cart.rtc_mut().unwrap().regs.seconds, 1);
+        cart.import_battery(
+            &image,
+            BatteryClock::CatchUpTo(UNIX_EPOCH + Duration::from_secs(1)),
+        )
+        .unwrap();
+        let phase = u64::from(half) + u64::from(nominal);
+        let rtc = cart.rtc_mut().unwrap();
+        assert_eq!(u64::from(rtc.regs.seconds), phase / u64::from(divisor));
+        assert_eq!(u64::from(rtc.subsecond_cycles), phase % u64::from(divisor));
+    }
+    cart.set_mbc3_rtc_divisor_offset(0).unwrap();
+    cart.import_battery(&image, BatteryClock::Emulated).unwrap();
+    cart.set_mbc3_rtc_divisor_offset(64).unwrap();
+    assert_eq!(cart.rtc_mut().unwrap().subsecond_cycles, (nominal + 64) / 2);
+    let rtc = cart.rtc_mut().unwrap();
+    rtc.write_register(0x0c, 0x40);
+    rtc.step(nominal, nominal);
+    assert_eq!(rtc.subsecond_cycles, (nominal + 64) / 2);
+    rtc.write_register(0x0c, 0);
+    rtc.write_register(0x08, 0);
+    cart.set_mbc3_rtc_divisor_offset(1 - nominal as i32)
+        .unwrap();
+    cart.step_rtc_dots(513 * 86_400 + 42, nominal);
+    let regs = cart.rtc_mut().unwrap().regs;
+    assert_eq!((regs.days, regs.seconds, regs.carry), (1, 42, true));
+}
+
+#[test]
+fn mbc30_calibration_validates_checkpoints_and_preserves_unchanged_phase() {
+    let mut rom = vec![0; 0x8000];
+    rom[0x147] = 0x10;
+    rom[0x149] = 5; // 64 KiB of SRAM selects MBC30.
+    let current = Cartridge::from_bytes(rom.clone());
+    let mut cart = Cartridge::from_bytes(rom);
+    assert_eq!(cart.mbc, MbcType::Mbc30);
+    let model = crate::hardware::Model::Sgb;
+    cart.set_mbc3_rtc_divisor_offset(128).unwrap();
+    cart.step_rtc_dots(1, model.clock_hz());
+    let remainder = cart.rtc_mut().unwrap().dot_remainder;
+    assert_ne!(remainder, 0);
+    cart.set_mbc3_rtc_divisor_offset(128).unwrap();
+    assert_eq!(cart.rtc_mut().unwrap().dot_remainder, remainder);
+    assert_eq!(cart.mbc3_rtc_divisor_offset(), Some(128));
+    cart.rtc_mut().unwrap().subsecond_cycles = RTC_CYCLES_PER_SECOND + 127;
+    assert!(cart.validate_state(&current, model));
+    cart.rtc_mut().unwrap().subsecond_cycles += 1;
+    assert!(!cart.validate_state(&current, model));
+    cart.rtc_mut().unwrap().divisor_offset = i32::MIN;
+    assert!(!cart.validate_state(&current, model));
+
+    let mut old = serde_json::to_value(Mbc3Rtc::new(UNIX_EPOCH)).unwrap();
+    old.as_object_mut().unwrap().remove("divisor_offset");
+    assert_eq!(
+        serde_json::from_value::<Mbc3Rtc>(old).unwrap().divisor(),
+        RTC_CYCLES_PER_SECOND
+    );
+}
