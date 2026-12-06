@@ -429,6 +429,65 @@ fn visible_sprites_are_not_dropped_by_fetch_timing() {
     }
 }
 
+#[test]
+fn fine_scroll_comparator_samples_the_cpu_write_edge() {
+    for model in [Model::default(), Model::Cgb(CgbRevision::RevC), Model::Agb] {
+        for double_speed in [false, true] {
+            if double_speed && !model.is_cgb() {
+                continue;
+            }
+            for fine in 1..8 {
+                let render = |write_dot: u16| {
+                    let mut ppu = Ppu::new(model);
+                    ppu.cgb_double_speed = double_speed;
+                    ppu.write_reg(0xff40, 0x91);
+                    ppu.write_reg(0xff47, 0xe4);
+                    ppu.cgb_bg_color_table[..4].copy_from_slice(&[0, 1, 2, 3]);
+                    ppu.write_reg(0xff43, fine);
+                    for row in 0..8 {
+                        ppu.vram[0][2 * row] = 0xa8;
+                    }
+                    for col in 0..32 {
+                        ppu.vram[0][0x1800 + col] = u8::from(col % 4 != 0);
+                    }
+                    ppu.skip_startup_for_test();
+                    let mut interrupts = 0;
+                    ppu.step(456 + 80 + write_dot, &mut interrupts);
+                    ppu.write_reg(0xff43, 0);
+                    let duration = ppu.mode3_target_cycles;
+                    ppu.step(300, &mut interrupts);
+                    // Ignore the initial prefetched tile. Compare three whole
+                    // map periods after the coarse scroll write has settled.
+                    (duration, ppu.framebuffer[192..288].to_vec())
+                };
+                // Writing zero after the counter passed zero forces an eight-dot
+                // wrap, unless the old fine-scroll value has already matched.
+                let cutoff = u16::from(fine)
+                    + if !model.is_cgb() {
+                        6
+                    } else if double_speed {
+                        5
+                    } else {
+                        4
+                    };
+                let early_pixels = render(2).1;
+                let late_pixels = render(16).1;
+                assert_ne!(early_pixels, late_pixels);
+                assert_eq!(
+                    render(cutoff - 1),
+                    (180, early_pixels),
+                    "{model:?}, speed={double_speed}, fine={fine}"
+                );
+                assert_eq!(
+                    render(cutoff),
+                    (172 + u16::from(fine), late_pixels),
+                    "{model:?}, speed={double_speed}, fine={fine}"
+                );
+            }
+        }
+    }
+}
+
 // Rewriting SCX without changing its value must leave both the background
 // coordinates and sprite output alone, including while OBJ fetches stall the
 // pixel pipeline. Games can repeat the same scroll write on every scanline.

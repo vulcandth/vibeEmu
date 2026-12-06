@@ -3752,8 +3752,7 @@ impl Ppu {
                         // LCD startup skips the first DMG fetcher dot.
                         let first_pop =
                             4 - u16::from(!self.cgb() && self.lcd_startup_blank && self.ly == 0);
-                        let compare_dot =
-                            self.mode_clock + u16::from(self.cgb() && !self.cgb_double_speed);
+                        let compare_dot = self.mode_clock + self.fine_scx_write_delay();
                         let elapsed = compare_dot.saturating_sub(first_pop);
                         let discard = self.mode3_fine_discard.unwrap_or_else(|| {
                             self.mode3_target_cycles.saturating_sub(
@@ -5717,6 +5716,12 @@ impl Ppu {
             || self.dmg_obp1_event_count != 0
     }
 
+    // At normal CGB speed the fine-scroll comparator samples before a CPU
+    // write on the same dot. Mode 3 duration and FIFO output use the same edge.
+    fn fine_scx_write_delay(&self) -> u16 {
+        u16::from(self.cgb() && !self.cgb_double_speed)
+    }
+
     fn scroll_at_dot(base: u8, events: &[Mode3RegEvent], dot: u16) -> u8 {
         events
             .iter()
@@ -5981,7 +5986,12 @@ impl Ppu {
                 }
                 if position < -8 {
                     let next_scx = Self::scroll_at_dot(self.mode3_scx_base, scx_events, t + 1);
-                    if position & 7 == i16::from(scx & 7)
+                    let fine_scx = Self::scroll_at_dot(
+                        self.mode3_scx_base,
+                        scx_events,
+                        t - self.fine_scx_write_delay(),
+                    );
+                    if position & 7 == i16::from(fine_scx & 7)
                         && (self.cgb() || (scx ^ next_scx) & 7 == 0)
                     {
                         position = -8;
