@@ -1,4 +1,5 @@
 /target
+/lcov.info
 **/target/
 *.gbc
 *.sav

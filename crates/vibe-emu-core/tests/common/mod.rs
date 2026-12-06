@@ -4,7 +4,7 @@ pub mod models;
 
 use std::collections::HashMap;
 use std::fs::{self, File};
-use std::io::BufReader;
+use std::io::{self, BufReader, Write};
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex, OnceLock};
 use std::thread;
@@ -48,24 +48,9 @@ fn try_download_bytes(url: &str) -> Result<Vec<u8>, String> {
     let mut last_error = String::new();
 
     for attempt in 1..=DOWNLOAD_ATTEMPTS {
-        let response = http_client().get(url).send();
-        match response {
-            Ok(resp) => {
-                let status = resp.status();
-                if status.is_success() {
-                    match resp.bytes() {
-                        Ok(bytes) => return Ok(bytes.to_vec()),
-                        Err(err) => {
-                            last_error = format!("failed to read response body: {err}");
-                        }
-                    }
-                } else {
-                    last_error = format!("unexpected status {status}");
-                }
-            }
-            Err(err) => {
-                last_error = err.to_string();
-            }
+        match fetch_bytes(http_client().get(url)) {
+            Ok(bytes) => return Ok(bytes),
+            Err(error) => last_error = error,
         }
 
         if attempt < DOWNLOAD_ATTEMPTS {
@@ -77,6 +62,17 @@ fn try_download_bytes(url: &str) -> Result<Vec<u8>, String> {
     Err(format!(
         "failed to download {url} after {DOWNLOAD_ATTEMPTS} attempts: {last_error}"
     ))
+}
+
+fn fetch_bytes(request: reqwest::blocking::RequestBuilder) -> Result<Vec<u8>, String> {
+    let response = request.send().map_err(|error| error.to_string())?;
+    if !response.status().is_success() {
+        return Err(format!("unexpected status {}", response.status()));
+    }
+    response
+        .bytes()
+        .map(|bytes| bytes.to_vec())
+        .map_err(|error| format!("failed to read response body: {error}"))
 }
 
 fn ensure_test_roms() {
@@ -197,21 +193,17 @@ fn ensure_c_sp_test_rom_bundle(dir: &Path) {
 
 pub(super) fn download_file(url: &str, dest: &Path) {
     let bytes = download_bytes(url);
-    write_downloaded_bytes(&bytes, dest);
+    write_downloaded_bytes(&bytes, dest)
+        .unwrap_or_else(|error| panic!("could not write {}: {error}", dest.display()));
 }
 
-fn write_downloaded_bytes(bytes: &[u8], dest: &Path) {
-    if let Some(parent) = dest.parent() {
-        fs::create_dir_all(parent).expect("failed to create destination directory");
-    }
-
-    let tmp = dest.with_extension("tmp");
-    fs::write(&tmp, bytes).expect("failed to write temporary file");
-    fs::rename(&tmp, dest).unwrap_or_else(|_| {
-        // On Windows rename can fail if the destination already exists.
-        let _ = fs::remove_file(dest);
-        fs::rename(&tmp, dest).expect("failed to move downloaded file into place")
-    });
+fn write_downloaded_bytes(bytes: &[u8], dest: &Path) -> io::Result<()> {
+    let parent = dest.parent().expect("fixture path has a parent");
+    fs::create_dir_all(parent)?;
+    let mut tmp = tempfile::NamedTempFile::new_in(parent)?;
+    tmp.write_all(bytes)?;
+    tmp.persist(dest)?;
+    Ok(())
 }
 
 fn ensure_daid_test_roms(dir: &Path) {
@@ -353,7 +345,7 @@ pub fn test_assets_dir() -> PathBuf {
 }
 
 pub fn bootroms_dir() -> PathBuf {
-    let dir = roms_dir().join("bootroms");
+    let dir = Path::new(env!("CARGO_MANIFEST_DIR")).join("test_roms/bootroms");
     fs::create_dir_all(&dir).expect("failed to create bootroms directory");
     dir
 }
@@ -407,22 +399,14 @@ fn ensure_bootrom(filename: &str) -> PathBuf {
     static BOOT_ROM_LOCK: Mutex<()> = Mutex::new(());
     let _guard = BOOT_ROM_LOCK.lock().expect("boot ROM cache lock poisoned");
     let path = bootroms_dir().join(filename);
-    let cached = path.exists();
-    let bytes = if cached {
-        fs::read(&path).expect("failed to read cached boot ROM")
-    } else {
-        bootrom_download::download_verified(
-            &format!("https://gbdev.gg8.se/files/roms/bootroms/{filename}"),
-            &format!("https://raw.githubusercontent.com/abdess/retrobios/e4f8bb336a35e2869de4b6039e79cca4deb35643/bios/Nintendo/{remote_path}"),
-            expected,
-            try_download_bytes,
-        ).unwrap_or_else(|error| panic!("failed to fetch {filename}: {error}"))
-    };
-    bootrom_download::verify(&bytes, expected)
-        .unwrap_or_else(|error| panic!("{filename}: {error}"));
-    if !cached {
-        write_downloaded_bytes(&bytes, &path);
-    }
+    bootrom_download::ensure_verified_file(
+        &path,
+        &format!("https://raw.githubusercontent.com/abdess/retrobios/e4f8bb336a35e2869de4b6039e79cca4deb35643/bios/Nintendo/{remote_path}"),
+        &format!("https://gbdev.gg8.se/files/roms/bootroms/{filename}"),
+        expected,
+        |url| fetch_bytes(http_client().get(url).timeout(Duration::from_secs(5))),
+    )
+    .unwrap_or_else(|error| panic!("failed to fetch {filename}: {error}"));
     path
 }
 
