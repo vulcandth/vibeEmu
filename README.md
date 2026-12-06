@@ -310,6 +310,18 @@ is muted at the output; the emulated APU continues running.
 Run the workspace tests with `cargo test`. To select a core suite, use its
 module name as a filter, for example `cargo test -p vibe-emu-core blargg::`.
 
+CI runs the complete core test suite, including the revision-specific ROM catalog,
+once in Linux release mode. Linux and Windows debug jobs run the core unit,
+integration, and public API tests, seven representative ROM cases, and the default
+doctests. Linux collects Codecov line coverage during that debug run. Windows
+also runs the public API tests in release mode. Run `bash scripts/test_core_debug.sh`
+to reproduce the debug selection, or add `--coverage` to generate `lcov.info`
+with `cargo-llvm-cov`.
+
+CI caches the boot ROMs in `crates/vibe-emu-core/test_roms/bootroms`. The test
+harness checks each image against its pinned SHA-256 before use. On a cold cache
+it tries the pinned mirror first and falls back to the original host.
+
 If you are iterating on the frontend, run its tests with:
 
 ```bash
