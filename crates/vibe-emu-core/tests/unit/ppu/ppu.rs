@@ -350,8 +350,8 @@ fn obj_stalls_do_not_advance_the_window_x_comparator() {
         ppu.write_reg(0xff4a, 0);
         ppu.write_reg(0xff4b, 69);
         ppu.write_reg(0xff40, if enable_window { 0xb3 } else { 0x93 });
-        for (entry, &raw_x) in ppu.oam.chunks_exact_mut(4).zip(&objects) {
-            entry.copy_from_slice(&[16, raw_x, 1, 0]);
+        for (&raw_x, entry) in objects.iter().zip(ppu.oam.as_chunks_mut::<4>().0) {
+            *entry = [16, raw_x, 1, 0];
         }
         ppu.skip_startup_for_test();
         ppu.step(456 + 80, &mut 0);
