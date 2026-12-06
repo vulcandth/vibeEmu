@@ -2220,9 +2220,12 @@ impl Ppu {
         let mut trailing = 0;
         for &(raw_x, idx) in &positions[..count] {
             let position = raw_x + fine;
-            let mut trigger = 5 + position + stalls;
+            // Earlier OBJ fetches stall the pixel counter. They delay this
+            // read in time but cannot carry its X position past a WX match.
+            let pixel_dot = 5 + position;
+            let mut trigger = pixel_dot + stalls;
             if let Some((window_dot, cost)) = self.mode3_window_restart
-                && window_dot <= trigger
+                && window_dot < pixel_dot
             {
                 trigger += cost;
             }

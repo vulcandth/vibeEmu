@@ -343,6 +343,39 @@ fn disabled_window_glitch_resets_at_new_frame_and_lcd_disable() {
 }
 
 #[test]
+fn obj_stalls_do_not_advance_the_window_x_comparator() {
+    let objects = [32, 40, 48, 56, 68, 69, 70, 80];
+    let schedule = |enable_window| {
+        let mut ppu = Ppu::new(Model::Agb);
+        ppu.write_reg(0xff4a, 0);
+        ppu.write_reg(0xff4b, 69);
+        ppu.write_reg(0xff40, if enable_window { 0xb3 } else { 0x93 });
+        for (entry, &raw_x) in ppu.oam.chunks_exact_mut(4).zip(&objects) {
+            entry.copy_from_slice(&[16, raw_x, 1, 0]);
+        }
+        ppu.skip_startup_for_test();
+        ppu.step(456 + 80, &mut 0);
+        assert_eq!(ppu.sprite_count, objects.len());
+        assert_eq!(ppu.mode3_window_restart.is_some(), enable_window);
+        ppu.line_sprites[..objects.len()]
+            .iter()
+            .map(|s| s.fetch_t)
+            .collect::<Vec<_>>()
+    };
+    let bg = schedule(false);
+    let window = schedule(true);
+    for ((x, before), after) in objects.into_iter().zip(bg).zip(window) {
+        // OBJ X is screen X+8, while WX is screen X+7. The first
+        // object inside the window therefore has raw X = WX+1.
+        if x <= 69 {
+            assert_eq!(before, after, "raw X={x}");
+        } else {
+            assert!(after > before, "raw X={x}");
+        }
+    }
+}
+
+#[test]
 fn native_obj_latches_the_contending_dma_word_at_the_fetch_handoff() {
     // An OBJ at raw X=45 with SCX=0 can take over the BG fetcher immediately.
     // A timed WRAM-to-OAM transfer distinguishes adjacent words at this edge.
