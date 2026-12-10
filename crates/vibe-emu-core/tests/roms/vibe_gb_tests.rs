@@ -9,6 +9,9 @@ const FRAME_START_ROM: &[u8] = include_bytes!(
     "../reference_data/oam_dma_frame_start_and_obj_fetch_pixels_verify-v1-cgbBCD-agb.gbc"
 );
 
+const SLOT_ROM: &[u8] =
+    include_bytes!("../reference_data/oam_dma_release_sprite_selection_verify-v1-cgbBCD-agb.gbc");
+
 fn verify(model: Model, rom: &[u8], expected: &[u8], done_address: u16, png: &str) {
     let mut gb = GameBoy::with_cartridge(model, Cartridge::from_bytes(rom.to_vec()), None).unwrap();
     let serial = SerialTranscript::attach(&mut gb, false);
@@ -119,4 +122,34 @@ fn oam_dma_frame_start_and_obj_fetch_pixels_cgb_d() {
 #[test]
 fn oam_dma_frame_start_and_obj_fetch_pixels_gba() {
     verify_frame_start_and_obj_fetch(Model::Agb);
+}
+
+fn verify_release_sprite_selection(model: Model) {
+    verify(
+        model,
+        SLOT_ROM,
+        b"PASS SLOT\n",
+        0xc200,
+        "slot-verify-pass.png",
+    );
+}
+
+#[test]
+fn oam_dma_release_sprite_selection_cgb_b() {
+    verify_release_sprite_selection(Model::Cgb(CgbRevision::RevB));
+}
+
+#[test]
+fn oam_dma_release_sprite_selection_cgb_c() {
+    verify_release_sprite_selection(Model::Cgb(CgbRevision::RevC));
+}
+
+#[test]
+fn oam_dma_release_sprite_selection_cgb_d() {
+    verify_release_sprite_selection(Model::Cgb(CgbRevision::RevD));
+}
+
+#[test]
+fn oam_dma_release_sprite_selection_gba() {
+    verify_release_sprite_selection(Model::Agb);
 }
