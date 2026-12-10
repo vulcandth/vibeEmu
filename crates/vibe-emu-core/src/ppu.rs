@@ -1623,10 +1623,17 @@ impl Ppu {
         if let Some(bus) = self.mgb_halted_dma_bus {
             return bus[addr & 1];
         }
-        // DMG models expose OAM DMA word-level contention on the PPU OAM read
-        // path during active transfers.
+        // During DMA the PPU still selects the byte lane, but DMA selects
+        // the OAM word. current_dest counts completed byte writes. Native
+        // CGB presents the word containing the last write, while AGB presents
+        // the word at the advancing destination. Only even counts distinguish
+        // the two. See the retail CGB B/C/D and GBA OAM DMA survey.
         if self.oam_dma_contention_active() {
-            let dest = self.oam_dma_current_dest;
+            let dest = if self.is_cgb_native_mode() && matches!(self.model, Model::Cgb(_)) {
+                self.oam_dma_current_dest - 1
+            } else {
+                self.oam_dma_current_dest
+            };
             let mux = ((dest & !1) | ((addr as u8) & 1)).min(0x9F);
             return self.oam[mux as usize];
         }
@@ -1640,10 +1647,15 @@ impl Ppu {
 
     #[inline]
     fn fetch_obj_attributes(&mut self, base: usize) -> (u8, u8) {
-        // The tile number uses the same OAM data latch as the mode-2 Y read.
-        // Its value can survive HBlank if DMA owns OAM at the next scan.
+        // A native-color OBJ fetch drives both lanes of the OAM bus. If DMA
+        // blocks the following sprite search, its Y/X inputs retain this
+        // tile/flags word, including across HBlank or the frame boundary.
         self.mode2_y_bus = self.oam_read_for_ppu(base + 2);
-        (self.mode2_y_bus, self.oam_read_for_ppu(base + 3))
+        let attributes = self.oam_read_for_ppu(base + 3);
+        if self.is_cgb_native_mode() {
+            self.mode2_x_bus = attributes;
+        }
+        (self.mode2_y_bus, attributes)
     }
 
     // Adapted from SameBoy v1.0.2, Core/display.c (vram_read).

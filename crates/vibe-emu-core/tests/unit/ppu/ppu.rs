@@ -393,7 +393,7 @@ fn native_obj_latches_the_contending_dma_word_at_the_fetch_handoff() {
             let mut interrupts = 0;
             ppu.step(456 + 80, &mut interrupts);
             assert_eq!(ppu.sprite_count, 1);
-            ppu.oam_dma_current_dest = 0x20;
+            ppu.oam_dma_current_dest = 0x21; // Both models present the word at 0x20.
             ppu.step(latch_dot - 1, &mut interrupts);
             assert!(!ppu.line_sprites[0].fetched);
             ppu.step(1, &mut interrupts);
@@ -402,6 +402,27 @@ fn native_obj_latches_the_contending_dma_word_at_the_fetch_handoff() {
             let sprite = ppu.line_sprites[0];
             assert!(sprite.fetched);
             assert_eq!((sprite.tile, sprite.flags), (2, 0x40));
+        }
+    }
+}
+
+#[test]
+fn native_color_dma_drives_both_oam_lanes() {
+    for model in [Model::Cgb(CgbRevision::RevC), Model::Agb] {
+        let mut ppu = Ppu::new(model);
+        ppu.oam[..8].copy_from_slice(&[11, 22, 33, 44, 0, 0, 55, 66]);
+        ppu.oam[158..].copy_from_slice(&[77, 88]);
+        let boundary = if model.is_agb() { (33, 44) } else { (11, 22) };
+        for (dest, expected) in [
+            (0, (55, 66)), // Idle. OBJ 1 supplies its own tile and flags.
+            (1, (11, 22)),
+            (2, boundary),
+            (3, (33, 44)),
+            (159, (77, 88)),
+        ] {
+            ppu.oam_dma_current_dest = dest;
+            assert_eq!(ppu.fetch_obj_attributes(4), expected);
+            assert_eq!((ppu.mode2_y_bus, ppu.mode2_x_bus), expected);
         }
     }
 }

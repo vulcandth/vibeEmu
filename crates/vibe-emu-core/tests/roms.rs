@@ -17,3 +17,5 @@ mod pinobatch;
 mod same_suite;
 #[path = "roms/shootout/mod.rs"]
 mod shootout;
+#[path = "roms/vibe_gb_tests.rs"]
+mod vibe_gb_tests;
