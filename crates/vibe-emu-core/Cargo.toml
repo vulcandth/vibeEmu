@@ -17,8 +17,10 @@ include = [
     "/tests/**/*.rs",
     "/tests/**/*.txt",
     "/tests/reference_data/state-v1-0.0.3.zip",
+    "/tests/reference_data/oam_dma_sprite_fetch_hblank_verify-v3-cgbBCD-agb.gbc",
     "/tests/**/*.md",
     "/tests/roms/gbmicrotest/reference.c",
+    "/tests/reference_screenshots/vibe-gb-tests/*.png",
     # These reference images carry their upstream notices alongside the PNGs.
     "/tests/reference_screenshots/mealybug-tearoom-tests/*.png",
     "/tests/reference_screenshots/mealybug-tearoom-tests/LICENSE",

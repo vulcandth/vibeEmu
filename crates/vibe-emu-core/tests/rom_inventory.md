@@ -185,3 +185,9 @@ are portable. Linux core CI runs this step before the debug and release suites.
 ROM is listed as ignored. To require every source fixture, including on a fresh
 checkout, use `cargo test -p vibe-emu-core --test rom_catalog shootout:: -- --include-ignored`. The
 status generator also uses that mode.
+
+## vibe-gb-tests
+
+The normal ROM harness runs the OAM DMA sprite fetch and HBlank timing verification ROM v3 on CGB B, C, D and AGB. It compares the complete transmitted verdict and every pixel of the resulting LCD summary. Retail CGB B/C/D reported `07C8 3C53 5659`. The retail GBA reported `07C8 AAC4 5659`. The physical CGB C record covers all 24 timing points. The physical GBA record also includes points 02 and 08. These readings describe sprite-fetch timing at normal speed with native-color software.
+
+The bundled 32 KiB ROM and two pass screenshots come from [vibe-gb-tests at b002a3c](https://github.com/vulcandth/vibe-gb-tests/tree/b002a3c0431b32fdf65c123bf3209da59e746636/roms/ppu/oam_dma_sprite_fetch_hblank). The ROM SHA-256 is `e8ea218d2297facccd37f79b6eb6c3f7055a9445a2dfd98ee44bd113ece91456`. Its RGBDS source, release verification, calibration, failure screenshots and serial protocol are documented upstream.

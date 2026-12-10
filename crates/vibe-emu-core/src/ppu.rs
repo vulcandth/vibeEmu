@@ -1623,10 +1623,17 @@ impl Ppu {
         if let Some(bus) = self.mgb_halted_dma_bus {
             return bus[addr & 1];
         }
-        // DMG models expose OAM DMA word-level contention on the PPU OAM read
-        // path during active transfers.
+        // During DMA the PPU still selects the byte lane, but DMA selects
+        // the OAM word. current_dest counts completed byte writes. Native
+        // CGB presents the word containing the last write, while AGB presents
+        // the word at the advancing destination. Only even counts distinguish
+        // the two. See the retail CGB B/C/D and GBA OAM DMA survey.
         if self.oam_dma_contention_active() {
-            let dest = self.oam_dma_current_dest;
+            let dest = if self.is_cgb_native_mode() && matches!(self.model, Model::Cgb(_)) {
+                self.oam_dma_current_dest - 1
+            } else {
+                self.oam_dma_current_dest
+            };
             let mux = ((dest & !1) | ((addr as u8) & 1)).min(0x9F);
             return self.oam[mux as usize];
         }
@@ -1640,10 +1647,15 @@ impl Ppu {
 
     #[inline]
     fn fetch_obj_attributes(&mut self, base: usize) -> (u8, u8) {
-        // The tile number uses the same OAM data latch as the mode-2 Y read.
-        // Its value can survive HBlank if DMA owns OAM at the next scan.
+        // A native-color OBJ fetch drives both lanes of the OAM bus. If DMA
+        // blocks the following sprite search, its Y/X inputs retain this
+        // tile/flags word, including across HBlank or the frame boundary.
         self.mode2_y_bus = self.oam_read_for_ppu(base + 2);
-        (self.mode2_y_bus, self.oam_read_for_ppu(base + 3))
+        let attributes = self.oam_read_for_ppu(base + 3);
+        if self.is_cgb_native_mode() {
+            self.mode2_x_bus = attributes;
+        }
+        (self.mode2_y_bus, attributes)
     }
 
     // Adapted from SameBoy v1.0.2, Core/display.c (vram_read).
@@ -2220,9 +2232,12 @@ impl Ppu {
         let mut trailing = 0;
         for &(raw_x, idx) in &positions[..count] {
             let position = raw_x + fine;
-            let mut trigger = 5 + position + stalls;
+            // Earlier OBJ fetches stall the pixel counter. They delay this
+            // read in time but cannot carry its X position past a WX match.
+            let pixel_dot = 5 + position;
+            let mut trigger = pixel_dot + stalls;
             if let Some((window_dot, cost)) = self.mode3_window_restart
-                && window_dot <= trigger
+                && window_dot < pixel_dot
             {
                 trigger += cost;
             }
@@ -2252,9 +2267,10 @@ impl Ppu {
             } else {
                 5u16.saturating_sub(fetch_position & 7)
             };
-            // OAM supplies tile and flags after BG releases the fetcher and
-            // before either tile-data plane is read from VRAM.
-            attribute_dots[idx] = trigger + wait + 2;
+            // The native color OBJ reads the OAM word on the handoff from
+            // the BG fetcher. Convert that edge to the bus-visible dot using
+            // the LCD/CPU phase, including an LCD left running through STOP.
+            attribute_dots[idx] = trigger + wait - 1 + self.cgb_register_phase();
             let mut cost = wait + 6;
             if !self.cgb()
                 && let Some(off) = events[at_trigger..].iter().find(|e| e.val & 2 == 0)
@@ -3752,8 +3768,7 @@ impl Ppu {
                         // LCD startup skips the first DMG fetcher dot.
                         let first_pop =
                             4 - u16::from(!self.cgb() && self.lcd_startup_blank && self.ly == 0);
-                        let compare_dot =
-                            self.mode_clock + u16::from(self.cgb() && !self.cgb_double_speed);
+                        let compare_dot = self.mode_clock + self.fine_scx_write_delay();
                         let elapsed = compare_dot.saturating_sub(first_pop);
                         let discard = self.mode3_fine_discard.unwrap_or_else(|| {
                             self.mode3_target_cycles.saturating_sub(
@@ -5717,6 +5732,12 @@ impl Ppu {
             || self.dmg_obp1_event_count != 0
     }
 
+    // At normal CGB speed the fine-scroll comparator samples before a CPU
+    // write on the same dot. Mode 3 duration and FIFO output use the same edge.
+    fn fine_scx_write_delay(&self) -> u16 {
+        u16::from(self.cgb() && !self.cgb_double_speed)
+    }
+
     fn scroll_at_dot(base: u8, events: &[Mode3RegEvent], dot: u16) -> u8 {
         events
             .iter()
@@ -5981,7 +6002,12 @@ impl Ppu {
                 }
                 if position < -8 {
                     let next_scx = Self::scroll_at_dot(self.mode3_scx_base, scx_events, t + 1);
-                    if position & 7 == i16::from(scx & 7)
+                    let fine_scx = Self::scroll_at_dot(
+                        self.mode3_scx_base,
+                        scx_events,
+                        t - self.fine_scx_write_delay(),
+                    );
+                    if position & 7 == i16::from(fine_scx & 7)
                         && (self.cgb() || (scx ^ next_scx) & 7 == 0)
                     {
                         position = -8;

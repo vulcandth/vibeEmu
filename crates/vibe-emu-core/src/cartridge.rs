@@ -79,7 +79,8 @@ pub enum RtcSnapshot {
         live: RtcRegisters,
         /// Last latched values, when a latch has occurred.
         latched: Option<RtcRegisters>,
-        /// Elapsed 4,194,304 Hz RTC ticks within the current second.
+        /// Elapsed nominal 4,194,304 Hz ticks within the current cartridge second.
+        /// Its length is 4,194,304 plus [`Cartridge::mbc3_rtc_divisor_offset`].
         subsecond_ticks: u32,
     },
     /// TPP1 week-based clock.
@@ -245,6 +246,8 @@ struct Mbc3Rtc {
     latched_active: bool,
     #[serde(skip, default = "SystemTime::now")]
     last_update: SystemTime,
+    #[serde(default)]
+    divisor_offset: i32,
     subsecond_cycles: u32,
     #[serde(default)]
     dot_remainder: u32,
@@ -286,9 +289,15 @@ impl Mbc3Rtc {
             latched: regs,
             latched_active: false,
             last_update: now,
+            divisor_offset: 0,
             subsecond_cycles: 0,
             dot_remainder: 0,
         }
+    }
+
+    fn divisor(&self) -> u32 {
+        // Construction and save-state validation require a positive divisor.
+        RTC_CYCLES_PER_SECOND.wrapping_add_signed(self.divisor_offset)
     }
 
     fn latch(&mut self) {
@@ -372,25 +381,32 @@ impl Mbc3Rtc {
     }
 
     fn add_cycles(&mut self, cycles: u64) {
-        debug_assert!(self.subsecond_cycles < RTC_CYCLES_PER_SECOND);
-
-        let mut seconds = cycles / RTC_CYCLES_PER_SECOND as u64;
-        let rem = (cycles % RTC_CYCLES_PER_SECOND as u64) as u32;
-
-        let mut sub = self.subsecond_cycles + rem;
-        if sub >= RTC_CYCLES_PER_SECOND {
-            sub -= RTC_CYCLES_PER_SECOND;
-            seconds += 1;
+        let divisor = u64::from(self.divisor());
+        // Most steps only add a few dots. Avoid a division until a second rolls over.
+        if cycles < divisor - u64::from(self.subsecond_cycles) {
+            self.subsecond_cycles += cycles as u32;
+            return;
         }
-        self.subsecond_cycles = sub;
-
-        if seconds > 0 {
-            self.advance_seconds(seconds);
-        }
+        let remaining = cycles - (divisor - u64::from(self.subsecond_cycles));
+        self.subsecond_cycles = (remaining % divisor) as u32;
+        self.advance_seconds(1 + remaining / divisor);
     }
 
     fn advance_seconds(&mut self, mut seconds: u64) {
         while seconds > 0 {
+            // A fast calibrated oscillator can accumulate many days during offline
+            // catch-up. Whole days preserve the time of day once the registers are
+            // in range. Software-written out-of-range registers use the normal cascade.
+            if seconds >= 86_400
+                && self.regs.hours < 24
+                && self.regs.minutes < 60
+                && self.regs.seconds < 60
+            {
+                let days = u64::from(self.regs.days) + seconds / 86_400;
+                self.regs.days = (days & 511) as u16;
+                self.regs.carry |= days >= 512;
+                seconds %= 86_400;
+            }
             let until_minute_tick = self.seconds_until_minute_tick();
             if seconds < until_minute_tick {
                 self.regs.seconds = ((self.regs.seconds as u64 + seconds) & 0x3F) as u8;
@@ -448,7 +464,7 @@ impl Mbc3Rtc {
         data.extend_from_slice(&saved_time.to_le_bytes());
 
         let subsecond_nanos = ((self.subsecond_cycles as u128).saturating_mul(1_000_000_000u128)
-            / (RTC_CYCLES_PER_SECOND as u128))
+            / (self.divisor() as u128))
             .min(u32::MAX as u128) as u32;
         data.extend_from_slice(&subsecond_nanos.to_le_bytes());
         data.push(self.regs.seconds & 0x3F);
@@ -486,9 +502,9 @@ impl Mbc3Rtc {
             return false;
         };
         self.last_update = saved_at;
-        self.subsecond_cycles = ((nanos as u128).saturating_mul(RTC_CYCLES_PER_SECOND as u128)
+        self.subsecond_cycles = ((nanos as u128).saturating_mul(self.divisor() as u128)
             / 1_000_000_000u128)
-            .min((RTC_CYCLES_PER_SECOND - 1) as u128) as u32;
+            .min((self.divisor() - 1) as u128) as u32;
         self.regs.seconds = data[17] & 0x3F;
         self.regs.minutes = data[18] & 0x3F;
         self.regs.hours = data[19] & 0x1F;
@@ -786,8 +802,9 @@ impl Cartridge {
         let rtc_valid = match &self.mbc_state {
             MbcState::Mbc3 { rtc, .. } | MbcState::Mbc30 { rtc, .. } => {
                 rtc.as_ref().is_none_or(|r| {
-                    r.dot_remainder < model.clock_hz()
-                        && r.subsecond_cycles < RTC_CYCLES_PER_SECOND
+                    r.divisor_offset > -(RTC_CYCLES_PER_SECOND as i32)
+                        && r.dot_remainder < model.clock_hz()
+                        && r.subsecond_cycles < r.divisor()
                         && r.regs.days < 512
                         && r.latched.days < 512
                 })
@@ -1869,6 +1886,68 @@ impl Cartridge {
             MbcState::Mbc3 { rtc, .. } | MbcState::Mbc30 { rtc, .. } => rtc.is_some(),
             _ => false,
         }
+    }
+
+    /// Signed adjustment to the nominal 4,194,304 ticks per MBC3 cartridge
+    /// second. Returns `None` for cartridges without an MBC3-family timer.
+    pub fn mbc3_rtc_divisor_offset(&self) -> Option<i32> {
+        match &self.mbc_state {
+            MbcState::Mbc3 { rtc, .. } | MbcState::Mbc30 { rtc, .. } => {
+                rtc.as_ref().map(|r| r.divisor_offset)
+            }
+            _ => None,
+        }
+    }
+
+    /// Configure the oscillator of this MBC3 or MBC30 timer before inserting
+    /// the cartridge into a [`GameBoy`](crate::GameBoy).
+    ///
+    /// One RTC second takes `4_194_304 + offset` nominal ticks. Zero is the
+    /// default. A negative offset speeds up the clock and a positive one slows
+    /// it down. For example, `-69` gives 4,194,235 ticks per second.
+    /// Ticks follow emulated elapsed time across CPU speed and console models.
+    ///
+    /// Changing the rate rescales the elapsed whole ticks, rounding down, and
+    /// clears any sub-tick SGB clock-conversion remainder. Save states preserve
+    /// the rate and exact phase. Older states restore the nominal rate.
+    /// Battery images store the fraction of a second independently of the rate.
+    /// Set the offset before [importing](Self::import_battery) a battery image
+    /// to apply it to [`BatteryClock::CatchUpTo`] as well as future execution.
+    ///
+    /// # Examples
+    ///
+    /// ```
+    /// use vibe_emu_core::{Cartridge, GameBoy, Model};
+    /// # fn main() -> Result<(), Box<dyn std::error::Error>> {
+    /// # let mut rom_bytes = vec![0; 0x8000];
+    /// # rom_bytes[0x147] = 0x10;
+    /// let mut cart = Cartridge::try_from_bytes(rom_bytes)?;
+    /// cart.set_mbc3_rtc_divisor_offset(-69)?;
+    /// let gb = GameBoy::with_cartridge(Model::Agb, cart, None)?;
+    /// assert_eq!(gb.cartridge().unwrap().mbc3_rtc_divisor_offset(), Some(-69));
+    /// # Ok(()) }
+    /// ```
+    ///
+    /// # Errors
+    /// Returns [`io::ErrorKind::InvalidInput`] for offsets below `-4_194_303`
+    /// or cartridges without an MBC3-family timer.
+    pub fn set_mbc3_rtc_divisor_offset(&mut self, offset: i32) -> io::Result<()> {
+        let divisor = RTC_CYCLES_PER_SECOND
+            .checked_add_signed(offset)
+            .filter(|&d| d != 0)
+            .ok_or_else(|| {
+                io::Error::new(io::ErrorKind::InvalidInput, "RTC divisor must be positive")
+            })?;
+        let rtc = self.rtc_mut().ok_or_else(|| {
+            io::Error::new(io::ErrorKind::InvalidInput, "Cartridge has no MBC3 timer")
+        })?;
+        if offset != rtc.divisor_offset {
+            rtc.subsecond_cycles = (u64::from(rtc.subsecond_cycles) * u64::from(divisor)
+                / u64::from(rtc.divisor())) as u32;
+            rtc.dot_remainder = 0;
+            rtc.divisor_offset = offset;
+        }
+        Ok(())
     }
 
     fn rtc_mut(&mut self) -> Option<&mut Mbc3Rtc> {

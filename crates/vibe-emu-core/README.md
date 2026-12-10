@@ -115,6 +115,18 @@ numbers and PC can move backward when a checkpoint is installed. Save buffers
 include a host creation timestamp. Use `save_state_at` with a fixed timestamp
 to compare whole checkpoints when testing deterministic replay.
 
+### Calibrating a cartridge clock
+
+For deterministic playback of a physical MBC3 or MBC30 timer, configure the
+cartridge before passing it to `GameBoy::with_cartridge`. For example,
+`cart.set_mbc3_rtc_divisor_offset(-69)?` sets one cartridge second to
+4,194,235 nominal 4,194,304 Hz ticks. Zero is the default. CPU double speed
+does not change this rate. Save states restore the calibration and exact
+phase. Battery images store a portable fraction of a second. To calibrate
+offline catch-up too, load the ROM bytes, set the offset, then import the
+battery with `BatteryClock::CatchUpTo`. The convenience file loader applies
+its initial catch-up at the nominal rate.
+
 ### Migrating from 0.0.3
 
 Replace `gb.cpu.step(&mut gb.mmu)` with `gb.step()` and `gb.cpu.cycles` with
