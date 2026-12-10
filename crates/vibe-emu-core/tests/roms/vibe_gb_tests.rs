@@ -1,12 +1,16 @@
-//! OAM DMA sprite fetch and HBlank timing verification ROM v3. Fixture provenance and retail measurements are in rom_inventory.md.
+//! Hardware-verified timing and sprite pixels from vibe-gb-tests. See rom_inventory.md.
 use crate::common::SerialTranscript;
 use vibe_emu_core::{Cartridge, GameBoy, Model, hardware::CgbRevision};
 
-const ROM: &[u8] =
+const HBLANK_ROM: &[u8] =
     include_bytes!("../reference_data/oam_dma_sprite_fetch_hblank_verify-v3-cgbBCD-agb.gbc");
 
-fn verify_sprite_fetch_hblank(model: Model, expected: &[u8]) {
-    let mut gb = GameBoy::with_cartridge(model, Cartridge::from_bytes(ROM.to_vec()), None).unwrap();
+const FRAME_START_ROM: &[u8] = include_bytes!(
+    "../reference_data/oam_dma_frame_start_and_obj_fetch_pixels_verify-v1-cgbBCD-agb.gbc"
+);
+
+fn verify(model: Model, rom: &[u8], expected: &[u8], done_address: u16, png: &str) {
+    let mut gb = GameBoy::with_cartridge(model, Cartridge::from_bytes(rom.to_vec()), None).unwrap();
     let serial = SerialTranscript::attach(&mut gb, false);
     // The survey completes in about 400 frames from cartridge entry. Check
     // completed transfers so a ROM that merely writes SB cannot report success.
@@ -20,12 +24,7 @@ fn verify_sprite_fetch_hblank(model: Model, expected: &[u8]) {
     // The transfer completes before the ROM draws the summary. Wait through
     // the LCD restart and a full frame before comparing the visible result.
     crate::common::completed_frames(&mut gb, 3);
-    assert_eq!(gb.inspect().peek(0xc200), 0xa5);
-    let png = if model.is_agb() {
-        "verify-pass-gba.png"
-    } else {
-        "verify-pass-cgb.png"
-    };
+    assert_eq!(gb.inspect().peek(done_address), 0xa5);
     let path = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
         .join("tests/reference_screenshots/vibe-gb-tests")
         .join(png);
@@ -44,6 +43,33 @@ fn verify_sprite_fetch_hblank(model: Model, expected: &[u8]) {
             "{model:?} pixel {i}"
         );
     }
+}
+
+fn verify_sprite_fetch_hblank(model: Model, expected: &[u8]) {
+    let png = if model.is_agb() {
+        "verify-pass-gba.png"
+    } else {
+        "verify-pass-cgb.png"
+    };
+    verify(model, HBLANK_ROM, expected, 0xc200, png);
+}
+
+fn verify_frame_start_and_obj_fetch(model: Model) {
+    // Serial covers the two row fingerprints and controls. The live LCD
+    // independently exposes the sprite fetch result: ten columns on these
+    // CGBs, eight (columns six and ten missing) on the measured GBA.
+    let (serial, png): (&[u8], _) = if model.is_agb() {
+        (
+            b"PASS TIME GBA 4A4A 4A4A 081C 00\n",
+            "edge-verify-pass-gba.png",
+        )
+    } else {
+        (
+            b"PASS TIME CGB 4A4A 4A4A 081C 00\n",
+            "edge-verify-pass-cgb.png",
+        )
+    };
+    verify(model, FRAME_START_ROM, serial, 0xc300, png);
 }
 
 #[test]
@@ -73,4 +99,24 @@ fn oam_dma_sprite_fetch_hblank_cgb_d() {
 #[test]
 fn oam_dma_sprite_fetch_hblank_gba() {
     verify_sprite_fetch_hblank(Model::Agb, b"PASS GBA 07C8 AAC4 5659 00\n");
+}
+
+#[test]
+fn oam_dma_frame_start_and_obj_fetch_pixels_cgb_b() {
+    verify_frame_start_and_obj_fetch(Model::Cgb(CgbRevision::RevB));
+}
+
+#[test]
+fn oam_dma_frame_start_and_obj_fetch_pixels_cgb_c() {
+    verify_frame_start_and_obj_fetch(Model::Cgb(CgbRevision::RevC));
+}
+
+#[test]
+fn oam_dma_frame_start_and_obj_fetch_pixels_cgb_d() {
+    verify_frame_start_and_obj_fetch(Model::Cgb(CgbRevision::RevD));
+}
+
+#[test]
+fn oam_dma_frame_start_and_obj_fetch_pixels_gba() {
+    verify_frame_start_and_obj_fetch(Model::Agb);
 }
