@@ -1,10 +1,11 @@
-//! OAM DMA Survey v2. Fixture provenance and retail measurements are in rom_inventory.md.
+//! OAM DMA sprite fetch and HBlank timing verification ROM v3. Fixture provenance and retail measurements are in rom_inventory.md.
 use crate::common::SerialTranscript;
 use vibe_emu_core::{Cartridge, GameBoy, Model, hardware::CgbRevision};
 
-const ROM: &[u8] = include_bytes!("../reference_data/oam-dma-survey-v2.gbc");
+const ROM: &[u8] =
+    include_bytes!("../reference_data/oam_dma_sprite_fetch_hblank_verify-v3-cgbBCD-agb.gbc");
 
-fn run_survey(model: Model, expected: &[u8]) {
+fn verify_sprite_fetch_hblank(model: Model, expected: &[u8]) {
     let mut gb = GameBoy::with_cartridge(model, Cartridge::from_bytes(ROM.to_vec()), None).unwrap();
     let serial = SerialTranscript::attach(&mut gb, false);
     // The survey completes in about 400 frames from cartridge entry. Check
@@ -21,9 +22,9 @@ fn run_survey(model: Model, expected: &[u8]) {
     crate::common::completed_frames(&mut gb, 3);
     assert_eq!(gb.inspect().peek(0xc200), 0xa5);
     let png = if model.is_agb() {
-        "v2-pass-gba.png"
+        "verify-pass-gba.png"
     } else {
-        "v2-pass-cgb.png"
+        "verify-pass-cgb.png"
     };
     let path = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
         .join("tests/reference_screenshots/vibe-gb-tests")
@@ -46,30 +47,30 @@ fn run_survey(model: Model, expected: &[u8]) {
 }
 
 #[test]
-fn oam_dma_cgb_b() {
-    run_survey(
+fn oam_dma_sprite_fetch_hblank_cgb_b() {
+    verify_sprite_fetch_hblank(
         Model::Cgb(CgbRevision::RevB),
         b"PASS CGB 07C8 3C53 5659 00\n",
     );
 }
 
 #[test]
-fn oam_dma_cgb_c() {
-    run_survey(
+fn oam_dma_sprite_fetch_hblank_cgb_c() {
+    verify_sprite_fetch_hblank(
         Model::Cgb(CgbRevision::RevC),
         b"PASS CGB 07C8 3C53 5659 00\n",
     );
 }
 
 #[test]
-fn oam_dma_cgb_d() {
-    run_survey(
+fn oam_dma_sprite_fetch_hblank_cgb_d() {
+    verify_sprite_fetch_hblank(
         Model::Cgb(CgbRevision::RevD),
         b"PASS CGB 07C8 3C53 5659 00\n",
     );
 }
 
 #[test]
-fn oam_dma_gba() {
-    run_survey(Model::Agb, b"PASS GBA 07C8 AAC4 5659 00\n");
+fn oam_dma_sprite_fetch_hblank_gba() {
+    verify_sprite_fetch_hblank(Model::Agb, b"PASS GBA 07C8 AAC4 5659 00\n");
 }
