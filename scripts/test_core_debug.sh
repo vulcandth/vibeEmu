@@ -27,6 +27,16 @@ cases=(
     same_suite::same_suite__dma__hdma_lcd_off_gb
     same_suite::same_suite__sgb__command_mlt_req_gb
     shootout::ramg_mbc3
+    # Distinct rendering and audio behaviors, not repeated hardware variants.
+    mealybug::ppu_m3_lcdc_obj_en_change_variant_dmg_blob
+    mealybug::ppu_m3_window_timing_dmg_blob
+    mealybug::ppu_m3_obp0_change_cgb_c
+    mealybug::ppu_m3_scx_low_3_bits_dmg_blob
+    same_suite::same_suite__apu__channel_1__channel_1_sweep_gb
+    same_suite::same_suite__apu__channel_1__channel_1_nrx2_glitch_gb
+    same_suite::same_suite__apu__channel_2__channel_2_restart_nrx2_glitch_gb
+    same_suite::same_suite__apu__channel_4__channel_4_lfsr_7_15_gb
+    same_suite::same_suite__apu__channel_4__channel_4_extra_length_clocking_cgb0B_gb
 )
 log=$(mktemp)
 trap 'rm -f "$log"' EXIT

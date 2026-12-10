@@ -532,3 +532,98 @@ fn mbc30_calibration_validates_checkpoints_and_preserves_unchanged_phase() {
         RTC_CYCLES_PER_SECOND
     );
 }
+
+#[test]
+fn mbc2_ram_is_nibble_wide_mirrored_and_gated() {
+    let mut rom = vec![0; 0x8000];
+    rom[0x147] = 0x05;
+    let mut cart = Cartridge::from_bytes(rom);
+    assert_eq!(cart.mbc, MbcType::Mbc2);
+    cart.write(0xa123, 0x56);
+    assert_eq!(cart.read(0xa123), 0xff);
+    cart.write(0x0000, 0x0a);
+    assert_eq!(cart.read(0xa123), 0xff);
+    cart.write(0xa123, 0x56);
+    assert_eq!(cart.read(0xa323), 0xf6);
+    assert_eq!(cart.read(0xb123), 0xf6);
+    cart.write(0x0000, 0);
+    assert_eq!(cart.read(0xa123), 0xff);
+    cart.write(0xa123, 0x01);
+    cart.write(0x0000, 0x0a);
+    assert_eq!(cart.read(0xa123), 0xf6);
+    cart.write(0x2100, 0);
+    assert_eq!(cart.current_rom_bank(), 1);
+}
+
+#[test]
+fn mbc3_without_ram_or_rtc_exposes_open_bus_only_for_ram_banks() {
+    let mut rom = vec![0; 0x8000];
+    rom[0x147] = 0x11;
+    let mut cart = Cartridge::from_bytes(rom);
+    assert_eq!(cart.mbc, MbcType::Mbc3);
+    assert!(!cart.has_rtc());
+    assert_eq!(cart.read_with_open_bus(0xa000, 0xa7), 0xff);
+    cart.write(0, 0x0a);
+    for bank in 0..=15 {
+        cart.write(0x4000, bank);
+        cart.write(0xa000, 0x5a);
+        assert_eq!(
+            cart.read_with_open_bus(0xa000, 0xa7),
+            if bank <= 3 { 0xa7 } else { 0xff },
+            "bank {bank}"
+        );
+    }
+    cart.write(0x6000, 1);
+    assert!(!cart.has_rtc());
+}
+
+#[test]
+fn tpp1_wall_clock_catchup_preserves_fractional_time_and_stopped_clock() {
+    let epoch = SystemTime::UNIX_EPOCH;
+    let mut rtc = Tpp1Rtc::new(epoch);
+    rtc.running = true;
+    rtc.regs.rtcs = 59;
+    rtc.regs.rtcm = 59;
+    rtc.regs.rtcdh = (2 << 5) | 23;
+    rtc.regs.rtcw = 9;
+    rtc.sync_wall(epoch + Duration::from_millis(750));
+    assert_eq!(rtc.regs.seconds(), 59);
+    rtc.sync_wall(epoch + Duration::from_millis(1250));
+    assert_eq!(rtc.regs.seconds(), 0);
+    assert_eq!(rtc.regs.minutes(), 0);
+    assert_eq!(rtc.regs.hours(), 0);
+    assert_eq!(rtc.regs.day_of_week(), 3);
+    assert_eq!(rtc.regs.rtcw, 9);
+    assert_eq!(rtc.subsecond_cycles, RTC_CYCLES_PER_SECOND / 4);
+    assert_eq!(rtc.mr4_bits(), 4);
+    rtc.running = false;
+    rtc.sync_wall(epoch + Duration::from_secs(60));
+    assert_eq!(rtc.regs.seconds(), 0);
+    assert_eq!(rtc.subsecond_cycles, RTC_CYCLES_PER_SECOND / 4);
+    assert_eq!(rtc.mr4_bits(), 0);
+    rtc.running = true;
+    rtc.sync_wall(epoch + Duration::from_millis(60750));
+    assert_eq!(rtc.regs.seconds(), 1);
+    assert_eq!(rtc.subsecond_cycles, 0);
+}
+
+#[test]
+fn tpp1_week_rollover_exposes_overflow_and_running_status_independently() {
+    let mut rtc = Tpp1Rtc::new(SystemTime::UNIX_EPOCH);
+    rtc.running = true;
+    rtc.regs.rtcs = 59;
+    rtc.regs.rtcm = 59;
+    rtc.regs.rtcdh = (6 << 5) | 23;
+    rtc.regs.rtcw = 254;
+    rtc.advance_seconds(1);
+    assert_eq!(rtc.regs.rtcw, 255);
+    assert_eq!(rtc.mr4_bits(), 4);
+    rtc.regs.rtcs = 59;
+    rtc.regs.rtcm = 59;
+    rtc.regs.rtcdh = (6 << 5) | 23;
+    rtc.advance_seconds(1);
+    assert_eq!(rtc.regs.rtcw, 0);
+    assert_eq!(rtc.mr4_bits(), 12);
+    rtc.running = false;
+    assert_eq!(rtc.mr4_bits(), 8);
+}

@@ -798,3 +798,85 @@ fn mbc3_calibration_is_cartridge_specific_and_restored_by_checkpoints() {
     );
     assert_eq!(other.inspect().rtc(), phase);
 }
+
+#[test]
+fn pressed_button_can_be_released_without_changing_other_buttons() {
+    let buttons = Buttons::default()
+        .with(Button::Right, true)
+        .with(Button::A, true);
+    assert_eq!(buttons.active_low(), 0xee);
+    let released = buttons.with(Button::Right, false);
+    assert_eq!(released.active_low(), 0xef);
+    let gb = machine(&[0]);
+    let lcd = gb.frame(FrameSource::Lcd);
+    assert_eq!(lcd.stride(), lcd.dimensions().0);
+    assert_eq!(lcd.rows().len(), lcd.dimensions().1);
+}
+
+#[test]
+fn loading_a_cartridge_emits_a_diagnostic_and_rejects_a_second_sink() {
+    use std::fmt;
+    use vibe_emu_core::diagnostics::{Level, LogSink, has_log_sink, try_set_log_sink};
+
+    type LogRecords = Arc<Mutex<Vec<(Level, &'static str, String)>>>;
+    struct Sink(LogRecords);
+    impl LogSink for Sink {
+        fn log(&self, level: Level, target: &'static str, args: fmt::Arguments<'_>) {
+            self.0
+                .lock()
+                .unwrap()
+                .push((level, target, args.to_string()));
+        }
+    }
+
+    // The public API integration test executable is isolated from the unit
+    // tests, and this is its only test that installs the global sink.
+    let records = Arc::new(Mutex::new(Vec::new()));
+    assert!(try_set_log_sink(Box::new(Sink(Arc::clone(&records)))).is_ok());
+    assert!(has_log_sink());
+    assert!(try_set_log_sink(Box::new(Sink(Arc::new(Mutex::new(Vec::new()))))).is_err());
+    let dir = tempfile::tempdir().unwrap();
+    let path = dir.path().join("diagnostic.gb");
+    let mut rom = vec![0; 0x8000];
+    rom[0x134..0x13e].copy_from_slice(b"DIAG_CHECK");
+    std::fs::write(&path, rom).unwrap();
+    Cartridge::from_file(path).unwrap();
+    assert!(
+        records
+            .lock()
+            .unwrap()
+            .iter()
+            .any(|(level, target, message)| {
+                *level == Level::Info
+                    && *target == "vibe_emu_core::cartridge"
+                    && message.contains("DIAG_CHECK")
+            })
+    );
+}
+
+#[test]
+fn inspector_reports_boot_mapping_and_current_work_ram_bank() {
+    let mut gb = GameBoy::with_cartridge(
+        Model::Agb,
+        Cartridge::try_from_bytes(vec![0; 0x8000]).unwrap(),
+        Some(vec![0; 0x900]),
+    )
+    .unwrap();
+    assert!(gb.inspect().boot_mapped());
+    gb.edit().write(0xff70, 3).unwrap();
+    assert_eq!(gb.inspect().wram_bank(), 3);
+    gb.edit().write(0xff50, 1).unwrap();
+    assert!(!gb.inspect().boot_mapped());
+}
+
+#[test]
+fn a_machine_without_a_cartridge_has_no_battery_to_flush() {
+    let mut gb = GameBoy::new(Model::default());
+    assert!(gb.cartridge().is_none());
+    assert!(gb.flush_battery().is_ok());
+    let description = format!("{gb:?}");
+    assert!(description.contains("Mmu"));
+    assert!(description.contains("Apu"));
+    assert!(description.contains("Serial"));
+    assert!(description.contains("boot_mapped: false"));
+}

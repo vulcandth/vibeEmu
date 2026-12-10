@@ -66,3 +66,22 @@ fn concurrent_endpoints_deliver_each_stereo_pair_in_order() {
         assert_eq!(consumer.pop_stereo(), None);
     });
 }
+
+#[test]
+fn endpoint_debug_reports_current_queue_occupancy() {
+    let (producer, consumer) = audio_queue(3);
+    assert_eq!(
+        format!("{producer:?}"),
+        "AudioProducer { len: 0, capacity: 3 }"
+    );
+    assert!(producer.push_stereo(7, -7));
+    assert_eq!(
+        format!("{consumer:?}"),
+        "AudioConsumer { len: 1, capacity: 3 }"
+    );
+    assert_eq!(consumer.pop_stereo(), Some((7, -7)));
+    assert_eq!(
+        format!("{producer:?}"),
+        "AudioProducer { len: 0, capacity: 3 }"
+    );
+}

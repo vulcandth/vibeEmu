@@ -64,3 +64,26 @@ fn suspended_disables_hits() {
     engine.note_read(Some(0x0100), 0xC000, 0x12);
     assert!(engine.take_hit().is_some());
 }
+
+#[test]
+fn filtered_jump_cannot_match_without_a_bus_value_and_suspension_discards_hit() {
+    let mut engine = WatchpointEngine::default();
+    let mut watch = wp(1, 0x1000..=0x1000);
+    watch.on_jump = true;
+    watch.value_match = Some(0x42);
+    engine.set_watchpoints(vec![watch.clone()]);
+    assert_eq!(engine.watchpoints(), &[watch.clone()]);
+    engine.jump(0x100, 0x1000);
+    assert_eq!(engine.take_hit(), None);
+
+    watch.value_match = None;
+    engine.set_watchpoints(vec![watch]);
+    engine.jump(0x100, 0x1000);
+    engine.set_suspended(true);
+    assert!(engine.suspended());
+    assert_eq!(engine.take_hit(), None);
+    engine.set_suspended(false);
+    assert!(!engine.suspended());
+    engine.jump(0x100, 0x1000);
+    assert_eq!(engine.take_hit().unwrap().trigger, WatchpointTrigger::Jump);
+}

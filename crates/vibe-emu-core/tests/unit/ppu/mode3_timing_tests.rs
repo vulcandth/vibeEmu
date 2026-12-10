@@ -2148,3 +2148,38 @@ fn long_transfer_retains_every_double_speed_scroll_write() {
         assert_eq!(write.val, i as u8 + 1);
     }
 }
+
+#[test]
+fn compatibility_palettes_are_boot_writable_but_locked_after_boot() {
+    let mut ppu = Ppu::new(Model::Cgb(CgbRevision::RevE));
+    ppu.set_dmg_compat_mode(true);
+    ppu.write_reg(0xff40, 0);
+    for (index_port, data_port) in [(0xff68, 0xff69), (0xff6a, 0xff6b)] {
+        ppu.write_reg(index_port, 0x80);
+        ppu.write_reg_with_boot_access(data_port, 0x12, true);
+        ppu.write_reg_with_boot_access(data_port, 0x34, true);
+        assert_eq!(ppu.read_reg(index_port), 0xc2);
+        ppu.write_reg(index_port, 0x80);
+        ppu.write_reg_with_boot_access(data_port, 0x56, false);
+        assert_eq!(ppu.read_reg(index_port), 0xc0);
+        assert_eq!(ppu.read_reg(data_port), 0xff);
+        // Palette data is inaccessible to software in compatibility mode;
+        // inspect the backing bytes to verify the boot-ROM writes survived.
+        let ram = if data_port == 0xff69 {
+            &ppu.bgpd
+        } else {
+            &ppu.obpd
+        };
+        assert_eq!(&ram[..2], &[0x12, 0x34]);
+    }
+}
+
+#[test]
+fn dmg_color_only_palette_and_priority_registers_are_unavailable() {
+    let mut ppu = Ppu::new(Model::default());
+    ppu.write_reg(0xff40, 0);
+    for addr in [0xff68, 0xff69, 0xff6a, 0xff6b, 0xff6c] {
+        ppu.write_reg(addr, 0xff);
+        assert_eq!(ppu.read_reg(addr), 0xff, "register {addr:04x}");
+    }
+}

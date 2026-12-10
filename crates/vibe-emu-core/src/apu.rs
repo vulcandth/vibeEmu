@@ -169,48 +169,12 @@ struct Envelope {
 }
 
 impl Envelope {
-    fn clock(&mut self) {
-        let period = if self.period == 0 { 8 } else { self.period };
-        if self.timer == 0 {
-            self.timer = period;
-            if self.add && self.volume < 15 {
-                self.volume += 1;
-            } else if !self.add && self.volume > 0 {
-                self.volume -= 1;
-            }
-        } else {
-            self.timer -= 1;
-        }
-    }
-
     fn reset(&mut self, val: u8) {
         self.initial = val >> 4;
         self.volume = self.initial;
         self.period = val & 0x07;
         self.add = val & 0x08 != 0;
         self.timer = if self.period == 0 { 8 } else { self.period };
-    }
-
-    fn zombie_update(&mut self, old_val: u8, new_val: u8) {
-        let old_period = old_val & 0x07;
-        let old_add = old_val & 0x08 != 0;
-        let new_add = new_val & 0x08 != 0;
-        let mut vol = self.volume;
-        if old_period == 0 {
-            let automatic = if old_add { vol < 15 } else { vol > 0 };
-            if automatic {
-                vol = vol.wrapping_add(1);
-            } else if !old_add {
-                vol = vol.wrapping_add(2);
-            }
-        }
-        if old_add != new_add {
-            vol = 16 - vol;
-        }
-        self.volume = vol & 0x0F;
-        self.initial = new_val >> 4;
-        self.period = new_val & 0x07;
-        self.add = new_add;
     }
 }
 
@@ -227,39 +191,6 @@ struct Sweep {
     /// True if a subtraction sweep calculation has occurred since the last
     /// trigger.
     neg_used: bool,
-}
-
-impl Sweep {
-    fn calculate(&self) -> u16 {
-        let delta = self.shadow >> self.shift;
-        if self.negate {
-            self.shadow.wrapping_sub(delta)
-        } else {
-            self.shadow.wrapping_add(delta)
-        }
-    }
-
-    fn set_params(&mut self, val: u8) -> bool {
-        let new_period = (val >> 4) & 0x07;
-        let old_negate = self.negate;
-        self.negate = val & 0x08 != 0;
-        self.shift = val & 0x07;
-
-        self.period = new_period;
-        self.enabled = self.period != 0 || self.shift != 0;
-        if old_negate && !self.negate && self.neg_used {
-            self.enabled = false;
-            return true;
-        }
-        false
-    }
-
-    fn reload(&mut self, freq: u16) {
-        self.shadow = freq;
-        self.timer = if self.period == 0 { 8 } else { self.period };
-        self.enabled = self.period != 0 || self.shift != 0;
-        self.neg_used = false;
-    }
 }
 
 // Frequency writes are rare compared with waveform edges. Store an exact
@@ -449,23 +380,6 @@ impl SquareChannel {
         ((2048 - self.frequency) * 4) as i32
     }
 
-    fn step(&mut self, cycles: u32) {
-        if !self.enabled || !self.dac_enabled {
-            return;
-        }
-        let mut cycles = cycles as i32;
-        while self.timer <= cycles {
-            cycles -= self.timer;
-            self.timer = self.period();
-            if self.pending_reset {
-                self.pending_reset = false;
-            } else {
-                self.duty_pos = (self.duty_pos + 1) & 7;
-            }
-        }
-        self.timer -= cycles;
-    }
-
     #[inline]
     fn compute_output(&self) -> u8 {
         if !self.enabled || !self.dac_enabled {
@@ -526,47 +440,6 @@ impl SquareChannel {
                 self.active = false;
             }
         }
-    }
-    fn clock_sweep(&mut self) -> bool {
-        let mut freq_changed = false;
-        if let Some(sweep) = self.sweep.as_mut() {
-            if !sweep.enabled {
-                return false;
-            }
-            if sweep.timer > 0 {
-                sweep.timer -= 1;
-            }
-            if sweep.timer == 0 {
-                sweep.timer = if sweep.period == 0 { 8 } else { sweep.period };
-                if sweep.period == 0 {
-                    return false;
-                }
-                let mut new_freq = sweep.calculate();
-                if sweep.negate {
-                    sweep.neg_used = true;
-                }
-                if new_freq > 2047 {
-                    self.enabled = false;
-                    self.active = false;
-                    sweep.enabled = false;
-                } else if sweep.shift != 0 {
-                    sweep.shadow = new_freq;
-                    self.frequency = new_freq;
-                    freq_changed = true;
-                    new_freq = sweep.calculate();
-                    if new_freq > 2047 {
-                        self.enabled = false;
-                        self.active = false;
-                        sweep.enabled = false;
-                    }
-                }
-            }
-        }
-        if freq_changed {
-            self.refresh_sample_length();
-        }
-
-        freq_changed
     }
 }
 
