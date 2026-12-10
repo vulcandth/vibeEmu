@@ -440,7 +440,7 @@ Used by:
 - [serde 1.0.229](https://github.com/serde-rs/serde)
 - [serde_core 1.0.229](https://github.com/serde-rs/serde)
 - [serde_derive 1.0.229](https://github.com/serde-rs/serde)
-- [serde_json 1.0.154](https://github.com/serde-rs/json)
+- [serde_json 1.0.157](https://github.com/serde-rs/json)
 - [syn 3.0.10](https://github.com/dtolnay/syn)
 - [unicode-ident 1.0.27](https://github.com/dtolnay/unicode-ident)
 - [zmij 1.0.23](https://github.com/dtolnay/zmij)
