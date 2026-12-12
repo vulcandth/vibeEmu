@@ -98,6 +98,39 @@ fn native_window_fetch_delays_hblank_at_both_screen_edges() {
 }
 
 #[test]
+fn cgb_wx_write_only_cancels_an_unsampled_window_match() {
+    // Move WX off screen on either side of the sampling boundary. Without
+    // sprites, pixel x reaches the FIFO output after 12 + fine scroll + x dots.
+    for scx in 0..8 {
+        for x in [0, 1, 13, 64, 127, 158] {
+            for (lead, started) in [(2, false), (1, true)] {
+                let mut ppu = Ppu::new(Model::Cgb(CgbRevision::RevC));
+                ppu.write_reg(0xff40, 0);
+                ppu.write_reg(0xff43, scx);
+                ppu.write_reg(0xff4a, 0);
+                ppu.write_reg(0xff4b, x + 7);
+                ppu.write_reg(0xff40, 0xb1);
+                ppu.skip_startup_for_test();
+                let mut interrupts = 0;
+                let write = MODE2_CYCLES + u16::from(12 + scx + x - lead);
+                ppu.step(write, &mut interrupts);
+                ppu.write_reg(0xff4b, 167);
+                let hblank = MODE2_CYCLES + 172 + u16::from(scx) + 6 * u16::from(started);
+                ppu.step(hblank - write - 1, &mut interrupts);
+                assert_eq!(ppu.mode(), 3);
+                ppu.step(1, &mut interrupts);
+                assert_eq!(ppu.mode(), 0);
+                assert_eq!(
+                    ppu.window_line_counter(),
+                    u8::from(started),
+                    "SCX={scx} x={x} lead={lead}"
+                );
+            }
+        }
+    }
+}
+
+#[test]
 fn cgb_lyc_interrupt_waits_for_the_physical_scanline_transition() {
     for revision in [CgbRevision::RevB, CgbRevision::RevC, CgbRevision::RevE] {
         for bulk in [false, true] {

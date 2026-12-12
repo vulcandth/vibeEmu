@@ -2118,6 +2118,12 @@ impl Ppu {
         Some((trigger, cost))
     }
 
+    // WX equality is decided before the fetcher restarts. Use the same
+    // sampling point when scheduling the stall and replaying the pixel FIFO.
+    fn wx_match_lead(&self) -> u16 {
+        if self.cgb() { 2 } else { 1 }
+    }
+
     fn update_window_restart(&mut self, enable_edge: Option<bool>) {
         if self.mode != MODE_TRANSFER || !self.lcd_enabled() {
             return;
@@ -2125,7 +2131,7 @@ impl Ppu {
         let now = self.mode_clock;
         // WX equality precedes the fetch restart. On DMG an enable can
         // still promote the pending match before the first window tile.
-        let match_lead = if self.cgb() { 2 } else { 1 };
+        let match_lead = self.wx_match_lead();
         let sampled = |dot: u16| match enable_edge {
             Some(false) if !self.cgb() => now > dot + 1,
             Some(false) => now >= dot,
@@ -5885,8 +5891,9 @@ impl Ppu {
             let scx = Self::scroll_at_dot(self.mode3_scx_base, scx_events, t);
             // Window activation and the DMG late-match LCD clock hold follow
             // SameBoy v1.0.2 Core/display.c (Lior Halphon, MIT/Expat).
-            // WX is latched one dot before the position comparator.
-            let wx_t = t - 1;
+            // A write after the match cannot cancel a pending restart,
+            // even if the new WX is already behind the current pixel.
+            let wx_t = t - self.wx_match_lead();
             let wx = Self::scroll_at_dot(self.mode3_wx_base, wx_events, wx_t);
             let wx_changed = wx_events.iter().any(|e| e.bus_dot.unwrap_or(e.t) == wx_t);
             let late_match =

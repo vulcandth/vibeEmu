@@ -1,4 +1,4 @@
-//! Hardware-verified timing and sprite pixels from vibe-gb-tests. See rom_inventory.md.
+//! Hardware-verified timing and LCD output from vibe-gb-tests. See rom_inventory.md.
 use crate::common::SerialTranscript;
 use vibe_emu_core::{Cartridge, GameBoy, Model, hardware::CgbRevision};
 
@@ -12,7 +12,10 @@ const FRAME_START_ROM: &[u8] = include_bytes!(
 const SLOT_ROM: &[u8] =
     include_bytes!("../reference_data/oam_dma_release_sprite_selection_verify-v1-cgbBCD-agb.gbc");
 
-fn verify(model: Model, rom: &[u8], expected: &[u8], done_address: u16, png: &str) {
+const WX_ROM: &[u8] =
+    include_bytes!("../reference_data/window_wx_trigger_timing_verify-v1-cgbBCD-agb.gbc");
+
+fn verify(model: Model, rom: &[u8], expected: &[u8], done_address: u16, png: &str) -> GameBoy {
     let mut gb = GameBoy::with_cartridge(model, Cartridge::from_bytes(rom.to_vec()), None).unwrap();
     let serial = SerialTranscript::attach(&mut gb, false);
     // The survey completes in about 400 frames from cartridge entry. Check
@@ -28,6 +31,12 @@ fn verify(model: Model, rom: &[u8], expected: &[u8], done_address: u16, png: &st
     // the LCD restart and a full frame before comparing the visible result.
     crate::common::completed_frames(&mut gb, 3);
     assert_eq!(gb.inspect().peek(done_address), 0xa5);
+    check_screen(&gb, png);
+    gb
+}
+
+fn check_screen(gb: &GameBoy, png: &str) {
+    let model = gb.model();
     let path = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
         .join("tests/reference_screenshots/vibe-gb-tests")
         .join(png);
@@ -43,7 +52,7 @@ fn verify(model: Model, rom: &[u8], expected: &[u8], done_address: u16, png: &st
         assert_eq!(
             pixel,
             u32::from_be_bytes([0, r, g, b]),
-            "{model:?} pixel {i}"
+            "{model:?} {png} pixel {i}"
         );
     }
 }
@@ -152,4 +161,49 @@ fn oam_dma_release_sprite_selection_cgb_d() {
 #[test]
 fn oam_dma_release_sprite_selection_gba() {
     verify_release_sprite_selection(Model::Agb);
+}
+
+fn verify_wx_trigger(model: Model) {
+    use vibe_emu_core::gameboy::{Button, Buttons, Player};
+
+    // Serial only checks the STAT readings. The window row and left edge
+    // can both be wrong even when every STAT sample matches hardware.
+    let mut gb = verify(
+        model,
+        WX_ROM,
+        b"PASS TIME WX\n",
+        0xc200,
+        "wx-verify-wx00.png",
+    );
+    for (button, png) in [
+        (Button::Right, "wx-verify-wx01.png"),
+        (Button::Right, "wx-verify-wx02.png"),
+        (Button::Down, "wx-verify-edge.png"),
+    ] {
+        gb.set_buttons(Player::One, Buttons::default().with(button, true));
+        crate::common::completed_frames(&mut gb, 3);
+        gb.set_buttons(Player::One, Buttons::default());
+        crate::common::completed_frames(&mut gb, 3);
+        check_screen(&gb, png);
+    }
+}
+
+#[test]
+fn window_wx_trigger_timing_cgb_b() {
+    verify_wx_trigger(Model::Cgb(CgbRevision::RevB));
+}
+
+#[test]
+fn window_wx_trigger_timing_cgb_c() {
+    verify_wx_trigger(Model::Cgb(CgbRevision::RevC));
+}
+
+#[test]
+fn window_wx_trigger_timing_cgb_d() {
+    verify_wx_trigger(Model::Cgb(CgbRevision::RevD));
+}
+
+#[test]
+fn window_wx_trigger_timing_gba() {
+    verify_wx_trigger(Model::Agb);
 }
