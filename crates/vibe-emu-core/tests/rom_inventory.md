@@ -208,3 +208,13 @@ The expected pictures reconstruct the observed left, left and right blocks
 and the short ruler alone on EDGE 0E using the ROM's tile geometry and font.
 The photos establish the shapes and readings, without resolving every pixel.
 The bundled verifier has SHA-256 `7b6e7d557ba8b8ef5c8c63a777289800c6f400003908d62c6ca7264fd623f475`.
+
+The [TOP 01 verifier v1](https://github.com/vulcandth/vibe-gb-tests/tree/0fca12466138a483e98451147c6e72dfbf500310/tests/ppu/oam_dma_top_edge_sprite_pixels)
+checks which sprites appear on the second scanline as OAM DMA ends. The
+CGB B/C/D and GBA photos show counts `06 08 0B` for OFF, ONE and BOTH,
+then `0B 08 06` for launches 282, 286 and 290. The ROM sends `PASS TIME TOP`
+for six matching counts and valid sweeps. Three frames after the serial
+line, the harness checks `C200=A5` and all 160 × 144 pixels. This checks the
+left stripe on line 1 separately from the lower repeats. The reference uses
+the photographed pattern and the ROM’s tile geometry.
+The bundled verifier has SHA-256 `e19b883d9a982404f4ae876c55e90c3e89ef22be64d335fac50dcd08d2d65b3a`.

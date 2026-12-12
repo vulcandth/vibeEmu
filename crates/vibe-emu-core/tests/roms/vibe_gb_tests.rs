@@ -12,6 +12,9 @@ const FRAME_START_ROM: &[u8] = include_bytes!(
 const SLOT_ROM: &[u8] =
     include_bytes!("../reference_data/oam_dma_release_sprite_selection_verify-v1-cgbBCD-agb.gbc");
 
+const TOP_EDGE_ROM: &[u8] =
+    include_bytes!("../reference_data/oam_dma_top_edge_sprite_pixels_verify-v1-cgbBCD-agb.gbc");
+
 const WX_ROM: &[u8] =
     include_bytes!("../reference_data/window_wx_trigger_timing_verify-v1-cgbBCD-agb.gbc");
 
@@ -161,6 +164,38 @@ fn oam_dma_release_sprite_selection_cgb_d() {
 #[test]
 fn oam_dma_release_sprite_selection_gba() {
     verify_release_sprite_selection(Model::Agb);
+}
+
+fn verify_top_edge_sprite_pixels(model: Model) {
+    // STAT checks line 1 timing. Only the LCD can show whether the five
+    // pixels at X=83..87 survived the transfer, independently of the repeats.
+    verify(
+        model,
+        TOP_EDGE_ROM,
+        b"PASS TIME TOP\n",
+        0xc200,
+        "top-edge-verify-pass.png",
+    );
+}
+
+#[test]
+fn oam_dma_top_edge_sprite_pixels_cgb_b() {
+    verify_top_edge_sprite_pixels(Model::Cgb(CgbRevision::RevB));
+}
+
+#[test]
+fn oam_dma_top_edge_sprite_pixels_cgb_c() {
+    verify_top_edge_sprite_pixels(Model::Cgb(CgbRevision::RevC));
+}
+
+#[test]
+fn oam_dma_top_edge_sprite_pixels_cgb_d() {
+    verify_top_edge_sprite_pixels(Model::Cgb(CgbRevision::RevD));
+}
+
+#[test]
+fn oam_dma_top_edge_sprite_pixels_gba() {
+    verify_top_edge_sprite_pixels(Model::Agb);
 }
 
 fn verify_wx_trigger(model: Model) {
