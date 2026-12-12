@@ -392,6 +392,7 @@ pub struct Ppu {
     mode3_obj_fetch_stage: u8,
     mode3_obj_fetch_sprite_index: usize,
     mode3_render_delay: u16,
+    /// 0 during native OBJ address setup, 1..=160 after each byte, 161 idle.
     pub(crate) oam_dma_current_dest: u8,
     pub(crate) mgb_halted_dma_bus: Option<[u8; 2]>,
     /// Indicates a completed frame is available in `framebuffer`
@@ -1650,8 +1651,15 @@ impl Ppu {
         // A native-color OBJ fetch drives both lanes of the OAM bus. If DMA
         // blocks the following sprite search, its Y/X inputs retain this
         // tile/flags word, including across HBlank or the frame boundary.
-        self.mode2_y_bus = self.oam_read_for_ppu(base + 2);
-        let attributes = self.oam_read_for_ppu(base + 3);
+        // DMA selects word zero one dot before the first byte lands.
+        // Read its existing contents through the usual bus overrides.
+        let word = if self.oam_dma_current_dest == 0 {
+            0
+        } else {
+            base + 2
+        };
+        self.mode2_y_bus = self.oam_read_for_ppu(word);
+        let attributes = self.oam_read_for_ppu(word + 1);
         if self.is_cgb_native_mode() {
             self.mode2_x_bus = attributes;
         }

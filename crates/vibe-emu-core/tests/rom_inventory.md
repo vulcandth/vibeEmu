@@ -188,6 +188,9 @@ status generator also uses that mode.
 
 ## vibe-gb-tests
 
+The bundled ROMs and reference images from vibe-gb-tests are covered by its
+[MIT license](reference_data/vibe-gb-tests-LICENSE.txt).
+
 The normal ROM harness runs the OAM DMA sprite fetch and HBlank timing verification ROM v3 on CGB B, C, D and AGB. It compares the complete transmitted verdict and every pixel of the resulting LCD summary. Retail CGB B/C/D reported `07C8 3C53 5659`. The retail GBA reported `07C8 AAC4 5659`. The physical CGB C record covers all 24 timing points. The physical GBA record also includes points 02 and 08. These readings describe sprite-fetch timing at normal speed with native-color software.
 
 The bundled 32 KiB ROM and two pass screenshots come from [vibe-gb-tests at b002a3c](https://github.com/vulcandth/vibe-gb-tests/tree/b002a3c0431b32fdf65c123bf3209da59e746636/roms/ppu/oam_dma_sprite_fetch_hblank). The ROM SHA-256 is `e8ea218d2297facccd37f79b6eb6c3f7055a9445a2dfd98ee44bd113ece91456`. Its RGBDS source, release verification, calibration, failure screenshots and serial protocol are documented upstream.
@@ -218,3 +221,23 @@ line, the harness checks `C200=A5` and all 160 × 144 pixels. This checks the
 left stripe on line 1 separately from the lower repeats. The reference uses
 the photographed pattern and the ROM’s tile geometry.
 The bundled verifier has SHA-256 `e19b883d9a982404f4ae876c55e90c3e89ef22be64d335fac50dcd08d2d65b3a`.
+
+The [BUS 01 verifier v1](https://github.com/vulcandth/vibe-gb-tests/tree/db4350365d39c88d6b533a88a2318be9bd93055c/tests/ppu/oam_dma_obj_tile_fetch)
+starts OAM DMA after sprite selection in two layouts from Pokémon Crystal.
+The CGB B/C/D and GBA measurement photos show `0505` on each page. The
+verifier checks four valid STAT sweeps with five mode 3 samples each and
+sends `PASS TIME BUS`. The test also requires `C200=A5` and a full LCD match
+on page A. Row 118 shows two split markers on both lines. The GBA test
+presses Right and checks the full page B picture, including two short
+dashes at GAME. We reconstructed all four images from console observations
+and the ROM's tile patterns.
+
+**Open CGB discrepancy.** On page B the CGBs show only the right marker
+below CTRL. The emulator still draws a left marker at X=64–71. The
+automated CGB test covers page A and both pages' timing. To reproduce the
+remaining mismatch, press Right after TIME PASS and compare with
+[the CGB page B reference](reference_screenshots/vibe-gb-tests/bus-verify-cgb-b.png).
+[MAP 01](https://github.com/vulcandth/vibe-gb-tests/tree/db4350365d39c88d6b533a88a2318be9bd93055c/tests/ppu/oam_dma_obj_tile_fetch#map-01)
+tests whether the left marker returns when every tile row has ink.
+
+The bundled BUS verifier has SHA-256 `f02e340903dc25ec9a8de63f65de1a5ce0ee0aea863fa729eda4f8137f373029`.

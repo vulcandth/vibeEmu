@@ -447,7 +447,8 @@ fn native_color_dma_drives_both_oam_lanes() {
         ppu.oam[158..].copy_from_slice(&[77, 88]);
         let boundary = if model.is_agb() { (33, 44) } else { (11, 22) };
         for (dest, expected) in [
-            (0, (55, 66)), // Idle. OBJ 1 supplies its own tile and flags.
+            (0xa1, (55, 66)), // Idle. OBJ 1 supplies its own tile and flags.
+            (0, (11, 22)),    // Address setup, before the first write.
             (1, (11, 22)),
             (2, boundary),
             (3, (33, 44)),

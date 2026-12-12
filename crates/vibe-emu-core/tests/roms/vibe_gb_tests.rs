@@ -242,3 +242,39 @@ fn window_wx_trigger_timing_cgb_d() {
 fn window_wx_trigger_timing_gba() {
     verify_wx_trigger(Model::Agb);
 }
+
+const BUS_ROM: &[u8] =
+    include_bytes!("../reference_data/oam_dma_obj_tile_fetch_verify-v1-cgbBCD-agb.gbc");
+
+#[test]
+fn oam_dma_obj_tile_fetch_cgb_page_a() {
+    // The serial verdict covers both pages' STAT sweeps. CGB page B still
+    // needs a separate investigation of the missing left sprite (rom_inventory.md).
+    for revision in [CgbRevision::RevB, CgbRevision::RevC, CgbRevision::RevD] {
+        verify(
+            Model::Cgb(revision),
+            BUS_ROM,
+            b"PASS TIME BUS\n",
+            0xc200,
+            "bus-verify-cgb-a.png",
+        );
+    }
+}
+
+#[test]
+fn oam_dma_obj_tile_fetch_gba_both_pages() {
+    use vibe_emu_core::gameboy::{Button, Buttons, Player};
+
+    let mut gb = verify(
+        Model::Agb,
+        BUS_ROM,
+        b"PASS TIME BUS\n",
+        0xc200,
+        "bus-verify-gba-a.png",
+    );
+    gb.set_buttons(Player::One, Buttons::default().with(Button::Right, true));
+    crate::common::completed_frames(&mut gb, 3);
+    gb.set_buttons(Player::One, Buttons::default());
+    crate::common::completed_frames(&mut gb, 3);
+    check_screen(&gb, "bus-verify-gba-b.png");
+}

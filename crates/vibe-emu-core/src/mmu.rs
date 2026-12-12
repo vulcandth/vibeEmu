@@ -2013,6 +2013,14 @@ impl Mmu {
             }
 
             if self.dma_cycles == 0 {
+                // BUS 01 distinguishes the address setup dot from the first
+                // write. A restart keeps the old transfer on the bus until
+                // the new one takes over. CPU access and mode 2 still follow
+                // the byte transfer, not this early OBJ address selection.
+                if self.pending_delay == 1 && self.key1 & 0x80 == 0 && self.ppu.is_cgb_native_mode()
+                {
+                    self.ppu.oam_dma_current_dest = 0;
+                }
                 continue;
             }
 

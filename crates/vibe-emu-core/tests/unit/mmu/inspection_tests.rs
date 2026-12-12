@@ -366,3 +366,26 @@ fn edits_apply_device_semantics_and_preserve_cpu_bus_and_pending_hit() {
         latches
     );
 }
+
+#[test]
+fn native_dma_selects_first_word_before_writing_oam() {
+    for model in [Model::Cgb(CgbRevision::RevB), Model::Agb] {
+        let mut mmu = Mmu::new(model);
+        mmu.ppu.oam[0] = 0x25;
+        mmu.write_byte(0xc000, 0x75);
+        mmu.write_byte(0xff46, 0xc0);
+        mmu.dma_step(6);
+        assert_eq!(mmu.ppu.oam_dma_current_dest, 0xa1);
+        mmu.dma_step(1);
+        assert_eq!(mmu.ppu.oam_dma_current_dest, 0);
+        assert_eq!(mmu.ppu.oam[0], 0x25);
+        mmu.dma_step(1);
+        assert_eq!(mmu.ppu.oam_dma_current_dest, 1);
+        assert_eq!(mmu.ppu.oam[0], 0x75);
+        mmu.write_byte(0xff46, 0xc1);
+        mmu.dma_step(7);
+        assert_eq!(mmu.ppu.oam_dma_current_dest, 2);
+        mmu.dma_step(1);
+        assert_eq!(mmu.ppu.oam_dma_current_dest, 1);
+    }
+}
