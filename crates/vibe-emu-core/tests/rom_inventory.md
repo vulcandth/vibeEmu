@@ -197,3 +197,14 @@ The frame-start and sprite-fetch pixel verifier v1 runs on the same four profile
 The second bundled 32 KiB ROM has SHA-256 `2d43ca86fdcdaf6853b0423a3de33716f963da00f0fff0004653c5336d4990ce`. The [pinned source, hardware transcriptions, protocol and reference images](https://github.com/vulcandth/vibe-gb-tests/tree/e2fee984e96a00a5d89f8062b35133567dfa526e/roms/ppu/oam_dma_frame_start_and_obj_fetch_pixels) document the separate measurement and verification builds.
 
 SLOT 01 verifies sprite selection at OAM DMA release on CGB B/C/D and GBA. All four retail units reported Y and CRC `4F49` in each of three scenes. Each test requires the completed `PASS SLOT` serial line, the C200 completion marker, and the full LCD with all three measured summaries. The bundled verifier's SHA-256 is `721b590e696aed2878db395556c3643af096a2a685c23a07e2a43d6982a91d6b`. [RGBDS source, measurement ROM, protocol and pass/fail screens](https://github.com/vulcandth/vibe-gb-tests/tree/0683b42c86b042c173a1ebf1f60b00ffe1cfdc28/roms/ppu/oam_dma_release_sprite_selection)
+
+The [window WX trigger verifier v1](https://github.com/vulcandth/vibe-gb-tests/tree/6d6d9ee09d3dadfe5ad4d789b7d0ee898ed57753/tests/ppu/window_wx_trigger_timing)
+checks the window row and left edge on CGB B/C/D and AGB. The photographed
+measurement pages showed STAT modes `3330`, `3330`, `3000` for WX00–02.
+Those twelve samples determine the serial line `PASS TIME WX`. A timing pass
+can hide a skipped window row or an extra bar. After C200 reaches A5, the
+harness compares all 160×144 pixels at boot, then after Right, Right and Down.
+The expected pictures reconstruct the observed left, left and right blocks
+and the short ruler alone on EDGE 0E using the ROM's tile geometry and font.
+The photos establish the shapes and readings, without resolving every pixel.
+The bundled verifier has SHA-256 `7b6e7d557ba8b8ef5c8c63a777289800c6f400003908d62c6ca7264fd623f475`.
