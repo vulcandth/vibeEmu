@@ -389,3 +389,26 @@ fn native_dma_selects_first_word_before_writing_oam() {
         assert_eq!(mmu.ppu.oam_dma_current_dest, 1);
     }
 }
+
+#[test]
+fn oam_dma_handoff_only_between_normal_speed_writes() {
+    for double in [false, true] {
+        let mut mmu = Mmu::new(Model::Cgb(CgbRevision::RevD));
+        mmu.key1 = if double { 0x80 } else { 0 };
+        mmu.write_byte(0xff46, 0xc0);
+        let period = if double { 2 } else { 4 };
+        mmu.dma_step(period * 2 - 1);
+        assert!(!mmu.ppu.oam_dma_before_write);
+        for byte in 0..160 {
+            for phase in 0..period {
+                mmu.dma_step(1);
+                assert_eq!(
+                    mmu.ppu.oam_dma_before_write,
+                    !double && phase == 3 && byte < 159
+                );
+            }
+        }
+        mmu.dma_step(1);
+        assert!(!mmu.ppu.oam_dma_before_write);
+    }
+}

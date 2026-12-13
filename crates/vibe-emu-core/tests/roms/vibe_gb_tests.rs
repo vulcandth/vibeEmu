@@ -24,16 +24,18 @@ fn verify(model: Model, rom: &[u8], expected: &[u8], done_address: u16, png: &st
     // The survey completes in about 400 frames from cartridge entry. Check
     // completed transfers so a ROM that merely writes SB cannot report success.
     let deadline = 500 * 70_224;
-    while gb.elapsed_dots() < deadline && !serial.read().ends_with(b"\n") {
+    // Some verifiers send the verdict before disabling the LCD to rebuild
+    // the display. Start counting displayed frames only after both signals.
+    while gb.elapsed_dots() < deadline
+        && (!serial.read().ends_with(b"\n") || gb.inspect().peek(done_address) != 0xa5)
+    {
         let result = gb.run_until_frame(deadline - gb.elapsed_dots());
         assert!(result.dots > 0 && !gb.inspect().cpu().faulted, "{model:?}");
     }
     assert_eq!(serial.read().as_slice(), expected, "{model:?}");
 
-    // The transfer completes before the ROM draws the summary. Wait through
-    // the LCD restart and a full frame before comparing the visible result.
+    assert_eq!(gb.inspect().peek(done_address), 0xa5, "{model:?}");
     crate::common::completed_frames(&mut gb, 3);
-    assert_eq!(gb.inspect().peek(done_address), 0xa5);
     check_screen(&gb, png);
     gb
 }
@@ -246,35 +248,81 @@ fn window_wx_trigger_timing_gba() {
 const BUS_ROM: &[u8] =
     include_bytes!("../reference_data/oam_dma_obj_tile_fetch_verify-v1-cgbBCD-agb.gbc");
 
+const MAP_ROM: &[u8] =
+    include_bytes!("../reference_data/oam_dma_obj_tile_source_verify-v1-cgbBCD-agb.gbc");
+const LANE_ROM: &[u8] =
+    include_bytes!("../reference_data/oam_dma_obj_word_update_verify-v1-cgbBCD-agb.gbc");
+const SCAN_ROM: &[u8] =
+    include_bytes!("../reference_data/oam_dma_scan_resume_verify-v1-cgbBCD-agb.gbc");
+const HOLD_ROM: &[u8] =
+    include_bytes!("../reference_data/oam_dma_vblank_obj_latch_verify-v1-cgbBCD-agb.gbc");
+
+const RETAIL_MODELS: [Model; 4] = [
+    Model::Cgb(CgbRevision::RevB),
+    Model::Cgb(CgbRevision::RevC),
+    Model::Cgb(CgbRevision::RevD),
+    Model::Agb,
+];
+
+fn verify_both_pages(rom: &[u8], serial: &[u8], name: &str) {
+    use vibe_emu_core::gameboy::{Button, Buttons, Player};
+
+    for model in RETAIL_MODELS {
+        let profile = if model.is_agb() { "gba" } else { "cgb" };
+        let prefix = format!("{name}-verify-{profile}");
+        let mut gb = verify(model, rom, serial, 0xc200, &format!("{prefix}-a.png"));
+        gb.set_buttons(Player::One, Buttons::default().with(Button::Right, true));
+        crate::common::completed_frames(&mut gb, 3);
+        gb.set_buttons(Player::One, Buttons::default());
+        crate::common::completed_frames(&mut gb, 3);
+        check_screen(&gb, &format!("{prefix}-b.png"));
+    }
+}
+
 #[test]
-fn oam_dma_obj_tile_fetch_cgb_page_a() {
-    // The serial verdict covers both pages' STAT sweeps. CGB page B still
-    // needs a separate investigation of the missing left sprite (rom_inventory.md).
-    for revision in [CgbRevision::RevB, CgbRevision::RevC, CgbRevision::RevD] {
+fn oam_dma_obj_tile_fetch() {
+    verify_both_pages(BUS_ROM, b"PASS TIME BUS\n", "bus");
+}
+
+#[test]
+fn oam_dma_obj_tile_source() {
+    verify_both_pages(MAP_ROM, b"PASS TIME MAP\n", "map");
+}
+
+#[test]
+fn oam_dma_obj_word_update() {
+    for model in RETAIL_MODELS {
+        let png = if model.is_agb() {
+            "lane-verify-gba.png"
+        } else {
+            "lane-verify-cgb.png"
+        };
+        verify(model, LANE_ROM, b"PASS TIME LANE\n", 0xc200, png);
+    }
+}
+
+#[test]
+fn oam_dma_scan_resume() {
+    for model in RETAIL_MODELS {
         verify(
-            Model::Cgb(revision),
-            BUS_ROM,
-            b"PASS TIME BUS\n",
+            model,
+            SCAN_ROM,
+            b"PASS TIME SCAN\n",
             0xc200,
-            "bus-verify-cgb-a.png",
+            "scan-verify.png",
         );
     }
 }
 
 #[test]
-fn oam_dma_obj_tile_fetch_gba_both_pages() {
-    use vibe_emu_core::gameboy::{Button, Buttons, Player};
-
-    let mut gb = verify(
-        Model::Agb,
-        BUS_ROM,
-        b"PASS TIME BUS\n",
-        0xc200,
-        "bus-verify-gba-a.png",
-    );
-    gb.set_buttons(Player::One, Buttons::default().with(Button::Right, true));
-    crate::common::completed_frames(&mut gb, 3);
-    gb.set_buttons(Player::One, Buttons::default());
-    crate::common::completed_frames(&mut gb, 3);
-    check_screen(&gb, "bus-verify-gba-b.png");
+fn oam_dma_vblank_obj_latch() {
+    for model in RETAIL_MODELS {
+        verify(
+            model,
+            HOLD_ROM,
+            b"PASS TIME HOLD\n",
+            0xc200,
+            "hold-verify.png",
+        );
+    }
 }

@@ -227,17 +227,34 @@ starts OAM DMA after sprite selection in two layouts from Pokémon Crystal.
 The CGB B/C/D and GBA measurement photos show `0505` on each page. The
 verifier checks four valid STAT sweeps with five mode 3 samples each and
 sends `PASS TIME BUS`. The test also requires `C200=A5` and a full LCD match
-on page A. Row 118 shows two split markers on both lines. The GBA test
-presses Right and checks the full page B picture, including two short
-dashes at GAME. We reconstructed all four images from console observations
-and the ROM's tile patterns.
+on both pages. Pressing Right switches to B. At A 118 both marks split on all
+four consoles. On B below CTRL the CGBs show only the right mark. GBA
+shows both, with two short dashes at GAME.
 
-**Open CGB discrepancy.** On page B the CGBs show only the right marker
-below CTRL. The emulator still draws a left marker at X=64–71. The
-automated CGB test covers page A and both pages' timing. To reproduce the
-remaining mismatch, press Right after TIME PASS and compare with
-[the CGB page B reference](reference_screenshots/vibe-gb-tests/bus-verify-cgb-b.png).
-[MAP 01](https://github.com/vulcandth/vibe-gb-tests/tree/db4350365d39c88d6b533a88a2318be9bd93055c/tests/ppu/oam_dma_obj_tile_fetch#map-01)
-tests whether the left marker returns when every tile row has ink.
+The [four follow-up verifiers](https://github.com/vulcandth/vibe-gb-tests/tree/c3af91466348cf2f9017e5e056e8c5f2ecc32999/tests/ppu)
+use the same four profiles and check the entire LCD after the serial
+verdict. The [hardware records](https://github.com/vulcandth/vibe-gb-tests/tree/c3af91466348cf2f9017e5e056e8c5f2ecc32999/dev/dma_triplet#console-results)
+come from a combined measurement cart. The verifier screens reconstruct
+the photographed shapes using the ROMs' font and tile masks.
 
-The bundled BUS verifier has SHA-256 `f02e340903dc25ec9a8de63f65de1a5ce0ee0aea863fa729eda4f8137f373029`.
+| ROM | What to look for after TIME PASS |
+| --- | --- |
+| MAP | BUS B with ink in every tile row. On CGB the left mark splits below CTRL on both pages. On page B both marks split on all four consoles. |
+| LANE | The right mark at 106 and 114 has two outer strokes on CGB and a solid center on GBA. |
+| SCAN | Only the right sprite remains at 302. Both disappear at 306. |
+| HOLD | A dash on line 0 and counts of `16` at 09, 0D and 10. |
+
+The CGB left fetch in BUS B and MAP occurs one dot before the next DMA
+write in this model. Retaining the preceding OAM word explains both
+pictures, but these layouts leave the final scan position at zero.
+[TAG 01](https://github.com/vulcandth/vibe-gb-tests/tree/c3af91466348cf2f9017e5e056e8c5f2ecc32999/tests/ppu/oam_dma_obj_tile_fetch#tag-01)
+distinguishes that hypothesis from a forced zero by changing the last
+position and adding a sprite before the pair.
+
+| Verifier v1 | SHA-256 |
+| --- | --- |
+| BUS | `f02e340903dc25ec9a8de63f65de1a5ce0ee0aea863fa729eda4f8137f373029` |
+| MAP | `60d14d26df0090efdaa68a346c23a1b079762b485fa5d04a28d5d41dd102badc` |
+| LANE | `3c8f97b5bfbf16a8116c3cf1488e72969c5c94be8791832086fdb517a0dd0d97` |
+| SCAN | `23b8b76ab90226650c0ebe202b06a2bc02d63d915fb00a7782782aa533d21dee` |
+| HOLD | `de4ab81e9ceed20b1879b7b9c15f6987cb01df9a2736d39a921e07eb1d0428de` |

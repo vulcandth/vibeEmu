@@ -394,6 +394,9 @@ pub struct Ppu {
     mode3_render_delay: u16,
     /// 0 during native OBJ address setup, 1..=160 after each byte, 161 idle.
     pub(crate) oam_dma_current_dest: u8,
+    /// Final normal-speed dot between successive OAM DMA writes.
+    #[serde(default)]
+    pub(crate) oam_dma_before_write: bool,
     pub(crate) mgb_halted_dma_bus: Option<[u8; 2]>,
     /// Indicates a completed frame is available in `framebuffer`
     frame_ready: bool,
@@ -911,6 +914,7 @@ impl Ppu {
             mode3_obj_fetch_sprite_index: 0,
             mode3_render_delay: 0,
             oam_dma_current_dest: 0xA1,
+            oam_dma_before_write: false,
             mgb_halted_dma_bus: None,
             frame_ready: false,
             stat_irq_line: false,
@@ -1648,6 +1652,17 @@ impl Ppu {
 
     #[inline]
     fn fetch_obj_attributes(&mut self, base: usize) -> (u8, u8) {
+        // BUS B and MAP A are consistent with the previous OAM read
+        // surviving the handoff to the next DMA write on CGB. On the
+        // first OBJ this can still be the final position from mode 2.
+        // The initial setup dot (BUS A) and Advance both drive a word.
+        if self.oam_dma_before_write
+            && self.is_cgb_native_mode()
+            && matches!(self.model, Model::Cgb(_))
+            && !self.stop_buses.oam
+        {
+            return (self.mode2_y_bus, self.mode2_x_bus);
+        }
         // A native-color OBJ fetch drives both lanes of the OAM bus. If DMA
         // blocks the following sprite search, its Y/X inputs retain this
         // tile/flags word, including across HBlank or the frame boundary.
