@@ -1966,7 +1966,7 @@ impl Mmu {
     pub fn dma_step(&mut self, cycles: u16) {
         if self.dma_cycles == 0 && self.pending_delay == 0 {
             self.ppu.oam_dma_current_dest = 0xA1;
-            self.ppu.oam_dma_before_write = false;
+            self.ppu.oam_dma_write_handoff = false;
             return;
         }
 
@@ -1979,7 +1979,7 @@ impl Mmu {
     fn dma_step_active(&mut self, cycles: u16, vram_dma_owns_bus: bool) {
         for _ in 0..cycles {
             self.ppu.oam_dma_current_dest = 0xA1;
-            self.ppu.oam_dma_before_write = false;
+            self.ppu.oam_dma_write_handoff = false;
             if self.pending_delay > 0 {
                 self.pending_delay -= 1;
                 if self.pending_delay == 0
@@ -2035,7 +2035,15 @@ impl Mmu {
             let elapsed = initial - self.dma_cycles;
             let current_dest = ((elapsed / per_byte) + 1).min(0xA1) as u8;
             self.ppu.oam_dma_current_dest = current_dest;
-            self.ppu.oam_dma_before_write = per_byte == 4 && elapsed % 4 == 3 && current_dest < 160;
+            // TAG B distinguishes the dot before a byte write (118)
+            // from the write itself (122). Startup and release have no
+            // adjacent byte on the other side of the handoff.
+            self.ppu.oam_dma_write_handoff = per_byte == 4
+                && match elapsed % 4 {
+                    3 => current_dest < 160,
+                    0 => elapsed != 0,
+                    _ => false,
+                };
             if elapsed.is_multiple_of(per_byte) {
                 let idx: u16 = elapsed / per_byte;
                 if idx < 0xA0 && !vram_dma_owns_bus {

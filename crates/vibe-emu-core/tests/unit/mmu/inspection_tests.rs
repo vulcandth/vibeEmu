@@ -398,17 +398,18 @@ fn oam_dma_handoff_only_between_normal_speed_writes() {
         mmu.write_byte(0xff46, 0xc0);
         let period = if double { 2 } else { 4 };
         mmu.dma_step(period * 2 - 1);
-        assert!(!mmu.ppu.oam_dma_before_write);
+        assert!(!mmu.ppu.oam_dma_write_handoff);
         for byte in 0..160 {
             for phase in 0..period {
                 mmu.dma_step(1);
                 assert_eq!(
-                    mmu.ppu.oam_dma_before_write,
-                    !double && phase == 3 && byte < 159
+                    mmu.ppu.oam_dma_write_handoff,
+                    !double && ((phase == 3 && byte < 159) || (phase == 0 && byte > 0)),
+                    "double={double} byte={byte} phase={phase}"
                 );
             }
         }
         mmu.dma_step(1);
-        assert!(!mmu.ppu.oam_dma_before_write);
+        assert!(!mmu.ppu.oam_dma_write_handoff);
     }
 }

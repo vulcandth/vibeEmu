@@ -1104,23 +1104,24 @@ fn all_queued_writes_reach_the_bus_in_strobe_order() {
 }
 
 #[test]
-fn cgb_obj_handoff_preserves_both_lanes_only_until_the_next_write() {
+fn cgb_obj_handoff_preserves_both_lanes_through_the_write() {
     for model in [Model::Cgb(CgbRevision::RevD), Model::Agb] {
         let mut ppu = Ppu::new(model);
         ppu.oam[6..8].copy_from_slice(&[0x25, 0x60]);
         ppu.oam[18..20].copy_from_slice(&[0x42, 0x09]);
         assert_eq!(ppu.fetch_obj_attributes(4), (0x25, 0x60));
         ppu.oam_dma_current_dest = 19;
-        ppu.oam_dma_before_write = true;
+        ppu.oam_dma_write_handoff = true;
         let expected = if model.is_agb() {
             (0x42, 0x09)
         } else {
             (0x25, 0x60)
         };
         assert_eq!(ppu.fetch_obj_attributes(12), expected);
-        ppu.oam_dma_before_write = false;
         ppu.oam_dma_current_dest = 20;
         ppu.oam[20..22].copy_from_slice(&[0x42, 0x09]);
+        assert_eq!(ppu.fetch_obj_attributes(12), expected);
+        ppu.oam_dma_write_handoff = false;
         assert_eq!(ppu.fetch_obj_attributes(12), (0x42, 0x09));
     }
 }

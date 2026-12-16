@@ -250,6 +250,8 @@ const BUS_ROM: &[u8] =
 
 const MAP_ROM: &[u8] =
     include_bytes!("../reference_data/oam_dma_obj_tile_source_verify-v1-cgbBCD-agb.gbc");
+const TAG_ROM: &[u8] =
+    include_bytes!("../reference_data/oam_dma_obj_fetch_latch_verify-v1-cgbBCD-agb.gbc");
 const LANE_ROM: &[u8] =
     include_bytes!("../reference_data/oam_dma_obj_word_update_verify-v1-cgbBCD-agb.gbc");
 const SCAN_ROM: &[u8] =
@@ -287,6 +289,11 @@ fn oam_dma_obj_tile_fetch() {
 #[test]
 fn oam_dma_obj_tile_source() {
     verify_both_pages(MAP_ROM, b"PASS TIME MAP\n", "map");
+}
+
+#[test]
+fn oam_dma_obj_fetch_latch() {
+    verify_both_pages(TAG_ROM, b"PASS TIME TAG\n", "tag");
 }
 
 #[test]

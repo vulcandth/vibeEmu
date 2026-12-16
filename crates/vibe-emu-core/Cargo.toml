@@ -21,6 +21,7 @@ include = [
     "/tests/reference_data/oam_dma_top_edge_sprite_pixels_verify-v1-cgbBCD-agb.gbc",
     "/tests/reference_data/oam_dma_obj_tile_fetch_verify-v1-cgbBCD-agb.gbc",
     "/tests/reference_data/oam_dma_obj_tile_source_verify-v1-cgbBCD-agb.gbc",
+    "/tests/reference_data/oam_dma_obj_fetch_latch_verify-v1-cgbBCD-agb.gbc",
     "/tests/reference_data/oam_dma_obj_word_update_verify-v1-cgbBCD-agb.gbc",
     "/tests/reference_data/oam_dma_scan_resume_verify-v1-cgbBCD-agb.gbc",
     "/tests/reference_data/oam_dma_vblank_obj_latch_verify-v1-cgbBCD-agb.gbc",

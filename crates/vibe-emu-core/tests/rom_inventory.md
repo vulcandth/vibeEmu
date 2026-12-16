@@ -244,12 +244,15 @@ the photographed shapes using the ROMs' font and tile masks.
 | SCAN | Only the right sprite remains at 302. Both disappear at 306. |
 | HOLD | A dash on line 0 and counts of `16` at 09, 0D and 10. |
 
-The CGB left fetch in BUS B and MAP occurs one dot before the next DMA
-write in this model. Retaining the preceding OAM word explains both
-pictures, but these layouts leave the final scan position at zero.
-[TAG 01](https://github.com/vulcandth/vibe-gb-tests/tree/c3af91466348cf2f9017e5e056e8c5f2ecc32999/tests/ppu/oam_dma_obj_tile_fetch#tag-01)
-distinguishes that hypothesis from a forced zero by changing the last
-position and adding a sprite before the pair.
+The [TAG 01 verifier](https://github.com/vulcandth/vibe-gb-tests/tree/8610656e85b30c7804439f1f8550fa0fb17811cb/tests/ppu/oam_dma_obj_tile_fetch#tag-01)
+distinguishes the final position read during sprite selection from an
+earlier sprite's tile and flags. The separate measurement ROM showed
+`0505` on A and `0707` on B on all four consoles. The test requires
+`PASS TIME TAG`, `C200=A5` and both full pictures. Below CTRL on A the
+CGB left mark has two outer strokes. On B the left mark splits at 118
+and both split at 122. The GBA shows two solid short marks below CTRL
+on both pages. References reconstruct the photographed shapes from
+the tile masks and font.
 
 | Verifier v1 | SHA-256 |
 | --- | --- |
@@ -258,3 +261,4 @@ position and adding a sprite before the pair.
 | LANE | `3c8f97b5bfbf16a8116c3cf1488e72969c5c94be8791832086fdb517a0dd0d97` |
 | SCAN | `23b8b76ab90226650c0ebe202b06a2bc02d63d915fb00a7782782aa533d21dee` |
 | HOLD | `de4ab81e9ceed20b1879b7b9c15f6987cb01df9a2736d39a921e07eb1d0428de` |
+| TAG | `eaaf650f63abce5e93ff1195b14c2e68bcd6ac303fd849776db2fa109acd09bb` |
