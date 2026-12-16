@@ -188,6 +188,9 @@ status generator also uses that mode.
 
 ## vibe-gb-tests
 
+The bundled ROMs and reference images from vibe-gb-tests are covered by its
+[MIT license](reference_data/vibe-gb-tests-LICENSE.txt).
+
 The normal ROM harness runs the OAM DMA sprite fetch and HBlank timing verification ROM v3 on CGB B, C, D and AGB. It compares the complete transmitted verdict and every pixel of the resulting LCD summary. Retail CGB B/C/D reported `07C8 3C53 5659`. The retail GBA reported `07C8 AAC4 5659`. The physical CGB C record covers all 24 timing points. The physical GBA record also includes points 02 and 08. These readings describe sprite-fetch timing at normal speed with native-color software.
 
 The bundled 32 KiB ROM and two pass screenshots come from [vibe-gb-tests at b002a3c](https://github.com/vulcandth/vibe-gb-tests/tree/b002a3c0431b32fdf65c123bf3209da59e746636/roms/ppu/oam_dma_sprite_fetch_hblank). The ROM SHA-256 is `e8ea218d2297facccd37f79b6eb6c3f7055a9445a2dfd98ee44bd113ece91456`. Its RGBDS source, release verification, calibration, failure screenshots and serial protocol are documented upstream.
@@ -218,3 +221,44 @@ line, the harness checks `C200=A5` and all 160 × 144 pixels. This checks the
 left stripe on line 1 separately from the lower repeats. The reference uses
 the photographed pattern and the ROM’s tile geometry.
 The bundled verifier has SHA-256 `e19b883d9a982404f4ae876c55e90c3e89ef22be64d335fac50dcd08d2d65b3a`.
+
+The [BUS 01 verifier v1](https://github.com/vulcandth/vibe-gb-tests/tree/db4350365d39c88d6b533a88a2318be9bd93055c/tests/ppu/oam_dma_obj_tile_fetch)
+starts OAM DMA after sprite selection in two layouts from Pokémon Crystal.
+The CGB B/C/D and GBA measurement photos show `0505` on each page. The
+verifier checks four valid STAT sweeps with five mode 3 samples each and
+sends `PASS TIME BUS`. The test also requires `C200=A5` and a full LCD match
+on both pages. Pressing Right switches to B. At A 118 both marks split on all
+four consoles. On B below CTRL the CGBs show only the right mark. GBA
+shows both, with two short dashes at GAME.
+
+The [four follow-up verifiers](https://github.com/vulcandth/vibe-gb-tests/tree/c3af91466348cf2f9017e5e056e8c5f2ecc32999/tests/ppu)
+use the same four profiles and check the entire LCD after the serial
+verdict. The [hardware records](https://github.com/vulcandth/vibe-gb-tests/tree/c3af91466348cf2f9017e5e056e8c5f2ecc32999/dev/dma_triplet#console-results)
+come from a combined measurement cart. The verifier screens reconstruct
+the photographed shapes using the ROMs' font and tile masks.
+
+| ROM | What to look for after TIME PASS |
+| --- | --- |
+| MAP | BUS B with ink in every tile row. On CGB the left mark splits below CTRL on both pages. On page B both marks split on all four consoles. |
+| LANE | The right mark at 106 and 114 has two outer strokes on CGB and a solid center on GBA. |
+| SCAN | Only the right sprite remains at 302. Both disappear at 306. |
+| HOLD | A dash on line 0 and counts of `16` at 09, 0D and 10. |
+
+The [TAG 01 verifier](https://github.com/vulcandth/vibe-gb-tests/tree/8610656e85b30c7804439f1f8550fa0fb17811cb/tests/ppu/oam_dma_obj_tile_fetch#tag-01)
+distinguishes the final position read during sprite selection from an
+earlier sprite's tile and flags. The separate measurement ROM showed
+`0505` on A and `0707` on B on all four consoles. The test requires
+`PASS TIME TAG`, `C200=A5` and both full pictures. Below CTRL on A the
+CGB left mark has two outer strokes. On B the left mark splits at 118
+and both split at 122. The GBA shows two solid short marks below CTRL
+on both pages. References reconstruct the photographed shapes from
+the tile masks and font.
+
+| Verifier v1 | SHA-256 |
+| --- | --- |
+| BUS | `f02e340903dc25ec9a8de63f65de1a5ce0ee0aea863fa729eda4f8137f373029` |
+| MAP | `60d14d26df0090efdaa68a346c23a1b079762b485fa5d04a28d5d41dd102badc` |
+| LANE | `3c8f97b5bfbf16a8116c3cf1488e72969c5c94be8791832086fdb517a0dd0d97` |
+| SCAN | `23b8b76ab90226650c0ebe202b06a2bc02d63d915fb00a7782782aa533d21dee` |
+| HOLD | `de4ab81e9ceed20b1879b7b9c15f6987cb01df9a2736d39a921e07eb1d0428de` |
+| TAG | `eaaf650f63abce5e93ff1195b14c2e68bcd6ac303fd849776db2fa109acd09bb` |
