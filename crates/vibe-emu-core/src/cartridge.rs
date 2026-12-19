@@ -1078,8 +1078,7 @@ impl Cartridge {
     fn read_external(&self, addr: u16, open_bus: u8, cart_bus: &Cell<u8>) -> u8 {
         match (&self.mbc_state, addr) {
             (MbcState::NoMbc, 0xA000..=0xBFFF) => {
-                let idx = self.ram_index(addr);
-                Self::bus_read(cart_bus, self.ram.get(idx).copied().unwrap_or(0xFF))
+                Self::bus_read(cart_bus, self.read_sram(addr, 0xff))
             }
             (MbcState::Mbc2 { ram_enable, .. }, 0xA000..=0xBFFF) => {
                 if !*ram_enable {
@@ -1091,86 +1090,46 @@ impl Cartridge {
                     Self::bus_read(cart_bus, 0xF0 | nibble)
                 }
             }
-            (MbcState::Mbc1 { ram_enable, .. }, 0xA000..=0xBFFF) => {
-                if !*ram_enable {
-                    0xFF
+            (
+                MbcState::Mbc1 { ram_enable, .. } | MbcState::Mbc5 { ram_enable, .. },
+                0xA000..=0xBFFF,
+            ) => {
+                if *ram_enable {
+                    Self::bus_read(cart_bus, self.read_sram(addr, 0xff))
                 } else {
-                    let idx = self.ram_index(addr);
-                    Self::bus_read(cart_bus, self.ram.get(idx).copied().unwrap_or(0xFF))
+                    0xff
                 }
             }
             (
                 MbcState::Mbc3 {
-                    ram_enable,
-                    ram_bank,
-                    rtc,
+                    ram_enable: true,
+                    ram_bank: 0..=3,
+                    ..
+                }
+                | MbcState::Mbc30 {
+                    ram_enable: true,
+                    ram_bank: 0..=7,
                     ..
                 },
                 0xA000..=0xBFFF,
-            ) => {
-                if !*ram_enable {
-                    return Self::bus_read(cart_bus, 0xFF);
-                }
-
-                match *ram_bank {
-                    0x00..=0x03 => {
-                        if self.ram.is_empty() {
-                            Self::bus_read(cart_bus, open_bus)
-                        } else {
-                            let idx = (*ram_bank as usize) * 0x2000 + addr as usize - 0xA000;
-                            Self::bus_read(cart_bus, self.read_ram_wrapped(idx))
-                        }
-                    }
-                    0x04..=0x07 => Self::bus_read(cart_bus, 0xFF),
-                    0x08..=0x0C => {
-                        if let Some(rtc) = rtc.as_ref() {
-                            Self::bus_read(cart_bus, rtc.read_latched(*ram_bank))
-                        } else {
-                            Self::bus_read(cart_bus, 0xFF)
-                        }
-                    }
-                    _ => Self::bus_read(cart_bus, 0xFF),
-                }
-            }
+            ) => Self::bus_read(cart_bus, self.read_sram(addr, open_bus)),
             (
-                MbcState::Mbc30 {
-                    ram_enable,
-                    ram_bank,
-                    rtc,
+                MbcState::Mbc3 {
+                    ram_enable: true,
+                    ram_bank: reg @ 8..=12,
+                    rtc: Some(rtc),
+                    ..
+                }
+                | MbcState::Mbc30 {
+                    ram_enable: true,
+                    ram_bank: reg @ 8..=12,
+                    rtc: Some(rtc),
                     ..
                 },
                 0xA000..=0xBFFF,
-            ) => {
-                if !*ram_enable {
-                    return Self::bus_read(cart_bus, 0xFF);
-                }
-
-                match *ram_bank {
-                    0x00..=0x07 => {
-                        if self.ram.is_empty() {
-                            Self::bus_read(cart_bus, open_bus)
-                        } else {
-                            let idx = (*ram_bank as usize) * 0x2000 + addr as usize - 0xA000;
-                            Self::bus_read(cart_bus, self.read_ram_wrapped(idx))
-                        }
-                    }
-                    0x08..=0x0C => {
-                        if let Some(rtc) = rtc.as_ref() {
-                            Self::bus_read(cart_bus, rtc.read_latched(*ram_bank))
-                        } else {
-                            Self::bus_read(cart_bus, 0xFF)
-                        }
-                    }
-                    _ => Self::bus_read(cart_bus, 0xFF),
-                }
-            }
-            (MbcState::Mbc5 { ram_enable, .. }, 0xA000..=0xBFFF) => {
-                if !*ram_enable {
-                    0xFF
-                } else {
-                    let idx = self.ram_index(addr);
-                    Self::bus_read(cart_bus, self.ram.get(idx).copied().unwrap_or(0xFF))
-                }
+            ) => Self::bus_read(cart_bus, rtc.read_latched(*reg)),
+            (MbcState::Mbc3 { .. } | MbcState::Mbc30 { .. }, 0xA000..=0xBFFF) => {
+                Self::bus_read(cart_bus, 0xff)
             }
             (
                 MbcState::Tpp1 {
@@ -1189,7 +1148,7 @@ impl Cartridge {
                         0 => *mr0,
                         1 => *mr1,
                         2 => *mr2,
-                        3 => {
+                        _ => {
                             let mut mr4 = 0xF0;
                             mr4 |= *rumble_speed & 0x03;
                             if let Some(rtc) = rtc.as_ref() {
@@ -1197,13 +1156,11 @@ impl Cartridge {
                             }
                             mr4
                         }
-                        _ => unreachable!(),
                     };
                     Self::bus_read(cart_bus, val)
                 }
                 Tpp1Mapping::SramReadOnly | Tpp1Mapping::SramReadWrite => {
-                    let idx = (*mr2 as usize) * 0x2000 + (addr as usize - 0xA000);
-                    Self::bus_read(cart_bus, self.read_ram_wrapped(idx))
+                    Self::bus_read(cart_bus, self.read_sram(addr, 0xff))
                 }
                 Tpp1Mapping::RtcLatched => {
                     if let Some(rtc) = rtc.as_ref() {
@@ -1315,11 +1272,7 @@ impl Cartridge {
             ),
             (MbcState::Tpp1 { mr0, mr1, .. }, 0x4000..=0x7FFF) => {
                 let bank = ((*mr1 as usize) << 8) | *mr0 as usize;
-                let bank = if rom_bank_count > 0 {
-                    bank % rom_bank_count
-                } else {
-                    0
-                };
+                let bank = bank % rom_bank_count;
                 let offset = bank * 0x4000 + (addr as usize - 0x4000);
                 Self::bus_read(cart_bus, self.rom.get(offset).copied().unwrap_or(0xFF))
             }
@@ -1342,7 +1295,30 @@ impl Cartridge {
             self.rom_mapping_len = usize::MAX;
         }
         match (&mut self.mbc_state, addr) {
-            (MbcState::NoMbc, 0xA000..=0xBFFF) => {
+            (
+                MbcState::NoMbc
+                | MbcState::Mbc1 {
+                    ram_enable: true, ..
+                }
+                | MbcState::Mbc3 {
+                    ram_enable: true,
+                    ram_bank: 0..=3,
+                    ..
+                }
+                | MbcState::Mbc30 {
+                    ram_enable: true,
+                    ram_bank: 0..=7,
+                    ..
+                }
+                | MbcState::Mbc5 {
+                    ram_enable: true, ..
+                }
+                | MbcState::Tpp1 {
+                    mapping: Tpp1Mapping::SramReadWrite,
+                    ..
+                },
+                0xA000..=0xBFFF,
+            ) => {
                 let idx = self.ram_index(addr);
                 if let Some(b) = self.ram.get_mut(idx) {
                     *b = val;
@@ -1391,17 +1367,6 @@ impl Cartridge {
             (MbcState::Mbc1 { mode, .. }, 0x6000..=0x7FFF) => {
                 *mode = val & 0x01;
             }
-            (MbcState::Mbc1 { ram_enable, .. }, 0xA000..=0xBFFF) => {
-                if *ram_enable {
-                    // For small RAM sizes (e.g. 2KB/8KB), MBC1 always maps to the
-                    // single available bank regardless of bank register writes.
-                    // ram_index() handles wrapping.
-                    let idx = self.ram_index(addr);
-                    if let Some(b) = self.ram.get_mut(idx) {
-                        *b = val;
-                    }
-                }
-            }
             (MbcState::Mbc3 { ram_enable, .. }, 0x0000..=0x1FFF)
             | (MbcState::Mbc30 { ram_enable, .. }, 0x0000..=0x1FFF) => {
                 *ram_enable = val & 0x0F == 0x0A;
@@ -1418,71 +1383,32 @@ impl Cartridge {
                     *rom_bank = 1;
                 }
             }
-            (MbcState::Mbc3 { ram_bank, .. }, 0x4000..=0x5FFF) => {
-                *ram_bank = val & 0x0F;
-            }
-            (MbcState::Mbc30 { ram_bank, .. }, 0x4000..=0x5FFF) => {
+            (
+                MbcState::Mbc3 { ram_bank, .. } | MbcState::Mbc30 { ram_bank, .. },
+                0x4000..=0x5FFF,
+            ) => {
                 *ram_bank = val & 0x0F;
             }
             // Latch on any write to $6000-$7FFF.
-            (MbcState::Mbc3 { rtc: Some(rtc), .. }, 0x6000..=0x7FFF) => rtc.latch(),
-            (MbcState::Mbc3 { rtc: None, .. }, 0x6000..=0x7FFF) => {}
-            (MbcState::Mbc30 { rtc: Some(rtc), .. }, 0x6000..=0x7FFF) => rtc.latch(),
-            (MbcState::Mbc30 { rtc: None, .. }, 0x6000..=0x7FFF) => {}
+            (
+                MbcState::Mbc3 { rtc: Some(rtc), .. } | MbcState::Mbc30 { rtc: Some(rtc), .. },
+                0x6000..=0x7FFF,
+            ) => rtc.latch(),
             (
                 MbcState::Mbc3 {
-                    ram_enable,
-                    ram_bank,
-                    rtc,
+                    ram_enable: true,
+                    ram_bank: reg @ 8..=12,
+                    rtc: Some(rtc),
+                    ..
+                }
+                | MbcState::Mbc30 {
+                    ram_enable: true,
+                    ram_bank: reg @ 8..=12,
+                    rtc: Some(rtc),
                     ..
                 },
                 0xA000..=0xBFFF,
-            ) => {
-                if *ram_enable {
-                    match *ram_bank {
-                        0x00..=0x03 => {
-                            let idx = (*ram_bank as usize) * 0x2000 + addr as usize - 0xA000;
-                            if !self.ram.is_empty() {
-                                let wrapped = idx % self.ram.len();
-                                self.ram[wrapped] = val;
-                            }
-                        }
-                        0x08..=0x0C => {
-                            if let Some(rtc) = rtc.as_mut() {
-                                rtc.write_register(*ram_bank, val);
-                            }
-                        }
-                        _ => {}
-                    }
-                }
-            }
-            (
-                MbcState::Mbc30 {
-                    ram_enable,
-                    ram_bank,
-                    rtc,
-                    ..
-                },
-                0xA000..=0xBFFF,
-            ) => {
-                if *ram_enable {
-                    match *ram_bank {
-                        0x00..=0x07 => {
-                            let idx = (*ram_bank as usize) * 0x2000 + addr as usize - 0xA000;
-                            if !self.ram.is_empty() {
-                                let wrapped = idx % self.ram.len();
-                                self.ram[wrapped] = val;
-                            }
-                        }
-                        0x08..=0x0C => {
-                            if let Some(rtc) = rtc.as_mut() {
-                                rtc.write_register(*ram_bank, val);
-                            }
-                        }
-                        _ => {}
-                    }
-                }
-            }
+            ) => rtc.write_register(*reg, val),
             (MbcState::Mbc5 { ram_enable, .. }, 0x0000..=0x1FFF) => {
                 // This mapper expects the enable value to be exactly $0A.
                 *ram_enable = val == 0x0A;
@@ -1495,22 +1421,6 @@ impl Cartridge {
             }
             (MbcState::Mbc5 { ram_bank, .. }, 0x4000..=0x5FFF) => {
                 *ram_bank = val & 0x0F;
-            }
-            (
-                MbcState::Mbc5 {
-                    ram_enable,
-                    ram_bank,
-                    ..
-                },
-                0xA000..=0xBFFF,
-            ) => {
-                if *ram_enable {
-                    let idx = (*ram_bank as usize) * 0x2000 + addr as usize - 0xA000;
-                    if !self.ram.is_empty() {
-                        let wrapped = idx % self.ram.len();
-                        self.ram[wrapped] = val;
-                    }
-                }
             }
             (
                 MbcState::Tpp1 {
@@ -1529,7 +1439,7 @@ impl Cartridge {
                 0 => *mr0 = val,
                 1 => *mr1 = val,
                 2 => *mr2 = val,
-                3 => match val {
+                _ => match val {
                     0x00 => *mapping = Tpp1Mapping::ControlRegisters,
                     0x02 => *mapping = Tpp1Mapping::SramReadOnly,
                     0x03 => *mapping = Tpp1Mapping::SramReadWrite,
@@ -1571,82 +1481,38 @@ impl Cartridge {
                     }
                     _ => {}
                 },
-                _ => unreachable!(),
             },
             (
                 MbcState::Tpp1 {
-                    mapping, mr2, rtc, ..
+                    mapping: Tpp1Mapping::RtcLatched,
+                    rtc: Some(rtc),
+                    ..
                 },
                 0xA000..=0xBFFF,
-            ) => match mapping {
-                Tpp1Mapping::SramReadWrite => {
-                    let idx = (*mr2 as usize) * 0x2000 + (addr as usize - 0xA000);
-                    if !self.ram.is_empty() {
-                        let wrapped = idx % self.ram.len();
-                        self.ram[wrapped] = val;
-                    }
-                }
-                Tpp1Mapping::RtcLatched => {
-                    if let Some(rtc) = rtc.as_mut() {
-                        rtc.write_latched(addr, val);
-                    }
-                }
-                _ => {}
-            },
+            ) => rtc.write_latched(addr, val),
             _ => {}
         }
     }
 
-    fn wrap_ram_index(&self, idx: usize) -> usize {
-        if self.ram.is_empty() {
-            0
-        } else {
-            idx % self.ram.len()
-        }
+    fn read_sram(&self, addr: u16, missing: u8) -> u8 {
+        self.ram
+            .get(self.ram_index(addr))
+            .copied()
+            .unwrap_or(missing)
     }
 
-    fn read_ram_wrapped(&self, idx: usize) -> u8 {
-        if self.ram.is_empty() {
-            0xFF
-        } else {
-            self.ram[self.wrap_ram_index(idx)]
-        }
-    }
-
+    // Called only for selected byte-wide SRAM. MBC2 has its own mirrored
+    // 512-nibble array. On MBC1 the raw bank register also selects ROM
+    // address lines, but only mode 1 drives the SRAM bank lines.
     fn ram_index(&self, addr: u16) -> usize {
-        let ram_bank_count = if self.ram.is_empty() {
-            0
-        } else {
-            (self.ram.len().saturating_add(0x1FFF)) / 0x2000
+        let bank = match self.mbc_state {
+            MbcState::Mbc1 { mode: 0, .. } => 0,
+            MbcState::Mbc1 { ram_bank, .. } => {
+                usize::from(ram_bank) % self.ram.len().div_ceil(0x2000).max(1)
+            }
+            _ => usize::from(self.current_ram_bank()),
         };
-        let idx = match &self.mbc_state {
-            MbcState::NoMbc => addr as usize - 0xA000,
-            MbcState::Mbc2 { .. } => (addr as usize - 0xA000) & 0x01FF,
-            MbcState::Mbc1 { ram_bank, mode, .. } => {
-                if *mode == 0 {
-                    addr as usize - 0xA000
-                } else {
-                    let bank = if ram_bank_count == 0 {
-                        0
-                    } else {
-                        (*ram_bank as usize) % ram_bank_count
-                    };
-                    bank * 0x2000 + addr as usize - 0xA000
-                }
-            }
-            MbcState::Mbc3 { ram_bank, .. } => {
-                ((*ram_bank as usize) & 0x03) * 0x2000 + addr as usize - 0xA000
-            }
-            MbcState::Mbc30 { ram_bank, .. } => {
-                ((*ram_bank as usize) & 0x07) * 0x2000 + addr as usize - 0xA000
-            }
-            MbcState::Mbc5 { ram_bank, .. } => {
-                (*ram_bank as usize) * 0x2000 + addr as usize - 0xA000
-            }
-            MbcState::Tpp1 { mr2, .. } => (*mr2 as usize) * 0x2000 + addr as usize - 0xA000,
-            MbcState::Unknown => addr as usize - 0xA000,
-        };
-        self.wrap_ram_index(idx)
+        (bank * 0x2000 + usize::from(addr - 0xA000)) % self.ram.len().max(1)
     }
 
     /// Whether the cartridge header declares battery-backed storage.

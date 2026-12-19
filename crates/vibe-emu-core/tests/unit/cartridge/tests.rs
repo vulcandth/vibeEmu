@@ -250,6 +250,22 @@ fn unrepresentable_rtc_timestamp_leaves_battery_untouched() {
 }
 
 #[test]
+fn tpp1_sunday_rollover_increments_week_without_setting_overflow() {
+    let mut rtc = Tpp1Rtc::new(UNIX_EPOCH);
+    rtc.running = true;
+    rtc.regs = Tpp1RtcRegisters {
+        rtcw: 42,
+        rtcdh: (6 << 5) | 23,
+        rtcm: 59,
+        rtcs: 59,
+    };
+    rtc.step(RTC_CYCLES_PER_SECOND, RTC_CYCLES_PER_SECOND);
+    rtc.latch();
+    assert_eq!([0, 1, 2, 3].map(|i| rtc.read_latched(i)), [43, 0, 0, 0]);
+    assert!(!rtc.overflow);
+}
+
+#[test]
 fn tpp1_offline_weeks_wrap_without_losing_the_day_or_time() {
     let mut rtc = Tpp1Rtc::new(UNIX_EPOCH);
     rtc.running = true;
