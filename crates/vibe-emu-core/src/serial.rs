@@ -71,7 +71,9 @@ pub trait LinkPort: Send {
     /// Attempt to transfer a byte over the link without blocking.
     ///
     /// Return `Some(byte)` when a reply is available or `None` to retry
-    /// later. The default calls [`Self::transfer`] synchronously.
+    /// later. With the internal clock, a reply can arrive after the first
+    /// rising edge without delaying the transfer. The first shift waits
+    /// for a reply. The default calls [`Self::transfer`] synchronously.
     fn try_transfer(&mut self, byte: u8) -> Option<u8> {
         Some(self.transfer(byte))
     }
@@ -476,15 +478,19 @@ impl Serial {
     }
 
     fn master_edge(&mut self, if_reg: &mut u8) {
-        self.master_clock = !self.master_clock;
-        if self.master_clock {
+        let Some(state) = self.transfer.as_mut() else {
             return;
-        }
-        if let Some(state) = self.transfer.as_mut()
-            && state.shift(&mut self.sb)
-        {
-            let outgoing = state.outgoing;
-            self.finish_transfer(outgoing, if_reg);
+        };
+        // The last M-cycle of the SC write can raise the clock before
+        // the host gets control. Only the falling edge needs a data bit.
+        if !self.master_clock {
+            self.master_clock = true;
+        } else if state.incoming_latched {
+            self.master_clock = false;
+            if state.shift(&mut self.sb) {
+                let outgoing = state.outgoing;
+                self.finish_transfer(outgoing, if_reg);
+            }
         }
     }
 
@@ -509,6 +515,7 @@ impl Serial {
             .map(|state| state.outgoing)
     }
 
+    // Poll once per step. Return whether the internal clock can advance.
     fn poll_internal_transfer(&mut self, double_speed: bool) -> bool {
         let cgb = self.cgb_mode();
         let Some(state) = self.transfer.as_mut() else {
@@ -519,7 +526,7 @@ impl Serial {
         }
 
         let fast = state.fast_clock;
-        state.poll_incoming(|outgoing| {
+        let ready = state.poll_incoming(|outgoing| {
             let clock = if cgb {
                 SerialTransferClock {
                     dot_cycles_per_bit: serial_dot_cycles_per_bit(fast, double_speed),
@@ -531,7 +538,8 @@ impl Serial {
                 SerialTransferClock::default()
             };
             self.port.try_transfer_with_clock(outgoing, clock)
-        })
+        });
+        ready || !self.master_clock
     }
 
     fn finish_transfer(&mut self, outgoing: u8, if_reg: &mut u8) {
