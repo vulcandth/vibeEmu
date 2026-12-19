@@ -10,7 +10,7 @@ case "$*" in
         cargo llvm-cov clean --workspace
         # Inlining can give the same method different coverage maps across
         # test binaries. LLVM then loses hits depending on their input order.
-        cov=(env CARGO_PROFILE_TEST_OPT_LEVEL=0 cargo llvm-cov)
+        cov=(env CARGO_PROFILE_TEST_OPT_LEVEL=0 cargo llvm-cov --all-features)
         contracts=("${cov[@]}" --no-report)
         roms=("${cov[@]}" --no-clean --lcov --output-path lcov.info)
         ;;

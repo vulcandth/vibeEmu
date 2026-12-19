@@ -162,8 +162,8 @@ also runs the four ROMs normally skipped and explains each failure.
 Linux CI runs the full core ROM catalog in release mode. To reproduce the
 debug run with unit tests, integration tests, public API tests, seven ROMs
 and doctests, use `bash scripts/test_core_debug.sh`. With `cargo-llvm-cov`
-installed, add `--coverage` to build the instrumented tests without
-optimizations and write `lcov.info`.
+installed, add `--coverage` to write `lcov.info`. This runs the instrumented
+tests with all core features enabled and optimizations disabled.
 
 ## About the project
 
