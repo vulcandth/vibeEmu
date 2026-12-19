@@ -69,10 +69,9 @@ fn point(trigger: WatchpointTrigger, addr: u16) -> Watchpoint {
 
 #[test]
 fn boot_and_cartridge_errors_identify_bad_inputs() {
-    assert_eq!(
-        Cartridge::try_from_bytes(vec![0; 50]).unwrap_err(),
-        CartridgeError::ShortHeader(50)
-    );
+    let short = Cartridge::try_from_bytes(vec![0; 50]).unwrap_err();
+    assert_eq!(short, CartridgeError::ShortHeader(50));
+    assert!(short.to_string().contains("336"));
     let mut rom = vec![0; 0x8000];
     rom[0x147] = 0xfc;
     assert_eq!(
@@ -95,12 +94,58 @@ fn boot_and_cartridge_errors_identify_bad_inputs() {
             .to_string()
             .contains("256")
     );
-    assert!(normalize_boot_rom(model, vec![0; 256]).is_err());
+    let error = normalize_boot_rom(model, vec![0; 256]).unwrap_err();
+    assert!(error.to_string().contains("2048 or 2304"));
     let c = Cartridge::from_bytes(vec![0; 0x8000]);
     let gb = GameBoy::with_cartridge(Model::default(), c, Some(vec![0xcd; 256])).unwrap();
     assert_eq!(gb.inspect().cpu().pc, 0);
     assert_eq!(gb.inspect().rom_mapping(0), Some(BankMatch::Boot));
     assert_eq!(gb.inspect().peek(0), 0xcd);
+}
+
+#[test]
+fn installed_diagnostics_receive_cartridge_and_cpu_events() {
+    use std::{fmt, sync::mpsc, thread};
+    use vibe_emu_core::diagnostics::{Level, LogSink, has_log_sink, try_set_log_sink};
+
+    // Other tests may load cartridges concurrently. Listen only to this thread.
+    struct Sink(
+        thread::ThreadId,
+        mpsc::Sender<(Level, &'static str, String)>,
+    );
+    impl LogSink for Sink {
+        fn log(&self, level: Level, target: &'static str, args: fmt::Arguments<'_>) {
+            if thread::current().id() == self.0 {
+                let _ = self.1.send((level, target, args.to_string()));
+            }
+        }
+    }
+
+    let (sender, receiver) = mpsc::channel();
+    let sink = || Box::new(Sink(thread::current().id(), sender.clone()));
+    assert!(!has_log_sink());
+    assert!(try_set_log_sink(sink()).is_ok());
+    assert!(has_log_sink());
+    assert!(try_set_log_sink(sink()).is_err());
+
+    let dir = tempfile::tempdir().unwrap();
+    let path = dir.path().join("diagnostics.gb");
+    let mut rom = vec![0; 0x8000];
+    rom[0x134..0x138].copy_from_slice(b"TEST");
+    rom[0x100] = 0xd3;
+    std::fs::write(&path, rom).unwrap();
+    let cart = Cartridge::from_file(path).unwrap();
+    let mut gb = GameBoy::with_cartridge(Model::default(), cart, None).unwrap();
+    assert_eq!(gb.run_for_dots(4).stop, RunStop::Fault);
+    let events: Vec<_> = receiver.try_iter().collect();
+    assert!(events.iter().any(|(level, target, message)| {
+        *level == Level::Info && *target == "vibe_emu_core::cartridge" && message.contains("TEST")
+    }));
+    assert!(events.iter().any(|(level, target, message)| {
+        *level == Level::Warn
+            && *target == "vibe_emu_core::cpu"
+            && message.contains("D3 at PC=0100")
+    }));
 }
 
 #[test]
@@ -641,6 +686,7 @@ fn host_can_clock_an_external_transfer_and_reuse_the_endpoint() {
 #[test]
 fn a_host_can_round_trip_an_installed_cartridge_battery() {
     let mut gb = GameBoy::default();
+    gb.flush_battery().unwrap();
     assert!(gb.export_battery(UNIX_EPOCH).is_none());
     let mut rom = vec![0; 0x8000];
     rom[0x147] = 3;

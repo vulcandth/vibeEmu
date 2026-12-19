@@ -40,31 +40,26 @@ pub mod debug;
 /// ```
 pub const VERSION: &str = env!("CARGO_PKG_VERSION");
 
+// Look up the sink once and only evaluate arguments when logging is enabled.
+macro_rules! core_log {
+    ($level:ident, target: $target:expr, $($arg:tt)*) => {{
+        if let Some(sink) = $crate::diagnostics::log_sink() {
+            sink.log($crate::diagnostics::Level::$level, $target, format_args!($($arg)*));
+        }
+    }};
+}
+
 #[allow(unused_macros)]
 macro_rules! core_trace {
-	(target: $target:expr, $($arg:tt)*) => {{
-		if crate::diagnostics::has_log_sink() {
-			crate::diagnostics::emit(crate::diagnostics::Level::Trace, $target, format_args!($($arg)*));
-		}
-	}};
+    ($($arg:tt)*) => { core_log!(Trace, $($arg)*) };
 }
 
-#[allow(unused_macros)]
 macro_rules! core_info {
-	(target: $target:expr, $($arg:tt)*) => {{
-		if crate::diagnostics::has_log_sink() {
-			crate::diagnostics::emit(crate::diagnostics::Level::Info, $target, format_args!($($arg)*));
-		}
-	}};
+    ($($arg:tt)*) => { core_log!(Info, $($arg)*) };
 }
 
-#[allow(unused_macros)]
 macro_rules! core_warn {
-	(target: $target:expr, $($arg:tt)*) => {{
-		if crate::diagnostics::has_log_sink() {
-			crate::diagnostics::emit(crate::diagnostics::Level::Warn, $target, format_args!($($arg)*));
-		}
-	}};
+    ($($arg:tt)*) => { core_log!(Warn, $($arg)*) };
 }
 
 /// Audio Processing Unit (APU) emulation.

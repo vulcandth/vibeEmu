@@ -62,11 +62,9 @@ pub fn try_set_log_sink(sink: Box<dyn LogSink>) -> Result<(), Box<dyn LogSink>> 
 
 /// Returns `true` if a global log sink has been installed.
 pub fn has_log_sink() -> bool {
-    LOG_SINK.get().is_some()
+    log_sink().is_some()
 }
 
-pub(crate) fn emit(level: Level, target: &'static str, args: fmt::Arguments) {
-    if let Some(sink) = LOG_SINK.get() {
-        sink.log(level, target, args);
-    }
+pub(crate) fn log_sink() -> Option<&'static dyn LogSink> {
+    LOG_SINK.get().map(Box::as_ref)
 }
