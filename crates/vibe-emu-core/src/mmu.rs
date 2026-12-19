@@ -13,30 +13,6 @@ use crate::ppu::OamBugAccess;
 mod sgb2_bus;
 pub use sgb2_bus::{Sgb2BusCycle, Sgb2BusPins};
 
-#[cfg(feature = "ppu-trace")]
-fn env_bool_or_false(var: &str) -> bool {
-    std::env::var_os(var)
-        .map(|v| {
-            let s = v.to_string_lossy();
-            !(s.is_empty() || s == "0" || s.eq_ignore_ascii_case("false"))
-        })
-        .unwrap_or(false)
-}
-
-#[cfg(feature = "ppu-trace")]
-fn trace_oambug_enabled() -> bool {
-    use std::sync::OnceLock;
-    static ENABLED: OnceLock<bool> = OnceLock::new();
-    *ENABLED.get_or_init(|| env_bool_or_false("VIBEEMU_TRACE_OAMBUG"))
-}
-
-#[cfg(feature = "ppu-trace")]
-fn trace_lcdc_enabled() -> bool {
-    use std::sync::OnceLock;
-    static ENABLED: OnceLock<bool> = OnceLock::new();
-    *ENABLED.get_or_init(|| env_bool_or_false("VIBEEMU_TRACE_LCDC"))
-}
-
 const WRAM_BANK_SIZE: usize = 0x1000;
 
 fn power_on_wram_seed(model: Model) -> u32 {
@@ -1102,49 +1078,16 @@ impl Mmu {
                 let accessible = self
                     .ppu
                     .vram_read_accessible_at_speed(self.key1 & 0x80 != 0);
-                if accessible {
-                    let value = self.ppu.vram[self.ppu.vram_bank][(addr - 0x8000) as usize];
-                    #[cfg(feature = "ppu-trace")]
-                    {
-                        let mode = self.ppu.mode();
-                        let mode_clock = self.ppu.mode_clock();
-                        let pc_str = self
-                            .last_cpu_pc
-                            .map(|p| format!("{:04X}", p))
-                            .unwrap_or_else(|| "<none>".to_string());
-                        core_trace!(
-                            target: "vibe_emu_core::ppu",
-                            "VRAM read allow addr={:04X} val={:02X} bank={} pc={} mode={} mode_clock={}",
-                            addr,
-                            value,
-                            self.ppu.vram_bank,
-                            pc_str,
-                            mode,
-                            mode_clock
-                        );
-                    }
-                    value
+                let value = if accessible {
+                    self.ppu.vram[self.ppu.vram_bank][(addr - 0x8000) as usize]
                 } else {
-                    #[cfg(feature = "ppu-trace")]
-                    {
-                        let mode = self.ppu.mode();
-                        let mode_clock = self.ppu.mode_clock();
-                        let pc_str = self
-                            .last_cpu_pc
-                            .map(|p| format!("{:04X}", p))
-                            .unwrap_or_else(|| "<none>".to_string());
-                        core_trace!(
-                            target: "vibe_emu_core::ppu",
-                            "VRAM read blocked addr={:04X} bank={} pc={} mode={} mode_clock={}",
-                            addr,
-                            self.ppu.vram_bank,
-                            pc_str,
-                            mode,
-                            mode_clock
-                        );
-                    }
-                    0xFF
-                }
+                    0xff
+                };
+                #[cfg(feature = "ppu-trace")]
+                core_trace!(target: "vibe_emu_core::ppu",
+                    "VRAM read addr={addr:04X} val={value:02X} allow={accessible} bank={} pc={:04X?} mode={} mode_clock={}",
+                    self.ppu.vram_bank, self.last_cpu_pc, self.ppu.mode(), self.ppu.mode_clock());
+                value
             }
             0xA000..=0xBFFF => {
                 // This path also serves OAM/VRAM DMA reads of RTC registers.
@@ -1160,52 +1103,9 @@ impl Mmu {
             0xF000..=0xFDFF => self.wram[self.wram_bank][(addr - 0xF000) as usize],
             0xFE00..=0xFE9F => {
                 if self.ppu.oam_read_accessible_at_speed(self.key1 & 0x80 != 0) {
-                    let val = self.ppu.oam[(addr - 0xFE00) as usize];
-                    #[cfg(feature = "ppu-trace")]
-                    if trace_oambug_enabled() && self.ppu.lcd_enabled() {
-                        let pc_str = self
-                            .last_cpu_pc
-                            .map(|p| format!("{:04X}", p))
-                            .unwrap_or_else(|| "<none>".to_string());
-                        let (mode, mode_clock, accessed_row, row) =
-                            self.ppu.debug_oam_bug_snapshot();
-
-                        core_trace!(
-                            target: "vibe_emu_core::oambug",
-                            "read ok pc={} addr={:04X} val={:02X} ppu_mode={} mode_clock={} accessed_oam_row={:?} row={:?}",
-                            pc_str,
-                            addr,
-                            val,
-                            mode,
-                            mode_clock,
-                            accessed_row,
-                            row,
-                        );
-                    }
-                    val
+                    self.ppu.oam[(addr - 0xfe00) as usize]
                 } else {
                     if !self.model.is_cgb() {
-                        #[cfg(feature = "ppu-trace")]
-                        if trace_oambug_enabled() {
-                            let pc_str = self
-                                .last_cpu_pc
-                                .map(|p| format!("{:04X}", p))
-                                .unwrap_or_else(|| "<none>".to_string());
-                            let (mode, mode_clock, accessed_row, row) =
-                                self.ppu.debug_oam_bug_snapshot();
-
-                            core_trace!(
-                                target: "vibe_emu_core::oambug",
-                                "read blocked pc={} addr={:04X} access={:?} ppu_mode={} mode_clock={} accessed_oam_row={:?} row={:?}",
-                                pc_str,
-                                addr,
-                                access,
-                                mode,
-                                mode_clock,
-                                accessed_row,
-                                row,
-                            );
-                        }
                         self.ppu.oam_bug_access(addr, access);
                     }
                     0xFF
@@ -1493,44 +1393,11 @@ impl Mmu {
             0x8000..=0x9FFF => {
                 let allow = self.ppu.vram_write_accessible();
                 #[cfg(feature = "ppu-trace")]
-                if trace_lcdc_enabled() && val == 0x81 {
-                    let pc_str = self
-                        .last_cpu_pc
-                        .map(|p| format!("{:04X}", p))
-                        .unwrap_or_else(|| "<none>".to_string());
-                    let mode = self.ppu.mode();
-                    let mode_clock = self.ppu.mode_clock();
-                    core_trace!(
-                        target: "vibe_emu_core::lcdc",
-                        "VRAM write pc={} addr={:04X} val={:02X} bank={} allow={} ppu_mode={} mode_clock={}",
-                        pc_str,
-                        addr,
-                        val,
-                        self.ppu.vram_bank,
-                        allow,
-                        mode,
-                        mode_clock
-                    );
-                }
-
+                core_trace!(target: "vibe_emu_core::ppu",
+                    "VRAM write addr={addr:04X} val={val:02X} allow={allow} bank={} pc={:04X?} mode={} mode_clock={}",
+                    self.ppu.vram_bank, self.last_cpu_pc, self.ppu.mode(), self.ppu.mode_clock());
                 if allow {
                     self.ppu.vram[self.ppu.vram_bank][(addr - 0x8000) as usize] = val;
-                } else {
-                    #[cfg(feature = "ppu-trace")]
-                    {
-                        let pc_str = self
-                            .last_cpu_pc
-                            .map(|p| format!("{:04X}", p))
-                            .unwrap_or_else(|| "<none>".to_string());
-                        core_trace!(
-                            target: "vibe_emu_core::ppu",
-                            "VRAM write blocked addr={:04X} val={:02X} bank={} pc={}",
-                            addr,
-                            val,
-                            self.ppu.vram_bank,
-                            pc_str
-                        );
-                    }
                 }
             }
             0x0000..=0x7FFF | 0xA000..=0xBFFF => {
@@ -1547,53 +1414,10 @@ impl Mmu {
                 let allow = self
                     .ppu
                     .oam_write_accessible_at_speed(self.key1 & 0x80 != 0);
-                #[cfg(feature = "ppu-trace")]
-                if trace_lcdc_enabled() && val == 0x81 {
-                    let pc_str = self
-                        .last_cpu_pc
-                        .map(|p| format!("{:04X}", p))
-                        .unwrap_or_else(|| "<none>".to_string());
-                    let mode = self.ppu.mode();
-                    let mode_clock = self.ppu.mode_clock();
-                    core_trace!(
-                        target: "vibe_emu_core::lcdc",
-                        "OAM write pc={} addr={:04X} val={:02X} allow={} ppu_mode={} mode_clock={}",
-                        pc_str,
-                        addr,
-                        val,
-                        allow,
-                        mode,
-                        mode_clock
-                    );
-                }
-
                 if allow {
                     self.ppu.write_oam_byte(addr, val);
                 } else if !self.model.is_cgb() {
-                    let access = OamBugAccess::Write;
-                    #[cfg(feature = "ppu-trace")]
-                    if trace_oambug_enabled() {
-                        let pc_str = self
-                            .last_cpu_pc
-                            .map(|p| format!("{:04X}", p))
-                            .unwrap_or_else(|| "<none>".to_string());
-                        let (mode, mode_clock, accessed_row, row) =
-                            self.ppu.debug_oam_bug_snapshot();
-
-                        core_trace!(
-                            target: "vibe_emu_core::oambug",
-                            "write blocked pc={} addr={:04X} val={:02X} access={:?} ppu_mode={} mode_clock={} accessed_oam_row={:?} row={:?}",
-                            pc_str,
-                            addr,
-                            val,
-                            access,
-                            mode,
-                            mode_clock,
-                            accessed_row,
-                            row,
-                        );
-                    }
-                    self.ppu.oam_bug_access(addr, access);
+                    self.ppu.oam_bug_access(addr, OamBugAccess::Write);
                 }
             }
             0xFEA0..=0xFEFF => {
@@ -1638,19 +1462,7 @@ impl Mmu {
                 let was_hblank = self.ppu.in_hblank();
                 let old = self.ppu.read_reg(0xFF40);
                 #[cfg(feature = "ppu-trace")]
-                if trace_lcdc_enabled() {
-                    let pc_str = self
-                        .last_cpu_pc
-                        .map(|p| format!("{:04X}", p))
-                        .unwrap_or_else(|| "<none>".to_string());
-                    core_trace!(
-                        target: "vibe_emu_core::lcdc",
-                        "LCDC write pc={} old={:02X} new={:02X}",
-                        pc_str,
-                        old,
-                        val
-                    );
-                }
+                self.ppu.trace_lcdc_write(self.last_cpu_pc, old, val);
                 if !self.model.is_cgb() && lcd_was_on && self.ppu.mode == 3 {
                     // DMG LCDC writes during mode 3 are conflict-prone: the
                     // bus first exposes a transitional value, then the target
@@ -1782,29 +1594,9 @@ impl Mmu {
                 // normal speed and four dots at double speed.
                 self.pending_delay = if self.key1 & 0x80 != 0 { 4 } else { 8 };
                 #[cfg(feature = "ppu-trace")]
-                {
-                    let region = if (0x0000..=0x7FFF).contains(&src) {
-                        "ROM"
-                    } else if (0xA000..=0xBFFF).contains(&src) {
-                        "CARTRAM"
-                    } else if (0xC000..=0xDFFF).contains(&src) || (0xE000..=0xFDFF).contains(&src) {
-                        "WRAM"
-                    } else {
-                        "OTHER"
-                    };
-                    let pc_str = self
-                        .last_cpu_pc
-                        .map(|p| format!("{:04X}", p))
-                        .unwrap_or_else(|| "<none>".to_string());
-                    core_trace!(
-                        target: "vibe_emu_core::dma",
-                        "pending OAM DMA scheduled src={:04X} region={} pending_delay={} pc={}",
-                        src,
-                        region,
-                        self.pending_delay,
-                        pc_str
-                    );
-                }
+                core_trace!(target: "vibe_emu_core::dma",
+                    "OAM DMA scheduled src={src:04X} pending_delay={} pc={:04X?} ly={} mode_clock={}",
+                    self.pending_delay, self.last_cpu_pc, self.ppu.ly(), self.ppu.mode_clock());
             }
             0xFF50 => self.boot_mapped = false,
             0xFF70 => {
@@ -1924,26 +1716,9 @@ impl Mmu {
                     // Each of the 160 bytes takes one CPU M-cycle (four or two PPU dots).
                     self.dma_cycles = if self.key1 & 0x80 != 0 { 320 } else { 640 };
                     #[cfg(feature = "ppu-trace")]
-                    {
-                        let region = if (0x0000..=0x7FFF).contains(&src) {
-                            "ROM"
-                        } else if (0xA000..=0xBFFF).contains(&src) {
-                            "CARTRAM"
-                        } else if (0xC000..=0xDFFF).contains(&src)
-                            || (0xE000..=0xFDFF).contains(&src)
-                        {
-                            "WRAM"
-                        } else {
-                            "OTHER"
-                        };
-                        core_trace!(
-                            target: "vibe_emu_core::dma",
-                            "OAM DMA started src={:04X} region={} dma_cycles={}",
-                            src,
-                            region,
-                            self.dma_cycles
-                        );
-                    }
+                    core_trace!(target: "vibe_emu_core::dma",
+                        "OAM DMA started src={src:04X} dma_cycles={} ly={} mode_clock={}",
+                        self.dma_cycles, self.ppu.ly(), self.ppu.mode_clock());
                 }
             }
 
@@ -1959,10 +1734,6 @@ impl Mmu {
                 continue;
             }
 
-            #[cfg(feature = "ppu-trace")]
-            {
-                self.last_cpu_pc = None;
-            }
             let per_byte = if self.key1 & 0x80 != 0 { 2 } else { 4 };
             let initial = if self.key1 & 0x80 != 0 { 320 } else { 640 };
             let elapsed = initial - self.dma_cycles;
@@ -1980,14 +1751,6 @@ impl Mmu {
             if elapsed.is_multiple_of(per_byte) {
                 let idx: u16 = elapsed / per_byte;
                 if idx < 0xA0 && !vram_dma_owns_bus {
-                    // Clear `last_cpu_pc` to avoid attributing DMA-originated reads
-                    // to the last CPU instruction that happened to run. DMA
-                    // engine operations are independent of the CPU and should
-                    // not surface a CPU PC in logs.
-                    #[cfg(feature = "ppu-trace")]
-                    {
-                        self.last_cpu_pc = None;
-                    }
                     self.ppu.oam[idx as usize] =
                         self.dma_read_byte(self.dma_source.wrapping_add(idx));
                 }

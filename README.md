@@ -271,12 +271,13 @@ cargo run -p vibe-emu-ui --release -- --log-level info path/to/rom.gb
 RUST_LOG=vibe_emu_ui=debug,vibe_emu_core=trace cargo run -p vibe-emu-ui -- --log-level trace path/to/rom.gb
 ```
 
-Some trace streams are additionally gated by environment variables such as
-`VIBEEMU_TRACE_OAMBUG` and `VIBEEMU_TRACE_LCDC`.
+To see which OAM rows a DMG program corrupts, enable the core's
+[PPU tracing feature](crates/vibe-emu-core/README.md#ppu-tracing).
 
-Experimental DMG fetch timing overrides are captured process-wide when the first
-PPU is constructed. Set them before starting the emulator. Raster register writes
-are sampled at their tile fetch or pixel output stage on both DMG and CGB.
+```bash
+VIBEEMU_TRACE_OAMBUG=1 RUST_LOG=vibe_emu_core::oambug=trace \
+  cargo run -p vibe-emu-ui --features vibe-emu-core/ppu-trace -- path/to/rom.gb
+```
 
 ## Controls
 

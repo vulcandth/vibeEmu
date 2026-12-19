@@ -2,72 +2,7 @@ use crate::hardware::{CgbRevision, DmgBgpWriteSample, DmgRevision, Model};
 use crate::sgb::SgbLcdEvent;
 
 #[cfg(feature = "ppu-trace")]
-#[inline]
-fn env_flag_from_str(value: &str) -> bool {
-    !(value.is_empty() || value == "0" || value.eq_ignore_ascii_case("false"))
-}
-
-#[cfg(feature = "ppu-trace")]
-#[inline]
-fn env_bool_or_false(key: &str) -> bool {
-    std::env::var(key)
-        .ok()
-        .is_some_and(|v| env_flag_from_str(v.trim()))
-}
-
-#[cfg(feature = "ppu-trace")]
-#[inline]
-fn env_os_bool_or_false(key: &str) -> bool {
-    std::env::var_os(key).is_some_and(|v| env_flag_from_str(v.to_string_lossy().as_ref()))
-}
-
-macro_rules! define_trace_env_bool_false {
-    ($func:ident, $key:literal) => {
-        #[cfg(feature = "ppu-trace")]
-        fn $func() -> bool {
-            use std::sync::OnceLock;
-            static VALUE: OnceLock<bool> = OnceLock::new();
-            *VALUE.get_or_init(|| env_bool_or_false($key))
-        }
-
-        #[cfg(not(feature = "ppu-trace"))]
-        #[inline]
-        fn $func() -> bool {
-            false
-        }
-    };
-}
-
-macro_rules! define_trace_env_os_bool_false {
-    ($func:ident, $key:literal) => {
-        #[cfg(feature = "ppu-trace")]
-        fn $func() -> bool {
-            use std::sync::OnceLock;
-            static VALUE: OnceLock<bool> = OnceLock::new();
-            *VALUE.get_or_init(|| env_os_bool_or_false($key))
-        }
-
-        #[cfg(not(feature = "ppu-trace"))]
-        #[inline]
-        fn $func() -> bool {
-            false
-        }
-    };
-}
-
-define_trace_env_os_bool_false!(oam_bug_trace_enabled, "VIBEEMU_TRACE_OAMBUG");
-
-#[cfg(feature = "ppu-trace")]
-macro_rules! ppu_trace {
-    ($($arg:tt)*) => {
-        core_trace!(target: "vibe_emu_core::ppu", "{}", format_args!($($arg)*));
-    };
-}
-
-#[cfg(not(feature = "ppu-trace"))]
-macro_rules! ppu_trace {
-    ($($arg:tt)*) => {};
-}
+mod trace;
 
 /// Screen width in pixels (Game Boy native resolution).
 pub const SCREEN_WIDTH: usize = 160;
@@ -415,12 +350,6 @@ pub struct Ppu {
     cgb_line153_ly0_triggered: bool,
     frame_counter: u64,
     lcd_off_frame_cycle_accum: u32,
-    #[cfg(feature = "ppu-trace")]
-    #[serde(skip)]
-    debug_lcd_enable_timer: Option<u64>,
-    #[cfg(feature = "ppu-trace")]
-    #[serde(skip)]
-    debug_prev_mode: u8,
     /// Runtime DMG palette (allows choosing alternate non-green palettes)
     #[serde(with = "crate::save_state::arrays")]
     dmg_palette: [u32; 4],
@@ -521,179 +450,6 @@ struct PendingRegWrite {
     val: u8,
     delay: u8,
 }
-
-#[cfg(feature = "ppu-trace")]
-fn parse_trace_line_set(spec: &str) -> [bool; SCREEN_HEIGHT] {
-    let mut set = [false; SCREEN_HEIGHT];
-    for token in spec.split(',') {
-        let t = token.trim();
-        if t.is_empty() {
-            continue;
-        }
-        if let Some((a, b)) = t.split_once('-') {
-            let start = a.trim().parse::<i16>().ok();
-            let end = b.trim().parse::<i16>().ok();
-            let (Some(mut s), Some(mut e)) = (start, end) else {
-                continue;
-            };
-            if s > e {
-                std::mem::swap(&mut s, &mut e);
-            }
-            let lo = s.max(0) as usize;
-            let hi = e.min((SCREEN_HEIGHT - 1) as i16) as usize;
-            for v in set.iter_mut().take(hi + 1).skip(lo) {
-                *v = true;
-            }
-        } else if let Ok(v) = t.parse::<i16>()
-            && (0..SCREEN_HEIGHT as i16).contains(&v)
-        {
-            set[v as usize] = true;
-        }
-    }
-    set
-}
-
-#[cfg(feature = "ppu-trace")]
-fn trace_obj_debug_line_enabled(ly: u8) -> bool {
-    if !trace_obj_debug_enabled() {
-        return false;
-    }
-    use std::sync::OnceLock;
-    static LINES: OnceLock<[bool; SCREEN_HEIGHT]> = OnceLock::new();
-    let set = LINES.get_or_init(|| {
-        std::env::var("VIBEEMU_TRACE_OBJ_DEBUG_LINES")
-            .ok()
-            .map(|v| parse_trace_line_set(&v))
-            .unwrap_or([true; SCREEN_HEIGHT])
-    });
-    set[ly as usize]
-}
-
-#[cfg(not(feature = "ppu-trace"))]
-#[inline]
-fn trace_obj_debug_line_enabled(_ly: u8) -> bool {
-    false
-}
-
-#[cfg(feature = "ppu-trace")]
-fn read_trace_u64_env(key: &str) -> Option<u64> {
-    std::env::var(key)
-        .ok()
-        .and_then(|v| v.trim().parse::<u64>().ok())
-}
-
-define_trace_env_bool_false!(trace_scx_writes_enabled, "VIBEEMU_TRACE_SCX_WRITES_ALL");
-define_trace_env_bool_false!(
-    trace_lcd_reg_writes_enabled,
-    "VIBEEMU_TRACE_LCD_REG_WRITES_ALL"
-);
-define_trace_env_bool_false!(trace_obj_debug_enabled, "VIBEEMU_TRACE_OBJ_DEBUG");
-define_trace_env_bool_false!(trace_scx_events_enabled, "VIBEEMU_TRACE_SCX_EVENTS");
-define_trace_env_bool_false!(trace_scy_events_enabled, "VIBEEMU_TRACE_SCY_EVENTS");
-define_trace_env_bool_false!(trace_bgp_sample_enabled, "VIBEEMU_TRACE_BGP_SAMPLE");
-define_trace_env_bool_false!(
-    trace_window_event_gate_enabled,
-    "VIBEEMU_TRACE_WINDOW_EVENT_GATE"
-);
-define_trace_env_bool_false!(trace_bg_fetcher_enabled, "VIBEEMU_TRACE_BG_FETCHER");
-define_trace_env_bool_false!(trace_dmg_right_obj_enabled, "VIBEEMU_TRACE_DMG_RIGHT_OBJ");
-
-define_trace_env_bool_false!(trace_win_map_fetch_enabled, "VIBEEMU_TRACE_WIN_MAP_FETCH");
-define_trace_env_bool_false!(trace_scy_render_enabled, "VIBEEMU_TRACE_SCY_RENDER");
-define_trace_env_bool_false!(trace_dmg_bg_output_enabled, "VIBEEMU_TRACE_DMG_BG_OUTPUT");
-
-macro_rules! define_trace_line_filter {
-    ($func:ident, $key:literal) => {
-        #[cfg(feature = "ppu-trace")]
-        fn $func(ly: u8) -> bool {
-            if ly as usize >= SCREEN_HEIGHT {
-                return false;
-            }
-            use std::sync::OnceLock;
-            static LINES: OnceLock<[bool; SCREEN_HEIGHT]> = OnceLock::new();
-            static HAS_FILTER: OnceLock<bool> = OnceLock::new();
-            let has_filter = *HAS_FILTER.get_or_init(|| std::env::var_os($key).is_some());
-            if !has_filter {
-                return true;
-            }
-            let set = LINES.get_or_init(|| {
-                std::env::var($key)
-                    .ok()
-                    .map(|v| parse_trace_line_set(&v))
-                    .unwrap_or([true; SCREEN_HEIGHT])
-            });
-            set[ly as usize]
-        }
-
-        #[cfg(not(feature = "ppu-trace"))]
-        #[inline]
-        fn $func(_ly: u8) -> bool {
-            true
-        }
-    };
-}
-
-define_trace_line_filter!(
-    trace_scx_write_line_enabled,
-    "VIBEEMU_TRACE_SCX_WRITES_LINES"
-);
-define_trace_line_filter!(
-    trace_lcd_reg_write_line_enabled,
-    "VIBEEMU_TRACE_LCD_REG_WRITES_LINES"
-);
-
-macro_rules! define_trace_frame_filter {
-    ($func:ident, $min_key:literal, $max_key:literal) => {
-        #[cfg(feature = "ppu-trace")]
-        fn $func(frame: u64) -> bool {
-            use std::sync::OnceLock;
-            static FRAME_MIN: OnceLock<Option<u64>> = OnceLock::new();
-            static FRAME_MAX: OnceLock<Option<u64>> = OnceLock::new();
-
-            let min = *FRAME_MIN.get_or_init(|| read_trace_u64_env($min_key));
-            if let Some(v) = min
-                && frame < v
-            {
-                return false;
-            }
-            let max = *FRAME_MAX.get_or_init(|| read_trace_u64_env($max_key));
-            if let Some(v) = max
-                && frame > v
-            {
-                return false;
-            }
-            true
-        }
-
-        #[cfg(not(feature = "ppu-trace"))]
-        #[inline]
-        fn $func(_frame: u64) -> bool {
-            true
-        }
-    };
-}
-
-define_trace_frame_filter!(
-    trace_scx_write_frame_enabled,
-    "VIBEEMU_TRACE_SCX_WRITES_FRAME_MIN",
-    "VIBEEMU_TRACE_SCX_WRITES_FRAME_MAX"
-);
-define_trace_frame_filter!(
-    trace_lcd_reg_write_frame_enabled,
-    "VIBEEMU_TRACE_LCD_REG_WRITES_FRAME_MIN",
-    "VIBEEMU_TRACE_LCD_REG_WRITES_FRAME_MAX"
-);
-
-define_trace_frame_filter!(
-    trace_frame_window_enabled,
-    "VIBEEMU_TRACE_FRAME_MIN",
-    "VIBEEMU_TRACE_FRAME_MAX"
-);
-
-define_trace_line_filter!(
-    trace_bg_output_line_enabled,
-    "VIBEEMU_TRACE_DMG_BG_OUTPUT_LINES"
-);
 
 #[derive(Copy, Clone, Default, serde::Serialize, serde::Deserialize)]
 struct Mode3LcdcEvent {
@@ -963,10 +719,6 @@ impl Ppu {
             mode3_pop_events: [Mode3PopEvent::default(); MODE3_POP_EVENTS_MAX],
             pending_reg_write_count: 0,
             pending_reg_writes: Vec::new(),
-            #[cfg(feature = "ppu-trace")]
-            debug_lcd_enable_timer: None,
-            #[cfg(feature = "ppu-trace")]
-            debug_prev_mode: MODE_OAM,
         };
         ppu.refresh_palette_color_tables();
         ppu
@@ -1335,14 +1087,6 @@ impl Ppu {
             && self.ly < SCREEN_HEIGHT as u8
             && (self.lcdc & 0x80) != 0
             && self.mode_clock <= self.mode3_target_cycles
-    }
-
-    #[inline]
-    fn should_trace_lcd_reg_write(&self) -> bool {
-        trace_lcd_reg_writes_enabled()
-            && trace_frame_window_enabled(self.frame_counter)
-            && trace_lcd_reg_write_line_enabled(self.ly)
-            && trace_lcd_reg_write_frame_enabled(self.frame_counter)
     }
 
     fn record_mode3_lcdc_event(&mut self, mode3_t: u16, val: u8) {
@@ -2344,16 +2088,6 @@ impl Ppu {
         self.update_lyc_compare();
     }
 
-    #[cfg(feature = "ppu-trace")]
-    pub(crate) fn debug_oam_bug_snapshot(&self) -> (u8, u16, Option<usize>, Option<usize>) {
-        (
-            self.mode,
-            self.mode_clock,
-            self.oam_bug_current_row().map(|row| row * 8),
-            self.oam_bug_current_row(),
-        )
-    }
-
     /// Returns `true` if the PPU is currently in HBlank (mode 0).
     pub fn in_hblank(&self) -> bool {
         self.mode == MODE_HBLANK
@@ -3107,17 +2841,12 @@ impl Ppu {
     }
 
     /// Apply the DMG OAM corruption bug if the PPU is currently in mode 2.
-    pub(crate) fn oam_bug_access(&mut self, addr: u16, access: OamBugAccess) {
+    pub(crate) fn oam_bug_access(&mut self, _addr: u16, access: OamBugAccess) {
         let Some(row) = self.oam_bug_current_row() else {
             return;
         };
-        if oam_bug_trace_enabled() && !matches!(access, OamBugAccess::Write) {
-            core_trace!(
-                target: "vibe_emu_core::oambug",
-                "addr={addr:04X} access={access:?} row={row} mode_clock={}",
-                self.mode_clock
-            );
-        }
+        #[cfg(feature = "ppu-trace")]
+        self.trace_oam_row(_addr, access, row);
         match access {
             OamBugAccess::Read => self.oam_bug_trigger_read(row * 8),
             OamBugAccess::Write => self.oam_bug_trigger_write(row * 8),
@@ -3536,7 +3265,7 @@ impl Ppu {
         if self.dmg_compat && matches!(addr, 0xFF69 | 0xFF6B) {
             return 0xFF;
         }
-        let value = match addr {
+        match addr {
             0xFF40 => self.lcdc,
             0xFF41 => self.read_stat(false),
             0xFF42 => self.scy,
@@ -3579,26 +3308,7 @@ impl Ppu {
             }
             0xFF6C if self.cgb() => self.opri | 0xFE,
             _ => 0xFF,
-        };
-
-        #[cfg(feature = "ppu-trace")]
-        if !self.cgb() && self.ly < 5 {
-            match addr {
-                0xFF41 | 0xFF44 => {
-                    ppu_trace!(
-                        "DMG read {:04X} -> {:02X} (ly={} mode={} mode_clock={})",
-                        addr,
-                        value,
-                        self.ly,
-                        self.mode,
-                        self.mode_clock
-                    );
-                }
-                _ => {}
-            }
         }
-
-        value
     }
 
     /// Write a PPU register at `addr`.
@@ -3692,28 +3402,12 @@ impl Ppu {
                     self.cgb_lcd_startup = false;
                     self.ly = 0;
                     self.ly_for_comparison = 0;
-                    ppu_trace!("LCD disabled");
-                    #[cfg(feature = "ppu-trace")]
-                    {
-                        self.debug_lcd_enable_timer = None;
-                    }
                 }
                 if !was_on && self.lcdc & 0x80 != 0 {
                     self.dmg_lcd_restarted = self.is_dmg_mode();
                     self.framebuffer.fill(0xFFFFFF);
                     self.lcd_startup_blank = true;
-                    ppu_trace!(
-                        "LCD enabled: mode={} ly={} mode_clock={}",
-                        self.mode,
-                        self.ly,
-                        self.mode_clock
-                    );
                     self.lcd_off_frame_cycle_accum = 0;
-                    #[cfg(feature = "ppu-trace")]
-                    {
-                        self.debug_lcd_enable_timer = Some(0);
-                        self.debug_prev_mode = self.mode;
-                    }
                     // LCD enable begins an 80-dot mode-0 interval without
                     // scanning OAM, followed by the first pixel transfer.
                     self.cgb_lcd_startup = true;
@@ -3725,20 +3419,8 @@ impl Ppu {
                 if self.lcdc & 0x80 != 0 {
                     self.update_lyc_compare();
                 }
-                if self.should_trace_lcd_reg_write() {
-                    eprintln!(
-                        "LCDWR frame={} ly={} mode={} mode_clock={} reg=FF40 old={:02X} new={:02X} scx={} wx={} wy={}",
-                        self.frame_counter,
-                        self.ly,
-                        self.mode,
-                        self.mode_clock,
-                        old_lcdc,
-                        self.lcdc,
-                        self.scx,
-                        self.wx,
-                        self.wy
-                    );
-                }
+                #[cfg(feature = "ppu-trace")]
+                self.trace_register(addr, old_lcdc, self.lcdc);
             }
             0xFF41 => {
                 self.stat = (self.stat & 0x07) | (val & 0xF8);
@@ -3768,21 +3450,8 @@ impl Ppu {
                     );
                 }
                 self.scy = val;
-                if self.should_trace_lcd_reg_write() {
-                    eprintln!(
-                        "LCDWR frame={} ly={} mode={} mode_clock={} reg=FF42 old={:02X} new={:02X} scx={} wx={} wy={} lcdc={:02X}",
-                        self.frame_counter,
-                        self.ly,
-                        self.mode,
-                        self.mode_clock,
-                        old,
-                        self.scy,
-                        self.scx,
-                        self.wx,
-                        self.wy,
-                        self.lcdc
-                    );
-                }
+                #[cfg(feature = "ppu-trace")]
+                self.trace_register(addr, old, self.scy);
             }
             0xFF43 => {
                 // SCX is sampled by the fetcher; writing the current value does
@@ -3829,25 +3498,8 @@ impl Ppu {
                         val,
                     );
                 }
-                if trace_scx_writes_enabled()
-                    && trace_frame_window_enabled(self.frame_counter)
-                    && trace_scx_write_line_enabled(self.ly)
-                    && trace_scx_write_frame_enabled(self.frame_counter)
-                {
-                    eprintln!(
-                        "SCXWR frame={} ly={} mode={} mode_clock={} mode3_target={} old={:02X} new={:02X} wx={} wy={} lcdc={:02X}",
-                        self.frame_counter,
-                        self.ly,
-                        self.mode,
-                        self.mode_clock,
-                        self.mode3_target_cycles,
-                        self.scx,
-                        val,
-                        self.wx,
-                        self.wy,
-                        self.lcdc
-                    );
-                }
+                #[cfg(feature = "ppu-trace")]
+                self.trace_register(addr, self.scx, val);
                 self.scx = val;
             }
             0xFF44 => {}
@@ -3919,6 +3571,7 @@ impl Ppu {
                 *palette = val;
             }
             0xFF4A => {
+                #[cfg(feature = "ppu-trace")]
                 let old = self.wy;
                 if self.should_record_mode3_reg_event() {
                     Self::record_register_write(
@@ -3931,22 +3584,11 @@ impl Ppu {
                 self.wy = val;
                 self.schedule_window_y_check();
                 self.update_window_restart(None);
-                if self.should_trace_lcd_reg_write() {
-                    eprintln!(
-                        "LCDWR frame={} ly={} mode={} mode_clock={} reg=FF4A old={:02X} new={:02X} scx={} wx={} lcdc={:02X}",
-                        self.frame_counter,
-                        self.ly,
-                        self.mode,
-                        self.mode_clock,
-                        old,
-                        self.wy,
-                        self.scx,
-                        self.wx,
-                        self.lcdc
-                    );
-                }
+                #[cfg(feature = "ppu-trace")]
+                self.trace_register(addr, old, val);
             }
             0xFF4B => {
+                #[cfg(feature = "ppu-trace")]
                 let old = self.wx;
                 if self.should_record_mode3_reg_event() {
                     Self::record_register_write(
@@ -3958,20 +3600,8 @@ impl Ppu {
                 }
                 self.wx = val;
                 self.update_window_restart(None);
-                if self.should_trace_lcd_reg_write() {
-                    eprintln!(
-                        "LCDWR frame={} ly={} mode={} mode_clock={} reg=FF4B old={:02X} new={:02X} scx={} wy={} lcdc={:02X}",
-                        self.frame_counter,
-                        self.ly,
-                        self.mode,
-                        self.mode_clock,
-                        old,
-                        self.wx,
-                        self.scx,
-                        self.wy,
-                        self.lcdc
-                    );
-                }
+                #[cfg(feature = "ppu-trace")]
+                self.trace_register(addr, old, val);
             }
             0xFF68 => {
                 if self.cgb() {
@@ -4096,111 +3726,6 @@ impl Ppu {
         }
     }
 
-    fn trace_obj_debug_line(&self, cgb_render: bool) {
-        eprintln!(
-            "OBJDBG_LINE ly={} scx={} mode={} mode_clock={} mode3_target={} lcdc_base={:02X} lcdc_now={:02X} obj_events={} bgp_events={} bgp_base={:02X} bgp_now={:02X}",
-            self.ly,
-            self.scx,
-            self.mode,
-            self.mode_clock,
-            self.mode3_target_cycles,
-            self.mode3_lcdc_base,
-            self.lcdc,
-            self.mode3_lcdc_event_count,
-            self.dmg_bgp_event_count,
-            self.dmg_line_bgp_base,
-            self.bgp
-        );
-        for (i, ev) in self.mode3_lcdc_events[..self.mode3_lcdc_event_count]
-            .iter()
-            .enumerate()
-        {
-            eprintln!(
-                "  OBJDBG_EVT i={} t={} x={} val={:02X} fetcher_state={} bg_fifo={}",
-                i, ev.t, ev.x, ev.val, ev.fetcher_state, ev.bg_fifo
-            );
-        }
-        for (i, ev) in self.dmg_bgp_events[..self.dmg_bgp_event_count]
-            .iter()
-            .enumerate()
-        {
-            eprintln!(
-                "  OBJDBG_BGP i={} t={} x={} val={:02X}",
-                i, ev.t, ev.x, ev.val
-            );
-        }
-        macro_rules! trace_reg_events {
-            ($label:literal, $events:expr, $count:expr) => {
-                for (i, ev) in $events[..$count].iter().enumerate() {
-                    eprintln!(
-                        concat!("  ", $label, " i={} t={} val={:02X}"),
-                        i, ev.t, ev.val
-                    );
-                }
-            };
-        }
-        trace_reg_events!(
-            "OBJDBG_SCX",
-            self.mode3_scx_events,
-            self.mode3_scx_event_count
-        );
-        trace_reg_events!(
-            "OBJDBG_SCY",
-            self.mode3_scy_events,
-            self.mode3_scy_event_count
-        );
-        trace_reg_events!("OBJDBG_WX", self.mode3_wx_events, self.mode3_wx_event_count);
-        trace_reg_events!("OBJDBG_WY", self.mode3_wy_events, self.mode3_wy_event_count);
-        if self.mode3_pop_event_count > 0 {
-            let visible = self.mode3_pop_events[..self.mode3_pop_event_count]
-                .iter()
-                .filter(|ev| (0..SCREEN_WIDTH as i16).contains(&ev.position_in_line))
-                .count();
-            let has_159 = self.mode3_pop_events[..self.mode3_pop_event_count]
-                .iter()
-                .any(|ev| ev.position_in_line == (SCREEN_WIDTH - 1) as i16);
-            eprintln!(
-                "  OBJDBG_POP count={} visible={} has_x159={}",
-                self.mode3_pop_event_count, visible, has_159
-            );
-        }
-        if !cgb_render {
-            let mut bgp_runs: Vec<(usize, usize, u8)> = Vec::new();
-            let mut bgp_start = 0usize;
-            let mut bgp_cur = self.dmg_line_bgp_at_pixel[0];
-            for (x, &v) in self.dmg_line_bgp_at_pixel.iter().enumerate().skip(1) {
-                if v != bgp_cur {
-                    bgp_runs.push((bgp_start, x.saturating_sub(1), bgp_cur));
-                    bgp_start = x;
-                    bgp_cur = v;
-                }
-            }
-            bgp_runs.push((bgp_start, SCREEN_WIDTH - 1, bgp_cur));
-            for (a, b, v) in bgp_runs {
-                eprintln!("  OBJDBG_BGP_RUN x={}..{} bgp={:02X}", a, b, v);
-            }
-        }
-        for (i, s) in self.line_sprites[..self.sprite_count].iter().enumerate() {
-            eprintln!(
-                "  OBJDBG_SPR i={} oam={} x={} y={} tile={:02X} flags={:02X} fetched={} obj_valid={} fetch_t_valid={} fetch_t={} obj_row_valid={} obj_row={:04X} obj_lo={:02X} obj_hi={:02X}",
-                i,
-                s.oam_index,
-                s.x,
-                s.y,
-                s.tile,
-                s.flags,
-                s.fetched,
-                s.obj_data_valid,
-                s.fetch_t_valid,
-                s.fetch_t,
-                s.obj_row_valid,
-                s.obj_row_addr,
-                s.obj_lo,
-                s.obj_hi
-            );
-        }
-    }
-
     fn render_scanline(&mut self) {
         if self.lcdc & 0x80 == 0 || self.ly as usize >= SCREEN_HEIGHT {
             self.dmg_final_bg_color = None;
@@ -4286,10 +3811,8 @@ impl Ppu {
                     .any(|ev| (ev.val & 0x02) != 0)
         };
         if any_obj_enabled {
-            let trace_obj_line = !cgb_render && trace_obj_debug_line_enabled(self.ly);
-            if trace_obj_line {
-                self.trace_obj_debug_line(cgb_render);
-            }
+            #[cfg(feature = "ppu-trace")]
+            self.trace_sprites();
             let mut obj_occupied = [false; SCREEN_WIDTH];
             for s in &self.line_sprites[..self.sprite_count] {
                 if s.x <= -8 {
@@ -4325,39 +3848,10 @@ impl Ppu {
                         let hi = self.vram_read_for_render(bank, addr + 1);
                         ((hi >> bit) & 1) << 1 | ((lo >> bit) & 1)
                     } else {
-                        let (lo, hi, dbg_addr_lo, dbg_addr_hi) = if s.obj_data_valid {
-                            let row_addr = s.obj_row_addr as usize;
-                            (s.obj_lo, s.obj_hi, row_addr, row_addr + 1)
-                        } else {
-                            if trace_obj_line {
-                                eprintln!(
-                                    "  OBJDBG_PX ly={} sx={} spr_oam={} px={} skipped=obj_row_data fetched={} obj_valid={}",
-                                    self.ly, sx, s.oam_index, px, s.fetched, s.obj_data_valid
-                                );
-                            }
+                        if !s.obj_data_valid {
                             continue;
-                        };
-                        let color_id = ((hi >> bit) & 1) << 1 | ((lo >> bit) & 1);
-                        if trace_obj_line {
-                            eprintln!(
-                                "  OBJDBG_PX ly={} sx={} spr_oam={} px={} bit={} cid={} fetched={} obj_valid={} addr_lo={:04X} addr_hi={:04X} lo={:02X} hi={:02X} tile={:02X} flags={:02X}",
-                                self.ly,
-                                sx,
-                                s.oam_index,
-                                px,
-                                bit,
-                                color_id,
-                                s.fetched,
-                                s.obj_data_valid,
-                                dbg_addr_lo,
-                                dbg_addr_hi,
-                                lo,
-                                hi,
-                                s.tile,
-                                s.flags
-                            );
                         }
-                        color_id
+                        ((s.obj_hi >> bit) & 1) << 1 | ((s.obj_lo >> bit) & 1)
                     };
                     if color_id == 0 {
                         continue;
@@ -4635,10 +4129,6 @@ impl Ppu {
         self.mode3_position_in_line += dots as i16;
         self.mode3_lcd_x += dots;
         self.mode_clock += dots;
-        #[cfg(feature = "ppu-trace")]
-        if let Some(timer) = self.debug_lcd_enable_timer.as_mut() {
-            *timer += u64::from(dots);
-        }
     }
 
     fn advance_dmg_nonvisible_run(&mut self, dots: u16) {
@@ -4692,10 +4182,6 @@ impl Ppu {
             self.mode3_render_delay = self.mode3_render_delay.saturating_sub(dots);
         }
         self.mode_clock += dots;
-        #[cfg(feature = "ppu-trace")]
-        if let Some(timer) = self.debug_lcd_enable_timer.as_mut() {
-            *timer += u64::from(dots);
-        }
     }
 
     // During an uninterrupted OBJ fetch, only three of its five stages read
@@ -4760,10 +4246,6 @@ impl Ppu {
         }
         self.mode3_render_delay = self.mode3_render_delay.saturating_sub(dots);
         self.mode_clock += dots;
-        #[cfg(feature = "ppu-trace")]
-        if let Some(timer) = self.debug_lcd_enable_timer.as_mut() {
-            *timer += u64::from(dots);
-        }
         dots
     }
 
@@ -4780,10 +4262,6 @@ impl Ppu {
                     .min(dots);
                 if run != 0 {
                     self.mode_clock += run;
-                    #[cfg(feature = "ppu-trace")]
-                    if let Some(timer) = self.debug_lcd_enable_timer.as_mut() {
-                        *timer += u64::from(run);
-                    }
                     dots -= run;
                     continue;
                 }
@@ -4808,10 +4286,6 @@ impl Ppu {
                 }
             }
             self.mode_clock += 1;
-            #[cfg(feature = "ppu-trace")]
-            if let Some(timer) = self.debug_lcd_enable_timer.as_mut() {
-                *timer += 1;
-            }
             self.mode3_latch_sprite_attributes();
             dots -= 1;
         }
@@ -4924,10 +4398,6 @@ impl Ppu {
             // repeat the same reset state. Aggregate the frame clock while
             // retaining each frame delivery (and SGB transfer), then perform
             // that reset once. The scalar path below remains the reference.
-            #[cfg(feature = "ppu-trace")]
-            if let Some(timer) = self.debug_lcd_enable_timer.as_mut() {
-                *timer += u64::from(remaining);
-            }
             self.advance_lcd_off(remaining, if_reg);
             return false;
         }
@@ -4955,10 +4425,6 @@ impl Ppu {
                     // the end-of-transfer fallback also latches offscreen OBJs.
 
                     self.mode_clock += remaining;
-                    #[cfg(feature = "ppu-trace")]
-                    if let Some(timer) = self.debug_lcd_enable_timer.as_mut() {
-                        *timer += remaining as u64;
-                    }
                     return false;
                 }
                 MODE_TRANSFER
@@ -5020,10 +4486,6 @@ impl Ppu {
                 {
                     self.mode_clock += remaining;
                     self.oam_scan_advance();
-                    #[cfg(feature = "ppu-trace")]
-                    if let Some(timer) = self.debug_lcd_enable_timer.as_mut() {
-                        *timer += remaining as u64;
-                    }
                     return false;
                 }
                 _ => {}
@@ -5079,16 +4541,6 @@ impl Ppu {
 
             // Apply STAT mode-bit latency (one tick per dot).
             self.tick_stat_mode_delay();
-
-            #[cfg(feature = "ppu-trace")]
-            let mut debug_cycles_after = None;
-            #[cfg(feature = "ppu-trace")]
-            {
-                if let Some(timer) = self.debug_lcd_enable_timer.as_mut() {
-                    *timer += increment as u64;
-                    debug_cycles_after = Some(*timer);
-                }
-            }
 
             if self.lcdc & 0x80 == 0 {
                 self.advance_lcd_off(increment, if_reg);
@@ -5219,25 +4671,9 @@ impl Ppu {
                                 sgb.finish_frame(self.lcdc & 0x80 != 0);
                             }
                             self.set_mode(MODE_VBLANK);
-                            #[cfg(feature = "ppu-trace")]
-                            if let Some(after) = debug_cycles_after
-                                && after <= 512
-                            {
-                                ppu_trace!("entering VBlank at ly={} @{}", self.ly, after);
-                            }
                         } else {
                             self.set_mode(MODE_OAM);
                             self.update_lyc_compare();
-                            #[cfg(feature = "ppu-trace")]
-                            if let Some(after) = debug_cycles_after
-                                && after <= 512
-                            {
-                                ppu_trace!(
-                                    "transition -> MODE_OAM ly={} (after HBlank) @{}",
-                                    self.ly,
-                                    after
-                                );
-                            }
                         }
                     }
                 }
@@ -5325,17 +4761,6 @@ impl Ppu {
                                 self.mode3_latch_sprite_attributes();
                             }
                         }
-                        #[cfg(feature = "ppu-trace")]
-                        if let Some(after) = debug_cycles_after
-                            && after <= 512
-                        {
-                            ppu_trace!(
-                                "entering MODE3 ly={} mode_clock={} @{}",
-                                self.ly,
-                                self.mode_clock,
-                                after
-                            );
-                        }
                     }
                 }
                 MODE_TRANSFER => {
@@ -5359,38 +4784,9 @@ impl Ppu {
                         self.dmg_hblank_render_pending = false;
                         self.set_mode(MODE_HBLANK);
                         hblank_triggered = true;
-                        #[cfg(feature = "ppu-trace")]
-                        if let Some(after) = debug_cycles_after
-                            && after <= 512
-                        {
-                            ppu_trace!(
-                                "entering HBlank ly={} mode_clock={} @{}",
-                                self.ly,
-                                self.mode_clock,
-                                after
-                            );
-                        }
                     }
                 }
                 _ => {}
-            }
-
-            #[cfg(feature = "ppu-trace")]
-            {
-                if self.debug_prev_mode != self.mode {
-                    if let Some(after) = debug_cycles_after
-                        && after <= 512
-                    {
-                        ppu_trace!(
-                            "mode {} -> {} at {} cycles (ly={})",
-                            self.debug_prev_mode,
-                            self.mode,
-                            after,
-                            self.ly
-                        );
-                    }
-                    self.debug_prev_mode = self.mode;
-                }
             }
 
             if new_lyc_match && self.lyc_eq_ly && self.ly_for_comparison == self.lyc {
@@ -6642,3 +6038,7 @@ mod step_fast_path_tests;
 #[cfg(test)]
 #[path = "../tests/unit/ppu/ppu.rs"]
 mod ppu_tests;
+
+#[cfg(all(test, feature = "ppu-trace"))]
+#[path = "../tests/unit/ppu/trace.rs"]
+mod trace_tests;

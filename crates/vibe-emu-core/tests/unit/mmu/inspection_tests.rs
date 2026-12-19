@@ -2,6 +2,17 @@ use super::*;
 use crate::watchpoints::Watchpoint;
 
 #[test]
+fn oam_dma_leaves_the_last_cpu_address_in_the_checkpoint_alone() {
+    let mut mmu = Mmu::new(Model::default());
+    mmu.wram[0][0] = 0xba;
+    mmu.last_cpu_pc = Some(0x1234);
+    mmu.write_byte(0xff46, 0xc0);
+    mmu.dma_step(12);
+    assert_eq!(mmu.ppu.oam[0], 0xba);
+    assert_eq!(mmu.last_cpu_pc, Some(0x1234));
+}
+
+#[test]
 fn memory_dispatch_preserves_full_bus_reads_and_observation_state() {
     for model in [Model::default(), Model::Cgb(CgbRevision::RevE)] {
         for boot in [false, true] {

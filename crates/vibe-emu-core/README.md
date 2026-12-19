@@ -58,6 +58,27 @@ Applications supplying their own storage can select `default-features = false`.
 Buffer-based checkpoints, battery images, and all machine-control and inspection
 operations are available in either configuration. The core requires `std`.
 
+### PPU tracing
+
+Enable `ppu-trace` and install a `diagnostics::LogSink` to see VRAM accesses
+and OAM DMA timing. Set these environment variables before the first access
+to include more detail. The core reads the settings once per process.
+
+| Set to `1` | Additional trace records |
+| --- | --- |
+| `VIBEEMU_TRACE_OAMBUG` | DMG OAM corruption, including the row selected by the scanner |
+| `VIBEEMU_TRACE_LCDC` | CPU writes to LCDC with the program counter |
+| `VIBEEMU_TRACE_LCD_REG_WRITES_ALL` | Changes at the PPU to LCDC, SCY, WY and WX |
+| `VIBEEMU_TRACE_SCX_WRITES_ALL` | Horizontal scroll changes |
+| `VIBEEMU_TRACE_OBJ_DEBUG` | Sprite fetch timing, row addresses and tile bytes |
+
+For a sprite problem on a few scanlines, set `VIBEEMU_TRACE_OBJ_DEBUG_LINES=10-12,20`.
+The two register traces accept the same filter with `_LINES` in place of `_ALL`.
+`VIBEEMU_TRACE_FRAME_MIN` and `VIBEEMU_TRACE_FRAME_MAX` limit these three traces
+to an inclusive frame range.
+
+### Audio output
+
 Audio output stays connected across software APU power cycles (`NR52`): the
 existing consumer receives silence while powered off and resumes on power-on.
 The mixer distinguishes a disabled DAC (analog silence) from an enabled DAC

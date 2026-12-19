@@ -640,11 +640,6 @@ fn transfer_observation_deadlines_preserve_complete_state() {
                         assert_eq!(hblank, reference_hblank);
                         assert_eq!(fast_if, reference_if);
                         assert_complete_state(&fast, &reference);
-                        #[cfg(feature = "ppu-trace")]
-                        assert_eq!(
-                            fast.debug_lcd_enable_timer,
-                            reference.debug_lcd_enable_timer
-                        );
                     }
                 }
             }
