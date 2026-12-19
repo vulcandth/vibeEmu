@@ -3,6 +3,8 @@ use crate::{MobileAdapterDevice, MobileAddr, MobileConfig};
 use serde::{Deserialize, Serialize};
 use std::net::{IpAddr, SocketAddr};
 
+/// Editable endpoint strings and adapter options. Missing fields use the
+/// same defaults as a new profile.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(default)]
 pub struct MobileSettings {
@@ -28,7 +30,24 @@ impl Default for MobileSettings {
 }
 
 impl MobileSettings {
-    /// Parse numeric IPv4/IPv6 addresses, optionally with a port.
+    /// Validate the settings without opening sockets. Blank endpoint fields
+    /// disable that endpoint. Numeric IP addresses default to port 53 for DNS
+    /// and 31227 for the relay. Bracket IPv6 addresses to specify a port.
+    ///
+    /// Returns an error for host names, malformed addresses or a zero port.
+    ///
+    /// ```
+    /// use vibe_emu_mobile::MobileSettings;
+    ///
+    /// let settings = MobileSettings {
+    ///     mobile_dns1: "192.0.2.1".into(),
+    ///     mobile_relay: "[2001:db8::1]:1234".into(),
+    ///     ..MobileSettings::default()
+    /// };
+    /// let config = settings.config().unwrap();
+    /// assert_eq!(config.dns1.to_socket_addr().unwrap().port(), 53);
+    /// assert_eq!(config.relay.to_socket_addr().unwrap().port(), 1234);
+    /// ```
     pub fn config(&self) -> Result<MobileConfig, &'static str> {
         if self.mobile_p2p_port == 0 {
             return Err("P2P port must be between 1 and 65535");

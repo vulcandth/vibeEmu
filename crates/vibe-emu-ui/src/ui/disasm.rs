@@ -1,8 +1,9 @@
-/// Decode an SM83 instruction from the given memory slice.
-/// `mem` should be a slice starting at the instruction to decode.
-/// `addr` is the absolute address (used for relative jump target display).
-/// Returns (mnemonic, instruction_length, optional_target_address).
-/// The target address is set for JP, JR, CALL, LD with address operands.
+/// Decode the instruction at the start of `mem`, treating missing bytes as
+/// zero. Use `addr` as the opcode address for relative jumps.
+///
+/// Return the disassembly, byte length and optional address for navigation.
+/// Direct jumps, calls, 16-bit LD operands and immediate LDH addresses have
+/// targets. Indirect operands and RST vectors have no navigation target.
 pub fn decode_sm83(mem: &[u8], addr: u16) -> (String, u16, Option<u16>) {
     let get = |offset: usize| -> u8 { mem.get(offset).copied().unwrap_or(0) };
     let op = get(0);
@@ -314,6 +315,8 @@ fn decode_cb(op: u8) -> (String, u16) {
     (s, 2)
 }
 
+/// Display `len` bytes at offset `addr` as uppercase hex pairs, padding
+/// beyond the end of the slice with zeroes.
 pub fn format_bytes(mem: &[u8], addr: u16, len: u16) -> String {
     let mut s = String::with_capacity(len as usize * 3);
     for i in 0..len {

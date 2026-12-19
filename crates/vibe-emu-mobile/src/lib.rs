@@ -3,11 +3,15 @@
     allow(unsafe_op_in_unsafe_fn)
 )]
 
-//! Safe wrapper for the Game Boy Mobile Adapter (libmobile).
+//! The Mobile Adapter GB accessory, backed by libmobile.
 //!
-//! This crate provides a host-driven [`MobileAdapter`] that can be wired into the
-//! emulator serial unit via [`MobileLinkPort`]. The underlying backend is enabled
-//! by the `bundled` or `system` features.
+//! Enable `bundled` or `system` to run the adapter. Without a backend you can
+//! still edit and validate [`MobileSettings`], but constructing an adapter
+//! returns [`MobileError::Unavailable`].
+//!
+//! [`MobileAdapter::connect_std`] opens a configuration file and starts the
+//! adapter. Attach it to one machine through [`MobileLinkPort`]. Configuration
+//! storage and sockets belong to the host, outside the emulation core.
 
 use std::{
     fmt,
@@ -32,6 +36,7 @@ pub use settings::MobileSettings;
 pub use std_host::StdMobileHost;
 
 #[cfg(target_os = "android")]
+/// Route core diagnostics to Android's log buffer if no sink is installed.
 pub fn install_android_log_sink() {
     use std::ffi::CString;
     use std::os::raw::{c_char, c_int};
@@ -89,6 +94,7 @@ pub fn install_android_log_sink() {
 }
 
 #[cfg(not(target_os = "android"))]
+/// Does nothing on platforms other than Android.
 pub fn install_android_log_sink() {}
 
 /// Maximum number of concurrent libmobile connections.
@@ -102,7 +108,7 @@ pub const MOBILE_SERIAL_IDLE_BYTE: u8 = 0xD2;
 
 #[derive(Copy, Clone, Debug, PartialEq, Eq, Default, serde::Serialize, serde::Deserialize)]
 #[serde(rename_all = "lowercase")]
-/// Cosmetic device selection for the Mobile Adapter.
+/// Cable color reported by the adapter.
 pub enum MobileAdapterDevice {
     #[default]
     Blue,
@@ -113,7 +119,9 @@ pub enum MobileAdapterDevice {
 
 /// Frontend-agnostic configuration overrides for libmobile.
 ///
-/// These are applied on top of any persisted `MOBILE_CONFIG_SIZE` blob.
+/// [`MobileAdapter::apply_config`] sets the device, billing mode, DNS servers
+/// and relay. A missing P2P port preserves the stored port. Changing the
+/// relay clears its previous token before applying an optional replacement.
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct MobileConfig {
     pub device: MobileAdapterDevice,
@@ -188,6 +196,8 @@ pub trait MobileHost: Send {
     /// Writes bytes from `src` into the persisted config blob.
     fn config_write(&mut self, src: &[u8], offset: usize) -> bool;
 
+    /// Open a socket for the requested address family. A zero bind port
+    /// allows the OS to choose an available port.
     fn sock_open(
         &mut self,
         conn: u32,
@@ -197,20 +207,21 @@ pub trait MobileHost: Send {
     ) -> bool;
     /// Closes the socket associated with `conn`.
     fn sock_close(&mut self, conn: u32);
-    /// Connects the socket for `conn` to `addr`.
+    /// Start or check a connection. Return `1` on success, `0` while
+    /// connecting, or `-1` on error.
     fn sock_connect(&mut self, conn: u32, addr: &MobileAddr) -> i32;
     /// Starts listening on the socket for `conn`.
     fn sock_listen(&mut self, conn: u32) -> bool;
     /// Accepts a pending connection for `conn`.
     fn sock_accept(&mut self, conn: u32) -> bool;
 
+    /// Send without blocking. Return the number of bytes sent or `-1` on
+    /// error. Only UDP uses the optional destination address.
     fn sock_send(&mut self, conn: u32, data: &[u8], addr: Option<&MobileAddr>) -> i32;
 
-    /// Returns:
-    /// - `> 0` bytes received
-    /// - `0` no data available (non-blocking)
-    /// - `-2` remote disconnected
-    /// - `-1` error
+    /// Receive without blocking. Return the byte count, `0` if no data is
+    /// ready, `-2` on peer disconnect or `-1` on error. With `data = None`,
+    /// check whether the connection is alive without consuming data.
     fn sock_recv(
         &mut self,
         conn: u32,
@@ -219,6 +230,7 @@ pub trait MobileHost: Send {
     ) -> i32;
 }
 
+/// Backend selection, allocation or adapter lifecycle failure.
 #[derive(Error, Debug)]
 pub enum MobileError {
     #[error("libmobile backend is not enabled (build with features 'bundled' or 'system')")]
@@ -231,11 +243,11 @@ pub enum MobileError {
     InvalidState(&'static str),
 }
 
-/// Safe-ish wrapper around a libmobile instance.
+/// One libmobile instance and the host that services its callbacks.
 ///
-/// Design notes:
-/// - `poll()` must be called regularly (<= ~100ms) to drive libmobile.
-/// - `transfer_byte()` is intended to be called via the emulator serial unit.
+/// For a custom host, call [`Self::new`], apply any configuration overrides
+/// and call [`Self::start`] before polling or exchanging bytes. The built-in
+/// host can do all three steps with [`Self::connect_std`].
 pub struct MobileAdapter {
     #[cfg(any(feature = "bundled", feature = "system"))]
     inner: Option<Box<MobileAdapterInner>>,
@@ -251,11 +263,7 @@ impl fmt::Debug for MobileAdapter {
 }
 
 impl MobileAdapter {
-    /// Create a new adapter instance.
-    ///
-    /// `host` provides configuration persistence, socket I/O, and optional logging.
-    ///
-    /// Note: this does not call `start()`.
+    /// Load the supplied host's configuration and leave the adapter stopped.
     pub fn new(host: Box<dyn MobileHost>) -> Result<Self, MobileError> {
         #[cfg(any(feature = "bundled", feature = "system"))]
         {
@@ -270,7 +278,7 @@ impl MobileAdapter {
         }
     }
 
-    /// Convenience constructor for the built-in host.
+    /// Create a stopped adapter using [`StdMobileHost`] and its configuration file.
     pub fn new_std(config_path: PathBuf) -> Result<Self, MobileError> {
         let host = Box::new(StdMobileHost::new(config_path));
         Self::new(host)
@@ -330,6 +338,7 @@ impl MobileAdapter {
         Ok(adapter)
     }
 
+    /// Enable serial communication after configuration or a previous [`Self::stop`].
     pub fn start(&mut self) -> Result<(), MobileError> {
         #[cfg(any(feature = "bundled", feature = "system"))]
         {
@@ -347,9 +356,7 @@ impl MobileAdapter {
         }
     }
 
-    /// Stops libmobile.
-    ///
-    /// Stopping is idempotent; if the backend isn't running, this returns `Ok(())`.
+    /// Disable the serial interface, save pending configuration and reset libmobile.
     pub fn stop(&mut self) -> Result<(), MobileError> {
         #[cfg(any(feature = "bundled", feature = "system"))]
         {
@@ -366,10 +373,12 @@ impl MobileAdapter {
         }
     }
 
-    /// Advance emulated time and drive libmobile.
+    /// Advance the adapter clock by `delta_ms` emulated milliseconds and
+    /// run one iteration of libmobile's event loop.
     ///
-    /// Call this at least once per frame/tick, ensuring the wall interval between calls
-    /// is never too large (libmobile recommends <= 100ms).
+    /// A standalone host should poll at least every 100 ms while running.
+    /// [`MobileLinkPort`] handles polling automatically. Calling this as well
+    /// would advance the adapter clock twice.
     pub fn poll(&mut self, delta_ms: u32) -> Result<(), MobileError> {
         #[cfg(any(feature = "bundled", feature = "system"))]
         {
@@ -389,9 +398,10 @@ impl MobileAdapter {
         }
     }
 
-    /// Transfers a single serial byte through libmobile.
+    /// Consume a console byte and return the byte for the **next** exchange.
     ///
-    /// This is intended to be called from the emulator serial unit.
+    /// The first exchange sends [`MOBILE_SERIAL_IDLE_BYTE`]. [`MobileLinkPort`]
+    /// keeps the pending byte for you.
     pub fn transfer_byte(&mut self, byte: u8) -> Result<u8, MobileError> {
         #[cfg(any(feature = "bundled", feature = "system"))]
         {
@@ -448,10 +458,22 @@ impl MobileAdapter {
     }
 }
 
-/// A `LinkPort` adapter that forwards each byte to libmobile.
+/// A [`LinkPort`] that clocks the adapter from emulated dots and buffers
+/// its reply for the next exchange.
 ///
-/// Note: `transfer()` is synchronous by design (matches `LinkPort`). libmobile itself
-/// is designed for this; its broader networking/event processing is driven by `MobileAdapter::poll()`.
+/// Release the adapter lock before running the machine. Both byte transfers
+/// and elapsed time callbacks take the lock.
+///
+/// ```
+/// use std::sync::{Arc, Mutex};
+/// use vibe_emu_core::GameBoy;
+/// use vibe_emu_mobile::{MobileAdapter, MobileLinkPort};
+///
+/// fn attach(gb: &mut GameBoy, started: MobileAdapter) {
+///     let adapter = Arc::new(Mutex::new(started));
+///     gb.replace_link(Box::new(MobileLinkPort::new(adapter)));
+/// }
+/// ```
 pub struct MobileLinkPort {
     next_byte: u8,
     millisecond_fraction: u64,
@@ -459,7 +481,7 @@ pub struct MobileLinkPort {
 }
 
 impl MobileLinkPort {
-    /// Wraps a [`MobileAdapter`] behind a mutex and exposes it as a `LinkPort`.
+    /// Wrap a started [`MobileAdapter`] with an idle byte ready to send.
     pub fn new(adapter: std::sync::Arc<std::sync::Mutex<MobileAdapter>>) -> Self {
         Self {
             adapter,

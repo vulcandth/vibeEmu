@@ -62,7 +62,7 @@ impl Action {
                 | Self::ReloadSymbols
         )
     }
-    /// Whether the action requires a loaded, idle (not loading) session.
+    /// Whether this action needs a ROM that has finished loading.
     pub const fn requires_game(self) -> bool {
         self.is_debugger()
             || matches!(
@@ -79,7 +79,8 @@ impl Action {
             )
     }
 
-    /// One availability rule shared by all command surfaces.
+    /// Check whether the current session accepts the action. Opening a ROM
+    /// only requires the previous load to have finished.
     pub const fn available(self, loaded: bool, loading: bool) -> bool {
         if matches!(self, Self::OpenRom) {
             !loading
@@ -89,7 +90,7 @@ impl Action {
     }
 }
 
-/// Stable settings categories. Frontends only show categories with capabilities.
+/// Settings sections in the order shown by the desktop app.
 #[derive(Debug, Default, Clone, Copy, PartialEq, Eq)]
 pub enum SettingsCategory {
     #[default]
@@ -105,6 +106,7 @@ pub enum SettingsCategory {
 }
 
 impl SettingsCategory {
+    /// All sections in display order.
     pub const ALL: [Self; 9] = [
         Self::General,
         Self::System,
@@ -117,6 +119,7 @@ impl SettingsCategory {
         Self::Developer,
     ];
 
+    /// Display name used both in navigation and in search.
     pub const fn label(self) -> &'static str {
         match self {
             Self::General => "General",
@@ -131,6 +134,8 @@ impl SettingsCategory {
         }
     }
 
+    /// Match every word against the section name or its keywords, ignoring
+    /// case. An empty search matches every section.
     pub fn matches(self, query: &str) -> bool {
         let keywords = match self {
             Self::General => "theme appearance focus pause status fullscreen",
@@ -150,6 +155,7 @@ impl SettingsCategory {
     }
 }
 
+/// Color scheme. `System` follows the platform preference.
 #[derive(Debug, Default, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "kebab-case")]
 pub enum Theme {
@@ -159,7 +165,8 @@ pub enum Theme {
     Dark,
 }
 
-/// Backward-compatible settings added by the workspace redesign.
+/// Persistent interface, playback and input settings. Missing fields take
+/// their default values. Call [`Self::normalize`] after deserialization.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(default)]
 pub struct Preferences {
@@ -196,8 +203,9 @@ impl Default for Preferences {
     }
 }
 
-/// Normalize unsupported numeric values from hand-edited configuration.
 impl Preferences {
+    /// Clamp the UI scale to 0.75–2.5 (or reset a nonfinite scale to 1),
+    /// volume to 100%, speed to 1–400% and fast-forward to 100–1000%.
     pub fn normalize(&mut self) {
         self.ui_scale = if self.ui_scale.is_finite() {
             self.ui_scale.clamp(0.75, 2.5)
@@ -210,7 +218,16 @@ impl Preferences {
     }
 }
 
-/// Opposing digital directions cancel, leaving other buttons unchanged.
+/// Cancel opposite directions in an active-high button mask. Bits 0–1
+/// represent the horizontal pair and bits 2–3 the vertical pair. The
+/// four action buttons pass through unchanged.
+///
+/// ```
+/// use vibe_emu_frontend::neutralize_opposites;
+///
+/// // Keep A and Up when Left and Right are pressed together.
+/// assert_eq!(neutralize_opposites(0b0001_0111), 0b0001_0100);
+/// ```
 pub const fn neutralize_opposites(mut state: u8) -> u8 {
     if state & 3 == 3 {
         state &= !3;

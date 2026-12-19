@@ -28,10 +28,8 @@ enum TcpState {
     Listening,
 }
 
-/// A non-blocking std host implementation using `socket2`.
-///
-/// This is intended for desktop/headless use. Android wrappers can implement
-/// `MobileHost` directly.
+/// File-backed adapter configuration and nonblocking TCP and UDP sockets
+/// shared by the desktop, headless and Android frontends.
 #[derive(Debug)]
 pub struct StdMobileHost {
     config_path: PathBuf,
@@ -40,6 +38,8 @@ pub struct StdMobileHost {
 }
 
 impl StdMobileHost {
+    /// Read up to 512 bytes of configuration from `config_path`. Unreadable
+    /// files and any missing bytes in a short file default to zero.
     pub fn new(config_path: PathBuf) -> Self {
         let mut config = [0u8; MOBILE_CONFIG_SIZE];
         if let Ok(bytes) = fs::read(&config_path) {
