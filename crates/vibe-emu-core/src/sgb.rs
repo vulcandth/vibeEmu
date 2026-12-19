@@ -211,6 +211,7 @@ impl Sgb {
         usize::from(self.player)
     }
 
+    #[cfg(test)]
     /// Controller identification returned when neither JOYP button group is selected.
     pub fn controller_id(&self) -> u8 {
         0x0f - self.player

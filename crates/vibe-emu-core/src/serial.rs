@@ -396,6 +396,7 @@ impl Serial {
         }
     }
 
+    #[cfg(test)]
     /// Advance serial using a dot-domain divider interval.
     ///
     /// Double-speed CGB intervals are converted to CPU clocks before clocking
@@ -418,6 +419,7 @@ impl Serial {
         self.port.requires_instruction_polling()
     }
 
+    #[cfg(test)]
     /// Advance serial by an explicit number of dot-domain divider `steps`.
     pub fn step_steps(&mut self, prev_div: u16, steps: u16, double_speed: bool, if_reg: &mut u8) {
         let shift = u32::from(double_speed && self.model.is_cgb());
@@ -483,6 +485,7 @@ impl Serial {
         }
     }
 
+    #[cfg(test)]
     /// Returns `true` if there is a pending transfer using external clock.
     ///
     /// This is useful for link cable emulation where the remote side needs to

@@ -532,6 +532,7 @@ impl Cpu {
         self.write8(mmu, addr.wrapping_add(1), (val >> 8) as u8);
     }
 
+    #[cfg(test)]
     /// Formatted CPU state string for debugging.
     pub fn debug_state(&self) -> String {
         format!(

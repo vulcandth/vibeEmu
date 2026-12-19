@@ -1277,11 +1277,13 @@ impl Mmu {
         }
     }
 
+    #[cfg(test)]
     /// Read a byte from the memory map, subject to DMA blocking and bus-open rules.
     pub fn read_byte(&mut self, addr: u16) -> u8 {
         self.read_cpu_bus(addr, OamBugAccess::Read)
     }
 
+    #[cfg(test)]
     /// Read while the CPU's 16-bit increment/decrement unit drives the address bus.
     pub(crate) fn read_byte_with_idu(&mut self, addr: u16) -> u8 {
         self.read_cpu_bus(addr, OamBugAccess::ReadDuringIncDec)
@@ -1324,6 +1326,7 @@ impl Mmu {
         value
     }
 
+    #[cfg(test)]
     #[doc(hidden)]
     pub fn debug_io_snapshot(&mut self) -> [u8; 0x80] {
         let mut io = [0u8; 0x80];
@@ -1777,6 +1780,7 @@ impl Mmu {
         self.gdma_cycles > 0
     }
 
+    #[cfg(test)]
     /// Advance the VRAM DMA engine by CPU machine cycles, without stepping other devices.
     pub fn gdma_step(&mut self, cycles: u16) {
         let dots_per_cycle = if self.key1 & 0x80 != 0 { 2 } else { 4 };

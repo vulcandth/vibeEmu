@@ -20,8 +20,6 @@
 #![doc = include_str!("../examples/debug.rs")]
 #![doc = "```"]
 #![forbid(unsafe_code)]
-#![allow(non_snake_case)]
-#![allow(dead_code)]
 #![warn(missing_docs)]
 
 #[macro_use]
@@ -121,6 +119,10 @@ pub mod state_store;
 #[cfg(test)]
 extern crate self as vibe_emu_core;
 #[cfg(test)]
+#[expect(
+    dead_code,
+    reason = "the ROM runners and the unit tests share only part of this harness"
+)]
 #[path = "../tests/common/mod.rs"]
 mod common;
 #[cfg(test)]

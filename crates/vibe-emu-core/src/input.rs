@@ -86,11 +86,13 @@ impl Input {
         self.p1 = (self.p1 & 0xCF) | (val & 0x30);
     }
 
+    #[cfg(test)]
     /// Unconditionally overwrite the raw button state byte.
     pub fn set_state(&mut self, state: u8) {
         self.state = state;
     }
 
+    #[cfg(test)]
     /// Update the input state and set the joypad interrupt flag when a selected input line falls.
     ///
     /// The `state` byte uses Game Boy active-low encoding: bit = 0 means

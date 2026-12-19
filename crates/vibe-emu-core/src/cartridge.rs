@@ -697,10 +697,12 @@ impl Cartridge {
         cart_bus.set(value);
     }
 
+    #[cfg(test)]
     fn open_bus(cart_bus: &Cell<u8>) -> u8 {
         cart_bus.get()
     }
 
+    #[cfg(test)]
     /// Returns the currently selected ROM bank for the $4000-$7FFF window.
     ///
     /// This is intended for UI/debugger tooling; core emulation should not rely
@@ -753,6 +755,7 @@ impl Cartridge {
         }
     }
 
+    #[cfg(test)]
     /// Advance a cartridge clock by ticks of the nominal 4,194,304 Hz clock.
     pub(crate) fn step_rtc(&mut self, ticks: u16) {
         self.step_rtc_dots(u32::from(ticks), RTC_CYCLES_PER_SECOND);
@@ -1035,6 +1038,7 @@ impl Cartridge {
         Some(std::mem::replace(byte, value))
     }
 
+    #[cfg(test)]
     /// Read a byte from the cartridge bus, updating the open-bus latch.
     pub(crate) fn read(&mut self, addr: u16) -> u8 {
         let open_bus = Self::open_bus(&self.cart_bus);

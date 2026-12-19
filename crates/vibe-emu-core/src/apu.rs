@@ -1024,6 +1024,7 @@ pub struct ApuDebugState {
     pub sequencer_step: u8,
 }
 
+#[cfg(test)]
 /// Snapshot of APU register/memory-visible state for boot-handoff parity checks.
 #[doc(hidden)]
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -1161,6 +1162,7 @@ impl Apu {
         self.div_divider = u32::from(self.sequencer.step);
     }
 
+    #[cfg(test)]
     /// Returns a snapshot of APU state relevant to post-boot handoff parity.
     #[doc(hidden)]
     pub fn debug_boot_snapshot(&self) -> ApuBootSnapshot {
@@ -1216,6 +1218,7 @@ impl Apu {
         0.999_958_f32.powf(4_194_304.0 / rate as f32)
     }
 
+    #[cfg(test)]
     /// Set the playback speed factor. Only normal speed (1.0) queues audio.
     pub fn set_speed(&mut self, speed: f32) {
         self.speed_factor = speed;
@@ -1225,11 +1228,13 @@ impl Apu {
         (self.speed_factor - 1.0).abs() < f32::EPSILON
     }
 
+    #[cfg(test)]
     /// Number of stereo frames currently queued in the output buffer.
     pub fn queued_frames(&self) -> usize {
         self.audio_out.as_ref().map(|q| q.len()).unwrap_or(0)
     }
 
+    #[cfg(test)]
     /// Maximum capacity (in frames) of the output ring buffer.
     pub fn max_queue_capacity(&self) -> usize {
         self.audio_out
@@ -1433,11 +1438,13 @@ impl Apu {
         }
     }
 
+    #[cfg(test)]
     /// Returns the pending wave RAM write mask (one bit per byte) for debugging and tests.
     pub fn wave_pending_mask(&self) -> u16 {
         self.ch3.wave_ram_state
     }
 
+    #[cfg(test)]
     /// Returns the staged shadow byte for the given wave RAM index (used for testing).
     pub fn wave_shadow_byte(&self, index: usize) -> u8 {
         self.ch3.wave_shadow[index]
@@ -1827,18 +1834,21 @@ impl Apu {
         }
     }
 
+    #[cfg(test)]
     /// Return the current PCM channel-enable mask for both PCM registers.
     pub fn pcm_mask(&mut self) -> [u8; 2] {
         self.ensure_pcm_regs_fresh();
         self.pcm_mask
     }
 
+    #[cfg(test)]
     /// Return the current raw PCM nibble samples for all four channels.
     pub fn pcm_samples(&mut self) -> [u8; 4] {
         self.ensure_pcm_regs_fresh();
         self.pcm_samples
     }
 
+    #[cfg(test)]
     /// The low-frequency divider phase (bits 0–1 of the internal LF counter).
     pub fn lf_div_phase(&self) -> u8 {
         (self.lf_div_counter & 0x3) as u8
@@ -1924,6 +1934,7 @@ impl Apu {
         );
     }
 
+    #[cfg(test)]
     /// Tick the DIV-driven APU frame sequencer.
     ///
     /// `div_prev`/`div_now` are in the CPU divider domain (the same internal
@@ -2907,6 +2918,7 @@ impl Apu {
         }
     }
 
+    #[cfg(test)]
     /// Tick the APU once per machine step in the dot clock domain.
     ///
     /// This advances the 1 MHz staging pipeline and PCM registers. The
@@ -4178,6 +4190,20 @@ impl Apu {
         )
     }
 
+    /// Set the audio output sample rate in Hz.
+    pub fn set_sample_rate(&mut self, rate: u32) {
+        self.sample_rate = rate;
+        self.sample_rate_reciprocal = ((1u64 << 32) / u64::from(rate.max(2))) as u32;
+        self.sample_timer_accum = 0;
+        self.hp_coef = Apu::calc_hp_coef(rate);
+        self.hp_steady_left = false;
+        self.hp_steady_right = false;
+        // Queue sizing is handled by `enable_output()`.
+    }
+}
+
+#[cfg(test)]
+impl Apu {
     /// Current frequency register value for channel 1.
     pub fn ch1_frequency(&self) -> u16 {
         self.ch1.frequency
@@ -4206,17 +4232,6 @@ impl Apu {
     /// Current envelope timer value for channel 1.
     pub fn ch1_envelope_timer(&self) -> u8 {
         self.ch1.envelope.timer
-    }
-
-    /// Set the audio output sample rate in Hz.
-    pub fn set_sample_rate(&mut self, rate: u32) {
-        self.sample_rate = rate;
-        self.sample_rate_reciprocal = ((1u64 << 32) / u64::from(rate.max(2))) as u32;
-        self.sample_timer_accum = 0;
-        self.hp_coef = Apu::calc_hp_coef(rate);
-        self.hp_steady_left = false;
-        self.hp_steady_right = false;
-        // Queue sizing is handled by `enable_output()`.
     }
 
     /// Current frame sequencer step (0–7).

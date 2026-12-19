@@ -3,10 +3,13 @@ pub use run::*;
 mod play;
 pub use play::*;
 
-use crate::{apu::ApuBootSnapshot, cpu::Cpu, hardware::Model, mmu::Mmu};
+#[cfg(test)]
+use crate::apu::ApuBootSnapshot;
+use crate::{cpu::Cpu, hardware::Model, mmu::Mmu};
 
 use crate::cartridge::Cartridge;
 
+#[cfg(test)]
 /// CPU register snapshot for boot-handoff parity checks.
 #[doc(hidden)]
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -27,6 +30,7 @@ pub(crate) struct CpuBootSnapshot {
     pub double_speed: bool,
 }
 
+#[cfg(test)]
 /// End-to-end machine snapshot captured at boot-ROM handoff.
 #[doc(hidden)]
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -69,6 +73,7 @@ pub struct GameBoy {
 }
 
 impl GameBoy {
+    #[cfg(test)]
     /// Captures a machine snapshot used to compare boot-ROM handoff parity.
     #[doc(hidden)]
     pub(crate) fn capture_boot_handoff_snapshot(&mut self) -> BootHandoffSnapshot {

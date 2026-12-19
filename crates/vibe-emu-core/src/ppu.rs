@@ -958,6 +958,7 @@ impl Ppu {
         }
     }
 
+    #[cfg(test)]
     /// Set whether the LCD sees an undriven VRAM bus during rendering.
     pub fn set_render_vram_blocked(&mut self, blocked: bool) {
         self.set_stop_buses(StopBuses {
@@ -2081,6 +2082,7 @@ impl Ppu {
         self.model.cgb_revision().unwrap_or_default()
     }
 
+    #[cfg(test)]
     /// Skip the LCD startup delay; used to put the PPU into a known state for tests.
     pub fn skip_startup_for_test(&mut self) {
         self.lcd_startup_blank = false;
@@ -2267,6 +2269,7 @@ impl Ppu {
         out
     }
 
+    #[cfg(test)]
     /// Load the default CGB palettes used when running a DMG cartridge in
     /// compatibility mode. These values are based on the behavior of the
     /// official boot ROM.
@@ -2313,6 +2316,7 @@ impl Ppu {
         self.frame_ready
     }
 
+    #[cfg(test)]
     /// Returns the current value of the internal window line counter.
     pub fn window_line_counter(&self) -> u8 {
         self.win_line_counter
@@ -2908,6 +2912,7 @@ impl Ppu {
         }
     }
 
+    #[cfg(test)]
     /// Returns `true` if VRAM is accessible for a normal-speed CPU read.
     pub fn vram_read_accessible(&self) -> bool {
         self.vram_read_accessible_at_speed(false)
