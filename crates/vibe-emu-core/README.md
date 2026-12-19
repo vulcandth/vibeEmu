@@ -44,6 +44,10 @@ example adds input and audio. The [debug](https://github.com/vulcandth/vibeEmu/b
 example stops in a banked routine, watches a write and replays it from a
 checkpoint. Both run as documentation tests.
 
+The [profiling examples](https://github.com/vulcandth/vibeEmu/blob/main/docs/PERFORMANCE_WORKFLOW.md)
+measure audio queue throughput and emulator speed. The two that run games
+take a path to your own ROM.
+
 ## Migrating from 0.0.2
 
 Version 0.1.0 raises the minimum Rust version from 1.85 to 1.88. `GameBoy`

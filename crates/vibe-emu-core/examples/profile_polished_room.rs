@@ -1,5 +1,6 @@
 //! Repeatable Polished Crystal 3.2.3 indoor movement workload.
-//! See docs/PERFORMANCE_WORKFLOW.md for setup, provenance and measurement limits.
+//! See the [benchmark guide](https://github.com/vulcandth/vibeEmu/blob/main/docs/PERFORMANCE_WORKFLOW.md)
+//! for setup, inputs and measurement limits.
 use std::{env, error::Error, fs, time::Instant};
 use vibe_emu_core::gameboy::{Buttons, Player};
 use vibe_emu_core::{cartridge::Cartridge, gameboy::GameBoy, hardware::Model};
@@ -7,7 +8,10 @@ use vibe_emu_core::{cartridge::Cartridge, gameboy::GameBoy, hardware::Model};
 fn main() -> Result<(), Box<dyn Error>> {
     let args: Vec<_> = env::args().collect();
     if args.len() < 2 || args.len() > 5 {
-        return Err("usage: profile_core ROM [frames=1800] [warmup=300] [audio|silent]".into());
+        let program = args.first().map_or("profile_polished_room", String::as_str);
+        return Err(
+            format!("usage: {program} ROM [frames=1800] [warmup=300] [audio|silent]").into(),
+        );
     }
     let frames: u64 = args.get(2).map_or(Ok(1800), |s| s.parse())?;
     let warmup: u64 = args.get(3).map_or(Ok(300), |s| s.parse())?;
