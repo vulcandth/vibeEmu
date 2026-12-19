@@ -715,7 +715,8 @@ fn shared_pixel_fifo_matches_deque_through_wraps() {
                     reference.push_back(i);
                 }
             }
-            65..=88 => assert_eq!(actual.pop_front(), reference.pop_front()),
+            // Leave room for 23 pushes and attempt a 24th on a full FIFO.
+            65..=87 => assert_eq!(actual.pop_front(), reference.pop_front()),
             _ => {
                 actual.push_front(i);
                 if reference.len() < 32 {
