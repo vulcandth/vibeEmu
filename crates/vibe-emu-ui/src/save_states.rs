@@ -58,7 +58,7 @@ pub fn execute(gb: &mut GameBoy, root: &std::path::Path, request: Request) -> Re
             let (label, available) = match store.metadata(slot) {
                 Ok(Some(m)) => (
                     format!(
-                        "{:?} · cycle {} · Unix {}",
+                        "{:?} · {} LCD dots · Unix {}",
                         m.model, m.cycles, m.created_unix
                     ),
                     true,
