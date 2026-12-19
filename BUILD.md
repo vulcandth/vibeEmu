@@ -228,6 +228,10 @@ cargo build --release -j 2
 
 ### Running Tests
 
+Use stable Rust and put `curl` on `PATH` for the first run. The core tests
+download missing suites into `crates/vibe-emu-core/test_roms/` and reuse
+them on later runs. The emulator itself never invokes `curl`.
+
 ```bash
 # Test all crates
 cargo test
