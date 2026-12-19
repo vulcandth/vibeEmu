@@ -67,6 +67,88 @@ fn compare_rom_windows(cart: &mut Cartridge) {
 }
 
 #[test]
+fn raw_bank_registers_and_unmapped_reads_have_defined_defaults() {
+    for kind in 0..=8 {
+        let mut cart = mapping_test_cart(kind, 1);
+        assert_eq!(cart.current_rom_bank(), 1);
+        assert_eq!(cart.current_ram_bank(), 0);
+        assert_eq!(cart.ram_enabled(), kind == 0);
+        cart.cart_bus.set(0x25);
+        assert_eq!(cart.peek_with_open_bus(0x4001, 0x36), 0xff);
+        assert_eq!(cart.read(0x8000), 0xff);
+        cart.write(0x9fff, 0x42);
+        assert_eq!(cart.cart_bus.get(), 0x25);
+    }
+}
+
+#[test]
+fn zeroed_mapper_latches_skip_the_forbidden_switchable_bank() {
+    for kind in [1, 2, 3] {
+        let mut cart = mapping_test_cart(kind, 0x10000);
+        match &mut cart.mbc_state {
+            MbcState::Mbc1 { rom_bank, .. } | MbcState::Mbc2 { rom_bank, .. } => *rom_bank = 0,
+            _ => unreachable!(),
+        }
+        assert_eq!(cart.mapped_rom_bank(0x4000), Some(1));
+        compare_rom_windows(&mut cart);
+    }
+}
+
+#[test]
+fn mbc2_ram_is_a_mirrored_nibble_array_controlled_by_a8() {
+    let mut rom = vec![0; 0x8000];
+    rom[0x147] = 5;
+    let mut cart = Cartridge::from_bytes(rom);
+    cart.write(0xa012, 0xa5);
+    assert_eq!(cart.read(0xa012), 0xff);
+    cart.write(0x2000, 0x1a);
+    cart.write(0xb812, 0xb3);
+    cart.write(0x2100, 0x25);
+    assert_eq!(cart.current_rom_bank(), 5);
+    assert_eq!(cart.ram()[0x12], 3);
+    assert_eq!(cart.read(0xa212), 0xf3);
+    cart.write(0x0000, 0);
+    assert_eq!(cart.read(0xa012), 0xff);
+    cart.write(0x0000, 10);
+    cart.ram.clear();
+    cart.write(0xa012, 0x11);
+    assert_eq!(cart.read(0xa012), 0xff);
+}
+
+#[test]
+fn banked_ram_respects_enable_bank_limits_and_empty_ram() {
+    for (mapper, max_bank) in [(1, 3), (4, 3), (5, 7), (6, 15)] {
+        let mut cart = mapping_test_cart(mapper, 0x8000);
+        cart.ram = vec![0xff; (usize::from(max_bank) + 1) * 0x2000];
+        cart.write(0x6000, 1); // MBC1 RAM banking
+        cart.write(0x4000, max_bank);
+        cart.write(0xbfff, 0x58);
+        assert_eq!(cart.read(0xbfff), 0xff);
+        cart.write(0, 0x0a);
+        assert_eq!(cart.read(0xbfff), 0xff);
+        cart.write(0xbfff, 0x88);
+        cart.write(0x4000, 0);
+        assert_eq!(cart.read(0xbfff), 0xff);
+        cart.write(0x4000, max_bank);
+        assert_eq!(cart.read(0xbfff), 0x88);
+        assert_eq!(cart.ram().last(), Some(&0x88));
+        if matches!(mapper, 4 | 5) {
+            for bank in [max_bank + 1, 8, 13, 15] {
+                cart.write(0x4000, bank);
+                cart.write(0xbfff, 0x21);
+                assert_eq!(cart.read_with_open_bus(0xbfff, 0xde), 0xff);
+            }
+            assert_eq!(cart.ram().last(), Some(&0x88));
+        }
+        cart.ram.clear();
+        cart.write(0x4000, 0);
+        cart.write(0xbfff, 0x13);
+        let expected = if matches!(mapper, 4 | 5) { 0x47 } else { 0xff };
+        assert_eq!(cart.read_with_open_bus(0xbfff, 0x47), expected);
+    }
+}
+
+#[test]
 fn cached_rom_windows_match_original_mapper_reads() {
     for kind in 0..=8 {
         for len in [
@@ -116,6 +198,119 @@ fn cached_rom_windows_follow_public_rom_edits() {
 
 fn ms_to_cycles(ms: u64) -> u32 {
     ((ms as u128).saturating_mul(RTC_CYCLES_PER_SECOND as u128) / 1000u128) as u32
+}
+
+#[test]
+fn rtc_latch_preserves_masked_values_across_midnight_and_halt() {
+    let mut rtc = Mbc3Rtc::new(UNIX_EPOCH);
+    rtc.write_register(0x0c, 0xff);
+    rtc.write_register(0x0b, 7);
+    rtc.write_register(0x0a, 0xf7);
+    rtc.write_register(0x09, 59);
+    rtc.write_register(0x08, 59);
+    rtc.write_register(0x0d, 9);
+    assert_eq!(rtc.read_register(0x0d), 0xff);
+    assert_eq!(rtc.read_register(0x0c), 0xc1);
+    let mut copy = Mbc3Rtc::new(UNIX_EPOCH);
+    assert!(copy.load_from_bytes(&rtc.serialize(UNIX_EPOCH)));
+    copy.sync_wall(UNIX_EPOCH + Duration::from_secs(2));
+    assert_eq!(copy.read_register(0x0c), 0xc1);
+    copy.latch();
+    copy.write_register(0x0c, 1);
+    copy.advance_seconds(1);
+    assert_eq!(copy.read_register(0x0a), 23);
+    assert_eq!(copy.read_register(0x0b), 7);
+    copy.latch();
+    assert_eq!(copy.read_register(0x0a), 0);
+    assert_eq!(copy.read_register(0x0b), 8);
+    assert_eq!(copy.read_register(0x0c), 1);
+}
+
+#[test]
+fn unrepresentable_rtc_timestamp_leaves_battery_untouched() {
+    let mut rom = vec![0; 0x8000];
+    rom[0x147] = 0x10;
+    rom[0x149] = 2;
+    for rom in [rom, make_tpp1_rom(1, 0x0c)] {
+        let mut cart = Cartridge::from_bytes(rom);
+        let original = cart.export_battery(UNIX_EPOCH).unwrap();
+        let mut invalid = original.clone();
+        invalid.ram[0] ^= 0xff;
+        invalid.rtc.as_mut().unwrap()[5..13].fill(0xff);
+        assert_eq!(
+            cart.import_battery(&invalid, BatteryClock::Emulated)
+                .unwrap_err()
+                .kind(),
+            io::ErrorKind::InvalidData
+        );
+        assert_eq!(cart.export_battery(UNIX_EPOCH).unwrap(), original);
+    }
+}
+
+#[test]
+fn tpp1_offline_weeks_wrap_without_losing_the_day_or_time() {
+    let mut rtc = Tpp1Rtc::new(UNIX_EPOCH);
+    rtc.running = true;
+    rtc.regs.rtcw = 254;
+    rtc.regs.rtcdh = (5 << 5) | 23;
+    rtc.regs.rtcm = 59;
+    rtc.regs.rtcs = 59;
+    rtc.sync_wall(UNIX_EPOCH + Duration::from_secs(259 * 7 * 86400 + 1));
+    assert!(rtc.overflow);
+    assert_eq!(rtc.regs.rtcw, 1);
+    assert_eq!(rtc.regs.rtcdh, 6 << 5);
+    assert_eq!((rtc.regs.rtcm, rtc.regs.rtcs), (0, 0));
+}
+
+#[test]
+fn tpp1_wall_time_crosses_hour_day_and_week_and_retains_fraction() {
+    let mut rtc = Tpp1Rtc::new(UNIX_EPOCH);
+    rtc.running = true;
+    rtc.regs.rtcs = 63;
+    rtc.sync_wall(UNIX_EPOCH + Duration::from_millis(1500));
+    assert_eq!((rtc.regs.rtcm, rtc.regs.rtcs), (1, 0));
+    assert_eq!(rtc.subsecond_cycles, RTC_CYCLES_PER_SECOND / 2);
+    rtc.sync_wall(UNIX_EPOCH + Duration::from_secs(7 * 86400 + 3600));
+    assert_eq!((rtc.regs.rtcw, rtc.regs.rtcdh), (1, 1));
+    assert_eq!((rtc.regs.rtcm, rtc.regs.rtcs), (0, 59));
+    assert_eq!(rtc.subsecond_cycles, 0);
+    assert!(!rtc.overflow);
+}
+
+#[test]
+fn tpp1_commands_expose_rumble_and_clock_flags_only_with_the_hardware() {
+    let mut plain = Cartridge::from_bytes(make_tpp1_rom(0, 0));
+    for cmd in [0x05, 0x10, 0x11, 0x14, 0x18, 0x19, 0x23, 0xff] {
+        plain.write(3, cmd);
+        plain.write(0xa000, 0x77);
+        assert_eq!(plain.read(0xa000), 0xff);
+    }
+    plain.write(3, 3);
+    plain.write(0xa123, 0x56);
+    assert_eq!(plain.read(0xa123), 0xff);
+    plain.write(3, 0);
+    assert_eq!(plain.read(0xa003), 0xf0);
+
+    let mut cart = Cartridge::from_bytes(make_tpp1_rom(0, 7));
+    cart.write(3, 5);
+    for (addr, value) in [
+        (0xa000, 255),
+        (0xa001, (6 << 5) | 23),
+        (0xa002, 59),
+        (0xa003, 59),
+    ] {
+        cart.write(addr, value);
+    }
+    for cmd in [0x11, 0x19, 0x23, 0] {
+        cart.write(3, cmd);
+    }
+    assert_eq!(cart.read(0xa003), 0xf7);
+    cart.step_rtc_dots(RTC_CYCLES_PER_SECOND, RTC_CYCLES_PER_SECOND);
+    assert_eq!(cart.read(0xbfff), 0xff);
+    for (cmd, status) in [(0x14, 0xf7), (0x20, 0xf4), (0x18, 0xf0)] {
+        cart.write(3, cmd);
+        assert_eq!(cart.read(0xa003), status);
+    }
 }
 
 #[test]

@@ -273,6 +273,20 @@ fn rtc_cycles(dots: u32, clock_hz: u32, remainder: &mut u32) -> u64 {
 const RTC_FILE_MAGIC: &[u8; 4] = b"RTC1";
 const RTC_FILE_VERSION: u8 = 1;
 
+// The MBC3 and TPP1 sidecars use the same timestamp after the magic and version.
+fn rtc_timestamp(data: &[u8]) -> Option<(SystemTime, u32)> {
+    let (seconds, rest) = data.get(5..)?.split_first_chunk::<8>()?;
+    let nanos = u32::from_le_bytes(*rest.first_chunk::<4>()?);
+    let time = UNIX_EPOCH.checked_add(Duration::from_secs(u64::from_le_bytes(*seconds)))?;
+    Some((time, nanos.min(999_999_999)))
+}
+
+fn elapsed_rtc_cycles(elapsed: Duration) -> u64 {
+    // Even Duration::MAX in nanoseconds times the clock rate fits in u128.
+    let cycles = elapsed.as_nanos() * u128::from(RTC_CYCLES_PER_SECOND) / 1_000_000_000;
+    cycles.min(u128::from(u64::MAX)) as u64
+}
+
 impl RtcRegisters {
     fn control_byte(&self) -> u8 {
         let mut out = ((self.days >> 8) as u8) & 0x01;
@@ -372,17 +386,7 @@ impl Mbc3Rtc {
             return;
         }
 
-        let elapsed_cycles = (elapsed.as_secs() as u128)
-            .saturating_mul(RTC_CYCLES_PER_SECOND as u128)
-            .saturating_add(
-                (elapsed.subsec_nanos() as u128).saturating_mul(RTC_CYCLES_PER_SECOND as u128)
-                    / 1_000_000_000u128,
-            );
-        self.add_cycles(elapsed_cycles.min(u64::MAX as u128) as u64);
-    }
-
-    fn mark_persisted(&mut self, now: SystemTime) {
-        self.last_update = now;
+        self.add_cycles(elapsed_rtc_cycles(elapsed));
     }
 
     fn add_cycles(&mut self, cycles: u64) {
@@ -494,16 +498,7 @@ impl Mbc3Rtc {
             return false;
         }
 
-        let Ok(secs_bytes) = data[5..13].try_into() else {
-            return false;
-        };
-        let Ok(nanos_bytes) = data[13..17].try_into() else {
-            return false;
-        };
-        let secs = u64::from_le_bytes(secs_bytes);
-        let nanos = u32::from_le_bytes(nanos_bytes).min(999_999_999);
-
-        let Some(saved_at) = UNIX_EPOCH.checked_add(Duration::from_secs(secs)) else {
+        let Some((saved_at, nanos)) = rtc_timestamp(data) else {
             return false;
         };
         self.last_update = saved_at;
@@ -594,8 +589,7 @@ impl Tpp1Rtc {
             0 => self.latched.rtcw,
             1 => self.latched.rtcdh,
             2 => self.latched.rtcm,
-            3 => self.latched.rtcs,
-            _ => unreachable!(),
+            _ => self.latched.rtcs,
         }
     }
 
@@ -604,8 +598,7 @@ impl Tpp1Rtc {
             0 => self.latched.rtcw = val,
             1 => self.latched.rtcdh = val,
             2 => self.latched.rtcm = val,
-            3 => self.latched.rtcs = val,
-            _ => unreachable!(),
+            _ => self.latched.rtcs = val,
         }
     }
 
@@ -635,17 +628,7 @@ impl Tpp1Rtc {
             return;
         }
 
-        let elapsed_cycles = (elapsed.as_secs() as u128)
-            .saturating_mul(RTC_CYCLES_PER_SECOND as u128)
-            .saturating_add(
-                (elapsed.subsec_nanos() as u128).saturating_mul(RTC_CYCLES_PER_SECOND as u128)
-                    / 1_000_000_000u128,
-            );
-        self.add_cycles(elapsed_cycles.min(u64::MAX as u128) as u64);
-    }
-
-    fn mark_persisted(&mut self, now: SystemTime) {
-        self.last_update = now;
+        self.add_cycles(elapsed_rtc_cycles(elapsed));
     }
 
     fn add_cycles(&mut self, cycles: u64) {
@@ -665,7 +648,21 @@ impl Tpp1Rtc {
     }
 
     fn advance_seconds(&mut self, mut seconds: u64) {
+        const WEEK: u64 = 7 * 24 * 60 * 60;
         while seconds > 0 {
+            // Once any out-of-range writes have cascaded through the counters,
+            // full weeks change only the week byte and its sticky overflow bit.
+            if seconds >= WEEK
+                && self.regs.rtcs < 60
+                && self.regs.rtcm < 60
+                && self.regs.hours() < 24
+                && self.regs.day_of_week() < 7
+            {
+                let weeks = u64::from(self.regs.rtcw) + seconds / WEEK;
+                self.regs.rtcw = weeks as u8;
+                self.overflow |= weeks > 0xff;
+                seconds %= WEEK;
+            }
             let current_sec = self.regs.seconds();
             let until_next = if current_sec < 60 {
                 (60 - current_sec) as u64
@@ -761,16 +758,7 @@ impl Tpp1Rtc {
             return false;
         }
 
-        let Ok(secs_bytes) = data[5..13].try_into() else {
-            return false;
-        };
-        let Ok(nanos_bytes) = data[13..17].try_into() else {
-            return false;
-        };
-        let secs = u64::from_le_bytes(secs_bytes);
-        let nanos = u32::from_le_bytes(nanos_bytes).min(999_999_999);
-
-        let Some(saved_at) = UNIX_EPOCH.checked_add(Duration::from_secs(secs)) else {
+        let Some((saved_at, nanos)) = rtc_timestamp(data) else {
             return false;
         };
         self.last_update = saved_at;
@@ -971,34 +959,12 @@ impl Cartridge {
             rtc_path.set_extension("rtc");
             cart.rtc_path = Some(rtc_path.clone());
             let bytes = read_optional_file(&rtc_path)?;
-            match &mut cart.mbc_state {
-                MbcState::Mbc3 { rtc: Some(rtc), .. } | MbcState::Mbc30 { rtc: Some(rtc), .. } => {
-                    if let Some(bytes) = bytes.as_deref()
-                        && !rtc.load_from_bytes(bytes)
-                    {
-                        return Err(io::Error::new(
-                            io::ErrorKind::InvalidData,
-                            format!("Invalid RTC sidecar at {}", rtc_path.display()),
-                        ));
-                    }
-                    let now = SystemTime::now();
-                    rtc.sync_wall(now);
-                    rtc.latch();
-                }
-                MbcState::Tpp1 { rtc: Some(rtc), .. } => {
-                    if let Some(bytes) = bytes.as_deref()
-                        && !rtc.load_from_bytes(bytes)
-                    {
-                        return Err(io::Error::new(
-                            io::ErrorKind::InvalidData,
-                            format!("Invalid RTC sidecar at {}", rtc_path.display()),
-                        ));
-                    }
-                    let now = SystemTime::now();
-                    rtc.sync_wall(now);
-                    rtc.latch();
-                }
-                _ => {}
+            let clock = BatteryClock::CatchUpTo(SystemTime::now());
+            if !cart.restore_clock(bytes.as_deref(), clock) {
+                return Err(io::Error::new(
+                    io::ErrorKind::InvalidData,
+                    format!("Invalid RTC sidecar at {}", rtc_path.display()),
+                ));
             }
         }
 
@@ -2046,31 +2012,40 @@ impl Cartridge {
         {
             return Err(invalid("Battery image does not match cartridge RAM or RTC"));
         }
-        if let Some(bytes) = image.rtc.as_deref() {
-            macro_rules! restore_clock {
-                ($rtc:expr) => {{
-                    let mut candidate = $rtc.clone();
-                    if !candidate.load_from_bytes(bytes) {
-                        return Err(invalid("Invalid battery RTC data"));
-                    }
-                    candidate.dot_remainder = 0;
-                    if let BatteryClock::CatchUpTo(time) = clock {
-                        candidate.sync_wall(time);
-                    }
-                    candidate.latch();
-                    *$rtc = candidate;
-                }};
-            }
-            match &mut self.mbc_state {
-                MbcState::Mbc3 { rtc: Some(rtc), .. } | MbcState::Mbc30 { rtc: Some(rtc), .. } => {
-                    restore_clock!(rtc)
-                }
-                MbcState::Tpp1 { rtc: Some(rtc), .. } => restore_clock!(rtc),
-                _ => unreachable!("checked timer capability"),
-            }
+        if !self.restore_clock(image.rtc.as_deref(), clock) {
+            return Err(invalid("Invalid battery RTC data"));
         }
         self.ram.copy_from_slice(&image.ram);
         Ok(())
+    }
+
+    // A first boot can have a clock but no sidecar yet. Explicit imports
+    // check that the image includes every required component before this call.
+    fn restore_clock(&mut self, bytes: Option<&[u8]>, clock: BatteryClock) -> bool {
+        macro_rules! restore {
+            ($rtc:expr) => {{
+                let mut candidate = $rtc.clone();
+                if let Some(bytes) = bytes
+                    && !candidate.load_from_bytes(bytes)
+                {
+                    return false;
+                }
+                candidate.dot_remainder = 0;
+                if let BatteryClock::CatchUpTo(time) = clock {
+                    candidate.sync_wall(time);
+                }
+                candidate.latch();
+                *$rtc = candidate;
+                true
+            }};
+        }
+        match &mut self.mbc_state {
+            MbcState::Mbc3 { rtc: Some(rtc), .. } | MbcState::Mbc30 { rtc: Some(rtc), .. } => {
+                restore!(rtc)
+            }
+            MbcState::Tpp1 { rtc: Some(rtc), .. } => restore!(rtc),
+            _ => bytes.is_none(),
+        }
     }
 
     /// Persist battery-backed RAM (and RTC state) to disk if a save path is set.
@@ -2084,32 +2059,30 @@ impl Cartridge {
             .map(|path| StagedFile::new(path, &self.ram))
             .transpose()?;
         let now = SystemTime::now();
-        let clock = match &self.mbc_state {
+        let clock = match &mut self.mbc_state {
             MbcState::Mbc3 { rtc: Some(rtc), .. } | MbcState::Mbc30 { rtc: Some(rtc), .. } => {
-                Some(rtc.serialize(now))
+                Some((rtc.serialize(now), &mut rtc.last_update))
             }
-            MbcState::Tpp1 { rtc: Some(rtc), .. } => Some(rtc.serialize(now)),
+            MbcState::Tpp1 { rtc: Some(rtc), .. } => {
+                Some((rtc.serialize(now), &mut rtc.last_update))
+            }
             _ => None,
         };
         let clock = self
             .rtc_path
             .as_deref()
             .zip(clock)
-            .map(|(path, bytes)| StagedFile::new(path, &bytes))
+            .map(|(path, (bytes, last_update))| {
+                StagedFile::new(path, &bytes).map(|file| (file, last_update))
+            })
             .transpose()?;
         // Finish both writes before replacing either previous file.
         if let Some(ram) = ram {
             ram.persist()?;
         }
-        if let Some(clock) = clock {
+        if let Some((clock, last_update)) = clock {
             clock.persist()?;
-            match &mut self.mbc_state {
-                MbcState::Mbc3 { rtc: Some(rtc), .. } | MbcState::Mbc30 { rtc: Some(rtc), .. } => {
-                    rtc.mark_persisted(now)
-                }
-                MbcState::Tpp1 { rtc: Some(rtc), .. } => rtc.mark_persisted(now),
-                _ => {}
-            }
+            *last_update = now;
         }
         Ok(())
     }
