@@ -3216,127 +3216,29 @@ impl Apu {
     }
 
     fn effective_noise_counter(&self) -> u16 {
-        let mut counter = (self.ch4.counter & 0x3FFF) as u16;
-        let nr43 = self.regs[NR43_IDX];
-        if !self.cgb_mode() {
-            if counter & 0x8 != 0 {
-                counter |= 0xE;
-            }
-            if counter & 0x80 != 0 {
-                counter |= 0xFF;
-            }
-            if counter & 0x100 != 0 {
-                counter |= 0x1;
-            }
-            if counter & 0x200 != 0 {
-                counter |= 0x2;
-            }
-            if counter & 0x400 != 0 {
-                counter |= 0x4;
-            }
-            if counter & 0x800 != 0 {
-                if nr43 & 0x08 != 0 {
-                    counter |= 0x400;
-                }
-                counter |= 0x8;
-            }
-            if counter & 0x1000 != 0 {
-                counter |= 0x10;
-            }
-            if counter & 0x2000 != 0 {
-                counter |= 0x20;
-            }
-            return counter;
+        // During an NR43 write, high counter lines also drive some low
+        // lines. Use the original bits for every test so that a line
+        // raised by the write cannot feed back into the same sample.
+        let raw = (self.ch4.counter & 0x3fff) as u16;
+        let narrow = self.regs[NR43_IDX] & 8 != 0;
+        let rev = self.model.cgb_revision();
+        let (spread, high_lines) = match rev {
+            Some(CgbRevision::RevD) => (if narrow { 0x40 } else { 0x80 }, 0x1f),
+            Some(CgbRevision::RevE) => (if narrow { 0x40 } else { 0x80 }, 0x10),
+            _ => (0x80, 0x3f),
+        };
+        let mut counter = raw | ((raw >> 8) & high_lines);
+        if raw & spread != 0 {
+            counter |= 0xff;
         }
-
-        match self.cgb_revision() {
-            CgbRevision::RevB => {
-                if counter & 0x8 != 0 {
-                    counter |= 0xE;
-                }
-                if counter & 0x80 != 0 {
-                    counter |= 0xFF;
-                }
-                if counter & 0x100 != 0 {
-                    counter |= 0x1;
-                }
-                if counter & 0x200 != 0 {
-                    counter |= 0x2;
-                }
-                if counter & 0x400 != 0 {
-                    counter |= 0x4;
-                }
-                if counter & 0x800 != 0 {
-                    counter |= 0x408;
-                }
-                if counter & 0x1000 != 0 {
-                    counter |= 0x10;
-                }
-                if counter & 0x2000 != 0 {
-                    counter |= 0x20;
-                }
+        if !matches!(rev, Some(CgbRevision::RevD | CgbRevision::RevE)) {
+            if raw & 8 != 0 {
+                counter |= 0xe;
             }
-            CgbRevision::RevD => {
-                let mask = if nr43 & 0x08 != 0 { 0x40 } else { 0x80 };
-                if counter & mask != 0 {
-                    counter |= 0xFF;
-                }
-                if counter & 0x100 != 0 {
-                    counter |= 0x1;
-                }
-                if counter & 0x200 != 0 {
-                    counter |= 0x2;
-                }
-                if counter & 0x400 != 0 {
-                    counter |= 0x4;
-                }
-                if counter & 0x800 != 0 {
-                    counter |= 0x8;
-                }
-                if counter & 0x1000 != 0 {
-                    counter |= 0x10;
-                }
-            }
-            CgbRevision::RevE => {
-                let mask = if nr43 & 0x08 != 0 { 0x40 } else { 0x80 };
-                if counter & mask != 0 {
-                    counter |= 0xFF;
-                }
-                if counter & 0x1000 != 0 {
-                    counter |= 0x10;
-                }
-            }
-            _ => {
-                if counter & 0x8 != 0 {
-                    counter |= 0xE;
-                }
-                if counter & 0x80 != 0 {
-                    counter |= 0xFF;
-                }
-                if counter & 0x100 != 0 {
-                    counter |= 0x1;
-                }
-                if counter & 0x200 != 0 {
-                    counter |= 0x2;
-                }
-                if counter & 0x400 != 0 {
-                    counter |= 0x4;
-                }
-                if counter & 0x800 != 0 {
-                    if nr43 & 0x08 != 0 {
-                        counter |= 0x400;
-                    }
-                    counter |= 0x8;
-                }
-                if counter & 0x1000 != 0 {
-                    counter |= 0x10;
-                }
-                if counter & 0x2000 != 0 {
-                    counter |= 0x20;
-                }
+            if raw & 0x800 != 0 && (narrow || rev == Some(CgbRevision::RevB)) {
+                counter |= 0x400;
             }
         }
-
         counter
     }
 
@@ -3395,9 +3297,7 @@ impl Apu {
             }
         }
 
-        if countdown <= 0 {
-            countdown = 1;
-        }
+        let countdown = countdown.max(1);
 
         self.ch4.counter_countdown = countdown;
         self.ch4.timer = countdown;
