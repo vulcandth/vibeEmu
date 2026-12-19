@@ -265,6 +265,28 @@ fn tpp1_ram_size_parsing() {
     let rom3 = make_tpp1_rom(3, 0);
     let header3 = Header::parse(&rom3);
     assert_eq!(header3.ram_size(), 4 * 0x2000);
+
+    let largest = Cartridge::try_from_bytes(make_tpp1_rom(9, 0)).unwrap();
+    assert_eq!(largest.ram().len(), 256 * 0x2000);
+}
+
+#[test]
+fn invalid_tpp1_ram_sizes_cannot_request_unbounded_storage() {
+    for code in 10..=255 {
+        let rom = make_tpp1_rom(code, 0x08);
+        let err = Cartridge::try_from_bytes(rom.clone()).unwrap_err();
+        assert_eq!(err, CartridgeError::InvalidTpp1RamSize(code));
+        assert!(err.to_string().contains("$0152"));
+        assert!(Cartridge::from_bytes(rom).ram().is_empty());
+    }
+    let dir = tempfile::tempdir().unwrap();
+    let path = dir.path().join("invalid.gb");
+    std::fs::write(&path, make_tpp1_rom(0xff, 0x08)).unwrap();
+    assert_eq!(
+        Cartridge::from_file(&path).unwrap_err().kind(),
+        io::ErrorKind::InvalidData
+    );
+    assert!(!path.with_extension("sav").exists());
 }
 
 #[test]

@@ -20,12 +20,17 @@ pub enum CartridgeError {
     ShortHeader(usize),
     /// The mapper named in the cartridge header is unsupported.
     UnsupportedMapper(u8),
+    /// The TPP1 SRAM size byte at $0152 is outside the range 0 through 9.
+    InvalidTpp1RamSize(u8),
 }
 impl std::fmt::Display for CartridgeError {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         match self {
             Self::ShortHeader(len) => write!(f, "ROM has {len} bytes; the header requires 336"),
             Self::UnsupportedMapper(kind) => write!(f, "unsupported cartridge mapper {kind:#04x}"),
+            Self::InvalidTpp1RamSize(size) => {
+                write!(f, "invalid TPP1 SRAM size code {size:#04x} at $0152")
+            }
         }
     }
 }
@@ -1011,20 +1016,26 @@ impl Cartridge {
     /// may have nonstandard logo/checksum bytes and partial final banks.
     ///
     /// # Errors
-    /// Reports a truncated header or the unsupported mapper identifier.
+    /// Reports a truncated header, unsupported mapper, or invalid TPP1 RAM size.
     pub fn try_from_bytes(data: Vec<u8>) -> Result<Self, CartridgeError> {
         if data.len() < 0x150 {
             return Err(CartridgeError::ShortHeader(data.len()));
         }
-        if let MbcType::Unknown(kind) = Header::parse(&data).mbc_type() {
-            return Err(CartridgeError::UnsupportedMapper(kind));
+        let header = Header::parse(&data);
+        match header.mbc_type() {
+            MbcType::Unknown(kind) => return Err(CartridgeError::UnsupportedMapper(kind)),
+            MbcType::Tpp1 => {
+                header.tpp1_ram_size()?;
+            }
+            _ => {}
         }
         Ok(Self::from_bytes(data))
     }
 
     /// Permissive constructor for synthetic, truncated and experimental images.
-    /// Short headers use the ROM-only fallback. For ordinary ROMs prefer
-    /// [`Self::try_from_bytes`] to diagnose unsupported mappers.
+    /// Short headers and unknown mappers use the unbanked fallback. Invalid
+    /// TPP1 size codes select no SRAM. Use [`Self::try_from_bytes`] to report
+    /// these header errors to the caller.
     ///
     /// # Examples
     ///
@@ -2195,19 +2206,23 @@ impl<'a> Header<'a> {
         matches!(self.cart_type(), 0x0F | 0x10)
     }
 
+    // TPP1 v1.0 uses an 8-bit SRAM bank register. Validate the header
+    // before shifting so even a malformed image can request at most 2 MiB.
+    fn tpp1_ram_size(&self) -> Result<usize, CartridgeError> {
+        match self.data[0x152] {
+            0 => Ok(0),
+            code @ 1..=9 => Ok(0x2000 << (code - 1)),
+            code => Err(CartridgeError::InvalidTpp1RamSize(code)),
+        }
+    }
+
     fn ram_size(&self) -> usize {
         if self.data.len() < 0x150 {
             return 0x2000;
         }
 
         if self.is_tpp1() {
-            let val = self.data.get(0x0152).copied().unwrap_or(0);
-            return if val == 0 {
-                0
-            } else {
-                // Shift count: 1..=9 → 1, 2, 4, 8, 16, 32, 64, 128, 256 banks
-                (1usize << (val as u32 - 1)) * 0x2000
-            };
+            return self.tpp1_ram_size().unwrap_or(0);
         }
 
         // MBC2 has 512x4-bit internal RAM regardless of header RAM size.
