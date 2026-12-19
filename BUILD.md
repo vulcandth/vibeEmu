@@ -245,6 +245,17 @@ in the test harness requires Rust 1.89 or newer. The core tests
 download missing suites into `crates/vibe-emu-core/test_roms/` and reuse
 them on later runs. The emulator itself never invokes `curl`.
 
+Five tests use three [ROMs built from source](crates/vibe-emu-core/tests/rom_inventory.md#running-the-source-built-roms).
+On Linux x86-64, install Git, make, a C compiler, Python 3 and Pillow, then
+run `bash scripts/prepare_shootout_roms.sh` once. Other hosts can copy the
+resulting files into `crates/vibe-emu-core/test_roms/shootout/`. Missing
+ROMs in this group count as ignored. To check all five, run
+`cargo test -p vibe-emu-core --test rom_catalog shootout:: -- --include-ignored`.
+
+Run `python3 scripts/update_test_status.py` after preparing those files to
+refresh [the full report](TEST_STATUS.md). It also runs the tests listed in
+each suite's `ignored.txt` and shows their reasons alongside any failures.
+
 Keep external crates in the core's `[dev-dependencies]` section. To check
 the consumer build, run the following command. Only `vibe-emu-core` should
 appear, even with every feature enabled.
@@ -291,6 +302,9 @@ only appeared in a development manifest is not a release.
    unintended files. Run `cargo publish --dry-run --locked -p vibe-emu-core`.
 2. Run `cargo package --locked -p vibe-emu-core`. Extract the resulting
    `.crate` from Cargo's `target/package/` directory outside the workspace.
+   Copy only `tpp1.gb`, `redfromoam.gb`, `sgbears.gb` and the three `*_bear.png`
+   files from the [prepared fixtures](#running-tests) into the extracted
+   crate's `test_roms/shootout/`. Leave the rest of its cache empty.
    In the extracted directory run `cargo test --locked --lib --test integration --test public_api`,
    `cargo test --locked --doc` and `cargo test --locked --release --test roms --test rom_catalog`.
    This checks the unoptimized build and catches missing files that a local
