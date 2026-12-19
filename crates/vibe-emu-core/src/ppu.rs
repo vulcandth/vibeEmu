@@ -1548,9 +1548,7 @@ impl Ppu {
 
             let match_x = self.dmg_sprite_match_x(self.mode3_position_in_line);
 
-            let mut obj_fetch_stage_advanced = false;
             if self.mode3_obj_fetch_active {
-                obj_fetch_stage_advanced = true;
                 let idx = self.mode3_obj_fetch_sprite_index;
                 if !sprites_enabled {
                     self.dmg_abort_mode3_object_fetch();
@@ -1560,14 +1558,13 @@ impl Ppu {
                             let sprite = self.line_sprites[idx];
                             let base = sprite.oam_index * 4;
                             let (tile, flags) = self.fetch_obj_attributes(base);
-                            self.line_sprites[idx].tile = tile;
-                            self.line_sprites[idx].flags = flags;
-                            self.line_sprites[idx].clear_fetch_state();
-                            self.line_sprites[idx].fetched = true;
-                            if !self.line_sprites[idx].fetch_t_valid {
-                                self.line_sprites[idx].fetch_t = render_clock;
-                                self.line_sprites[idx].fetch_t_valid = true;
-                            }
+                            let sprite = &mut self.line_sprites[idx];
+                            sprite.tile = tile;
+                            sprite.flags = flags;
+                            sprite.clear_fetch_state();
+                            sprite.fetched = true;
+                            sprite.fetch_t = render_clock;
+                            sprite.fetch_t_valid = true;
                             self.mode3_obj_fetch_stage = MODE3_OBJ_FETCH_STAGE_ATTR_1;
                         }
                         MODE3_OBJ_FETCH_STAGE_ATTR_1 => {
@@ -1589,7 +1586,8 @@ impl Ppu {
                         MODE3_OBJ_FETCH_STAGE_LOW_1 => {
                             self.mode3_obj_fetch_stage = MODE3_OBJ_FETCH_STAGE_HIGH;
                         }
-                        MODE3_OBJ_FETCH_STAGE_HIGH => {
+                        stage => {
+                            debug_assert_eq!(stage, MODE3_OBJ_FETCH_STAGE_HIGH);
                             let sprite = self.line_sprites[idx];
                             let addr_hi = self.compute_obj_row_addr_from_lcdc(
                                 sprite.y,
@@ -1603,14 +1601,8 @@ impl Ppu {
                             self.mode3_obj_fetch_active = false;
                             self.mode3_obj_fetch_stage = 0;
                         }
-                        _ => {
-                            self.mode3_obj_fetch_active = false;
-                            self.mode3_obj_fetch_stage = 0;
-                        }
                     }
                 }
-            }
-            if obj_fetch_stage_advanced {
                 tick_no_render(
                     &mut self.mode3_render_delay,
                     &mut self.mode3_bg_fifo,
@@ -1619,20 +1611,18 @@ impl Ppu {
                 return;
             }
 
-            if !self.mode3_obj_fetch_active {
-                while self.mode3_sprite_latch_index < self.sprite_count {
-                    let idx = self.mode3_sprite_latch_index;
-                    let sprite = self.line_sprites[idx];
-                    let raw_x = (sprite.x + 8).clamp(0, 255) as u8;
-                    if raw_x >= match_x {
-                        break;
-                    }
-                    let base = sprite.oam_index * 4;
-                    self.line_sprites[idx].tile = self.oam_read_for_ppu(base + 2);
-                    self.line_sprites[idx].flags = self.oam_read_for_ppu(base + 3);
-                    self.line_sprites[idx].clear_fetch_state();
-                    self.mode3_sprite_latch_index += 1;
+            while self.mode3_sprite_latch_index < self.sprite_count {
+                let idx = self.mode3_sprite_latch_index;
+                let sprite = self.line_sprites[idx];
+                let raw_x = (sprite.x + 8).clamp(0, 255) as u8;
+                if raw_x >= match_x {
+                    break;
                 }
+                let base = sprite.oam_index * 4;
+                self.line_sprites[idx].tile = self.oam_read_for_ppu(base + 2);
+                self.line_sprites[idx].flags = self.oam_read_for_ppu(base + 3);
+                self.line_sprites[idx].clear_fetch_state();
+                self.mode3_sprite_latch_index += 1;
             }
 
             let x0_pending = sprites_enabled
@@ -1643,11 +1633,7 @@ impl Ppu {
             //
             // Important: object matching/fetch happens *before* a pixel is
             // rendered. If the fetcher isn't ready, the pipeline stalls here.
-            if !obj_fetch_stage_advanced
-                && !self.mode3_obj_fetch_active
-                && sprites_enabled
-                && self.mode3_sprite_latch_index < self.sprite_count
-            {
+            if sprites_enabled && self.mode3_sprite_latch_index < self.sprite_count {
                 let idx = self.mode3_sprite_latch_index;
                 let sprite = self.line_sprites[idx];
                 let raw_x = (sprite.x + 8).clamp(0, 255) as u8;
@@ -1702,11 +1688,10 @@ impl Ppu {
                 );
                 self.record_mode3_pop_event(render_clock, self.mode3_position_in_line);
                 if self.mode3_lcd_x > prev_lcd_x {
-                    let out_x = self.mode3_lcd_x.saturating_sub(1) as usize;
-                    if out_x < SCREEN_WIDTH {
-                        self.dmg_line_bgp_at_pixel[out_x] = self.bgp;
-                        self.dmg_line_mode3_t_at_pixel[out_x] = render_clock;
-                    }
+                    // The full-line case above stalls instead of popping.
+                    let out_x = usize::from(prev_lcd_x);
+                    self.dmg_line_bgp_at_pixel[out_x] = self.bgp;
+                    self.dmg_line_mode3_t_at_pixel[out_x] = render_clock;
                 }
             }
         }
@@ -1856,10 +1841,8 @@ impl Ppu {
             }
             return;
         }
+        debug_assert!(*fetcher_state < 6);
         *fetcher_state += 1;
-        if *fetcher_state > 6 {
-            *fetcher_state = 0;
-        }
     }
 
     fn window_restart_on_line(&self) -> Option<(u16, u16)> {
@@ -4614,7 +4597,8 @@ impl Ppu {
             && self.mode3_wx_base <= 166
             && (self.mode3_wx_base & 7) == 7 - (self.mode3_scx_base & 7))
             .then_some(i16::from(self.mode3_wx_base) - 7);
-        let bg_enabled = (self.mode3_lcdc_base & 0x01) != 0;
+        // With no register writes, render_scanline already handled LCDC.0 clear.
+        debug_assert_ne!(self.mode3_lcdc_base & 1, 0);
         let lcdc = self.mode3_lcdc_base;
         let bg_map_base = if (lcdc & 0x08) != 0 {
             BG_MAP_1_BASE
@@ -4626,52 +4610,48 @@ impl Ppu {
         let scy = self.mode3_scy_base as u16;
         let bgp = self.dmg_line_bgp_base;
 
-        if bg_enabled {
-            let py = (self.ly as u16).wrapping_add(scy) & 0xFF;
-            let tile_row = ((py / 8) as usize) & 31;
-            let tile_y = (py % 8) as usize;
+        let py = (self.ly as u16).wrapping_add(scy) & 0xFF;
+        let tile_row = ((py / 8) as usize) & 31;
+        let tile_y = (py % 8) as usize;
+        self.render_dmg_static_tile_span(
+            0,
+            glitch_x.map_or(SCREEN_WIDTH, |x| x.max(0) as usize),
+            row_base,
+            bg_map_base,
+            tile_row,
+            tile_y,
+            scx,
+            true,
+            bg_tile_data_unsigned,
+            bgp,
+            track_bg_zero,
+        );
+        if let Some(x) = glitch_x {
+            let start = (x + 1).max(0) as usize;
             self.render_dmg_static_tile_span(
-                0,
-                glitch_x.map_or(SCREEN_WIDTH, |x| x.max(0) as usize),
+                start,
+                SCREEN_WIDTH,
                 row_base,
                 bg_map_base,
                 tile_row,
                 tile_y,
-                scx,
+                scx.wrapping_add(start as u16).wrapping_sub(1),
                 true,
                 bg_tile_data_unsigned,
                 bgp,
                 track_bg_zero,
             );
-            if let Some(x) = glitch_x {
-                let start = (x + 1).max(0) as usize;
-                self.render_dmg_static_tile_span(
-                    start,
-                    SCREEN_WIDTH,
-                    row_base,
-                    bg_map_base,
-                    tile_row,
-                    tile_y,
-                    scx.wrapping_add(start as u16).wrapping_sub(1),
-                    true,
-                    bg_tile_data_unsigned,
-                    bgp,
-                    track_bg_zero,
-                );
-                if x >= 0 {
-                    if x as usize == SCREEN_WIDTH - 1 {
-                        self.dmg_final_bg_color = (!self.cgb()).then_some(0);
-                    }
-                    self.framebuffer[row_base + x as usize] =
-                        self.dmg_bg_color_table[usize::from(bgp) * 4];
-                    if track_bg_zero {
-                        self.line_color_zero[x as usize] = true;
-                    }
+            if x >= 0 {
+                if x as usize == SCREEN_WIDTH - 1 {
+                    self.dmg_final_bg_color = (!self.cgb()).then_some(0);
+                }
+                self.framebuffer[row_base + x as usize] =
+                    self.dmg_bg_color_table[usize::from(bgp) * 4];
+                if track_bg_zero {
+                    self.line_color_zero[x as usize] = true;
                 }
             }
         }
-
-        let mut window_drawn = false;
         if (lcdc & 0x20) != 0
             && self.mode3_wy_match_dot == Some(0)
             && self.mode3_wx_base <= WINDOW_X_MAX
@@ -4686,25 +4666,19 @@ impl Ppu {
             let start_x = wx_reg.saturating_sub(7) as u16;
             let window_y = self.win_line_counter as usize;
 
-            if bg_enabled {
-                self.render_dmg_static_tile_span(
-                    start_x as usize,
-                    SCREEN_WIDTH,
-                    row_base,
-                    window_map_base,
-                    window_y / 8,
-                    window_y % 8,
-                    start_x.wrapping_add_signed(-window_origin_x),
-                    false,
-                    bg_tile_data_unsigned,
-                    bgp,
-                    track_bg_zero,
-                );
-            }
-            window_drawn = true;
-        }
-
-        if window_drawn {
+            self.render_dmg_static_tile_span(
+                start_x as usize,
+                SCREEN_WIDTH,
+                row_base,
+                window_map_base,
+                window_y / 8,
+                window_y % 8,
+                start_x.wrapping_add_signed(-window_origin_x),
+                false,
+                bg_tile_data_unsigned,
+                bgp,
+                track_bg_zero,
+            );
             self.win_line_counter = self.win_line_counter.wrapping_add(1);
         }
     }
