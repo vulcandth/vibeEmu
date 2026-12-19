@@ -18,7 +18,7 @@ use std::cell::Cell;
 
 use crate::audio_queue::{AudioConsumer, AudioProducer, audio_queue};
 
-use crate::hardware::{CgbRevision, DmgRevision, Model};
+use crate::hardware::{CgbRevision, Model};
 
 /// State machine for skipping DIV-APU events when APU powers on with DIV bit already set.
 ///
@@ -53,8 +53,6 @@ macro_rules! apu_trace {
 }
 
 const CPU_CLOCK_HZ: u32 = 4_194_304;
-// 512 Hz frame sequencer tick (not doubled in CGB mode)
-const FRAME_SEQUENCER_PERIOD: u32 = 8192;
 const VOLUME_FACTOR: i16 = 64;
 
 /// Round to nearest, ties away from zero, then saturate exactly as `round() as
@@ -138,10 +136,8 @@ const DUTY_TABLE: [[u8; 8]; 4] = [
     [0, 1, 1, 1, 1, 1, 1, 0], // 75%   -> 01111110
 ];
 
-const NR41_IDX: usize = (0xFF20 - 0xFF10) as usize;
 const NR42_IDX: usize = (0xFF21 - 0xFF10) as usize;
 const NR43_IDX: usize = (0xFF22 - 0xFF10) as usize;
-const NR44_IDX: usize = (0xFF23 - 0xFF10) as usize;
 
 /// Envelope clock/lock state for square and noise channels.
 ///
@@ -169,20 +165,6 @@ struct Envelope {
 }
 
 impl Envelope {
-    fn clock(&mut self) {
-        let period = if self.period == 0 { 8 } else { self.period };
-        if self.timer == 0 {
-            self.timer = period;
-            if self.add && self.volume < 15 {
-                self.volume += 1;
-            } else if !self.add && self.volume > 0 {
-                self.volume -= 1;
-            }
-        } else {
-            self.timer -= 1;
-        }
-    }
-
     fn reset(&mut self, val: u8) {
         self.initial = val >> 4;
         self.volume = self.initial;
@@ -190,31 +172,9 @@ impl Envelope {
         self.add = val & 0x08 != 0;
         self.timer = if self.period == 0 { 8 } else { self.period };
     }
-
-    fn zombie_update(&mut self, old_val: u8, new_val: u8) {
-        let old_period = old_val & 0x07;
-        let old_add = old_val & 0x08 != 0;
-        let new_add = new_val & 0x08 != 0;
-        let mut vol = self.volume;
-        if old_period == 0 {
-            let automatic = if old_add { vol < 15 } else { vol > 0 };
-            if automatic {
-                vol = vol.wrapping_add(1);
-            } else if !old_add {
-                vol = vol.wrapping_add(2);
-            }
-        }
-        if old_add != new_add {
-            vol = 16 - vol;
-        }
-        self.volume = vol & 0x0F;
-        self.initial = new_val >> 4;
-        self.period = new_val & 0x07;
-        self.add = new_add;
-    }
 }
 
-// Handles Channel 1 frequency sweep logic. See TODO.md #257.
+// Legacy channel 1 register fields retained in version-1 checkpoints.
 #[derive(Clone, Default, serde::Serialize, serde::Deserialize)]
 #[cfg_attr(test, derive(Debug, PartialEq))]
 struct Sweep {
@@ -227,39 +187,6 @@ struct Sweep {
     /// True if a subtraction sweep calculation has occurred since the last
     /// trigger.
     neg_used: bool,
-}
-
-impl Sweep {
-    fn calculate(&self) -> u16 {
-        let delta = self.shadow >> self.shift;
-        if self.negate {
-            self.shadow.wrapping_sub(delta)
-        } else {
-            self.shadow.wrapping_add(delta)
-        }
-    }
-
-    fn set_params(&mut self, val: u8) -> bool {
-        let new_period = (val >> 4) & 0x07;
-        let old_negate = self.negate;
-        self.negate = val & 0x08 != 0;
-        self.shift = val & 0x07;
-
-        self.period = new_period;
-        self.enabled = self.period != 0 || self.shift != 0;
-        if old_negate && !self.negate && self.neg_used {
-            self.enabled = false;
-            return true;
-        }
-        false
-    }
-
-    fn reload(&mut self, freq: u16) {
-        self.shadow = freq;
-        self.timer = if self.period == 0 { 8 } else { self.period };
-        self.enabled = self.period != 0 || self.shift != 0;
-        self.neg_used = false;
-    }
 }
 
 // Frequency writes are rare compared with waveform edges. Store an exact
@@ -371,13 +298,6 @@ impl SquareChannel {
         (((length ^ 0x07FF) as i32) * 2 + 1).max(1)
     }
 
-    fn refresh_sample_length(&mut self) {
-        self.set_sample_length(self.frequency & 0x07FF);
-        if self.just_reloaded {
-            self.sample_countdown = Self::sample_countdown_from_length(self.sample_length);
-        }
-    }
-
     fn write_frequency_low(&mut self, value: u8) {
         self.frequency = (self.frequency & 0x700) | value as u16;
         // Update only the low 8 bits of sample_length
@@ -395,15 +315,6 @@ impl SquareChannel {
         if self.just_reloaded {
             self.sample_countdown = Self::sample_countdown_from_length(self.sample_length);
         }
-    }
-
-    fn reset_sample_timing(&mut self) {
-        self.set_sample_length(self.frequency & 0x07FF);
-        self.sample_countdown = Self::sample_countdown_from_length(self.sample_length);
-        self.delay = 0;
-        self.just_reloaded = true;
-        self.did_tick = false;
-        self.sample_surpressed = true;
     }
 
     fn clock_2mhz(&mut self, mut cycles_left: i32) {
@@ -438,32 +349,12 @@ impl SquareChannel {
 
         if cycles_left > 0 {
             self.sample_countdown -= cycles_left;
-            if self.sample_countdown < 0 {
-                self.sample_countdown = 0;
-            }
         }
         self.just_reloaded = cycles_left == 0;
     }
 
     fn period(&self) -> i32 {
         ((2048 - self.frequency) * 4) as i32
-    }
-
-    fn step(&mut self, cycles: u32) {
-        if !self.enabled || !self.dac_enabled {
-            return;
-        }
-        let mut cycles = cycles as i32;
-        while self.timer <= cycles {
-            cycles -= self.timer;
-            self.timer = self.period();
-            if self.pending_reset {
-                self.pending_reset = false;
-            } else {
-                self.duty_pos = (self.duty_pos + 1) & 7;
-            }
-        }
-        self.timer -= cycles;
     }
 
     #[inline]
@@ -478,23 +369,7 @@ impl SquareChannel {
         level * self.envelope.volume
     }
 
-    fn output(&self) -> u8 {
-        self.compute_output()
-    }
-
-    /// Shift the 1 MHz staging pipeline by one step.
-    ///
-    /// The third stage is the delayed sample consumed by the mixer.
-    fn tick_1mhz(&mut self) {
-        let sample = self.compute_output();
-        self.tick_1mhz_with_sample(sample);
-    }
-
-    #[inline]
-    fn tick_1mhz_with_sample(&mut self, sample: u8) {
-        self.output_pipeline.advance(sample, 1);
-    }
-
+    /// Shift the 1 MHz pipeline. The mixer consumes the delayed third stage.
     fn tick_1mhz_batch(&mut self, ticks: u16) {
         if ticks == 0 {
             return;
@@ -526,47 +401,6 @@ impl SquareChannel {
                 self.active = false;
             }
         }
-    }
-    fn clock_sweep(&mut self) -> bool {
-        let mut freq_changed = false;
-        if let Some(sweep) = self.sweep.as_mut() {
-            if !sweep.enabled {
-                return false;
-            }
-            if sweep.timer > 0 {
-                sweep.timer -= 1;
-            }
-            if sweep.timer == 0 {
-                sweep.timer = if sweep.period == 0 { 8 } else { sweep.period };
-                if sweep.period == 0 {
-                    return false;
-                }
-                let mut new_freq = sweep.calculate();
-                if sweep.negate {
-                    sweep.neg_used = true;
-                }
-                if new_freq > 2047 {
-                    self.enabled = false;
-                    self.active = false;
-                    sweep.enabled = false;
-                } else if sweep.shift != 0 {
-                    sweep.shadow = new_freq;
-                    self.frequency = new_freq;
-                    freq_changed = true;
-                    new_freq = sweep.calculate();
-                    if new_freq > 2047 {
-                        self.enabled = false;
-                        self.active = false;
-                        sweep.enabled = false;
-                    }
-                }
-            }
-        }
-        if freq_changed {
-            self.refresh_sample_length();
-        }
-
-        freq_changed
     }
 }
 
@@ -663,16 +497,6 @@ impl WaveChannel {
 
     fn set_pipeline_sample(&mut self, sample: u8) {
         self.output_pipeline.fill(sample);
-    }
-
-    fn tick_1mhz(&mut self) {
-        let sample = self.compute_output();
-        self.tick_1mhz_with_sample(sample);
-    }
-
-    #[inline]
-    fn tick_1mhz_with_sample(&mut self, sample: u8) {
-        self.output_pipeline.advance(sample, 1);
     }
 
     fn tick_1mhz_batch(&mut self, ticks: u16) {
@@ -789,10 +613,6 @@ impl WaveChannel {
         }
     }
 
-    fn output(&self) -> u8 {
-        self.compute_output()
-    }
-
     #[inline]
     fn peek_sample(&self) -> u8 {
         self.compute_output()
@@ -831,14 +651,6 @@ struct NoiseChannel {
 }
 
 impl NoiseChannel {
-    fn period(&self) -> i32 {
-        let r = match self.divisor {
-            0 => 8,
-            _ => (self.divisor as i32) * 16,
-        };
-        r << self.clock_shift
-    }
-
     fn base_divisor(&self) -> i32 {
         let mut divisor = (self.divisor as i32) << 2;
         if divisor == 0 {
@@ -907,16 +719,6 @@ impl NoiseChannel {
         self.output_pipeline.fill(sample);
     }
 
-    fn tick_1mhz(&mut self) {
-        let sample = self.compute_output();
-        self.tick_1mhz_with_sample(sample);
-    }
-
-    #[inline]
-    fn tick_1mhz_with_sample(&mut self, sample: u8) {
-        self.output_pipeline.advance(sample, 1);
-    }
-
     fn tick_1mhz_batch(&mut self, ticks: u16) {
         if ticks == 0 {
             return;
@@ -927,10 +729,6 @@ impl NoiseChannel {
 
     fn current_sample(&self) -> u8 {
         self.output_pipeline.sample()
-    }
-
-    fn output(&self) -> u8 {
-        self.compute_output()
     }
 
     #[inline]
@@ -1856,11 +1654,6 @@ impl Apu {
         self.model.cgb_revision().unwrap_or_default()
     }
 
-    #[inline]
-    fn dmg_revision(&self) -> DmgRevision {
-        self.model.dmg_revision().unwrap_or_default()
-    }
-
     pub(crate) fn take_output_state(&mut self) -> OutputState {
         OutputState {
             sample_rate: self.sample_rate,
@@ -2572,7 +2365,6 @@ impl Apu {
             self.ch2.active
         };
 
-        let freq_updated = false;
         let de_window =
             model.is_cgb() && model.cgb_revision().is_some_and(|r| r.supports_de_window());
         {
@@ -2592,9 +2384,8 @@ impl Apu {
             // real duty edge (Gambatte ch1_duty*_pos0 and duty0_to_duty3_pos3).
             let lf_div = (self.lf_div & 0x1) as i32;
 
-            // Don't call refresh_sample_length - sample_length has already been updated
-            // by NR13/NR14 writes. This preserves the swept frequency's low bits.
-            // Only update countdown if just_reloaded is set.
+            // NR13/NR14 writes have updated the sample length. Preserve the
+            // swept frequency's low bits until the next reload.
             if ch.just_reloaded {
                 ch.sample_countdown = SquareChannel::sample_countdown_from_length(ch.sample_length);
             }
@@ -2772,9 +2563,6 @@ impl Apu {
             );
         }
 
-        if idx == 1 && freq_updated {
-            self.update_ch1_freq_regs();
-        }
         if idx == 1 {
             self.ch1.length_enable = length_enable;
         } else {
@@ -3922,34 +3710,6 @@ impl Apu {
         self.pcm34 = ((ch4 << 4) | ch3) & mask[1];
     }
 
-    /// Mirror the current channel 1 frequency into NR13/NR14.
-    fn update_ch1_freq_regs(&mut self) {
-        let freq = self.ch1.frequency;
-        self.regs[0x03] = (freq & 0xFF) as u8;
-        self.regs[0x04] = (self.regs[0x04] & !0x07) | ((freq >> 8) as u8 & 0x07);
-    }
-
-    #[inline]
-    /// Run one full CPU tick: sample pipeline, frame sequencer, and APU tick.
-    pub fn run_cpu_tick(
-        &mut self,
-        dot_cycles: u16,
-        prev_cpu_div: u16,
-        curr_cpu_div: u16,
-        prev_dot_div: u16,
-        curr_dot_div: u16,
-        double_speed: bool,
-    ) {
-        self.run_cpu_tick_steps(
-            dot_cycles,
-            prev_cpu_div,
-            curr_cpu_div.wrapping_sub(prev_cpu_div),
-            prev_dot_div,
-            curr_dot_div.wrapping_sub(prev_dot_div),
-            double_speed,
-        );
-    }
-
     #[inline]
     /// Run one full CPU tick using explicit step counts for each clock domain.
     pub fn run_cpu_tick_steps(
@@ -4574,21 +4334,6 @@ impl Apu {
         self.ch1.timer
     }
 
-    /// Current sweep shadow register value for channel 1.
-    pub fn ch1_sweep_shadow(&self) -> u16 {
-        self.ch1.sweep.as_ref().map(|s| s.shadow).unwrap_or(0)
-    }
-
-    /// Current sweep timer value for channel 1.
-    pub fn ch1_sweep_timer(&self) -> u8 {
-        self.ch1.sweep.as_ref().map(|s| s.timer).unwrap_or(0)
-    }
-
-    /// Whether channel 1 sweep is currently enabled.
-    pub fn ch1_sweep_enabled(&self) -> bool {
-        self.ch1.sweep.as_ref().map(|s| s.enabled).unwrap_or(false)
-    }
-
     /// Current frequency register value for channel 2.
     pub fn ch2_frequency(&self) -> u16 {
         self.ch2.frequency
@@ -4597,11 +4342,6 @@ impl Apu {
     /// Current duty setting for channel 2.
     pub fn ch2_duty(&self) -> u8 {
         self.ch2.duty
-    }
-
-    /// Current duty step position for channel 2.
-    pub fn ch2_duty_pos(&self) -> u8 {
-        self.ch2.duty_pos
     }
 
     /// Current length counter value for channel 2.
@@ -4658,49 +4398,9 @@ impl Apu {
         self.ch4.envelope.volume
     }
 
-    /// Current envelope timer for channel 4.
-    pub fn ch4_envelope_timer(&self) -> u8 {
-        self.ch4.envelope.timer
-    }
-
     /// Current LFSR state for channel 4.
     pub fn ch4_lfsr(&self) -> u16 {
         self.ch4.lfsr
-    }
-
-    /// Current period timer for channel 4.
-    pub fn ch4_timer(&self) -> i32 {
-        self.ch4.timer
-    }
-
-    /// Current clock shift setting for channel 4.
-    pub fn ch4_clock_shift(&self) -> u8 {
-        self.ch4.clock_shift
-    }
-
-    /// Current divisor ratio for channel 4.
-    pub fn ch4_divisor(&self) -> u8 {
-        self.ch4.divisor
-    }
-
-    /// Whether channel 4 is currently using the 7-bit ("narrow") LFSR mode.
-    pub fn ch4_narrow(&self) -> bool {
-        self.ch4.narrow
-    }
-
-    /// Current reload counter value mirrored from NR43.
-    pub fn ch4_reload_counter(&self) -> i32 {
-        self.ch4.reload_counter
-    }
-
-    /// Current effective counter value for the noise LFSR.
-    pub fn ch4_counter(&self) -> i32 {
-        self.ch4.counter
-    }
-
-    /// Countdown until the next counter reload.
-    pub fn ch4_counter_countdown(&self) -> i32 {
-        self.ch4.counter_countdown
     }
 }
 

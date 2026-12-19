@@ -1,4 +1,5 @@
 use super::*;
+use crate::hardware::DmgRevision;
 
 #[test]
 fn pcm_conversion_matches_float_rounding_and_saturation() {
