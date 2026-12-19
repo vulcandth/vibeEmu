@@ -2089,27 +2089,7 @@ impl Apu {
                 self.mark_pcm_dirty();
             }
             0xFF13 => self.ch1.write_frequency_low(val),
-            0xFF14 => {
-                let prev = self.ch1.length_enable;
-                let length_enable = val & 0x40 != 0;
-                self.capture_old_cgb_pcm12_glitch_on_ch1_freq_write(old_val, val);
-                self.apply_square_de_freq_change_phase_quirk(1, old_val, val);
-                self.ch1.write_frequency_high(val);
-                let triggered = val & 0x80 != 0;
-                if triggered && !self.cgb_mode() {
-                    self.extra_length_clock_square(prev, length_enable, false, 1);
-                    self.trigger_square(1, prev);
-                } else {
-                    let mut effective_prev = prev;
-                    if triggered {
-                        if self.ch1.length == 0 {
-                            effective_prev = false;
-                        }
-                        self.trigger_square(1, prev);
-                    }
-                    self.extra_length_clock_square(effective_prev, length_enable, triggered, 1);
-                }
-            }
+            0xFF14 => self.write_square_control(1, old_val, val),
             0xFF16 => {
                 self.ch2.write_duty(val >> 6);
                 self.ch2.length = 64 - (val & 0x3F);
@@ -2138,26 +2118,7 @@ impl Apu {
                 self.mark_pcm_dirty();
             }
             0xFF18 => self.ch2.write_frequency_low(val),
-            0xFF19 => {
-                let prev = self.ch2.length_enable;
-                let length_enable = val & 0x40 != 0;
-                self.apply_square_de_freq_change_phase_quirk(2, old_val, val);
-                self.ch2.write_frequency_high(val);
-                let triggered = val & 0x80 != 0;
-                if triggered && !self.cgb_mode() {
-                    self.extra_length_clock_square(prev, length_enable, false, 2);
-                    self.trigger_square(2, prev);
-                } else {
-                    let mut effective_prev = prev;
-                    if triggered {
-                        if self.ch2.length == 0 {
-                            effective_prev = false;
-                        }
-                        self.trigger_square(2, prev);
-                    }
-                    self.extra_length_clock_square(effective_prev, length_enable, triggered, 2);
-                }
-            }
+            0xFF19 => self.write_square_control(2, old_val, val),
             0xFF1A => {
                 self.ch3.dac_enabled = val & 0x80 != 0;
                 if !self.ch3.dac_enabled {
@@ -2352,9 +2313,43 @@ impl Apu {
         }
     }
 
+    fn write_square_control(&mut self, idx: u8, old: u8, val: u8) {
+        if idx == 1 {
+            self.capture_old_cgb_pcm12_glitch_on_ch1_freq_write(old, val);
+        }
+        self.apply_square_de_freq_change_phase_quirk(idx, old, val);
+        let ch = if idx == 1 {
+            &mut self.ch1
+        } else {
+            &mut self.ch2
+        };
+        // A sweep may have changed the period independently of the register.
+        // Capture the oscillator value before NR14/NR24 replaces its high bits.
+        let old_length = ch.sample_length;
+        let prev = ch.length_enable;
+        let expired = ch.length == 0;
+        ch.write_frequency_high(val);
+        let length_enable = val & 0x40 != 0;
+        let triggered = val & 0x80 != 0;
+        if triggered && !self.cgb_mode() {
+            self.extra_length_clock_square(prev, length_enable, false, idx);
+            self.trigger_square(idx, prev, old_length);
+        } else {
+            if triggered {
+                self.trigger_square(idx, prev, old_length);
+            }
+            self.extra_length_clock_square(
+                prev && !(triggered && expired),
+                length_enable,
+                triggered,
+                idx,
+            );
+        }
+    }
+
     // Adapted from SameBoy v1.0.2, Core/apu.c (GB_apu_write, NR14/NR24).
     // Copyright (c) 2015-2025 Lior Halphon. MIT (Expat).
-    fn trigger_square(&mut self, idx: u8, prev_length_enable: bool) {
+    fn trigger_square(&mut self, idx: u8, prev_length_enable: bool, prev_sample_length: u16) {
         let model = self.model;
         let reg_idx = if idx == 1 { 0x04 } else { 0x09 };
         let value = self.regs[reg_idx];
@@ -2365,8 +2360,7 @@ impl Apu {
             self.ch2.active
         };
 
-        let de_window =
-            model.is_cgb() && model.cgb_revision().is_some_and(|r| r.supports_de_window());
+        let de_window = matches!(model, Model::Cgb(rev) if rev.supports_de_window());
         {
             let ch = if idx == 1 {
                 &mut self.ch1
@@ -2374,7 +2368,6 @@ impl Apu {
                 &mut self.ch2
             };
 
-            let prev_sample_length = ch.sample_length;
             let prev_delay = ch.delay;
             let prev_countdown = ch.sample_countdown;
             let prev_just_reloaded = ch.just_reloaded;
@@ -2430,10 +2423,7 @@ impl Apu {
                     }
                 }
 
-                let mut delay = 4 - lf_div + extra_delay + reload_phase;
-                if delay < 0 {
-                    delay = 0;
-                }
+                let delay = 4 - lf_div + extra_delay + reload_phase;
                 ch.delay = delay;
                 ch.sample_countdown = ((ch.sample_length ^ 0x07FF) as i32) * 2 + ch.delay;
             }
@@ -2451,9 +2441,6 @@ impl Apu {
             if was_active {
                 let low_bits = ch.timer & 0x3;
                 new_timer = (new_timer & !0x3) | low_bits;
-            }
-            if new_timer <= 0 {
-                new_timer = 1;
             }
             ch.timer = new_timer;
 
@@ -2563,11 +2550,6 @@ impl Apu {
             );
         }
 
-        if idx == 1 {
-            self.ch1.length_enable = length_enable;
-        } else {
-            self.ch2.length_enable = length_enable;
-        }
         self.mark_pcm_dirty();
     }
     // Adapted from SameBoy v1.0.2, Core/apu.c (GB_apu_write, NR34).
@@ -3423,9 +3405,6 @@ impl Apu {
         self.ch4.reload_counter = countdown;
         self.ch4.counter &= 0x3FFF;
 
-        self.ch4.lfsr = 0;
-        self.ch4.current_lfsr_sample = false;
-
         self.ch4.envelope.volume = self.ch4.envelope.initial & 0x0F;
         let mut env_timer = if self.ch4.envelope.period == 0 {
             8
@@ -3438,11 +3417,15 @@ impl Apu {
         self.ch4.envelope.timer = env_timer;
         self.ch4.current_volume = self.ch4.envelope.volume;
         self.ch4.volume_countdown = self.regs[NR42_IDX] & 0x07;
-        let retrigger_sample = if was_active && (self.ch4.lfsr & 1) != 0 {
+        // NR44 applies the new envelope volume to the bit that was
+        // playing before the write. Reset the generator after sampling it.
+        let retrigger_sample = if self.ch4.current_lfsr_sample {
             self.ch4.current_volume
         } else {
             0
         };
+        self.ch4.lfsr = 0;
+        self.ch4.current_lfsr_sample = false;
 
         if self.ch4.length == 0 {
             self.ch4.length = 64;
@@ -4466,3 +4449,7 @@ mod apu_tests;
 #[cfg(test)]
 #[path = "../tests/unit/apu/apu_quirks.rs"]
 mod apu_quirks_tests;
+
+#[cfg(test)]
+#[path = "../tests/unit/apu/register_edges.rs"]
+mod register_edges;
