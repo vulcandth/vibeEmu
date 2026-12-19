@@ -63,7 +63,7 @@ skipped, Color and Advance still select palettes from the game header.
 | `agb0`, `agb` | Game Boy and Color games with either Advance boot revision |
 | `sgb`, `sgb2` | Super Game Boy or Super Game Boy 2 with palettes, borders and up to four controllers |
 | `auto-cgb`, `auto-sgb` | Detect the game header and prefer Color or Super Game Boy when both apply |
-| `sgb-cgb` | Color with live SGB commands. Some games only upload their border at SGB startup. |
+| `sgb-cgb`, `cgb-sgb` | Color with live SGB commands. Some games only upload their border at SGB startup. |
 | `cgb-sgb-border` | Capture the first border during a separate SGB startup, then play in ordinary Color mode. Use `--sgb-bootrom` for this startup. |
 
 Soft reset keeps the cartridge's mapper settings. Power-on reset restores
@@ -92,6 +92,13 @@ The default is 600 frames. `--seconds` takes precedence over `--frames` and
 rounds up to a whole frame. See `cargo run -p vibe-emu-ui -- --help` for all
 options.
 
+### Network link cable
+
+On desktop, select **Settings → Peripherals → Link Cable (Network)**.
+Choose **Listen** on one machine. On the other, enter the listener's host
+and port and choose **Connect**. The desktop uses the BGB link protocol.
+Disconnect both machines before saving or loading a state.
+
 ### Mobile Adapter GB
 
 The desktop build bundles [libmobile](crates/vibe-emu-mobile/vendor/libmobile-0.2.2/)
@@ -99,8 +106,8 @@ under the [LGPL v3](crates/vibe-emu-mobile/vendor/libmobile-0.2.2/COPYING.LESSER
 See [build options](BUILD.md#build-configurations) for system or modified
 copies and for builds without the adapter.
 
-Select **Mobile Adapter** in the desktop serial menu or under Android
-**Settings → Peripherals**. Set the device color, metering, DNS servers,
+Select **Settings → Peripherals → Mobile Adapter** on desktop or Android.
+Set the device color, metering, DNS servers,
 P2P port (default 1027) and optional relay. Numeric IPv4 and IPv6 addresses
 can include a port, such as `[::1]:31227`. The default ports are 53 for DNS
 and 31227 for the relay. Blank fields clear overrides.
@@ -109,8 +116,8 @@ and 31227 for the relay. Blank fields clear overrides.
 vibe-emu-ui game.gbc --headless --mobile --mobile-relay 127.0.0.1:31227
 ```
 
-Headless mode requires `--mobile` and prints the assigned number when
-available. Desktop stores the adapter profile in `mobile.config` unless
+Add `--mobile` to a headless run to attach the adapter and print the assigned
+number when available. Desktop stores the profile in `mobile.config` unless
 you pass `--mobile-config <path>`. Android keeps its own profile in app
 storage. The adapter pauses with the console and stays connected across a
 reset. Disconnect it before saving or loading a state. The backend supports

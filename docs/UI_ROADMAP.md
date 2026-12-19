@@ -33,7 +33,11 @@
   gameplay after restore, and retain visible errors and pending work across rotation.
 - [x] Offer a validated per-instance resume choice, explicit start without loading,
   and safe cancellation; suggest the latest compatible manual save, excluding Recovery.
-- [ ] Complete remaining manual device/picker verification in [Save states](SAVE_STATES.md).
+- [ ] On Windows, macOS and Linux, cancel imports and exports and reopen the
+  [state browser](SAVE_STATES.md) while a file operation is pending.
+- [ ] On Android hardware, check the state picker with a cloud provider,
+  a controller and a restart after the OS terminates the process.
+- [ ] Check recovery from interrupted writes on the target storage devices.
 
 ## Verification requiring Matthew or another tester
 
@@ -51,5 +55,6 @@
 - [ ] Add bounded rewind, deterministic recording/replay for reverse execution,
   cheats, and cheat search.
 - [ ] Add advanced display/color/audio effects, WAV/stem and PNG-sequence recording.
-- [ ] Implement network link transport, paired local machines, printer, camera,
-  MBC7 motion/rumble, infrared, SGB PAL, and replacement boot ROMs.
+- [ ] Add paired local machines, printer, camera, MBC7 motion/rumble, infrared,
+  SGB PAL and replacement boot ROMs. Desktop already supports the
+  [network link cable](../README.md#network-link-cable).
