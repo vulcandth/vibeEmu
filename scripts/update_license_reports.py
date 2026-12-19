@@ -58,7 +58,10 @@ def main():
                 "--name", "report", directory,
             ]
             output = subprocess.check_output(command, cwd=ROOT, encoding="utf-8")
-            generated = output.rstrip() + "\n"
+            # Some bundled notices carry trailing spaces, which otherwise
+            # trigger git diff --check whenever cargo-about reorders them.
+            lines = (line.rstrip(" \t") for line in output.rstrip().split("\n"))
+            generated = "\n".join(lines) + "\n"
             if report.exists() and report.read_text(encoding="utf-8") == generated:
                 continue
             if args.check:
