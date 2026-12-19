@@ -155,6 +155,8 @@ Windows.
 Run `cargo test` for the workspace or `cargo test -p vibe-emu-ui` for the
 desktop app. The first ROM test run requires `curl` and network access.
 The harness caches downloads in `crates/vibe-emu-core/test_roms/`.
+The [full report](TEST_STATUS.md) also runs the ROMs skipped by default.
+Their comments explain why they fail.
 
 Linux CI runs the full core ROM catalog in release mode. To reproduce the
 debug run with unit tests, integration tests, public API tests, seven ROMs

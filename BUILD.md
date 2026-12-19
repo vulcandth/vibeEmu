@@ -289,11 +289,17 @@ only appeared in a development manifest is not a release.
 1. Check out the tested commit on `main` with a clean working tree. Check
    `cargo package --list --locked -p vibe-emu-core` for missing fixtures or
    unintended files. Run `cargo publish --dry-run --locked -p vibe-emu-core`.
-2. Once approved for publication, create and verify a signed, annotated Git
+2. Run `cargo package --locked -p vibe-emu-core`. Extract the resulting
+   `.crate` from Cargo's `target/package/` directory outside the workspace.
+   In the extracted directory run `cargo test --locked --lib --test integration --test public_api`,
+   `cargo test --locked --doc` and `cargo test --locked --release --test roms --test rom_catalog`.
+   This checks the unoptimized build and catches missing files that a local
+   ROM cache or the workspace's development profile can hide.
+3. Once approved for publication, create and verify a signed, annotated Git
    tag for the version in the core manifest. For 0.1.0, run
    `git tag -s core-v0.1.0 -m 'vibe-emu-core 0.1.0'` and
    `git verify-tag core-v0.1.0`. Confirm the tag points at the tested commit.
-3. From that same commit, use an authorized crates.io account to run
+4. From that same commit, use an authorized crates.io account to run
    `cargo publish --locked -p vibe-emu-core`. Check that crates.io lists the
    version, then push that tag with `git push origin refs/tags/core-v0.1.0`.
    Check the signature on GitHub and the API docs on docs.rs.
