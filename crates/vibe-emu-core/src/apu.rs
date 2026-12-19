@@ -1045,7 +1045,7 @@ pub struct Apu {
     double_speed: bool,
     ch1_last_env_write_cycle: u64,
     apu_enable_tick: u64,
-    /// Accumulates CPU cycles to emit 2 MHz ticks (1 tick per 2 CPU cycles).
+    /// LCD dots carried into the next 2 MHz tick. May be negative just after STOP.
     mhz2_residual: i32,
     /// Dots before the next square/wave edge, with their output latches settled.
     /// Public timing/register entry points invalidate this conservative deadline.
@@ -4164,13 +4164,20 @@ impl Apu {
         }
     }
 
+    /// An even run of N dots produces N/2 ticks and preserves either ordinary
+    /// phase (0 or 1). After a speed switch, let `step` consume the one-dot
+    /// deficit before batching. It can then stay at phase 1 indefinitely.
+    fn can_batch_even_dots(&self) -> bool {
+        matches!(self.mhz2_residual, 0 | 1)
+    }
+
     /// Without CPU register accesses, channel transitions are only observed by
     /// audio samples and DIV/sweep events. Ordinary waveform edges can be
     /// crossed analytically; trigger and wave-RAM effects keep the reference path.
     fn unobserved_dots(&self, cpu_div: u16, double_speed: bool) -> u16 {
         if self.double_speed != double_speed
             || self.frame_seq_pending_clocks != 0
-            || self.mhz2_residual != 0
+            || !self.can_batch_even_dots()
             || self.sweep_tick_pending()
             || self.ch1_restart_hold != 0
             || self.ch1_restart_hold_skip
@@ -4252,7 +4259,7 @@ impl Apu {
     /// Predict intervals where the square/wave staged outputs are constant. DIV
     /// edges are checked separately against the caller's CPU-domain divider.
     fn predict_quiet_dots(&self) -> u16 {
-        if self.mhz2_residual != 0
+        if !self.can_batch_even_dots()
             || self.sweep_tick_pending()
             || self.ch1.output_pipeline.0 != u32::from(self.ch1.compute_output()) * 0x01_0101
             || self.ch2.output_pipeline.0 != u32::from(self.ch2.compute_output()) * 0x01_0101
