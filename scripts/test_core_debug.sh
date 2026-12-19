@@ -8,8 +8,11 @@ roms=(cargo test)
 case "$*" in
     --coverage)
         cargo llvm-cov clean --workspace
-        contracts=(cargo llvm-cov --no-report)
-        roms=(cargo llvm-cov --no-clean --lcov --output-path lcov.info)
+        # Inlining can give the same method different coverage maps across
+        # test binaries. LLVM then loses hits depending on their input order.
+        cov=(env CARGO_PROFILE_TEST_OPT_LEVEL=0 cargo llvm-cov)
+        contracts=("${cov[@]}" --no-report)
+        roms=("${cov[@]}" --no-clean --lcov --output-path lcov.info)
         ;;
     "") ;;
     *) echo "Usage: $0 [--coverage]" >&2; exit 2 ;;
