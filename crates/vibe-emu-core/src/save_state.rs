@@ -69,12 +69,11 @@ pub(crate) fn invalid(message: &str) -> io::Error {
 
 /// Content identity of the currently loaded ROM (including debugger patches).
 pub fn rom_identity(gb: &GameBoy) -> io::Result<String> {
-    let cart = gb
-        .mmu
-        .cart
-        .as_ref()
-        .ok_or_else(|| invalid("No ROM loaded"))?;
-    Ok(digest(&cart.rom))
+    Ok(digest(&loaded_cartridge(gb)?.rom))
+}
+
+fn loaded_cartridge(gb: &GameBoy) -> io::Result<&crate::Cartridge> {
+    gb.cartridge().ok_or_else(|| invalid("No ROM loaded"))
 }
 
 fn digest(bytes: &[u8]) -> String {
@@ -135,11 +134,7 @@ impl GameBoy {
                 "Disconnect link cable / Mobile Adapter before using save states",
             ));
         }
-        let cart = self
-            .mmu
-            .cart
-            .as_ref()
-            .ok_or_else(|| invalid("No ROM loaded"))?;
+        let cart = loaded_cartridge(self)?;
         let snapshot = Snapshot {
             metadata: Metadata {
                 version: VERSION,
@@ -148,7 +143,7 @@ impl GameBoy {
                     .unwrap_or_default()
                     .as_secs(),
                 title: cart.title.clone(),
-                rom_sha256: rom_identity(self)?,
+                rom_sha256: digest(&cart.rom),
                 model: self.model,
                 cycles: self.cpu.cycles,
             },
@@ -190,8 +185,9 @@ impl GameBoy {
             .join()
             .map_err(|_| invalid("State decoder failed"))??;
         let mut next = snapshot.machine;
+        let current = loaded_cartridge(self)?;
         if snapshot.metadata.version != VERSION
-            || snapshot.metadata.rom_sha256 != rom_identity(self)?
+            || snapshot.metadata.rom_sha256 != digest(&current.rom)
         {
             return Err(invalid(
                 "Save state belongs to a different ROM or format version",
@@ -207,11 +203,6 @@ impl GameBoy {
                 "Save state uses a different hardware model, boot ROM or SGB mode",
             ));
         }
-        let current = self
-            .mmu
-            .cart
-            .as_ref()
-            .ok_or_else(|| invalid("No ROM loaded"))?;
         let cart = next
             .mmu
             .cart
@@ -289,18 +280,19 @@ pub(crate) mod arrays {
             }
             fn visit_seq<A: SeqAccess<'de>>(self, mut seq: A) -> Result<Self::Value, A::Error> {
                 let mut values = Vec::with_capacity(N);
-                for i in 0..N {
-                    values.push(
-                        seq.next_element()?
-                            .ok_or_else(|| A::Error::invalid_length(i, &self))?,
-                    );
+                while values.len() < N {
+                    let Some(element) = seq.next_element()? else {
+                        break;
+                    };
+                    values.push(element);
                 }
-                if seq.next_element::<serde::de::IgnoredAny>()?.is_some() {
+                if values.len() == N && seq.next_element::<serde::de::IgnoredAny>()?.is_some() {
                     return Err(A::Error::invalid_length(N + 1, &self));
                 }
+                // Keep large framebuffers on the heap until the final conversion.
                 values
                     .try_into()
-                    .map_err(|_| A::Error::custom("array length"))
+                    .map_err(|short: Vec<T>| A::Error::invalid_length(short.len(), &self))
             }
         }
         d.deserialize_seq(Array::<T, N>(PhantomData))

@@ -312,7 +312,12 @@ fn malformed_fixed_arrays_and_missing_rom_are_rejected() {
         let bad = edited_state(&bytes, |json| {
             json["machine"]["mmu"]["hram"] = vec![0; length].into();
         });
-        assert!(gb.load_state(&bad).is_err(), "HRAM length {length}");
+        let error = gb.load_state(&bad).unwrap_err().to_string();
+        assert!(
+            error.contains(&format!("invalid length {length},")),
+            "{error}"
+        );
+        assert!(error.contains("an array of 127 elements"), "{error}");
         assert_eq!(gb.cpu.pc, 0x100);
     }
     let no_cart = edited_state(&bytes, |json| {
