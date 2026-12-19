@@ -333,8 +333,8 @@ fn save_midline_preserves_obj_fetches_through_lcdc_writes() {
                         reference.write_reg(0xff40, reference.lcdc ^ 8);
                     }
                     if dot == 20 {
-                        let saved = serde_json::to_vec(&fast).unwrap();
-                        fast = serde_json::from_slice(&saved).unwrap();
+                        let saved = crate::save_state::test_bytes(&fast);
+                        fast = crate::save_state::json::decode(&saved).unwrap();
                     }
                     if matches!(dot, 48 | 112) {
                         fast.write_reg(0xff40, fast.lcdc ^ 4);
@@ -527,8 +527,8 @@ fn obj_fetch_runs_preserve_each_partial_stage_and_bus_observation() {
 #[test]
 fn transfer_observation_deadlines_preserve_complete_state() {
     fn assert_complete_state(fast: &Ppu, reference: &Ppu) {
-        let fast = serde_json::to_value(fast).unwrap();
-        let reference = serde_json::to_value(reference).unwrap();
+        let fast = crate::save_state::test_value(fast);
+        let reference = crate::save_state::test_value(reference);
         for (field, expected) in reference.as_object().unwrap() {
             assert!(fast.get(field) == Some(expected), "PPU field {field}");
         }
@@ -1704,11 +1704,11 @@ fn raster_cache_state_restores_and_continues_exactly() {
             }
             initial.render_cgb_static_line();
             assert!(initial.tile_row_cache.iter().any(|row| row.key != u32::MAX));
-            let bytes = serde_json::to_vec(&initial).unwrap();
-            let mut restored: Box<Ppu> = serde_json::from_slice(&bytes).unwrap();
+            let bytes = crate::save_state::test_bytes(&initial);
+            let mut restored: Box<Ppu> = crate::save_state::json::decode(&bytes).unwrap();
             let mut reference = initial;
             assert!(restored.validate_state(model));
-            assert_eq!(serde_json::to_vec(&restored).unwrap(), bytes);
+            assert_eq!(crate::save_state::test_bytes(&restored), bytes);
 
             for observation in 0..8 {
                 for ppu in [&mut restored, &mut reference] {
@@ -1732,8 +1732,8 @@ fn raster_cache_state_restores_and_continues_exactly() {
                 }
                 restored.render_scanline();
                 reference.render_scanline();
-                let actual = serde_json::to_value(&restored).unwrap();
-                let expected = serde_json::to_value(&reference).unwrap();
+                let actual = crate::save_state::test_value(&restored);
+                let expected = crate::save_state::test_value(&reference);
                 for (field, value) in expected.as_object().unwrap() {
                     // Cache entries describe host work already performed;
                     // every emulated/observable field must remain exact.
@@ -1788,8 +1788,8 @@ fn lcd_off_idle_batches_preserve_frames_registers_and_restart() {
                 }
                 assert_eq!(fast_if, reference_if);
                 assert_eq!(
-                    serde_json::to_value(&fast).unwrap(),
-                    serde_json::to_value(&reference).unwrap()
+                    crate::save_state::test_value(&fast),
+                    crate::save_state::test_value(&reference)
                 );
                 assert_eq!(fast.frame_ready(), reference.frame_ready());
                 fast.clear_frame_flag();
@@ -1806,8 +1806,8 @@ fn lcd_off_idle_batches_preserve_frames_registers_and_restart() {
             }
             assert_eq!(fast_if, reference_if);
             assert_eq!(
-                serde_json::to_value(&fast).unwrap(),
-                serde_json::to_value(&reference).unwrap()
+                crate::save_state::test_value(&fast),
+                crate::save_state::test_value(&reference)
             );
         }
     }

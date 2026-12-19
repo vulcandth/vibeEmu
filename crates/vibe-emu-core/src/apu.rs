@@ -30,13 +30,19 @@ use crate::hardware::{CgbRevision, Model};
 /// This behavior is derived from SameBoy's `skip_div_event` handling.
 /// Copyright (c) 2015-2025 Lior Halphon. MIT (Expat).
 /// <https://github.com/LIJI32/SameBoy/blob/v1.0.2/Core/apu.c>
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Default, serde::Serialize, serde::Deserialize)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
 enum SkipDivEvent {
     #[default]
     Inactive,
     Skip,
     Skipped,
 }
+
+state_enum!(SkipDivEvent {
+    Inactive,
+    Skip,
+    Skipped
+});
 
 #[cfg(feature = "apu-trace")]
 #[allow(unused_macros)]
@@ -86,9 +92,19 @@ fn round_pcm_sample(sample: f32) -> i16 {
 
 /// Three byte-wide sample latches, newest in the low byte. Packing them makes
 /// each pipeline advance a single word load/store on 32-bit hosts as well.
-#[derive(Clone, Default, serde::Serialize, serde::Deserialize)]
+#[derive(Clone, Default)]
 #[cfg_attr(test, derive(Debug, PartialEq))]
 struct OutputPipeline(u32);
+
+impl crate::save_state::json::State for OutputPipeline {
+    fn write(&self, out: &mut String) {
+        self.0.write(out);
+    }
+
+    fn read(input: &mut crate::save_state::json::Reader<'_>) -> std::io::Result<Self> {
+        u32::read(input).map(Self)
+    }
+}
 
 impl OutputPipeline {
     #[inline]
@@ -146,16 +162,20 @@ const NR43_IDX: usize = (0xFF22 - 0xFF10) as usize;
 /// <https://github.com/LIJI32/SameBoy/blob/v1.0.2/Core/apu.c>
 #[derive(Default, Clone, Copy)]
 #[cfg_attr(test, derive(Debug, PartialEq))]
-#[derive(serde::Serialize, serde::Deserialize)]
 struct EnvelopeClock {
     clock: bool,
     locked: bool,
     should_lock: bool,
 }
 
+state_fields!(EnvelopeClock {
+    clock,
+    locked,
+    should_lock
+});
+
 #[derive(Default, Clone, Copy)]
 #[cfg_attr(test, derive(Debug, PartialEq))]
-#[derive(serde::Serialize, serde::Deserialize)]
 struct Envelope {
     initial: u8,
     period: u8,
@@ -163,6 +183,14 @@ struct Envelope {
     volume: u8,
     timer: u8,
 }
+
+state_fields!(Envelope {
+    initial,
+    period,
+    add,
+    volume,
+    timer
+});
 
 impl Envelope {
     fn reset(&mut self, val: u8) {
@@ -175,7 +203,7 @@ impl Envelope {
 }
 
 // Legacy channel 1 register fields retained in version-1 checkpoints.
-#[derive(Clone, Default, serde::Serialize, serde::Deserialize)]
+#[derive(Clone, Default)]
 #[cfg_attr(test, derive(Debug, PartialEq))]
 struct Sweep {
     period: u8,
@@ -189,10 +217,20 @@ struct Sweep {
     neg_used: bool,
 }
 
+state_fields!(Sweep {
+    period,
+    negate,
+    shift,
+    timer,
+    shadow,
+    enabled,
+    neg_used
+});
+
 // Frequency writes are rare compared with waveform edges. Store an exact
 // reciprocal with the latched sample length, including sweep updates, so ARM11
 // does not need a software division each time a batch crosses an edge.
-#[derive(Debug, Clone, Copy, PartialEq, serde::Serialize, serde::Deserialize)]
+#[derive(Debug, Clone, Copy, PartialEq)]
 struct PeriodReciprocal<const INITIAL_PERIOD: u32>(u32);
 
 impl<const INITIAL_PERIOD: u32> Default for PeriodReciprocal<INITIAL_PERIOD> {
@@ -238,7 +276,7 @@ const NOISE_PERIOD_RECIPROCALS: [PeriodReciprocal<2>; 8] = {
     table
 };
 
-#[derive(Clone, Default, serde::Serialize, serde::Deserialize)]
+#[derive(Clone, Default)]
 #[cfg_attr(test, derive(Debug, PartialEq))]
 struct SquareChannel {
     enabled: bool,
@@ -257,7 +295,6 @@ struct SquareChannel {
     envelope: Envelope,
     sweep: Option<Sweep>,
     sample_length: u16,
-    #[serde(skip)]
     sample_period_reciprocal: PeriodReciprocal<4096>,
     sample_countdown: i32,
     delay: i32,
@@ -266,6 +303,12 @@ struct SquareChannel {
     did_tick: bool,
     output_pipeline: OutputPipeline,
 }
+
+state_fields!(SquareChannel {
+    enabled, dac_enabled, active, length, length_enable, duty, duty_next, duty_pos,
+    pending_reset, frequency, timer, envelope, sweep = default, sample_length, sample_countdown,
+    delay, sample_surpressed, just_reloaded, did_tick, output_pipeline,
+} skip { sample_period_reciprocal: Default::default() });
 
 impl SquareChannel {
     fn set_sample_length(&mut self, length: u16) {
@@ -402,7 +445,6 @@ impl SquareChannel {
 }
 
 #[cfg_attr(test, derive(Debug, PartialEq, Clone))]
-#[derive(serde::Serialize, serde::Deserialize)]
 struct WaveChannel {
     enabled: bool,
     dac_enabled: bool,
@@ -412,7 +454,6 @@ struct WaveChannel {
     timer: i32,
     shift: u8,
     sample_length: u16,
-    #[serde(skip)]
     sample_period_reciprocal: PeriodReciprocal<2048>,
     sample_countdown: i32,
     delay: i32,
@@ -428,12 +469,19 @@ struct WaveChannel {
     sample_suppressed: Cell<bool>,
     bugged_read_countdown: u8,
     bugged_read_index: u8,
-    #[serde(with = "crate::save_state::arrays")]
     wave_shadow: [u8; 0x10],
     wave_ram_state: u16,
     tick_count: u8,
     output_pipeline: OutputPipeline,
 }
+
+state_fields!(WaveChannel {
+    enabled, dac_enabled, length, length_enable, frequency, timer, shift, sample_length,
+    sample_countdown, delay, pending_reset, did_tick, current_sample_index, current_sample_byte,
+    wave_position, wave_sample_buffer, wave_ram_access_index, wave_ram_locked,
+    wave_form_just_read, sample_suppressed, bugged_read_countdown, bugged_read_index,
+    wave_shadow, wave_ram_state, tick_count, output_pipeline,
+} skip { sample_period_reciprocal: Default::default() });
 
 impl Default for WaveChannel {
     fn default() -> Self {
@@ -613,7 +661,6 @@ impl WaveChannel {
 
 #[derive(Default)]
 #[cfg_attr(test, derive(Debug, PartialEq, Clone))]
-#[derive(serde::Serialize, serde::Deserialize)]
 struct NoiseChannel {
     enabled: bool,
     dac_enabled: bool,
@@ -641,6 +688,34 @@ struct NoiseChannel {
     envelope_clock: EnvelopeClock,
     output_pipeline: OutputPipeline,
 }
+
+state_fields!(NoiseChannel {
+    enabled,
+    dac_enabled,
+    length,
+    length_enable,
+    envelope,
+    clock_shift,
+    divisor,
+    narrow,
+    lfsr,
+    timer,
+    alignment,
+    current_lfsr_sample,
+    counter,
+    reload_counter,
+    counter_countdown,
+    delta,
+    countdown_reloaded,
+    dmg_delayed_start,
+    pending_disable,
+    pending_reset,
+    sample_suppressed,
+    volume_countdown,
+    current_volume,
+    envelope_clock,
+    output_pipeline,
+});
 
 impl NoiseChannel {
     fn base_divisor(&self) -> i32 {
@@ -741,10 +816,11 @@ impl NoiseChannel {
 }
 
 #[cfg_attr(test, derive(Debug, PartialEq))]
-#[derive(serde::Serialize, serde::Deserialize)]
 struct FrameSequencer {
     step: u8,
 }
+
+state_fields!(FrameSequencer { step });
 
 impl FrameSequencer {
     fn new() -> Self {
@@ -759,7 +835,6 @@ impl FrameSequencer {
 }
 
 /// Audio Processing Unit emulating the Game Boy's four sound channels.
-#[derive(serde::Serialize, serde::Deserialize)]
 pub struct Apu {
     // Scoped by Cpu::run_for_dots: no caller can observe these pending clocks
     // except through MMIO, which synchronizes them before reading/writing.
@@ -772,7 +847,6 @@ pub struct Apu {
     ch2: SquareChannel,
     ch3: WaveChannel,
     ch4: NoiseChannel,
-    #[serde(with = "crate::save_state::arrays")]
     wave_ram: [u8; 0x10],
     nr50: u8,
     nr51: u8,
@@ -782,13 +856,9 @@ pub struct Apu {
     /// floor(2^32 / max(sample_rate, 2)); used for exact sample deadlines.
     sample_rate_reciprocal: u32,
     sample_timer_accum: u64,
-    #[serde(skip)]
     audio_out: Option<AudioProducer>,
-    #[serde(with = "crate::save_state::arrays")]
     pcm_samples: [u8; 4],
-    #[serde(with = "crate::save_state::arrays")]
     pcm_active: [bool; 4],
-    #[serde(with = "crate::save_state::arrays")]
     pcm_mask: [u8; 2],
     speed_factor: f32,
     hp_coef: f32,
@@ -799,15 +869,12 @@ pub struct Apu {
     // A constant input can leave a nonzero subnormal fixed point in the f32
     // filter. Reuse that exact state after observing it repeat, so silence
     // does not keep paying for subnormal multiplication on every sample.
-    #[serde(skip)]
     hp_steady_left: bool,
-    #[serde(skip)]
     hp_steady_right: bool,
     pcm12: u8,
     pcm34: u8,
     pcm_dirty: bool,
     pcm12_ch1_glitch_once: bool,
-    #[serde(with = "crate::save_state::arrays")]
     regs: [u8; 0x30],
     cpu_cycles: u64,
     /// Counts 1 MHz ticks; the low two bits determine the phase of the
@@ -874,6 +941,24 @@ pub struct Apu {
     /// True if a negate calculation has been used since last trigger
     sweep_neg_used: bool,
 }
+
+state_fields!(Apu {
+    defer_cpu_ticks, pending_cpu_dots, pending_cpu_div, pending_dot_div, pending_double_speed,
+    ch1, ch2, ch3, ch4, wave_ram, nr50, nr51, nr52, sequencer, sample_rate,
+    sample_rate_reciprocal, sample_timer_accum, pcm_samples, pcm_active, pcm_mask, speed_factor,
+    hp_coef, hp_prev_input_left, hp_prev_output_left, hp_prev_input_right, hp_prev_output_right,
+    pcm12, pcm34, pcm_dirty, pcm12_ch1_glitch_once, regs, cpu_cycles, lf_div_counter,
+    ch1_env_clock, ch2_env_clock, ch4_env_clock, div_divider, frame_seq_ds_delay,
+    frame_seq_pending_clocks, ch1_env_countdown, ch2_env_countdown, lf_div, double_speed,
+    ch1_last_env_write_cycle, apu_enable_tick, mhz2_residual, quiet_dots,
+    deferred_waveform_ticks, wave_prestep_deficit, model, skip_div_event, sweep_countdown,
+    sweep_dot_countdown, sweep_calc_countdown, sweep_calc_reload_timer, sweep_shadow_freq,
+    sweep_addend, sweep_completed_addend, sweep_unshifted, sweep_instant_calc_done,
+    ch1_restart_hold, ch1_restart_hold_skip, sweep_neg_used,
+} skip {
+    audio_out: Default::default(), hp_steady_left: Default::default(),
+    hp_steady_right: Default::default(),
+});
 
 pub(crate) struct OutputState {
     sample_rate: u32,

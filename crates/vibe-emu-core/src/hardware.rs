@@ -3,7 +3,6 @@
 ///
 /// Used to model revision-specific quirks that affect timing and observable
 /// behavior.
-#[derive(serde::Serialize, serde::Deserialize)]
 pub enum DmgRevision {
     /// Original DMG revision 0.
     Rev0,
@@ -16,9 +15,16 @@ pub enum DmgRevision {
     RevC,
 }
 
+state_enum!(DmgRevision {
+    Rev0,
+    RevA,
+    RevB,
+    RevC
+});
+
 /// Value a monochrome LCD samples when a pixel and a BGP write share a dot.
 /// The relative latch timing varies between individual Game Boys.
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub enum DmgBgpWriteSample {
     /// Both values can drive the palette lines during the write.
     #[default]
@@ -28,6 +34,12 @@ pub enum DmgBgpWriteSample {
     /// The written bits have settled when the LCD samples.
     Written,
 }
+
+state_enum!(DmgBgpWriteSample {
+    BitwiseOr,
+    Previous,
+    Written
+});
 
 impl DmgBgpWriteSample {
     pub(crate) fn sample(self, old: u8, written: u8) -> u8 {
@@ -44,7 +56,6 @@ impl DmgBgpWriteSample {
 ///
 /// Used to model revision-specific quirks (e.g. PPU and APU behaviors) that
 /// differ across CGB motherboard revisions.
-#[derive(serde::Serialize, serde::Deserialize)]
 pub enum CgbRevision {
     /// Original CGB revision 0.
     Rev0,
@@ -60,6 +71,15 @@ pub enum CgbRevision {
     /// CGB revision E (default).
     RevE,
 }
+
+state_enum!(CgbRevision {
+    Rev0,
+    RevA,
+    RevB,
+    RevC,
+    RevD,
+    RevE
+});
 
 impl CgbRevision {
     #[inline]
@@ -83,7 +103,7 @@ impl CgbRevision {
 /// Combines the system family with its board/silicon revision
 /// into a single typed value. This eliminates the `cgb: bool` parameter that
 /// was previously threaded through every constructor.
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, serde::Serialize, serde::Deserialize)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub enum Model {
     /// Original Game Boy (DMG) with the given board revision.
     Dmg(DmgRevision),
@@ -100,6 +120,8 @@ pub enum Model {
     /// Game Boy Advance in GB compatibility mode, revised boot ROM.
     Agb,
 }
+
+state_enum!(Model { Mgb, Sgb, Sgb2, Agb0, Agb } values { Dmg, Cgb });
 
 impl Model {
     /// Returns `true` when this model has Color hardware (CGB or AGB).

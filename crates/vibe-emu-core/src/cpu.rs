@@ -60,9 +60,8 @@ struct ClockBatch {
 }
 
 /// LR35902 CPU state.
-#[derive(Debug, serde::Serialize, serde::Deserialize)]
+#[derive(Debug)]
 pub struct Cpu {
-    #[serde(skip)]
     clock_batch: ClockBatch,
     /// Accumulator register.
     pub a: u8,
@@ -92,7 +91,6 @@ pub struct Cpu {
     pub halted: bool,
     /// Whether the CPU is in the STOP state.
     pub stopped: bool,
-    #[serde(default, skip_serializing)]
     pub(crate) stop_vram_blocked: bool,
     /// Whether the CPU is running in CGB double-speed mode.
     pub double_speed: bool,
@@ -103,14 +101,18 @@ pub struct Cpu {
     pub faulted: bool,
     halt_bug: bool,
     stop_prefetch: Option<(u16, u8)>,
-    #[serde(default)]
     dma_prefetch: Option<(u16, u8)>,
     ime_enable_delay: u8,
     halt_pc: Option<u16>,
     halt_pending: u8,
-    #[serde(default)]
     first_halt_cycle: bool,
 }
+
+state_fields!(Cpu {
+    a, f, b, c, d, e, h, l, pc, sp, cycles, ime, halted, stopped, double_speed, faulted,
+    halt_bug, stop_prefetch = default, dma_prefetch = default, ime_enable_delay,
+    halt_pc = default, halt_pending, first_halt_cycle = default,
+} skip { clock_batch: Default::default() } read_only { stop_vram_blocked });
 
 impl Cpu {
     pub(crate) fn debug_set_pc(&mut self, value: u16) {

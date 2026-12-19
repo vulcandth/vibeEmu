@@ -4,10 +4,10 @@
 
 use crate::{gameboy::GameBoy, hardware::Model};
 use checksum::sha256;
-use serde::{Deserialize, Serialize};
 use std::io;
 
 mod checksum;
+pub(crate) mod json;
 
 const MAGIC: &[u8; 8] = b"VIBESTAT";
 /// Current on-disk format version.
@@ -17,7 +17,7 @@ pub const MAX_STATE_BYTES: usize = 16 * 1024 * 1024;
 const HEADER_LEN: usize = 44;
 
 /// Portable metadata shown by state browsers. Timestamps are UTC Unix seconds.
-#[derive(Debug, Clone, Serialize, Deserialize)]
+#[derive(Debug, Clone)]
 pub struct Metadata {
     /// State format version.
     pub version: u32,
@@ -33,36 +33,36 @@ pub struct Metadata {
     pub cycles: u64,
 }
 
-// The wire layout is private. Direct deserialization would bypass ROM identity,
-// hardware validation, host-resource handling and the bounded decoder stack.
-#[derive(Serialize, Deserialize)]
-#[serde(remote = "GameBoy")]
-struct MachineWire {
-    cpu: crate::cpu::Cpu,
-    mmu: Box<crate::mmu::Mmu>,
-    model: Model,
-}
+// The wire layout is private. Only the validated loader may install a decoded
+// machine, after checking its ROM identity, hardware and host resources.
+state_fields!(Metadata {
+    version,
+    created_unix,
+    title,
+    rom_sha256,
+    model,
+    cycles
+});
+state_fields!(GameBoy { cpu, mmu, model });
 
-#[derive(Serialize)]
-struct Snapshot<'a> {
-    metadata: Metadata,
-    boot_sha256: Option<String>,
-    #[serde(serialize_with = "MachineWire::serialize")]
-    machine: &'a GameBoy,
-}
-
-#[derive(Deserialize)]
 struct DecodedSnapshot {
     metadata: Metadata,
     boot_sha256: Option<String>,
-    #[serde(deserialize_with = "decode_machine")]
     machine: Box<GameBoy>,
 }
 
-fn decode_machine<'de, D: serde::Deserializer<'de>>(
-    deserializer: D,
-) -> Result<Box<GameBoy>, D::Error> {
-    MachineWire::deserialize(deserializer).map(Box::new)
+state_fields!(DecodedSnapshot { metadata, boot_sha256 = default, machine });
+
+#[cfg(test)]
+pub(crate) fn test_bytes(value: &impl json::State) -> Vec<u8> {
+    let mut out = String::new();
+    value.write(&mut out);
+    out.into_bytes()
+}
+
+#[cfg(test)]
+pub(crate) fn test_value(value: &impl json::State) -> serde_json::Value {
+    serde_json::from_slice(&test_bytes(value)).unwrap()
 }
 
 pub(crate) fn invalid(message: &str) -> io::Error {
@@ -98,12 +98,31 @@ fn payload(bytes: &[u8]) -> io::Result<&[u8]> {
 
 /// Inspect metadata without restoring the machine.
 pub fn metadata(bytes: &[u8]) -> io::Result<Metadata> {
-    #[derive(Deserialize)]
     struct Header {
         metadata: Metadata,
     }
-    let header: Header = serde_json::from_slice(payload(bytes)?).map_err(io::Error::other)?;
+    state_fields!(Header { metadata });
+    let header: Header = json::decode(payload(bytes)?)?;
     Ok(header.metadata)
+}
+
+// Large fixed PPU/SGB arrays pass by value. Give the decoder its own stack
+// and borrow the payload until the job finishes, including on a failed load.
+fn on_decoder_stack<T: Send>(decode: impl FnOnce() -> io::Result<T> + Send) -> io::Result<T> {
+    std::thread::scope(|scope| {
+        std::thread::Builder::new()
+            .name("state-decoder".into())
+            .stack_size(16 * 1024 * 1024)
+            .spawn_scoped(scope, decode)?
+            .join()
+            .map_err(|_| invalid("State decoder failed"))?
+    })
+}
+
+#[test]
+fn decoder_failure_is_reported_to_the_host() {
+    let result = on_decoder_stack::<()>(|| panic!("decoder worker failed"));
+    assert_eq!(result.unwrap_err().kind(), io::ErrorKind::InvalidData);
 }
 
 impl GameBoy {
@@ -134,30 +153,32 @@ impl GameBoy {
             ));
         }
         let cart = loaded_cartridge(self)?;
-        let snapshot = Snapshot {
-            metadata: Metadata {
-                version: VERSION,
-                created_unix: created
-                    .duration_since(std::time::UNIX_EPOCH)
-                    .unwrap_or_default()
-                    .as_secs(),
-                title: cart.title.clone(),
-                rom_sha256: digest(&cart.rom),
-                model: self.model,
-                cycles: self.cpu.cycles,
-            },
-            boot_sha256: self.mmu.boot_rom.as_deref().map(digest),
-            machine: self,
+        let metadata = Metadata {
+            version: VERSION,
+            created_unix: created
+                .duration_since(std::time::UNIX_EPOCH)
+                .unwrap_or_default()
+                .as_secs(),
+            title: cart.title.clone(),
+            rom_sha256: digest(&cart.rom),
+            model: self.model,
+            cycles: self.cpu.cycles,
         };
-        let payload = serde_json::to_vec(&snapshot).map_err(io::Error::other)?;
+        let boot_sha256 = self.mmu.boot_rom.as_deref().map(digest);
+        let mut encoded = String::from("{");
+        json::field(&mut encoded, "metadata", &metadata);
+        json::field(&mut encoded, "boot_sha256", &boot_sha256);
+        json::field(&mut encoded, "machine", self);
+        encoded.push('}');
+        let payload = encoded.as_bytes();
         if payload.len() > MAX_STATE_BYTES - HEADER_LEN {
             return Err(invalid("Save state exceeds size limit"));
         }
         let mut bytes = Vec::with_capacity(HEADER_LEN + payload.len());
         bytes.extend_from_slice(MAGIC);
         bytes.extend_from_slice(&VERSION.to_le_bytes());
-        bytes.extend_from_slice(&sha256(&payload));
-        bytes.extend_from_slice(&payload);
+        bytes.extend_from_slice(&sha256(payload));
+        bytes.extend_from_slice(payload);
         Ok(bytes)
     }
 
@@ -174,15 +195,8 @@ impl GameBoy {
                 "Disconnect link cable / Mobile Adapter before loading a state",
             ));
         }
-        // Serde constructs the large fixed PPU/SGB arrays by value. Use a
-        // bounded worker stack rather than the caller's UI/JNI/default stack.
-        let data = payload(bytes)?.to_vec();
-        let snapshot: DecodedSnapshot = std::thread::Builder::new()
-            .name("state-decoder".into())
-            .stack_size(16 * 1024 * 1024)
-            .spawn(move || serde_json::from_slice(&data).map_err(io::Error::other))?
-            .join()
-            .map_err(|_| invalid("State decoder failed"))??;
+        let data = payload(bytes)?;
+        let snapshot: DecodedSnapshot = on_decoder_stack(|| json::decode(data))?;
         let mut next = snapshot.machine;
         let current = loaded_cartridge(self)?;
         if snapshot.metadata.version != VERSION
@@ -251,79 +265,5 @@ impl GameBoy {
         next.mmu.watchpoints = std::mem::take(&mut self.mmu.watchpoints);
         next.mmu.watchpoints.clear_hit();
         *self = next;
-    }
-}
-
-// Serde's built-in array support stops at 32. Deserialize through bounded
-// visitors rather than trusting a length prefix or allocating an arbitrary Vec.
-pub(crate) mod arrays {
-    use serde::{
-        Deserialize, Deserializer, Serialize, Serializer,
-        de::{Error, SeqAccess, Visitor},
-    };
-    use std::{fmt, marker::PhantomData};
-    pub fn serialize<T: Serialize, S: Serializer, const N: usize>(
-        value: &[T; N],
-        s: S,
-    ) -> Result<S::Ok, S::Error> {
-        value.as_slice().serialize(s)
-    }
-    pub fn deserialize<'de, T: Deserialize<'de>, D: Deserializer<'de>, const N: usize>(
-        d: D,
-    ) -> Result<[T; N], D::Error> {
-        struct Array<T, const N: usize>(PhantomData<T>);
-        impl<'de, T: Deserialize<'de>, const N: usize> Visitor<'de> for Array<T, N> {
-            type Value = [T; N];
-            fn expecting(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-                write!(f, "an array of {N} elements")
-            }
-            fn visit_seq<A: SeqAccess<'de>>(self, mut seq: A) -> Result<Self::Value, A::Error> {
-                let mut values = Vec::with_capacity(N);
-                while values.len() < N {
-                    let Some(element) = seq.next_element()? else {
-                        break;
-                    };
-                    values.push(element);
-                }
-                if values.len() == N && seq.next_element::<serde::de::IgnoredAny>()?.is_some() {
-                    return Err(A::Error::invalid_length(N + 1, &self));
-                }
-                // Keep large framebuffers on the heap until the final conversion.
-                values
-                    .try_into()
-                    .map_err(|short: Vec<T>| A::Error::invalid_length(short.len(), &self))
-            }
-        }
-        d.deserialize_seq(Array::<T, N>(PhantomData))
-    }
-}
-
-pub(crate) mod arrays2 {
-    use serde::{Deserialize, Deserializer, Serialize, Serializer};
-    #[derive(Serialize, Deserialize)]
-    #[serde(bound(serialize = "T: Serialize", deserialize = "T: Deserialize<'de>"))]
-    struct Row<T, const N: usize>(#[serde(with = "super::arrays")] [T; N]);
-    pub fn serialize<T: Serialize, S: Serializer, const N: usize, const M: usize>(
-        value: &[[T; N]; M],
-        s: S,
-    ) -> Result<S::Ok, S::Error> {
-        use serde::ser::SerializeSeq;
-        let mut seq = s.serialize_seq(Some(M))?;
-        for row in value {
-            seq.serialize_element(row.as_slice())?;
-        }
-        seq.end()
-    }
-    pub fn deserialize<
-        'de,
-        T: Deserialize<'de>,
-        D: Deserializer<'de>,
-        const N: usize,
-        const M: usize,
-    >(
-        d: D,
-    ) -> Result<[[T; N]; M], D::Error> {
-        let rows: [Row<T, N>; M] = super::arrays::deserialize(d)?;
-        Ok(rows.map(|r| r.0))
     }
 }

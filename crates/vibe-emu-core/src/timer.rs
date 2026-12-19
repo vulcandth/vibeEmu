@@ -1,5 +1,5 @@
 /// Divider and timer unit (DIV/TIMA/TMA/TAC at 0xFF04–0xFF07).
-#[derive(Debug, serde::Serialize, serde::Deserialize)]
+#[derive(Debug)]
 #[cfg_attr(test, derive(Clone, PartialEq, Eq))]
 pub struct Timer {
     /// 16-bit internal divider counter. DIV register is the upper 8 bits.
@@ -20,6 +20,11 @@ pub struct Timer {
     /// Whether the reload is being applied this cycle
     reloading: bool,
 }
+
+state_fields!(Timer {
+    div, tima, tma, tac, last_signal, tma_latch = default, pending_reload = default,
+    reload_delay, reloading,
+});
 
 impl Timer {
     pub(crate) fn validate_state(&self) -> bool {

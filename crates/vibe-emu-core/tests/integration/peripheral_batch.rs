@@ -6,8 +6,7 @@ use vibe_emu_core::{
 };
 
 fn cartridge_state(machine: &GameBoy) -> serde_json::Value {
-    crate::cartridge::checkpoint::serialize(&machine.mmu.cart, serde_json::value::Serializer)
-        .unwrap()
+    crate::save_state::test_value(&machine.mmu.cart)
 }
 
 const ENTRY: usize = 0x200;
@@ -85,8 +84,8 @@ fn compare_run(actual: &mut GameBoy, expected: &mut GameBoy, budget: u16) {
     assert_eq!(actual.mmu.ppu.oam, expected.mmu.ppu.oam);
     assert_eq!(actual.mmu.ppu.vram, expected.mmu.ppu.vram);
     assert_eq!(
-        serde_json::to_value(&actual.mmu.serial).unwrap(),
-        serde_json::to_value(&expected.mmu.serial).unwrap()
+        crate::save_state::test_value(&actual.mmu.serial),
+        crate::save_state::test_value(&expected.mmu.serial)
     );
     assert_eq!(
         actual.mmu.apu.debug_boot_snapshot(),

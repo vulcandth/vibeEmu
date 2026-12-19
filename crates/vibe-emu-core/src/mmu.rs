@@ -80,13 +80,15 @@ fn init_power_on_wram(wram: &mut [[u8; WRAM_BANK_SIZE]; 8], model: Model) {
 }
 
 /// Transfer mode for CGB DMA operations.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
 enum DmaMode {
     /// General DMA (immediate)
     Gdma,
     /// HBlank DMA
     Hdma,
 }
+
+state_enum!(DmaMode { Gdma, Hdma });
 
 /// Where a CPU memory cycle is routed while OAM DMA owns its source bus.
 enum OamDmaAccess {
@@ -96,7 +98,7 @@ enum OamDmaAccess {
     WorkRam(usize),
 }
 
-#[derive(Debug, serde::Serialize, serde::Deserialize)]
+#[derive(Debug)]
 struct HdmaState {
     /// 16-bit source pointer (upper 12 bits writable)
     src: u16,
@@ -111,27 +113,26 @@ struct HdmaState {
     /// Whether the previous transfer was explicitly cancelled (FF55 <- 0)
     cancelled: bool,
     /// HBlank has requested the next block at the CPU instruction boundary.
-    #[serde(default)]
     requested: bool,
-    #[serde(default)]
     halted_outside_hblank: bool,
     /// STOP gates new grants through the oscillator wake M-cycle.
-    #[serde(skip)]
     speed_switch_gates_request: bool,
     /// A late STOP grant waits for the first instruction after wake to retire.
-    #[serde(default)]
     resume_instruction_owns_bus: bool,
     /// STOP can gate the block-length clock after the bus has been granted.
-    #[serde(default)]
     hold_block_count: bool,
     /// Bytes in the current bus grant, excluding subsequent HBlank requests.
-    #[serde(default)]
     burst_bytes: u16,
-    #[serde(default)]
     dots_until_byte: u8,
-    #[serde(default)]
     latched_byte: Option<u8>,
 }
+
+state_fields!(HdmaState {
+    src, dst, blocks, mode, active, cancelled, requested = default,
+    halted_outside_hblank = default, resume_instruction_owns_bus = default,
+    hold_block_count = default, burst_bytes = default, dots_until_byte = default,
+    latched_byte = default,
+} skip { speed_switch_gates_request: Default::default() });
 
 /// Transient scheduling state, valid only inside `Cpu::run_for_dots`.
 /// Timer clocks stop before the next overflow; RTC clocks have no interrupt
@@ -145,9 +146,7 @@ struct PeripheralBatch {
 }
 
 /// Memory management unit: the full Game Boy memory map and hardware plumbing.
-#[derive(serde::Serialize, serde::Deserialize)]
 pub struct Mmu {
-    #[serde(skip)]
     peripheral_batch: PeripheralBatch,
     // Scoped by Cpu::run_for_dots. Pending clocks never cross a CPU-visible PPU event;
     // memory/register accesses synchronize before observing or changing inputs.
@@ -155,18 +154,14 @@ pub struct Mmu {
     pending_ppu_dots: u16,
     ppu_idle_remaining: u16,
     /// Eight WRAM banks (DMG uses only banks 0 and 1).
-    #[serde(with = "crate::save_state::arrays2")]
     pub wram: [[u8; WRAM_BANK_SIZE]; 8],
     /// Currently selected WRAM bank index (CGB only).
     pub wram_bank: usize,
     /// High RAM (0xFF80–0xFFFE).
-    #[serde(with = "crate::save_state::arrays")]
     pub hram: [u8; 0x7F],
     /// The inserted cartridge, if any.
-    #[serde(with = "crate::cartridge::checkpoint")]
     pub cart: Option<Cartridge>,
     /// Optional boot ROM image.
-    #[serde(skip)]
     pub boot_rom: Option<Vec<u8>>,
     /// Whether the boot ROM is currently mapped at 0x0000.
     pub boot_mapped: bool,
@@ -223,22 +218,30 @@ pub struct Mmu {
     /// from this bus specifically rather than the most recent internal I/O/HRAM
     /// access.
     main_bus: u8,
-    #[serde(skip)]
     last_sgb2_bus_cycle: Option<Sgb2BusCycle>,
 
     /// Backing storage for CGB's "not usable" OAM range ($FEA0-$FEFF).
     ///
     /// Real CGB hardware differs by revision here; DMG ignores this region.
-    #[serde(with = "crate::save_state::arrays")]
     cgb_unusable_oam: [u8; 0x60],
 
-    #[serde(skip)]
     pub(crate) observer: Option<crate::debug::CpuObserver>,
 
     /// Active debugger watchpoints.
-    #[serde(skip)]
     pub watchpoints: crate::watchpoints::WatchpointEngine,
 }
+
+state_fields!(Mmu {
+    defer_ppu_ticks, pending_ppu_dots, ppu_idle_remaining, wram, wram_bank, hram,
+    cart = default, boot_mapped, if_reg, ie_reg, serial, ppu, apu, timer, dot_div, input, hdma,
+    key1, rp, undoc_ff72, undoc_ff73, undoc_ff74, undoc_ff75, dma_cycles, dma_source,
+    pending_dma = default, pending_delay, gdma_cycles, post_boot_state, model,
+    last_cpu_pc = default, data_bus, main_bus, cgb_unusable_oam,
+} skip {
+    peripheral_batch: Default::default(), boot_rom: Default::default(),
+    last_sgb2_bus_cycle: Default::default(), observer: Default::default(),
+    watchpoints: Default::default(),
+});
 
 impl std::fmt::Debug for Mmu {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {

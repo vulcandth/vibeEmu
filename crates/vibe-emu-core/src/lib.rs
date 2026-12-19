@@ -24,6 +24,10 @@
 #![allow(dead_code)]
 #![warn(missing_docs)]
 
+#[macro_use]
+#[path = "save_state/schema.rs"]
+mod schema;
+
 /// Diagnostic logging infrastructure for the emulator core.
 pub mod diagnostics;
 

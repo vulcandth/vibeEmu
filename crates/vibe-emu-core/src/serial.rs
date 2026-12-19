@@ -147,26 +147,41 @@ pub type SerialObserver = Box<dyn FnMut(SerialEvent) + Send>;
 /// Represents the Game Boy serial registers.
 /// This struct handles SB/SC behavior and raises the serial interrupt
 /// when a transfer completes.
-#[derive(serde::Serialize, serde::Deserialize)]
 pub(crate) struct Serial {
     sb: u8,
-    #[serde(default)]
     stub_loopback: bool,
     sc: u8,
     // Older v1 readers require these fields. Old capture history is ignored on load.
-    #[serde(rename = "out_buf", skip_deserializing)]
-    legacy_out: [(); 0],
-    #[serde(rename = "sb_out_buf", skip_deserializing)]
-    legacy_sb: [(); 0],
-    #[serde(skip)]
+    out_buf: DiscardedCapture,
+    sb_out_buf: DiscardedCapture,
     pub(crate) observer: Option<SerialObserver>,
-    #[serde(skip, default = "default_port")]
     port: Box<dyn LinkPort + Send>,
     transfer: Option<TransferState>,
     model: Model,
     dmg_compat: bool,
     // DIV clocks this second divider stage; SC writes restart it low.
     master_clock: bool,
+}
+
+state_fields!(Serial {
+    sb, stub_loopback = default, sc, out_buf = default, sb_out_buf = default,
+    transfer = default, model, dmg_compat, master_clock,
+} skip {
+    observer: Default::default(), port: default_port(),
+});
+
+#[derive(Default)]
+struct DiscardedCapture;
+
+impl crate::save_state::json::State for DiscardedCapture {
+    fn write(&self, out: &mut String) {
+        out.push_str("[]");
+    }
+
+    fn read(input: &mut crate::save_state::json::Reader<'_>) -> std::io::Result<Self> {
+        input.skip(32)?;
+        Ok(Self)
+    }
 }
 
 impl fmt::Debug for Serial {
@@ -180,7 +195,6 @@ impl fmt::Debug for Serial {
     }
 }
 
-#[derive(serde::Serialize, serde::Deserialize)]
 struct TransferState {
     remaining_bits: u8,
     outgoing: u8,
@@ -189,6 +203,15 @@ struct TransferState {
     internal_clock: bool,
     fast_clock: bool,
 }
+
+state_fields!(TransferState {
+    remaining_bits,
+    outgoing,
+    pending_in,
+    incoming_latched,
+    internal_clock,
+    fast_clock,
+});
 
 impl TransferState {
     fn new(outgoing: u8, internal_clock: bool, fast_clock: bool) -> Self {
@@ -253,8 +276,8 @@ impl Serial {
             sb: 0,
             stub_loopback: false,
             sc: 0x7E,
-            legacy_out: [],
-            legacy_sb: [],
+            out_buf: DiscardedCapture,
+            sb_out_buf: DiscardedCapture,
             observer: None,
             port: Box::new(NullLinkPort::default()),
             transfer: None,

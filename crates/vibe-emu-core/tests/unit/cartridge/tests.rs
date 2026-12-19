@@ -760,10 +760,12 @@ fn mbc30_calibration_validates_checkpoints_and_preserves_unchanged_phase() {
     cart.rtc_mut().unwrap().divisor_offset = i32::MIN;
     assert!(!cart.validate_state(&current, model));
 
-    let mut old = serde_json::to_value(Mbc3Rtc::new(UNIX_EPOCH)).unwrap();
+    let mut old = crate::save_state::test_value(&Mbc3Rtc::new(UNIX_EPOCH));
     old.as_object_mut().unwrap().remove("divisor_offset");
     assert_eq!(
-        serde_json::from_value::<Mbc3Rtc>(old).unwrap().divisor(),
+        crate::save_state::json::decode::<Mbc3Rtc>(&serde_json::to_vec(&old).unwrap())
+            .unwrap()
+            .divisor(),
         RTC_CYCLES_PER_SECOND
     );
 }

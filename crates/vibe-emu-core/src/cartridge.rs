@@ -49,7 +49,7 @@ pub enum BatteryClock {
 }
 
 /// Memory Bank Controller type decoded from the cartridge header.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum MbcType {
     /// No MBC; direct ROM access only.
     NoMbc,
@@ -68,6 +68,8 @@ pub enum MbcType {
     /// Unrecognized mapper type byte.
     Unknown(u8),
 }
+
+state_enum!(MbcType { NoMbc, Mbc1, Mbc2, Mbc3, Mbc30, Mbc5, Tpp1 } values { Unknown });
 
 /// Observable cartridge clock at the current instruction boundary.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -123,49 +125,13 @@ pub struct Cartridge {
 
 // Version-1 snapshots omit ROM bytes and filesystem paths. Only the validated
 // machine loader may turn these untrusted mapper registers into a cartridge.
-#[derive(Debug, serde::Serialize, serde::Deserialize)]
-#[serde(remote = "Cartridge")]
-struct CartridgeWire {
-    #[serde(skip)]
-    rom: Vec<u8>,
-    ram: Vec<u8>,
-    mbc: MbcType,
-    cgb: bool,
-    title: String,
-    cart_type: u8,
-    #[serde(skip)]
-    save_path: Option<PathBuf>,
-    mbc_state: MbcState,
-    cart_bus: Cell<u8>,
-    #[serde(skip)]
-    rom_mapping_len: usize,
-    #[serde(skip)]
-    rom_windows: Option<[usize; 2]>,
-}
+state_fields!(Cartridge {
+    ram, mbc, cgb, title, cart_type, mbc_state, cart_bus,
+} skip {
+    rom: Vec::new(), save_path: None, rom_mapping_len: 0, rom_windows: None,
+});
 
-pub(crate) mod checkpoint {
-    use super::{Cartridge, CartridgeWire};
-    use serde::{Deserialize, Deserializer, Serialize, Serializer};
-
-    #[derive(Serialize)]
-    struct Borrowed<'a>(#[serde(with = "CartridgeWire")] &'a Cartridge);
-    #[derive(Deserialize)]
-    struct Owned(#[serde(with = "CartridgeWire")] Cartridge);
-
-    pub fn serialize<S: Serializer>(
-        cart: &Option<Cartridge>,
-        serializer: S,
-    ) -> Result<S::Ok, S::Error> {
-        cart.as_ref().map(Borrowed).serialize(serializer)
-    }
-    pub fn deserialize<'de, D: Deserializer<'de>>(
-        deserializer: D,
-    ) -> Result<Option<Cartridge>, D::Error> {
-        Ok(Option::<Owned>::deserialize(deserializer)?.map(|cart| cart.0))
-    }
-}
-
-#[derive(Debug, serde::Serialize, serde::Deserialize)]
+#[derive(Debug)]
 enum MbcState {
     NoMbc,
     Mbc1 {
@@ -210,7 +176,19 @@ enum MbcState {
     Unknown,
 }
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
+state_enum!(MbcState { NoMbc, Unknown } records {
+    Mbc1 { rom_bank, ram_bank, mode, ram_enable, multicart },
+    Mbc2 { rom_bank, ram_enable },
+    Mbc3 { rom_bank, ram_bank, ram_enable, rtc = default },
+    Mbc30 { rom_bank, ram_bank, ram_enable, rtc = default },
+    Mbc5 { rom_bank, ram_bank, ram_enable },
+    Tpp1 {
+        mr0, mr1, mr2, mapping, rumble_speed, has_rumble, has_multi_rumble, has_battery,
+        rtc = default,
+    },
+});
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
 enum Tpp1Mapping {
     ControlRegisters,
     SramReadOnly,
@@ -218,8 +196,15 @@ enum Tpp1Mapping {
     RtcLatched,
 }
 
+state_enum!(Tpp1Mapping {
+    ControlRegisters,
+    SramReadOnly,
+    SramReadWrite,
+    RtcLatched
+});
+
 /// Raw live or latched register values of an MBC3-family clock.
-#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
 pub struct RtcRegisters {
     /// Six-bit seconds register. Software may write values above 59.
     pub seconds: u8,
@@ -235,19 +220,30 @@ pub struct RtcRegisters {
     pub carry: bool,
 }
 
-#[derive(Debug, Clone, serde::Serialize, serde::Deserialize)]
+state_fields!(RtcRegisters {
+    seconds,
+    minutes,
+    hours,
+    days,
+    halt,
+    carry
+});
+
+#[derive(Debug, Clone)]
 struct Mbc3Rtc {
     regs: RtcRegisters,
     latched: RtcRegisters,
     latched_active: bool,
-    #[serde(skip, default = "SystemTime::now")]
     last_update: SystemTime,
-    #[serde(default)]
     divisor_offset: i32,
     subsecond_cycles: u32,
-    #[serde(default)]
     dot_remainder: u32,
 }
+
+state_fields!(Mbc3Rtc {
+    regs, latched, latched_active, divisor_offset = default, subsecond_cycles,
+    dot_remainder = default,
+} skip { last_update: SystemTime::now() });
 
 const RTC_CYCLES_PER_SECOND: u32 = 4_194_304;
 
@@ -445,7 +441,7 @@ impl Mbc3Rtc {
     }
 }
 
-#[derive(Debug, Clone, Copy, Default, serde::Serialize, serde::Deserialize)]
+#[derive(Debug, Clone, Copy, Default)]
 struct Tpp1RtcRegisters {
     rtcw: u8,
     rtcdh: u8,
@@ -453,18 +449,27 @@ struct Tpp1RtcRegisters {
     rtcs: u8,
 }
 
-#[derive(Debug, Clone, serde::Serialize, serde::Deserialize)]
+state_fields!(Tpp1RtcRegisters {
+    rtcw,
+    rtcdh,
+    rtcm,
+    rtcs
+});
+
+#[derive(Debug, Clone)]
 struct Tpp1Rtc {
     regs: Tpp1RtcRegisters,
     latched: Tpp1RtcRegisters,
     running: bool,
     overflow: bool,
-    #[serde(skip, default = "SystemTime::now")]
     last_update: SystemTime,
     subsecond_cycles: u32,
-    #[serde(default)]
     dot_remainder: u32,
 }
+
+state_fields!(Tpp1Rtc {
+    regs, latched, running, overflow, subsecond_cycles, dot_remainder = default,
+} skip { last_update: SystemTime::now() });
 
 impl Tpp1RtcRegisters {
     fn seconds(&self) -> u8 {

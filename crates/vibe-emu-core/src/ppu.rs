@@ -70,7 +70,7 @@ const MODE3_OBJ_FETCH_STAGE_HIGH: u8 = 5;
 /// On DMG hardware, OAM can become corrupted during PPU mode 2 (OAM scan) when
 /// the CPU accesses OAM, or when the CPU's 16-bit increment/decrement unit drives
 /// an address in the OAM range. CGB hardware is not affected.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(crate) enum OamBugAccess {
     /// A CPU read from OAM during mode 2.
     Read,
@@ -160,14 +160,18 @@ impl<T: Copy + Default> PixelFifo<T> {
 // VRAM directly. The complete tag is compared; hash collisions only cause misses.
 const TILE_ROW_CACHE_LEN: usize = 64;
 
-#[derive(Clone, Copy, serde::Serialize, serde::Deserialize)]
+#[derive(Clone, Copy)]
 struct DecodedTileRow {
     key: u32,
-    #[serde(with = "crate::save_state::arrays")]
     pixels: [u32; 8],
-    #[serde(with = "crate::save_state::arrays")]
     color_zero: [bool; 8],
 }
+
+state_fields!(DecodedTileRow {
+    key,
+    pixels,
+    color_zero
+});
 
 impl DecodedTileRow {
     const EMPTY: Self = Self {
@@ -178,26 +182,19 @@ impl DecodedTileRow {
 }
 
 /// Pixel Processing Unit emulating the Game Boy / Game Boy Color display hardware.
-#[derive(serde::Serialize, serde::Deserialize)]
 pub struct Ppu {
     /// Two VRAM banks (bank 1 is CGB-only).
-    #[serde(with = "crate::save_state::arrays2")]
     pub vram: [[u8; VRAM_BANK_SIZE]; 2],
     /// Currently selected VRAM bank (0 or 1).
     pub vram_bank: usize,
     /// Object Attribute Memory (160 bytes).
-    #[serde(with = "crate::save_state::arrays")]
     pub oam: [u8; OAM_SIZE],
 
-    #[serde(default)]
     stop_buses: StopBuses,
-    #[serde(default)]
     line_stop_buses: StopBuses,
-    #[serde(default)]
     stop_bus_events: Vec<(u16, StopBuses)>,
 
     model: Model,
-    #[serde(skip)]
     sgb_trace_line: Option<(u8, crate::debug::SgbLcdObserver)>,
     /// True when running a DMG cartridge on CGB hardware (DMG compatibility mode).
     dmg_compat: bool,
@@ -210,7 +207,6 @@ pub struct Ppu {
     lyc: u8,
     lyc_eq_ly: bool,
     /// The IRQ comparator retains its last valid result while STAT.2 is blanked.
-    #[serde(default)]
     held_lyc_irq_match: Option<bool>,
     /// CGB: separate value used for LYC comparison, differs from LY during
     /// line 153 quirk (LY becomes 0 early but comparison uses different timing)
@@ -226,25 +222,18 @@ pub struct Ppu {
     /// Internal window line counter
     win_line_counter: u8,
     /// DMG can match WX on the last output dot and start fetching on the next line.
-    #[serde(default)]
     dmg_window_start_pending: bool,
     /// Once WY matches an enabled window, subsequent lines can start the
     /// window at WX even if software moves WY or hides the window.
-    #[serde(alias = "dmg_window_triggered")]
     wy_matched: bool,
     /// First transfer dot eligible for a window start on this line.
-    #[serde(default)]
     mode3_wy_match_dot: Option<u16>,
     /// Scheduled WX comparison dot and cost of restarting the tile fetcher.
-    #[serde(default)]
     mode3_window_restart: Option<(u16, u16)>,
     /// OBJ fetches after the horizontal STAT comparator has fired.
-    #[serde(default)]
     mode3_trailing_sprite_dots: u16,
-    #[serde(default)]
     wy_compare_delay: u8,
     /// Delay from a normal-speed CGB LYC write reaching the comparator to IF.1.
-    #[serde(default)]
     lyc_write_irq_delay: u8,
     /// LCD enable starts with a mode-0 interval instead of an OAM scan.
     cgb_lcd_startup: bool,
@@ -252,20 +241,13 @@ pub struct Ppu {
     lcd_startup_blank: bool,
 
     bgpi: u8,
-    #[serde(with = "crate::save_state::arrays")]
     bgpd: [u8; PAL_RAM_SIZE],
     obpi: u8,
-    #[serde(with = "crate::save_state::arrays")]
     obpd: [u8; PAL_RAM_SIZE],
-    #[serde(with = "crate::save_state::arrays")]
     cgb_bg_color_table: [u32; 32],
-    #[serde(with = "crate::save_state::arrays")]
     tile_row_cache: [DecodedTileRow; TILE_ROW_CACHE_LEN],
-    #[serde(with = "crate::save_state::arrays")]
     cgb_obj_color_table: [u32; 32],
-    #[serde(with = "crate::save_state::arrays")]
     dmg_bg_color_table: [u32; 1024],
-    #[serde(with = "crate::save_state::arrays2")]
     dmg_obj_color_table: [[u32; 4]; 2],
     /// Object priority mode register (OPRI)
     opri: u8,
@@ -291,20 +273,14 @@ pub struct Ppu {
     mode2_scy_write: Option<(u8, u8)>,
 
     /// Completed pixel output in 0x00RRGGBB format; updated once per frame.
-    #[serde(with = "crate::save_state::arrays")]
     pub framebuffer: [u32; SCREEN_WIDTH * SCREEN_HEIGHT],
     /// Optional SNES-side Super Game Boy host.
     pub sgb: Option<Box<crate::sgb::Sgb>>,
-    #[serde(with = "crate::save_state::arrays")]
     line_priority: [bool; SCREEN_WIDTH],
-    #[serde(with = "crate::save_state::arrays")]
     line_color_zero: [bool; SCREEN_WIDTH],
-    #[serde(with = "crate::save_state::arrays")]
     cgb_line_obj_enabled: [bool; SCREEN_WIDTH],
-    #[serde(with = "crate::save_state::arrays")]
     dmg_line_mode3_t_at_pixel: [u16; SCREEN_WIDTH],
     /// Latched sprites for the current scanline
-    #[serde(with = "crate::save_state::arrays")]
     line_sprites: [Sprite; MAX_SPRITES_PER_LINE],
     sprite_count: usize,
     oam_scan_index: usize,
@@ -315,7 +291,6 @@ pub struct Ppu {
     oam_scan_entry_y: i16,
     oam_scan_entry_visible: bool,
     /// CGB samples OBJ size on both clocks of an OAM selection.
-    #[serde(default)]
     oam_large_at_entry: bool,
     mode3_sprite_latch_index: usize,
     mode3_position_in_line: i16,
@@ -330,17 +305,13 @@ pub struct Ppu {
     /// 0 during native OBJ address setup, 1..=160 after each byte, 161 idle.
     pub(crate) oam_dma_current_dest: u8,
     /// The dot before and the dot of a subsequent normal-speed OAM DMA write.
-    #[serde(default)]
     pub(crate) oam_dma_write_handoff: bool,
     pub(crate) mgb_halted_dma_bus: Option<[u8; 2]>,
     /// Indicates a completed frame is available in `framebuffer`
     frame_ready: bool,
     stat_irq_line: bool,
-    #[serde(default)]
     vblank_stat_blocked: bool,
-    #[serde(default)]
     hblank_stat_blocked: bool,
-    #[serde(default)]
     first_oam_masked_by_vblank: bool,
     stat_irq_dirty: bool,
     // One-shot pulse used for the mode-2-on-entering-VBlank STAT quirk.
@@ -351,9 +322,7 @@ pub struct Ppu {
     frame_counter: u64,
     lcd_off_frame_cycle_accum: u32,
     /// Runtime DMG palette (allows choosing alternate non-green palettes)
-    #[serde(with = "crate::save_state::arrays")]
     dmg_palette: [u32; 4],
-    #[serde(default)]
     dmg_bgp_write_sample: DmgBgpWriteSample,
 
     // --- DMG timing quirks ---
@@ -363,22 +332,17 @@ pub struct Ppu {
     // (BGP) being visible, so we record BGP writes during MODE3 and re-sample
     // them per output pixel when generating the scanline.
     dmg_line_bgp_base: u8,
-    #[serde(with = "crate::save_state::arrays")]
     dmg_line_bgp_at_pixel: [u8; SCREEN_WIDTH],
     dmg_bgp_event_count: usize,
     dmg_bgp_events: Vec<DmgBgpEvent>,
     dmg_line_obp0_base: u8,
     dmg_obp0_event_count: usize,
     dmg_obp0_events: Vec<Mode3RegEvent>,
-    #[serde(default)]
     dmg_line_obp1_base: Option<u8>,
-    #[serde(default)]
     dmg_obp1_event_count: usize,
-    #[serde(default)]
     dmg_obp1_events: Vec<Mode3RegEvent>,
     dmg_hblank_render_pending: bool,
     /// Unmapped BG/window color still connected to BGP on the last LCD dot.
-    #[serde(default)]
     dmg_final_bg_color: Option<u8>,
 
     // --- Mode3 LCDC timing quirks ---
@@ -387,14 +351,12 @@ pub struct Ppu {
     // CGB relies on this for TILE_SEL bit mixing/glitches; DMG relies on this
     // for per-pixel BG enable behavior when bit 0 changes during mode 3.
     mode3_lcdc_base: u8,
-    #[serde(default)]
     tile_data_latch: u8,
     mode3_lcdc_event_count: usize,
     mode3_lcdc_events: Vec<Mode3LcdcEvent>,
     mode3_scx_base: u8,
     // The initial SCX comparator can wrap if software moves its target
     // behind the discard counter before the first pixel is accepted.
-    #[serde(default)]
     mode3_fine_discard: Option<u16>,
     mode3_scx_event_count: usize,
     mode3_scx_events: Vec<Mode3RegEvent>,
@@ -408,11 +370,43 @@ pub struct Ppu {
     mode3_wy_event_count: usize,
     mode3_wy_events: Vec<Mode3RegEvent>,
     mode3_pop_event_count: usize,
-    #[serde(with = "crate::save_state::arrays")]
     mode3_pop_events: [Mode3PopEvent; MODE3_POP_EVENTS_MAX],
     pending_reg_write_count: usize,
     pending_reg_writes: Vec<PendingRegWrite>,
 }
+
+state_fields!(Ppu {
+    vram, vram_bank, oam, stop_buses = default, line_stop_buses = default,
+    stop_bus_events = default, model, dmg_compat, lcdc, stat, scy, scx, ly, lyc, lyc_eq_ly,
+    held_lyc_irq_match = default, ly_for_comparison, dma, bgp, obp0, obp1, wy, wx,
+    win_line_counter, dmg_window_start_pending = default, wy_matched | "dmg_window_triggered",
+    mode3_wy_match_dot = default, mode3_window_restart = default,
+    mode3_trailing_sprite_dots = default, wy_compare_delay = default,
+    lyc_write_irq_delay = default, cgb_lcd_startup, lcd_startup_blank, bgpi, bgpd, obpi, obpd,
+    cgb_bg_color_table, tile_row_cache, cgb_obj_color_table, dmg_bg_color_table,
+    dmg_obj_color_table, opri, mode_clock, mode, stat_mode, stat_mode_delay,
+    mode3_target_cycles, mode0_target_cycles, clock_hold_cycles, cgb_lcd_started_double_speed,
+    cgb_double_speed, dmg_lcd_restarted, mode2_scy_write = default, framebuffer, sgb = default,
+    line_priority, line_color_zero, cgb_line_obj_enabled, dmg_line_mode3_t_at_pixel,
+    line_sprites, sprite_count, oam_scan_index, oam_scan_dot, oam_scan_phase, mode2_y_bus,
+    mode2_x_bus, oam_scan_entry_y, oam_scan_entry_visible, oam_large_at_entry = default,
+    mode3_sprite_latch_index, mode3_position_in_line, mode3_lcd_x, mode3_bg_fifo,
+    mode3_fetcher_state, mode3_obj_fetch_active, mode3_obj_data_stable, mode3_obj_fetch_stage,
+    mode3_obj_fetch_sprite_index, mode3_render_delay, oam_dma_current_dest,
+    oam_dma_write_handoff = default, mgb_halted_dma_bus = default, frame_ready, stat_irq_line,
+    vblank_stat_blocked = default, hblank_stat_blocked = default,
+    first_oam_masked_by_vblank = default, stat_irq_dirty, dmg_mode2_vblank_irq_pending,
+    cgb_line153_ly0_triggered, frame_counter, lcd_off_frame_cycle_accum, dmg_palette,
+    dmg_bgp_write_sample = default, dmg_line_bgp_base, dmg_line_bgp_at_pixel,
+    dmg_bgp_event_count, dmg_bgp_events, dmg_line_obp0_base, dmg_obp0_event_count,
+    dmg_obp0_events, dmg_line_obp1_base = default, dmg_obp1_event_count = default,
+    dmg_obp1_events = default, dmg_hblank_render_pending, dmg_final_bg_color = default,
+    mode3_lcdc_base, tile_data_latch = default, mode3_lcdc_event_count, mode3_lcdc_events,
+    mode3_scx_base, mode3_fine_discard = default, mode3_scx_event_count, mode3_scx_events,
+    mode3_scy_base, mode3_scy_event_count, mode3_scy_events, mode3_wx_base,
+    mode3_wx_event_count, mode3_wx_events, mode3_wy_base, mode3_wy_event_count, mode3_wy_events,
+    mode3_pop_event_count, mode3_pop_events, pending_reg_write_count, pending_reg_writes,
+} skip { sgb_trace_line: Default::default() });
 
 impl std::fmt::Debug for Ppu {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
@@ -431,30 +425,32 @@ impl std::fmt::Debug for Ppu {
     }
 }
 
-#[derive(Copy, Clone, Default, serde::Serialize, serde::Deserialize)]
+#[derive(Copy, Clone, Default)]
 struct DmgBgpEvent {
     t: u16,
-    #[serde(default)]
     bus_dot: Option<u16>,
     x: u8,
     val: u8,
 }
 
+state_fields!(DmgBgpEvent { t, bus_dot = default, x, val });
+
 const INITIAL_RASTER_EVENTS: usize = 64;
 
 const MODE3_POP_EVENTS_MAX: usize = 256;
 
-#[derive(Copy, Clone, Default, serde::Serialize, serde::Deserialize)]
+#[derive(Copy, Clone, Default)]
 struct PendingRegWrite {
     addr: u16,
     val: u8,
     delay: u8,
 }
 
-#[derive(Copy, Clone, Default, serde::Serialize, serde::Deserialize)]
+state_fields!(PendingRegWrite { addr, val, delay });
+
+#[derive(Copy, Clone, Default)]
 struct Mode3LcdcEvent {
     t: u16,
-    #[serde(default)]
     bus_dot: Option<u16>,
     x: u8,
     val: u8,
@@ -462,32 +458,46 @@ struct Mode3LcdcEvent {
     fetcher_state: u8,
 }
 
-#[derive(Copy, Clone, Default, serde::Serialize, serde::Deserialize)]
+state_fields!(Mode3LcdcEvent { t, bus_dot = default, x, val, bg_fifo, fetcher_state });
+
+#[derive(Copy, Clone, Default)]
 struct Mode3RegEvent {
     t: u16,
-    #[serde(default)]
     bus_dot: Option<u16>,
     val: u8,
 }
 
+state_fields!(Mode3RegEvent { t, bus_dot = default, val });
+
 /// CPU-owned buses that the LCD cannot acquire while STOP holds arbitration.
-#[derive(Copy, Clone, Default, Debug, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
+#[derive(Copy, Clone, Default, Debug, PartialEq, Eq)]
 struct StopBuses {
     vram: bool,
     oam: bool,
     palettes: bool,
 }
 
-#[derive(Copy, Clone, Default, serde::Serialize, serde::Deserialize)]
+state_fields!(StopBuses {
+    vram,
+    oam,
+    palettes
+});
+
+#[derive(Copy, Clone, Default)]
 struct Mode3PopEvent {
     t: u16,
     position_in_line: i16,
 }
 
+state_fields!(Mode3PopEvent {
+    t,
+    position_in_line
+});
+
 /// Default DMG palette colors in 0x00RRGGBB order for the `pixels` crate.
 const DMG_PALETTE: [u32; 4] = [0x009BBC0F, 0x008BAC0F, 0x00306230, 0x000F380F];
 
-#[derive(Copy, Clone, Default, serde::Serialize, serde::Deserialize)]
+#[derive(Copy, Clone, Default)]
 #[cfg_attr(test, derive(Debug, PartialEq, Eq))]
 struct Sprite {
     x: i16,
@@ -504,6 +514,22 @@ struct Sprite {
     fetch_t: u16,
     fetch_t_valid: bool,
 }
+
+state_fields!(Sprite {
+    x,
+    y,
+    tile,
+    flags,
+    oam_index,
+    fetched,
+    obj_row_addr,
+    obj_row_valid,
+    obj_lo,
+    obj_hi,
+    obj_data_valid,
+    fetch_t,
+    fetch_t_valid,
+});
 
 impl Sprite {
     #[inline]

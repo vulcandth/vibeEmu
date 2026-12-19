@@ -123,10 +123,11 @@ fn high_pass_fixed_point_cache_is_transient_and_invalidated() {
     check_dc_block(&mut apu, &mut history, 1024, -2048);
     assert!(apu.hp_steady_left && apu.hp_steady_right);
 
-    let serialized = serde_json::to_value(&apu).unwrap();
+    let serialized = crate::save_state::test_value(&apu);
     assert!(serialized.get("hp_steady_left").is_none());
     assert!(serialized.get("hp_steady_right").is_none());
-    let mut restored: Apu = serde_json::from_value(serialized).unwrap();
+    let mut restored: Apu =
+        crate::save_state::json::decode(&serde_json::to_vec(&serialized).unwrap()).unwrap();
     assert!(!restored.hp_steady_left && !restored.hp_steady_right);
     let mut restored_history = history;
     check_dc_block(&mut restored, &mut restored_history, 1024, -2048);

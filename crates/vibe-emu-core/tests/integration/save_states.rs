@@ -65,7 +65,7 @@ fn legacy_stop_bus_grants_survive_restore_and_release_on_wake() {
         });
         gb.load_state(&legacy).unwrap();
         assert!(gb.cpu.stopped);
-        let migrated = serde_json::to_value(&gb.mmu.ppu).unwrap();
+        let migrated = crate::save_state::test_value(&gb.mmu.ppu);
         let grants = serde_json::json!({"vram": blocked, "oam": blocked, "palettes": blocked});
         assert_eq!(migrated["stop_buses"], grants);
         assert_eq!(migrated["line_stop_buses"], grants);
@@ -73,7 +73,7 @@ fn legacy_stop_bus_grants_survive_restore_and_release_on_wake() {
         gb.mmu.input.update_state(0xef, &mut gb.mmu.if_reg); // Press A on P10.
         gb.cpu.step(&mut gb.mmu);
         assert!(!gb.cpu.stopped);
-        let awake = serde_json::to_value(&gb.mmu.ppu).unwrap();
+        let awake = crate::save_state::test_value(&gb.mmu.ppu);
         assert_eq!(
             awake["stop_buses"],
             serde_json::json!({"vram": false, "oam": false, "palettes": false})

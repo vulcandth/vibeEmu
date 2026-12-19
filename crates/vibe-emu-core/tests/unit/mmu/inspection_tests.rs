@@ -80,8 +80,8 @@ fn memory_dispatch_preserves_full_bus_reads_and_observation_state() {
                 // Include mapper/bus latches and side effects of every I/O
                 // read, not just the values returned by the dispatchers.
                 assert!(
-                    serde_json::to_value(&fast).unwrap()
-                        == serde_json::to_value(&reference).unwrap()
+                    crate::save_state::test_value(&fast)
+                        == crate::save_state::test_value(&reference)
                 );
             }
         }
