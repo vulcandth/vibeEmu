@@ -1303,18 +1303,6 @@ impl Ppu {
         self.queue_reg_write(0xFF40, value, delay_dots);
     }
 
-    #[inline]
-    /// Returns `true` if a DMG mode-3 object-fetch is currently in progress.
-    pub fn dmg_mode3_during_object_fetch(&self) -> bool {
-        !self.cgb() && self.mode == MODE_TRANSFER && self.mode3_obj_fetch_active
-    }
-
-    #[inline]
-    /// Returns the current horizontal dot position within the active rendering line.
-    pub fn dmg_mode3_position_in_line(&self) -> i16 {
-        self.mode3_position_in_line
-    }
-
     fn dmg_abort_mode3_object_fetch(&mut self) {
         let idx = self.mode3_obj_fetch_sprite_index;
         let stage = self.mode3_obj_fetch_stage;
@@ -2103,7 +2091,7 @@ impl Ppu {
         self.mode_clock
     }
 
-    /// Dot cycle count at which mode 3 ends and HBlank begins for the current line.
+    /// Duration of HBlank on the current scanline, in LCD dots.
     pub fn hblank_target_cycles(&self) -> u16 {
         self.mode0_target_cycles
     }
@@ -2111,21 +2099,6 @@ impl Ppu {
     /// Current PPU mode (0=HBlank, 1=VBlank, 2=OAM scan, 3=Pixel transfer).
     pub fn mode(&self) -> u8 {
         self.mode
-    }
-
-    /// Current value of the BGP palette register.
-    pub fn bgp(&self) -> u8 {
-        self.bgp
-    }
-
-    /// Debug: get the BGP event count and events for the current line.
-    #[allow(dead_code)]
-    pub fn debug_dmg_bgp_events(&self) -> (u8, usize, Vec<(u8, u8)>) {
-        let events: Vec<(u8, u8)> = self.dmg_bgp_events[..self.dmg_bgp_event_count]
-            .iter()
-            .map(|e| (e.x, e.val))
-            .collect();
-        (self.dmg_line_bgp_base, self.dmg_bgp_event_count, events)
     }
 
     /// Returns `true` if the LCD is currently enabled (LCDC bit 7 set).
@@ -2747,12 +2720,6 @@ impl Ppu {
                 && self.mode_clock + lead >= MODE1_CYCLES)
     }
 
-    /// Returns `true` if OAM is accessible for CPU reads (backwards-compatible helper).
-    pub fn oam_accessible(&self) -> bool {
-        // Backwards-compatible helper (historically used for both reads and writes).
-        self.oam_read_accessible()
-    }
-
     fn oam_bug_current_row(&self) -> Option<usize> {
         // The DMG scanner advances one eight-byte row per M-cycle. On the
         // last cycle the address has advanced past all twenty physical rows.
@@ -2840,7 +2807,9 @@ impl Ppu {
         self.oam_set_word(base, word);
     }
 
-    /// Apply the DMG OAM corruption bug if the PPU is currently in mode 2.
+    /// Apply corruption to the physical row selected by the DMG scanner.
+    // Includes the write corruption model from SameBoy v1.0.2 (Core/memory.c).
+    // Copyright (c) 2015-2025 Lior Halphon. MIT (Expat).
     pub(crate) fn oam_bug_access(&mut self, _addr: u16, access: OamBugAccess) {
         let Some(row) = self.oam_bug_current_row() else {
             return;
@@ -2848,192 +2817,78 @@ impl Ppu {
         #[cfg(feature = "ppu-trace")]
         self.trace_oam_row(_addr, access, row);
         match access {
-            OamBugAccess::Read => self.oam_bug_trigger_read(row * 8),
-            OamBugAccess::Write => self.oam_bug_trigger_write(row * 8),
+            OamBugAccess::Read => self.oam_bug_trigger_read(row),
+            OamBugAccess::Write => {
+                let first = row * 4;
+                let word = Self::oam_bug_bitwise_glitch(
+                    self.oam_get_word(first),
+                    self.oam_get_word(first - 4),
+                    self.oam_get_word(first - 2),
+                );
+                self.oam.copy_within((row - 1) * 8..row * 8, row * 8);
+                self.oam_set_word(first, word);
+            }
             OamBugAccess::ReadDuringIncDec => self.oam_bug_apply_read_during_incdec(row),
         }
     }
 
-    // Adapted from SameBoy v1.0.2, Core/memory.c (GB_trigger_oam_bug).
+    // DMG read corruption adapted from SameBoy v1.0.2, Core/memory.c.
     // Copyright (c) 2015-2025 Lior Halphon. MIT (Expat).
-    fn oam_bug_trigger_write(&mut self, accessed_oam_row: usize) {
-        // Trigger write corruption for the common DMG path.
-        // accessed_oam_row is a byte offset within OAM and must be >= 8.
-        let word_index = accessed_oam_row / 2;
-        if word_index < 4 {
-            return;
-        }
-
-        let a = self.oam_get_word(word_index);
-        let b = self.oam_get_word(word_index - 4);
-        let c = self.oam_get_word(word_index - 2);
-        let new_val = Self::oam_bug_bitwise_glitch(a, b, c);
-
-        self.oam_set_word(word_index, new_val);
-
-        if accessed_oam_row >= 8 {
-            for i in 2..8 {
-                let dst = accessed_oam_row + i;
-                let src = accessed_oam_row - 8 + i;
-                if dst < OAM_SIZE && src < OAM_SIZE {
-                    self.oam[dst] = self.oam[src];
-                }
+    fn oam_bug_trigger_read(&mut self, row: usize) {
+        // The scanner selects rows 1..=19. Each row holds four 16-bit
+        // words. Even rows drive an additional predecessor, and every
+        // fourth row drives two. Row 16 also mirrors the result to row 0.
+        let first = row * 4;
+        let word = |offset| self.oam_get_word(first - offset);
+        let value = match row {
+            4 => Self::oam_bug_bitwise_glitch_tertiary_read_2(
+                word(0),
+                word(2),
+                word(4),
+                word(8),
+                word(16),
+            ),
+            8 => Self::oam_bug_bitwise_glitch_quaternary_read_dmg([
+                self.oam_get_word(0),
+                word(0),
+                word(2),
+                word(3),
+                word(4),
+                word(7),
+                word(8),
+                word(16),
+            ]),
+            12 => Self::oam_bug_bitwise_glitch_tertiary_read_3(
+                word(0),
+                word(2),
+                word(4),
+                word(8),
+                word(16),
+            ),
+            16 => Self::oam_bug_bitwise_glitch_tertiary_read_1(
+                word(0),
+                word(2),
+                word(4),
+                word(8),
+                word(16),
+            ),
+            _ if row.is_multiple_of(2) => {
+                Self::oam_bug_bitwise_glitch_read_secondary(word(8), word(4), word(0), word(2))
             }
+            _ => Self::oam_bug_bitwise_glitch_read(word(0), word(4), word(2)),
+        };
+        self.oam_set_word(first - 4, value);
+        let src = (row - 1) * 8..row * 8;
+        self.oam.copy_within(src.clone(), row * 8);
+        if row.is_multiple_of(2) {
+            self.oam.copy_within(src.clone(), (row - 2) * 8);
         }
-    }
-
-    // Adapted from SameBoy v1.0.2, Core/memory.c (GB_trigger_oam_bug_read and its row corruption helpers).
-    // Copyright (c) 2015-2025 Lior Halphon. MIT (Expat).
-    fn oam_bug_trigger_read(&mut self, accessed_oam_row: usize) {
-        // Trigger read corruption for the common DMG path, including the
-        // secondary corruption case.
-        let word_index = accessed_oam_row / 2;
-        if word_index < 4 {
-            return;
+        if row.is_multiple_of(4) {
+            self.oam.copy_within(src.clone(), (row - 4) * 8);
         }
-
-        if (accessed_oam_row & 0x18) == 0x10 {
-            // Secondary read corruption.
-            if word_index >= 8 {
-                let a = self.oam_get_word(word_index - 8);
-                let b = self.oam_get_word(word_index - 4);
-                let c = self.oam_get_word(word_index);
-                let d = self.oam_get_word(word_index - 2);
-                let new_val = Self::oam_bug_bitwise_glitch_read_secondary(a, b, c, d);
-                self.oam_set_word(word_index - 4, new_val);
-
-                // Copy row-1 into row-2.
-                if accessed_oam_row >= 0x10 {
-                    for i in 0..8 {
-                        let dst = accessed_oam_row - 0x10 + i;
-                        let src = accessed_oam_row - 0x08 + i;
-                        if dst < OAM_SIZE && src < OAM_SIZE {
-                            self.oam[dst] = self.oam[src];
-                        }
-                    }
-                }
-            }
-        } else if (accessed_oam_row & 0x18) == 0x00 {
-            // Special cases for accessed rows 0x20/0x40/0x60/... (very revision
-            // and instance specific). We implement the common DMG-like path.
-            if accessed_oam_row < 0x98 {
-                match accessed_oam_row {
-                    0x20 => {
-                        self.oam_bug_tertiary_read_corruption(
-                            accessed_oam_row,
-                            Self::oam_bug_bitwise_glitch_tertiary_read_2,
-                        );
-                    }
-                    0x40 => {
-                        self.oam_bug_quaternary_read_corruption_dmg(accessed_oam_row);
-                    }
-                    0x60 => {
-                        self.oam_bug_tertiary_read_corruption(
-                            accessed_oam_row,
-                            Self::oam_bug_bitwise_glitch_tertiary_read_3,
-                        );
-                    }
-                    _ => {
-                        self.oam_bug_tertiary_read_corruption(
-                            accessed_oam_row,
-                            Self::oam_bug_bitwise_glitch_tertiary_read_1,
-                        );
-                    }
-                }
-            }
-        } else {
-            // Default read corruption.
-            let a = self.oam_get_word(word_index);
-            let b = self.oam_get_word(word_index - 4);
-            let c = self.oam_get_word(word_index - 2);
-            let new_val = Self::oam_bug_bitwise_glitch_read(a, b, c);
-            self.oam_set_word(word_index - 4, new_val);
-            self.oam_set_word(word_index, new_val);
+        if row == 16 {
+            self.oam.copy_within(src, 0);
         }
-
-        // Copy the previous row into the accessed row.
-        if accessed_oam_row >= 8 {
-            for i in 0..8 {
-                let dst = accessed_oam_row + i;
-                let src = accessed_oam_row - 8 + i;
-                if dst < OAM_SIZE && src < OAM_SIZE {
-                    self.oam[dst] = self.oam[src];
-                }
-            }
-        }
-
-        // On DMG, for accessed row 0x80, the copied row is also mirrored into
-        // the first 8 bytes.
-        if accessed_oam_row == 0x80 {
-            for i in 0..8 {
-                self.oam[i] = self.oam[accessed_oam_row + i];
-            }
-        }
-    }
-
-    fn oam_bug_copy_row_to_two_predecessors(&mut self, accessed_oam_row: usize) {
-        for i in 0..8 {
-            let src = accessed_oam_row - 0x08 + i;
-            let dst1 = accessed_oam_row - 0x10 + i;
-            let dst2 = accessed_oam_row - 0x20 + i;
-            if src < OAM_SIZE {
-                if dst1 < OAM_SIZE {
-                    self.oam[dst1] = self.oam[src];
-                }
-                if dst2 < OAM_SIZE {
-                    self.oam[dst2] = self.oam[src];
-                }
-            }
-        }
-    }
-
-    fn oam_bug_tertiary_read_corruption(
-        &mut self,
-        accessed_oam_row: usize,
-        bitwise_op: fn(u16, u16, u16, u16, u16) -> u16,
-    ) {
-        if accessed_oam_row >= 0x98 {
-            return;
-        }
-        let base = accessed_oam_row / 2;
-        if base < 16 {
-            return;
-        }
-
-        let new_val = bitwise_op(
-            self.oam_get_word(base),
-            self.oam_get_word(base - 2),
-            self.oam_get_word(base - 4),
-            self.oam_get_word(base - 8),
-            self.oam_get_word(base - 16),
-        );
-        self.oam_set_word(base - 4, new_val);
-
-        self.oam_bug_copy_row_to_two_predecessors(accessed_oam_row);
-    }
-
-    fn oam_bug_quaternary_read_corruption_dmg(&mut self, accessed_oam_row: usize) {
-        if accessed_oam_row >= 0x98 {
-            return;
-        }
-        let base = accessed_oam_row / 2;
-        if base < 16 {
-            return;
-        }
-
-        let new_val = Self::oam_bug_bitwise_glitch_quaternary_read_dmg([
-            self.oam_get_word(0),
-            self.oam_get_word(base),
-            self.oam_get_word(base - 2),
-            self.oam_get_word(base - 3),
-            self.oam_get_word(base - 4),
-            self.oam_get_word(base - 7),
-            self.oam_get_word(base - 8),
-            self.oam_get_word(base - 16),
-        ]);
-        self.oam_set_word(base - 4, new_val);
-
-        self.oam_bug_copy_row_to_two_predecessors(accessed_oam_row);
     }
 
     /// Returns `true` if VRAM is accessible for a normal-speed CPU read.
@@ -3065,12 +2920,6 @@ impl Ppu {
             return true;
         }
         self.vram_accessible_internal()
-    }
-
-    /// Returns `true` if VRAM is accessible for CPU reads (backwards-compatible helper).
-    pub fn vram_accessible(&self) -> bool {
-        // Backwards-compatible helper (historically used for both reads and writes).
-        self.vram_read_accessible()
     }
 
     fn vram_accessible_internal(&self) -> bool {
@@ -6038,6 +5887,10 @@ mod step_fast_path_tests;
 #[cfg(test)]
 #[path = "../tests/unit/ppu/ppu.rs"]
 mod ppu_tests;
+
+#[cfg(test)]
+#[path = "../tests/unit/ppu/bus_edges.rs"]
+mod bus_edges;
 
 #[cfg(all(test, feature = "ppu-trace"))]
 #[path = "../tests/unit/ppu/trace.rs"]
