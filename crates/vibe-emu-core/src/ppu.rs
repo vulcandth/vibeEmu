@@ -1171,18 +1171,6 @@ impl Ppu {
         self.mode3_pop_event_count += 1;
     }
 
-    #[cfg(test)]
-    fn mode3_reg_value_at_t(base: u8, events: &[Mode3RegEvent], count: usize, t: u16) -> u8 {
-        let mut current = base;
-        for ev in events[..count].iter() {
-            if ev.t > t {
-                break;
-            }
-            current = ev.val;
-        }
-        current
-    }
-
     fn record_dmg_bgp_event(&mut self, mode3_t: u16, val: u8) {
         // The output mux samples BGP on the LCD dot. Keep the live output
         // position for debugger inspection.
@@ -5378,280 +5366,89 @@ impl Ppu {
         }
     }
 
-    // Independent scalar reference for the static tile-row cache.
+    // Independent dot-by-dot reference for static, native CGB tile rows.
+    // There are no mid-line writes here. Compare the cache against separate
+    // tile reads and a FIFO without sharing any of its address or pixel logic.
     #[cfg(test)]
-    fn render_bg_window_scanline_lcdc_fetcher_dots(&mut self) {
-        #[derive(Clone, Copy, Default)]
-        struct FifoPixel {
-            color_id: u8,
-            palette: u8,
-            priority: bool,
-        }
-
-        let mut lcdc_cur = self.mode3_lcdc_base;
-        let mut event_idx = 0usize;
-        let events = &self.mode3_lcdc_events[..self.mode3_lcdc_event_count];
-
-        let scx = if self.mode3_scx_event_count > 0 {
-            self.mode3_scx_base
+    fn render_cgb_static_reference_dots(&mut self) {
+        use std::collections::VecDeque;
+        debug_assert!(self.is_cgb_native_mode() && !self.needs_dot_fetcher());
+        let lcdc = self.mode3_lcdc_base;
+        let mut fifo = VecDeque::with_capacity(8);
+        let mut x = 0usize;
+        let mut discard = self.scx & 7;
+        let mut column = usize::from(self.scx >> 3);
+        let mut y = self.ly.wrapping_add(self.scy);
+        let mut map = if lcdc & 8 == 0 {
+            BG_MAP_0_BASE
         } else {
-            self.scx
+            BG_MAP_1_BASE
         };
-        let scy = self.scy;
-        let ly = self.ly;
-        let row_base = ly as usize * SCREEN_WIDTH;
-        let track_sprite_priority = self.sprite_count > 0;
+        let mut window = false;
+        let mut phase = 0;
+        let (mut tile, mut attr) = (0, 0);
+        let mut planes = [0u8; 2];
 
-        // At most eight queued pixels can receive another eight-pixel row.
-        // The shared 32-slot FIFO therefore needs no allocation or growth.
-        let mut fifo = PixelFifo::<FifoPixel>::new();
-
-        let mut out_x: usize = 0;
-        let mut discard: u8 = scx & 7;
-
-        let mut fetcher_step: u8 = 0;
-        let mut fetcher_subdot: u8 = 0;
-        let mut tile_fetch_index: u16 = 0;
-
-        let mut cur_tile: u8 = 0;
-        let mut cur_attr: u8 = 0;
-        let mut cur_lo: u8 = 0;
-        let mut cur_hi: u8 = 0;
-        let mut tile_data_glitch_t = None;
-        let bg_y = ly.wrapping_add(scy);
-        let bg_tile_row = ((bg_y / 8) & 31) as usize;
-        let bg_tile_y_raw = (bg_y & 7) as usize;
-
-        let mut window_active = false;
-        let mut window_drawn = false;
-        let wx = self.wx;
-        let window_eligible = self.wy_matched && wx <= WINDOW_X_MAX;
-        let window_tile_y_raw = (self.win_line_counter & 7) as usize;
-        let window_tile_row = ((self.win_line_counter / 8) & 31) as usize;
-
-        // The first BG name/data/push sequence follows four startup dots.
-        // A left-edge OBJ fetch adds six more dots. Replacing the startup
-        // delay with the OBJ delay loses four dots and misaligns the TILE_SEL
-        // bitplane writes in cgb-acid-hell after an LYC-triggered HALT.
-        let mut stall_dots: u8 = 4;
-        if (self.mode3_lcdc_base & 0x02) != 0
-            && self.sprite_count > 0
-            && self.line_sprites[..self.sprite_count]
-                .iter()
-                .any(|s| s.x <= 0)
-        {
-            stall_dots += 6;
-        }
-
-        // In the real hardware the pixel pipeline always produces 160 output pixels.
-        // Our simplified fetcher model can under-produce if the mode 3 duration is
-        // shortened or if we start late (e.g. due to SCX discard + FIFO warmup).
-        // If we leave pixels untouched, stale framebuffer content shows up as a
-        // right-edge strip that looks like tearing during scrolling.
-        let max_dots = self
-            .mode3_target_cycles
-            .max(MODE3_CYCLES)
-            .saturating_add(64);
-
-        let mut t: u16 = 0;
-        while out_x < SCREEN_WIDTH && t < max_dots {
-            while event_idx < events.len() && events[event_idx].t == t {
-                let old = lcdc_cur;
-                lcdc_cur = events[event_idx].val;
-
-                if ((old ^ lcdc_cur) & 0x10) != 0 {
-                    let old_sel = (old & 0x10) != 0;
-                    let new_sel = (lcdc_cur & 0x10) != 0;
-
-                    // On CGB hardware a falling TILE_SEL edge coincident with
-                    // a bitplane read substitutes the tile number for that byte.
-                    // It can affect either plane (AGE), and must not carry over
-                    // into a later fetch (cgb-acid-hell).
-                    if self.cgb() && old_sel && !new_sel {
-                        tile_data_glitch_t = Some(t);
-                    }
-                }
-
-                event_idx += 1;
-            }
-
-            if !window_active
-                && window_eligible
-                && (lcdc_cur & 0x20) != 0
-                && out_x < SCREEN_WIDTH
-                && (out_x as i16 + 7) >= wx as i16
-            {
-                window_active = true;
-                window_drawn = true;
-                // The window layer is not affected by SCX fine-scroll.
-                // If the window starts at or before X=0 (WX<=7), applying the
-                // background discard here causes the window to appear to lag and
-                // "catch up" when SCX changes.
+        // Start at the first tile fetch. Startup stalls cannot change
+        // the pixels when the registers and buses are stable.
+        while x < SCREEN_WIDTH {
+            if !window && self.wy_matched && lcdc & 0x20 != 0 && x + 7 >= usize::from(self.wx) {
+                window = true;
+                map = if lcdc & 0x40 == 0 {
+                    BG_MAP_0_BASE
+                } else {
+                    BG_MAP_1_BASE
+                };
+                y = self.win_line_counter;
+                self.win_line_counter = self.win_line_counter.wrapping_add(1);
+                column = 0;
                 discard = 0;
+                phase = 0;
                 fifo.clear();
-                fetcher_step = 0;
-                fetcher_subdot = 0;
-                tile_fetch_index = 0;
-                cur_tile = 0;
-                cur_attr = 0;
-                cur_lo = 0;
-                cur_hi = 0;
-                tile_data_glitch_t = None;
             }
-
-            if stall_dots > 0 {
-                stall_dots -= 1;
-            } else if fifo.len() <= 8 {
-                if fetcher_subdot == 1 {
-                    let tile_map_base = if window_active {
-                        if lcdc_cur & 0x40 != 0 {
-                            BG_MAP_1_BASE
-                        } else {
-                            BG_MAP_0_BASE
-                        }
-                    } else if lcdc_cur & 0x08 != 0 {
-                        BG_MAP_1_BASE
+            match phase {
+                1 => {
+                    let name = map + usize::from(y / 8) * 32 + column;
+                    tile = self.vram_read_for_render(0, name);
+                    attr = self.vram_read_for_render(1, name);
+                    column = (column + 1) % 32;
+                }
+                3 | 5 => {
+                    let bank = usize::from(attr & 8 != 0);
+                    let row = if attr & 0x40 != 0 { 7 - (y & 7) } else { y & 7 };
+                    let index = if lcdc & 0x10 == 0 && tile < 128 {
+                        256 + usize::from(tile)
                     } else {
-                        BG_MAP_0_BASE
+                        usize::from(tile)
                     };
-
-                    let tile_row = if window_active {
-                        window_tile_row
-                    } else {
-                        bg_tile_row
-                    };
-
-                    let tile_col = if window_active {
-                        (tile_fetch_index & 31) as usize
-                    } else {
-                        // Fine-scroll discard is latched at line start, but
-                        // each tile address samples SCX again. Preserve the
-                        // carry when a write also changes its low three bits.
-                        let fetch_scx = Self::mode3_reg_value_at_t(
-                            scx,
-                            &self.mode3_scx_events,
-                            self.mode3_scx_event_count,
-                            t,
-                        );
-                        let pixel = i32::from(fetch_scx) - i32::from(scx & 7)
-                            + i32::from(tile_fetch_index) * 8
-                            + i32::from(!self.cgb());
-                        ((pixel >> 3) & 31) as usize
-                    };
-
-                    let map_addr = tile_map_base + tile_row * 32 + tile_col;
-
-                    macro_rules! cgb_tile_plane_addr {
-                        ($high:expr) => {{
-                            let tile_y_raw = if window_active {
-                                window_tile_y_raw
-                            } else {
-                                bg_tile_y_raw
-                            };
-                            let tile_y = if (cur_attr & 0x40) != 0 {
-                                7usize.saturating_sub(tile_y_raw)
-                            } else {
-                                tile_y_raw
-                            };
-                            let bank = if (cur_attr & 0x08) != 0 { 1 } else { 0 };
-                            let addr = Self::bg_tile_row_plane_addr(
-                                cur_tile,
-                                tile_y,
-                                (lcdc_cur & 0x10) != 0,
-                                $high,
-                            );
-                            (bank, addr)
-                        }};
-                    }
-
-                    match fetcher_step {
-                        0 => {
-                            cur_tile = self.vram_read_for_render(0, map_addr);
-                            cur_attr = if self.is_cgb_native_mode() {
-                                self.vram_read_for_render(1, map_addr)
-                            } else {
-                                0
-                            };
-                        }
-                        1 => {
-                            let (bank, addr) = cgb_tile_plane_addr!(false);
-                            cur_lo = if tile_data_glitch_t == Some(t) {
-                                cur_tile
-                            } else {
-                                self.vram_read_for_render(bank, addr)
-                            };
-                        }
-                        2 => {
-                            let (bank, addr) = cgb_tile_plane_addr!(true);
-                            cur_hi = if tile_data_glitch_t == Some(t) {
-                                cur_tile
-                            } else {
-                                self.vram_read_for_render(bank, addr)
-                            };
-                            tile_data_glitch_t = None;
-                        }
-                        3 => {
-                            let palette = cur_attr & 0x07;
-                            let priority = (cur_attr & 0x80) != 0;
-                            let x_flip = (cur_attr & 0x20) != 0;
-                            for i in 0..8u8 {
-                                let bit = if x_flip { i } else { 7 - i };
-                                let color_id = (((cur_hi >> bit) & 1) << 1) | ((cur_lo >> bit) & 1);
-                                fifo.push_back(FifoPixel {
-                                    color_id,
-                                    palette,
-                                    priority,
-                                });
-                            }
-                            tile_fetch_index = tile_fetch_index.wrapping_add(1);
-                        }
-                        _ => {}
+                    let plane = usize::from(phase == 5);
+                    planes[plane] =
+                        self.vram_read_for_render(bank, index * 16 + usize::from(row) * 2 + plane);
+                }
+                7 => {
+                    for i in 0..8 {
+                        let shift = if attr & 0x20 != 0 { i } else { 7 - i };
+                        let id = ((planes[0] >> shift) & 1) | (((planes[1] >> shift) & 1) << 1);
+                        fifo.push_back((id, attr));
                     }
                 }
-
-                fetcher_subdot ^= 1;
-                if fetcher_subdot == 0 {
-                    fetcher_step = (fetcher_step + 1) % 4;
-                }
+                _ => {}
             }
-
-            if let Some(pix) = fifo.pop_front() {
+            phase = (phase + 1) % 8;
+            if let Some((id, flags)) = fifo.pop_front() {
                 if discard > 0 {
                     discard -= 1;
-                } else if out_x < SCREEN_WIDTH {
-                    if track_sprite_priority {
-                        self.cgb_line_obj_enabled[out_x] = (lcdc_cur & 0x02) != 0;
-                    }
-                    let color = if self.is_cgb_native_mode() {
-                        self.cgb_bg_color_from_color_id(pix.palette, pix.color_id)
-                    } else {
-                        self.dmg_bg_color_table
-                            [usize::from(self.dmg_line_bgp_base) * 4 + usize::from(pix.color_id)]
-                    };
-                    self.framebuffer[row_base + out_x] = color;
-                    if out_x == SCREEN_WIDTH - 1 {
-                        self.dmg_final_bg_color = (!self.cgb()).then_some(pix.color_id);
-                    }
-                    if track_sprite_priority {
-                        self.line_priority[out_x] = pix.priority;
-                        self.line_color_zero[out_x] = pix.color_id == 0;
-                    }
-                    out_x += 1;
-
-                    if window_active {
-                        window_drawn = true;
-                    }
+                    continue;
                 }
+                self.framebuffer[usize::from(self.ly) * SCREEN_WIDTH + x] =
+                    self.cgb_bg_color_from_color_id(flags & 7, id);
+                if self.sprite_count > 0 {
+                    self.cgb_line_obj_enabled[x] = lcdc & 2 != 0;
+                    self.line_priority[x] = flags & 0x80 != 0;
+                    self.line_color_zero[x] = id == 0;
+                }
+                x += 1;
             }
-            if out_x >= SCREEN_WIDTH {
-                break;
-            }
-
-            t = t.saturating_add(1);
-        }
-
-        if window_drawn {
-            self.win_line_counter = self.win_line_counter.wrapping_add(1);
         }
     }
 

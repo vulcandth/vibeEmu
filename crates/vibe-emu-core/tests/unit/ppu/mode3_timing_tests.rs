@@ -806,7 +806,7 @@ fn cached_rows_follow_palette_and_direct_vram_changes() {
             }
         }
         actual.render_cgb_static_line();
-        reference.render_bg_window_scanline_lcdc_fetcher_dots();
+        reference.render_cgb_static_reference_dots();
         assert_eq!(
             actual.framebuffer, reference.framebuffer,
             "iteration={iteration}"
@@ -1579,7 +1579,7 @@ fn cgb_static_spans_match_dot_fetcher() {
                         ppu.framebuffer[row..row + SCREEN_WIDTH].fill(0xdeadbeef);
                     }
                     actual.render_cgb_static_line();
-                    expected.render_bg_window_scanline_lcdc_fetcher_dots();
+                    expected.render_cgb_static_reference_dots();
                     let row = usize::from(actual.ly) * SCREEN_WIDTH;
                     assert_eq!(
                         actual.framebuffer[row..row + SCREEN_WIDTH],
