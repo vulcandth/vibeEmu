@@ -5791,11 +5791,10 @@ impl Ppu {
             .peekable();
         let mut gate_events = lcdc_events.clone();
         let mut bg_gate = lcdc & 1 != 0;
-        let mut obj_events = lcdc_events.clone();
-        let mut window_events = lcdc_events.clone();
+        let mut dmg_fetch_events = lcdc_events.clone();
         let mut win_gate = lcdc & 0x20 != 0;
         let mut inhibit_window_insertion = false;
-        let mut output_events = obj_events.clone();
+        let mut output_events = lcdc_events.clone();
         let mut output_gate = lcdc & 2 != 0;
         let mut obj_enabled = lcdc & 2 != 0;
         let early_rise = !self.cgb() && self.dmg_revision() == DmgRevision::RevB;
@@ -5886,42 +5885,55 @@ impl Ppu {
                 }
                 lcdc = ev.val;
             }
-            // The DMG output gate samples LCDC separately from the tile address
-            // bus. On CPU B a rising edge reaches this gate one dot early.
-            while let Some(ev) = gate_events.next_if(|ev| {
-                ev.bus_dot.unwrap_or(ev.t) + u16::from(self.is_cgb_dmg_compat_mode())
-                    <= t + u16::from(
-                        !self.is_cgb_dmg_compat_mode()
-                            && (position == 0 || (early_rise && ev.val & 1 != 0)),
-                    )
-            }) {
-                bg_gate = ev.val & 1 != 0;
-            }
-            while let Some(ev) = output_events
-                .next_if(|ev| ev.bus_dot.unwrap_or(ev.t) <= t + u16::from(position == 0))
-            {
-                output_gate = ev.val & 2 != 0;
+            if !native {
+                // The DMG output gate samples LCDC separately from the tile address
+                // bus. On CPU B a rising edge reaches this gate one dot early.
+                while let Some(ev) = gate_events.next_if(|ev| {
+                    ev.bus_dot.unwrap_or(ev.t) + u16::from(self.is_cgb_dmg_compat_mode())
+                        <= t + u16::from(
+                            !self.is_cgb_dmg_compat_mode()
+                                && (position == 0 || (early_rise && ev.val & 1 != 0)),
+                        )
+                }) {
+                    bg_gate = ev.val & 1 != 0;
+                }
             }
             let prev_gate = win_gate;
-            while let Some(ev) = window_events
-                .next_if(|ev| ev.bus_dot.unwrap_or(ev.t) + self.cgb_register_phase() <= t + 1)
-            {
-                if win_gate && ev.val & 0x20 == 0 && window_fetch_started {
-                    inhibit_window_insertion = true;
+            if self.cgb() {
+                // The CGB window and OBJ output use the same LCDC strobe
+                // as the tile address, even in compatibility mode.
+                win_gate = lcdc & 0x20 != 0;
+            } else {
+                while let Some(ev) = output_events
+                    .next_if(|ev| ev.bus_dot.unwrap_or(ev.t) <= t + u16::from(position == 0))
+                {
+                    output_gate = ev.val & 2 != 0;
                 }
-                win_gate = ev.val & 0x20 != 0;
+                // The DMG fetcher samples OBJ_EN and WIN_EN together, one
+                // dot after the tile address gate. OBJ output is sampled
+                // separately above because pixel zero has its own timing.
+                while let Some(ev) =
+                    dmg_fetch_events.next_if(|ev| ev.bus_dot.unwrap_or(ev.t) <= t + 1)
+                {
+                    obj_enabled = ev.val & 2 != 0;
+                    if win_gate && ev.val & 0x20 == 0 && window_fetch_started {
+                        inhibit_window_insertion = true;
+                    }
+                    win_gate = ev.val & 0x20 != 0;
+                }
             }
-            let scx = Self::scroll_at_dot(self.mode3_scx_base, scx_events, t);
             // Window activation and the DMG late-match LCD clock hold follow
             // SameBoy v1.0.2 Core/display.c (Lior Halphon, MIT/Expat).
             // A write after the match cannot cancel a pending restart,
             // even if the new WX is already behind the current pixel.
             let wx_t = t - self.wx_match_lead();
             let wx = Self::scroll_at_dot(self.mode3_wx_base, wx_events, wx_t);
-            let wx_changed = wx_events.iter().any(|e| e.bus_dot.unwrap_or(e.t) == wx_t);
-            let late_match =
-                !self.cgb() && wx < 166 && !wx_changed && position + 6 == i16::from(wx);
-            let fractional_wx_zero = wx == 0 && scx & 7 != 0;
+            let late_match = !self.cgb()
+                && wx < 166
+                && position + 6 == i16::from(wx)
+                && !wx_events.iter().any(|e| e.bus_dot.unwrap_or(e.t) == wx_t);
+            let fractional_wx_zero =
+                wx == 0 && Self::scroll_at_dot(self.mode3_scx_base, scx_events, t) & 7 != 0;
             if (native || lcdc & 1 != 0)
                 && self.mode3_wy_match_dot.is_some_and(|start| t >= start)
                 && (position == i16::from(wx) - 7
@@ -5965,17 +5977,8 @@ impl Ppu {
             if phase == 0 && lcdc & 0x20 == 0 {
                 window = false;
             }
-            let y = if window {
-                window_line
-            } else {
-                self.ly
-                    .wrapping_add(Self::scroll_at_dot(self.mode3_scy_base, scy_events, t + 1))
-            };
             // DMG gates the fetcher itself with OBJ_EN. Turning it off
             // releases the bus and misses objects whose X match passes.
-            while let Some(ev) = obj_events.next_if(|ev| ev.bus_dot.unwrap_or(ev.t) <= t + 1) {
-                obj_enabled = ev.val & 2 != 0;
-            }
             if !self.cgb() && !obj_enabled {
                 obj_dots = 0;
                 while next_obj < count && position.max(-8) == objects[next_obj].x {
@@ -6031,6 +6034,7 @@ impl Ppu {
                     }
                 }
                 if position < -8 {
+                    let scx = Self::scroll_at_dot(self.mode3_scx_base, scx_events, t);
                     let next_scx = Self::scroll_at_dot(self.mode3_scx_base, scx_events, t + 1);
                     let fine_scx = Self::scroll_at_dot(
                         self.mode3_scx_base,
@@ -6083,8 +6087,21 @@ impl Ppu {
                 }
             }
 
+            // Sample SCY only on address dots, after any OBJ stalls.
+            let fetch_y = || {
+                if window {
+                    window_line
+                } else {
+                    self.ly.wrapping_add(Self::scroll_at_dot(
+                        self.mode3_scy_base,
+                        scy_events,
+                        t + 1,
+                    ))
+                }
+            };
             match phase {
                 0 => {
+                    let y = fetch_y();
                     name_y = y;
                     let scx = Self::scroll_at_dot(
                         self.mode3_scx_base,
@@ -6117,7 +6134,7 @@ impl Ppu {
                     attr = if native { read_vram(1, addr) } else { 0 };
                 }
                 2 | 4 => {
-                    let row = if latch_y { name_y } else { y };
+                    let row = if latch_y { name_y } else { fetch_y() };
                     let row = usize::from((if attr & 0x40 != 0 { !row } else { row }) & 7);
                     let high = phase == 4;
                     plane_tileset = lcdc & 0x10 != 0;

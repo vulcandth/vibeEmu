@@ -1503,6 +1503,39 @@ fn native_lcdc_tile_select_corrupts_only_the_bitplane_being_read() {
 }
 
 #[test]
+fn midline_obj_enable_reaches_the_pixel_mux_at_the_lcd_phase() {
+    let cgb = Model::Cgb(CgbRevision::RevC);
+    // With SCX=0 and no stalls, the first visible pixel leaves the FIFO
+    // at dot 12. Enable OBJ at dot 64, then disable it eight dots later.
+    for (model, compat, lcd_double, cpu_double, first_x) in [
+        (Model::Dmg(DmgRevision::RevB), false, false, false, 52),
+        (cgb, false, false, false, 53),
+        (cgb, false, true, true, 52),
+        (cgb, false, false, true, 51),
+        (cgb, true, false, false, 53),
+        (cgb, true, false, true, 51),
+    ] {
+        let mut ppu = Ppu::new(model);
+        ppu.set_dmg_compat_mode(compat);
+        ppu.lcdc = 0x91;
+        ppu.on_lcd_enable(lcd_double);
+        ppu.on_speed_switch(cpu_double);
+        ppu.begin_mode3_line();
+        for (dot, value) in [(64, 0x93), (72, 0x91)] {
+            ppu.mode_clock = dot;
+            ppu.record_mode3_lcdc_event(dot, value);
+        }
+        ppu.render_scanline_with_dot_fetcher::<false>(&mut |_| {});
+        let mut expected = [false; SCREEN_WIDTH];
+        expected[first_x..first_x + 8].fill(true);
+        assert_eq!(
+            ppu.cgb_line_obj_enabled, expected,
+            "{model:?}, compat={compat}, lcd_double={lcd_double}, cpu_double={cpu_double}"
+        );
+    }
+}
+
+#[test]
 fn cgb_static_spans_match_dot_fetcher() {
     let mut actual = Ppu::new(Model::Cgb(CgbRevision::RevE));
     let mut expected = Ppu::new(Model::Cgb(CgbRevision::RevE));
