@@ -371,9 +371,6 @@ impl SquareChannel {
 
     /// Shift the 1 MHz pipeline. The mixer consumes the delayed third stage.
     fn tick_1mhz_batch(&mut self, ticks: u16) {
-        if ticks == 0 {
-            return;
-        }
         let sample = self.compute_output();
         self.output_pipeline.advance(sample, ticks);
     }
@@ -500,9 +497,6 @@ impl WaveChannel {
     }
 
     fn tick_1mhz_batch(&mut self, ticks: u16) {
-        if ticks == 0 {
-            return;
-        }
         let sample = self.compute_output();
         self.output_pipeline.advance(sample, ticks);
     }
@@ -564,9 +558,6 @@ impl WaveChannel {
             let total_edges = 1 + additional_edges;
 
             self.sample_countdown = sample_period - 1;
-            if self.sample_countdown < 0 {
-                self.sample_countdown = 0;
-            }
             self.current_sample_index =
                 self.current_sample_index.wrapping_add(total_edges as u8) & 0x1F;
             self.wave_position.set(self.current_sample_index);
@@ -592,23 +583,24 @@ impl WaveChannel {
 
         if cycles_left > 0 {
             self.sample_countdown -= cycles_left;
-            if self.sample_countdown < 0 {
-                self.sample_countdown = 0;
-            }
             self.wave_form_just_read.set(false);
         }
 
         self.timer = self.sample_countdown;
     }
+    fn disable(&mut self) {
+        self.enabled = false;
+        self.sample_suppressed.set(true);
+        self.pending_reset = false;
+        self.wave_ram_locked.set(false);
+        self.set_pipeline_sample(0);
+    }
+
     fn clock_length(&mut self) {
         if self.length_enable && (self.length > 0 || self.enabled) {
             self.length = self.length.saturating_sub(1);
             if self.length == 0 {
-                self.enabled = false;
-                self.sample_suppressed.set(true);
-                self.pending_reset = false;
-                self.wave_ram_locked.set(false);
-                self.set_pipeline_sample(0);
+                self.disable();
             }
         }
     }
@@ -720,9 +712,6 @@ impl NoiseChannel {
     }
 
     fn tick_1mhz_batch(&mut self, ticks: u16) {
-        if ticks == 0 {
-            return;
-        }
         let sample = self.compute_output();
         self.output_pipeline.advance(sample, ticks);
     }
@@ -1142,7 +1131,7 @@ impl Apu {
         0.999_958_f32.powf(4_194_304.0 / rate as f32)
     }
 
-    /// Set the playback speed factor; values other than 1.0 disable audio output.
+    /// Set the playback speed factor. Only normal speed (1.0) queues audio.
     pub fn set_speed(&mut self, speed: f32) {
         self.speed_factor = speed;
     }
@@ -1179,7 +1168,10 @@ impl Apu {
         self.audio_out = None;
     }
 
-    /// Push a raw stereo sample into the output queue (bypasses speed gating).
+    /// Queue one raw stereo frame at normal speed.
+    ///
+    /// Drops the frame if output is disabled, playback speed differs from
+    /// 1.0, or the consumer hasn't freed enough space.
     pub fn push_samples(&mut self, left: i16, right: i16) {
         if !self.tracking_audio() {
             return;
@@ -1192,28 +1184,12 @@ impl Apu {
     fn read_mask(addr: u16) -> u8 {
         match addr {
             0xFF10 => 0x80,
-            0xFF11 => 0x3F,
-            0xFF12 => 0x00,
-            0xFF13 => 0xFF,
-            0xFF14 => 0xBF,
-            0xFF16 => 0x3F,
-            0xFF17 => 0x00,
-            0xFF18 => 0xFF,
-            0xFF19 => 0xBF,
+            0xFF11 | 0xFF16 => 0x3F,
+            0xFF12 | 0xFF17 | 0xFF21 | 0xFF22 | 0xFF24 | 0xFF25 => 0x00,
+            0xFF14 | 0xFF19 | 0xFF1E | 0xFF23 => 0xBF,
             0xFF1A => 0x7F,
-            0xFF1B => 0xFF,
             0xFF1C => 0x9F,
-            0xFF1D => 0xFF,
-            0xFF1E => 0xBF,
-            0xFF20 => 0xFF,
-            0xFF21 => 0x00,
-            0xFF22 => 0x00,
-            0xFF23 => 0xBF,
-            0xFF24 => 0x00,
-            0xFF25 => 0x00,
             0xFF26 => 0x70,
-            0xFF15 | 0xFF1F => 0xFF,
-            0xFF30..=0xFF3F => 0x00,
             _ => 0xFF,
         }
     }
@@ -1694,14 +1670,13 @@ impl Apu {
         }
     }
 
-    /// Read an APU register at `addr`.
+    /// Read a sound register or wave RAM at `0xFF10..=0xFF3F`.
+    /// Other addresses return `0xFF`. Use [`Self::read_pcm`] for CGB PCM.
     pub fn read_reg(&mut self, addr: u16) -> u8 {
         self.synchronize_waveforms();
         self.quiet_dots = 0;
         if addr == 0xFF26 {
-            // Process any pending sweep calculation before reading channel status
-            // This is called before reading NR52
-            // Only process if reload_timer has expired (== 0)
+            // An instantaneous sweep can finish between trigger and NR52 read.
             if self.sweep_instant_calc_done
                 && self.sweep_calc_countdown == 0
                 && self.sweep_calc_reload_timer == 0
@@ -1739,8 +1714,11 @@ impl Apu {
             return self.wave_cpu_read(index);
         }
 
-        let idx = (addr - 0xFF10) as usize;
-        self.regs[idx] | Apu::read_mask(addr)
+        self.regs
+            .get(usize::from(addr.wrapping_sub(0xff10)))
+            .copied()
+            .unwrap_or(0xff)
+            | Self::read_mask(addr)
     }
 
     /// Read a PCM output register (0xFF76 / 0xFF77, CGB only).
@@ -1823,44 +1801,42 @@ impl Apu {
         }
     }
 
+    fn raise_envelope_clock(
+        clock: &mut EnvelopeClock,
+        countdown: &mut u8,
+        active: bool,
+        nrx2: u8,
+        volume: u8,
+    ) {
+        let period = nrx2 & 7;
+        if active && *countdown == 0 && period != 0 {
+            Self::set_envelope_clock(clock, true, nrx2 & 8 != 0, volume);
+            *countdown = period;
+        }
+    }
+
     fn handle_div_rising_edge(&mut self) {
-        // Rising edge (secondary event): if countdown is zero, raise clock and reload countdown from period.
-        if self.ch1.active && self.ch1_env_countdown == 0 {
-            let nrx2 = self.regs[0x02]; // NR12
-            if nrx2 & 0x07 != 0 {
-                Apu::set_envelope_clock(
-                    &mut self.ch1_env_clock,
-                    true,
-                    nrx2 & 0x08 != 0,
-                    self.ch1.envelope.volume,
-                );
-                self.ch1_env_countdown = nrx2 & 0x07;
-            }
-        }
-        if self.ch2.active && self.ch2_env_countdown == 0 {
-            let nrx2 = self.regs[0x07]; // NR22
-            if nrx2 & 0x07 != 0 {
-                Apu::set_envelope_clock(
-                    &mut self.ch2_env_clock,
-                    true,
-                    nrx2 & 0x08 != 0,
-                    self.ch2.envelope.volume,
-                );
-                self.ch2_env_countdown = nrx2 & 0x07;
-            }
-        }
-        if self.ch4.enabled && self.ch4.volume_countdown == 0 {
-            let nrx2 = self.regs[NR42_IDX]; // NR42
-            if nrx2 & 0x07 != 0 {
-                Apu::set_envelope_clock(
-                    &mut self.ch4_env_clock,
-                    true,
-                    nrx2 & 0x08 != 0,
-                    self.ch4.envelope.volume,
-                );
-                self.ch4.volume_countdown = nrx2 & 0x07;
-            }
-        }
+        Self::raise_envelope_clock(
+            &mut self.ch1_env_clock,
+            &mut self.ch1_env_countdown,
+            self.ch1.active,
+            self.regs[0x02],
+            self.ch1.envelope.volume,
+        );
+        Self::raise_envelope_clock(
+            &mut self.ch2_env_clock,
+            &mut self.ch2_env_countdown,
+            self.ch2.active,
+            self.regs[0x07],
+            self.ch2.envelope.volume,
+        );
+        Self::raise_envelope_clock(
+            &mut self.ch4_env_clock,
+            &mut self.ch4.volume_countdown,
+            self.ch4.enabled,
+            self.regs[NR42_IDX],
+            self.ch4.envelope.volume,
+        );
     }
 
     /// Tick the DIV-driven APU frame sequencer.
@@ -1996,7 +1972,7 @@ impl Apu {
         }
     }
 
-    /// Write an APU register at `addr`.
+    /// Write a sound register or wave RAM. Ignores addresses outside `0xFF10..=0xFF3F`.
     pub fn write_reg(&mut self, addr: u16, mut val: u8) {
         self.synchronize_waveforms();
         self.quiet_dots = 0;
@@ -2011,24 +1987,16 @@ impl Apu {
             }
         }
 
-        let idx = (addr - 0xFF10) as usize;
-        let old_val = if (0xFF10..=0xFF3F).contains(&addr) {
-            self.regs[idx]
-        } else {
-            0
+        let Some(reg) = self.regs.get_mut(usize::from(addr.wrapping_sub(0xff10))) else {
+            return;
         };
-
-        if addr != 0xFF26 && (0xFF10..=0xFF3F).contains(&addr) {
-            self.regs[idx] = val;
+        let old_val = *reg;
+        if addr != 0xFF26 {
+            *reg = val;
         }
 
         match addr {
             0xFF10 => {
-                // Handle NR10 glitch during ongoing sweep calculation
-                if self.sweep_calc_countdown > 0 || self.sweep_calc_reload_timer > 0 {
-                    // Glitch handling for writes during calculation
-                }
-
                 let old_negate = if matches!(
                     self.cgb_revision(),
                     CgbRevision::Rev0 | CgbRevision::RevA | CgbRevision::RevB | CgbRevision::RevC
@@ -2122,11 +2090,7 @@ impl Apu {
             0xFF1A => {
                 self.ch3.dac_enabled = val & 0x80 != 0;
                 if !self.ch3.dac_enabled {
-                    self.ch3.enabled = false;
-                    self.ch3.wave_ram_locked.set(false);
-                    self.ch3.sample_suppressed.set(true);
-                    self.ch3.pending_reset = false;
-                    self.ch3.set_pipeline_sample(0);
+                    self.ch3.disable();
                     self.mark_pcm_dirty();
                 }
             }
@@ -2145,12 +2109,8 @@ impl Apu {
                 self.ch3
                     .set_sample_length((self.ch3.sample_length & 0x700) | val as u16);
                 if self.ch3.bugged_read_countdown == 1 {
-                    let mut countdown =
+                    self.ch3.sample_countdown =
                         WaveChannel::period_from_sample_length(self.ch3.sample_length) - 1;
-                    if countdown < 0 {
-                        countdown = 0;
-                    }
-                    self.ch3.sample_countdown = countdown;
                 }
             }
             0xFF1E => {
@@ -2590,7 +2550,7 @@ impl Apu {
         }
         self.ch3.wave_position.set(0);
         self.ch3.wave_ram_access_index.set(0);
-        self.ch3.sample_countdown = countdown.max(0);
+        self.ch3.sample_countdown = countdown;
         self.ch3.timer = self.ch3.sample_countdown;
         self.ch3.delay = 0;
         self.ch3.did_tick = false;
@@ -2660,15 +2620,27 @@ impl Apu {
         self.trace_noise_state("trigger", None);
     }
 
+    // A high envelope clock holds the timer until the next DIV fall.
+    // Apply the pending lock before deciding whether to step the volume.
+    // SameBoy v1.0.2, Core/apu.c GB_apu_div_event (Lior Halphon, MIT/Expat).
+    fn step_envelope(clock: &mut EnvelopeClock, nrx2: u8, volume: u8) -> Option<u8> {
+        if !clock.clock {
+            return None;
+        }
+        Self::set_envelope_clock(clock, false, false, 0);
+        if clock.locked || nrx2 & 7 == 0 {
+            return None;
+        }
+        let delta = if nrx2 & 8 != 0 { 1 } else { 15 };
+        Some(volume.wrapping_add(delta) & 15)
+    }
+
     // Adapted from SameBoy v1.0.2, Core/apu.c (GB_apu_div_event).
     // Copyright (c) 2015-2025 Lior Halphon. MIT (Expat).
     fn handle_div_event(&mut self) {
-        // Skip mechanism for when APU was powered on while the DIV APU bit was already set.
-        // Uses a 3-state machine:
-        // - Skip: First event is completely skipped, transitions to Skipped
-        // - Skipped: Frame sequencer advances but length/sweep/envelope are NOT clocked,
-        //            div_divider is NOT incremented, transitions to Inactive
-        // - Inactive: Normal operation
+        // Powering up while the DIV APU bit is high skips one falling
+        // edge. The next edge advances the frame sequencer while the
+        // divider stays at its initial value of one.
         if self.skip_div_event == SkipDivEvent::Skip {
             self.skip_div_event = SkipDivEvent::Skipped;
             return;
@@ -2700,48 +2672,27 @@ impl Apu {
             }
         }
 
-        // Tick envelopes if their clock is high; clear the clock and honor lock state.
-        if self.ch1_env_clock.clock {
-            Apu::set_envelope_clock(&mut self.ch1_env_clock, false, false, 0);
-            if !self.ch1_env_clock.locked {
-                let nr12 = self.regs[0x02];
-                if nr12 & 7 != 0 {
-                    if nr12 & 8 != 0 {
-                        self.ch1.envelope.volume = (self.ch1.envelope.volume + 1) & 0x0F;
-                    } else {
-                        self.ch1.envelope.volume =
-                            (self.ch1.envelope.volume.wrapping_sub(1)) & 0x0F;
-                    }
-                }
-            }
+        if let Some(volume) = Self::step_envelope(
+            &mut self.ch1_env_clock,
+            self.regs[0x02],
+            self.ch1.envelope.volume,
+        ) {
+            self.ch1.envelope.volume = volume;
         }
-        if self.ch2_env_clock.clock {
-            Apu::set_envelope_clock(&mut self.ch2_env_clock, false, false, 0);
-            if !self.ch2_env_clock.locked {
-                let nr22 = self.regs[0x07];
-                if nr22 & 7 != 0 {
-                    if nr22 & 8 != 0 {
-                        self.ch2.envelope.volume = (self.ch2.envelope.volume + 1) & 0x0F;
-                    } else {
-                        self.ch2.envelope.volume =
-                            (self.ch2.envelope.volume.wrapping_sub(1)) & 0x0F;
-                    }
-                }
-            }
+        if let Some(volume) = Self::step_envelope(
+            &mut self.ch2_env_clock,
+            self.regs[0x07],
+            self.ch2.envelope.volume,
+        ) {
+            self.ch2.envelope.volume = volume;
         }
-        if self.ch4_env_clock.clock {
-            Apu::set_envelope_clock(&mut self.ch4_env_clock, false, false, 0);
-            if !self.ch4_env_clock.locked {
-                let nr42 = self.regs[NR42_IDX];
-                if nr42 & 7 != 0 {
-                    if nr42 & 8 != 0 {
-                        self.ch4.current_volume = (self.ch4.current_volume + 1) & 0x0F;
-                    } else {
-                        self.ch4.current_volume = (self.ch4.current_volume.wrapping_sub(1)) & 0x0F;
-                    }
-                    self.ch4.envelope.volume = self.ch4.current_volume;
-                }
-            }
+        if let Some(volume) = Self::step_envelope(
+            &mut self.ch4_env_clock,
+            self.regs[NR42_IDX],
+            self.ch4.current_volume,
+        ) {
+            self.ch4.current_volume = volume;
+            self.ch4.envelope.volume = volume;
         }
 
         // Sweep is clocked when (div_divider & 3) == 3 (128 Hz rate)
@@ -2829,7 +2780,7 @@ impl Apu {
     }
 
     /// Tick sweep-related countdowns. Called during APU run with 1 MHz cycles.
-    fn tick_sweep(&mut self, cycles: u8) {
+    fn tick_sweep(&mut self, mut cycles: u8) {
         if self.sweep_calc_reload_timer > 0 {
             if self.sweep_calc_reload_timer > cycles {
                 self.sweep_calc_reload_timer -= cycles;
@@ -2841,23 +2792,10 @@ impl Apu {
                 self.sweep_calculation_done();
             }
             self.sweep_instant_calc_done = false;
-            let remaining = cycles - self.sweep_calc_reload_timer;
+            cycles -= self.sweep_calc_reload_timer;
             self.sweep_calc_reload_timer = 0;
-
-            // Now tick the calculation countdown
-            if self.sweep_calc_countdown > 0
-                && (self.regs[0x00] & 0x07 != 0 || self.sweep_unshifted)
-            {
-                if self.sweep_calc_countdown > remaining {
-                    self.sweep_calc_countdown -= remaining;
-                } else {
-                    self.sweep_calc_countdown = 0;
-                    self.sweep_calculation_done();
-                }
-            }
-        } else if self.sweep_calc_countdown > 0
-            && (self.regs[0x00] & 0x07 != 0 || self.sweep_unshifted)
-        {
+        }
+        if self.sweep_calc_countdown > 0 && (self.regs[0x00] & 0x07 != 0 || self.sweep_unshifted) {
             if self.sweep_calc_countdown > cycles {
                 self.sweep_calc_countdown -= cycles;
             } else {
@@ -2881,10 +2819,6 @@ impl Apu {
             self.ch2.clock_length();
             self.ch3.clock_length();
             self.ch4.clock_length();
-        }
-        // Note: Sweep is now clocked via div_divider in handle_div_event
-        if step == 7 {
-            // No action here; envelope countdown scheduling is tied to DIV edges below.
         }
     }
 
@@ -2989,7 +2923,7 @@ impl Apu {
             && self.ch3.dac_enabled
         {
             let ticks = if self.double_speed { 1 } else { 2 };
-            self.clock_wave_channel_2mhz_inner(ticks);
+            self.clock_wave_channel_2mhz_inner(ticks as u32);
             self.wave_prestep_deficit = ticks;
         }
     }
@@ -3000,15 +2934,10 @@ impl Apu {
         if adjusted <= 0 {
             return;
         }
-        self.clock_wave_channel_2mhz_inner(adjusted);
+        self.clock_wave_channel_2mhz_inner(adjusted as u32);
     }
 
-    fn clock_wave_channel_2mhz_inner(&mut self, cycles: i32) {
-        if cycles <= 0 {
-            return;
-        }
-
-        let ticks = cycles as u32;
+    fn clock_wave_channel_2mhz_inner(&mut self, ticks: u32) {
         self.ch3.step(ticks, &self.wave_ram);
         if self.ch3.wave_ram_state == 0 && self.ch3.bugged_read_countdown == 0 {
             return;
@@ -3422,9 +3351,7 @@ impl Apu {
                 self.ch3.length = 255;
                 self.ch3.enabled = self.ch3.dac_enabled;
             } else {
-                self.ch3.enabled = false;
-                self.ch3.sample_suppressed.set(true);
-                self.ch3.set_pipeline_sample(0);
+                self.ch3.disable();
             }
         }
         self.mark_pcm_dirty();
