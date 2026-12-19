@@ -1,5 +1,22 @@
 use super::*;
 
+#[test]
+fn register_decode_stops_on_either_side_of_div_through_tac() {
+    let mut timer = Timer::default();
+    let mut flags = 0x80;
+    timer.write(0xff07, 5, &mut flags);
+    timer.step(8, &mut flags);
+    let before = timer.clone();
+    for address in [0xff03, 0xff08] {
+        assert_eq!(timer.read(address), 0xff);
+        timer.write(address, 0, &mut flags);
+        assert_eq!(timer, before);
+        assert_eq!(flags, 0x80);
+    }
+    timer.step(8, &mut flags);
+    assert_eq!(timer.read(0xff05), 1);
+}
+
 // Independent dot model: do not call the optimized step, signal, or
 // increment helpers, including when checking overflow/reload collisions.
 fn step_reference(timer: &mut Timer, cycles: u16, if_reg: &mut u8) {

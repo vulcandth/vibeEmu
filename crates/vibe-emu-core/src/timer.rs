@@ -40,7 +40,7 @@ impl Timer {
         if self.last_signal != self.signal() {
             return 0;
         }
-        let bit = [9, 3, 5, 7][(self.tac & 3) as usize];
+        let bit = Self::divider_bit(self.tac);
         let period = 1u32 << (bit + 1);
         let before_overflow =
             period * (256 - u32::from(self.tima)) - u32::from(self.div) % period - 1;
@@ -136,13 +136,7 @@ impl Timer {
         }
 
         if self.pending_reload.is_none() && self.tma_latch.is_none() {
-            let timer_bit = match self.tac & 0x03 {
-                0x00 => 9,
-                0x01 => 3,
-                0x02 => 5,
-                0x03 => 7,
-                _ => unreachable!(),
-            };
+            let timer_bit = Self::divider_bit(self.tac);
             let lower_mask = (1u16 << (timer_bit + 1)) - 1;
             let low = self.div & lower_mask;
             let to_falling = lower_mask.wrapping_sub(low).wrapping_add(1);
@@ -187,7 +181,7 @@ impl Timer {
                     self.reloading = false;
                     return;
                 }
-                let shift = [10, 4, 6, 8][(self.tac & 3) as usize];
+                let shift = Self::divider_bit(self.tac) + 1;
                 let low = u32::from(self.div) & ((1 << shift) - 1);
                 let to_overflow = ((256 - u32::from(self.tima)) << shift) - low;
                 self.reloading = false;
@@ -252,7 +246,7 @@ impl Timer {
         let selection = self.tac & 3;
         let delayed =
             selection == 0 || (revision == crate::hardware::CgbRevision::RevE && selection != 1);
-        let bit = 1u16 << [9, 3, 5, 7][selection as usize];
+        let bit = 1u16 << Self::divider_bit(self.tac);
         let phase = self.div & (bit * 2 - 1);
         let suppress = delayed && (bit..bit + 4).contains(&phase);
         self.reset_div_inner(if_reg, suppress);
@@ -290,43 +284,20 @@ impl Timer {
         }
     }
 
-    fn timer_bit(&self) -> u8 {
-        match self.tac & 0x03 {
-            0x00 => ((self.div >> 9) & 1) as u8,
-            0x01 => ((self.div >> 3) & 1) as u8,
-            0x02 => ((self.div >> 5) & 1) as u8,
-            0x03 => ((self.div >> 7) & 1) as u8,
-            _ => 0,
-        }
-    }
-
+    // TAC bits 0–1 select the DIV bit whose falling edges clock TIMA.
     #[inline]
-    fn timer_bit_with(div: u16, tac: u8) -> u8 {
-        match tac & 0x03 {
-            0x00 => ((div >> 9) & 1) as u8,
-            0x01 => ((div >> 3) & 1) as u8,
-            0x02 => ((div >> 5) & 1) as u8,
-            0x03 => ((div >> 7) & 1) as u8,
-            _ => 0,
-        }
+    fn divider_bit(tac: u8) -> u8 {
+        [9, 3, 5, 7][usize::from(tac & 3)]
     }
 
     #[inline]
     fn signal(&self) -> bool {
-        if self.tac & 0x04 == 0 {
-            false
-        } else {
-            self.timer_bit() != 0
-        }
+        Self::signal_with(self.div, self.tac)
     }
 
     #[inline]
     fn signal_with(div: u16, tac: u8) -> bool {
-        if tac & 0x04 == 0 {
-            false
-        } else {
-            Self::timer_bit_with(div, tac) != 0
-        }
+        tac & 4 != 0 && div & (1 << Self::divider_bit(tac)) != 0
     }
 }
 
