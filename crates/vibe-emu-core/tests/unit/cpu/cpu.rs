@@ -650,6 +650,121 @@ fn halt_bug() {
     assert_eq!(cpu.pc, 3);
 }
 
+fn before_hblank(opcode: u8, double_speed: bool, dot: u16) -> (Cpu, Mmu) {
+    let model = Model::Cgb(CgbRevision::RevE);
+    let mut cpu = Cpu::new(model);
+    let mut mmu = Mmu::new(model);
+    let mut rom = vec![0; 0x8000];
+    rom[0x100..0x103].copy_from_slice(&[opcode, 0x04, 0x0c]); // INC B, INC C
+    rom[0x143] = 0x80;
+    mmu.load_cart(Cartridge::from_bytes(rom));
+    mmu.write_byte(0xff40, 0);
+    cpu.double_speed = double_speed;
+    mmu.key1 = u8::from(double_speed) << 7;
+    mmu.write_byte(0xff40, 0x91);
+    mmu.ppu.step(dot, &mut mmu.if_reg);
+    assert_eq!(mmu.ppu.mode, 3);
+    mmu.if_reg = 0;
+    mmu.ie_reg = 0;
+    mmu.wram[0][..16].fill(0x5a);
+    for (reg, value) in [
+        (0xff51, 0xc0),
+        (0xff52, 0),
+        (0xff53, 0),
+        (0xff54, 0),
+        (0xff55, 0x80),
+    ] {
+        mmu.write_byte(reg, value);
+    }
+    (cpu, mmu)
+}
+
+#[test]
+fn stop_on_an_hblank_grant_keeps_the_prefetched_byte_at_both_speeds() {
+    for double in [false, true] {
+        let (mut cpu, mut mmu) = before_hblank(0x10, double, 250);
+        mmu.key1 |= 1;
+        cpu.step(&mut mmu);
+        assert_eq!(cpu.double_speed, !double);
+        assert!(!cpu.stopped && !mmu.gdma_active());
+        // A normal-speed grant copies data during STOP with the block
+        // count held. A double-speed grant completes before the switch.
+        assert_eq!(&mmu.ppu.vram[0][..16], &[0x5a; 16]);
+        assert_eq!(mmu.read_byte(0xff55), if double { 0xff } else { 0x80 });
+        assert_eq!(cpu.pc, 0x101);
+        let b = cpu.b;
+        cpu.step(&mut mmu);
+        assert_eq!((cpu.pc, cpu.b), (0x102, b.wrapping_add(1)));
+    }
+}
+
+#[test]
+fn a_double_speed_operand_grant_allows_the_resumed_instruction_before_dma() {
+    let (mut cpu, mut mmu) = before_hblank(0x10, true, 249);
+    mmu.key1 |= 1;
+    let c = cpu.c;
+    cpu.step(&mut mmu);
+    assert!(!cpu.double_speed);
+    assert_eq!(cpu.pc, 0x102);
+    assert_eq!(mmu.read_byte(0xff55), 0);
+    cpu.step(&mut mmu);
+    assert_eq!((cpu.pc, cpu.c), (0x103, c.wrapping_add(1)));
+    assert_ne!(&mmu.ppu.vram[0][..16], &[0x5a; 16]);
+    for _ in 0..9 {
+        cpu.step(&mut mmu);
+    }
+    assert_eq!(cpu.pc, 0x103);
+    assert_eq!(mmu.read_byte(0xff55), 0xff);
+    assert_eq!(&mmu.ppu.vram[0][..16], &[0x5a; 16]);
+}
+
+#[test]
+fn waking_in_hblank_finishes_the_granted_block_before_interrupt_entry() {
+    let (mut cpu, mut mmu) = before_hblank(0x76, false, 242);
+    mmu.ie_reg = 1;
+    cpu.ime = true;
+    cpu.step(&mut mmu);
+    assert!(cpu.halted);
+    for _ in 0..2 {
+        cpu.step(&mut mmu);
+    }
+    assert!(mmu.ppu.in_hblank());
+    mmu.if_reg = 1;
+    cpu.step(&mut mmu);
+    assert!(!cpu.halted);
+    assert!(mmu.gdma_active());
+    assert_eq!(cpu.pc, 0x101);
+    for _ in 0..9 {
+        cpu.step(&mut mmu);
+    }
+    assert_eq!(cpu.pc, 0x40);
+    assert_eq!(mmu.read_byte(cpu.sp), 1);
+    assert_eq!(mmu.read_byte(cpu.sp + 1), 1);
+    assert_eq!(&mmu.ppu.vram[0][..16], &[0x5a; 16]);
+}
+
+#[test]
+fn halt_prefetch_retires_on_the_last_dma_cycle_when_ime_is_clear() {
+    let (mut cpu, mut mmu) = before_hblank(0x76, false, 250);
+    mmu.ie_reg = 1;
+    let b = cpu.b;
+    cpu.step(&mut mmu);
+    assert!(cpu.halted);
+    mmu.if_reg = 1;
+    cpu.step(&mut mmu);
+    assert!(!cpu.halted);
+    for _ in 0..8 {
+        cpu.step(&mut mmu);
+        assert_eq!(cpu.b, b);
+    }
+    assert!(mmu.gdma_active());
+    cpu.step(&mut mmu);
+    assert!(!mmu.gdma_active());
+    assert_eq!((cpu.pc, cpu.b), (0x101, b.wrapping_add(1)));
+    cpu.step(&mut mmu);
+    assert_eq!((cpu.pc, cpu.b), (0x102, b.wrapping_add(2)));
+}
+
 #[test]
 fn stop_speed_switch() {
     // STOP 0x00 ; NOP
