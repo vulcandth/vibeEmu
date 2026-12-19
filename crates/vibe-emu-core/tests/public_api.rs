@@ -311,7 +311,8 @@ fn sgb_views_preserve_pixel_format_and_stride_and_joypad_slots() {
 
 #[test]
 fn v1_fixture_restores_machine_and_keeps_caller_owned_observers() {
-    // Written by the baseline (647414c) after seven NOPs, an SB write and a WRAM edit.
+    // Development build 647414c wrote this after seven NOPs, an SB write and a WRAM edit.
+    // The 0.0.3 in the fixture name was never published to crates.io.
     let archive = include_bytes!("reference_data/state-v1-0.0.3.zip");
     let mut archive = zip::ZipArchive::new(Cursor::new(archive)).unwrap();
     let mut bytes = Vec::new();
