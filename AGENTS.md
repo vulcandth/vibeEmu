@@ -19,6 +19,7 @@ copy of `libmobile` is vendored under `crates/vibe-emu-mobile/vendor/`.
 ## Coding guidelines
 - Use idiomatic Rust (edition 2024). Document new public APIs with Rustdoc where it clarifies hardware behaviour and annotate
   tricky timing or hardware quirks with inline comments.
+- Keep `vibe-emu-core` free of external runtime and build dependencies under every feature. Minimize dev dependencies and limit them to the test harness.
 - If you add dependencies, update `Cargo.toml`, `Cargo.lock`, and any related documentation. Prefer upstream dependencies. Vendor a crate only when a necessary patch cannot be consumed upstream. Changes to vendored crates should be
   isolated to `vendor/` with a clear explanation of why the patch is necessary.
 - Update documentation or CLI help when you change user-facing behaviour.

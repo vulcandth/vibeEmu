@@ -1,15 +1,16 @@
 # Building vibeEmu
 
-This document provides detailed build instructions for vibeEmu on Windows, Linux, and macOS platforms.
+To build just the emulator library, run `cargo build --locked -p vibe-emu-core`.
+The core uses only the Rust standard library. Desktop and Android builds need
+the platform tools below.
 
 ## Prerequisites
 
 ### All Platforms
 
-- **Rust toolchain**: Install the latest stable Rust toolchain from [rustup.rs](https://rustup.rs/).
-  The desktop dependency stack requires Rust 1.95 or newer; the standalone core
-  requires Rust 1.88 or newer.
-- **Git**: For cloning the repository
+- Install stable Rust with [rustup](https://rustup.rs/). The desktop
+  dependencies require Rust 1.95 or newer. The standalone core requires 1.88.
+- Install Git to clone the repository.
 
 ### Windows
 
@@ -35,6 +36,8 @@ sudo apt-get install -y \
     libx11-dev \
     libgtk-3-dev \
     libasound2-dev \
+    libfontconfig1-dev \
+    libudev-dev \
     pkg-config
 ```
 
@@ -46,6 +49,8 @@ sudo dnf install -y \
     libX11-devel \
     gtk3-devel \
     alsa-lib-devel \
+    fontconfig-devel \
+    systemd-devel \
     pkg-config
 ```
 
@@ -56,6 +61,8 @@ sudo pacman -S \
     libx11 \
     gtk3 \
     alsa-lib \
+    fontconfig \
+    systemd \
     pkg-config
 ```
 
@@ -131,9 +138,14 @@ cargo build -p vibe-emu-ui --release
 
 ### Build Configurations
 
+The desktop build compiles the bundled LGPL v3 copy of
+[libmobile](crates/vibe-emu-mobile/vendor/libmobile-0.2.2/) by default.
+To rebuild the application with a modified copy, set `LIBMOBILE_SRC_DIR`
+to its source directory before running `cargo build -p vibe-emu-ui`.
+
 #### Without Mobile Adapter GB Support
 
-If you don't need Mobile Adapter GB support or want to avoid the C toolchain requirement:
+To build the desktop app without linking libmobile, run
 
 ```bash
 cargo build -p vibe-emu-ui --no-default-features
@@ -141,14 +153,14 @@ cargo build -p vibe-emu-ui --no-default-features
 
 #### Using System libmobile
 
-If you have `libmobile` installed on your system and prefer to use it instead of the bundled version:
+To link an installed copy, run
 
 ```bash
 cargo build -p vibe-emu-ui --no-default-features --features mobile-system
 ```
 
-**Note**: This requires `libmobile` to be installed and discoverable by the
-linker. If needed, set `LIBMOBILE_LIB_DIR=/path/to/libdir` before building.
+If the library is outside the linker's search path, set
+`LIBMOBILE_LIB_DIR=/path/to/libdir` before building.
 
 ## Running
 
@@ -228,9 +240,18 @@ cargo build --release -j 2
 
 ### Running Tests
 
-Use stable Rust and put `curl` on `PATH` for the first run. The core tests
+Use stable Rust and put `curl` on `PATH` for the first run. The ZIP reader
+in the test harness requires Rust 1.89 or newer. The core tests
 download missing suites into `crates/vibe-emu-core/test_roms/` and reuse
 them on later runs. The emulator itself never invokes `curl`.
+
+Keep external crates in the core's `[dev-dependencies]` section. To check
+the consumer build, run the following command. Only `vibe-emu-core` should
+appear, even with every feature enabled.
+
+```bash
+cargo tree --locked -p vibe-emu-core --target all --all-features --edges normal,build
+```
 
 ```bash
 # Test all crates
@@ -258,6 +279,24 @@ Run Clippy linter:
 ```bash
 cargo clippy --workspace --all-targets -- -D warnings
 ```
+
+## Releasing the core
+
+Use the last [published crate](https://crates.io/crates/vibe-emu-core/versions)
+as the starting point for release notes and migration advice. A version that
+only appeared in a development manifest is not a release.
+
+1. Check out the tested commit on `main` with a clean working tree. Check
+   `cargo package --list --locked -p vibe-emu-core` for missing fixtures or
+   unintended files. Run `cargo publish --dry-run --locked -p vibe-emu-core`.
+2. Once approved for publication, create and verify a signed, annotated Git
+   tag for the version in the core manifest. For 0.1.0, run
+   `git tag -s core-v0.1.0 -m 'vibe-emu-core 0.1.0'` and
+   `git verify-tag core-v0.1.0`. Confirm the tag points at the tested commit.
+3. From that same commit, use an authorized crates.io account to run
+   `cargo publish --locked -p vibe-emu-core`. Check that crates.io lists the
+   version, then push that tag with `git push origin refs/tags/core-v0.1.0`.
+   Check the signature on GitHub and the API docs on docs.rs.
 
 ## Manual Release Binary Workflows (GitHub Actions)
 
