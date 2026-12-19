@@ -84,7 +84,8 @@ fn legacy_stop_bus_grants_survive_restore_and_release_on_wake() {
 #[test]
 fn invalid_fetch_phases_are_rejected_before_the_ppu_runs() {
     let mut gb = machine(Model::default(), 0, 0);
-    let state = gb.save_state().unwrap();
+    let created = std::time::SystemTime::UNIX_EPOCH;
+    let state = gb.save_state_at(created).unwrap();
     for (bg, obj) in [(7, 1), (255, 1), (0, 0), (6, 6), (1, 255)] {
         let bad = edited_state(&state, |json| {
             let ppu = &mut json["machine"]["mmu"]["ppu"];
@@ -93,7 +94,10 @@ fn invalid_fetch_phases_are_rejected_before_the_ppu_runs() {
             ppu["mode3_obj_fetch_stage"] = obj.into();
         });
         assert!(gb.load_state(&bad).is_err(), "BG={bg} OBJ={obj}");
-        assert_eq!(gb.save_state().unwrap(), state);
+        assert!(
+            gb.save_state_at(created).unwrap() == state,
+            "BG={bg} OBJ={obj}"
+        );
     }
 }
 
