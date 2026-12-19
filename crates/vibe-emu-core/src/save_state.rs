@@ -1,6 +1,28 @@
-//! Save-state format v1. Host paths, debugger settings and external devices are
-//! never read from a snapshot. Decode and validate a candidate before replacing
-//! a running machine; cartridge RAM is always part of the restored state.
+//! Save and resume a machine from a versioned byte buffer.
+//!
+//! A checkpoint includes cartridge RAM and the clock's fractional progress.
+//! Loading one can rewind in-game saves. The next [`GameBoy::flush_battery`]
+//! writes the restored RAM and clock to the current save path. For exchanging
+//! battery data with other emulators, use [`GameBoy::export_sav`] instead.
+//!
+//! ```
+//! use std::time::UNIX_EPOCH;
+//! use vibe_emu_core::{Cartridge, GameBoy, Model, save_state};
+//!
+//! # fn main() -> std::io::Result<()> {
+//! let mut gb = GameBoy::new(Model::default());
+//! gb.load_cart(Cartridge::from_bytes(vec![0; 32 * 1024]));
+//! let initial = gb.save_state_at(UNIX_EPOCH)?;
+//! assert_eq!(save_state::metadata(&initial)?.cycles, 0);
+//!
+//! gb.step();
+//! let after_step = gb.save_state_at(UNIX_EPOCH)?;
+//! gb.load_state(&initial)?;
+//! gb.step();
+//! assert_eq!(gb.save_state_at(UNIX_EPOCH)?, after_step);
+//! # Ok(())
+//! # }
+//! ```
 
 use crate::{gameboy::GameBoy, hardware::Model};
 use checksum::sha256;
@@ -70,6 +92,10 @@ pub(crate) fn invalid(message: &str) -> io::Error {
 }
 
 /// Content identity of the currently loaded ROM (including debugger patches).
+///
+/// # Errors
+///
+/// Fails if the machine has no cartridge.
 pub fn rom_identity(gb: &GameBoy) -> io::Result<String> {
     Ok(digest(&loaded_cartridge(gb)?.rom))
 }
@@ -96,7 +122,15 @@ fn payload(bytes: &[u8]) -> io::Result<&[u8]> {
     Ok(payload)
 }
 
-/// Inspect metadata without restoring the machine.
+/// Read a checkpoint's metadata without constructing a machine.
+///
+/// This reads the full payload to verify the checksum. It skips decoding
+/// the hardware fields. Use [`GameBoy::prepare_state`] to check that this
+/// particular machine can restore the state.
+///
+/// # Errors
+///
+/// Rejects invalid headers, lengths, checksums and malformed metadata.
 pub fn metadata(bytes: &[u8]) -> io::Result<Metadata> {
     struct Header {
         metadata: Metadata,
@@ -189,6 +223,8 @@ impl GameBoy {
     /// # Errors
     /// Rejects malformed or incompatible data, including a different ROM
     /// hash, boot ROM, hardware revision, SGB mode, or invalid device state.
+    /// The current machine needs a cartridge and a portable serial endpoint.
+    /// A failure to start the decoder thread also returns an error.
     pub fn prepare_state(&self, bytes: &[u8]) -> io::Result<Box<GameBoy>> {
         if !self.mmu.serial.state_supported() {
             return Err(invalid(

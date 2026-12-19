@@ -4,6 +4,20 @@
 //! access restrictions on VRAM/OAM. It never drives either bus, advances time,
 //! consumes device read effects or triggers a watchpoint. Physical regions
 //! expose their backing bytes independently of the active mapping.
+//!
+//! ```
+//! use vibe_emu_core::{GameBoy, Model, debug::Region};
+//!
+//! # fn main() -> Result<(), Box<dyn std::error::Error>> {
+//! let mut gb = GameBoy::new(Model::default());
+//! gb.edit().write_u16(0xc000, 0x1234)?;
+//! let view = gb.inspect();
+//! assert_eq!(view.peek(0xc000), 0x34);
+//! assert_eq!(&view.region(Region::WorkRam(0)).unwrap()[..2], &[0x34, 0x12]);
+//! assert_eq!(gb.elapsed_dots(), 0);
+//! # Ok(())
+//! # }
+//! ```
 
 use crate::{
     GameBoy,
@@ -401,6 +415,10 @@ impl Editor<'_> {
     /// Patch the visible ROM/RAM byte, or apply the normal register effect for
     /// I/O and cartridge RAM. No CPU cycles elapse. A disabled SRAM write is
     /// ignored by its mapper. ROM changes affect subsequent state identity.
+    ///
+    /// # Errors
+    ///
+    /// Fails for an absent ROM byte or unusable memory at `0xfea0..=0xfeff`.
     pub fn write(&mut self, address: u16, value: u8) -> Result<(), EditError> {
         self.0
             .mmu
@@ -410,6 +428,10 @@ impl Editor<'_> {
     /// Write a little-endian word at a mapped address, wrapping at 0xffff.
     /// Preflights both byte addresses so an unmapped byte leaves memory unchanged.
     /// Each accepted I/O byte has the same device effects as [`Self::write`].
+    ///
+    /// # Errors
+    ///
+    /// Returns the first address rejected by the mapped write checks.
     pub fn write_u16(&mut self, address: u16, value: u16) -> Result<(), EditError> {
         let next = address.wrapping_add(1);
         for byte in [address, next] {
@@ -429,6 +451,10 @@ impl Editor<'_> {
     /// Write a contiguous physical region without changing mapper registers or
     /// generating CPU bus traffic. Bounds are checked before any byte is changed.
     /// ROM and boot edits change the identity used to validate save states.
+    ///
+    /// # Errors
+    ///
+    /// Fails if the selected storage is absent or the write exceeds its bounds.
     pub fn write_region(
         &mut self,
         region: Region,

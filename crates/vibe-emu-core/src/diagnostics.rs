@@ -12,13 +12,16 @@ pub enum Level {
     Warn,
 }
 
-/// Sink that receives log messages emitted by the emulator core.
+/// Process-wide receiver for messages from every machine.
+///
+/// The core calls the sink synchronously on the emitting thread. Copy or
+/// format the borrowed arguments inside [`Self::log`] if you need them later.
 ///
 /// # Examples
 ///
 /// ```
 /// use std::fmt;
-/// use vibe_emu_core::diagnostics::{Level, LogSink, try_set_log_sink};
+/// use vibe_emu_core::diagnostics::{Level, LogSink, has_log_sink, try_set_log_sink};
 ///
 /// struct PrintSink;
 ///
@@ -27,6 +30,10 @@ pub enum Level {
 ///         eprintln!("[{target}] {level:?}: {args}");
 ///     }
 /// }
+///
+/// assert!(try_set_log_sink(Box::new(PrintSink)).is_ok());
+/// assert!(has_log_sink());
+/// assert!(try_set_log_sink(Box::new(PrintSink)).is_err());
 /// ```
 pub trait LogSink: Send + Sync + 'static {
     /// Receive a single log message at the given severity `level` from `target`.
@@ -35,27 +42,11 @@ pub trait LogSink: Send + Sync + 'static {
 
 static LOG_SINK: OnceLock<Box<dyn LogSink>> = OnceLock::new();
 
-/// Attempt to install a global log sink.
+/// Install a [`LogSink`] for the lifetime of the process.
 ///
-/// Returns `Err(sink)` if a sink has already been installed.
+/// # Errors
 ///
-/// # Examples
-///
-/// ```
-/// use std::fmt;
-/// use vibe_emu_core::diagnostics::{Level, LogSink, try_set_log_sink};
-///
-/// struct PrintSink;
-///
-/// impl LogSink for PrintSink {
-///     fn log(&self, _level: Level, target: &'static str, args: fmt::Arguments) {
-///         eprintln!("[{target}] {args}");
-///     }
-/// }
-///
-/// // Install once at startup. A second call would return Err.
-/// let _ = try_set_log_sink(Box::new(PrintSink));
-/// ```
+/// Returns the supplied sink unchanged if another sink is already installed.
 pub fn try_set_log_sink(sink: Box<dyn LogSink>) -> Result<(), Box<dyn LogSink>> {
     LOG_SINK.set(sink)
 }

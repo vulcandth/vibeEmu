@@ -83,13 +83,15 @@ state_enum!(CgbRevision {
 
 impl CgbRevision {
     #[inline]
-    /// Returns whether this revision supports the DE window behavior.
+    /// Whether the PPU keeps the tile-map fetch's Y coordinate for tile data.
+    /// CGB-D and CGB-E use this timing when SCY changes mid-fetch.
     pub const fn supports_de_window(self) -> bool {
         matches!(self, CgbRevision::RevD | CgbRevision::RevE)
     }
 
     #[inline]
-    /// Returns whether this revision exhibits the PCM mask glitch.
+    /// Whether inactive channels can mask their samples in PCM12 and PCM34
+    /// reads on early Color hardware (CGB-0 through CGB-C).
     pub const fn has_pcm_mask_glitch(self) -> bool {
         matches!(
             self,
@@ -100,9 +102,17 @@ impl CgbRevision {
 
 /// Hardware model and revision of the emulated system.
 ///
-/// Combines the system family with its board/silicon revision
-/// into a single typed value. This eliminates the `cgb: bool` parameter that
-/// was previously threaded through every constructor.
+/// Defaults to a DMG-C. The model selects hardware timing independently of
+/// the cartridge. A monochrome game can run on Color hardware, for example.
+///
+/// ```
+/// use vibe_emu_core::{Model, hardware::CgbRevision};
+///
+/// let model = Model::Cgb(CgbRevision::RevD);
+/// assert!(model.is_cgb());
+/// assert_eq!(model.clock_hz(), 4_194_304);
+/// assert_eq!(Model::Sgb.clock_hz(), 4_295_454);
+/// ```
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub enum Model {
     /// Original Game Boy (DMG) with the given board revision.

@@ -1,15 +1,21 @@
-//! Cycle-accurate Game Boy / Game Boy Color emulation core.
+//! Run Game Boy and Game Boy Color software from Rust.
 //!
-//! This crate contains the platform-agnostic emulator logic (CPU/MMU/PPU/APU/etc).
-//! Frontends (desktop UI, mobile) live in separate crates and drive the core via
-//! the [`gameboy`] facade.
-
+//! Start with [`Cartridge::try_from_bytes`] or [`Cartridge::from_file`], select
+//! a [`Model`] and call [`GameBoy::with_cartridge`]. The host provides user
+//! input, audio playback and display. The core uses only the standard library.
 //!
-//! Use [`GameBoy::step`] for one CPU boundary, [`GameBoy::run_for_dots`] for
-//! a bounded interval, and [`GameBoy::inspect`] for side-effect-free reads.
-//! [`debug`] describes physical memory, register edits and per-machine observations.
-//! [`save_state`] is the portable checkpoint interface. Filesystem-backed slots
-//! are available with the default `state-store` feature.
+//! - For a player, use [`GameBoy::run_until_frame`] and check [`gameboy::RunStop`].
+//!   Pace the host with the elapsed LCD dots and [`Model::clock_hz`].
+//! - For a debugger, use [`GameBoy::step`] or [`GameBoy::run_until`] and inspect
+//!   state with [`GameBoy::inspect`]. See [`debug`] for memory and register edits.
+//! - Exchange a game's battery save with [`GameBoy::export_sav`] and
+//!   [`GameBoy::import_sav`]. Use [`GameBoy::save_state`] and [`GameBoy::load_state`]
+//!   to resume the complete machine, including cartridge RAM.
+//!
+//! The default `state-store` feature adds filesystem slots with undo. Buffer
+//! APIs work with default features disabled. The optional `cpu-trace`,
+//! `apu-trace` and `ppu-trace` features send trace records to a
+//! [`diagnostics::LogSink`].
 //!
 //! ## Play a frame
 #![doc = "```"]
@@ -78,7 +84,7 @@ mod persistence;
 /// LR35902 CPU core.
 mod cpu;
 
-/// High-level facade that wires the CPU and MMU into a single machine.
+/// Machine setup, controls, video frames and execution stops.
 pub mod gameboy;
 
 pub use cartridge::Cartridge;

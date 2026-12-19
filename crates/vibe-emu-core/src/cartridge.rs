@@ -51,7 +51,7 @@ pub enum BatteryClock {
 /// Memory Bank Controller type decoded from the cartridge header.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum MbcType {
-    /// No MBC; direct ROM access only.
+    /// Direct ROM mapping with optional unbanked RAM.
     NoMbc,
     /// MBC1 mapper.
     Mbc1,
@@ -59,7 +59,7 @@ pub enum MbcType {
     Mbc2,
     /// MBC3 mapper (may include RTC).
     Mbc3,
-    /// MBC30 mapper (MBC3 variant with larger RAM).
+    /// MBC3 variant selected for ROMs over 2 MiB or RAM over 32 KiB.
     Mbc30,
     /// MBC5 mapper.
     Mbc5,
@@ -100,7 +100,11 @@ pub enum RtcSnapshot {
     },
 }
 
-/// A loaded Game Boy cartridge including ROM, RAM, and MBC state.
+/// Game image, memory bank controller, RAM and optional clock.
+///
+/// Use [`Self::from_file`] to read an adjacent battery save automatically,
+/// or [`Self::try_from_bytes`] and [`Self::import_sav`] for host-managed
+/// storage. Insert the cartridge with [`crate::GameBoy::with_cartridge`].
 #[derive(Debug)]
 pub struct Cartridge {
     /// Raw ROM data.
@@ -773,8 +777,7 @@ impl Cartridge {
 
     /// Load a cartridge from raw bytes and pre-allocate `ram_size` bytes of RAM.
     ///
-    /// Useful in tests where you want to supply a specific RAM size rather than
-    /// relying on the header.
+    /// Overrides the header's RAM size for tests using synthetic ROMs.
     ///
     /// # Examples
     ///
@@ -821,7 +824,7 @@ impl Cartridge {
     /// ```
     /// use vibe_emu_core::cartridge::Cartridge;
     ///
-    /// // A minimal ROM: 32 KiB of zeroes is enough for a NoMbc cartridge.
+    /// // A 32 KiB image filled with zeros selects an unbanked cartridge.
     /// let rom = vec![0u8; 0x8000];
     /// let cart = Cartridge::from_bytes(rom);
     /// assert!(!cart.supports_cgb()); // no CGB flag set in header
@@ -1566,7 +1569,8 @@ impl Cartridge {
     /// Changing the rate rescales the elapsed whole ticks, rounding down, and
     /// clears any sub-tick SGB clock-conversion remainder. Save states preserve
     /// the rate and exact phase. Older states restore the nominal rate.
-    /// Battery images store the fraction of a second independently of the rate.
+    /// Native [`BatteryImage`] buffers preserve subsecond progress. Portable
+    /// `.sav` files have whole-second precision.
     /// Set the offset before [importing](Self::import_battery) a battery image
     /// to apply it to [`BatteryClock::CatchUpTo`] as well as future execution.
     ///

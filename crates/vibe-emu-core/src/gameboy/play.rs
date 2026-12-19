@@ -32,6 +32,11 @@ impl std::error::Error for BootRomError {}
 /// Validate a boot image for the selected hardware, expanding the omitted
 /// cartridge-header page in compact CGB/AGB dumps. This checks image size only.
 /// An expanded image can be passed to this function again.
+///
+/// # Errors
+///
+/// Monochrome models require 256 bytes. Color and Advance models accept
+/// 2,048 bytes (compact) or 2,304 bytes (including the unmapped page).
 pub fn normalize_boot_rom(model: Model, mut image: Vec<u8>) -> Result<Vec<u8>, BootRomError> {
     match (model.is_cgb(), image.len()) {
         (false, 0x100) | (true, 0x900) => {}
@@ -54,8 +59,21 @@ pub enum FrameSource {
     GameArea,
 }
 
-/// Borrowed row-major 0x00RRGGBB pixels. The top byte carries no alpha.
-/// The machine can advance or reset after the borrow ends.
+/// Borrowed row-major `0x00RRGGBB` pixels. The top byte carries no alpha.
+/// Call [`Self::rows`] to skip padding or [`Self::copy_to`] for an owned
+/// copy that survives the next frame.
+///
+/// ```
+/// use vibe_emu_core::{GameBoy, Model, gameboy::FrameSource};
+///
+/// let gb = GameBoy::new(Model::Sgb);
+/// let area = gb.frame(FrameSource::GameArea);
+/// assert_eq!(area.dimensions(), (160, 144));
+/// assert_eq!(area.stride(), 256); // The border is still in the backing buffer.
+/// let mut pixels = Vec::new();
+/// area.copy_to(&mut pixels);
+/// assert_eq!(pixels.len(), 160 * 144);
+/// ```
 #[derive(Clone, Copy, Debug)]
 pub struct FrameView<'a> {
     pixels: &'a [u32],
@@ -155,6 +173,14 @@ pub enum Button {
 }
 
 /// A complete set of pressed buttons. The default releases all switches.
+///
+/// ```
+/// use vibe_emu_core::gameboy::{Button, Buttons};
+///
+/// let keys = Buttons::default().with(Button::A, true).with(Button::Right, true);
+/// assert_eq!(keys.active_low(), 0xee);
+/// assert_eq!(keys.with(Button::Right, false), Buttons::from_active_low(0xef));
+/// ```
 #[derive(Clone, Copy, Default, Debug, PartialEq, Eq)]
 pub struct Buttons(u8);
 
@@ -172,7 +198,8 @@ impl Buttons {
             self.0 & !mask
         })
     }
-    /// Return the active-low hardware encoding in Right/Left/Up/Down/A/B/Select/Start order.
+    /// Return the active-low mask. Bits 0 through 7 correspond to Right,
+    /// Left, Up, Down, A, B, Select and Start, respectively.
     pub const fn active_low(self) -> u8 {
         !self.0
     }
@@ -195,6 +222,10 @@ impl GameBoy {
     }
     /// Create an empty console in power-on state with a validated boot image,
     /// or post-boot state when `boot` is `None`. Insert a cartridge with [`Self::load_cart`].
+    ///
+    /// # Errors
+    ///
+    /// Fails if [`normalize_boot_rom`] rejects the supplied image size.
     pub fn from_boot_rom(model: Model, boot: Option<Vec<u8>>) -> Result<Self, BootRomError> {
         Ok(if let Some(image) = boot {
             let image = normalize_boot_rom(model, image)?;
@@ -209,8 +240,9 @@ impl GameBoy {
     pub fn model(&self) -> Model {
         self.model
     }
-    /// Elapsed LCD dot periods, including HALT and STOP. Double CPU speed does
-    /// not double this counter. Use the model clock for wall-time conversion.
+    /// Elapsed LCD dot periods, including HALT and STOP. CPU double speed
+    /// leaves the dot rate unchanged. Divide by [`Model::clock_hz`] for
+    /// emulated seconds. Reset and state loads can move this counter back.
     pub fn elapsed_dots(&self) -> u64 {
         self.cpu.cycles
     }
@@ -246,7 +278,11 @@ impl GameBoy {
     ) -> Option<crate::cartridge::BatteryImage> {
         self.cartridge()?.export_battery(timestamp)
     }
-    /// Apply a host-managed battery image. A missing cartridge or incompatible image returns an error.
+    /// Apply the separate RAM and clock buffers from [`Self::export_battery`].
+    ///
+    /// # Errors
+    ///
+    /// Fails if the cartridge is missing or the image is incompatible.
     pub fn import_battery(
         &mut self,
         image: &crate::cartridge::BatteryImage,
@@ -353,6 +389,10 @@ impl GameBoy {
     }
     /// Atomically replace the file-backed cartridge's `.sav` with SRAM and
     /// any clock data. Does nothing for a memory-only or absent cartridge.
+    ///
+    /// # Errors
+    ///
+    /// Propagates filesystem errors while writing or replacing the save.
     pub fn flush_battery(&mut self) -> std::io::Result<()> {
         if let Some(cart) = self.mmu.cart.as_mut() {
             cart.save_ram()?;

@@ -57,10 +57,11 @@ pub(crate) struct BootHandoffSnapshot {
     pub apu: ApuBootSnapshot,
 }
 
-/// High-level emulator facade representing a single Game Boy / Game Boy Color.
+/// One emulated console, including its cartridge and connected devices.
 ///
-/// `GameBoy` owns the CPU and MMU and provides constructors for common initial
-/// states (post-boot vs. power-on) across DMG/CGB modes and hardware revisions.
+/// Use [`Self::with_cartridge`] to start a game or [`Self::new`] for an empty
+/// machine. Advance it with [`Self::step`] or [`Self::run_until_frame`]. Each
+/// machine keeps its own clock, input, observers and watchpoints.
 #[derive(Debug)]
 pub struct GameBoy {
     /// CPU core.
@@ -139,10 +140,11 @@ impl GameBoy {
         }
     }
 
-    /// Creates a machine initialized to an approximate power-on state.
+    /// Create an empty machine at power-on with the program counter at zero.
     ///
-    /// This is intended for executing a boot ROM. If you are skipping the boot
-    /// ROM, prefer [`Self::new`].
+    /// Power-on values are approximate. To install a boot image, use
+    /// [`Self::from_boot_rom`] or [`Self::with_cartridge`]. To skip boot,
+    /// prefer [`Self::new`].
     pub fn new_power_on(model: Model) -> Self {
         Self {
             cpu: Cpu::new_power_on(),
@@ -169,10 +171,10 @@ impl GameBoy {
 
     /// Run an isolated SGB startup and retain only its first completed border.
     ///
-    /// This implements "GBC + initial SGB border": the main machine's CPU,
-    /// RAM, cartridge saves, RTC and boot ROM are not advanced or changed.
+    /// Requires Color hardware and a cartridge marked for both CGB and SGB.
+    /// The main machine keeps its CPU state, RAM, saves, RTC and boot ROM.
     /// The donor has no save paths, audio output, input or serial connection.
-    /// `boot_rom` is the SGB (not CGB) boot ROM; `None` skips its execution.
+    /// Supply an SGB boot image in `boot_rom` or pass `None` to skip it.
     /// A 600-frame limit matches SameBoy's border-borrowing window. The dot
     /// budget also bounds broken ROMs that never reach a frame boundary.
     /// Returns false for an ineligible ROM, timeout or CPU fault.

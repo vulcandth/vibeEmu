@@ -27,9 +27,10 @@ impl Default for SerialTransferClock {
     }
 }
 
-/// Endpoint abstraction for the Game Boy link cable.
+/// A link cable endpoint installed with [`crate::GameBoy::replace_link`].
 ///
-/// Implementations may simulate a remote peer or bridge to an external system.
+/// For a local device, implement [`Self::transfer`]. For a remote peer,
+/// override [`Self::try_transfer`] so a pending reply can yield to the host.
 ///
 /// # Examples
 ///
@@ -48,15 +49,17 @@ pub trait LinkPort: Send {
     /// Advance a host-driven peripheral by elapsed emulated dots.
     fn advance_time(&mut self, _dots: u32, _clock_hz: u32) {}
 
-    /// Return a portable stub configuration, or None for an external session.
-    /// Custom endpoints are conservatively excluded from save states.
+    /// Return `Some(false)` for an open line or `Some(true)` for loopback.
+    /// On restore these become a [`NullLinkPort`]. The default, `None`,
+    /// blocks saving and restoring while the endpoint is attached.
     fn save_state_stub(&self) -> Option<bool> {
         None
     }
 
     /// Whether the host must observe each CPU instruction, for example to
     /// publish a network timestamp before starting a transfer. Custom endpoints
-    /// default to conservative polling; self-contained endpoints may opt out.
+    /// receive a [`crate::gameboy::RunStop::Serial`] yield at instruction
+    /// boundaries even while idle. A self-contained device can return `false`.
     fn requires_instruction_polling(&self) -> bool {
         true
     }
@@ -67,8 +70,8 @@ pub trait LinkPort: Send {
 
     /// Attempt to transfer a byte over the link without blocking.
     ///
-    /// Returns `Some(byte)` once the partner byte is available; otherwise
-    /// returns `None` and the transfer should be retried later.
+    /// Return `Some(byte)` when a reply is available or `None` to retry
+    /// later. The default calls [`Self::transfer`] synchronously.
     fn try_transfer(&mut self, byte: u8) -> Option<u8> {
         Some(self.transfer(byte))
     }

@@ -3,19 +3,17 @@ use std::fmt;
 use std::sync::Arc;
 use std::sync::atomic::{AtomicU32, AtomicUsize, Ordering};
 
-/// Single-producer / single-consumer ring buffer of stereo i16 frames.
+/// Read end of a lock-free queue of stereo `i16` frames.
 ///
-/// Intended for the emulator thread (producer) feeding an audio callback thread
-/// (consumer) without locks.
-///
-/// This queue is *lossy* when full: new pushes are dropped.
+/// Move the consumer returned by [`crate::GameBoy::enable_audio`] to the
+/// audio callback. [`Self::pop_stereo`] returns `None` when the queue is empty.
 pub struct AudioConsumer {
     tail: Cell<usize>,
     cached_head: Cell<usize>,
     inner: Arc<Inner>,
 }
 
-/// Producer end of the audio ring buffer; driven by the emulator thread.
+/// Write end of the audio queue. A full queue drops new frames.
 pub struct AudioProducer {
     head: Cell<usize>,
     cached_tail: Cell<usize>,
@@ -68,9 +66,10 @@ impl Inner {
 /// ```
 /// use vibe_emu_core::audio_queue::audio_queue;
 ///
-/// let (producer, consumer) = audio_queue(4096);
+/// let (producer, consumer) = audio_queue(1);
 ///
-/// producer.push_stereo(100, -100);
+/// assert!(producer.push_stereo(100, -100));
+/// assert!(!producer.push_stereo(200, -200)); // Full. The first pair stays queued.
 /// assert_eq!(consumer.pop_stereo(), Some((100, -100)));
 /// assert_eq!(consumer.pop_stereo(), None); // queue is now empty
 /// ```
