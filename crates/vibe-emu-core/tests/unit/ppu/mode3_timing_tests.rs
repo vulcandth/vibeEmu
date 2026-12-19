@@ -823,8 +823,10 @@ fn paired_oam_scan_matches_dot_phases() {
     for model in [
         Model::Dmg(DmgRevision::Rev0),
         Model::default(),
+        Model::Mgb,
         Model::Cgb(CgbRevision::RevC),
         Model::Cgb(CgbRevision::RevE),
+        Model::Agb,
     ] {
         for seed in 0..512usize {
             let make = || {
@@ -851,6 +853,9 @@ fn paired_oam_scan_matches_dot_phases() {
                 clock = (clock + [1, 2, 4, 7, 16, 33][(iteration + seed) % 6]).min(80);
                 for ppu in [&mut actual, &mut reference] {
                     ppu.mode_clock = clock;
+                    ppu.stop_buses.oam = (iteration + seed) % 13 == 0;
+                    ppu.mgb_halted_dma_bus = (model == Model::Mgb && (iteration + seed) % 5 == 0)
+                        .then_some([ppu.ly + 16, 3]);
                     ppu.oam_dma_current_dest = if (iteration + seed) % 7 == 0 {
                         (clock % 160 + 1) as u8
                     } else {
@@ -890,12 +895,39 @@ fn paired_oam_scan_matches_dot_phases() {
                     )
                 );
                 assert_eq!(actual.sprite_count, reference.sprite_count);
+                assert_eq!(actual.oam_large_at_entry, reference.oam_large_at_entry);
                 for (a, b) in actual.line_sprites.iter().zip(&reference.line_sprites) {
                     assert_eq!((a.x, a.y, a.oam_index), (b.x, b.y, b.oam_index));
                 }
                 iteration += 1;
             }
         }
+    }
+}
+
+#[test]
+fn complete_oam_scan_preserves_hardware_priority_and_the_last_bus_word() {
+    for (model, opri, expected) in [
+        (Model::Cgb(CgbRevision::RevE), 0, [0, 1, 2]),
+        (Model::Cgb(CgbRevision::RevE), 1, [1, 2, 0]),
+        (Model::default(), 0, [1, 2, 0]),
+    ] {
+        let mut ppu = Ppu::new(model);
+        ppu.opri = opri;
+        ppu.ly = 0;
+        ppu.oam[..12].copy_from_slice(&[16, 80, 0, 0, 16, 40, 0, 0, 16, 40, 0, 0]);
+        ppu.oam[OAM_SIZE - 4..].copy_from_slice(&[200, 23, 0, 0]);
+        ppu.set_mode(MODE_OAM);
+        ppu.oam[0] = 200; // Entry zero has already driven Y/X.
+        ppu.mode_clock = MODE2_CYCLES;
+        ppu.oam_scan_advance();
+        ppu.oam_scan_finalize();
+        assert_eq!((ppu.mode2_y_bus, ppu.mode2_x_bus), (200, 23));
+        assert_eq!(ppu.sprite_count, 3);
+        assert_eq!(
+            expected,
+            std::array::from_fn(|i| ppu.line_sprites[i].oam_index)
+        );
     }
 }
 

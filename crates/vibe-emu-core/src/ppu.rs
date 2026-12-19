@@ -1717,29 +1717,45 @@ impl Ppu {
             self.check_window_y();
         }
         let limit = self.mode_clock.min(MODE2_CYCLES);
-        if self.oam_scan_phase == 0 && !self.oam_dma_contention_active() {
+        if self.oam_scan_phase == 0
+            && !self.oam_dma_contention_active()
+            && !self.stop_buses.oam
+            && self.mgb_halted_dma_bus.is_none()
+        {
             let large = self.lcdc & 4 != 0;
-            let cgb_large = self.cgb() && large;
-            // A complete Y/X scan pair has no intervening observer. Odd dots
-            // and DMA contention retain the original phase-by-phase path.
-            while self.oam_scan_dot + 1 < limit && self.oam_scan_index < TOTAL_SPRITES {
-                let y = i16::from(self.mode2_y_bus) - 16;
-                let height = if large || self.oam_large_at_entry {
-                    16
-                } else {
-                    8
-                };
-                self.oam_large_at_entry = cgb_large;
-                self.oam_scan_entry_y = y;
-                self.oam_scan_entry_visible =
-                    i16::from(self.ly) >= y && i16::from(self.ly) < y + height;
-                if self.oam_scan_entry_visible && self.sprite_count < MAX_SPRITES_PER_LINE {
-                    self.append_scanned_sprite(i16::from(self.mode2_x_bus) - 8);
+            // No CPU write or change of bus owner can occur inside this batch.
+            // The first pair uses the position already on the bus, even when
+            // DMA just ended. Only later pairs read OAM directly.
+            let start = self.oam_scan_index;
+            let pairs = usize::from(limit.saturating_sub(self.oam_scan_dot) / 2);
+            let end = (start + pairs).min(TOTAL_SPRITES);
+            let mut bus_y = self.mode2_y_bus;
+            let mut bus_x = self.mode2_x_bus;
+            let mut height = if large || self.oam_large_at_entry {
+                16
+            } else {
+                8
+            };
+            for index in start..end {
+                let y = i16::from(bus_y) - 16;
+                let visible = (0..height).contains(&(i16::from(self.ly) - y));
+                if visible && self.sprite_count < MAX_SPRITES_PER_LINE {
+                    self.append_scanned_sprite(index, i16::from(bus_x) - 8, y);
                 }
-                self.oam_scan_index += 1;
-                self.latch_oam_scan_position();
-                self.oam_scan_dot += 2;
+                self.oam_scan_entry_y = y;
+                self.oam_scan_entry_visible = visible;
+                self.oam_large_at_entry = self.cgb() && large;
+                height = if large { 16 } else { 8 };
+                if index + 1 < TOTAL_SPRITES {
+                    let base = (index + 1) * 4;
+                    bus_y = self.oam[base];
+                    bus_x = self.oam[base + 1];
+                }
             }
+            self.mode2_y_bus = bus_y;
+            self.mode2_x_bus = bus_x;
+            self.oam_scan_dot += (end - start) as u16 * 2;
+            self.oam_scan_index = end;
         }
         if self.oam_scan_dot < limit {
             self.oam_scan_advance_dots();
@@ -1747,13 +1763,13 @@ impl Ppu {
     }
 
     #[inline]
-    fn append_scanned_sprite(&mut self, x: i16) {
+    fn append_scanned_sprite(&mut self, oam_index: usize, x: i16, y: i16) {
         self.line_sprites[self.sprite_count] = Sprite {
             x,
-            y: self.oam_scan_entry_y,
+            y,
             tile: 0,
             flags: 0,
-            oam_index: self.oam_scan_index,
+            oam_index,
             fetched: false,
             obj_row_addr: 0,
             obj_row_valid: false,
@@ -1801,7 +1817,7 @@ impl Ppu {
                     self.oam_large_at_entry = self.cgb() && large;
                     let x = self.mode2_x_bus as i16 - 8;
                     if self.oam_scan_entry_visible && self.sprite_count < MAX_SPRITES_PER_LINE {
-                        self.append_scanned_sprite(x);
+                        self.append_scanned_sprite(self.oam_scan_index, x, self.oam_scan_entry_y);
                     }
                     self.oam_scan_index += 1;
                     self.latch_oam_scan_position();
@@ -1813,9 +1829,9 @@ impl Ppu {
     }
 
     fn oam_scan_finalize(&mut self) {
-        if self.is_cgb_native_mode() && self.opri & 0x01 == 0 {
-            self.line_sprites[..self.sprite_count].sort_by_key(|s| s.oam_index);
-        } else {
+        // Mode 2 already appends sprites in OAM order. Only coordinate
+        // priority needs to rearrange them, retaining OAM order on ties.
+        if !self.is_cgb_native_mode() || self.opri & 0x01 != 0 {
             self.line_sprites[..self.sprite_count].sort_by_key(|s| (s.x, s.oam_index));
         }
     }
