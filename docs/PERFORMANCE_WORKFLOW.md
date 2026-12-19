@@ -42,17 +42,19 @@ python3 scripts/build_profile_revision.py --output target/perf/candidate
 ```
 
 Each command prints an absolute binary path in a unique `run-*` directory.
-The builder uses a minimal Cargo workspace, source-pinned dependency versions,
-optimization level 3, thin LTO and one codegen unit. It uses the **current
-checkout's same harness for both revisions**, adapting old CPU APIs to
+The builder uses a minimal Cargo workspace, optimization level 3, thin LTO
+and one codegen unit. It uses the **current checkout's harness for both
+revisions**, adapting old CPU APIs to
 single stepping if necessary. `--offline` is available once dependencies are
 cached. `--prepare-only` creates the snapshot without compiling it.
 
 Preserve `revision.txt`, `source-files.sha256`, `compiler.txt`, `cargo.txt`,
 `build-environment.json`, `build-command.json`, `cargo-metadata.json`, source
 snapshots, resolved lockfiles, build logs and binaries. Verify source equality
-with the revisions being claimed, compare compiler/environment/lockfile
-identity, and hash ROMs/binaries. Unexpected dependency resolution is an error.
+with the revisions being claimed and hash the ROMs and binaries. Require
+matching compiler and build settings. Compare resolved lockfiles and record
+any intended dependency changes, such as removing the last library dependencies.
+Unexpected dependency resolution is an error.
 Native-CPU flags, PGO and other compiler overrides need separate comparisons.
 If replacing snapshot files manually, update their timestamps so Cargo cannot
 reuse stale objects. Prefer a new snapshot over hand-editing one.

@@ -6,37 +6,49 @@ cover the core on Linux x86-64. **Console speed is unverified.**
 
 ## December 2026 release preparation
 
-We compared the merge of #478 (`2cc66c0`) with `6712104`. Both builds used
-the same dependency versions, rustc 1.98.1, optimization level 3, thin LTO
-and one codegen unit on an Intel Core i7-4790.
+We built both the merge of #478 (`2cc66c0`) and the dependency-free core
+(`2188e0e`) with rustc 1.100.1 on an Intel Core i7-4790. Both used optimization
+level 3, thin LTO and one codegen unit. The [raw results](benchmarks/2026-12-19-rust-1.100.1.json)
+include compiler, ROM, binary and lockfile identities, frame counts and
+output signatures. The candidate no longer links third-party crates.
 
-Each time is the median of seven runs, in seconds. We alternated which
-build ran first. The [raw results](benchmarks/2026-12-19.json) include the
-frame counts, warmup, ROM and binary hashes, and output signatures.
+Each time is the median of seven runs in seconds. We alternated which
+build ran first. Ratios above 1 mean the candidate ran faster.
 
-| Workload | #478 | With both changes | Speed ratio |
+| Workload | #478 | Candidate | Speed ratio |
 | --- | ---: | ---: | ---: |
-| Polished Crystal intro | 3.286 | 0.829 | 3.965× |
-| Polished Crystal intro, audio output off | 3.230 | 0.615 | 5.255× |
-| dmg-acid2 | 0.303 | 0.305 | 0.992× |
-| Blargg CPU instructions | 0.790 | 0.338 | 2.337× |
-| cgb-acid2 | 0.160 | 0.153 | 1.041× |
-| Blargg CGB sound 12-wave | 0.172 | 0.171 | 1.006× |
-| cgb-acid-hell | 0.935 | 0.790 | 1.184× |
-| Synthetic window writes | 0.865 | 0.721 | 1.199× |
-| Polished Crystal indoor movement | 6.651 | 1.878 | 3.542× |
+| Polished Crystal intro | 3.210 | 0.770 | 4.170× |
+| Polished Crystal intro, audio output off | 3.078 | 0.587 | 5.248× |
+| dmg-acid2 | 0.304 | 0.313 | 0.974× |
+| Blargg CPU instructions | 0.799 | 0.337 | 2.370× |
+| cgb-acid2 | 0.151 | 0.145 | 1.041× |
+| Blargg CGB sound 12-wave | 0.162 | 0.156 | 1.040× |
+| cgb-acid-hell | 0.949 | 0.777 | 1.221× |
+| Synthetic window writes | 0.898 | 0.708 | 1.269× |
+| Polished Crystal indoor movement | 6.553 | 1.815 | 3.611× |
 
-The geometric mean of the first seven ratios was **1.794×**. The small
-slowdown on dmg-acid2 and the gain on 12-wave were both within the spread
-of individual runs. The last row measures 3,600 frames after 6,600 frames
-of setup in one room. Other scenes can have a different mix of CPU, audio
-and graphics work.
+The geometric mean of the first seven ratios was **1.822×**. The last row
+measures 3,600 frames of movement in one room after 6,600 frames of setup.
+Other scenes can have a different mix of CPU, audio and graphics work.
 
-All 126 runs matched the corresponding baseline in model, dot count,
-video hash, audio hash, stereo sample count and final PC. The host denied
-access to performance counters. The table uses elapsed emulation time.
+### Longer runs
 
-Two changes account for the speedup.
+The 600-frame dmg-acid2 trial took 2.7% longer. We repeated it and two
+other short workloads over 6,000 frames with 120 warmup frames and eleven
+pairs each. The small dmg-acid2 difference changed direction.
+
+| Workload | #478 (s) | Candidate (s) | Speed ratio | Candidate faster in |
+| --- | ---: | ---: | ---: | ---: |
+| dmg-acid2 | 3.149 | 3.094 | 1.018× | 8 of 11 |
+| cgb-acid2 | 1.555 | 1.470 | 1.058× | 10 of 11 |
+| Blargg CGB sound 12-wave | 1.728 | 1.612 | 1.072× | 10 of 11 |
+
+All 192 timed runs across the two tables matched their corresponding
+baseline in model, dot count, video hash, audio hash, stereo sample count
+and final PC. The host denied access to performance counters. These ratios
+use elapsed emulation time.
+
+### What changed
 
 - After a CGB speed switch, STOP leaves the audio clock one dot short.
   The first machine cycle still handles that adjustment. Once the clock
@@ -55,23 +67,14 @@ VRAM reads, LCD clocks, sprite data, priority, window state and latches.
 The committed regression tests cover the speed-switch phase and the
 pixel where a midline sprite-enable write takes effect.
 
-### Repeat after the coverage work
+The sprite scanner also reads each pair of OAM fields together and skips
+sorting when the visible sprites already have the required priority order.
 
-We repeated all nine comparisons at `ad60d92` against the same #478 build.
-The geometric mean over the first seven workloads was **1.770×**. All 126
-runs again matched their baseline output and timing signatures. The
-[second set of raw results](benchmarks/2026-12-19-coverage.json) includes
-longer runs for the two cases where the candidate took more time.
-
-| Workload | 600-frame speed ratio | 6,000 frames, #478 | 6,000 frames, candidate | Candidate faster in |
-| --- | ---: | ---: | ---: | ---: |
-| cgb-acid2 | 0.964× | 1.563 s | 1.565 s | 6 of 11 pairs |
-| Blargg CGB sound 12-wave | 0.969× | 1.664 s | 1.702 s | 5 of 11 pairs |
-
-The longer runs used 120 warmup frames and matched all six signatures.
-The cgb-acid2 medians were within 0.2%. The 12-wave median took 2.3%
-longer. The order varied across pairs, so a small regression on this
-workload remains possible.
+Earlier runs used rustc 1.98.1 on both sides. Against the same baseline
+commit, the [first two changes](benchmarks/2026-12-19.json) averaged
+1.794× and the [repeat at `ad60d92`](benchmarks/2026-12-19-coverage.json)
+averaged 1.770× on the same seven workloads. Compare builds within a
+single report to keep the compiler fixed.
 
 ## Earlier scheduling work
 
