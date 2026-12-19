@@ -392,7 +392,11 @@ pub struct Ppu {
     mode3_obj_fetch_stage: u8,
     mode3_obj_fetch_sprite_index: usize,
     mode3_render_delay: u16,
+    /// 0 during native OBJ address setup, 1..=160 after each byte, 161 idle.
     pub(crate) oam_dma_current_dest: u8,
+    /// The dot before and the dot of a subsequent normal-speed OAM DMA write.
+    #[serde(default)]
+    pub(crate) oam_dma_write_handoff: bool,
     pub(crate) mgb_halted_dma_bus: Option<[u8; 2]>,
     /// Indicates a completed frame is available in `framebuffer`
     frame_ready: bool,
@@ -910,6 +914,7 @@ impl Ppu {
             mode3_obj_fetch_sprite_index: 0,
             mode3_render_delay: 0,
             oam_dma_current_dest: 0xA1,
+            oam_dma_write_handoff: false,
             mgb_halted_dma_bus: None,
             frame_ready: false,
             stat_irq_line: false,
@@ -1647,11 +1652,29 @@ impl Ppu {
 
     #[inline]
     fn fetch_obj_attributes(&mut self, base: usize) -> (u8, u8) {
+        // On native CGB the previous read survives the DMA handoff.
+        // TAG A shows the final mode 2 position. TAG B shows the
+        // preceding sprite's tile and flags, even across two fetches.
+        // The initial setup dot (BUS A) and Advance both drive a word.
+        if self.oam_dma_write_handoff
+            && self.is_cgb_native_mode()
+            && matches!(self.model, Model::Cgb(_))
+            && !self.stop_buses.oam
+        {
+            return (self.mode2_y_bus, self.mode2_x_bus);
+        }
         // A native-color OBJ fetch drives both lanes of the OAM bus. If DMA
         // blocks the following sprite search, its Y/X inputs retain this
         // tile/flags word, including across HBlank or the frame boundary.
-        self.mode2_y_bus = self.oam_read_for_ppu(base + 2);
-        let attributes = self.oam_read_for_ppu(base + 3);
+        // DMA selects word zero one dot before the first byte lands.
+        // Read its existing contents through the usual bus overrides.
+        let word = if self.oam_dma_current_dest == 0 {
+            0
+        } else {
+            base + 2
+        };
+        self.mode2_y_bus = self.oam_read_for_ppu(word);
+        let attributes = self.oam_read_for_ppu(word + 1);
         if self.is_cgb_native_mode() {
             self.mode2_x_bus = attributes;
         }
