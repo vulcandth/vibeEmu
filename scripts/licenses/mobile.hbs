@@ -1,0 +1,27 @@
+## libmobile
+
+The desktop and Android apps enable `mobile-bundled` by default. It selects
+`bundled` in the Mobile Adapter crates and builds the patched copy of
+[libmobile](https://github.com/REONTeam/libmobile) in
+`crates/vibe-emu-mobile/vendor/libmobile-0.2.2` under LGPL-3.0-or-later.
+The `mobile-system` option selects `system` and links a separately installed library.
+
+### Address parser
+
+The bundled `inet_pton.c` carries these additional notices.
+
+```text
+{{> inet_pton}}
+```
+
+### GNU Lesser General Public License v3
+
+```text
+{{> lgpl}}
+```
+
+### GNU General Public License v3
+
+```text
+{{> gpl}}
+```

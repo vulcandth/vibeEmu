@@ -1,15 +1,21 @@
-//! Cycle-accurate Game Boy / Game Boy Color emulation core.
+//! Run Game Boy and Game Boy Color software from Rust.
 //!
-//! This crate contains the platform-agnostic emulator logic (CPU/MMU/PPU/APU/etc).
-//! Frontends (desktop UI, mobile) live in separate crates and drive the core via
-//! the [`gameboy`] facade.
-
+//! Start with [`Cartridge::try_from_bytes`] or [`Cartridge::from_file`], select
+//! a [`Model`] and call [`GameBoy::with_cartridge`]. The host provides user
+//! input, audio playback and display. The core uses only the standard library.
 //!
-//! Use [`GameBoy::step`] for one CPU boundary, [`GameBoy::run_for_dots`] for
-//! a bounded interval, and [`GameBoy::inspect`] for side-effect-free reads.
-//! [`debug`] describes physical memory, register edits and per-machine observations.
-//! [`save_state`] is the portable checkpoint interface. Filesystem-backed slots
-//! are available with the default `state-store` feature.
+//! - For a player, use [`GameBoy::run_until_frame`] and check [`gameboy::RunStop`].
+//!   Pace the host with the elapsed LCD dots and [`Model::clock_hz`].
+//! - For a debugger, use [`GameBoy::step`] or [`GameBoy::run_until`] and inspect
+//!   state with [`GameBoy::inspect`]. See [`debug`] for memory and register edits.
+//! - Exchange a game's battery save with [`GameBoy::export_sav`] and
+//!   [`GameBoy::import_sav`]. Use [`GameBoy::save_state`] and [`GameBoy::load_state`]
+//!   to resume the complete machine, including cartridge RAM.
+//!
+//! The default `state-store` feature adds filesystem slots with undo. Buffer
+//! APIs work with default features disabled. The optional `cpu-trace`,
+//! `apu-trace` and `ppu-trace` features send trace records to a
+//! [`diagnostics::LogSink`].
 //!
 //! ## Play a frame
 #![doc = "```"]
@@ -20,9 +26,11 @@
 #![doc = include_str!("../examples/debug.rs")]
 #![doc = "```"]
 #![forbid(unsafe_code)]
-#![allow(non_snake_case)]
-#![allow(dead_code)]
 #![warn(missing_docs)]
+
+#[macro_use]
+#[path = "save_state/schema.rs"]
+mod schema;
 
 /// Diagnostic logging infrastructure for the emulator core.
 pub mod diagnostics;
@@ -40,31 +48,26 @@ pub mod debug;
 /// ```
 pub const VERSION: &str = env!("CARGO_PKG_VERSION");
 
+// Look up the sink once and only evaluate arguments when logging is enabled.
+macro_rules! core_log {
+    ($level:ident, target: $target:expr, $($arg:tt)*) => {{
+        if let Some(sink) = $crate::diagnostics::log_sink() {
+            sink.log($crate::diagnostics::Level::$level, $target, format_args!($($arg)*));
+        }
+    }};
+}
+
 #[allow(unused_macros)]
 macro_rules! core_trace {
-	(target: $target:expr, $($arg:tt)*) => {{
-		if crate::diagnostics::has_log_sink() {
-			crate::diagnostics::emit(crate::diagnostics::Level::Trace, $target, format_args!($($arg)*));
-		}
-	}};
+    ($($arg:tt)*) => { core_log!(Trace, $($arg)*) };
 }
 
-#[allow(unused_macros)]
 macro_rules! core_info {
-	(target: $target:expr, $($arg:tt)*) => {{
-		if crate::diagnostics::has_log_sink() {
-			crate::diagnostics::emit(crate::diagnostics::Level::Info, $target, format_args!($($arg)*));
-		}
-	}};
+    ($($arg:tt)*) => { core_log!(Info, $($arg)*) };
 }
 
-#[allow(unused_macros)]
 macro_rules! core_warn {
-	(target: $target:expr, $($arg:tt)*) => {{
-		if crate::diagnostics::has_log_sink() {
-			crate::diagnostics::emit(crate::diagnostics::Level::Warn, $target, format_args!($($arg)*));
-		}
-	}};
+    ($($arg:tt)*) => { core_log!(Warn, $($arg)*) };
 }
 
 /// Audio Processing Unit (APU) emulation.
@@ -81,7 +84,7 @@ mod persistence;
 /// LR35902 CPU core.
 mod cpu;
 
-/// High-level facade that wires the CPU and MMU into a single machine.
+/// Machine setup, controls, video frames and execution stops.
 pub mod gameboy;
 
 pub use cartridge::Cartridge;
@@ -122,6 +125,10 @@ pub mod state_store;
 #[cfg(test)]
 extern crate self as vibe_emu_core;
 #[cfg(test)]
+#[expect(
+    dead_code,
+    reason = "the ROM runners and the unit tests share only part of this harness"
+)]
 #[path = "../tests/common/mod.rs"]
 mod common;
 #[cfg(test)]

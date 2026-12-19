@@ -69,7 +69,7 @@ fn mbc3_rtc_state_roundtrips_to_disk() {
 }
 
 #[test]
-fn mbc3_and_mbc30_only_timer_headers_create_rtc_files() {
+fn only_timer_headers_append_a_clock_to_mbc3_and_mbc30_saves() {
     for ram_code in [3, 5] {
         for kind in 0x0f..=0x13 {
             let dir = tempdir().unwrap();
@@ -86,7 +86,15 @@ fn mbc3_and_mbc30_only_timer_headers_create_rtc_files() {
             let timer = matches!(kind, 0x0f | 0x10);
             assert_eq!(cart.read(0xa000) == 37, timer);
             cart.save_ram().unwrap();
-            assert_eq!(path.with_extension("rtc").exists(), timer);
+            assert!(!path.with_extension("rtc").exists());
+            let sav = path.with_extension("sav");
+            if timer || kind == 0x13 {
+                let bytes = fs::read(sav).unwrap();
+                assert_eq!(bytes.len(), cart.ram.len() + if timer { 48 } else { 0 });
+                assert_eq!(&bytes[..cart.ram.len()], cart.ram);
+            } else {
+                assert!(!sav.exists());
+            }
         }
     }
 }
@@ -140,7 +148,7 @@ fn soft_reset_preserves_banks_and_power_cycle_restores_startup_mapping() {
 }
 
 #[test]
-fn failed_rtc_staging_keeps_the_previous_sram() {
+fn saving_and_reopening_a_combined_save_never_opens_the_sidecar() {
     let dir = tempdir().unwrap();
     let path = dir.path().join("game.gb");
     let mut rom = vec![0; 0x8000];
@@ -151,8 +159,9 @@ fn failed_rtc_staging_keeps_the_previous_sram() {
     fs::write(path.with_extension("sav"), &cart.ram).unwrap();
     fs::create_dir(path.with_extension("rtc")).unwrap();
     cart.ram[0] = 7;
-    assert!(cart.save_ram().is_err());
-    assert_eq!(fs::read(path.with_extension("sav")).unwrap()[0], 0xff);
+    cart.save_ram().unwrap();
+    assert_eq!(Cartridge::from_file(&path).unwrap().ram[0], 7);
+    assert!(path.with_extension("rtc").is_dir());
 }
 
 #[test]
@@ -168,8 +177,8 @@ fn missing_save_directory_preserves_battery_files_and_allows_retry() {
     fs::write(&path, rom).unwrap();
     let mut cart = Cartridge::from_file(&path).unwrap();
     cart.save_ram().unwrap();
-    let previous_ram = fs::read(path.with_extension("sav")).unwrap();
-    let previous_rtc = fs::read(path.with_extension("rtc")).unwrap();
+    let previous = fs::read(path.with_extension("sav")).unwrap();
+    assert_eq!(previous.len(), cart.ram.len() + 48);
 
     fs::rename(&saves, &moved).unwrap();
     cart.ram[0] = 7;
@@ -179,8 +188,8 @@ fn missing_save_directory_preserves_battery_files_and_allows_retry() {
     );
     assert!(!saves.exists());
     fs::rename(&moved, &saves).unwrap();
-    assert_eq!(fs::read(path.with_extension("sav")).unwrap(), previous_ram);
-    assert_eq!(fs::read(path.with_extension("rtc")).unwrap(), previous_rtc);
+    assert_eq!(fs::read(path.with_extension("sav")).unwrap(), previous);
+    assert!(!path.with_extension("rtc").exists());
     cart.save_ram().unwrap();
     assert_eq!(Cartridge::from_file(path).unwrap().ram[0], 7);
 }

@@ -79,7 +79,7 @@ pub struct RunResult {
     pub stop: RunStop,
 }
 
-/// Outcome of one scalar CPU step.
+/// Outcome of [`GameBoy::step`], including any time spent entering an interrupt.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct StepResult {
     /// Opcode or idle activity at this boundary.
@@ -110,15 +110,49 @@ impl GameBoy {
     /// Run up to a dot budget, stopping early on a frame, fault, watchpoint,
     /// or serial service point. The last instruction may overshoot even in CGB
     /// double speed. A zero budget leaves the machine untouched.
+    ///
+    /// ```
+    /// use vibe_emu_core::{Cartridge, GameBoy, Model, gameboy::RunStop};
+    ///
+    /// let mut gb = GameBoy::new(Model::default());
+    /// gb.load_cart(Cartridge::from_bytes(vec![0; 0x8000])); // NOPs
+    /// let result = gb.run_for_dots(5);
+    /// assert_eq!(result.stop, RunStop::Budget);
+    /// assert_eq!(result.dots, 8); // Two complete 4-dot instructions.
+    /// ```
     pub fn run_for_dots(&mut self, budget: u64) -> RunResult {
         self.run_until(budget, &[])
     }
 
-    /// Wait for the next frame for at most the specified dot budget plus
-    /// instruction overshoot. An already completed frame does not satisfy
-    /// this request. This has the same stop conditions as [`Self::run_for_dots`].
-    /// Inspect the returned reason and service serial yields before calling
-    /// again with the remaining budget.
+    /// Advance toward a new presentation frame. This is an alias for
+    /// [`Self::run_for_dots`]. It can return early for serial service, a
+    /// watchpoint or a CPU fault. An existing frame never satisfies the call.
+    ///
+    /// When a serial transfer is active, service the endpoint and subtract
+    /// the elapsed dots before resuming. Use saturating subtraction since
+    /// the last instruction can overshoot the budget.
+    ///
+    /// ```
+    /// use vibe_emu_core::{Cartridge, GameBoy, Model, gameboy::RunStop, serial::NullLinkPort};
+    ///
+    /// let mut gb = GameBoy::new(Model::default());
+    /// gb.load_cart(Cartridge::from_bytes(vec![0; 0x8000]));
+    /// gb.replace_link(Box::new(NullLinkPort::new(true))); // Loopback
+    /// gb.edit().write(0xff01, 0x96).unwrap();
+    /// gb.edit().write(0xff02, 0x80).unwrap(); // Start an externally clocked byte.
+    /// let mut remaining = 140_448;
+    /// while remaining > 0 {
+    ///     let result = gb.run_until_frame(remaining);
+    ///     remaining = remaining.saturating_sub(result.dots);
+    ///     match result.stop {
+    ///         RunStop::Serial => gb.clock_link(8), // Supply all eight pulses here.
+    ///         RunStop::Frame => break,
+    ///         other => panic!("stopped before a frame: {other:?}"),
+    ///     }
+    /// }
+    /// assert_eq!(gb.inspect().serial().data, 0x96);
+    /// assert!(!gb.inspect().serial().active);
+    /// ```
     pub fn run_until_frame(&mut self, max_dots: u64) -> RunResult {
         self.run_until(max_dots, &[])
     }

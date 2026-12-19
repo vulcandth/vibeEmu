@@ -47,12 +47,8 @@ const CGB_BOOT_E: u8 = 0x56;
 const CGB_BOOT_H: u8 = 0x00;
 const CGB_BOOT_L: u8 = 0x0D;
 
-// Clock ratios per machine cycle
-const CYCLES_PER_M_CYCLE: u16 = 4; // normal speed
-const CYCLES_PER_M_CYCLE_DOUBLE: u16 = 2; // double-speed mode
-
-// DMA step durations (gbdev.io/pandocs/OAM_DMA_Transfer.html)
-const OAM_DMA_STEP_CYCLES: u8 = 4;
+// An M-cycle takes four CPU clocks at either speed (four or two LCD dots).
+const CYCLES_PER_M_CYCLE: u16 = 4;
 
 /// One deadline shared by ordinary CPU M-cycles. Device-local clocks may wait
 /// until an observation, but an interrupt or bus-ownership event may not.
@@ -64,9 +60,8 @@ struct ClockBatch {
 }
 
 /// LR35902 CPU state.
-#[derive(Debug, serde::Serialize, serde::Deserialize)]
+#[derive(Debug)]
 pub struct Cpu {
-    #[serde(skip)]
     clock_batch: ClockBatch,
     /// Accumulator register.
     pub a: u8,
@@ -96,7 +91,6 @@ pub struct Cpu {
     pub halted: bool,
     /// Whether the CPU is in the STOP state.
     pub stopped: bool,
-    #[serde(default, skip_serializing)]
     pub(crate) stop_vram_blocked: bool,
     /// Whether the CPU is running in CGB double-speed mode.
     pub double_speed: bool,
@@ -107,14 +101,18 @@ pub struct Cpu {
     pub faulted: bool,
     halt_bug: bool,
     stop_prefetch: Option<(u16, u8)>,
-    #[serde(default)]
     dma_prefetch: Option<(u16, u8)>,
     ime_enable_delay: u8,
     halt_pc: Option<u16>,
     halt_pending: u8,
-    #[serde(default)]
     first_halt_cycle: bool,
 }
+
+state_fields!(Cpu {
+    a, f, b, c, d, e, h, l, pc, sp, cycles, ime, halted, stopped, double_speed, faulted,
+    halt_bug, stop_prefetch = default, dma_prefetch = default, ime_enable_delay,
+    halt_pc = default, halt_pending, first_halt_cycle = default,
+} skip { clock_batch: Default::default() } read_only { stop_vram_blocked });
 
 impl Cpu {
     pub(crate) fn debug_set_pc(&mut self, value: u16) {
@@ -512,13 +510,6 @@ impl Cpu {
     }
 
     #[inline(always)]
-    fn read16(&mut self, mmu: &mut crate::mmu::Mmu, addr: u16) -> u16 {
-        let lo = self.read8(mmu, addr) as u16;
-        let hi = self.read8(mmu, addr.wrapping_add(1)) as u16;
-        (hi << 8) | lo
-    }
-
-    #[inline(always)]
     fn write8(&mut self, mmu: &mut crate::mmu::Mmu, addr: u16, val: u8) {
         self.synchronize_bus_access(mmu, addr, true);
         mmu.last_cpu_pc = Some(self.pc);
@@ -541,6 +532,7 @@ impl Cpu {
         self.write8(mmu, addr.wrapping_add(1), (val >> 8) as u8);
     }
 
+    #[cfg(test)]
     /// Formatted CPU state string for debugging.
     pub fn debug_state(&self) -> String {
         format!(
@@ -584,8 +576,11 @@ impl Cpu {
         (hi << 8) | lo
     }
 
+    // LD, ALU and CB instructions use the same three-bit register selector.
+    // Selector six performs a timed memory access through HL.
+    #[inline(always)]
     fn read_reg(&mut self, mmu: &mut crate::mmu::Mmu, index: u8) -> u8 {
-        match index {
+        match index & 7 {
             0 => self.b,
             1 => self.c,
             2 => self.d,
@@ -593,13 +588,13 @@ impl Cpu {
             4 => self.h,
             5 => self.l,
             6 => self.read8(mmu, self.get_hl()),
-            7 => self.a,
-            _ => unreachable!(),
+            _ => self.a,
         }
     }
 
+    #[inline(always)]
     fn write_reg(&mut self, mmu: &mut crate::mmu::Mmu, index: u8, val: u8) {
-        match index {
+        match index & 7 {
             0 => self.b = val,
             1 => self.c = val,
             2 => self.d = val,
@@ -610,101 +605,87 @@ impl Cpu {
                 let addr = self.get_hl();
                 self.write8(mmu, addr, val);
             }
-            7 => self.a = val,
-            _ => unreachable!(),
+            _ => self.a = val,
         }
     }
 
     fn handle_cb(&mut self, opcode: u8, mmu: &mut crate::mmu::Mmu) {
         match opcode {
             0x00..=0x07 => {
-                let r = opcode & 0x07;
-                let val = self.read_reg(mmu, r);
+                let val = self.read_reg(mmu, opcode);
                 let res = val.rotate_left(1);
-                self.write_reg(mmu, r, res);
+                self.write_reg(mmu, opcode, res);
                 self.f =
                     if res == 0 { FLAG_Z } else { 0 } | if val & 0x80 != 0 { FLAG_C } else { 0 };
             }
             0x08..=0x0F => {
-                let r = opcode & 0x07;
-                let val = self.read_reg(mmu, r);
+                let val = self.read_reg(mmu, opcode);
                 let res = val.rotate_right(1);
-                self.write_reg(mmu, r, res);
+                self.write_reg(mmu, opcode, res);
                 self.f =
                     if res == 0 { FLAG_Z } else { 0 } | if val & 0x01 != 0 { FLAG_C } else { 0 };
             }
             0x10..=0x17 => {
-                let r = opcode & 0x07;
-                let val = self.read_reg(mmu, r);
+                let val = self.read_reg(mmu, opcode);
                 let carry_in = if self.f & FLAG_C != 0 { 1 } else { 0 };
                 let res = (val << 1) | carry_in;
-                self.write_reg(mmu, r, res);
+                self.write_reg(mmu, opcode, res);
                 self.f =
                     if res == 0 { FLAG_Z } else { 0 } | if val & 0x80 != 0 { FLAG_C } else { 0 };
             }
             0x18..=0x1F => {
-                let r = opcode & 0x07;
-                let val = self.read_reg(mmu, r);
+                let val = self.read_reg(mmu, opcode);
                 let carry_in = if self.f & FLAG_C != 0 { 1 } else { 0 };
                 let res = (val >> 1) | ((carry_in as u8) << 7);
-                self.write_reg(mmu, r, res);
+                self.write_reg(mmu, opcode, res);
                 self.f =
                     if res == 0 { FLAG_Z } else { 0 } | if val & 0x01 != 0 { FLAG_C } else { 0 };
             }
             0x20..=0x27 => {
-                let r = opcode & 0x07;
-                let val = self.read_reg(mmu, r);
+                let val = self.read_reg(mmu, opcode);
                 let res = val << 1;
-                self.write_reg(mmu, r, res);
+                self.write_reg(mmu, opcode, res);
                 self.f =
                     if res == 0 { FLAG_Z } else { 0 } | if val & 0x80 != 0 { FLAG_C } else { 0 };
             }
             0x28..=0x2F => {
-                let r = opcode & 0x07;
-                let val = self.read_reg(mmu, r);
+                let val = self.read_reg(mmu, opcode);
                 let res = (val >> 1) | (val & 0x80);
-                self.write_reg(mmu, r, res);
+                self.write_reg(mmu, opcode, res);
                 self.f =
                     if res == 0 { FLAG_Z } else { 0 } | if val & 0x01 != 0 { FLAG_C } else { 0 };
             }
             0x30..=0x37 => {
-                let r = opcode & 0x07;
-                let val = self.read_reg(mmu, r);
+                let val = self.read_reg(mmu, opcode);
                 let res = val.rotate_left(4);
-                self.write_reg(mmu, r, res);
+                self.write_reg(mmu, opcode, res);
                 self.f = if res == 0 { FLAG_Z } else { 0 };
             }
             0x38..=0x3F => {
-                let r = opcode & 0x07;
-                let val = self.read_reg(mmu, r);
+                let val = self.read_reg(mmu, opcode);
                 let res = val >> 1;
-                self.write_reg(mmu, r, res);
+                self.write_reg(mmu, opcode, res);
                 self.f =
                     if res == 0 { FLAG_Z } else { 0 } | if val & 0x01 != 0 { FLAG_C } else { 0 };
             }
             0x40..=0x7F => {
                 let bit = (opcode - 0x40) >> 3;
-                let r = opcode & 0x07;
-                let val = self.read_reg(mmu, r);
+                // BIT (HL) performs only the read, for 12 clocks in total.
+                let val = self.read_reg(mmu, opcode);
                 self.f =
                     (self.f & FLAG_C) | FLAG_H | if val & (1 << bit) == 0 { FLAG_Z } else { 0 };
-                if r == 6 {
-                    // BIT (HL) only reads from memory; total timing is 12 cycles
-                }
             }
             0x80..=0xBF => {
                 let bit = (opcode - 0x80) >> 3;
-                let r = opcode & 0x07;
-                let mut val = self.read_reg(mmu, r);
+                let mut val = self.read_reg(mmu, opcode);
                 val &= !(1 << bit);
-                self.write_reg(mmu, r, val);
+                self.write_reg(mmu, opcode, val);
             }
             0xC0..=0xFF => {
                 let bit = (opcode - 0xC0) >> 3;
-                let r = opcode & 0x07;
-                let mut val = self.read_reg(mmu, r);
+                let mut val = self.read_reg(mmu, opcode);
                 val |= 1 << bit;
-                self.write_reg(mmu, r, val);
+                self.write_reg(mmu, opcode, val);
             }
         }
     }
@@ -1163,8 +1144,7 @@ impl Cpu {
             }
             0x08 => {
                 let addr = self.fetch16::<OBSERVE>(mmu);
-                self.write8(mmu, addr, (self.sp & 0xFF) as u8);
-                self.write8(mmu, addr.wrapping_add(1), (self.sp >> 8) as u8);
+                self.write16(mmu, addr, self.sp);
             }
             0x09 => {
                 let hl = self.get_hl();
@@ -1637,34 +1617,9 @@ impl Cpu {
             0x3F => {
                 self.f = (self.f & FLAG_Z) | if self.f & FLAG_C != 0 { 0 } else { FLAG_C };
             }
-            opcode @ 0x40..=0x7F if opcode != 0x76 => {
-                let dest = (opcode >> 3) & 0x07;
-                let src = opcode & 0x07;
-                let val = match src {
-                    0 => self.b,
-                    1 => self.c,
-                    2 => self.d,
-                    3 => self.e,
-                    4 => self.h,
-                    5 => self.l,
-                    6 => self.read8(mmu, self.get_hl()),
-                    7 => self.a,
-                    _ => unreachable!(),
-                };
-                match dest {
-                    0 => self.b = val,
-                    1 => self.c = val,
-                    2 => self.d = val,
-                    3 => self.e = val,
-                    4 => self.h = val,
-                    5 => self.l = val,
-                    6 => {
-                        let addr = self.get_hl();
-                        self.write8(mmu, addr, val);
-                    }
-                    7 => self.a = val,
-                    _ => unreachable!(),
-                }
+            0x40..=0x75 | 0x77..=0x7F => {
+                let val = self.read_reg(mmu, opcode);
+                self.write_reg(mmu, opcode >> 3, val);
             }
             0x76 => {
                 self.synchronize_clocks(mmu);
@@ -1690,23 +1645,8 @@ impl Cpu {
                     self.exit_halt();
                 }
             }
-            0x77 => {
-                let addr = self.get_hl();
-                self.write8(mmu, addr, self.a);
-            }
             opcode @ 0x80..=0x87 => {
-                let src = opcode & 0x07;
-                let val = match src {
-                    0 => self.b,
-                    1 => self.c,
-                    2 => self.d,
-                    3 => self.e,
-                    4 => self.h,
-                    5 => self.l,
-                    6 => self.read8(mmu, self.get_hl()),
-                    7 => self.a,
-                    _ => unreachable!(),
-                };
+                let val = self.read_reg(mmu, opcode);
                 let (res, carry) = self.a.overflowing_add(val);
                 self.f = if res == 0 { FLAG_Z } else { 0 }
                     | if (self.a & 0x0F) + (val & 0x0F) > 0x0F {
@@ -1718,18 +1658,7 @@ impl Cpu {
                 self.a = res;
             }
             opcode @ 0x88..=0x8F => {
-                let src = opcode & 0x07;
-                let val = match src {
-                    0 => self.b,
-                    1 => self.c,
-                    2 => self.d,
-                    3 => self.e,
-                    4 => self.h,
-                    5 => self.l,
-                    6 => self.read8(mmu, self.get_hl()),
-                    7 => self.a,
-                    _ => unreachable!(),
-                };
+                let val = self.read_reg(mmu, opcode);
                 let carry_in = if self.f & FLAG_C != 0 { 1 } else { 0 };
                 let (res1, carry1) = self.a.overflowing_add(val);
                 let (res2, carry2) = res1.overflowing_add(carry_in);
@@ -1743,18 +1672,7 @@ impl Cpu {
                 self.a = res2;
             }
             opcode @ 0x90..=0x97 => {
-                let src = opcode & 0x07;
-                let val = match src {
-                    0 => self.b,
-                    1 => self.c,
-                    2 => self.d,
-                    3 => self.e,
-                    4 => self.h,
-                    5 => self.l,
-                    6 => self.read8(mmu, self.get_hl()),
-                    7 => self.a,
-                    _ => unreachable!(),
-                };
+                let val = self.read_reg(mmu, opcode);
                 let (res, borrow) = self.a.overflowing_sub(val);
                 self.f = FLAG_N
                     | if res == 0 { FLAG_Z } else { 0 }
@@ -1767,18 +1685,7 @@ impl Cpu {
                 self.a = res;
             }
             opcode @ 0x98..=0x9F => {
-                let src = opcode & 0x07;
-                let val = match src {
-                    0 => self.b,
-                    1 => self.c,
-                    2 => self.d,
-                    3 => self.e,
-                    4 => self.h,
-                    5 => self.l,
-                    6 => self.read8(mmu, self.get_hl()),
-                    7 => self.a,
-                    _ => unreachable!(),
-                };
+                let val = self.read_reg(mmu, opcode);
                 let carry_in = if self.f & FLAG_C != 0 { 1 } else { 0 };
                 let (res1, borrow1) = self.a.overflowing_sub(val);
                 let (res2, borrow2) = res1.overflowing_sub(carry_in);
@@ -1793,34 +1700,12 @@ impl Cpu {
                 self.a = res2;
             }
             opcode @ 0xA0..=0xA7 => {
-                let src = opcode & 0x07;
-                let val = match src {
-                    0 => self.b,
-                    1 => self.c,
-                    2 => self.d,
-                    3 => self.e,
-                    4 => self.h,
-                    5 => self.l,
-                    6 => self.read8(mmu, self.get_hl()),
-                    7 => self.a,
-                    _ => unreachable!(),
-                };
+                let val = self.read_reg(mmu, opcode);
                 self.a &= val;
                 self.f = if self.a == 0 { FLAG_Z } else { 0 } | FLAG_H;
             }
             opcode @ 0xA8..=0xAE => {
-                let src = opcode & 0x07;
-                let val = match src {
-                    0 => self.b,
-                    1 => self.c,
-                    2 => self.d,
-                    3 => self.e,
-                    4 => self.h,
-                    5 => self.l,
-                    6 => self.read8(mmu, self.get_hl()),
-                    7 => self.a,
-                    _ => unreachable!(),
-                };
+                let val = self.read_reg(mmu, opcode);
                 self.a ^= val;
                 self.f = if self.a == 0 { FLAG_Z } else { 0 };
             }
@@ -1830,34 +1715,12 @@ impl Cpu {
                 self.f = 0x80;
             }
             opcode @ 0xB0..=0xB7 => {
-                let src = opcode & 0x07;
-                let val = match src {
-                    0 => self.b,
-                    1 => self.c,
-                    2 => self.d,
-                    3 => self.e,
-                    4 => self.h,
-                    5 => self.l,
-                    6 => self.read8(mmu, self.get_hl()),
-                    7 => self.a,
-                    _ => unreachable!(),
-                };
+                let val = self.read_reg(mmu, opcode);
                 self.a |= val;
                 self.f = if self.a == 0 { FLAG_Z } else { 0 };
             }
             opcode @ 0xB8..=0xBF => {
-                let src = opcode & 0x07;
-                let val = match src {
-                    0 => self.b,
-                    1 => self.c,
-                    2 => self.d,
-                    3 => self.e,
-                    4 => self.h,
-                    5 => self.l,
-                    6 => self.read8(mmu, self.get_hl()),
-                    7 => self.a,
-                    _ => unreachable!(),
-                };
+                let val = self.read_reg(mmu, opcode);
                 let res = self.a.wrapping_sub(val);
                 self.f = FLAG_N
                     | if res == 0 { FLAG_Z } else { 0 }
@@ -1921,17 +1784,8 @@ impl Cpu {
                 self.a = res;
             }
             0xC7 | 0xCF | 0xD7 | 0xDF | 0xE7 | 0xEF | 0xF7 | 0xFF => {
-                let target = match opcode {
-                    0xC7 => 0x00,
-                    0xCF => 0x08,
-                    0xD7 => 0x10,
-                    0xDF => 0x18,
-                    0xE7 => 0x20,
-                    0xEF => 0x28,
-                    0xF7 => 0x30,
-                    0xFF => 0x38,
-                    _ => unreachable!(),
-                };
+                // RST embeds its vector in bits 3–5 of the opcode.
+                let target = u16::from(opcode & 0x38);
                 self.push_stack(mmu, self.pc);
                 self.pc = target;
                 mmu.note_branch::<OBSERVE>(instruction_pc, self.pc, self.cycles);

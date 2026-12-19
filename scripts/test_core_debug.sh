@@ -8,13 +8,25 @@ roms=(cargo test)
 case "$*" in
     --coverage)
         cargo llvm-cov clean --workspace
-        contracts=(cargo llvm-cov --no-report)
-        roms=(cargo llvm-cov --no-clean --lcov --output-path lcov.info)
+        # Inlining can give the same method different coverage maps across
+        # test binaries. LLVM then loses hits depending on their input order.
+        cov=(env CARGO_PROFILE_TEST_OPT_LEVEL=0 cargo llvm-cov --all-features)
+        contracts=("${cov[@]}" --no-report)
+        roms=("${cov[@]}" --no-clean --lcov --output-path lcov.info)
         ;;
     "") ;;
     *) echo "Usage: $0 [--coverage]" >&2; exit 2 ;;
 esac
 core=(--locked -p vibe-emu-core)
+
+# Consumers must be able to build the core using only the standard library.
+# Include optional and target-specific dependencies, even on other hosts.
+tree=$(cargo tree "${core[@]}" --all-features --target all --edges normal,build --depth 1)
+if [[ "$tree" == *$'\n'* ]]; then
+    printf 'Only dev-dependencies are allowed in vibe-emu-core. Found\n%s\n' "$tree" >&2
+    exit 1
+fi
+
 "${contracts[@]}" "${core[@]}" --lib --test integration --test public_api
 
 # Each name belongs to the normal 'roms' harness. Keep cases that check an

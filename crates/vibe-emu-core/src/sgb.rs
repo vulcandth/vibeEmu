@@ -26,18 +26,22 @@ pub enum SgbLcdEvent {
 }
 
 /// A game-supplied border, independent of the SGB command host and game state.
-#[derive(Debug, Clone, serde::Serialize, serde::Deserialize)]
+#[derive(Debug, Clone)]
 pub struct SgbBorder {
-    #[serde(with = "crate::save_state::arrays")]
     tiles: [u8; 8192],
-    #[serde(with = "crate::save_state::arrays")]
     map: [u16; 1024],
-    #[serde(with = "crate::save_state::arrays")]
     palettes: [u16; 64],
     backdrop: u16,
 }
 
-#[derive(Debug, Clone, Copy, serde::Serialize, serde::Deserialize)]
+state_fields!(SgbBorder {
+    tiles,
+    map,
+    palettes,
+    backdrop
+});
+
+#[derive(Debug, Clone, Copy)]
 enum Transfer {
     Palettes,
     Tiles(usize),
@@ -45,15 +49,15 @@ enum Transfer {
     Attributes,
 }
 
+state_enum!(Transfer { Palettes, Border, Attributes } values { Tiles });
+
 /// SNES-side state shared by SGB and SGB2.
-#[derive(Debug, serde::Serialize, serde::Deserialize)]
+#[derive(Debug)]
 pub struct Sgb {
-    #[serde(with = "crate::save_state::arrays")]
     command: [u8; 112],
     bit: usize,
     // Older snapshots sampled data on the falling edge and stored pulse=false
     // after consuming it. Suppress a second sample on their first release.
-    #[serde(alias = "pulse")]
     data_pending: bool,
     receiving: bool,
     stop: bool,
@@ -64,35 +68,32 @@ pub struct Sgb {
     player_mask: u8,
     player: u8,
     mask: u8,
-    #[serde(with = "crate::save_state::arrays2")]
     palettes: [[u16; 4]; 4],
-    #[serde(with = "crate::save_state::arrays")]
     palette_ram: [u8; 4096],
-    #[serde(with = "crate::save_state::arrays")]
     attributes: [u8; 360],
-    #[serde(with = "crate::save_state::arrays")]
     attribute_files: [u8; 4050],
-    #[serde(with = "crate::save_state::arrays")]
     tiles: [u8; 8192],
-    #[serde(with = "crate::save_state::arrays")]
     border_map: [u16; 1024],
-    #[serde(with = "crate::save_state::arrays")]
     border_palettes: [u16; 64],
     border_enabled: bool,
-    #[serde(default)]
     pending_border: Option<Box<SgbBorder>>,
-    #[serde(default)]
     border_animation: u8,
     transfer: Option<(Transfer, u8)>,
-    #[serde(with = "crate::save_state::arrays")]
     screen: [u8; 160 * 144],
-    #[serde(with = "crate::save_state::arrays")]
     displayed: [u8; 160 * 144],
     native_screen: Option<Vec<u32>>,
     native_displayed: Option<Vec<u32>>,
     output: Vec<u32>,
     unsupported: u32,
 }
+
+state_fields!(Sgb {
+    command, bit, data_pending | "pulse", receiving, stop, joyp, enabled, borrowed_border,
+    players, player_mask, player, mask, palettes, palette_ram, attributes, attribute_files,
+    tiles, border_map, border_palettes, border_enabled, pending_border = default,
+    border_animation = default, transfer = default, screen, displayed, native_screen = default,
+    native_displayed = default, output, unsupported,
+});
 
 impl Default for Sgb {
     fn default() -> Self {
@@ -210,6 +211,7 @@ impl Sgb {
         usize::from(self.player)
     }
 
+    #[cfg(test)]
     /// Controller identification returned when neither JOYP button group is selected.
     pub fn controller_id(&self) -> u8 {
         0x0f - self.player

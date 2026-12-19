@@ -1,13 +1,15 @@
 /// Joypad input register (P1/JOYP) and button-state tracking.
-#[derive(Debug, serde::Serialize, serde::Deserialize)]
+#[derive(Debug)]
 pub struct Input {
     p1: u8,
-    #[serde(skip)]
     pub(crate) selected_player: usize,
     state: u8,
-    #[serde(with = "crate::save_state::arrays")]
     extra_players: [u8; 3],
 }
+
+state_fields!(Input {
+    p1, state, extra_players,
+} skip { selected_player: Default::default() });
 
 impl Input {
     pub(crate) fn buttons(&self, player: crate::gameboy::Player) -> crate::gameboy::Buttons {
@@ -84,11 +86,13 @@ impl Input {
         self.p1 = (self.p1 & 0xCF) | (val & 0x30);
     }
 
+    #[cfg(test)]
     /// Unconditionally overwrite the raw button state byte.
     pub fn set_state(&mut self, state: u8) {
         self.state = state;
     }
 
+    #[cfg(test)]
     /// Update the input state and set the joypad interrupt flag when a selected input line falls.
     ///
     /// The `state` byte uses Game Boy active-low encoding: bit = 0 means

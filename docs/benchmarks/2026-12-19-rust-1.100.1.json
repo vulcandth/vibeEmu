@@ -1,0 +1,460 @@
+{
+  "host": "Intel Core i7-4790, Linux x86_64",
+  "compiler": [
+    "rustc 1.100.1 (20ddd0171 2026-11-25)",
+    "binary: rustc",
+    "commit-hash: 20ddd01716a87c0fcf06ae4752d85a4abc15bcdf",
+    "commit-date: 2026-11-25",
+    "host: x86_64-unknown-linux-gnu",
+    "release: 1.100.1",
+    "LLVM version: 23.1.5"
+  ],
+  "build": "opt-level 3, thin LTO, one codegen unit, no PGO or native CPU flags",
+  "baseline_commit": "2cc66c07ecd46fb42e5def3a06390d1dd64ae795",
+  "candidate_commit": "2188e0e61930c5e867974c12298ac395efeb84b3",
+  "sha256": {
+    "baseline": {
+      "core": "2c6d245b1cb8f245246f800fdeac46b5b6c91f8664df94b7c2cdbefc5f38d2f9",
+      "room": "dc607d150a286558fb1b010213276837898e54c5da6b96bfb3e00c0caa434f3b",
+      "dependencies": "887ad550f1604b2e5197e97c7f9af6388282ef979d11bfbc90842210a5802d94"
+    },
+    "candidate": {
+      "core": "c0692fd3d5189be2002f93fb9f6df5cba48d8a021363d7b55d9af5cca96f5d4a",
+      "room": "da2c5af5fab89d51ba0539d7911a747f08bf04251cc7d1acfab31c28c87915dd",
+      "dependencies": "d92f79126ad98cf5380604a26783ef105287ffbc0ac497bcba472cd0624bef3d"
+    },
+    "roms": {
+      "polishedcrystal-debug-3.2.3.gbc": "a8dc269c102152be2bd5eb42cf0f5d13fd8d10dadf6fadd88df802caf26e9c42",
+      "dmg-acid2.gb": "464e14b7d42e7feea0b7ede42be7071dc88913f75b9ffa444299424b63d1dff1",
+      "cpu_instrs.gb": "8c5e12f41e0ba5bbca796944f92ffe6de28809198682c4332e38d1b3cf56fcf2",
+      "cgb-acid2.gbc": "197fb0bcec544f0400527fc707e0a94f55435974986e6986b424ace5de81720e",
+      "12-wave.gb": "7bbd2e78e159de4297f567fec7851f9b90c3076d18d1043af5f30e14bd66cd0a",
+      "cgb-acid-hell.gbc": "3dc6d301ec74ccafa972e4e111d78f7b1004791a5bfbede0ee763f364fded21e",
+      "window-probe.gbc": "de3a9f612e658c7722e651691d02dfcf9179a8de62007e84c52be21e13045c8b"
+    }
+  },
+  "alternating_runs": {
+    "polished": {
+      "seconds": {
+        "baseline": [
+          3.021769,
+          3.017793,
+          3.121919,
+          3.217973,
+          3.222306,
+          3.251638,
+          3.210316
+        ],
+        "candidate": [
+          0.769788,
+          0.766075,
+          0.764477,
+          0.761154,
+          0.804101,
+          0.814023,
+          0.824794
+        ]
+      },
+      "signature": {
+        "model": "Cgb(RevE)",
+        "frames": "1800",
+        "warmup": "300",
+        "audio": "true",
+        "dots": "126403200",
+        "video": "dea8e2952236c995",
+        "audio_hash": "8627803103b0e487",
+        "samples": "1446570",
+        "pc": "448d"
+      }
+    },
+    "silent": {
+      "seconds": {
+        "baseline": [
+          3.222758,
+          3.054709,
+          3.217934,
+          3.07846,
+          3.006406,
+          3.113073,
+          3.061533
+        ],
+        "candidate": [
+          0.581702,
+          0.599351,
+          0.58658,
+          0.652618,
+          0.61339,
+          0.570828,
+          0.585795
+        ]
+      },
+      "signature": {
+        "model": "Cgb(RevE)",
+        "frames": "1800",
+        "warmup": "300",
+        "audio": "false",
+        "dots": "126403200",
+        "video": "dea8e2952236c995",
+        "audio_hash": "cbf29ce484222325",
+        "samples": "0",
+        "pc": "448d"
+      }
+    },
+    "dmg": {
+      "seconds": {
+        "baseline": [
+          0.310365,
+          0.299476,
+          0.300087,
+          0.318529,
+          0.310272,
+          0.304443,
+          0.300483
+        ],
+        "candidate": [
+          0.318224,
+          0.295251,
+          0.319347,
+          0.326724,
+          0.300613,
+          0.300027,
+          0.312538
+        ]
+      },
+      "signature": {
+        "model": "Dmg(RevC)",
+        "frames": "600",
+        "warmup": "120",
+        "audio": "true",
+        "dots": "42134400",
+        "video": "e38b58a0f47cf5c5",
+        "audio_hash": "434d7426f0edb0dd",
+        "samples": "482190",
+        "pc": "021d"
+      }
+    },
+    "cpu": {
+      "seconds": {
+        "baseline": [
+          0.799419,
+          0.788404,
+          0.805138,
+          0.835933,
+          0.813497,
+          0.779934,
+          0.791515
+        ],
+        "candidate": [
+          0.337354,
+          0.336599,
+          0.337069,
+          0.386406,
+          0.351913,
+          0.33588,
+          0.340449
+        ]
+      },
+      "signature": {
+        "model": "Cgb(RevE)",
+        "frames": "600",
+        "warmup": "120",
+        "audio": "true",
+        "dots": "42134404",
+        "video": "f964c92f5d169571",
+        "audio_hash": "80eb29d12c4e4465",
+        "samples": "481296",
+        "pc": "c526"
+      }
+    },
+    "cgb": {
+      "seconds": {
+        "baseline": [
+          0.167071,
+          0.149868,
+          0.148956,
+          0.150737,
+          0.150319,
+          0.152816,
+          0.154134
+        ],
+        "candidate": [
+          0.142404,
+          0.143768,
+          0.170816,
+          0.146056,
+          0.14486,
+          0.143035,
+          0.145954
+        ]
+      },
+      "signature": {
+        "model": "Cgb(RevE)",
+        "frames": "600",
+        "warmup": "120",
+        "audio": "true",
+        "dots": "42134400",
+        "video": "22db60dd804b4325",
+        "audio_hash": "434d7426f0edb0dd",
+        "samples": "482190",
+        "pc": "0239"
+      }
+    },
+    "wave": {
+      "seconds": {
+        "baseline": [
+          0.162572,
+          0.161005,
+          0.161515,
+          0.168952,
+          0.160007,
+          0.162284,
+          0.173316
+        ],
+        "candidate": [
+          0.162004,
+          0.159843,
+          0.156082,
+          0.154266,
+          0.154403,
+          0.155164,
+          0.162805
+        ]
+      },
+      "signature": {
+        "model": "Cgb(RevE)",
+        "frames": "600",
+        "warmup": "120",
+        "audio": "true",
+        "dots": "42134400",
+        "video": "97f16f7b3ea30325",
+        "audio_hash": "4679a45a21829b2f",
+        "samples": "482189",
+        "pc": "caf9"
+      }
+    },
+    "hell": {
+      "seconds": {
+        "baseline": [
+          0.945325,
+          0.948924,
+          0.933384,
+          0.966526,
+          0.981286,
+          0.999496,
+          0.931434
+        ],
+        "candidate": [
+          0.763861,
+          0.815788,
+          0.828088,
+          0.811746,
+          0.777084,
+          0.766802,
+          0.776645
+        ]
+      },
+      "signature": {
+        "model": "Cgb(RevE)",
+        "frames": "600",
+        "warmup": "120",
+        "audio": "true",
+        "dots": "42134400",
+        "video": "fa52be14b13f2645",
+        "audio_hash": "434d7426f0edb0dd",
+        "samples": "482190",
+        "pc": "05a9"
+      }
+    },
+    "window": {
+      "seconds": {
+        "baseline": [
+          0.990431,
+          0.888173,
+          0.872873,
+          0.897904,
+          0.937402,
+          0.891037,
+          0.903747
+        ],
+        "candidate": [
+          0.701946,
+          0.719926,
+          0.718657,
+          0.70771,
+          0.714913,
+          0.693737,
+          0.700639
+        ]
+      },
+      "signature": {
+        "model": "Cgb(RevE)",
+        "frames": "600",
+        "warmup": "120",
+        "audio": "true",
+        "dots": "42134400",
+        "video": "22036130b82bf325",
+        "audio_hash": "434d7426f0edb0dd",
+        "samples": "482190",
+        "pc": "0174"
+      }
+    },
+    "room": {
+      "seconds": {
+        "baseline": [
+          6.380771,
+          6.418198,
+          6.476669,
+          6.757349,
+          6.739885,
+          6.875778,
+          6.553229
+        ],
+        "candidate": [
+          1.786566,
+          1.811079,
+          1.82779,
+          1.829224,
+          1.80184,
+          1.814751,
+          1.989238
+        ]
+      },
+      "signature": {
+        "model": "Cgb(RevE)",
+        "frames": "3600",
+        "warmup": "6600",
+        "audio": "true",
+        "dots": "252806400",
+        "video": "158d977f030a124d",
+        "audio_hash": "ee0c994c3addf5f6",
+        "samples": "2893140",
+        "pc": "0db0"
+      }
+    }
+  },
+  "extended_runs": {
+    "dmg": {
+      "seconds": {
+        "baseline": [
+          3.262613,
+          3.140931,
+          3.114273,
+          3.093836,
+          3.056216,
+          3.236215,
+          3.041075,
+          3.149126,
+          3.264731,
+          3.168313,
+          3.174354
+        ],
+        "candidate": [
+          3.320112,
+          3.062143,
+          3.006942,
+          3.105761,
+          3.102261,
+          3.093953,
+          3.020827,
+          3.07395,
+          3.183753,
+          3.144459,
+          2.966511
+        ]
+      },
+      "signature": {
+        "model": "Dmg(RevC)",
+        "frames": "6000",
+        "warmup": "120",
+        "audio": "true",
+        "dots": "421344000",
+        "video": "b19229db673e6165",
+        "audio_hash": "0dce8207fa3f4a95",
+        "samples": "4821900",
+        "pc": "021d"
+      }
+    },
+    "cgb": {
+      "seconds": {
+        "baseline": [
+          1.50757,
+          1.504182,
+          1.518241,
+          1.516642,
+          1.596307,
+          1.560699,
+          1.540911,
+          1.653707,
+          1.742834,
+          1.606379,
+          1.555401
+        ],
+        "candidate": [
+          1.435609,
+          1.464116,
+          1.439907,
+          1.634425,
+          1.484544,
+          1.469864,
+          1.484149,
+          1.462795,
+          1.513416,
+          1.531275,
+          1.460888
+        ]
+      },
+      "signature": {
+        "model": "Cgb(RevE)",
+        "frames": "6000",
+        "warmup": "120",
+        "audio": "true",
+        "dots": "421344000",
+        "video": "1ec7908490e8e325",
+        "audio_hash": "0dce8207fa3f4a95",
+        "samples": "4821900",
+        "pc": "0239"
+      }
+    },
+    "wave": {
+      "seconds": {
+        "baseline": [
+          1.659289,
+          1.723287,
+          1.786297,
+          1.728229,
+          1.743346,
+          1.925563,
+          1.750472,
+          1.693757,
+          1.648225,
+          1.774679,
+          1.664978
+        ],
+        "candidate": [
+          1.784376,
+          1.687927,
+          1.611742,
+          1.578914,
+          1.646233,
+          1.627467,
+          1.631095,
+          1.554177,
+          1.597997,
+          1.5655,
+          1.597901
+        ]
+      },
+      "signature": {
+        "model": "Cgb(RevE)",
+        "frames": "6000",
+        "warmup": "120",
+        "audio": "true",
+        "dots": "421344000",
+        "video": "530862a34b2ae325",
+        "audio_hash": "a7c1c3ec98ff8e97",
+        "samples": "4821899",
+        "pc": "caf9"
+      }
+    }
+  }
+}

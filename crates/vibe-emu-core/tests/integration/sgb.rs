@@ -108,6 +108,19 @@ fn lcd_shades_survive_duplicate_user_colors_and_sprite_palettes() {
 }
 
 #[test]
+fn disconnected_controller_does_not_alias_an_active_joypad() {
+    let mut input = crate::input::Input::default();
+    input.write(0x10);
+    let mut flags = 0x01;
+    input.set_player_state(3, 0xef);
+    input.update_player_state(4, 0, &mut flags);
+    assert_eq!(input.read_player(0), 0xdf);
+    assert_eq!(input.read_player(3), 0xde);
+    assert_eq!(input.read_player(4), 0xdf);
+    assert_eq!(flags, 0x01);
+}
+
+#[test]
 fn controllers_are_independent_and_reset_returns_to_one_player() {
     for model in [Model::Sgb, Model::Sgb2] {
         let mut gb = machine(model, true);
@@ -118,6 +131,8 @@ fn controllers_are_independent_and_reset_returns_to_one_player() {
         }
         for player in 0..4 {
             assert_eq!(gb.mmu.read_byte(0xff00), 0xff - player);
+            let host = gb.mmu.ppu.sgb.as_ref().unwrap();
+            assert_eq!(host.controller_id(), 0x0f - player);
             if player == 2 {
                 let saved = gb.save_state().unwrap();
                 gb.reset();
@@ -145,6 +160,17 @@ fn controllers_are_independent_and_reset_returns_to_one_player() {
         gb.reset();
         assert_eq!(gb.mmu.ppu.sgb.as_ref().unwrap().player_count(), 1);
         assert_eq!(gb.mmu.ppu.display_dimensions(), (256, 224));
+    }
+}
+
+#[test]
+fn enabling_a_host_after_loading_a_cartridge_checks_its_header() {
+    for enhanced in [false, true] {
+        let mut gb = machine(Model::Agb, enhanced);
+        gb.enable_sgb_extensions();
+        command(&mut gb, 0x11, &[3]);
+        let host = gb.mmu.ppu.sgb.as_ref().unwrap();
+        assert_eq!(host.player_count(), if enhanced { 4 } else { 1 });
     }
 }
 
@@ -354,6 +380,9 @@ fn initial_border_runs_sgb_startup_then_keeps_cgb_state_and_joyp() {
 
 #[test]
 fn initial_border_times_out_and_skips_ineligible_or_faulted_roms() {
+    let mut empty = GameBoy::new(Model::from_cgb_flag(true));
+    assert!(!empty.borrow_sgb_border(None, 2));
+    assert!(empty.mmu.ppu.sgb.is_none());
     for kind in 0..5 {
         let mut rom = initial_border_rom();
         match kind {

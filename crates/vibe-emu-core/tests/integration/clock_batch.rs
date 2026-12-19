@@ -103,14 +103,14 @@ fn compare_run(actual: &mut GameBoy, expected: &mut GameBoy, budget: u16) {
         expected.mmu.apu.debug_boot_snapshot()
     );
     assert_eq!(
-        serde_json::to_value(&actual.mmu.serial).unwrap(),
-        serde_json::to_value(&expected.mmu.serial).unwrap()
+        crate::save_state::test_value(&actual.mmu.serial),
+        crate::save_state::test_value(&expected.mmu.serial)
     );
 }
 
 fn compare_saved_observations(actual: &GameBoy, expected: &GameBoy) {
-    let actual = serde_json::to_value(&actual.mmu).unwrap();
-    let expected = serde_json::to_value(&expected.mmu).unwrap();
+    let actual = crate::save_state::test_value(&actual.mmu);
+    let expected = crate::save_state::test_value(&expected.mmu);
     // Include private bus latches, complete PPU timing/event state and DMA
     // state. APU equivalence is checked through its snapshot and every sample;
     // its derived batching caches need not have identical representations.

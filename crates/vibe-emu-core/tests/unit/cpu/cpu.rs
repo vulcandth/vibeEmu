@@ -303,6 +303,146 @@ fn interrupt_after_halt_prefetch_and_completed_hblank_dma_restarts_at_halt() {
     assert_eq!(cpu.pc, 0x200);
 }
 
+fn hram_program(mmu: &mut Mmu, bytes: &[u8]) -> Cpu {
+    let cpu = Cpu {
+        pc: 0xff80,
+        ..Cpu::default()
+    };
+    for (i, &byte) in bytes.iter().enumerate() {
+        mmu.write_byte(cpu.pc + i as u16, byte);
+    }
+    cpu
+}
+
+#[test]
+fn register_loads_preserve_flags_and_charge_only_for_hl_accesses() {
+    let mut mmu = Mmu::new(Model::default());
+    // Run each opcode from HRAM, with a distinct byte for each register.
+    for opcode in 0x40..=0x7f_u8 {
+        if opcode == 0x76 {
+            continue; // HALT
+        }
+        let mut cpu = hram_program(&mut mmu, &[opcode]);
+        cpu.f = 0xf0;
+        [cpu.b, cpu.c, cpu.d, cpu.e, cpu.h, cpu.l, cpu.a] = [1, 2, 3, 4, 0xc0, 6, 8];
+        mmu.write_byte(0xc006, 7);
+        let mut expected = [1, 2, 3, 4, 0xc0, 6, 7, 8];
+        let dest = usize::from((opcode >> 3) & 7);
+        let src = usize::from(opcode & 7);
+        expected[dest] = expected[src];
+        cpu.step(&mut mmu);
+        assert_eq!(
+            [
+                cpu.b,
+                cpu.c,
+                cpu.d,
+                cpu.e,
+                cpu.h,
+                cpu.l,
+                mmu.read_byte(0xc006),
+                cpu.a
+            ],
+            expected,
+            "opcode {opcode:02x}"
+        );
+        assert_eq!((cpu.pc, cpu.f), (0xff81, 0xf0));
+        assert_eq!(cpu.cycles, if src == 6 || dest == 6 { 8 } else { 4 });
+    }
+}
+
+#[test]
+fn restart_vectors_stack_the_address_following_the_opcode() {
+    let mut mmu = Mmu::new(Model::default());
+    for vector in (0..=0x38).step_by(8) {
+        let mut cpu = hram_program(&mut mmu, &[0xc7 | vector]);
+        cpu.sp = 0xc102;
+        cpu.step(&mut mmu);
+        assert_eq!(
+            (cpu.pc, cpu.sp, cpu.cycles),
+            (u16::from(vector), 0xc100, 16)
+        );
+        assert_eq!(mmu.read_byte(0xc100), 0x81);
+        assert_eq!(mmu.read_byte(0xc101), 0xff);
+    }
+}
+
+#[test]
+fn storing_sp_writes_low_then_high_across_wram_banks() {
+    let mut mmu = Mmu::new(Model::default());
+    let mut cpu = hram_program(&mut mmu, &[0x08, 0xff, 0xcf]);
+    cpu.sp = 0x1234;
+    cpu.step(&mut mmu);
+    assert_eq!((cpu.pc, cpu.cycles), (0xff83, 20));
+    assert_eq!(mmu.read_byte(0xcfff), 0x34);
+    assert_eq!(mmu.read_byte(0xd000), 0x12);
+}
+
+#[test]
+fn arithmetic_uses_the_correct_width_for_each_carry() {
+    let mut mmu = Mmu::new(Model::default());
+    // ADD HL,SP keeps Z and carries from bits 11 and 15.
+    for (hl, sp, result, flags) in [
+        (0x001f, 1, 0x0020, 0x80),
+        (0x0fff, 1, 0x1000, 0xa0),
+        (0xf000, 0x1000, 0, 0x90),
+        (0xffff, 1, 0, 0xb0),
+    ] {
+        let mut cpu = hram_program(&mut mmu, &[0x39]);
+        cpu.set_hl(hl);
+        cpu.sp = sp;
+        cpu.f = 0xf0;
+        cpu.step(&mut mmu);
+        assert_eq!((cpu.get_hl(), cpu.f), (result, flags));
+    }
+
+    // ADD SP,e8 signs the offset for the result but uses its low byte for H and C.
+    for (sp, offset, result, flags) in [
+        (0xff00, 0xff, 0xfeff, 0),
+        (0x000f, 1, 0x10, 0x20),
+        (0x00f0, 0x10, 0x100, 0x10),
+        (1, 0xff, 0, 0x30),
+    ] {
+        let mut cpu = hram_program(&mut mmu, &[0xe8, offset]);
+        cpu.sp = sp;
+        cpu.f = 0xf0;
+        cpu.step(&mut mmu);
+        assert_eq!((cpu.sp, cpu.f), (result, flags));
+    }
+
+    // SBC A,0 with carry borrows from the tens digit. DAA fixes that
+    // digit without a full-byte carry. Adding 1 to 99 BCD carries out.
+    for (a, opcode, operand, f, raw, adjusted) in [
+        (0x10, 0xde, 0, 0x10, (0x0f, 0x60), (0x09, 0x40)),
+        (0x99, 0xc6, 1, 0, (0x9a, 0), (0, 0x90)),
+    ] {
+        let mut cpu = hram_program(&mut mmu, &[opcode, operand, 0x27]);
+        cpu.a = a;
+        cpu.f = f;
+        cpu.step(&mut mmu);
+        assert_eq!((cpu.a, cpu.f), raw);
+        cpu.step(&mut mmu);
+        assert_eq!((cpu.a, cpu.f), adjusted);
+    }
+}
+
+#[test]
+fn instruction_observers_bound_the_private_batch_runners() {
+    let mut mmu = Mmu::new(Model::default());
+    let mut cpu = hram_program(&mut mmu, &[0x04, 0x04]); // INC B twice
+    mmu.observer = Some(Box::new(|_| {}));
+    let before = cpu.b;
+    cpu.run_for_dots(&mut mmu, 256);
+    assert_eq!(
+        (cpu.pc, cpu.b, cpu.cycles),
+        (0xff81, before.wrapping_add(1), 4)
+    );
+    cpu.step_with_halt_batch(&mut mmu, 256);
+    assert_eq!(
+        (cpu.pc, cpu.b, cpu.cycles),
+        (0xff82, before.wrapping_add(2), 8)
+    );
+}
+
 #[test]
 fn simple_program() {
     // Program that loads values and stores to RAM then jumps
@@ -508,6 +648,121 @@ fn halt_bug() {
 
     assert_eq!(cpu.a, 0x3E); // immediate read again
     assert_eq!(cpu.pc, 3);
+}
+
+fn before_hblank(opcode: u8, double_speed: bool, dot: u16) -> (Cpu, Mmu) {
+    let model = Model::Cgb(CgbRevision::RevE);
+    let mut cpu = Cpu::new(model);
+    let mut mmu = Mmu::new(model);
+    let mut rom = vec![0; 0x8000];
+    rom[0x100..0x103].copy_from_slice(&[opcode, 0x04, 0x0c]); // INC B, INC C
+    rom[0x143] = 0x80;
+    mmu.load_cart(Cartridge::from_bytes(rom));
+    mmu.write_byte(0xff40, 0);
+    cpu.double_speed = double_speed;
+    mmu.key1 = u8::from(double_speed) << 7;
+    mmu.write_byte(0xff40, 0x91);
+    mmu.ppu.step(dot, &mut mmu.if_reg);
+    assert_eq!(mmu.ppu.mode, 3);
+    mmu.if_reg = 0;
+    mmu.ie_reg = 0;
+    mmu.wram[0][..16].fill(0x5a);
+    for (reg, value) in [
+        (0xff51, 0xc0),
+        (0xff52, 0),
+        (0xff53, 0),
+        (0xff54, 0),
+        (0xff55, 0x80),
+    ] {
+        mmu.write_byte(reg, value);
+    }
+    (cpu, mmu)
+}
+
+#[test]
+fn stop_on_an_hblank_grant_keeps_the_prefetched_byte_at_both_speeds() {
+    for double in [false, true] {
+        let (mut cpu, mut mmu) = before_hblank(0x10, double, 250);
+        mmu.key1 |= 1;
+        cpu.step(&mut mmu);
+        assert_eq!(cpu.double_speed, !double);
+        assert!(!cpu.stopped && !mmu.gdma_active());
+        // A normal-speed grant copies data during STOP with the block
+        // count held. A double-speed grant completes before the switch.
+        assert_eq!(&mmu.ppu.vram[0][..16], &[0x5a; 16]);
+        assert_eq!(mmu.read_byte(0xff55), if double { 0xff } else { 0x80 });
+        assert_eq!(cpu.pc, 0x101);
+        let b = cpu.b;
+        cpu.step(&mut mmu);
+        assert_eq!((cpu.pc, cpu.b), (0x102, b.wrapping_add(1)));
+    }
+}
+
+#[test]
+fn a_double_speed_operand_grant_allows_the_resumed_instruction_before_dma() {
+    let (mut cpu, mut mmu) = before_hblank(0x10, true, 249);
+    mmu.key1 |= 1;
+    let c = cpu.c;
+    cpu.step(&mut mmu);
+    assert!(!cpu.double_speed);
+    assert_eq!(cpu.pc, 0x102);
+    assert_eq!(mmu.read_byte(0xff55), 0);
+    cpu.step(&mut mmu);
+    assert_eq!((cpu.pc, cpu.c), (0x103, c.wrapping_add(1)));
+    assert_ne!(&mmu.ppu.vram[0][..16], &[0x5a; 16]);
+    for _ in 0..9 {
+        cpu.step(&mut mmu);
+    }
+    assert_eq!(cpu.pc, 0x103);
+    assert_eq!(mmu.read_byte(0xff55), 0xff);
+    assert_eq!(&mmu.ppu.vram[0][..16], &[0x5a; 16]);
+}
+
+#[test]
+fn waking_in_hblank_finishes_the_granted_block_before_interrupt_entry() {
+    let (mut cpu, mut mmu) = before_hblank(0x76, false, 242);
+    mmu.ie_reg = 1;
+    cpu.ime = true;
+    cpu.step(&mut mmu);
+    assert!(cpu.halted);
+    for _ in 0..2 {
+        cpu.step(&mut mmu);
+    }
+    assert!(mmu.ppu.in_hblank());
+    mmu.if_reg = 1;
+    cpu.step(&mut mmu);
+    assert!(!cpu.halted);
+    assert!(mmu.gdma_active());
+    assert_eq!(cpu.pc, 0x101);
+    for _ in 0..9 {
+        cpu.step(&mut mmu);
+    }
+    assert_eq!(cpu.pc, 0x40);
+    assert_eq!(mmu.read_byte(cpu.sp), 1);
+    assert_eq!(mmu.read_byte(cpu.sp + 1), 1);
+    assert_eq!(&mmu.ppu.vram[0][..16], &[0x5a; 16]);
+}
+
+#[test]
+fn halt_prefetch_retires_on_the_last_dma_cycle_when_ime_is_clear() {
+    let (mut cpu, mut mmu) = before_hblank(0x76, false, 250);
+    mmu.ie_reg = 1;
+    let b = cpu.b;
+    cpu.step(&mut mmu);
+    assert!(cpu.halted);
+    mmu.if_reg = 1;
+    cpu.step(&mut mmu);
+    assert!(!cpu.halted);
+    for _ in 0..8 {
+        cpu.step(&mut mmu);
+        assert_eq!(cpu.b, b);
+    }
+    assert!(mmu.gdma_active());
+    cpu.step(&mut mmu);
+    assert!(!mmu.gdma_active());
+    assert_eq!((cpu.pc, cpu.b), (0x101, b.wrapping_add(1)));
+    cpu.step(&mut mmu);
+    assert_eq!((cpu.pc, cpu.b), (0x102, b.wrapping_add(2)));
 }
 
 #[test]

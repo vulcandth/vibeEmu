@@ -55,7 +55,7 @@ impl EmulatorHandle {
                         // A header alone cannot establish machine/boot compatibility.
                         match vibe_emu_core::state_store::read(&store.path(s)?)
                             .and_then(|bytes| self.gb.prepare_state(&bytes)) {
-                            Ok(_) => (format!("{:?} · cycle {}", m.model, m.cycles), true),
+                            Ok(_) => (format!("{:?} · {} LCD dots", m.model, m.cycles), true),
                             Err(e) => (format!("Unavailable: {e}"), false),
                         }
                     }

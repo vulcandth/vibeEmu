@@ -26,7 +26,7 @@ These instructions are based on [The Rust Book](https://doc.rust-lang.org/book/)
 
 - Use modules (`mod`) and public interfaces (`pub`) to encapsulate logic.
 - Handle errors properly using `?`, `match`, or `if let`.
-- Use `serde` for serialization and `thiserror` or `anyhow` for custom errors.
+- Use only the standard library for `vibe-emu-core`, except for test harness dependencies. Other crates may use `serde`, `thiserror` or `anyhow` where appropriate.
 - Implement traits to abstract services or external dependencies.
 - Structure async code using `async/await` and `tokio` or `async-std`.
 - Prefer enums over flags and states for type safety.

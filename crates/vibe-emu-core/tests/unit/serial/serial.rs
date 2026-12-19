@@ -276,7 +276,7 @@ fn cgb_fast_clock_completes_faster() {
     serial.write(0xFF02, 0x83); // internal + fast clock + start
 
     let mut if_reg = 0u8;
-    // Fast clock uses DIV bit 3: 8 bits -> 8 * 16 = 128 increments
+    // Two falling edges of CPU DIV bit 2 per bit, 128 dots in all.
     serial.step(0, 128, false, &mut if_reg);
 
     assert_eq!(serial.read(0xFF01), 0xAB);

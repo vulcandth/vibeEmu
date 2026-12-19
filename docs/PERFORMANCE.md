@@ -1,32 +1,98 @@
 # Core performance and New 3DS readiness
 
-Updated 2026-11-09. Core checkpoint: `1fab122`; the documentation/tooling
-follow-up does not change emulation. Pre-merge CI also required patched
-TLS/archive dependencies and a Windows clipboard update; the measured normal
-core dependency versions/checksums remain unchanged. Host optimization is paused pending
-New Nintendo 3DS/2DS access. The limited benchmark corpus meets our provisional
-host instruction-budget gate, but **console speed is unverified**.
+The [benchmark workflow](PERFORMANCE_WORKFLOW.md) describes the ROMs,
+gameplay inputs, build settings and signature checks. These measurements
+cover the core on Linux x86-64. **Console speed is unverified.**
 
-To resume, use [the workflow guide](PERFORMANCE_WORKFLOW.md). It contains
-baseline/build commands, the fixed corpus, gameplay inputs, profiling,
-accuracy invariants, validation and handoff steps. Superseded pass-by-pass
-logs and `NEW_3DS_RESEARCH.md` were consolidated here; historical evidence
-remains in Git history rather than competing with current guidance.
+## December 2026 release preparation
 
-## What changed
+We built both the merge of #478 (`2cc66c0`) and the dependency-free core
+(`2188e0e`) with rustc 1.100.1 on an Intel Core i7-4790. Both used optimization
+level 3, thin LTO and one codegen unit. The [raw results](benchmarks/2026-12-19-rust-1.100.1.json)
+include compiler, ROM, binary and lockfile identities, frame counts and
+output signatures. The candidate no longer links third-party crates.
+
+Each time is the median of seven runs in seconds. We alternated which
+build ran first. Ratios above 1 mean the candidate ran faster.
+
+| Workload | #478 | Candidate | Speed ratio |
+| --- | ---: | ---: | ---: |
+| Polished Crystal intro | 3.210 | 0.770 | 4.170× |
+| Polished Crystal intro, audio output off | 3.078 | 0.587 | 5.248× |
+| dmg-acid2 | 0.304 | 0.313 | 0.974× |
+| Blargg CPU instructions | 0.799 | 0.337 | 2.370× |
+| cgb-acid2 | 0.151 | 0.145 | 1.041× |
+| Blargg CGB sound 12-wave | 0.162 | 0.156 | 1.040× |
+| cgb-acid-hell | 0.949 | 0.777 | 1.221× |
+| Synthetic window writes | 0.898 | 0.708 | 1.269× |
+| Polished Crystal indoor movement | 6.553 | 1.815 | 3.611× |
+
+The geometric mean of the first seven ratios was **1.822×**. The last row
+measures 3,600 frames of movement in one room after 6,600 frames of setup.
+Other scenes can have a different mix of CPU, audio and graphics work.
+
+### Longer runs
+
+The 600-frame dmg-acid2 trial took 2.7% longer. We repeated it and two
+other short workloads over 6,000 frames with 120 warmup frames and eleven
+pairs each. The small dmg-acid2 difference changed direction.
+
+| Workload | #478 (s) | Candidate (s) | Speed ratio | Candidate faster in |
+| --- | ---: | ---: | ---: | ---: |
+| dmg-acid2 | 3.149 | 3.094 | 1.018× | 8 of 11 |
+| cgb-acid2 | 1.555 | 1.470 | 1.058× | 10 of 11 |
+| Blargg CGB sound 12-wave | 1.728 | 1.612 | 1.072× | 10 of 11 |
+
+All 192 timed runs across the two tables matched their corresponding
+baseline in model, dot count, video hash, audio hash, stereo sample count
+and final PC. The host denied access to performance counters. These ratios
+use elapsed emulation time.
+
+### What changed
+
+- After a CGB speed switch, STOP leaves the audio clock one dot short.
+  The first machine cycle still handles that adjustment. Once the clock
+  settles, an even number of dots produces the same number of 2 MHz ticks
+  at either phase. Batching can resume without changing the phase.
+- During mid-scanline writes, the CGB renderer reuses the tile address
+  sample of LCDC for window and sprite output. The monochrome fetcher
+  samples the two enable bits together and retains a separate output gate.
+  The renderer reads scroll history only where the fetcher uses it.
+
+For the audio change we compared the scheduler with single machine cycles
+through the speed switch, sample boundaries and divider wrap. For the
+renderer change a local comparison replayed 61,440 scanlines on both
+implementations across 15 hardware profiles. The tests compared pixels,
+VRAM reads, LCD clocks, sprite data, priority, window state and latches.
+The committed regression tests cover the speed-switch phase and the
+pixel where a midline sprite-enable write takes effect.
+
+The sprite scanner also reads each pair of OAM fields together and skips
+sorting when the visible sprites already have the required priority order.
+
+Earlier runs used rustc 1.98.1 on both sides. Against the same baseline
+commit, the [first two changes](benchmarks/2026-12-19.json) averaged
+1.794× and the [repeat at `ad60d92`](benchmarks/2026-12-19-coverage.json)
+averaged 1.770× on the same seven workloads. Compare builds within a
+single report to keep the compiler fixed.
+
+## Earlier scheduling work
+
+The remaining scheduling results and New 3DS estimates describe the
+November 2026 checkpoint `1fab122`. The audio queue has its own baseline.
 
 - CPU execution shares safe device deadlines across ordinary instructions.
-  Observable bus accesses flush queued work; fresh PPU deadlines can be
+  Observable bus accesses flush queued work. Fresh PPU deadlines can be
   established after an access only when no dots remain queued. Timer, IRQ,
   serial, DMA, STOP/HALT and frame boundaries retain their original ordering.
 - PPU work advances through proven intervals, with timed CGB background and
-  window tile transactions. Stable OBJ-size captures avoid repeated work;
-  DMG/CGB quirks, pending writes, fetch timestamps and raster effects retain
-  independent original-path references in tests.
+  window tile transactions. Stable OBJ-size captures avoid repeated work.
+  That revision compared DMG/CGB quirks, pending writes, fetch timestamps
+  and raster effects against the original paths in tests.
 - Timer/RTC and audio updates share scheduling intervals. Exact sample timing,
   floating-point filter recurrence, stereo output and PCM rounding are
   preserved. Filters skip arithmetic only at an exact settled fixed point.
-- Ordinary ROM/WRAM/HRAM reads use a smaller dispatcher; DMA, boot overlays,
+- Ordinary ROM/WRAM/HRAM reads use a smaller dispatcher. DMA, boot overlays,
   bus latches, watchpoints and side-effectful reads retain their behavior.
 - CPU hot paths are inlined into the bounded runner while boundary handling
   stays separate. This helps desktop measurements but expands ARM code size.
@@ -77,7 +143,7 @@ pushes and pops frames also linked against devkitARM and libctru as an ARM
 EABI5 ELF. Callback service time and underruns during playback still require
 a physical console.
 
-## Whole-branch comparison against main
+## November comparison against main
 
 Direct measurement: fetched `origin/main` at `b7938e4` → core checkpoint
 `1fab122`. Same host/compiler/build and workload policy as the final-pass
@@ -126,7 +192,7 @@ instructions. DMG acid2 executes 1.51% more instructions with almost unchanged
 elapsed time. All 112 timing outputs and 16 counter outputs have exact matching
 model, dots, video/audio hashes, sample counts and final PCs.
 
-The current process instruction counts for 600 measured + 120 warmup frames,
+The November process instruction counts for 600 measured + 120 warmup frames,
 in table order, are 3,217,118,667 / 2,495,014,712 / 3,357,366,511 /
 3,358,328,530 / 1,518,226,364 / 1,842,526,360 / 3,609,467,049 /
 3,685,434,508. These include startup, warmup, hashing and draining, unlike the
@@ -189,7 +255,7 @@ remaining speedup = host instructions per emulated second
 
 Using 1.5 instructions per x86 instruction, 1.5 CPI, and 80% of one 804 MHz
 core, the provisional near-speed gate is **at most 1.1×**. All eight host
-cases now meet it: raster stress is about **1.05×**, synthetic window **1.07×**,
+cases met it at `1fab122`. Raster stress was about **1.05×**, synthetic window **1.07×**,
 and indoor gameplay **1.02×**. Below 1 means headroom only under these
 assumptions. Instruction expansion and CPI are uncalibrated; these estimates
 are neither confidence bounds nor measured console speeds. The original 3DS

@@ -125,6 +125,10 @@ fn dmg_dma_vram_conflict_uses_the_combined_address() {
     ppu.vram[0][0x1820] = 0x34;
     ppu.dmg_oam_dma_vram_conflict(0x8020);
     assert_eq!(ppu.oam[0], 0x34);
+    ppu.lcdc |= 8;
+    ppu.vram[0][0x1c20] = 0x78;
+    ppu.dmg_oam_dma_vram_conflict(0x8020);
+    assert_eq!(ppu.oam[0], 0x78);
     ppu.mode_clock = 1; // CPU-locked, but no PPU VRAM read yet.
     ppu.oam[0] = 0x56;
     ppu.dmg_oam_dma_vram_conflict(0x8020);
@@ -329,8 +333,8 @@ fn save_midline_preserves_obj_fetches_through_lcdc_writes() {
                         reference.write_reg(0xff40, reference.lcdc ^ 8);
                     }
                     if dot == 20 {
-                        let saved = serde_json::to_vec(&fast).unwrap();
-                        fast = serde_json::from_slice(&saved).unwrap();
+                        let saved = crate::save_state::test_bytes(&fast);
+                        fast = *crate::save_state::test_decode_boxed(&saved);
                     }
                     if matches!(dot, 48 | 112) {
                         fast.write_reg(0xff40, fast.lcdc ^ 4);
@@ -523,8 +527,8 @@ fn obj_fetch_runs_preserve_each_partial_stage_and_bus_observation() {
 #[test]
 fn transfer_observation_deadlines_preserve_complete_state() {
     fn assert_complete_state(fast: &Ppu, reference: &Ppu) {
-        let fast = serde_json::to_value(fast).unwrap();
-        let reference = serde_json::to_value(reference).unwrap();
+        let fast = crate::save_state::test_value(fast);
+        let reference = crate::save_state::test_value(reference);
         for (field, expected) in reference.as_object().unwrap() {
             assert!(fast.get(field) == Some(expected), "PPU field {field}");
         }
@@ -640,11 +644,6 @@ fn transfer_observation_deadlines_preserve_complete_state() {
                         assert_eq!(hblank, reference_hblank);
                         assert_eq!(fast_if, reference_if);
                         assert_complete_state(&fast, &reference);
-                        #[cfg(feature = "ppu-trace")]
-                        assert_eq!(
-                            fast.debug_lcd_enable_timer,
-                            reference.debug_lcd_enable_timer
-                        );
                     }
                 }
             }
@@ -720,7 +719,8 @@ fn shared_pixel_fifo_matches_deque_through_wraps() {
                     reference.push_back(i);
                 }
             }
-            65..=88 => assert_eq!(actual.pop_front(), reference.pop_front()),
+            // Leave room for 23 pushes and attempt a 24th on a full FIFO.
+            65..=87 => assert_eq!(actual.pop_front(), reference.pop_front()),
             _ => {
                 actual.push_front(i);
                 if reference.len() < 32 {
@@ -806,7 +806,7 @@ fn cached_rows_follow_palette_and_direct_vram_changes() {
             }
         }
         actual.render_cgb_static_line();
-        reference.render_bg_window_scanline_lcdc_fetcher_dots();
+        reference.render_cgb_static_reference_dots();
         assert_eq!(
             actual.framebuffer, reference.framebuffer,
             "iteration={iteration}"
@@ -823,8 +823,10 @@ fn paired_oam_scan_matches_dot_phases() {
     for model in [
         Model::Dmg(DmgRevision::Rev0),
         Model::default(),
+        Model::Mgb,
         Model::Cgb(CgbRevision::RevC),
         Model::Cgb(CgbRevision::RevE),
+        Model::Agb,
     ] {
         for seed in 0..512usize {
             let make = || {
@@ -851,6 +853,9 @@ fn paired_oam_scan_matches_dot_phases() {
                 clock = (clock + [1, 2, 4, 7, 16, 33][(iteration + seed) % 6]).min(80);
                 for ppu in [&mut actual, &mut reference] {
                     ppu.mode_clock = clock;
+                    ppu.stop_buses.oam = (iteration + seed) % 13 == 0;
+                    ppu.mgb_halted_dma_bus = (model == Model::Mgb && (iteration + seed) % 5 == 0)
+                        .then_some([ppu.ly + 16, 3]);
                     ppu.oam_dma_current_dest = if (iteration + seed) % 7 == 0 {
                         (clock % 160 + 1) as u8
                     } else {
@@ -890,12 +895,39 @@ fn paired_oam_scan_matches_dot_phases() {
                     )
                 );
                 assert_eq!(actual.sprite_count, reference.sprite_count);
+                assert_eq!(actual.oam_large_at_entry, reference.oam_large_at_entry);
                 for (a, b) in actual.line_sprites.iter().zip(&reference.line_sprites) {
                     assert_eq!((a.x, a.y, a.oam_index), (b.x, b.y, b.oam_index));
                 }
                 iteration += 1;
             }
         }
+    }
+}
+
+#[test]
+fn complete_oam_scan_preserves_hardware_priority_and_the_last_bus_word() {
+    for (model, opri, expected) in [
+        (Model::Cgb(CgbRevision::RevE), 0, [0, 1, 2]),
+        (Model::Cgb(CgbRevision::RevE), 1, [1, 2, 0]),
+        (Model::default(), 0, [1, 2, 0]),
+    ] {
+        let mut ppu = Ppu::new(model);
+        ppu.opri = opri;
+        ppu.ly = 0;
+        ppu.oam[..12].copy_from_slice(&[16, 80, 0, 0, 16, 40, 0, 0, 16, 40, 0, 0]);
+        ppu.oam[OAM_SIZE - 4..].copy_from_slice(&[200, 23, 0, 0]);
+        ppu.set_mode(MODE_OAM);
+        ppu.oam[0] = 200; // Entry zero has already driven Y/X.
+        ppu.mode_clock = MODE2_CYCLES;
+        ppu.oam_scan_advance();
+        ppu.oam_scan_finalize();
+        assert_eq!((ppu.mode2_y_bus, ppu.mode2_x_bus), (200, 23));
+        assert_eq!(ppu.sprite_count, 3);
+        assert_eq!(
+            expected,
+            std::array::from_fn(|i| ppu.line_sprites[i].oam_index)
+        );
     }
 }
 
@@ -1503,6 +1535,39 @@ fn native_lcdc_tile_select_corrupts_only_the_bitplane_being_read() {
 }
 
 #[test]
+fn midline_obj_enable_reaches_the_pixel_mux_at_the_lcd_phase() {
+    let cgb = Model::Cgb(CgbRevision::RevC);
+    // With SCX=0 and no stalls, the first visible pixel leaves the FIFO
+    // at dot 12. Enable OBJ at dot 64, then disable it eight dots later.
+    for (model, compat, lcd_double, cpu_double, first_x) in [
+        (Model::Dmg(DmgRevision::RevB), false, false, false, 52),
+        (cgb, false, false, false, 53),
+        (cgb, false, true, true, 52),
+        (cgb, false, false, true, 51),
+        (cgb, true, false, false, 53),
+        (cgb, true, false, true, 51),
+    ] {
+        let mut ppu = Ppu::new(model);
+        ppu.set_dmg_compat_mode(compat);
+        ppu.lcdc = 0x91;
+        ppu.on_lcd_enable(lcd_double);
+        ppu.on_speed_switch(cpu_double);
+        ppu.begin_mode3_line();
+        for (dot, value) in [(64, 0x93), (72, 0x91)] {
+            ppu.mode_clock = dot;
+            ppu.record_mode3_lcdc_event(dot, value);
+        }
+        ppu.render_scanline_with_dot_fetcher::<false>(&mut |_| {});
+        let mut expected = [false; SCREEN_WIDTH];
+        expected[first_x..first_x + 8].fill(true);
+        assert_eq!(
+            ppu.cgb_line_obj_enabled, expected,
+            "{model:?}, compat={compat}, lcd_double={lcd_double}, cpu_double={cpu_double}"
+        );
+    }
+}
+
+#[test]
 fn cgb_static_spans_match_dot_fetcher() {
     let mut actual = Ppu::new(Model::Cgb(CgbRevision::RevE));
     let mut expected = Ppu::new(Model::Cgb(CgbRevision::RevE));
@@ -1546,7 +1611,7 @@ fn cgb_static_spans_match_dot_fetcher() {
                         ppu.framebuffer[row..row + SCREEN_WIDTH].fill(0xdeadbeef);
                     }
                     actual.render_cgb_static_line();
-                    expected.render_bg_window_scanline_lcdc_fetcher_dots();
+                    expected.render_cgb_static_reference_dots();
                     let row = usize::from(actual.ly) * SCREEN_WIDTH;
                     assert_eq!(
                         actual.framebuffer[row..row + SCREEN_WIDTH],
@@ -1604,86 +1669,77 @@ fn raster_writes_cannot_change_pixels_already_shifted_to_the_lcd() {
 
 #[test]
 fn raster_cache_state_restores_and_continues_exactly() {
-    // Match the save-state decoder's stack: PPU deserialization constructs
-    // its fixed framebuffer and cache arrays by value before boxing them.
-    std::thread::Builder::new()
-        .stack_size(16 * 1024 * 1024)
-        .spawn(|| {
-            let model = Model::Cgb(CgbRevision::RevE);
-            let mut initial = Ppu::new(model);
-            initial.lcdc = 0x93;
-            initial.ly = 12;
-            initial.scx = 3;
-            initial.scy = 29;
-            initial.begin_mode3_line();
-            initial.sprite_count = 1;
-            initial.line_sprites[0].x = 0;
-            initial.mode3_lcdc_event_count = 4;
-            for (event, (t, val)) in initial.mode3_lcdc_events.iter_mut().zip([
-                (7, 0x83),
-                (9, 0x9b),
-                (23, 0x81),
-                (97, 0x93),
-            ]) {
-                *event = Mode3LcdcEvent {
-                    t,
-                    val,
-                    ..Mode3LcdcEvent::default()
-                };
-            }
-            for (i, byte) in initial.vram.iter_mut().flatten().enumerate() {
-                *byte = (i as u8).wrapping_mul(19).wrapping_add((i >> 8) as u8);
-            }
-            for (i, color) in initial.cgb_bg_color_table.iter_mut().enumerate() {
-                *color = (i as u32 + 1) * 0x020103;
-            }
-            initial.render_cgb_static_line();
-            assert!(initial.tile_row_cache.iter().any(|row| row.key != u32::MAX));
-            let bytes = serde_json::to_vec(&initial).unwrap();
-            let mut restored: Box<Ppu> = serde_json::from_slice(&bytes).unwrap();
-            let mut reference = initial;
-            assert!(restored.validate_state(model));
-            assert_eq!(serde_json::to_vec(&restored).unwrap(), bytes);
+    let model = Model::Cgb(CgbRevision::RevE);
+    let mut initial = Ppu::new(model);
+    initial.lcdc = 0x93;
+    initial.ly = 12;
+    initial.scx = 3;
+    initial.scy = 29;
+    initial.begin_mode3_line();
+    initial.sprite_count = 1;
+    initial.line_sprites[0].x = 0;
+    initial.mode3_lcdc_event_count = 4;
+    for (event, (t, val)) in
+        initial
+            .mode3_lcdc_events
+            .iter_mut()
+            .zip([(7, 0x83), (9, 0x9b), (23, 0x81), (97, 0x93)])
+    {
+        *event = Mode3LcdcEvent {
+            t,
+            val,
+            ..Mode3LcdcEvent::default()
+        };
+    }
+    for (i, byte) in initial.vram.iter_mut().flatten().enumerate() {
+        *byte = (i as u8).wrapping_mul(19).wrapping_add((i >> 8) as u8);
+    }
+    for (i, color) in initial.cgb_bg_color_table.iter_mut().enumerate() {
+        *color = (i as u32 + 1) * 0x020103;
+    }
+    initial.render_cgb_static_line();
+    assert!(initial.tile_row_cache.iter().any(|row| row.key != u32::MAX));
+    let bytes = crate::save_state::test_bytes(&initial);
+    let mut restored: Box<Ppu> = crate::save_state::test_decode_boxed(&bytes);
+    let mut reference = initial;
+    assert!(restored.validate_state(model));
+    assert_eq!(crate::save_state::test_bytes(&restored), bytes);
 
-            for observation in 0..8 {
-                for ppu in [&mut restored, &mut reference] {
-                    match observation {
-                        1 => ppu.vram[0][..0x1800].fill(0x69),
-                        2 => {
-                            ppu.write_reg(0xff68, 0x80);
-                            ppu.write_reg(0xff69, 0xff);
-                            ppu.write_reg(0xff69, 0x1f);
-                        }
-                        3 => ppu.vram[1][0x1800..].fill(0xe9),
-                        4 => ppu.set_render_vram_blocked(true),
-                        5 => ppu.set_render_vram_blocked(false),
-                        6 => {
-                            ppu.set_dmg_compat_mode(true);
-                            ppu.dmg_line_bgp_base = 0xe4;
-                        }
-                        7 => ppu.set_dmg_compat_mode(false),
-                        _ => {}
-                    }
+    for observation in 0..8 {
+        for ppu in [&mut restored, &mut reference] {
+            match observation {
+                1 => ppu.vram[0][..0x1800].fill(0x69),
+                2 => {
+                    ppu.write_reg(0xff68, 0x80);
+                    ppu.write_reg(0xff69, 0xff);
+                    ppu.write_reg(0xff69, 0x1f);
                 }
-                restored.render_scanline();
-                reference.render_scanline();
-                let actual = serde_json::to_value(&restored).unwrap();
-                let expected = serde_json::to_value(&reference).unwrap();
-                for (field, value) in expected.as_object().unwrap() {
-                    // Cache entries describe host work already performed;
-                    // every emulated/observable field must remain exact.
-                    if field != "tile_row_cache" {
-                        assert!(
-                            actual.get(field) == Some(value),
-                            "observation={observation} field={field}"
-                        );
-                    }
+                3 => ppu.vram[1][0x1800..].fill(0xe9),
+                4 => ppu.set_render_vram_blocked(true),
+                5 => ppu.set_render_vram_blocked(false),
+                6 => {
+                    ppu.set_dmg_compat_mode(true);
+                    ppu.dmg_line_bgp_base = 0xe4;
                 }
+                7 => ppu.set_dmg_compat_mode(false),
+                _ => {}
             }
-        })
-        .unwrap()
-        .join()
-        .unwrap();
+        }
+        restored.render_scanline();
+        reference.render_scanline();
+        let actual = crate::save_state::test_value(&restored);
+        let expected = crate::save_state::test_value(&reference);
+        for (field, value) in expected.as_object().unwrap() {
+            // Cache entries describe host work already performed;
+            // every emulated/observable field must remain exact.
+            if field != "tile_row_cache" {
+                assert!(
+                    actual.get(field) == Some(value),
+                    "observation={observation} field={field}"
+                );
+            }
+        }
+    }
 }
 
 #[test]
@@ -1723,8 +1779,8 @@ fn lcd_off_idle_batches_preserve_frames_registers_and_restart() {
                 }
                 assert_eq!(fast_if, reference_if);
                 assert_eq!(
-                    serde_json::to_value(&fast).unwrap(),
-                    serde_json::to_value(&reference).unwrap()
+                    crate::save_state::test_value(&fast),
+                    crate::save_state::test_value(&reference)
                 );
                 assert_eq!(fast.frame_ready(), reference.frame_ready());
                 fast.clear_frame_flag();
@@ -1741,8 +1797,8 @@ fn lcd_off_idle_batches_preserve_frames_registers_and_restart() {
             }
             assert_eq!(fast_if, reference_if);
             assert_eq!(
-                serde_json::to_value(&fast).unwrap(),
-                serde_json::to_value(&reference).unwrap()
+                crate::save_state::test_value(&fast),
+                crate::save_state::test_value(&reference)
             );
         }
     }

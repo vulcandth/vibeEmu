@@ -1,6 +1,19 @@
 use super::*;
 
 #[test]
+fn endpoint_diagnostics_show_queue_depth_without_consuming_audio() {
+    let (producer, consumer) = audio_queue(3);
+    assert!(producer.push_stereo(-123, 456));
+    for description in [format!("{producer:?}"), format!("{consumer:?}")] {
+        assert!(description.contains("len: 1"), "{description}");
+        assert!(description.contains("capacity: 3"), "{description}");
+        assert!(!description.contains("-123"));
+    }
+    assert_eq!(consumer.pop_stereo(), Some((-123, 456)));
+    assert!(format!("{producer:?}").contains("len: 0"));
+}
+
+#[test]
 fn full_queue_preserves_oldest_frames_across_wraparound() {
     for requested in [0, 1, 3, 8] {
         let (producer, consumer) = audio_queue(requested);

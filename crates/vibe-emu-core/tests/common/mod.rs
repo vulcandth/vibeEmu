@@ -6,6 +6,7 @@ use std::collections::HashMap;
 use std::fs::{self, File};
 use std::io::{self, BufReader, Write};
 use std::path::{Path, PathBuf};
+use std::process::Command;
 use std::sync::{Arc, Mutex, OnceLock};
 use std::thread;
 use std::time::Duration;
@@ -18,7 +19,6 @@ struct CachedPng {
 }
 
 static PNG_CACHE: OnceLock<Mutex<HashMap<PathBuf, CachedPng>>> = OnceLock::new();
-static HTTP_CLIENT: OnceLock<reqwest::blocking::Client> = OnceLock::new();
 
 static INIT: OnceLock<()> = OnceLock::new();
 
@@ -31,15 +31,6 @@ const DOWNLOAD_ATTEMPTS: usize = 5;
 const INITIAL_BACKOFF_MS: u64 = 500;
 const MAX_BACKOFF_MS: u64 = 30_000;
 
-fn http_client() -> &'static reqwest::blocking::Client {
-    HTTP_CLIENT.get_or_init(|| {
-        reqwest::blocking::Client::builder()
-            .http1_only()
-            .build()
-            .expect("failed to create HTTP client")
-    })
-}
-
 fn download_bytes(url: &str) -> Vec<u8> {
     try_download_bytes(url).unwrap_or_else(|error| panic!("{error}"))
 }
@@ -48,7 +39,7 @@ fn try_download_bytes(url: &str) -> Result<Vec<u8>, String> {
     let mut last_error = String::new();
 
     for attempt in 1..=DOWNLOAD_ATTEMPTS {
-        match fetch_bytes(http_client().get(url)) {
+        match fetch_bytes(url, 120) {
             Ok(bytes) => return Ok(bytes),
             Err(error) => last_error = error,
         }
@@ -64,15 +55,30 @@ fn try_download_bytes(url: &str) -> Result<Vec<u8>, String> {
     ))
 }
 
-fn fetch_bytes(request: reqwest::blocking::RequestBuilder) -> Result<Vec<u8>, String> {
-    let response = request.send().map_err(|error| error.to_string())?;
-    if !response.status().is_success() {
-        return Err(format!("unexpected status {}", response.status()));
+// Only a cold fixture cache needs a network client. Keep HTTP and TLS out
+// of the test build and ignore machine-specific curl configuration.
+fn fetch_bytes(url: &str, timeout_secs: u32) -> Result<Vec<u8>, String> {
+    let output = Command::new("curl")
+        .args([
+            "--disable",
+            "--fail",
+            "--silent",
+            "--show-error",
+            "--location",
+            "--proto",
+            "=https",
+            "--http1.1",
+            "--max-time",
+        ])
+        .arg(timeout_secs.to_string())
+        .arg("--")
+        .arg(url)
+        .output()
+        .map_err(|error| format!("test fixtures need curl on PATH: {error}"))?;
+    if !output.status.success() {
+        return Err(String::from_utf8_lossy(&output.stderr).trim().to_owned());
     }
-    response
-        .bytes()
-        .map(|bytes| bytes.to_vec())
-        .map_err(|error| format!("failed to read response body: {error}"))
+    Ok(output.stdout)
 }
 
 fn ensure_test_roms() {
@@ -166,9 +172,7 @@ fn ensure_bullygb_test_roms(dir: &Path) {
 }
 
 fn ensure_c_sp_test_rom_bundle(dir: &Path) {
-    // The repository intentionally does not check in ROM binaries; CI/dev machines
-    // download a known bundle on-demand.
-    // If the directory already contains extracted content, don't re-download.
+    // The larger third-party suites are cached separately from packaged fixtures.
     let has_core_tree = dir.join("blargg").exists()
         && dir.join("mooneye-test-suite").exists()
         && dir.join("mooneye-test-suite-wilbertpol").exists()
@@ -404,7 +408,7 @@ fn ensure_bootrom(filename: &str) -> PathBuf {
         &format!("https://raw.githubusercontent.com/abdess/retrobios/e4f8bb336a35e2869de4b6039e79cca4deb35643/bios/Nintendo/{remote_path}"),
         &format!("https://gbdev.gg8.se/files/roms/bootroms/{filename}"),
         expected,
-        |url| fetch_bytes(http_client().get(url).timeout(Duration::from_secs(5))),
+        |url| fetch_bytes(url, 5),
     )
     .unwrap_or_else(|error| panic!("failed to fetch {filename}: {error}"));
     path

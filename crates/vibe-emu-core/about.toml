@@ -1,7 +1,4 @@
-accepted = [
-    "MIT",
-    "Unicode-3.0",
-]
+accepted = ["MIT"]
 
 ignore-dev-dependencies = true
 

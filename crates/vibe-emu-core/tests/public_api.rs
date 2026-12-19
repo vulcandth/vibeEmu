@@ -69,10 +69,9 @@ fn point(trigger: WatchpointTrigger, addr: u16) -> Watchpoint {
 
 #[test]
 fn boot_and_cartridge_errors_identify_bad_inputs() {
-    assert_eq!(
-        Cartridge::try_from_bytes(vec![0; 50]).unwrap_err(),
-        CartridgeError::ShortHeader(50)
-    );
+    let short = Cartridge::try_from_bytes(vec![0; 50]).unwrap_err();
+    assert_eq!(short, CartridgeError::ShortHeader(50));
+    assert!(short.to_string().contains("336"));
     let mut rom = vec![0; 0x8000];
     rom[0x147] = 0xfc;
     assert_eq!(
@@ -95,12 +94,103 @@ fn boot_and_cartridge_errors_identify_bad_inputs() {
             .to_string()
             .contains("256")
     );
-    assert!(normalize_boot_rom(model, vec![0; 256]).is_err());
+    let error = normalize_boot_rom(model, vec![0; 256]).unwrap_err();
+    assert!(error.to_string().contains("2048 or 2304"));
     let c = Cartridge::from_bytes(vec![0; 0x8000]);
     let gb = GameBoy::with_cartridge(Model::default(), c, Some(vec![0xcd; 256])).unwrap();
     assert_eq!(gb.inspect().cpu().pc, 0);
     assert_eq!(gb.inspect().rom_mapping(0), Some(BankMatch::Boot));
     assert_eq!(gb.inspect().peek(0), 0xcd);
+}
+
+#[test]
+fn installed_diagnostics_receive_cartridge_and_cpu_events() {
+    use std::{fmt, sync::mpsc, thread};
+    use vibe_emu_core::diagnostics::{Level, LogSink, has_log_sink, try_set_log_sink};
+
+    // Other tests may load cartridges concurrently. Listen only to this thread.
+    struct Sink(
+        thread::ThreadId,
+        mpsc::Sender<(Level, &'static str, String)>,
+    );
+    impl LogSink for Sink {
+        fn log(&self, level: Level, target: &'static str, args: fmt::Arguments<'_>) {
+            if thread::current().id() == self.0 {
+                let _ = self.1.send((level, target, args.to_string()));
+            }
+        }
+    }
+
+    let (sender, receiver) = mpsc::channel();
+    let sink = || Box::new(Sink(thread::current().id(), sender.clone()));
+    assert!(!has_log_sink());
+    assert!(try_set_log_sink(sink()).is_ok());
+    assert!(has_log_sink());
+    assert!(try_set_log_sink(sink()).is_err());
+
+    let dir = tempfile::tempdir().unwrap();
+    let path = dir.path().join("diagnostics.gb");
+    let mut rom = vec![0; 0x8000];
+    rom[0x134..0x138].copy_from_slice(b"TEST");
+    rom[0x100] = 0xd3;
+    std::fs::write(&path, rom).unwrap();
+    let cart = Cartridge::from_file(path).unwrap();
+    let mut gb = GameBoy::with_cartridge(Model::default(), cart, None).unwrap();
+    assert_eq!(gb.run_for_dots(4).stop, RunStop::Fault);
+    let events: Vec<_> = receiver.try_iter().collect();
+    assert!(events.iter().any(|(level, target, message)| {
+        *level == Level::Info && *target == "vibe_emu_core::cartridge" && message.contains("TEST")
+    }));
+    assert!(events.iter().any(|(level, target, message)| {
+        *level == Level::Warn
+            && *target == "vibe_emu_core::cpu"
+            && message.contains("D3 at PC=0100")
+    }));
+
+    #[cfg(any(feature = "apu-trace", feature = "cpu-trace"))]
+    let check_traces = |component: &str, expected: &[&str]| {
+        let traces: Vec<_> = receiver
+            .try_iter()
+            .filter(|(level, target, _)| *level == Level::Trace && *target == component)
+            .map(|(_, _, message)| message)
+            .collect();
+        for &record in expected {
+            assert!(
+                traces.iter().any(|s| s.contains(record)),
+                "{record} missing in {traces:?}"
+            );
+        }
+    };
+
+    #[cfg(feature = "cpu-trace")]
+    {
+        // The interrupt push writes the high byte of PC ($01) to IE, so
+        // VBlank takes the place of the originally selected timer interrupt.
+        let mut gb = machine(&[0xfb, 0x00]); // EI, NOP
+        gb.edit().set_register(Register::SP, 0);
+        gb.edit().write(0xffff, 0x04).unwrap();
+        gb.edit().write(0xff0f, 0x05).unwrap();
+        gb.run_for_dots(28);
+        assert_eq!(gb.inspect().cpu().pc, 0x40);
+        check_traces(
+            "vibe_emu_core::cpu",
+            &["pending=04 queue=01", "initial=04 chosen=01 vector=0040"],
+        );
+    }
+
+    #[cfg(feature = "apu-trace")]
+    {
+        let mut gb = machine(&[0x00]);
+        gb.edit().write(0xff12, 0xf0).unwrap(); // Enable the pulse DAC.
+        gb.edit().write(0xff14, 0x80).unwrap(); // Trigger channel 1.
+        gb.step(); // The first APU tick holds the sweep reload.
+        gb.edit().write(0xff22, 0x35).unwrap(); // Noise polynomial register.
+
+        check_traces(
+            "vibe_emu_core::apu",
+            &["CH1 trigger", "CH1 hold_skip", "noise event=NR43"],
+        );
+    }
 }
 
 #[test]
@@ -266,7 +356,8 @@ fn sgb_views_preserve_pixel_format_and_stride_and_joypad_slots() {
 
 #[test]
 fn v1_fixture_restores_machine_and_keeps_caller_owned_observers() {
-    // Written by the baseline (647414c) after seven NOPs, an SB write and a WRAM edit.
+    // Development build 647414c wrote this after seven NOPs, an SB write and a WRAM edit.
+    // The 0.0.3 in the fixture name was never published to crates.io.
     let archive = include_bytes!("reference_data/state-v1-0.0.3.zip");
     let mut archive = zip::ZipArchive::new(Cursor::new(archive)).unwrap();
     let mut bytes = Vec::new();
@@ -303,6 +394,29 @@ fn v1_fixture_restores_machine_and_keeps_caller_owned_observers() {
         rx.try_iter().collect::<Vec<_>>(),
         [SerialEvent::DataWrite(0x55), SerialEvent::DataWrite(0x66)]
     );
+}
+
+#[test]
+fn a_host_can_round_trip_a_portable_save_on_the_running_machine() {
+    let mut gb = GameBoy::default();
+    assert!(gb.export_sav(UNIX_EPOCH).is_none());
+    assert!(gb.import_sav(&[], BatteryClock::Emulated).is_err());
+    let mut rom = vec![0; 0x8000];
+    rom[0x147] = 0x10;
+    rom[0x149] = 2;
+    gb.load_cart(Cartridge::try_from_bytes(rom).unwrap());
+    let mut save = gb.export_sav(UNIX_EPOCH).unwrap();
+    assert_eq!(save.len(), 8192 + 48);
+    save[0] = 0x79;
+    save[8192] = 23;
+    save[8192 + 20] = 19;
+    gb.import_sav(&save, BatteryClock::Emulated).unwrap();
+    assert_eq!(gb.export_sav(UNIX_EPOCH).unwrap(), save);
+    assert!(
+        gb.import_sav(&save[..8192], BatteryClock::Emulated)
+            .is_err()
+    );
+    assert_eq!(gb.export_sav(UNIX_EPOCH).unwrap(), save);
 }
 
 #[test]
@@ -397,6 +511,65 @@ fn physical_edits_are_bounded_and_available_without_selecting_banks() {
     assert_eq!(gb.inspect().serial().external_byte, None);
     assert!(gb.inspect().rtc().is_none());
     assert!(!gb.observe_sgb_line(8, Box::new(|_| unreachable!())));
+}
+
+#[test]
+fn sgb_line_observer_captures_one_transfer_with_the_measured_lcd_clocks() {
+    use vibe_emu_core::debug::SgbLcdEvent::{ShiftClock, StartClock, VramRead};
+
+    let mut rom = vec![0; 0x8000];
+    rom[0x100] = 0x76; // HALT while the PPU runs.
+    let mut gb =
+        GameBoy::with_cartridge(Model::Sgb, Cartridge::try_from_bytes(rom).unwrap(), None).unwrap();
+    gb.edit().write(0xff40, 0x91).unwrap();
+    gb.edit()
+        .write_region(Region::VideoRam(0), 0x1820, &[7, 3])
+        .unwrap();
+    assert!(gb.observe_sgb_line(8, Box::new(|_| panic!("replaced observer ran"))));
+    let events = Arc::new(Mutex::new(Vec::new()));
+    let out = events.clone();
+    assert!(gb.observe_sgb_line(8, Box::new(move |event| out.lock().unwrap().push(event))));
+    assert!(!gb.observe_sgb_line(144, Box::new(|_| unreachable!())));
+    gb.run_for_dots(2 * 70_224);
+
+    // First map and plane reads, then the duplicated fetch and visible
+    // clock train in Wilbert Pol's simple_scx_00 capture.
+    let events = events.lock().unwrap();
+    assert_eq!(
+        &events[..7],
+        &[
+            VramRead {
+                dot: 0,
+                address: 0x1820
+            },
+            VramRead {
+                dot: 2,
+                address: 0x70
+            },
+            VramRead {
+                dot: 4,
+                address: 0x71
+            },
+            StartClock(6),
+            VramRead {
+                dot: 6,
+                address: 0x1820
+            },
+            VramRead {
+                dot: 8,
+                address: 0x70
+            },
+            VramRead {
+                dot: 10,
+                address: 0x71
+            },
+        ]
+    );
+    let shifts = events.iter().filter_map(|event| match event {
+        ShiftClock(dot) => Some(*dot),
+        _ => None,
+    });
+    assert!(shifts.eq(15..=173));
 }
 
 #[test]
@@ -641,6 +814,7 @@ fn host_can_clock_an_external_transfer_and_reuse_the_endpoint() {
 #[test]
 fn a_host_can_round_trip_an_installed_cartridge_battery() {
     let mut gb = GameBoy::default();
+    gb.flush_battery().unwrap();
     assert!(gb.export_battery(UNIX_EPOCH).is_none());
     let mut rom = vec![0; 0x8000];
     rom[0x147] = 3;

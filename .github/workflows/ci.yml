@@ -320,18 +320,19 @@ jobs:
         with:
           tool: cargo-about@0.8.4
 
-      - name: Ensure THIRD_PARTY_LICENSES.md is current
+      - name: Check the workspace and packaged license reports
         run: |
-          output="$RUNNER_TEMP/licenses.md"
-          cargo about generate --locked --config about.toml about.hbs -o "$output"
-          git diff --no-index -- THIRD_PARTY_LICENSES.md "$output"
+          python3 scripts/update_license_reports.py
+          git diff --exit-code -- THIRD_PARTY_LICENSES.md 'crates/*/THIRD_PARTY_LICENSES.md'
 
-      - name: Upload regenerated license report
+      - name: Upload regenerated license reports
         if: failure()
         uses: actions/upload-artifact@v4
         with:
           name: third-party-licenses
-          path: ${{ runner.temp }}/licenses.md
+          path: |
+            THIRD_PARTY_LICENSES.md
+            crates/*/THIRD_PARTY_LICENSES.md
           retention-days: 7
 
   android-build:

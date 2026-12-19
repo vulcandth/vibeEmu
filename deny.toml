@@ -112,21 +112,9 @@ confidence-threshold = 0.8
 # Allow 1 or more licenses on a per-crate basis, so that particular licenses
 # aren't accepted for every possible crate as with the normal allow list
 exceptions = [
-    # Each entry is the crate and version constraint, and its specific allow
-    # list
-    #{ allow = ["Zlib"], crate = "adler32" },
+    # Ubuntu-Light.ttf ships alongside the OFL and MIT fonts in this crate.
+    { allow = ["Ubuntu-font-1.0"], crate = "epaint_default_fonts" },
 ]
-
-# Some crates don't have (easily) machine readable licensing information,
-# adding a clarification entry for it allows you to manually specify the
-# licensing information
-
-# epaint_default_fonts includes fonts under OFL-1.1 and Ubuntu Font License.
-# UFL-1.0 is not a standard SPDX identifier, so we clarify it here.
-[[licenses.clarify]]
-crate = "epaint_default_fonts"
-expression = "(MIT OR Apache-2.0) AND OFL-1.1"
-license-files = []
 
 [licenses.private]
 # If true, ignores workspace crates that aren't published, or are only

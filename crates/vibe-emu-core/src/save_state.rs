@@ -1,11 +1,35 @@
-//! Save-state format v1. Host paths, debugger settings and external devices are
-//! never read from a snapshot. Decode and validate a candidate before replacing
-//! a running machine; cartridge RAM is always part of the restored state.
+//! Save and resume a machine from a versioned byte buffer.
+//!
+//! A checkpoint includes cartridge RAM and the clock's fractional progress.
+//! Loading one can rewind in-game saves. The next [`GameBoy::flush_battery`]
+//! writes the restored RAM and clock to the current save path. For exchanging
+//! battery data with other emulators, use [`GameBoy::export_sav`] instead.
+//!
+//! ```
+//! use std::time::UNIX_EPOCH;
+//! use vibe_emu_core::{Cartridge, GameBoy, Model, save_state};
+//!
+//! # fn main() -> std::io::Result<()> {
+//! let mut gb = GameBoy::new(Model::default());
+//! gb.load_cart(Cartridge::from_bytes(vec![0; 32 * 1024]));
+//! let initial = gb.save_state_at(UNIX_EPOCH)?;
+//! assert_eq!(save_state::metadata(&initial)?.cycles, 0);
+//!
+//! gb.step();
+//! let after_step = gb.save_state_at(UNIX_EPOCH)?;
+//! gb.load_state(&initial)?;
+//! gb.step();
+//! assert_eq!(gb.save_state_at(UNIX_EPOCH)?, after_step);
+//! # Ok(())
+//! # }
+//! ```
 
 use crate::{gameboy::GameBoy, hardware::Model};
-use serde::{Deserialize, Serialize};
-use sha2::{Digest, Sha256};
+use checksum::sha256;
 use std::io;
+
+mod checksum;
+pub(crate) mod json;
 
 const MAGIC: &[u8; 8] = b"VIBESTAT";
 /// Current on-disk format version.
@@ -15,7 +39,7 @@ pub const MAX_STATE_BYTES: usize = 16 * 1024 * 1024;
 const HEADER_LEN: usize = 44;
 
 /// Portable metadata shown by state browsers. Timestamps are UTC Unix seconds.
-#[derive(Debug, Clone, Serialize, Deserialize)]
+#[derive(Debug, Clone)]
 pub struct Metadata {
     /// State format version.
     pub version: u32,
@@ -31,36 +55,42 @@ pub struct Metadata {
     pub cycles: u64,
 }
 
-// The wire layout is private. Direct deserialization would bypass ROM identity,
-// hardware validation, host-resource handling and the bounded decoder stack.
-#[derive(Serialize, Deserialize)]
-#[serde(remote = "GameBoy")]
-struct MachineWire {
-    cpu: crate::cpu::Cpu,
-    mmu: Box<crate::mmu::Mmu>,
-    model: Model,
-}
+// The wire layout is private. Only the validated loader may install a decoded
+// machine, after checking its ROM identity, hardware and host resources.
+state_fields!(Metadata {
+    version,
+    created_unix,
+    title,
+    rom_sha256,
+    model,
+    cycles
+});
+state_fields!(GameBoy { cpu, mmu, model });
 
-#[derive(Serialize)]
-struct Snapshot<'a> {
-    metadata: Metadata,
-    boot_sha256: Option<String>,
-    #[serde(serialize_with = "MachineWire::serialize")]
-    machine: &'a GameBoy,
-}
-
-#[derive(Deserialize)]
 struct DecodedSnapshot {
     metadata: Metadata,
     boot_sha256: Option<String>,
-    #[serde(deserialize_with = "decode_machine")]
     machine: Box<GameBoy>,
 }
 
-fn decode_machine<'de, D: serde::Deserializer<'de>>(
-    deserializer: D,
-) -> Result<Box<GameBoy>, D::Error> {
-    MachineWire::deserialize(deserializer).map(Box::new)
+state_fields!(DecodedSnapshot { metadata, boot_sha256 = default, machine });
+
+#[cfg(test)]
+pub(crate) fn test_bytes(value: &impl json::State) -> Vec<u8> {
+    let mut out = String::new();
+    value.write(&mut out);
+    out.into_bytes()
+}
+
+#[cfg(test)]
+pub(crate) fn test_decode_boxed<T: json::State + Send>(data: &[u8]) -> Box<T> {
+    // Use the same stack as a full restore for large components like the PPU.
+    on_decoder_stack(|| json::decode(data)).unwrap()
+}
+
+#[cfg(test)]
+pub(crate) fn test_value(value: &impl json::State) -> serde_json::Value {
+    serde_json::from_slice(&test_bytes(value)).unwrap()
 }
 
 pub(crate) fn invalid(message: &str) -> io::Error {
@@ -68,20 +98,20 @@ pub(crate) fn invalid(message: &str) -> io::Error {
 }
 
 /// Content identity of the currently loaded ROM (including debugger patches).
+///
+/// # Errors
+///
+/// Fails if the machine has no cartridge.
 pub fn rom_identity(gb: &GameBoy) -> io::Result<String> {
-    let cart = gb
-        .mmu
-        .cart
-        .as_ref()
-        .ok_or_else(|| invalid("No ROM loaded"))?;
-    Ok(digest(&cart.rom))
+    Ok(digest(&loaded_cartridge(gb)?.rom))
+}
+
+fn loaded_cartridge(gb: &GameBoy) -> io::Result<&crate::Cartridge> {
+    gb.cartridge().ok_or_else(|| invalid("No ROM loaded"))
 }
 
 fn digest(bytes: &[u8]) -> String {
-    Sha256::digest(bytes)
-        .iter()
-        .map(|b| format!("{b:02x}"))
-        .collect()
+    sha256(bytes).iter().map(|b| format!("{b:02x}")).collect()
 }
 
 fn payload(bytes: &[u8]) -> io::Result<&[u8]> {
@@ -92,20 +122,47 @@ fn payload(bytes: &[u8]) -> io::Result<&[u8]> {
         return Err(invalid("Unsupported save-state version"));
     }
     let payload = &bytes[HEADER_LEN..];
-    if Sha256::digest(payload)[..] != bytes[12..HEADER_LEN] {
+    if sha256(payload) != bytes[12..HEADER_LEN] {
         return Err(invalid("Save-state checksum failed"));
     }
     Ok(payload)
 }
 
-/// Inspect metadata without restoring the machine.
+/// Read a checkpoint's metadata without constructing a machine.
+///
+/// This reads the full payload to verify the checksum. It skips decoding
+/// the hardware fields. Use [`GameBoy::prepare_state`] to check that this
+/// particular machine can restore the state.
+///
+/// # Errors
+///
+/// Rejects invalid headers, lengths, checksums and malformed metadata.
 pub fn metadata(bytes: &[u8]) -> io::Result<Metadata> {
-    #[derive(Deserialize)]
     struct Header {
         metadata: Metadata,
     }
-    let header: Header = serde_json::from_slice(payload(bytes)?).map_err(io::Error::other)?;
+    state_fields!(Header { metadata });
+    let header: Header = json::decode(payload(bytes)?)?;
     Ok(header.metadata)
+}
+
+// Large fixed PPU/SGB arrays pass by value. Give the decoder its own stack
+// and borrow the payload until the job finishes, including on a failed load.
+fn on_decoder_stack<T: Send>(decode: impl FnOnce() -> io::Result<T> + Send) -> io::Result<T> {
+    std::thread::scope(|scope| {
+        std::thread::Builder::new()
+            .name("state-decoder".into())
+            .stack_size(16 * 1024 * 1024)
+            .spawn_scoped(scope, decode)?
+            .join()
+            .map_err(|_| invalid("State decoder failed"))?
+    })
+}
+
+#[test]
+fn decoder_failure_is_reported_to_the_host() {
+    let result = on_decoder_stack::<()>(|| panic!("decoder worker failed"));
+    assert_eq!(result.unwrap_err().kind(), io::ErrorKind::InvalidData);
 }
 
 impl GameBoy {
@@ -135,35 +192,33 @@ impl GameBoy {
                 "Disconnect link cable / Mobile Adapter before using save states",
             ));
         }
-        let cart = self
-            .mmu
-            .cart
-            .as_ref()
-            .ok_or_else(|| invalid("No ROM loaded"))?;
-        let snapshot = Snapshot {
-            metadata: Metadata {
-                version: VERSION,
-                created_unix: created
-                    .duration_since(std::time::UNIX_EPOCH)
-                    .unwrap_or_default()
-                    .as_secs(),
-                title: cart.title.clone(),
-                rom_sha256: rom_identity(self)?,
-                model: self.model,
-                cycles: self.cpu.cycles,
-            },
-            boot_sha256: self.mmu.boot_rom.as_deref().map(digest),
-            machine: self,
+        let cart = loaded_cartridge(self)?;
+        let metadata = Metadata {
+            version: VERSION,
+            created_unix: created
+                .duration_since(std::time::UNIX_EPOCH)
+                .unwrap_or_default()
+                .as_secs(),
+            title: cart.title.clone(),
+            rom_sha256: digest(&cart.rom),
+            model: self.model,
+            cycles: self.cpu.cycles,
         };
-        let payload = serde_json::to_vec(&snapshot).map_err(io::Error::other)?;
+        let boot_sha256 = self.mmu.boot_rom.as_deref().map(digest);
+        let mut encoded = String::from("{");
+        json::field(&mut encoded, "metadata", &metadata);
+        json::field(&mut encoded, "boot_sha256", &boot_sha256);
+        json::field(&mut encoded, "machine", self);
+        encoded.push('}');
+        let payload = encoded.as_bytes();
         if payload.len() > MAX_STATE_BYTES - HEADER_LEN {
             return Err(invalid("Save state exceeds size limit"));
         }
         let mut bytes = Vec::with_capacity(HEADER_LEN + payload.len());
         bytes.extend_from_slice(MAGIC);
         bytes.extend_from_slice(&VERSION.to_le_bytes());
-        bytes.extend_from_slice(&Sha256::digest(&payload));
-        bytes.extend_from_slice(&payload);
+        bytes.extend_from_slice(&sha256(payload));
+        bytes.extend_from_slice(payload);
         Ok(bytes)
     }
 
@@ -174,24 +229,20 @@ impl GameBoy {
     /// # Errors
     /// Rejects malformed or incompatible data, including a different ROM
     /// hash, boot ROM, hardware revision, SGB mode, or invalid device state.
+    /// The current machine needs a cartridge and a portable serial endpoint.
+    /// A failure to start the decoder thread also returns an error.
     pub fn prepare_state(&self, bytes: &[u8]) -> io::Result<Box<GameBoy>> {
         if !self.mmu.serial.state_supported() {
             return Err(invalid(
                 "Disconnect link cable / Mobile Adapter before loading a state",
             ));
         }
-        // Serde constructs the large fixed PPU/SGB arrays by value. Use a
-        // bounded worker stack rather than the caller's UI/JNI/default stack.
-        let data = payload(bytes)?.to_vec();
-        let snapshot: DecodedSnapshot = std::thread::Builder::new()
-            .name("state-decoder".into())
-            .stack_size(16 * 1024 * 1024)
-            .spawn(move || serde_json::from_slice(&data).map_err(io::Error::other))?
-            .join()
-            .map_err(|_| invalid("State decoder failed"))??;
+        let data = payload(bytes)?;
+        let snapshot: DecodedSnapshot = on_decoder_stack(|| json::decode(data))?;
         let mut next = snapshot.machine;
+        let current = loaded_cartridge(self)?;
         if snapshot.metadata.version != VERSION
-            || snapshot.metadata.rom_sha256 != rom_identity(self)?
+            || snapshot.metadata.rom_sha256 != digest(&current.rom)
         {
             return Err(invalid(
                 "Save state belongs to a different ROM or format version",
@@ -207,11 +258,6 @@ impl GameBoy {
                 "Save state uses a different hardware model, boot ROM or SGB mode",
             ));
         }
-        let current = self
-            .mmu
-            .cart
-            .as_ref()
-            .ok_or_else(|| invalid("No ROM loaded"))?;
         let cart = next
             .mmu
             .cart
@@ -252,7 +298,7 @@ impl GameBoy {
             .cart
             .as_mut()
             .unwrap()
-            .inherit_save_paths(self.mmu.cart.as_ref().unwrap());
+            .inherit_save_path(self.mmu.cart.as_ref().unwrap());
         next.mmu
             .apu
             .restore_output_state(self.mmu.apu.take_output_state());
@@ -261,78 +307,5 @@ impl GameBoy {
         next.mmu.watchpoints = std::mem::take(&mut self.mmu.watchpoints);
         next.mmu.watchpoints.clear_hit();
         *self = next;
-    }
-}
-
-// Serde's built-in array support stops at 32. Deserialize through bounded
-// visitors rather than trusting a length prefix or allocating an arbitrary Vec.
-pub(crate) mod arrays {
-    use serde::{
-        Deserialize, Deserializer, Serialize, Serializer,
-        de::{Error, SeqAccess, Visitor},
-    };
-    use std::{fmt, marker::PhantomData};
-    pub fn serialize<T: Serialize, S: Serializer, const N: usize>(
-        value: &[T; N],
-        s: S,
-    ) -> Result<S::Ok, S::Error> {
-        value.as_slice().serialize(s)
-    }
-    pub fn deserialize<'de, T: Deserialize<'de>, D: Deserializer<'de>, const N: usize>(
-        d: D,
-    ) -> Result<[T; N], D::Error> {
-        struct Array<T, const N: usize>(PhantomData<T>);
-        impl<'de, T: Deserialize<'de>, const N: usize> Visitor<'de> for Array<T, N> {
-            type Value = [T; N];
-            fn expecting(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-                write!(f, "an array of {N} elements")
-            }
-            fn visit_seq<A: SeqAccess<'de>>(self, mut seq: A) -> Result<Self::Value, A::Error> {
-                let mut values = Vec::with_capacity(N);
-                for i in 0..N {
-                    values.push(
-                        seq.next_element()?
-                            .ok_or_else(|| A::Error::invalid_length(i, &self))?,
-                    );
-                }
-                if seq.next_element::<serde::de::IgnoredAny>()?.is_some() {
-                    return Err(A::Error::invalid_length(N + 1, &self));
-                }
-                values
-                    .try_into()
-                    .map_err(|_| A::Error::custom("array length"))
-            }
-        }
-        d.deserialize_seq(Array::<T, N>(PhantomData))
-    }
-}
-
-pub(crate) mod arrays2 {
-    use serde::{Deserialize, Deserializer, Serialize, Serializer};
-    #[derive(Serialize, Deserialize)]
-    #[serde(bound(serialize = "T: Serialize", deserialize = "T: Deserialize<'de>"))]
-    struct Row<T, const N: usize>(#[serde(with = "super::arrays")] [T; N]);
-    pub fn serialize<T: Serialize, S: Serializer, const N: usize, const M: usize>(
-        value: &[[T; N]; M],
-        s: S,
-    ) -> Result<S::Ok, S::Error> {
-        use serde::ser::SerializeSeq;
-        let mut seq = s.serialize_seq(Some(M))?;
-        for row in value {
-            seq.serialize_element(row.as_slice())?;
-        }
-        seq.end()
-    }
-    pub fn deserialize<
-        'de,
-        T: Deserialize<'de>,
-        D: Deserializer<'de>,
-        const N: usize,
-        const M: usize,
-    >(
-        d: D,
-    ) -> Result<[[T; N]; M], D::Error> {
-        let rows: [Row<T, N>; M] = super::arrays::deserialize(d)?;
-        Ok(rows.map(|r| r.0))
     }
 }

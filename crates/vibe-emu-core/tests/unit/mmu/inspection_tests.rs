@@ -2,6 +2,17 @@ use super::*;
 use crate::watchpoints::Watchpoint;
 
 #[test]
+fn oam_dma_leaves_the_last_cpu_address_in_the_checkpoint_alone() {
+    let mut mmu = Mmu::new(Model::default());
+    mmu.wram[0][0] = 0xba;
+    mmu.last_cpu_pc = Some(0x1234);
+    mmu.write_byte(0xff46, 0xc0);
+    mmu.dma_step(12);
+    assert_eq!(mmu.ppu.oam[0], 0xba);
+    assert_eq!(mmu.last_cpu_pc, Some(0x1234));
+}
+
+#[test]
 fn memory_dispatch_preserves_full_bus_reads_and_observation_state() {
     for model in [Model::default(), Model::Cgb(CgbRevision::RevE)] {
         for boot in [false, true] {
@@ -69,8 +80,8 @@ fn memory_dispatch_preserves_full_bus_reads_and_observation_state() {
                 // Include mapper/bus latches and side effects of every I/O
                 // read, not just the values returned by the dispatchers.
                 assert!(
-                    serde_json::to_value(&fast).unwrap()
-                        == serde_json::to_value(&reference).unwrap()
+                    crate::save_state::test_value(&fast)
+                        == crate::save_state::test_value(&reference)
                 );
             }
         }
@@ -365,6 +376,132 @@ fn edits_apply_device_semantics_and_preserve_cpu_bus_and_pending_hit() {
         ),
         latches
     );
+}
+
+#[test]
+fn empty_cartridge_slot_ignores_writes_and_drops_elapsed_rtc_time() {
+    let mut mmu = Mmu::default();
+    assert_eq!(mmu.model(), Model::default());
+    mmu.peripheral_batch.rtc_dots = 16;
+    mmu.write_byte(0xa000, 0x42);
+    assert_eq!(mmu.peripheral_batch.rtc_dots, 0);
+    mmu.debug_write_byte(0xa000, 0x55).unwrap();
+    assert_eq!(mmu.read_byte(0xa000), 0xff);
+    assert_eq!(mmu.read_byte(0x4000), 0xff);
+    let dump = format!("{mmu:?}");
+    assert!(dump.contains("cart: None"));
+    assert!(dump.contains("apu: Apu { nr52:"));
+    assert!(!dump.contains("wram: ["));
+}
+
+#[test]
+fn cgb_registers_distinguish_native_and_compatibility_mode() {
+    for (model, compat, expected) in [
+        (Model::default(), false, [0xff; 5]),
+        (
+            Model::Cgb(CgbRevision::RevE),
+            false,
+            [0xc1, 0x12, 0x34, 0x56, 0xaf],
+        ),
+        (
+            Model::Cgb(CgbRevision::RevE),
+            true,
+            [0xff, 0x12, 0x34, 0xff, 0xaf],
+        ),
+    ] {
+        let mut mmu = Mmu::new(model);
+        if compat {
+            mmu.load_boot_rom(vec![0; 0x900]);
+            mmu.write_byte(0xff4c, 4);
+            mmu.write_byte(0xff50, 1);
+        }
+        let registers = [0xff56, 0xff72, 0xff73, 0xff74, 0xff75];
+        for (addr, value) in registers.into_iter().zip([0x3f, 0x12, 0x34, 0x56, 0x2a]) {
+            mmu.write_byte(addr, value);
+        }
+        assert_eq!(registers.map(|addr| mmu.read_byte(addr)), expected);
+    }
+}
+
+#[test]
+fn cartridge_dma_supplies_wram_a12_for_cpu_reads_and_writes_on_cgb() {
+    for (source, bank) in [(0x00, 0), (0x10, 5)] {
+        let mut mmu = Mmu::new(Model::Cgb(CgbRevision::RevD));
+        mmu.write_byte(0xff70, 5);
+        mmu.write_byte(0xc012, 0x30);
+        mmu.write_byte(0xd012, 0x35);
+        mmu.write_byte(0xff46, source);
+        mmu.dma_step(8);
+        for addr in [0xc012, 0xd012, 0xe012, 0xf012] {
+            assert_eq!(mmu.read_byte(addr), 0x30 + bank);
+        }
+        mmu.write_byte(if bank == 0 { 0xd012 } else { 0xc012 }, 0x42);
+        mmu.dma_step(640);
+        assert_eq!(mmu.read_byte(0xc012), if bank == 0 { 0x42 } else { 0x30 });
+        assert_eq!(mmu.read_byte(0xd012), if bank == 0 { 0x35 } else { 0x42 });
+    }
+}
+
+#[test]
+fn cpu_access_to_the_dma_source_bus_can_replace_only_the_current_oam_byte() {
+    for model in [Model::default(), Model::Cgb(CgbRevision::RevD)] {
+        for (page, address) in [(0x80, 0x8123), (0x00, 0x1234)] {
+            let mut mmu = Mmu::new(model);
+            mmu.ppu.vram[0][0] = 0x57;
+            mmu.ppu.oam[1] = 0x11;
+            mmu.write_byte(0xff46, page);
+            mmu.dma_step(8);
+            let transferred = if page == 0x80 { 0x57 } else { 0xff };
+            let drives_zero = model.is_cgb() && page == 0x80;
+            assert_eq!(mmu.read_byte(address), transferred);
+            assert_eq!(mmu.ppu.oam[0], if drives_zero { 0 } else { transferred });
+            mmu.write_byte(address, 0x6b);
+            assert_eq!(mmu.ppu.oam[0], if drives_zero { 0 } else { 0x6b });
+            assert_eq!(mmu.ppu.oam[1], 0x11);
+        }
+    }
+}
+
+#[test]
+fn general_dma_drives_the_source_address_and_data_during_oam_dma() {
+    let mut mmu = Mmu::new(Model::Cgb(CgbRevision::RevE));
+    mmu.key1 = 0x80;
+    mmu.wram[0][0x20..0x30].fill(0x52);
+    mmu.ppu.oam.fill(0x19);
+    mmu.write_byte(0xff46, 0xc1);
+    mmu.dma_step(4);
+    mmu.write_byte(0xff51, 0xc0);
+    mmu.write_byte(0xff52, 0x20);
+    mmu.write_byte(0xff53, 0);
+    mmu.write_byte(0xff54, 0);
+    mmu.write_byte(0xff55, 0);
+    for _ in 0..34 {
+        mmu.step_dma_buses();
+    }
+    assert_eq!(&mmu.ppu.vram[0][..16], &[0x52; 16]);
+    assert_eq!(&mmu.ppu.oam[0x20..0x30], &[0x52; 16]);
+    assert_eq!(mmu.ppu.oam[1], 0x19);
+}
+
+#[test]
+fn disabling_lcd_during_pixel_transfer_grants_one_hblank_block() {
+    let mut mmu = Mmu::new(Model::Cgb(CgbRevision::RevE));
+    mmu.write_byte(0xff40, 0);
+    mmu.write_byte(0xff40, 0x91);
+    mmu.ppu.step(160, &mut mmu.if_reg);
+    assert_eq!(mmu.ppu.mode, 3);
+    mmu.write_byte(0xff55, 0x81);
+    assert!(!mmu.hdma.requested);
+    mmu.write_byte(0xff40, 0);
+    assert!(mmu.hdma.requested);
+    mmu.service_hdma_request();
+    assert_eq!(mmu.hdma.burst_bytes, 16);
+    for _ in 0..36 {
+        mmu.step_dma_buses();
+    }
+    assert_eq!(mmu.read_byte(0xff55), 0);
+    mmu.write_byte(0xff40, 0);
+    assert!(!mmu.hdma.requested);
 }
 
 #[test]

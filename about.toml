@@ -9,17 +9,17 @@ accepted = [
     "ISC",
     "MIT",
     "OFL-1.1",
+    "Ubuntu-font-1.0",
     "Unicode-3.0",
     "Zlib",
 ]
 
 ignore-dev-dependencies = true
 
-# epaint_default_fonts includes fonts under OFL-1.1 and Ubuntu Font License.
-# UFL-1.0 is not a standard SPDX identifier, so we clarify it here.
-# The Ubuntu Font License is permissive and compatible with OFL-1.1.
+# Choose Apache for the Rust code. Hack and egui-icons also need their
+# separate MIT notices. Treating MIT as an alternative drops both files.
 [epaint_default_fonts.clarify]
-license = "(MIT OR Apache-2.0) AND OFL-1.1"
+license = "Apache-2.0 AND MIT AND OFL-1.1 AND Ubuntu-font-1.0"
 
 [[epaint_default_fonts.clarify.files]]
 path = "fonts/OFL.txt"
@@ -28,7 +28,7 @@ checksum = "6a73f9541c2de74158c0e7cf6b0a58ef774f5a780bf191f2d7ec9cc53efe2bf2"
 
 [[epaint_default_fonts.clarify.files]]
 path = "fonts/UFL.txt"
-license = "OFL-1.1"
+license = "Ubuntu-font-1.0"
 checksum = "2f0015108d68627bd788d313f529c21ff4da2c2c42a5e1f3883acc83480f9002"
 
 [[epaint_default_fonts.clarify.files]]
@@ -56,6 +56,46 @@ checksum = "65fc947f4bac882a2cd104ef73c246b1b037059df9f2b3a58b7f77f0b9e56071"
 path = "src/backend/xdg_desktop_portal/window_identifier/LICENSE"
 license = "MIT"
 checksum = "ae26bc7b1bc91fb8648f6a298decbb1a77090a56c9d04e2c23b8365e5f54acb5"
+
+# winit builds orbclient without its optional Unifont on Redox. Scanning
+# that font or self_cell's unused alternative triggers an obsolete GPL ID.
+[orbclient.clarify]
+license = "MIT"
+
+[[orbclient.clarify.files]]
+path = "LICENSE"
+license = "MIT"
+checksum = "3d3568e12e4408beb59fe51fd3265faa1fa7d2299f3064502a63e80ce208ca63"
+
+[self_cell.clarify]
+license = "Apache-2.0"
+
+[[self_cell.clarify.files]]
+path = "LICENSE-APACHE"
+license = "Apache-2.0"
+checksum = "c71d239df91726fc519c6eb72d318ec65820627232b2f796219e87dcf35d0ab4"
+
+# Include the libm contributor notices instead of the generic MIT template.
+[libm.clarify]
+license = "MIT"
+
+[[libm.clarify.files]]
+path = "LICENSE.txt"
+license = "MIT"
+checksum = "3823dda7cf046602f4b4e77ec8e227863dc4736037cc85bb33d9f19febe16bb7"
+
+[dpi.clarify]
+license = "Apache-2.0 AND MIT"
+
+[[dpi.clarify.files]]
+path = "LICENSE"
+license = "Apache-2.0"
+checksum = "6dc0e068dcf3a5bc8e054205b85b7720e1d49265bbc64bf515d2cf79197df69a"
+
+[[dpi.clarify.files]]
+path = "LICENSE-LIBM-MIT"
+license = "MIT"
+checksum = "9eff396a99bafd208e7126602420d6864f6066c08b84485a5b032320a9c01997"
 
 # Reference fixtures carry upstream notices. The core crate has its own MIT license.
 [vibe-emu-core.clarify]

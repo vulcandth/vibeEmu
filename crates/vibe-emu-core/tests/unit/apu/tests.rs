@@ -1,4 +1,5 @@
 use super::*;
+use crate::hardware::DmgRevision;
 
 #[test]
 fn pcm_conversion_matches_float_rounding_and_saturation() {
@@ -122,10 +123,11 @@ fn high_pass_fixed_point_cache_is_transient_and_invalidated() {
     check_dc_block(&mut apu, &mut history, 1024, -2048);
     assert!(apu.hp_steady_left && apu.hp_steady_right);
 
-    let serialized = serde_json::to_value(&apu).unwrap();
+    let serialized = crate::save_state::test_value(&apu);
     assert!(serialized.get("hp_steady_left").is_none());
     assert!(serialized.get("hp_steady_right").is_none());
-    let mut restored: Apu = serde_json::from_value(serialized).unwrap();
+    let mut restored: Apu =
+        crate::save_state::json::decode(&serde_json::to_vec(&serialized).unwrap()).unwrap();
     assert!(!restored.hp_steady_left && !restored.hp_steady_right);
     let mut restored_history = history;
     check_dc_block(&mut restored, &mut restored_history, 1024, -2048);
@@ -637,6 +639,53 @@ fn assert_same_apu_state(actual: &Apu, expected: &Apu) {
         ch1_restart_hold_skip,
         sweep_neg_used
     );
+}
+
+#[test]
+fn speed_switch_resumes_batching_after_the_short_first_tick() {
+    let mut actual = Apu::new(Model::Cgb(CgbRevision::RevE));
+    let mut expected = Apu::new(Model::Cgb(CgbRevision::RevE));
+    let audio = actual.enable_output(48_000);
+    let reference_audio = expected.enable_output(48_000);
+    for apu in [&mut actual, &mut expected] {
+        apu.write_reg(0xff26, 0x80);
+        apu.write_reg(0xff24, 0x77);
+        apu.write_reg(0xff25, 0x22);
+        apu.write_reg(0xff16, 0x80);
+        apu.write_reg(0xff17, 0xf0);
+        apu.write_reg(0xff18, 0xf8);
+        apu.write_reg(0xff19, 0x87);
+        apu.on_speed_switch(true);
+    }
+    assert_eq!(actual.mhz2_residual, -1);
+    let mut cpu_div = 0u16;
+    let mut dot_div = 0u16;
+    let mut saw_quiet = false;
+    let mut saw_projection = false;
+    // First repay the one-dot STOP adjustment, then cross sample, waveform,
+    // delayed frame-sequencer and divider-wrap boundaries at the new phase.
+    for calls in [1, 17, 3, 127, 32].into_iter().cycle().take(500) {
+        actual.run_halt_steps(calls * 2, cpu_div, dot_div, true);
+        for _ in 0..calls {
+            expected.step(2);
+            expected.tick_frame_sequencer_steps(cpu_div, 4, true);
+            expected.tick_steps(dot_div, 2, true);
+            cpu_div = cpu_div.wrapping_add(4);
+            dot_div = dot_div.wrapping_add(2);
+        }
+        assert_eq!(actual.mhz2_residual, 1);
+        saw_quiet |= actual.quiet_dots >= 2;
+        saw_projection |= actual.unobserved_dots(cpu_div, true) >= 8;
+        assert_same_apu_state(&actual, &expected);
+        loop {
+            let sample = audio.pop_stereo();
+            assert_eq!(sample, reference_audio.pop_stereo());
+            if sample.is_none() {
+                break;
+            }
+        }
+    }
+    assert!(saw_quiet && saw_projection);
 }
 
 #[test]

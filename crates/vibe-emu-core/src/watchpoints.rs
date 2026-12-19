@@ -93,11 +93,13 @@ impl WatchpointEngine {
         self.pending_hit = None;
     }
 
+    #[cfg(test)]
     /// Returns a slice of the currently registered watchpoints.
     pub fn watchpoints(&self) -> &[Watchpoint] {
         &self.watchpoints
     }
 
+    #[cfg(test)]
     /// Suspend or resume watchpoint evaluation.
     ///
     /// While suspended, no hits are recorded. Suspending also clears any pending hit.
@@ -108,6 +110,7 @@ impl WatchpointEngine {
         }
     }
 
+    #[cfg(test)]
     /// Returns `true` if watchpoint evaluation is currently suspended.
     pub fn suspended(&self) -> bool {
         self.suspended

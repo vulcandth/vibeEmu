@@ -65,7 +65,7 @@ fn legacy_stop_bus_grants_survive_restore_and_release_on_wake() {
         });
         gb.load_state(&legacy).unwrap();
         assert!(gb.cpu.stopped);
-        let migrated = serde_json::to_value(&gb.mmu.ppu).unwrap();
+        let migrated = crate::save_state::test_value(&gb.mmu.ppu);
         let grants = serde_json::json!({"vram": blocked, "oam": blocked, "palettes": blocked});
         assert_eq!(migrated["stop_buses"], grants);
         assert_eq!(migrated["line_stop_buses"], grants);
@@ -73,10 +73,30 @@ fn legacy_stop_bus_grants_survive_restore_and_release_on_wake() {
         gb.mmu.input.update_state(0xef, &mut gb.mmu.if_reg); // Press A on P10.
         gb.cpu.step(&mut gb.mmu);
         assert!(!gb.cpu.stopped);
-        let awake = serde_json::to_value(&gb.mmu.ppu).unwrap();
+        let awake = crate::save_state::test_value(&gb.mmu.ppu);
         assert_eq!(
             awake["stop_buses"],
             serde_json::json!({"vram": false, "oam": false, "palettes": false})
+        );
+    }
+}
+
+#[test]
+fn invalid_fetch_phases_are_rejected_before_the_ppu_runs() {
+    let mut gb = machine(Model::default(), 0, 0);
+    let created = std::time::SystemTime::UNIX_EPOCH;
+    let state = gb.save_state_at(created).unwrap();
+    for (bg, obj) in [(7, 1), (255, 1), (0, 0), (6, 6), (1, 255)] {
+        let bad = edited_state(&state, |json| {
+            let ppu = &mut json["machine"]["mmu"]["ppu"];
+            ppu["mode3_fetcher_state"] = bg.into();
+            ppu["mode3_obj_fetch_active"] = true.into();
+            ppu["mode3_obj_fetch_stage"] = obj.into();
+        });
+        assert!(gb.load_state(&bad).is_err(), "BG={bg} OBJ={obj}");
+        assert!(
+            gb.save_state_at(created).unwrap() == state,
+            "BG={bg} OBJ={obj}"
         );
     }
 }
@@ -312,7 +332,12 @@ fn malformed_fixed_arrays_and_missing_rom_are_rejected() {
         let bad = edited_state(&bytes, |json| {
             json["machine"]["mmu"]["hram"] = vec![0; length].into();
         });
-        assert!(gb.load_state(&bad).is_err(), "HRAM length {length}");
+        let error = gb.load_state(&bad).unwrap_err().to_string();
+        assert!(
+            error.contains(&format!("invalid length {length},")),
+            "{error}"
+        );
+        assert!(error.contains("an array of 127 elements"), "{error}");
         assert_eq!(gb.cpu.pc, 0x100);
     }
     let no_cart = edited_state(&bytes, |json| {
@@ -433,19 +458,21 @@ fn sram_restore_is_flushed_to_original_battery_file_and_undo_recovers_it() {
         gb.mmu.cart.as_mut().unwrap().ram.fill(7);
         store.load(&mut gb, Slot::Number(10)).unwrap();
         gb.mmu.cart.as_mut().unwrap().save_ram().unwrap();
-        assert_eq!(
-            std::fs::read(path.with_extension("sav")).unwrap(),
-            expected,
-            "mapper {mapper:x}"
-        );
+        let footer_len = match mapper {
+            0x10 => 48,
+            0xbc => 20,
+            _ => 0,
+        };
+        let check_save = |ram: &[u8]| {
+            let save = std::fs::read(path.with_extension("sav")).unwrap();
+            assert_eq!(save.len(), ram.len() + footer_len);
+            assert_eq!(&save[..ram.len()], ram, "mapper {mapper:x}");
+            assert_eq!(Cartridge::from_file(&path).unwrap().ram, ram);
+        };
+        check_save(&expected);
         store.load(&mut gb, Slot::Recovery).unwrap();
         gb.mmu.cart.as_mut().unwrap().save_ram().unwrap();
-        assert!(
-            std::fs::read(path.with_extension("sav"))
-                .unwrap()
-                .iter()
-                .all(|&b| b == 7)
-        );
+        check_save(&vec![7; expected.len()]);
     }
 }
 

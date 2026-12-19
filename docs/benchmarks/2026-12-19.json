@@ -1,0 +1,335 @@
+{
+  "host": "Intel Core i7-4790, Linux x86_64",
+  "compiler": [
+    "rustc 1.98.1 (48a229cea 2026-09-01)",
+    "binary: rustc",
+    "commit-hash: 48a229ceaefd4985c50990b14116b6d856af0985",
+    "commit-date: 2026-09-01",
+    "host: x86_64-unknown-linux-gnu",
+    "release: 1.98.1",
+    "LLVM version: 22.1.8"
+  ],
+  "build": "opt-level 3, thin LTO, one codegen unit, no PGO or native CPU flags",
+  "baseline_commit": "2cc66c07ecd46fb42e5def3a06390d1dd64ae795",
+  "candidate_commit": "671210463c2d616d6466a3dae09ef5f230cd0918",
+  "sha256": {
+    "baseline": {
+      "core": "7cc7bdb8db486be34cfe09487d9f1e6951d5fcfe87950cbdd5c9661cd1fbf6e2",
+      "room": "0a51e6ab02fa3782b1b9c40ce844c4ce284fbc4b1836f6e2789abee89e5f1f8e",
+      "dependencies": "887ad550f1604b2e5197e97c7f9af6388282ef979d11bfbc90842210a5802d94"
+    },
+    "candidate": {
+      "core": "09eee3f5bdbd30c4053b8f51dc16e11c012d71a04f0c643a2dee326e9f2a9494",
+      "room": "9399ab15b6b18d20c8cf8d395d45ff47920f6e8eaf7aa71808eec6fbf7ed67af",
+      "dependencies": "887ad550f1604b2e5197e97c7f9af6388282ef979d11bfbc90842210a5802d94"
+    },
+    "roms": {
+      "polishedcrystal-debug-3.2.3.gbc": "a8dc269c102152be2bd5eb42cf0f5d13fd8d10dadf6fadd88df802caf26e9c42",
+      "dmg-acid2.gb": "464e14b7d42e7feea0b7ede42be7071dc88913f75b9ffa444299424b63d1dff1",
+      "cpu_instrs.gb": "8c5e12f41e0ba5bbca796944f92ffe6de28809198682c4332e38d1b3cf56fcf2",
+      "cgb-acid2.gbc": "197fb0bcec544f0400527fc707e0a94f55435974986e6986b424ace5de81720e",
+      "12-wave.gb": "7bbd2e78e159de4297f567fec7851f9b90c3076d18d1043af5f30e14bd66cd0a",
+      "cgb-acid-hell.gbc": "3dc6d301ec74ccafa972e4e111d78f7b1004791a5bfbede0ee763f364fded21e",
+      "window-probe.gbc": "de3a9f612e658c7722e651691d02dfcf9179a8de62007e84c52be21e13045c8b"
+    }
+  },
+  "alternating_runs": {
+    "polished": {
+      "seconds": {
+        "baseline": [
+          3.285606,
+          3.337232,
+          3.49524,
+          3.212523,
+          3.226893,
+          3.249149,
+          3.387244
+        ],
+        "candidate": [
+          0.846831,
+          0.829148,
+          0.806274,
+          0.794933,
+          0.791253,
+          0.82869,
+          0.843174
+        ]
+      },
+      "signature": {
+        "model": "Cgb(RevE)",
+        "frames": "1800",
+        "warmup": "300",
+        "audio": "true",
+        "dots": "126403200",
+        "video": "dea8e2952236c995",
+        "audio_hash": "8627803103b0e487",
+        "samples": "1446570",
+        "pc": "448d"
+      }
+    },
+    "silent": {
+      "seconds": {
+        "baseline": [
+          3.245275,
+          3.246014,
+          3.189573,
+          3.27521,
+          3.134808,
+          3.165287,
+          3.229768
+        ],
+        "candidate": [
+          0.633632,
+          0.635562,
+          0.647988,
+          0.600407,
+          0.614561,
+          0.613611,
+          0.61317
+        ]
+      },
+      "signature": {
+        "model": "Cgb(RevE)",
+        "frames": "1800",
+        "warmup": "300",
+        "audio": "false",
+        "dots": "126403200",
+        "video": "dea8e2952236c995",
+        "audio_hash": "cbf29ce484222325",
+        "samples": "0",
+        "pc": "448d"
+      }
+    },
+    "dmg": {
+      "seconds": {
+        "baseline": [
+          0.302978,
+          0.319159,
+          0.296329,
+          0.304951,
+          0.315474,
+          0.299863,
+          0.300049
+        ],
+        "candidate": [
+          0.299935,
+          0.296757,
+          0.306821,
+          0.311761,
+          0.305455,
+          0.312476,
+          0.300646
+        ]
+      },
+      "signature": {
+        "model": "Dmg(RevC)",
+        "frames": "600",
+        "warmup": "120",
+        "audio": "true",
+        "dots": "42134400",
+        "video": "e38b58a0f47cf5c5",
+        "audio_hash": "434d7426f0edb0dd",
+        "samples": "482190",
+        "pc": "021d"
+      }
+    },
+    "cpu": {
+      "seconds": {
+        "baseline": [
+          0.800851,
+          0.813096,
+          0.766512,
+          0.794371,
+          0.781934,
+          0.766561,
+          0.790208
+        ],
+        "candidate": [
+          0.436041,
+          0.338113,
+          0.335049,
+          0.338796,
+          0.334224,
+          0.333637,
+          0.356281
+        ]
+      },
+      "signature": {
+        "model": "Cgb(RevE)",
+        "frames": "600",
+        "warmup": "120",
+        "audio": "true",
+        "dots": "42134404",
+        "video": "f964c92f5d169571",
+        "audio_hash": "80eb29d12c4e4465",
+        "samples": "481296",
+        "pc": "c526"
+      }
+    },
+    "cgb": {
+      "seconds": {
+        "baseline": [
+          0.151263,
+          0.159597,
+          0.220873,
+          0.151776,
+          0.170106,
+          0.169654,
+          0.159026
+        ],
+        "candidate": [
+          0.152516,
+          0.157875,
+          0.169768,
+          0.148109,
+          0.187112,
+          0.153281,
+          0.150781
+        ]
+      },
+      "signature": {
+        "model": "Cgb(RevE)",
+        "frames": "600",
+        "warmup": "120",
+        "audio": "true",
+        "dots": "42134400",
+        "video": "22db60dd804b4325",
+        "audio_hash": "434d7426f0edb0dd",
+        "samples": "482190",
+        "pc": "0239"
+      }
+    },
+    "wave": {
+      "seconds": {
+        "baseline": [
+          0.170211,
+          0.176727,
+          0.168362,
+          0.174247,
+          0.179825,
+          0.171982,
+          0.166844
+        ],
+        "candidate": [
+          0.174223,
+          0.17543,
+          0.166011,
+          0.170364,
+          0.178714,
+          0.171007,
+          0.170312
+        ]
+      },
+      "signature": {
+        "model": "Cgb(RevE)",
+        "frames": "600",
+        "warmup": "120",
+        "audio": "true",
+        "dots": "42134400",
+        "video": "97f16f7b3ea30325",
+        "audio_hash": "4679a45a21829b2f",
+        "samples": "482189",
+        "pc": "caf9"
+      }
+    },
+    "hell": {
+      "seconds": {
+        "baseline": [
+          0.955969,
+          0.935317,
+          0.926829,
+          0.921598,
+          0.95956,
+          0.992127,
+          0.917605
+        ],
+        "candidate": [
+          0.786976,
+          0.789743,
+          0.809603,
+          0.779213,
+          0.826635,
+          0.769535,
+          0.791338
+        ]
+      },
+      "signature": {
+        "model": "Cgb(RevE)",
+        "frames": "600",
+        "warmup": "120",
+        "audio": "true",
+        "dots": "42134400",
+        "video": "fa52be14b13f2645",
+        "audio_hash": "434d7426f0edb0dd",
+        "samples": "482190",
+        "pc": "05a9"
+      }
+    },
+    "window": {
+      "seconds": {
+        "baseline": [
+          0.859528,
+          0.859287,
+          0.855744,
+          0.865172,
+          0.865221,
+          0.877893,
+          0.894225
+        ],
+        "candidate": [
+          0.711356,
+          0.721377,
+          0.727922,
+          0.736485,
+          0.752871,
+          0.714494,
+          0.711703
+        ]
+      },
+      "signature": {
+        "model": "Cgb(RevE)",
+        "frames": "600",
+        "warmup": "120",
+        "audio": "true",
+        "dots": "42134400",
+        "video": "22036130b82bf325",
+        "audio_hash": "434d7426f0edb0dd",
+        "samples": "482190",
+        "pc": "0174"
+      }
+    },
+    "room": {
+      "seconds": {
+        "baseline": [
+          6.603294,
+          6.617595,
+          6.90124,
+          6.793192,
+          6.685786,
+          6.647221,
+          6.650587
+        ],
+        "candidate": [
+          1.882021,
+          1.865539,
+          1.923654,
+          1.856569,
+          1.877668,
+          1.857674,
+          1.923464
+        ]
+      },
+      "signature": {
+        "model": "Cgb(RevE)",
+        "frames": "3600",
+        "warmup": "6600",
+        "audio": "true",
+        "dots": "252806400",
+        "video": "158d977f030a124d",
+        "audio_hash": "ee0c994c3addf5f6",
+        "samples": "2893140",
+        "pc": "0db0"
+      }
+    }
+  }
+}

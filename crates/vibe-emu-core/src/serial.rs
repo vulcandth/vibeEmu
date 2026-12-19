@@ -27,9 +27,10 @@ impl Default for SerialTransferClock {
     }
 }
 
-/// Endpoint abstraction for the Game Boy link cable.
+/// A link cable endpoint installed with [`crate::GameBoy::replace_link`].
 ///
-/// Implementations may simulate a remote peer or bridge to an external system.
+/// For a local device, implement [`Self::transfer`]. For a remote peer,
+/// override [`Self::try_transfer`] so a pending reply can yield to the host.
 ///
 /// # Examples
 ///
@@ -48,15 +49,17 @@ pub trait LinkPort: Send {
     /// Advance a host-driven peripheral by elapsed emulated dots.
     fn advance_time(&mut self, _dots: u32, _clock_hz: u32) {}
 
-    /// Return a portable stub configuration, or None for an external session.
-    /// Custom endpoints are conservatively excluded from save states.
+    /// Return `Some(false)` for an open line or `Some(true)` for loopback.
+    /// On restore these become a [`NullLinkPort`]. The default, `None`,
+    /// blocks saving and restoring while the endpoint is attached.
     fn save_state_stub(&self) -> Option<bool> {
         None
     }
 
     /// Whether the host must observe each CPU instruction, for example to
     /// publish a network timestamp before starting a transfer. Custom endpoints
-    /// default to conservative polling; self-contained endpoints may opt out.
+    /// receive a [`crate::gameboy::RunStop::Serial`] yield at instruction
+    /// boundaries even while idle. A self-contained device can return `false`.
     fn requires_instruction_polling(&self) -> bool {
         true
     }
@@ -67,8 +70,10 @@ pub trait LinkPort: Send {
 
     /// Attempt to transfer a byte over the link without blocking.
     ///
-    /// Returns `Some(byte)` once the partner byte is available; otherwise
-    /// returns `None` and the transfer should be retried later.
+    /// Return `Some(byte)` when a reply is available or `None` to retry
+    /// later. With the internal clock, a reply can arrive after the first
+    /// rising edge without delaying the transfer. The first shift waits
+    /// for a reply. The default calls [`Self::transfer`] synchronously.
     fn try_transfer(&mut self, byte: u8) -> Option<u8> {
         Some(self.transfer(byte))
     }
@@ -147,26 +152,41 @@ pub type SerialObserver = Box<dyn FnMut(SerialEvent) + Send>;
 /// Represents the Game Boy serial registers.
 /// This struct handles SB/SC behavior and raises the serial interrupt
 /// when a transfer completes.
-#[derive(serde::Serialize, serde::Deserialize)]
 pub(crate) struct Serial {
     sb: u8,
-    #[serde(default)]
     stub_loopback: bool,
     sc: u8,
     // Older v1 readers require these fields. Old capture history is ignored on load.
-    #[serde(rename = "out_buf", skip_deserializing)]
-    legacy_out: [(); 0],
-    #[serde(rename = "sb_out_buf", skip_deserializing)]
-    legacy_sb: [(); 0],
-    #[serde(skip)]
+    out_buf: DiscardedCapture,
+    sb_out_buf: DiscardedCapture,
     pub(crate) observer: Option<SerialObserver>,
-    #[serde(skip, default = "default_port")]
     port: Box<dyn LinkPort + Send>,
     transfer: Option<TransferState>,
     model: Model,
     dmg_compat: bool,
     // DIV clocks this second divider stage; SC writes restart it low.
     master_clock: bool,
+}
+
+state_fields!(Serial {
+    sb, stub_loopback = default, sc, out_buf = default, sb_out_buf = default,
+    transfer = default, model, dmg_compat, master_clock,
+} skip {
+    observer: Default::default(), port: default_port(),
+});
+
+#[derive(Default)]
+struct DiscardedCapture;
+
+impl crate::save_state::json::State for DiscardedCapture {
+    fn write(&self, out: &mut String) {
+        out.push_str("[]");
+    }
+
+    fn read(input: &mut crate::save_state::json::Reader<'_>) -> std::io::Result<Self> {
+        input.skip(32)?;
+        Ok(Self)
+    }
 }
 
 impl fmt::Debug for Serial {
@@ -180,7 +200,6 @@ impl fmt::Debug for Serial {
     }
 }
 
-#[derive(serde::Serialize, serde::Deserialize)]
 struct TransferState {
     remaining_bits: u8,
     outgoing: u8,
@@ -189,6 +208,15 @@ struct TransferState {
     internal_clock: bool,
     fast_clock: bool,
 }
+
+state_fields!(TransferState {
+    remaining_bits,
+    outgoing,
+    pending_in,
+    incoming_latched,
+    internal_clock,
+    fast_clock,
+});
 
 impl TransferState {
     fn new(outgoing: u8, internal_clock: bool, fast_clock: bool) -> Self {
@@ -202,12 +230,18 @@ impl TransferState {
         }
     }
 
-    fn latch_incoming(&mut self, incoming: u8) {
+    /// A pending endpoint may be polled again. Once it supplies a byte,
+    /// subsequent pulses shift the remaining bits of that same byte.
+    fn poll_incoming(&mut self, read: impl FnOnce(u8) -> Option<u8>) -> bool {
         if self.incoming_latched {
-            return;
+            return true;
         }
+        let Some(incoming) = read(self.outgoing) else {
+            return false;
+        };
         self.pending_in = incoming;
         self.incoming_latched = true;
+        true
     }
 
     fn shift(&mut self, sb: &mut u8) -> bool {
@@ -247,8 +281,8 @@ impl Serial {
             sb: 0,
             stub_loopback: false,
             sc: 0x7E,
-            legacy_out: [],
-            legacy_sb: [],
+            out_buf: DiscardedCapture,
+            sb_out_buf: DiscardedCapture,
             observer: None,
             port: Box::new(NullLinkPort::default()),
             transfer: None,
@@ -349,40 +383,25 @@ impl Serial {
     /// Each pulse clocks one bit. This is only meaningful when the transfer
     /// is in external clock mode (SC bit0 = 0).
     pub fn external_clock_pulse(&mut self, count: u8, if_reg: &mut u8) {
-        if self.transfer.is_none() {
-            return;
-        }
-
-        let Some(state) = self.transfer.as_ref() else {
+        let Some(state) = self.transfer.as_mut() else {
             return;
         };
-        if state.internal_clock {
+        if state.internal_clock
+            || !state.poll_incoming(|byte| self.port.try_external_transfer(byte))
+        {
             return;
         }
 
-        // In slave mode, wait until the partner byte is available before
-        // clocking bits so SB reflects real incoming bits as it shifts.
-        if !self.poll_transfer_byte(false, false) {
-            return;
-        }
-
-        let mut transfer_complete = false;
-        let mut completed_outgoing = 0;
-        if let Some(state) = self.transfer.as_mut() {
-            for _ in 0..count {
-                if state.shift(&mut self.sb) {
-                    transfer_complete = true;
-                    completed_outgoing = state.outgoing;
-                    break;
-                }
+        for _ in 0..count {
+            if state.shift(&mut self.sb) {
+                let outgoing = state.outgoing;
+                self.finish_transfer(outgoing, if_reg);
+                break;
             }
-        }
-
-        if transfer_complete {
-            self.finish_transfer(completed_outgoing, if_reg);
         }
     }
 
+    #[cfg(test)]
     /// Advance serial using a dot-domain divider interval.
     ///
     /// Double-speed CGB intervals are converted to CPU clocks before clocking
@@ -405,6 +424,7 @@ impl Serial {
         self.port.requires_instruction_polling()
     }
 
+    #[cfg(test)]
     /// Advance serial by an explicit number of dot-domain divider `steps`.
     pub fn step_steps(&mut self, prev_div: u16, steps: u16, double_speed: bool, if_reg: &mut u8) {
         let shift = u32::from(double_speed && self.model.is_cgb());
@@ -434,9 +454,7 @@ impl Serial {
         double_speed: bool,
         if_reg: &mut u8,
     ) {
-        if !self.transfer.as_ref().is_some_and(|s| s.internal_clock)
-            || !self.poll_transfer_byte(true, double_speed)
-        {
+        if !self.poll_internal_transfer(double_speed) {
             return;
         }
         let mask = 1 << self.clock_bit();
@@ -454,27 +472,29 @@ impl Serial {
     // The same edge path handles ordinary ticks and this synthetic falling
     // edge (Gambatte start*_late_div_write and div_write_start pairs).
     pub(crate) fn on_div_reset(&mut self, prev_div: u16, double_speed: bool, if_reg: &mut u8) {
-        if self.transfer.as_ref().is_some_and(|s| s.internal_clock)
-            && prev_div & (1 << self.clock_bit()) != 0
-            && self.poll_transfer_byte(true, double_speed)
-        {
+        if prev_div & (1 << self.clock_bit()) != 0 && self.poll_internal_transfer(double_speed) {
             self.master_edge(if_reg);
         }
     }
 
     fn master_edge(&mut self, if_reg: &mut u8) {
-        self.master_clock = !self.master_clock;
-        if self.master_clock {
+        let Some(state) = self.transfer.as_mut() else {
             return;
-        }
-        if let Some(state) = self.transfer.as_mut()
-            && state.shift(&mut self.sb)
-        {
-            let outgoing = state.outgoing;
-            self.finish_transfer(outgoing, if_reg);
+        };
+        // The last M-cycle of the SC write can raise the clock before
+        // the host gets control. Only the falling edge needs a data bit.
+        if !self.master_clock {
+            self.master_clock = true;
+        } else if state.incoming_latched {
+            self.master_clock = false;
+            if state.shift(&mut self.sb) {
+                let outgoing = state.outgoing;
+                self.finish_transfer(outgoing, if_reg);
+            }
         }
     }
 
+    #[cfg(test)]
     /// Returns `true` if there is a pending transfer using external clock.
     ///
     /// This is useful for link cable emulation where the remote side needs to
@@ -495,20 +515,22 @@ impl Serial {
             .map(|state| state.outgoing)
     }
 
-    fn poll_transfer_byte(&mut self, internal_clock: bool, double_speed: bool) -> bool {
-        let Some(state) = self.transfer.as_ref() else {
+    // Poll once per step. Return whether the internal clock can advance.
+    fn poll_internal_transfer(&mut self, double_speed: bool) -> bool {
+        let cgb = self.cgb_mode();
+        let Some(state) = self.transfer.as_mut() else {
             return false;
         };
-        if state.incoming_latched {
-            return true;
+        if !state.internal_clock {
+            return false;
         }
 
-        let outgoing = state.outgoing;
-        let incoming = if internal_clock {
-            let clock = if self.cgb_mode() {
+        let fast = state.fast_clock;
+        let ready = state.poll_incoming(|outgoing| {
+            let clock = if cgb {
                 SerialTransferClock {
-                    dot_cycles_per_bit: serial_dot_cycles_per_bit(state.fast_clock, double_speed),
-                    high_speed: state.fast_clock,
+                    dot_cycles_per_bit: serial_dot_cycles_per_bit(fast, double_speed),
+                    high_speed: fast,
                     double_speed,
                 }
             } else {
@@ -516,20 +538,8 @@ impl Serial {
                 SerialTransferClock::default()
             };
             self.port.try_transfer_with_clock(outgoing, clock)
-        } else {
-            self.port.try_external_transfer(outgoing)
-        };
-
-        let Some(incoming) = incoming else {
-            return false;
-        };
-
-        if let Some(state) = self.transfer.as_mut() {
-            state.latch_incoming(incoming);
-            true
-        } else {
-            false
-        }
+        });
+        ready || !self.master_clock
     }
 
     fn finish_transfer(&mut self, outgoing: u8, if_reg: &mut u8) {

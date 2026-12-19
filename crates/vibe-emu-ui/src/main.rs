@@ -268,14 +268,18 @@ impl From<MobileDeviceArg> for MobileAdapterDevice {
 
 #[derive(Parser)]
 struct Args {
+    /// ROM file to open. Required for --headless.
     rom: Option<std::path::PathBuf>,
 
+    /// Force the original Game Boy model.
     #[arg(long, conflicts_with = "cgb")]
     dmg: bool,
 
+    /// Use a neutral grayscale palette for monochrome games.
     #[arg(long)]
     dmg_neutral: bool,
 
+    /// Force the Game Boy Color model.
     #[arg(long, conflicts_with = "dmg")]
     cgb: bool,
 
@@ -283,6 +287,7 @@ struct Args {
     #[arg(long, value_parser = ["dmg", "mgb", "sgb", "sgb2", "cgb", "cgb-sgb", "sgb-cgb", "cgb-sgb-border", "auto-cgb", "auto-sgb", "agb0", "agb"], conflicts_with_all = ["dmg", "cgb"])]
     model: Option<String>,
 
+    /// Run this boot ROM for the selected hardware.
     #[arg(long)]
     bootrom: Option<std::path::PathBuf>,
 
@@ -290,51 +295,67 @@ struct Args {
     #[arg(long)]
     sgb_bootrom: Option<std::path::PathBuf>,
 
+    /// Accepted for compatibility. Use the Develop workspace to debug.
     #[arg(long)]
     debug: bool,
 
+    /// Set the default log filter. RUST_LOG takes precedence.
     #[arg(long, value_enum)]
     log_level: Option<LogLevelArg>,
 
+    /// Run the ROM without a window or audio output.
     #[arg(long)]
     headless: bool,
 
+    /// Run this many frames in headless mode (default 600).
     #[arg(long)]
     frames: Option<usize>,
 
+    /// Run this many emulated seconds, rounded up to whole frames. Overrides --frames.
     #[arg(long)]
     seconds: Option<u64>,
 
+    /// Ignored. Use --frames or --seconds in headless mode.
     #[arg(long)]
     cycles: Option<u64>,
 
+    /// Attach the Mobile Adapter GB and apply any adapter overrides below.
     #[arg(long)]
     mobile: bool,
 
+    /// Override the adapter profile path (default mobile.config).
     #[arg(long)]
     mobile_config: Option<std::path::PathBuf>,
 
+    /// Select the adapter color with --mobile.
     #[arg(long, value_enum)]
     mobile_device: Option<MobileDeviceArg>,
 
+    /// Set unmetered service with --mobile. Pass =false for metered service.
     #[arg(long, num_args = 0..=1, default_missing_value = "true", require_equals = true)]
     mobile_unmetered: Option<bool>,
 
+    /// Primary DNS address for --mobile, optionally including a port.
     #[arg(long)]
     mobile_dns1: Option<String>,
 
+    /// Secondary DNS address for --mobile, optionally including a port.
     #[arg(long)]
     mobile_dns2: Option<String>,
 
+    /// Relay address for --mobile, optionally including a port.
     #[arg(long)]
     mobile_relay: Option<String>,
 
+    /// Listening port for direct calls with --mobile.
     #[arg(long)]
     mobile_p2p_port: Option<u16>,
 
+    /// Ignored. Use --log-level to configure application logs.
     #[arg(long)]
     mobile_diag: bool,
 
+    /// Read desktop keyboard shortcuts from this file.
     #[arg(long)]
     keybinds: Option<std::path::PathBuf>,
 }
