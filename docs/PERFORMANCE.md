@@ -55,6 +55,24 @@ VRAM reads, LCD clocks, sprite data, priority, window state and latches.
 The committed regression tests cover the speed-switch phase and the
 pixel where a midline sprite-enable write takes effect.
 
+### Repeat after the coverage work
+
+We repeated all nine comparisons at `ad60d92` against the same #478 build.
+The geometric mean over the first seven workloads was **1.770×**. All 126
+runs again matched their baseline output and timing signatures. The
+[second set of raw results](benchmarks/2026-12-19-coverage.json) includes
+longer runs for the two cases where the candidate took more time.
+
+| Workload | 600-frame speed ratio | 6,000 frames, #478 | 6,000 frames, candidate | Candidate faster in |
+| --- | ---: | ---: | ---: | ---: |
+| cgb-acid2 | 0.964× | 1.563 s | 1.565 s | 6 of 11 pairs |
+| Blargg CGB sound 12-wave | 0.969× | 1.664 s | 1.702 s | 5 of 11 pairs |
+
+The longer runs used 120 warmup frames and matched all six signatures.
+The cgb-acid2 medians were within 0.2%. The 12-wave median took 2.3%
+longer. The order varied across pairs, so a small regression on this
+workload remains possible.
+
 ## Earlier scheduling work
 
 The remaining scheduling results and New 3DS estimates describe the
@@ -66,8 +84,8 @@ November 2026 checkpoint `1fab122`. The audio queue has its own baseline.
   serial, DMA, STOP/HALT and frame boundaries retain their original ordering.
 - PPU work advances through proven intervals, with timed CGB background and
   window tile transactions. Stable OBJ-size captures avoid repeated work.
-  DMG/CGB quirks, pending writes, fetch timestamps and raster effects retain
-  independent original-path references in tests.
+  That revision compared DMG/CGB quirks, pending writes, fetch timestamps
+  and raster effects against the original paths in tests.
 - Timer/RTC and audio updates share scheduling intervals. Exact sample timing,
   floating-point filter recurrence, stereo output and PCM rounding are
   preserved. Filters skip arithmetic only at an exact settled fixed point.
