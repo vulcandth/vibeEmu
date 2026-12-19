@@ -82,6 +82,22 @@ fn legacy_stop_bus_grants_survive_restore_and_release_on_wake() {
 }
 
 #[test]
+fn invalid_fetch_phases_are_rejected_before_the_ppu_runs() {
+    let mut gb = machine(Model::default(), 0, 0);
+    let state = gb.save_state().unwrap();
+    for (bg, obj) in [(7, 1), (255, 1), (0, 0), (6, 6), (1, 255)] {
+        let bad = edited_state(&state, |json| {
+            let ppu = &mut json["machine"]["mmu"]["ppu"];
+            ppu["mode3_fetcher_state"] = bg.into();
+            ppu["mode3_obj_fetch_active"] = true.into();
+            ppu["mode3_obj_fetch_stage"] = obj.into();
+        });
+        assert!(gb.load_state(&bad).is_err(), "BG={bg} OBJ={obj}");
+        assert_eq!(gb.save_state().unwrap(), state);
+    }
+}
+
+#[test]
 fn imported_audio_phase_is_bounded_before_install_or_recovery_write() {
     for model in [
         Model::default(),

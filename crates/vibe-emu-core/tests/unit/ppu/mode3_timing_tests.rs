@@ -125,6 +125,10 @@ fn dmg_dma_vram_conflict_uses_the_combined_address() {
     ppu.vram[0][0x1820] = 0x34;
     ppu.dmg_oam_dma_vram_conflict(0x8020);
     assert_eq!(ppu.oam[0], 0x34);
+    ppu.lcdc |= 8;
+    ppu.vram[0][0x1c20] = 0x78;
+    ppu.dmg_oam_dma_vram_conflict(0x8020);
+    assert_eq!(ppu.oam[0], 0x78);
     ppu.mode_clock = 1; // CPU-locked, but no PPU VRAM read yet.
     ppu.oam[0] = 0x56;
     ppu.dmg_oam_dma_vram_conflict(0x8020);

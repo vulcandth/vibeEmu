@@ -537,6 +537,10 @@ impl Ppu {
             && self.sprite_count <= MAX_SPRITES_PER_LINE
             && self.oam_scan_index <= TOTAL_SPRITES
             && self.mode3_sprite_latch_index <= MAX_SPRITES_PER_LINE
+            && self.mode3_fetcher_state <= 6
+            && (!self.mode3_obj_fetch_active
+                || (MODE3_OBJ_FETCH_STAGE_ATTR_0..=MODE3_OBJ_FETCH_STAGE_HIGH)
+                    .contains(&self.mode3_obj_fetch_stage))
             && self.mode3_obj_fetch_sprite_index < MAX_SPRITES_PER_LINE
             && self.stop_bus_events.len() <= usize::from(LINE_CYCLES) + 1
             && self
@@ -5834,6 +5838,10 @@ mod ppu_tests;
 #[cfg(test)]
 #[path = "../tests/unit/ppu/bus_edges.rs"]
 mod bus_edges;
+
+#[cfg(test)]
+#[path = "../tests/unit/ppu/raster_edges.rs"]
+mod raster_edges;
 
 #[cfg(all(test, feature = "ppu-trace"))]
 #[path = "../tests/unit/ppu/trace.rs"]
