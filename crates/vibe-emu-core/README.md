@@ -182,11 +182,17 @@ For a Color game with SGB features, choose one of two extensions.
 
 ## Tracing
 
-`cpu-trace`, `apu-trace` and `ppu-trace` are opt-in features. Install a
-`diagnostics::LogSink` to receive records.
+Enable the features you need and install a `diagnostics::LogSink`. The
+core sends these events at `Level::Trace`.
 
-With `ppu-trace`, the sink receives VRAM accesses and OAM DMA timing. Set these environment variables before the first access
-to include more detail. The core reads the settings once per process.
+| Feature | Events |
+| --- | --- |
+| `cpu-trace` | Changes to the pending interrupts during entry, including a switch to a different handler |
+| `apu-trace` | Channel 1 triggers and sweep timing, channel 4 register writes and noise triggers |
+| `ppu-trace` | VRAM reads and writes, OAM DMA requests and starts |
+
+For more PPU detail, set the following environment variables before the
+first access. The core reads these settings once per process.
 
 | Set to `1` | Additional trace records |
 | --- | --- |

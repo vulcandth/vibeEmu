@@ -43,10 +43,13 @@ fn ppu_traces_filter_lines_and_frames_without_mutating_the_machine() {
         }
         assert!(!logs.contains("LCDWR"));
         for record in [
+            "VRAM write addr=8000 val=6A allow=true",
+            "VRAM read addr=8001 val=15 allow=true",
             "LCDC write",
             "access=Write row=2",
             "OAM DMA started",
             "OBJDBG_LINE frame=3 ly=8",
+            "OBJDBG_EVT t=6 x=0 val=83",
             "OBJDBG_SPR oam=2",
             "lo=6A hi=15",
         ] {
@@ -62,6 +65,9 @@ fn ppu_traces_filter_lines_and_frames_without_mutating_the_machine() {
     }
     assert!(try_set_log_sink(Box::new(Print)).is_ok());
     let mut mmu = Mmu::new(Model::default());
+    mmu.write_byte(0x8000, 0x6a);
+    mmu.write_byte(0x8001, 0x15);
+    assert_eq!(mmu.read_byte(0x8001), 0x15);
     mmu.write_byte(0xff40, 0x93);
     let p = &mut mmu.ppu;
     p.mode = MODE_OAM;
@@ -78,12 +84,11 @@ fn ppu_traces_filter_lines_and_frames_without_mutating_the_machine() {
     p.ly = 8;
     p.frame_counter = 3;
     p.begin_mode3_line();
+    p.write_reg(0xff40, 0x83); // Switch tile data during this sprite line.
     p.sprite_count = 1;
     p.line_sprites[0] = Sprite {
         oam_index: 2,
-        obj_data_valid: true,
-        obj_lo: 0x6a,
-        obj_hi: 0x15,
+        y: 8,
         ..Sprite::default()
     };
     p.render_scanline();

@@ -146,6 +146,51 @@ fn installed_diagnostics_receive_cartridge_and_cpu_events() {
             && *target == "vibe_emu_core::cpu"
             && message.contains("D3 at PC=0100")
     }));
+
+    #[cfg(any(feature = "apu-trace", feature = "cpu-trace"))]
+    let check_traces = |component: &str, expected: &[&str]| {
+        let traces: Vec<_> = receiver
+            .try_iter()
+            .filter(|(level, target, _)| *level == Level::Trace && *target == component)
+            .map(|(_, _, message)| message)
+            .collect();
+        for &record in expected {
+            assert!(
+                traces.iter().any(|s| s.contains(record)),
+                "{record} missing in {traces:?}"
+            );
+        }
+    };
+
+    #[cfg(feature = "cpu-trace")]
+    {
+        // The interrupt push writes the high byte of PC ($01) to IE, so
+        // VBlank takes the place of the originally selected timer interrupt.
+        let mut gb = machine(&[0xfb, 0x00]); // EI, NOP
+        gb.edit().set_register(Register::SP, 0);
+        gb.edit().write(0xffff, 0x04).unwrap();
+        gb.edit().write(0xff0f, 0x05).unwrap();
+        gb.run_for_dots(28);
+        assert_eq!(gb.inspect().cpu().pc, 0x40);
+        check_traces(
+            "vibe_emu_core::cpu",
+            &["pending=04 queue=01", "initial=04 chosen=01 vector=0040"],
+        );
+    }
+
+    #[cfg(feature = "apu-trace")]
+    {
+        let mut gb = machine(&[0x00]);
+        gb.edit().write(0xff12, 0xf0).unwrap(); // Enable the pulse DAC.
+        gb.edit().write(0xff14, 0x80).unwrap(); // Trigger channel 1.
+        gb.step(); // The first APU tick holds the sweep reload.
+        gb.edit().write(0xff22, 0x35).unwrap(); // Noise polynomial register.
+
+        check_traces(
+            "vibe_emu_core::apu",
+            &["CH1 trigger", "CH1 hold_skip", "noise event=NR43"],
+        );
+    }
 }
 
 #[test]

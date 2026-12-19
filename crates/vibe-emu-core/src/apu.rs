@@ -44,20 +44,6 @@ state_enum!(SkipDivEvent {
     Skipped
 });
 
-#[cfg(feature = "apu-trace")]
-#[allow(unused_macros)]
-macro_rules! apu_trace {
-    ($($arg:tt)*) => {
-        core_trace!(target: "vibe_emu_core::apu", "{}", format_args!($($arg)*));
-    };
-}
-
-#[cfg(not(feature = "apu-trace"))]
-#[allow(unused_macros)]
-macro_rules! apu_trace {
-    ($($arg:tt)*) => {};
-}
-
 const CPU_CLOCK_HZ: u32 = 4_194_304;
 const VOLUME_FACTOR: i16 = 64;
 
@@ -2592,7 +2578,7 @@ impl Apu {
             self.sweep_countdown = ((nr10 >> 4) & 7) ^ 7;
 
             #[cfg(feature = "apu-trace")]
-            eprintln!(
+            core_trace!(target: "vibe_emu_core::apu",
                 "apu-trace: CH1 trigger freq={} sweep_period={} sweep_shift={} sweep_neg={} hold={} lf_div={} ds={} was_active={} cycle={}",
                 self.ch1.sample_length,
                 (nr10 >> 4) & 7,
@@ -4010,7 +3996,7 @@ impl Apu {
             if self.nr52 & 0x80 != 0 {
                 if self.ch1_restart_hold_skip {
                     #[cfg(feature = "apu-trace")]
-                    eprintln!(
+                    core_trace!(target: "vibe_emu_core::apu",
                         "apu-trace: CH1 hold_skip ticks_2mhz={} hold={} lf_div={} ds={} cycle={}",
                         ticks_2mhz,
                         self.ch1_restart_hold,
@@ -4320,7 +4306,7 @@ impl Apu {
         let noise = &self.ch4;
         let env = &noise.envelope;
         let env_clock = &self.ch4_env_clock;
-        apu_trace!(
+        core_trace!(target: "vibe_emu_core::apu",
             "noise event={} reg={:?} cycle={} enabled={} dac={} length={} length_enable={} envelope{{initial={}, volume={}, timer={}, period={}, add={}}} volume_countdown={} current_volume={} envelope_clock{{clock={}, locked={}, should_lock={}}} clock_shift={} divisor={} narrow={} lfsr=0x{:04X} current_lfsr_sample={} timer={} alignment={} counter={} reload_counter={} counter_countdown={} dmg_delayed_start={} pending_disable={} pending_reset={} sample_suppressed={} current_sample={} lf_div={}",
             event,
             reg_value,
