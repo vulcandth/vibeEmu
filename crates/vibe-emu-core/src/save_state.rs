@@ -3,9 +3,11 @@
 //! a running machine; cartridge RAM is always part of the restored state.
 
 use crate::{gameboy::GameBoy, hardware::Model};
+use checksum::sha256;
 use serde::{Deserialize, Serialize};
-use sha2::{Digest, Sha256};
 use std::io;
+
+mod checksum;
 
 const MAGIC: &[u8; 8] = b"VIBESTAT";
 /// Current on-disk format version.
@@ -77,10 +79,7 @@ fn loaded_cartridge(gb: &GameBoy) -> io::Result<&crate::Cartridge> {
 }
 
 fn digest(bytes: &[u8]) -> String {
-    Sha256::digest(bytes)
-        .iter()
-        .map(|b| format!("{b:02x}"))
-        .collect()
+    sha256(bytes).iter().map(|b| format!("{b:02x}")).collect()
 }
 
 fn payload(bytes: &[u8]) -> io::Result<&[u8]> {
@@ -91,7 +90,7 @@ fn payload(bytes: &[u8]) -> io::Result<&[u8]> {
         return Err(invalid("Unsupported save-state version"));
     }
     let payload = &bytes[HEADER_LEN..];
-    if Sha256::digest(payload)[..] != bytes[12..HEADER_LEN] {
+    if sha256(payload) != bytes[12..HEADER_LEN] {
         return Err(invalid("Save-state checksum failed"));
     }
     Ok(payload)
@@ -157,7 +156,7 @@ impl GameBoy {
         let mut bytes = Vec::with_capacity(HEADER_LEN + payload.len());
         bytes.extend_from_slice(MAGIC);
         bytes.extend_from_slice(&VERSION.to_le_bytes());
-        bytes.extend_from_slice(&Sha256::digest(&payload));
+        bytes.extend_from_slice(&sha256(&payload));
         bytes.extend_from_slice(&payload);
         Ok(bytes)
     }
