@@ -334,7 +334,7 @@ fn save_midline_preserves_obj_fetches_through_lcdc_writes() {
                     }
                     if dot == 20 {
                         let saved = crate::save_state::test_bytes(&fast);
-                        fast = crate::save_state::json::decode(&saved).unwrap();
+                        fast = *crate::save_state::test_decode_boxed(&saved);
                     }
                     if matches!(dot, 48 | 112) {
                         fast.write_reg(0xff40, fast.lcdc ^ 4);
@@ -1669,86 +1669,77 @@ fn raster_writes_cannot_change_pixels_already_shifted_to_the_lcd() {
 
 #[test]
 fn raster_cache_state_restores_and_continues_exactly() {
-    // Match the save-state decoder's stack: PPU deserialization constructs
-    // its fixed framebuffer and cache arrays by value before boxing them.
-    std::thread::Builder::new()
-        .stack_size(16 * 1024 * 1024)
-        .spawn(|| {
-            let model = Model::Cgb(CgbRevision::RevE);
-            let mut initial = Ppu::new(model);
-            initial.lcdc = 0x93;
-            initial.ly = 12;
-            initial.scx = 3;
-            initial.scy = 29;
-            initial.begin_mode3_line();
-            initial.sprite_count = 1;
-            initial.line_sprites[0].x = 0;
-            initial.mode3_lcdc_event_count = 4;
-            for (event, (t, val)) in initial.mode3_lcdc_events.iter_mut().zip([
-                (7, 0x83),
-                (9, 0x9b),
-                (23, 0x81),
-                (97, 0x93),
-            ]) {
-                *event = Mode3LcdcEvent {
-                    t,
-                    val,
-                    ..Mode3LcdcEvent::default()
-                };
-            }
-            for (i, byte) in initial.vram.iter_mut().flatten().enumerate() {
-                *byte = (i as u8).wrapping_mul(19).wrapping_add((i >> 8) as u8);
-            }
-            for (i, color) in initial.cgb_bg_color_table.iter_mut().enumerate() {
-                *color = (i as u32 + 1) * 0x020103;
-            }
-            initial.render_cgb_static_line();
-            assert!(initial.tile_row_cache.iter().any(|row| row.key != u32::MAX));
-            let bytes = crate::save_state::test_bytes(&initial);
-            let mut restored: Box<Ppu> = crate::save_state::json::decode(&bytes).unwrap();
-            let mut reference = initial;
-            assert!(restored.validate_state(model));
-            assert_eq!(crate::save_state::test_bytes(&restored), bytes);
+    let model = Model::Cgb(CgbRevision::RevE);
+    let mut initial = Ppu::new(model);
+    initial.lcdc = 0x93;
+    initial.ly = 12;
+    initial.scx = 3;
+    initial.scy = 29;
+    initial.begin_mode3_line();
+    initial.sprite_count = 1;
+    initial.line_sprites[0].x = 0;
+    initial.mode3_lcdc_event_count = 4;
+    for (event, (t, val)) in
+        initial
+            .mode3_lcdc_events
+            .iter_mut()
+            .zip([(7, 0x83), (9, 0x9b), (23, 0x81), (97, 0x93)])
+    {
+        *event = Mode3LcdcEvent {
+            t,
+            val,
+            ..Mode3LcdcEvent::default()
+        };
+    }
+    for (i, byte) in initial.vram.iter_mut().flatten().enumerate() {
+        *byte = (i as u8).wrapping_mul(19).wrapping_add((i >> 8) as u8);
+    }
+    for (i, color) in initial.cgb_bg_color_table.iter_mut().enumerate() {
+        *color = (i as u32 + 1) * 0x020103;
+    }
+    initial.render_cgb_static_line();
+    assert!(initial.tile_row_cache.iter().any(|row| row.key != u32::MAX));
+    let bytes = crate::save_state::test_bytes(&initial);
+    let mut restored: Box<Ppu> = crate::save_state::test_decode_boxed(&bytes);
+    let mut reference = initial;
+    assert!(restored.validate_state(model));
+    assert_eq!(crate::save_state::test_bytes(&restored), bytes);
 
-            for observation in 0..8 {
-                for ppu in [&mut restored, &mut reference] {
-                    match observation {
-                        1 => ppu.vram[0][..0x1800].fill(0x69),
-                        2 => {
-                            ppu.write_reg(0xff68, 0x80);
-                            ppu.write_reg(0xff69, 0xff);
-                            ppu.write_reg(0xff69, 0x1f);
-                        }
-                        3 => ppu.vram[1][0x1800..].fill(0xe9),
-                        4 => ppu.set_render_vram_blocked(true),
-                        5 => ppu.set_render_vram_blocked(false),
-                        6 => {
-                            ppu.set_dmg_compat_mode(true);
-                            ppu.dmg_line_bgp_base = 0xe4;
-                        }
-                        7 => ppu.set_dmg_compat_mode(false),
-                        _ => {}
-                    }
+    for observation in 0..8 {
+        for ppu in [&mut restored, &mut reference] {
+            match observation {
+                1 => ppu.vram[0][..0x1800].fill(0x69),
+                2 => {
+                    ppu.write_reg(0xff68, 0x80);
+                    ppu.write_reg(0xff69, 0xff);
+                    ppu.write_reg(0xff69, 0x1f);
                 }
-                restored.render_scanline();
-                reference.render_scanline();
-                let actual = crate::save_state::test_value(&restored);
-                let expected = crate::save_state::test_value(&reference);
-                for (field, value) in expected.as_object().unwrap() {
-                    // Cache entries describe host work already performed;
-                    // every emulated/observable field must remain exact.
-                    if field != "tile_row_cache" {
-                        assert!(
-                            actual.get(field) == Some(value),
-                            "observation={observation} field={field}"
-                        );
-                    }
+                3 => ppu.vram[1][0x1800..].fill(0xe9),
+                4 => ppu.set_render_vram_blocked(true),
+                5 => ppu.set_render_vram_blocked(false),
+                6 => {
+                    ppu.set_dmg_compat_mode(true);
+                    ppu.dmg_line_bgp_base = 0xe4;
                 }
+                7 => ppu.set_dmg_compat_mode(false),
+                _ => {}
             }
-        })
-        .unwrap()
-        .join()
-        .unwrap();
+        }
+        restored.render_scanline();
+        reference.render_scanline();
+        let actual = crate::save_state::test_value(&restored);
+        let expected = crate::save_state::test_value(&reference);
+        for (field, value) in expected.as_object().unwrap() {
+            // Cache entries describe host work already performed;
+            // every emulated/observable field must remain exact.
+            if field != "tile_row_cache" {
+                assert!(
+                    actual.get(field) == Some(value),
+                    "observation={observation} field={field}"
+                );
+            }
+        }
+    }
 }
 
 #[test]

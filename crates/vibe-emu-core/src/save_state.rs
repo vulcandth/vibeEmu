@@ -83,6 +83,12 @@ pub(crate) fn test_bytes(value: &impl json::State) -> Vec<u8> {
 }
 
 #[cfg(test)]
+pub(crate) fn test_decode_boxed<T: json::State + Send>(data: &[u8]) -> Box<T> {
+    // Use the same stack as a full restore for large components like the PPU.
+    on_decoder_stack(|| json::decode(data)).unwrap()
+}
+
+#[cfg(test)]
 pub(crate) fn test_value(value: &impl json::State) -> serde_json::Value {
     serde_json::from_slice(&test_bytes(value)).unwrap()
 }
