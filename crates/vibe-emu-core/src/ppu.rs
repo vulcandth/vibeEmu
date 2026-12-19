@@ -2973,7 +2973,7 @@ impl Ppu {
                 } else if cgb && self.mode_clock + glitch_lead >= MODE1_CYCLES {
                     ly &= ly + 1;
                 }
-            } else if ly == 153 {
+            } else {
                 let reset_at = if double_speed {
                     if cgb && switched_double_speed { 5 } else { 6 }
                 } else if cgb
@@ -3557,7 +3557,7 @@ impl Ppu {
     fn next_hblank_event(&self) -> u16 {
         let compare_at = self.mode0_target_cycles.saturating_sub(4);
         let mode2_at = self.mode0_target_cycles.saturating_sub(2);
-        if !self.cgb_lcd_startup && self.mode_clock < compare_at {
+        let event = if !self.cgb_lcd_startup && self.mode_clock < compare_at {
             compare_at
         } else if !self.cgb_lcd_startup
             && self.switched_lcd_double_speed()
@@ -3572,6 +3572,27 @@ impl Ppu {
             self.mode0_target_cycles - 1
         } else {
             self.mode0_target_cycles
+        };
+        // Some earlier save states defer the last pixels into HBlank.
+        // A short HBlank must still finish rendering before the line ends.
+        if self.dmg_hblank_render_pending {
+            event.min(DMG_HBLANK_RENDER_DELAY)
+        } else {
+            event
+        }
+    }
+
+    fn begin_pixel_transfer(&mut self, line_cycles: u16) {
+        self.set_mode(MODE_TRANSFER);
+        self.begin_mode3_line();
+        self.mode3_target_cycles = self.compute_mode3_cycles_for_line();
+        self.mode0_target_cycles =
+            line_cycles.saturating_sub(MODE2_CYCLES.saturating_add(self.mode3_target_cycles));
+        if self.is_dmg_mode() {
+            self.dmg_begin_transfer_line();
+            for _ in 0..(-self.mode3_render_offset()).max(0) {
+                self.mode3_latch_sprite_attributes();
+            }
         }
     }
 
@@ -4169,13 +4190,7 @@ impl Ppu {
             MODE_TRANSFER if !(1..=0xA0).contains(&self.oam_dma_current_dest) => {
                 self.last_transfer_event()
             }
-            MODE_HBLANK => {
-                if self.dmg_hblank_render_pending {
-                    self.next_hblank_event().min(DMG_HBLANK_RENDER_DELAY)
-                } else {
-                    self.next_hblank_event()
-                }
-            }
+            MODE_HBLANK => self.next_hblank_event(),
             MODE_VBLANK => self.next_vblank_event(),
             MODE_OAM if !self.oam_dma_contention_active() => MODE2_CYCLES,
             _ => return 0,
@@ -4308,26 +4323,17 @@ impl Ppu {
                     self.advance_transfer_run(remaining);
                     return false;
                 }
-                MODE_HBLANK => {
-                    let target = self.next_hblank_event();
-                    if !self.dmg_hblank_render_pending {
-                        if self.mode_clock.saturating_add(remaining) < target {
-                            self.mode_clock += remaining;
-                            return false;
-                        }
-                    } else if self.mode_clock < DMG_HBLANK_RENDER_DELAY {
-                        let next_event = target.min(DMG_HBLANK_RENDER_DELAY);
-                        if self.mode_clock.saturating_add(remaining) < next_event {
-                            self.mode_clock += remaining;
-                            return false;
-                        }
-                    }
+                MODE_HBLANK
+                    if self.mode_clock.saturating_add(remaining) < self.next_hblank_event() =>
+                {
+                    self.mode_clock += remaining;
+                    return false;
                 }
-                MODE_VBLANK => {
-                    if self.mode_clock.saturating_add(remaining) < self.next_vblank_event() {
-                        self.mode_clock += remaining;
-                        return false;
-                    }
+                MODE_VBLANK
+                    if self.mode_clock.saturating_add(remaining) < self.next_vblank_event() =>
+                {
+                    self.mode_clock += remaining;
+                    return false;
                 }
                 MODE_OAM
                     if !self.oam_dma_contention_active()
@@ -4350,34 +4356,14 @@ impl Ppu {
                 && self.wy_compare_delay == 0
                 && self.lyc_write_irq_delay == 0
             {
-                match self.mode {
-                    MODE_HBLANK => {
-                        let mut next_event =
-                            self.next_hblank_event().saturating_sub(self.mode_clock);
-                        if self.dmg_hblank_render_pending
-                            && self.mode_clock < DMG_HBLANK_RENDER_DELAY
-                        {
-                            let render_in = DMG_HBLANK_RENDER_DELAY - self.mode_clock;
-                            next_event = next_event.min(render_in);
-                        }
-                        if next_event > 0 {
-                            increment = next_event.min(remaining);
-                        }
-                    }
-                    MODE_VBLANK => {
-                        let next_event = self.next_vblank_event().saturating_sub(self.mode_clock);
-                        if next_event > 0 {
-                            increment = next_event.min(remaining);
-                        }
-                    }
-                    MODE_OAM if !self.oam_dma_contention_active() => {
-                        let next_event = MODE2_CYCLES.saturating_sub(self.mode_clock);
-                        if next_event > 0 {
-                            increment = next_event.min(remaining);
-                        }
-                    }
-                    _ => {}
-                }
+                let event = match self.mode {
+                    MODE_HBLANK => self.next_hblank_event(),
+                    MODE_VBLANK => self.next_vblank_event(),
+                    MODE_OAM if !self.oam_dma_contention_active() => MODE2_CYCLES,
+                    _ => 0,
+                };
+                // Step one dot for transfer, contention or an event already due.
+                increment = event.saturating_sub(self.mode_clock).clamp(1, remaining);
             }
 
             remaining -= increment;
@@ -4475,35 +4461,19 @@ impl Ppu {
                         }
                         self.stat_irq_dirty = true;
                     }
-                    if self.dmg_hblank_render_pending && self.mode_clock >= DMG_HBLANK_RENDER_DELAY
+                    let target = self.mode0_target_cycles;
+                    if self.dmg_hblank_render_pending
+                        && self.mode_clock >= target.min(DMG_HBLANK_RENDER_DELAY)
                     {
                         self.render_scanline();
                         self.dmg_hblank_render_pending = false;
                     }
-
-                    let target = self.mode0_target_cycles;
                     if self.mode_clock >= target {
-                        if self.dmg_hblank_render_pending {
-                            self.render_scanline();
-                            self.dmg_hblank_render_pending = false;
-                        }
                         self.mode_clock -= target;
                         if self.cgb_lcd_startup {
                             self.cgb_lcd_startup = false;
-                            self.set_mode(MODE_TRANSFER);
-                            self.begin_mode3_line();
-                            self.mode3_target_cycles = self.compute_mode3_cycles_for_line();
-                            // The LCD-enable line is 454 dots on both DMG
-                            // and CGB; subsequent scanlines last 456 dots.
-                            let first_line_cycles = LINE_CYCLES - 2;
-                            self.mode0_target_cycles = first_line_cycles
-                                .saturating_sub(MODE2_CYCLES + self.mode3_target_cycles);
-                            if self.is_dmg_mode() {
-                                self.dmg_begin_transfer_line();
-                                for _ in 0..(-self.mode3_render_offset()).max(0) {
-                                    self.mode3_latch_sprite_attributes();
-                                }
-                            }
+                            // The first line after LCD enable is two dots shorter.
+                            self.begin_pixel_transfer(LINE_CYCLES - 2);
                             self.refresh_stat_irq_if_dirty(if_reg);
                             continue;
                         }
@@ -4561,34 +4531,17 @@ impl Ppu {
 
                     if self.mode_clock >= MODE1_CYCLES {
                         self.mode_clock -= MODE1_CYCLES;
-                        // Handle the transition from line 153's truncated timing
-                        if self.cgb_line153_ly0_triggered {
-                            // We already set ly_for_comparison=0 during the
-                            // line 153 quirk; now transition to Mode 2
-                            self.cgb_line153_ly0_triggered = false;
-                            self.ly = 0;
+                        // Readable LY and the comparator have already reset on
+                        // line 153. The physical line only wraps at dot 456.
+                        self.ly = self.next_visible_ly();
+                        self.ly_for_comparison = self.ly;
+                        self.cgb_line153_ly0_triggered = false;
+                        if self.ly == 0 {
                             self.frame_ready = false;
                             self.win_line_counter = 0;
                             self.wy_matched = false;
                             self.cgb_lcd_startup = false;
                             self.set_mode(MODE_OAM);
-                            // ly_for_comparison already 0, no need to update
-                        } else {
-                            self.ly += 1;
-                            self.ly_for_comparison = self.ly;
-                            // Reset the line 153 trigger when entering line 153
-                            if self.ly == 153 {
-                                self.cgb_line153_ly0_triggered = false;
-                            }
-                            if self.ly > SCREEN_HEIGHT as u8 + VBLANK_LINES - 1 {
-                                self.ly = 0;
-                                self.ly_for_comparison = 0;
-                                self.frame_ready = false;
-                                self.win_line_counter = 0;
-                                self.wy_matched = false;
-                                self.cgb_lcd_startup = false;
-                                self.set_mode(MODE_OAM);
-                            }
                         }
                         self.update_lyc_compare();
                     }
@@ -4599,17 +4552,7 @@ impl Ppu {
                         self.mode_clock -= MODE2_CYCLES;
                         self.oam_scan_finalize();
                         self.dmg_hblank_render_pending = false;
-                        self.set_mode(MODE_TRANSFER);
-                        self.begin_mode3_line();
-                        self.mode3_target_cycles = self.compute_mode3_cycles_for_line();
-                        self.mode0_target_cycles = LINE_CYCLES
-                            .saturating_sub(MODE2_CYCLES.saturating_add(self.mode3_target_cycles));
-                        if self.is_dmg_mode() {
-                            self.dmg_begin_transfer_line();
-                            for _ in 0..(-self.mode3_render_offset()).max(0) {
-                                self.mode3_latch_sprite_attributes();
-                            }
-                        }
+                        self.begin_pixel_transfer(LINE_CYCLES);
                     }
                 }
                 MODE_TRANSFER => {
