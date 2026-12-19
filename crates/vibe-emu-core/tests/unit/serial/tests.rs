@@ -81,7 +81,7 @@ impl LinkPort for ExternalTryPort {
 }
 
 #[test]
-fn sc_write_during_active_transfer_does_not_cancel() {
+fn clearing_start_during_an_active_transfer_cancels_it() {
     let mut serial = Serial::new(Model::default());
     serial.connect(Box::new(FixedInLinkPort::new(0x34)));
 
@@ -174,6 +174,46 @@ fn internal_clock_shifts_bits_into_sb() {
     assert_eq!(serial.read(0xFF01), 0x80);
     assert_eq!(serial.read(0xFF02) & 0x80, 0);
     assert_ne!(if_reg & 0x08, 0);
+}
+
+#[test]
+fn external_pulses_wait_for_a_reply_and_do_not_replay_after_completion() {
+    let mut serial = Serial::new(Model::default());
+    serial.connect(Box::new(DelayedTryPort::new(0xa6, 1)));
+    let mut flags = 0x10;
+    serial.external_clock_pulse(8, &mut flags);
+    serial.write(0xff01, 0x42);
+    serial.write(0xff02, 0x80);
+    serial.write(0xff03, 0);
+    assert_eq!(serial.read(0xff03), 0xff);
+    serial.external_clock_pulse(8, &mut flags);
+    assert_eq!(serial.pending_external_clock_outgoing(), Some(0x42));
+    assert_eq!(serial.read(0xff01), 0x42);
+    assert_eq!(flags, 0x10);
+    assert!(format!("{serial:?}").contains("transfer_active: true"));
+
+    serial.external_clock_pulse(4, &mut flags);
+    assert_eq!(serial.read(0xff01), 0x2a);
+    assert_eq!(flags, 0x10);
+    serial.external_clock_pulse(6, &mut flags);
+    assert_eq!(serial.read(0xff01), 0xa6);
+    assert_eq!(flags, 0x18);
+    assert!(format!("{serial:?}").contains("transfer_active: false"));
+    flags = 0;
+    serial.external_clock_pulse(1, &mut flags);
+    assert_eq!(flags, 0);
+}
+
+#[test]
+fn a_finished_shift_register_keeps_its_last_byte() {
+    let mut transfer = super::TransferState::new(0, false, false);
+    let mut sb = 0;
+    assert!(transfer.poll_incoming(|_| Some(0x81)));
+    for bit in 1..=8 {
+        assert_eq!(transfer.shift(&mut sb), bit == 8);
+    }
+    assert!(transfer.shift(&mut sb));
+    assert_eq!(sb, 0x81);
 }
 
 #[test]
