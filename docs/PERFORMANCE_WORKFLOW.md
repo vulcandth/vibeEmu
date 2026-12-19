@@ -1,9 +1,8 @@
 # Performance workflow and resume guide
 
-Read [the current results](PERFORMANCE.md) first. Optimization is paused pending
-New Nintendo 3DS/2DS access. This guide preserves the process and commands used
-for the accuracy-preserving performance work; temporary artifact directories
-are evidence caches, not prerequisites for resuming.
+Read [the current results](PERFORMANCE.md) first. Use this workflow to
+check host regressions after timing changes. Validating the New 3DS budget
+requires a separate run on a physical New Nintendo 3DS or 2DS.
 
 ## Start from a known state
 
@@ -15,9 +14,9 @@ are evidence caches, not prerequisites for resuming.
    new work, or continue an explicitly assigned branch.
 3. Run the existing accuracy tests before diagnosing a performance regression.
    ROM bundles download on the first integration test run; preserve them.
-   Boot fixtures prefer the original host with an immutable mirror as backup,
-   and verify the original published
-   SHA-256 hashes; cached bytes are checked too. If a download host fails,
+   Boot fixtures try the pinned mirror first, then the original host.
+   The harness verifies the published SHA-256 hashes on both downloads
+   and cache hits. If a download host fails,
    confirm the source and byte identity before changing URLs. Exercise the
    affected tests from a backed-up empty fixture cache; a warm local cache
    can conceal CI download failures. Never substitute different boot code.
@@ -159,20 +158,23 @@ The successful approach has been to remove redundant work between observable
 hardware events, while preserving the original path as an independent test
 reference. Important locations and constraints:
 
-- `cpu.rs`: `run_for_dots`, bus synchronization and clock boundaries. Flush
+- `gameboy/run.rs` and `cpu.rs` implement bounded runs, bus synchronization
+  and clock boundaries. Flush
   before observable accesses; stop at interrupt, DMA, serial and frame limits.
   Keep multi-M-cycle APU call ordering, STOP/HALT, speed-switch and IE-stack
   interrupt quirks. The scalar `step` runner remains a scheduling reference.
-- `mmu.rs` and `timer.rs`: peripheral queues, logical DIV and deadline renewal.
+- `mmu.rs` and `timer.rs` manage peripheral queues, logical DIV and deadlines.
   Never recompute a PPU deadline with queued dots. Do not skip timer reload,
   pending writes, RTC observations, bus latches, watchpoints or DMA ownership.
-- `ppu.rs`: independent original dot path, fetch timestamps, FIFO state,
-  raster/window tile transactions and OBJ-size captures. Compare timing state,
-  not just a final screenshot; retain DMG/CGB revision/tuning coverage.
-- `apu.rs`: compare every stereo sample and exact floating-point behavior.
+- In `ppu.rs`, compare batched timing with single dots. Check fetch timestamps,
+  FIFO state, raster and window writes, OBJ size, and the resulting pixels
+  across DMG and CGB revisions. The timing paths share the dynamic renderer.
+  For changes to that renderer, compare output with the previous revision too.
+- In `apu.rs`, compare every stereo sample and exact floating-point behavior.
+  Test both phases of the 2 MHz clock and the first tick after a speed switch.
   Settled filters may skip arithmetic only at an exact fixed point. No sample
   dropping, approximate recurrence, lower sample rate or forced-zero shortcut.
-- Save states: transient scheduling/cache fields must be safely flushed or
+- Transient scheduling and cache fields must be safely flushed or
   reconstructed. Compare save/restore continuation, including DMA and audio.
 
 Useful focused tests include `clock_batch`, `peripheral_batch`, `halt_batch`
@@ -188,15 +190,14 @@ cargo clippy --workspace --all-targets -- -D warnings
 cargo test
 cargo test --release
 cargo check -p vibe-emu-core --all-features
-cargo test -p vibe-emu-core --no-default-features --lib --test integration
+cargo test -p vibe-emu-core --no-default-features --lib --test integration --test public_api
 git diff --check
 ```
 
 Loopback-network tests need permission to bind local sockets. Investigate
-third-party ROM failures; never remove or ignore them to retain an optimization.
-report, not proof that a new optimization passed. Record commands, exit status,
-counts and ignored tests from actual logs; the nested tuning subprocess has
-its own summary and must not be accidentally omitted or double-counted.
+third-party ROM failures and keep those tests enabled. Record the commands,
+exit status, counts and ignored tests from the logs for this revision.
+`TEST_STATUS.md` describes the last report run and can lag behind the code.
 
 Then compare the final measured source against the final tested source, update
 [PERFORMANCE.md](PERFORMANCE.md), and commit a focused change. A PR should name
@@ -204,14 +205,13 @@ baselines, gains/regressions, accuracy evidence and remaining hardware limits.
 Check CI on the exact PR head before merging. For dependency advisory failures,
 apply patched versions, rerun the full checks and regenerate notices with the
 CI-pinned cargo-about version (see BUILD.md); keep advisory checking enabled.
-Verify that benchmark dependency pins still describe the final core; keep optimization paused if
-hardware availability or the user's requested stopping point has not changed.
+If dependency pins or the core sources changed after measurement, record the
+tested revisions explicitly and repeat the comparison before quoting release numbers.
 
 ## Resume on New Nintendo 3DS/2DS
 
 Start with the hardware checklist in [PERFORMANCE.md](PERFORMANCE.md#hardware-validation).
-The host gate is already met for the limited corpus; further host-only
-optimization is not the next acceptance test. Rebuild and measure on the target.
+The November host estimates describe an older revision. Rebuild and measure on the target.
 Use buffer save-state APIs and `--no-default-features` if filesystem-backed
 `state-store` prevents target compilation. A library build does not
 prove that an executable links or runs. Revisit the expanded decoder's cache
