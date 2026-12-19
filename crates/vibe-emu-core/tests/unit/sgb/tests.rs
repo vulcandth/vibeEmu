@@ -75,6 +75,20 @@ fn restoring_a_legacy_packet_requires_a_new_data_strobe() {
 }
 
 #[test]
+fn a_full_restored_receiver_ignores_a_stray_bit() {
+    let mut sgb = Sgb {
+        receiving: true,
+        ..Sgb::default()
+    };
+    sgb.bit = sgb.command.len() * 8;
+    assert!(sgb.validate_state());
+    sgb.write_joyp(0x10);
+    sgb.write_joyp(0x30);
+    assert_eq!(sgb.bit, sgb.command.len() * 8);
+    assert!(sgb.command.iter().all(|&byte| byte == 0));
+}
+
+#[test]
 fn multi_packet_attributes_and_interrupted_packet_recovery() {
     let mut sgb = Sgb::default();
     let mut bytes = [0; 32];
@@ -119,6 +133,43 @@ fn boot_packets_zero_length_and_disabled_commands_do_not_execute() {
     command(&mut sgb, 0x0e, &[4]);
     command(&mut sgb, 0x11, &[0]);
     assert_eq!(sgb.player_count(), 4);
+}
+
+#[test]
+fn ignored_commands_leave_the_host_enabled_and_unknown_ids_are_reported() {
+    let mut sgb = Sgb::default();
+    for id in [0x0c, 0x0e, 0x0f, 0x19] {
+        command(&mut sgb, id, &[0]);
+    }
+    assert_eq!(sgb.unsupported_commands(), 0);
+    command(&mut sgb, 0x08, &[]);
+    command(&mut sgb, 0x09, &[]);
+    assert_eq!(sgb.unsupported_commands(), 0x300);
+    command(&mut sgb, 0x11, &[1]);
+    assert_eq!(sgb.player_count(), 2);
+}
+
+#[test]
+fn block_edges_follow_the_only_selected_region_and_leave_the_other_untouched() {
+    let mut sgb = Sgb::default();
+    // ATTR_BLK with no explicit edge palette uses the inside or outside color.
+    for (control, inside, edge, outside) in [(1, 1, 1, 0), (4, 0, 3, 3)] {
+        sgb.attributes.fill(0);
+        command(&mut sgb, 4, &[1, control, 0b11_10_01, 2, 3, 5, 6]);
+        assert_eq!(sgb.attributes[4 * 20 + 3], inside);
+        assert_eq!(sgb.attributes[3 * 20 + 2], edge);
+        assert_eq!(sgb.attributes[0], outside);
+    }
+}
+
+#[test]
+fn character_attributes_stop_at_the_last_visible_cell_in_both_orders() {
+    for direction in [0, 1] {
+        let mut sgb = Sgb::default();
+        command(&mut sgb, 7, &[19, 17, 4, 0, direction, 0b11_10_01_00]);
+        assert_eq!(sgb.attributes[359], 3);
+        assert_eq!(&sgb.attributes[..359], &[0; 359]);
+    }
 }
 
 #[test]
@@ -172,6 +223,12 @@ fn palette_and_attribute_file_transfers() {
     assert_eq!(&sgb.attributes[356..], &[0, 1, 2, 3]);
     command(&mut sgb, 0x16, &[63]);
     assert_eq!(&sgb.attributes[356..], &[0, 1, 2, 3]);
+
+    // PAL_SET can load an attribute file and cancel masking in one packet.
+    command(&mut sgb, 0x17, &[2]);
+    command(&mut sgb, 0x0a, &[0, 0, 0, 0, 0, 0, 0, 0, 0xc0]);
+    assert_eq!(sgb.mask, 0);
+    assert_eq!(sgb.attributes, [0; 360]);
 }
 
 #[test]
