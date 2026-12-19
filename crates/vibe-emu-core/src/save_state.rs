@@ -243,7 +243,7 @@ impl GameBoy {
             .cart
             .as_mut()
             .unwrap()
-            .inherit_save_paths(self.mmu.cart.as_ref().unwrap());
+            .inherit_save_path(self.mmu.cart.as_ref().unwrap());
         next.mmu
             .apu
             .restore_output_state(self.mmu.apu.take_output_state());

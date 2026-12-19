@@ -1,4 +1,5 @@
 use super::*;
+use std::time::UNIX_EPOCH;
 
 fn mapping_test_cart(kind: u8, len: usize) -> Cartridge {
     let mut cart = Cartridge::from_bytes(vec![0; 0x8000]);
@@ -212,7 +213,8 @@ fn rtc_latch_preserves_masked_values_across_midnight_and_halt() {
     assert_eq!(rtc.read_register(0x0d), 0xff);
     assert_eq!(rtc.read_register(0x0c), 0xc1);
     let mut copy = Mbc3Rtc::new(UNIX_EPOCH);
-    assert!(copy.load_from_bytes(&rtc.serialize(UNIX_EPOCH)));
+    copy.restore(&rtc.serialize(UNIX_EPOCH), BatteryClock::Emulated, true)
+        .unwrap();
     copy.sync_wall(UNIX_EPOCH + Duration::from_secs(2));
     assert_eq!(copy.read_register(0x0c), 0xc1);
     copy.latch();
@@ -623,7 +625,7 @@ fn tpp1_rtc_serialize_roundtrip() {
     rtc.regs.rtcs = 45;
     let data = rtc.serialize(rtc.last_update);
     let mut rtc2 = Tpp1Rtc::new(SystemTime::UNIX_EPOCH);
-    assert!(rtc2.load_from_bytes(&data));
+    rtc2.restore(&data, BatteryClock::Emulated, true).unwrap();
     assert_eq!(rtc2.regs.rtcw, 42);
     assert_eq!(rtc2.regs.rtcdh, (3 << 5) | 12);
     assert_eq!(rtc2.regs.rtcm, 30);

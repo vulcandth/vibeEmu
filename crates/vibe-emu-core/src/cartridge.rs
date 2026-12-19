@@ -1,17 +1,11 @@
-use std::cell::Cell;
-use std::{
-    fs, io,
-    path::{Path, PathBuf},
-    time::{Duration, SystemTime, UNIX_EPOCH},
-};
+mod battery;
 
-fn read_optional_file(path: &Path) -> io::Result<Option<Vec<u8>>> {
-    match fs::read(path) {
-        Ok(bytes) => Ok(Some(bytes)),
-        Err(error) if error.kind() == io::ErrorKind::NotFound => Ok(None),
-        Err(error) => Err(error),
-    }
-}
+use std::{
+    cell::Cell,
+    io,
+    path::PathBuf,
+    time::{Duration, SystemTime},
+};
 
 /// Failure to load a ROM using the checked constructor.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -36,12 +30,12 @@ impl std::fmt::Display for CartridgeError {
 }
 impl std::error::Error for CartridgeError {}
 
-/// SRAM and optional RTC sidecar in the same byte formats as file-backed saves.
+/// Host-managed RAM and clock buffers. For a portable file use [`Cartridge::export_sav`].
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct BatteryImage {
     /// Physical SRAM contents in bank order.
     pub ram: Vec<u8>,
-    /// RTC sidecar for a timer-equipped cartridge.
+    /// Clock data. Native exports retain subsecond progress.
     pub rtc: Option<Vec<u8>>,
 }
 
@@ -119,7 +113,6 @@ pub struct Cartridge {
     pub(crate) title: String,
     cart_type: u8,
     save_path: Option<PathBuf>,
-    rtc_path: Option<PathBuf>,
     mbc_state: MbcState,
     cart_bus: Cell<u8>,
     // Invalidated by mapper writes; length checking also covers direct mutation
@@ -142,8 +135,6 @@ struct CartridgeWire {
     cart_type: u8,
     #[serde(skip)]
     save_path: Option<PathBuf>,
-    #[serde(skip)]
-    rtc_path: Option<PathBuf>,
     mbc_state: MbcState,
     cart_bus: Cell<u8>,
     #[serde(skip)]
@@ -268,17 +259,6 @@ fn rtc_cycles(dots: u32, clock_hz: u32, remainder: &mut u32) -> u64 {
     let numerator = u64::from(dots) * u64::from(RTC_CYCLES_PER_SECOND) + u64::from(*remainder);
     *remainder = (numerator % u64::from(clock_hz)) as u32;
     numerator / u64::from(clock_hz)
-}
-
-const RTC_FILE_MAGIC: &[u8; 4] = b"RTC1";
-const RTC_FILE_VERSION: u8 = 1;
-
-// The MBC3 and TPP1 sidecars use the same timestamp after the magic and version.
-fn rtc_timestamp(data: &[u8]) -> Option<(SystemTime, u32)> {
-    let (seconds, rest) = data.get(5..)?.split_first_chunk::<8>()?;
-    let nanos = u32::from_le_bytes(*rest.first_chunk::<4>()?);
-    let time = UNIX_EPOCH.checked_add(Duration::from_secs(u64::from_le_bytes(*seconds)))?;
-    Some((time, nanos.min(999_999_999)))
 }
 
 fn elapsed_rtc_cycles(elapsed: Duration) -> u64 {
@@ -463,60 +443,6 @@ impl Mbc3Rtc {
             self.regs.days = (self.regs.days + 1) & 0x01FF;
         }
     }
-
-    fn serialize(&self, now: SystemTime) -> Vec<u8> {
-        let mut data = Vec::with_capacity(4 + 1 + 8 + 4 + 1 + 1 + 1 + 2 + 1);
-        data.extend_from_slice(RTC_FILE_MAGIC);
-        data.push(RTC_FILE_VERSION);
-
-        let saved_time = now.duration_since(UNIX_EPOCH).unwrap_or_default().as_secs();
-        data.extend_from_slice(&saved_time.to_le_bytes());
-
-        let subsecond_nanos = ((self.subsecond_cycles as u128).saturating_mul(1_000_000_000u128)
-            / (self.divisor() as u128))
-            .min(u32::MAX as u128) as u32;
-        data.extend_from_slice(&subsecond_nanos.to_le_bytes());
-        data.push(self.regs.seconds & 0x3F);
-        data.push(self.regs.minutes & 0x3F);
-        data.push(self.regs.hours & 0x1F);
-        data.extend_from_slice(&(self.regs.days & 0x01FF).to_le_bytes());
-
-        let mut flags = 0u8;
-        if self.regs.halt {
-            flags |= 0x01;
-        }
-        if self.regs.carry {
-            flags |= 0x02;
-        }
-        data.push(flags);
-
-        data
-    }
-
-    fn load_from_bytes(&mut self, data: &[u8]) -> bool {
-        if data.len() < 23 || &data[..4] != RTC_FILE_MAGIC || data[4] != RTC_FILE_VERSION {
-            return false;
-        }
-
-        let Some((saved_at, nanos)) = rtc_timestamp(data) else {
-            return false;
-        };
-        self.last_update = saved_at;
-        self.subsecond_cycles = ((nanos as u128).saturating_mul(self.divisor() as u128)
-            / 1_000_000_000u128)
-            .min((self.divisor() - 1) as u128) as u32;
-        self.regs.seconds = data[17] & 0x3F;
-        self.regs.minutes = data[18] & 0x3F;
-        self.regs.hours = data[19] & 0x1F;
-        self.regs.days = u16::from_le_bytes([data[20], data[21]]) & 0x01FF;
-
-        let flags = data[22];
-        self.regs.halt = flags & 0x01 != 0;
-        self.regs.carry = flags & 0x02 != 0;
-        self.latched = self.regs;
-        self.latched_active = false;
-        true
-    }
 }
 
 #[derive(Debug, Clone, Copy, Default, serde::Serialize, serde::Deserialize)]
@@ -539,9 +465,6 @@ struct Tpp1Rtc {
     #[serde(default)]
     dot_remainder: u32,
 }
-
-const TPP1_RTC_FILE_MAGIC: &[u8; 4] = b"TPP1";
-const TPP1_RTC_FILE_VERSION: u8 = 1;
 
 impl Tpp1RtcRegisters {
     fn seconds(&self) -> u8 {
@@ -721,69 +644,11 @@ impl Tpp1Rtc {
             self.regs.rtcw += 1;
         }
     }
-
-    fn serialize(&self, now: SystemTime) -> Vec<u8> {
-        let mut data = Vec::with_capacity(22);
-        data.extend_from_slice(TPP1_RTC_FILE_MAGIC);
-        data.push(TPP1_RTC_FILE_VERSION);
-
-        let saved_time = now.duration_since(UNIX_EPOCH).unwrap_or_default().as_secs();
-        data.extend_from_slice(&saved_time.to_le_bytes());
-
-        let subsecond_nanos = ((self.subsecond_cycles as u128).saturating_mul(1_000_000_000u128)
-            / (RTC_CYCLES_PER_SECOND as u128))
-            .min(u32::MAX as u128) as u32;
-        data.extend_from_slice(&subsecond_nanos.to_le_bytes());
-
-        data.push(self.regs.rtcw);
-        data.push(self.regs.rtcdh);
-        data.push(self.regs.rtcm);
-        data.push(self.regs.rtcs);
-
-        let mut flags = 0u8;
-        if self.running {
-            flags |= 0x01;
-        }
-        if self.overflow {
-            flags |= 0x02;
-        }
-        data.push(flags);
-
-        data
-    }
-
-    fn load_from_bytes(&mut self, data: &[u8]) -> bool {
-        if data.len() < 22 || &data[..4] != TPP1_RTC_FILE_MAGIC || data[4] != TPP1_RTC_FILE_VERSION
-        {
-            return false;
-        }
-
-        let Some((saved_at, nanos)) = rtc_timestamp(data) else {
-            return false;
-        };
-        self.last_update = saved_at;
-        self.subsecond_cycles = ((nanos as u128).saturating_mul(RTC_CYCLES_PER_SECOND as u128)
-            / 1_000_000_000u128)
-            .min((RTC_CYCLES_PER_SECOND - 1) as u128) as u32;
-
-        self.regs.rtcw = data[17];
-        self.regs.rtcdh = data[18];
-        self.regs.rtcm = data[19];
-        self.regs.rtcs = data[20];
-
-        let flags = data[21];
-        self.running = flags & 0x01 != 0;
-        self.overflow = flags & 0x02 != 0;
-
-        self.latched = self.regs;
-        true
-    }
 }
 
 impl Cartridge {
-    pub(crate) fn inherit_save_paths(&mut self, current: &Self) {
+    pub(crate) fn inherit_save_path(&mut self, current: &Self) {
         self.save_path.clone_from(&current.save_path);
-        self.rtc_path.clone_from(&current.rtc_path);
     }
     pub(crate) fn validate_state(&mut self, current: &Self, model: crate::hardware::Model) -> bool {
         // Older states included a synthetic timer for MBC3+RAM+BATTERY.
@@ -918,66 +783,6 @@ impl Cartridge {
         c
     }
 
-    /// Load a cartridge from a file path, automatically loading battery-backed save data.
-    ///
-    /// A `.sav` file adjacent to the ROM is loaded if present. For cartridges with an
-    /// RTC, a `.rtc` file is loaded and advanced to the host clock. Older short
-    /// SRAM images populate the prefix and leave the rest initialized. For
-    /// reproducible offline-time policy use the byte loader and [`Self::import_battery`].
-    ///
-    /// # Errors
-    ///
-    /// Reports file errors, unsupported or incomplete ROM headers, and invalid
-    /// RTC sidecars. Missing battery files are normal on the first launch.
-    ///
-    /// # Examples
-    ///
-    /// ```no_run
-    /// use vibe_emu_core::cartridge::Cartridge;
-    ///
-    /// let cart = Cartridge::from_file("game.gb").expect("ROM file not found");
-    /// println!("Loaded: {} (CGB: {})", cart.title(), cart.supports_cgb());
-    /// ```
-    pub fn from_file<P: AsRef<Path>>(path: P) -> io::Result<Self> {
-        let data = fs::read(&path)?;
-        let mut cart = Self::try_from_bytes(data)
-            .map_err(|error| io::Error::new(io::ErrorKind::InvalidData, error))?;
-
-        if cart.has_battery() {
-            let mut save = PathBuf::from(path.as_ref());
-            save.set_extension("sav");
-            cart.save_path = Some(save.clone());
-            if let Some(bytes) = read_optional_file(&save)? {
-                for (d, s) in cart.ram.iter_mut().zip(bytes.iter()) {
-                    *d = *s;
-                }
-            }
-        }
-
-        if cart.has_rtc() {
-            let mut rtc_path = PathBuf::from(path.as_ref());
-            rtc_path.set_extension("rtc");
-            cart.rtc_path = Some(rtc_path.clone());
-            let bytes = read_optional_file(&rtc_path)?;
-            let clock = BatteryClock::CatchUpTo(SystemTime::now());
-            if !cart.restore_clock(bytes.as_deref(), clock) {
-                return Err(io::Error::new(
-                    io::ErrorKind::InvalidData,
-                    format!("Invalid RTC sidecar at {}", rtc_path.display()),
-                ));
-            }
-        }
-
-        core_info!(
-            target: "vibe_emu_core::cartridge",
-            "Loaded ROM: {} (MBC: {:?}, CGB: {})",
-            cart.title,
-            cart.mbc,
-            if cart.cgb { "yes" } else { "no" }
-        );
-        Ok(cart)
-    }
-
     /// Load a complete cartridge header and supported mapper. Homebrew images
     /// may have nonstandard logo/checksum bytes and partial final banks.
     ///
@@ -1082,7 +887,6 @@ impl Cartridge {
             title,
             cart_type,
             save_path: None,
-            rtc_path: None,
             mbc_state,
             cart_bus: Cell::new(0xFF),
             rom_mapping_len: usize::MAX,
@@ -1978,114 +1782,6 @@ impl Cartridge {
     pub fn supports_sgb(&self) -> bool {
         self.rom.get(0x146) == Some(&3) && self.rom.get(0x14b) == Some(&0x33)
     }
-
-    /// Capture battery contents for host-managed storage. Supply a fixed
-    /// timestamp for reproducible bytes. Returns `None` for a volatile cartridge.
-    pub fn export_battery(&self, timestamp: SystemTime) -> Option<BatteryImage> {
-        if !self.has_battery() && !self.has_rtc() {
-            return None;
-        }
-        let rtc = match &self.mbc_state {
-            MbcState::Mbc3 { rtc: Some(rtc), .. } | MbcState::Mbc30 { rtc: Some(rtc), .. } => {
-                Some(rtc.serialize(timestamp))
-            }
-            MbcState::Tpp1 { rtc: Some(rtc), .. } => Some(rtc.serialize(timestamp)),
-            _ => None,
-        };
-        Some(BatteryImage {
-            ram: self.ram.clone(),
-            rtc,
-        })
-    }
-
-    /// Restore a battery image atomically in memory. Mapper selection and
-    /// file paths are preserved. The caller selects the offline-time policy.
-    ///
-    /// # Errors
-    /// Rejects volatile cartridges, mismatched SRAM sizes, and missing,
-    /// unexpected or invalid RTC sidecars before changing the running cartridge.
-    pub fn import_battery(&mut self, image: &BatteryImage, clock: BatteryClock) -> io::Result<()> {
-        let invalid = crate::save_state::invalid;
-        if (!self.has_battery() && !self.has_rtc())
-            || image.ram.len() != self.ram.len()
-            || image.rtc.is_some() != self.has_rtc()
-        {
-            return Err(invalid("Battery image does not match cartridge RAM or RTC"));
-        }
-        if !self.restore_clock(image.rtc.as_deref(), clock) {
-            return Err(invalid("Invalid battery RTC data"));
-        }
-        self.ram.copy_from_slice(&image.ram);
-        Ok(())
-    }
-
-    // A first boot can have a clock but no sidecar yet. Explicit imports
-    // check that the image includes every required component before this call.
-    fn restore_clock(&mut self, bytes: Option<&[u8]>, clock: BatteryClock) -> bool {
-        macro_rules! restore {
-            ($rtc:expr) => {{
-                let mut candidate = $rtc.clone();
-                if let Some(bytes) = bytes
-                    && !candidate.load_from_bytes(bytes)
-                {
-                    return false;
-                }
-                candidate.dot_remainder = 0;
-                if let BatteryClock::CatchUpTo(time) = clock {
-                    candidate.sync_wall(time);
-                }
-                candidate.latch();
-                *$rtc = candidate;
-                true
-            }};
-        }
-        match &mut self.mbc_state {
-            MbcState::Mbc3 { rtc: Some(rtc), .. } | MbcState::Mbc30 { rtc: Some(rtc), .. } => {
-                restore!(rtc)
-            }
-            MbcState::Tpp1 { rtc: Some(rtc), .. } => restore!(rtc),
-            _ => bytes.is_none(),
-        }
-    }
-
-    /// Persist battery-backed RAM (and RTC state) to disk if a save path is set.
-    pub fn save_ram(&mut self) -> io::Result<()> {
-        use crate::persistence::StagedFile;
-
-        let ram = self
-            .save_path
-            .as_deref()
-            .filter(|_| self.has_battery() && !self.ram.is_empty())
-            .map(|path| StagedFile::new(path, &self.ram))
-            .transpose()?;
-        let now = SystemTime::now();
-        let clock = match &mut self.mbc_state {
-            MbcState::Mbc3 { rtc: Some(rtc), .. } | MbcState::Mbc30 { rtc: Some(rtc), .. } => {
-                Some((rtc.serialize(now), &mut rtc.last_update))
-            }
-            MbcState::Tpp1 { rtc: Some(rtc), .. } => {
-                Some((rtc.serialize(now), &mut rtc.last_update))
-            }
-            _ => None,
-        };
-        let clock = self
-            .rtc_path
-            .as_deref()
-            .zip(clock)
-            .map(|(path, (bytes, last_update))| {
-                StagedFile::new(path, &bytes).map(|file| (file, last_update))
-            })
-            .transpose()?;
-        // Finish both writes before replacing either previous file.
-        if let Some(ram) = ram {
-            ram.persist()?;
-        }
-        if let Some((clock, last_update)) = clock {
-            clock.persist()?;
-            *last_update = now;
-        }
-        Ok(())
-    }
 }
 
 fn detect_mbc1_multicart(rom: &[u8]) -> bool {
@@ -2222,3 +1918,7 @@ mod tests;
 #[cfg(test)]
 #[path = "../tests/unit/cartridge/cartridge.rs"]
 mod cartridge_tests;
+
+#[cfg(test)]
+#[path = "../tests/unit/cartridge/portable.rs"]
+mod portable_tests;

@@ -92,7 +92,7 @@ Both examples are compiled and exercised by the crate's documentation tests.
 | Input and cable | Deliver a full `Buttons` state to `set_buttons(Player::One, ...)`. Four players are available to an SGB host. Implement `serial::LinkPort` to connect an endpoint. `pending_external_byte` and `clock_link` support an external clock. |
 | Inspect or edit | `inspect()` lends a passive view of CPU, timers, DMA, video, audio, serial, cartridge and input. `peek` and `read` follow current mappings. `region` borrows physical storage even when banked out. `edit().write` patches visible memory or applies an I/O register effect. `write_region` addresses a physical bank directly. Both edits leave the emulated clock unchanged. |
 | Debug execution | `step()` reports a decoded instruction or idle/DMA interval. `run_until` accepts pre-execution bank-qualified breakpoints. Read, write, execute and taken-branch watchpoints report the first matching event of a step. CPU and serial observers deliver events synchronously to their caller. Tools own transcripts, trace buffers, symbols and analysis. |
-| Persist | `save_state` captures a versioned buffer. `load_state` validates integrity, hardware and ROM identity before installation. File-backed cartridges load adjacent SRAM/RTC data and expose failures through `flush_battery`. Buffer-backed hosts can export/import `BatteryImage` with an explicit offline clock policy. |
+| Persist | Use `save_state` and `load_state` for a whole-machine checkpoint. Use `export_sav` and `import_sav` to exchange a game's battery save. Call `flush_battery` to write the save for a file-backed cartridge. |
 
 When the CPU enters STOP, keep advancing the machine and delivering input. A
 button on a selected JOYP row wakes it even with joypad interrupts disabled.
@@ -115,6 +115,40 @@ numbers and PC can move backward when a checkpoint is installed. Save buffers
 include a host creation timestamp. Use `save_state_at` with a fixed timestamp
 to compare whole checkpoints when testing deterministic replay.
 
+### Battery saves
+
+`Cartridge::from_file("game.gb")` reads `game.sav` and advances a running
+clock by the time spent offline. `GameBoy::flush_battery()` atomically
+replaces that file. Keep the save with the matching ROM. Battery files
+contain no game identifier.
+
+| Cartridge | After the RAM bytes in `.sav` |
+| --- | --- |
+| MBC3 or MBC30 with a timer | [BGB/VBA clock](https://bgb.bircd.org/rtcsave.html) with live and latched registers. Reads 44 or 48 bytes and writes 48. |
+| TPP1 with a timer | [SameBoy 1.0 clock format](https://github.com/LIJI32/SameBoy/blob/v1.0.2/Core/gb.c) with 20 bytes of flags, timestamp and live registers. |
+| Battery RAM without a timer | Nothing. The file contains just the RAM. |
+
+A clock in `.sav` wins over a separate `.rtc`. With raw RAM or no save,
+the loader can import a detached footer, an old vibeEmu clock or the
+32-byte little-endian [SameBoy 1.0.2 libretro clock](https://github.com/LIJI32/SameBoy/blob/v1.0.2/Core/gb.h)
+at the nominal clock rate. The next flush stores the clock in `.sav`.
+vibeEmu never writes or deletes a `.rtc`. Unknown clock data produces
+an error before play.
+
+If you only have BGB's old 12-byte `.rtc` and raw RAM, back up both files.
+In [BGB](https://bgb.bircd.org/manual.html), enable **Save RTC in SAV file
+(VBA compatible)** under **Misc**, then load and close the game.
+The sidecar alone omits the time zone. Hosts that know the original
+save time and UTC offset can use `BatteryImage::from_bgb_legacy`.
+
+For storage you manage yourself, `export_sav` and `import_sav` exchange
+complete files in memory. Use `BatteryClock::Emulated` for reproducible
+playback or `BatteryClock::CatchUpTo(now)` to add elapsed time. The latter
+advances only a running clock and leaves the game's latched MBC3 reading
+alone. `export_battery` and `import_battery` exchange separate RAM and
+clock buffers with subsecond progress. Keep these buffers in private
+storage to avoid collisions with other emulators' `.rtc` files.
+
 ### Calibrating a cartridge clock
 
 For deterministic playback of a physical MBC3 or MBC30 timer, configure the
@@ -122,7 +156,7 @@ cartridge before passing it to `GameBoy::with_cartridge`. For example,
 `cart.set_mbc3_rtc_divisor_offset(-69)?` sets one cartridge second to
 4,194,235 nominal 4,194,304 Hz ticks. Zero is the default. CPU double speed
 does not change this rate. Save states restore the calibration and exact
-phase. Battery images store a portable fraction of a second. To calibrate
+phase. Portable `.sav` files have whole-second precision. To calibrate
 offline catch-up too, load the ROM bytes, set the offset, then import the
 battery with `BatteryClock::CatchUpTo`. The convenience file loader applies
 its initial catch-up at the nominal rate.

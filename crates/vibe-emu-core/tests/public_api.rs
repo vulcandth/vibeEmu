@@ -351,6 +351,29 @@ fn v1_fixture_restores_machine_and_keeps_caller_owned_observers() {
 }
 
 #[test]
+fn a_host_can_round_trip_a_portable_save_on_the_running_machine() {
+    let mut gb = GameBoy::default();
+    assert!(gb.export_sav(UNIX_EPOCH).is_none());
+    assert!(gb.import_sav(&[], BatteryClock::Emulated).is_err());
+    let mut rom = vec![0; 0x8000];
+    rom[0x147] = 0x10;
+    rom[0x149] = 2;
+    gb.load_cart(Cartridge::try_from_bytes(rom).unwrap());
+    let mut save = gb.export_sav(UNIX_EPOCH).unwrap();
+    assert_eq!(save.len(), 8192 + 48);
+    save[0] = 0x79;
+    save[8192] = 23;
+    save[8192 + 20] = 19;
+    gb.import_sav(&save, BatteryClock::Emulated).unwrap();
+    assert_eq!(gb.export_sav(UNIX_EPOCH).unwrap(), save);
+    assert!(
+        gb.import_sav(&save[..8192], BatteryClock::Emulated)
+            .is_err()
+    );
+    assert_eq!(gb.export_sav(UNIX_EPOCH).unwrap(), save);
+}
+
+#[test]
 fn battery_import_is_atomic_and_offline_time_is_explicit() {
     for kind in [0x10, 0x03] {
         let mut rom = vec![0; 0x8000];

@@ -192,8 +192,13 @@ menu.
 
 Soft reset retains the powered cartridge's mapper registers. Power-on reset selects the startup ROM/RAM banks,
 disables banked RAM access, and resets mapper controls. Both retain cartridge SRAM and RTC contents.
-Battery saves replace the existing `.sav` and `.rtc` files atomically per file.
-MBC3/MBC30 header types `0x0F` and `0x10` have a timer. Type `0x13` provides battery-backed RAM only.
+
+**Moving saves between emulators.** Copy the `.sav` beside the matching ROM.
+vibeEmu replaces this one file atomically. MBC3/MBC30 timers (types `0x0F`
+and `0x10`) use the same [48-byte clock footer](https://bgb.bircd.org/rtcsave.html)
+as BGB and SameBoy. Type `0x13` stores RAM only. A clock in `.sav` takes
+precedence over a separate `.rtc`. vibeEmu leaves any `.rtc` untouched.
+For older split saves see [clock import](crates/vibe-emu-core/README.md#battery-saves).
 
 Common arguments:
 

@@ -218,6 +218,27 @@ impl GameBoy {
     pub fn cartridge(&self) -> Option<&Cartridge> {
         self.mmu.cart.as_ref()
     }
+    /// Capture the installed cartridge's portable `.sav` file, if it has
+    /// battery storage or a clock. See [`Cartridge::export_sav`] for formats.
+    pub fn export_sav(&self, timestamp: std::time::SystemTime) -> Option<Vec<u8>> {
+        self.cartridge()?.export_sav(timestamp)
+    }
+    /// Apply a complete portable save to the installed cartridge.
+    ///
+    /// # Errors
+    /// Fails without changing RAM or clock if the cartridge is missing or
+    /// [`Cartridge::import_sav`] rejects the file.
+    pub fn import_sav(
+        &mut self,
+        save: &[u8],
+        clock: crate::cartridge::BatteryClock,
+    ) -> std::io::Result<()> {
+        self.mmu
+            .cart
+            .as_mut()
+            .ok_or_else(|| crate::save_state::invalid("No cartridge installed"))?
+            .import_sav(save, clock)
+    }
     /// Capture the installed cartridge's battery for host-managed persistence.
     pub fn export_battery(
         &self,
@@ -330,8 +351,8 @@ impl GameBoy {
             .serial
             .external_clock_pulse(pulses, &mut self.mmu.if_reg);
     }
-    /// Flush the current cartridge's file-backed SRAM and RTC. Memory-only
-    /// cartridges have no files to flush. Each replacement is atomic per file.
+    /// Atomically replace the file-backed cartridge's `.sav` with SRAM and
+    /// any clock data. Does nothing for a memory-only or absent cartridge.
     pub fn flush_battery(&mut self) -> std::io::Result<()> {
         if let Some(cart) = self.mmu.cart.as_mut() {
             cart.save_ram()?;

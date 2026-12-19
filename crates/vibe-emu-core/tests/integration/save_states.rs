@@ -438,19 +438,21 @@ fn sram_restore_is_flushed_to_original_battery_file_and_undo_recovers_it() {
         gb.mmu.cart.as_mut().unwrap().ram.fill(7);
         store.load(&mut gb, Slot::Number(10)).unwrap();
         gb.mmu.cart.as_mut().unwrap().save_ram().unwrap();
-        assert_eq!(
-            std::fs::read(path.with_extension("sav")).unwrap(),
-            expected,
-            "mapper {mapper:x}"
-        );
+        let footer_len = match mapper {
+            0x10 => 48,
+            0xbc => 20,
+            _ => 0,
+        };
+        let check_save = |ram: &[u8]| {
+            let save = std::fs::read(path.with_extension("sav")).unwrap();
+            assert_eq!(save.len(), ram.len() + footer_len);
+            assert_eq!(&save[..ram.len()], ram, "mapper {mapper:x}");
+            assert_eq!(Cartridge::from_file(&path).unwrap().ram, ram);
+        };
+        check_save(&expected);
         store.load(&mut gb, Slot::Recovery).unwrap();
         gb.mmu.cart.as_mut().unwrap().save_ram().unwrap();
-        assert!(
-            std::fs::read(path.with_extension("sav"))
-                .unwrap()
-                .iter()
-                .all(|&b| b == 7)
-        );
+        check_save(&vec![7; expected.len()]);
     }
 }
 
