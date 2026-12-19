@@ -40,8 +40,6 @@ include = [
     "/LICENSE",
     "/README.md",
     "/THIRD_PARTY_LICENSES.md",
-    "/about.toml",
-    "/about.hbs",
     "!/test_roms/**",
 ]
 

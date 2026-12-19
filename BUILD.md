@@ -321,29 +321,21 @@ After updating dependency manifests, run `cargo update` and validate with
 `cargo deny --locked check`. The audit includes test dependencies used to
 fetch and unpack ROMs.
 
-CI compares the checked-in license report against cargo-about 0.8.4. Use the
-same version locally and commit the regenerated report with dependency updates:
+CI regenerates the workspace, core, desktop, mobile and mobile-sys reports with
+cargo-about 0.8.4. Use the same version and commit the updated reports with
+dependency changes.
 
 ```bash
 cargo install cargo-about --version 0.8.4 --locked
-cargo about generate --locked --config about.toml about.hbs -o THIRD_PARTY_LICENSES.md
+python3 scripts/update_license_reports.py
 ```
 
-Also regenerate the reports shipped with individual crates, using each crate's
-own template and configuration (run from the repository root):
-
-```bash
-for crate in vibe-emu-core vibe-emu-ui vibe-emu-mobile vibe-emu-mobile-sys; do
-    cargo about generate --locked \
-        --manifest-path "crates/$crate/Cargo.toml" \
-        --config "crates/$crate/about.toml" \
-        "crates/$crate/about.hbs" -o "crates/$crate/THIRD_PARTY_LICENSES.md"
-done
-```
-
-Keep the explicit license-file clarifications in `about.toml` when updating
-dependencies. In particular, `rfd` bundles two MIT notices; listing both avoids
-platform-dependent file selection and preserves both copyright notices.
+Use `--check` to check for stale reports without writing them. Each `about.hbs`
+selects the sections in `scripts/licenses/` that apply to its package. The core
+uses its own `about.toml`. The other reports share the root configuration. The script
+reads the original notices from the test fixtures and vendored libmobile.
+Keep the file hashes in `about.toml` up to date so cargo-about includes both
+MIT notices from `rfd` and labels the bundled fonts correctly on every host.
 
 Run `cargo fmt --all`, `cargo clippy --workspace --all-targets -- -D warnings`,
 `cargo test`, and `cargo test --release` before submitting dependency updates.

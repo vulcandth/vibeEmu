@@ -1,0 +1,29 @@
+## Rust dependencies
+
+Each entry lists the packages that share a license text. Test-only dependencies
+are excluded.
+
+{{#each overview}}
+- [{{name}}](#{{id}}) ({{count}})
+{{/each}}
+
+{{#each licenses}}
+{{#if first_of_kind}}
+<a id="{{id}}"></a>
+{{/if}}
+### {{name}}
+
+{{#each used_by}}
+- [{{crate.name}} {{crate.version}}]({{#if crate.repository}}{{{crate.repository}}}{{else}}https://crates.io/crates/{{crate.name}}{{/if}})
+{{/each}}
+
+{{#unless source_path}}
+These packages declare this license in their manifests. The text below is
+the standard SPDX template supplied by cargo-about.
+
+{{/unless}}
+```text
+{{{text}}}
+```
+
+{{/each}}
