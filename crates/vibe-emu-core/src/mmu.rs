@@ -580,10 +580,8 @@ impl Mmu {
             CgbRevision::Rev0 | CgbRevision::RevA | CgbRevision::RevB | CgbRevision::RevC => {
                 offset & !0x18
             }
-            // CGB D has fully addressable storage in this range.
-            CgbRevision::RevD => offset,
-            // CGB E does not expose stored bytes for this range in CPU reads.
-            CgbRevision::RevE => offset,
+            // RevD decodes all bits. RevE bypasses storage in both accessors.
+            CgbRevision::RevD | CgbRevision::RevE => offset,
         }
     }
 
@@ -678,11 +676,6 @@ impl Mmu {
     #[inline]
     fn cgb_revision(&self) -> CgbRevision {
         self.model.cgb_revision().unwrap_or_default()
-    }
-
-    #[inline]
-    fn dmg_revision(&self) -> DmgRevision {
-        self.model.dmg_revision().unwrap_or_default()
     }
 
     /// Create an MMU in the post-boot state for the given hardware model.
@@ -1033,13 +1026,17 @@ impl Mmu {
         self.ppu.set_boot_vblank_phase((dots + 6) % 70224);
     }
 
-    /// Flush battery-backed cartridge RAM to disk.
-    pub fn save_cart_ram(&mut self) {
-        if let Some(cart) = &mut self.cart
-            && let Err(e) = cart.save_ram()
-        {
-            core_warn!(target: "vibe_emu_core::cartridge", "Failed to save RAM: {e}");
-        }
+    // CGB overlays a second range above the visible cartridge header.
+    fn boot_covers(&self, addr: u16) -> bool {
+        self.boot_mapped
+            && (addr <= 0xff || (self.model.is_cgb() && (0x200..=0x8ff).contains(&addr)))
+    }
+
+    fn boot_byte(&self, addr: u16) -> u8 {
+        self.boot_rom
+            .as_ref()
+            .and_then(|rom| rom.get(addr as usize).copied())
+            .unwrap_or(0xff)
     }
 
     /// Map a boot ROM image and enable boot-ROM mode.
@@ -1054,11 +1051,7 @@ impl Mmu {
     /// No emulated cycles elapse and no CPU access is recorded.
     pub fn debug_write_byte(&mut self, addr: u16, value: u8) -> Result<(), &'static str> {
         match addr {
-            0x0000..=0x7fff
-                if self.boot_mapped
-                    && (addr <= 0xff
-                        || (self.model.is_cgb() && (0x200..=0x8ff).contains(&addr))) =>
-            {
+            0x0000..=0x7fff if self.boot_covers(addr) => {
                 let byte = self
                     .boot_rom
                     .as_mut()
@@ -1098,56 +1091,8 @@ impl Mmu {
             return value;
         }
 
-        if (0x0000..=0x7FFF).contains(&addr) {
-            if self.boot_mapped
-                && (addr <= 0x00FF || (self.model.is_cgb() && (0x0200..=0x08FF).contains(&addr)))
-            {
-                return self
-                    .boot_rom
-                    .as_ref()
-                    .and_then(|b| b.get(addr as usize).copied())
-                    .unwrap_or(0xFF);
-            }
-            return self
-                .cart
-                .as_mut()
-                .map(|c| c.read_with_open_bus(addr, self.main_bus))
-                .unwrap_or(0xFF);
-        }
-
-        if (0xFF80..=0xFFFE).contains(&addr) {
-            return self.hram[(addr - 0xFF80) as usize];
-        }
-
-        if (0xC000..=0xCFFF).contains(&addr) {
-            return self.wram[0][(addr - 0xC000) as usize];
-        }
-        if (0xD000..=0xDFFF).contains(&addr) {
-            return self.wram[self.wram_bank][(addr - 0xD000) as usize];
-        }
-        if (0xE000..=0xEFFF).contains(&addr) {
-            return self.wram[0][(addr - 0xE000) as usize];
-        }
-        if (0xF000..=0xFDFF).contains(&addr) {
-            return self.wram[self.wram_bank][(addr - 0xF000) as usize];
-        }
-
         match addr {
-            // When the boot ROM is mapped, overlay it on the lower
-            // portion of the address space. On DMG this covers
-            // 0x0000-0x00FF. On CGB the internal boot ROM also maps
-            // 0x0200-0x08FF while leaving the cartridge header at
-            // 0x0100-0x01FF visible.
-            0x0000..=0x00FF if self.boot_mapped => self
-                .boot_rom
-                .as_ref()
-                .and_then(|b| b.get(addr as usize).copied())
-                .unwrap_or(0xFF),
-            0x0200..=0x08FF if self.boot_mapped && self.model.is_cgb() => self
-                .boot_rom
-                .as_ref()
-                .and_then(|b| b.get(addr as usize).copied())
-                .unwrap_or(0xFF),
+            0x0000..=0x7fff if self.boot_covers(addr) => self.boot_byte(addr),
             0x0000..=0x7FFF => self
                 .cart
                 .as_mut()
@@ -1384,9 +1329,7 @@ impl Mmu {
 
     pub(crate) fn rom_mapping(&self, addr: u16) -> Option<crate::gameboy::BankMatch> {
         use crate::gameboy::BankMatch;
-        if self.boot_mapped
-            && (addr <= 0xff || (self.model.is_cgb() && (0x200..=0x8ff).contains(&addr)))
-        {
+        if self.boot_covers(addr) {
             Some(BankMatch::Boot)
         } else {
             self.cart
@@ -1405,16 +1348,7 @@ impl Mmu {
     /// in particular PCM registers show the last cached output.
     pub fn peek_byte(&self, addr: u16) -> u8 {
         match addr {
-            0x0000..=0x7FFF
-                if self.boot_mapped
-                    && (addr <= 0x00FF
-                        || (self.model.is_cgb() && (0x0200..=0x08FF).contains(&addr))) =>
-            {
-                self.boot_rom
-                    .as_ref()
-                    .and_then(|rom| rom.get(addr as usize).copied())
-                    .unwrap_or(0xFF)
-            }
+            0x0000..=0x7fff if self.boot_covers(addr) => self.boot_byte(addr),
             0x0000..=0x7FFF | 0xA000..=0xBFFF => self
                 .cart
                 .as_ref()
@@ -1497,15 +1431,16 @@ impl Mmu {
     }
 
     fn dma_read_byte(&mut self, addr: u16) -> u8 {
-        let addr = if !self.model.is_cgb() && (0xFE00..=0xFF9F).contains(&addr) {
-            addr.wrapping_sub(0x2000)
+        // OAM DMA cannot read I/O. DMG mirrors the high source pages
+        // into WRAM, while the CGB bus returns high bits throughout.
+        let addr = if addr >= 0xe000 {
+            if self.is_cgb() {
+                return 0xff;
+            }
+            addr - 0x2000
         } else {
             addr
         };
-
-        if (0xff04..=0xff07).contains(&addr) {
-            self.synchronize_timer();
-        }
 
         // DMA owns the VRAM bus independently of the CPU access lock.
         if (0x8000..=0x9fff).contains(&addr) {
@@ -1843,9 +1778,8 @@ impl Mmu {
                 self.ppu.dma = val;
                 let src = (val as u16) << 8;
                 self.pending_dma = Some(src);
-                // DMA starts after two M-cycles. `pending_delay` is tracked
-                // in T-cycles (dots). In double-speed mode an M-cycle is 2
-                // T-cycles instead of 4, so halve the delay there.
+                // The two M-cycle startup delay takes eight PPU dots at
+                // normal speed and four dots at double speed.
                 self.pending_delay = if self.key1 & 0x80 != 0 { 4 } else { 8 };
                 #[cfg(feature = "ppu-trace")]
                 {
@@ -1864,9 +1798,10 @@ impl Mmu {
                         .unwrap_or_else(|| "<none>".to_string());
                     core_trace!(
                         target: "vibe_emu_core::dma",
-                        "pending OAM DMA scheduled src={:04X} region={} pending_delay=8 pc={}",
+                        "pending OAM DMA scheduled src={:04X} region={} pending_delay={} pc={}",
                         src,
                         region,
+                        self.pending_delay,
                         pc_str
                     );
                 }
@@ -1986,9 +1921,7 @@ impl Mmu {
                     && let Some(src) = self.pending_dma.take()
                 {
                     self.dma_source = src;
-                    // Number of T-cycles for the OAM DMA transfer: 160 M-cycles.
-                    // In normal speed M-cycle = 4 T-cycles => 160 * 4 = 640.
-                    // In double-speed M-cycle = 2 T-cycles => 160 * 2 = 320.
+                    // Each of the 160 bytes takes one CPU M-cycle (four or two PPU dots).
                     self.dma_cycles = if self.key1 & 0x80 != 0 { 320 } else { 640 };
                     #[cfg(feature = "ppu-trace")]
                     {
@@ -2055,12 +1988,8 @@ impl Mmu {
                     {
                         self.last_cpu_pc = None;
                     }
-                    let byte = if self.is_cgb() && self.dma_source >= 0xe000 {
-                        0xff
-                    } else {
-                        self.dma_read_byte(self.dma_source.wrapping_add(idx))
-                    };
-                    self.ppu.oam[idx as usize] = byte;
+                    self.ppu.oam[idx as usize] =
+                        self.dma_read_byte(self.dma_source.wrapping_add(idx));
                 }
             }
 
@@ -2313,29 +2242,6 @@ impl Mmu {
         } else {
             self.apu.on_div_reset(prev_div, double_speed);
         }
-    }
-
-    fn tick(&mut self, m_cycles: u32) {
-        self.synchronize_timer();
-        let dot_cycles = if self.key1 & 0x80 != 0 {
-            2 * m_cycles as u16
-        } else {
-            4 * m_cycles as u16
-        };
-
-        let prev_dot_div = self.dot_div;
-        self.dot_div = self.dot_div.wrapping_add(dot_cycles);
-        let curr_dot_div = self.dot_div;
-
-        // CPU clock cycles: always 4 cycles per M-cycle regardless of CGB speed.
-        let cpu_cycles = 4u16.saturating_mul(m_cycles as u16);
-
-        self.timer.step(cpu_cycles, &mut self.if_reg);
-        // Advance 2 MHz domain before 1 MHz staging to match APU internal ordering
-        self.apu.step(dot_cycles);
-        self.apu
-            .tick(prev_dot_div, curr_dot_div, self.key1 & 0x80 != 0);
-        let _ = self.ppu.step(dot_cycles, &mut self.if_reg);
     }
 }
 
