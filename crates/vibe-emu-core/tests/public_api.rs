@@ -468,6 +468,65 @@ fn physical_edits_are_bounded_and_available_without_selecting_banks() {
 }
 
 #[test]
+fn sgb_line_observer_captures_one_transfer_with_the_measured_lcd_clocks() {
+    use vibe_emu_core::debug::SgbLcdEvent::{ShiftClock, StartClock, VramRead};
+
+    let mut rom = vec![0; 0x8000];
+    rom[0x100] = 0x76; // HALT while the PPU runs.
+    let mut gb =
+        GameBoy::with_cartridge(Model::Sgb, Cartridge::try_from_bytes(rom).unwrap(), None).unwrap();
+    gb.edit().write(0xff40, 0x91).unwrap();
+    gb.edit()
+        .write_region(Region::VideoRam(0), 0x1820, &[7, 3])
+        .unwrap();
+    assert!(gb.observe_sgb_line(8, Box::new(|_| panic!("replaced observer ran"))));
+    let events = Arc::new(Mutex::new(Vec::new()));
+    let out = events.clone();
+    assert!(gb.observe_sgb_line(8, Box::new(move |event| out.lock().unwrap().push(event))));
+    assert!(!gb.observe_sgb_line(144, Box::new(|_| unreachable!())));
+    gb.run_for_dots(2 * 70_224);
+
+    // First map and plane reads, then the duplicated fetch and visible
+    // clock train in Wilbert Pol's simple_scx_00 capture.
+    let events = events.lock().unwrap();
+    assert_eq!(
+        &events[..7],
+        &[
+            VramRead {
+                dot: 0,
+                address: 0x1820
+            },
+            VramRead {
+                dot: 2,
+                address: 0x70
+            },
+            VramRead {
+                dot: 4,
+                address: 0x71
+            },
+            StartClock(6),
+            VramRead {
+                dot: 6,
+                address: 0x1820
+            },
+            VramRead {
+                dot: 8,
+                address: 0x70
+            },
+            VramRead {
+                dot: 10,
+                address: 0x71
+            },
+        ]
+    );
+    let shifts = events.iter().filter_map(|event| match event {
+        ShiftClock(dot) => Some(*dot),
+        _ => None,
+    });
+    assert!(shifts.eq(15..=173));
+}
+
+#[test]
 fn rtc_inspection_distinguishes_live_and_latched_counters() {
     use vibe_emu_core::cartridge::RtcSnapshot;
     let mut rom = vec![0; 0x8000];
