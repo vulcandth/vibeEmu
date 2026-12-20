@@ -1,4 +1,5 @@
 mod battery;
+mod diagnostics;
 
 use std::{
     cell::Cell,

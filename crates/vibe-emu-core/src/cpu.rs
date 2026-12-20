@@ -2,6 +2,7 @@ use crate::debug::CpuEvent;
 use crate::gameboy::StepKind;
 use crate::hardware::{CgbRevision, DmgRevision, Model};
 use crate::ppu::OamBugAccess;
+use crate::watchpoints::Exception;
 
 // CPU flag bits as documented in gbdev.io/pandocs/The_CPU_Flags.html
 const FLAG_Z: u8 = 0x80; // Zero
@@ -121,6 +122,22 @@ impl Cpu {
         self.dma_prefetch = None;
         self.halt_pc = None;
         self.halt_bug = false;
+    }
+
+    pub(crate) fn debug_jump(&mut self, value: u16, mmu: &mut crate::mmu::Mmu) {
+        // A deliberate debugger redirect must release every owner of the
+        // wait state without acknowledging an interrupt or advancing time.
+        if self.halted {
+            mmu.dma_leave_halt();
+        }
+        self.exit_halt();
+        if self.stopped {
+            self.stopped = false;
+            mmu.ppu.leave_stop();
+            mmu.hdma_wake();
+        }
+        self.faulted = false;
+        self.debug_set_pc(value);
     }
 
     pub(crate) fn validate_state(&self) -> bool {
@@ -416,7 +433,12 @@ impl Cpu {
         let vram_dma_running = (self.dma_prefetch.is_some() || self.stopped) && mmu.gdma_active();
         if mmu.dma_active() || mmu.hdma_armed() || vram_dma_running {
             mmu.synchronize_ppu();
-            for _ in 0..dot_cycles {
+            for elapsed in 0..dot_cycles {
+                // CPU cycles already point to the end of this tick. DMA
+                // drives its byte before the corresponding PPU dot advances.
+                if let Some(listener) = &mut mmu.trace_observer {
+                    listener.dot = self.cycles - u64::from(dot_cycles - elapsed);
+                }
                 if !self.halted && !self.stopped {
                     if vram_dma_running {
                         mmu.step_dma_buses();
@@ -430,6 +452,11 @@ impl Cpu {
                 if !self.halted && !self.stopped {
                     mmu.observe_hdma_dot();
                 }
+            }
+            // HALT entry and wake can finish a pending OAM byte at the
+            // boundary itself, with no further PPU advance.
+            if let Some(listener) = &mut mmu.trace_observer {
+                listener.dot = self.cycles;
             }
         } else {
             mmu.step_ppu(dot_cycles);
@@ -492,25 +519,29 @@ impl Cpu {
     }
 
     #[inline(always)]
-    fn read8(&mut self, mmu: &mut crate::mmu::Mmu, addr: u16) -> u8 {
+    fn read8<const OBSERVE: bool>(&mut self, mmu: &mut crate::mmu::Mmu, addr: u16) -> u8 {
+        self.read_data::<OBSERVE>(mmu, addr, OamBugAccess::Read)
+    }
+
+    #[inline(always)]
+    fn read_data<const OBSERVE: bool>(
+        &mut self,
+        mmu: &mut crate::mmu::Mmu,
+        addr: u16,
+        access: OamBugAccess,
+    ) -> u8 {
+        if OBSERVE && matches!(access, OamBugAccess::ReadDuringIncDec) {
+            mmu.watchpoints.idu(addr);
+        }
         self.synchronize_bus_access(mmu, addr, false);
         mmu.last_cpu_pc = Some(self.pc);
-        let val = mmu.trace_read::<true>(addr, OamBugAccess::Read, self.cycles);
+        let val = mmu.trace_read::<OBSERVE>(addr, access, self.cycles);
         self.tick(mmu, 1);
         val
     }
 
     #[inline(always)]
-    fn read8_with_idu(&mut self, mmu: &mut crate::mmu::Mmu, addr: u16) -> u8 {
-        self.synchronize_bus_access(mmu, addr, false);
-        mmu.last_cpu_pc = Some(self.pc);
-        let val = mmu.trace_read::<true>(addr, OamBugAccess::ReadDuringIncDec, self.cycles);
-        self.tick(mmu, 1);
-        val
-    }
-
-    #[inline(always)]
-    fn write8(&mut self, mmu: &mut crate::mmu::Mmu, addr: u16, val: u8) {
+    fn write8<const OBSERVE: bool>(&mut self, mmu: &mut crate::mmu::Mmu, addr: u16, val: u8) {
         self.synchronize_bus_access(mmu, addr, true);
         mmu.last_cpu_pc = Some(self.pc);
         if addr == 0xff0f {
@@ -518,18 +549,18 @@ impl Cpu {
             // dot of this M-cycle. Later requests survive the write.
             let strobe = 1 + u16::from(self.double_speed);
             self.tick_clocks(mmu, strobe);
-            mmu.trace_write(addr, val, self.cycles);
+            mmu.trace_write::<OBSERVE>(addr, val, self.cycles);
             self.tick_clocks(mmu, 4 - strobe);
         } else {
-            mmu.trace_write(addr, val, self.cycles);
+            mmu.trace_write::<OBSERVE>(addr, val, self.cycles);
             self.tick(mmu, 1);
         }
     }
 
     #[inline(always)]
-    fn write16(&mut self, mmu: &mut crate::mmu::Mmu, addr: u16, val: u16) {
-        self.write8(mmu, addr, val as u8);
-        self.write8(mmu, addr.wrapping_add(1), (val >> 8) as u8);
+    fn write16<const OBSERVE: bool>(&mut self, mmu: &mut crate::mmu::Mmu, addr: u16, val: u16) {
+        self.write8::<OBSERVE>(mmu, addr, val as u8);
+        self.write8::<OBSERVE>(mmu, addr.wrapping_add(1), (val >> 8) as u8);
     }
 
     #[cfg(test)]
@@ -548,10 +579,13 @@ impl Cpu {
     }
 
     #[inline(always)]
-    fn tick_idu(&mut self, mmu: &mut crate::mmu::Mmu, addr: u16) {
+    fn tick_idu<const OBSERVE: bool>(&mut self, mmu: &mut crate::mmu::Mmu, addr: u16) {
         // The 16-bit increment/decrement unit drives its input address
         // during this internal M-cycle, even without a CPU write strobe.
         if addr >> 8 == 0xfe {
+            if OBSERVE {
+                mmu.watchpoints.idu(addr);
+            }
             self.synchronize_clocks(mmu);
             mmu.synchronize_ppu();
             mmu.ppu.oam_bug_access(addr, OamBugAccess::Write);
@@ -559,19 +593,19 @@ impl Cpu {
         self.tick(mmu, 1);
     }
 
-    fn push_stack(&mut self, mmu: &mut crate::mmu::Mmu, val: u16) {
-        self.tick_idu(mmu, self.sp);
+    fn push_stack<const OBSERVE: bool>(&mut self, mmu: &mut crate::mmu::Mmu, val: u16) {
+        self.tick_idu::<OBSERVE>(mmu, self.sp);
         self.sp = self.sp.wrapping_sub(1);
-        self.write8(mmu, self.sp, (val >> 8) as u8);
+        self.write8::<OBSERVE>(mmu, self.sp, (val >> 8) as u8);
         self.sp = self.sp.wrapping_sub(1);
-        self.write8(mmu, self.sp, val as u8);
+        self.write8::<OBSERVE>(mmu, self.sp, val as u8);
     }
 
-    fn pop_stack(&mut self, mmu: &mut crate::mmu::Mmu) -> u16 {
+    fn pop_stack<const OBSERVE: bool>(&mut self, mmu: &mut crate::mmu::Mmu) -> u16 {
         // Only the first stack read coincides with the IDU strobe.
-        let lo = self.read8_with_idu(mmu, self.sp) as u16;
+        let lo = self.read_data::<OBSERVE>(mmu, self.sp, OamBugAccess::ReadDuringIncDec) as u16;
         self.sp = self.sp.wrapping_add(1);
-        let hi = self.read8(mmu, self.sp) as u16;
+        let hi = self.read8::<OBSERVE>(mmu, self.sp) as u16;
         self.sp = self.sp.wrapping_add(1);
         (hi << 8) | lo
     }
@@ -579,7 +613,7 @@ impl Cpu {
     // LD, ALU and CB instructions use the same three-bit register selector.
     // Selector six performs a timed memory access through HL.
     #[inline(always)]
-    fn read_reg(&mut self, mmu: &mut crate::mmu::Mmu, index: u8) -> u8 {
+    fn read_reg<const OBSERVE: bool>(&mut self, mmu: &mut crate::mmu::Mmu, index: u8) -> u8 {
         match index & 7 {
             0 => self.b,
             1 => self.c,
@@ -587,13 +621,13 @@ impl Cpu {
             3 => self.e,
             4 => self.h,
             5 => self.l,
-            6 => self.read8(mmu, self.get_hl()),
+            6 => self.read8::<OBSERVE>(mmu, self.get_hl()),
             _ => self.a,
         }
     }
 
     #[inline(always)]
-    fn write_reg(&mut self, mmu: &mut crate::mmu::Mmu, index: u8, val: u8) {
+    fn write_reg<const OBSERVE: bool>(&mut self, mmu: &mut crate::mmu::Mmu, index: u8, val: u8) {
         match index & 7 {
             0 => self.b = val,
             1 => self.c = val,
@@ -603,94 +637,94 @@ impl Cpu {
             5 => self.l = val,
             6 => {
                 let addr = self.get_hl();
-                self.write8(mmu, addr, val);
+                self.write8::<OBSERVE>(mmu, addr, val);
             }
             _ => self.a = val,
         }
     }
 
-    fn handle_cb(&mut self, opcode: u8, mmu: &mut crate::mmu::Mmu) {
+    fn handle_cb<const OBSERVE: bool>(&mut self, opcode: u8, mmu: &mut crate::mmu::Mmu) {
         match opcode {
             0x00..=0x07 => {
-                let val = self.read_reg(mmu, opcode);
+                let val = self.read_reg::<OBSERVE>(mmu, opcode);
                 let res = val.rotate_left(1);
-                self.write_reg(mmu, opcode, res);
+                self.write_reg::<OBSERVE>(mmu, opcode, res);
                 self.f =
                     if res == 0 { FLAG_Z } else { 0 } | if val & 0x80 != 0 { FLAG_C } else { 0 };
             }
             0x08..=0x0F => {
-                let val = self.read_reg(mmu, opcode);
+                let val = self.read_reg::<OBSERVE>(mmu, opcode);
                 let res = val.rotate_right(1);
-                self.write_reg(mmu, opcode, res);
+                self.write_reg::<OBSERVE>(mmu, opcode, res);
                 self.f =
                     if res == 0 { FLAG_Z } else { 0 } | if val & 0x01 != 0 { FLAG_C } else { 0 };
             }
             0x10..=0x17 => {
-                let val = self.read_reg(mmu, opcode);
+                let val = self.read_reg::<OBSERVE>(mmu, opcode);
                 let carry_in = if self.f & FLAG_C != 0 { 1 } else { 0 };
                 let res = (val << 1) | carry_in;
-                self.write_reg(mmu, opcode, res);
+                self.write_reg::<OBSERVE>(mmu, opcode, res);
                 self.f =
                     if res == 0 { FLAG_Z } else { 0 } | if val & 0x80 != 0 { FLAG_C } else { 0 };
             }
             0x18..=0x1F => {
-                let val = self.read_reg(mmu, opcode);
+                let val = self.read_reg::<OBSERVE>(mmu, opcode);
                 let carry_in = if self.f & FLAG_C != 0 { 1 } else { 0 };
                 let res = (val >> 1) | ((carry_in as u8) << 7);
-                self.write_reg(mmu, opcode, res);
+                self.write_reg::<OBSERVE>(mmu, opcode, res);
                 self.f =
                     if res == 0 { FLAG_Z } else { 0 } | if val & 0x01 != 0 { FLAG_C } else { 0 };
             }
             0x20..=0x27 => {
-                let val = self.read_reg(mmu, opcode);
+                let val = self.read_reg::<OBSERVE>(mmu, opcode);
                 let res = val << 1;
-                self.write_reg(mmu, opcode, res);
+                self.write_reg::<OBSERVE>(mmu, opcode, res);
                 self.f =
                     if res == 0 { FLAG_Z } else { 0 } | if val & 0x80 != 0 { FLAG_C } else { 0 };
             }
             0x28..=0x2F => {
-                let val = self.read_reg(mmu, opcode);
+                let val = self.read_reg::<OBSERVE>(mmu, opcode);
                 let res = (val >> 1) | (val & 0x80);
-                self.write_reg(mmu, opcode, res);
+                self.write_reg::<OBSERVE>(mmu, opcode, res);
                 self.f =
                     if res == 0 { FLAG_Z } else { 0 } | if val & 0x01 != 0 { FLAG_C } else { 0 };
             }
             0x30..=0x37 => {
-                let val = self.read_reg(mmu, opcode);
+                let val = self.read_reg::<OBSERVE>(mmu, opcode);
                 let res = val.rotate_left(4);
-                self.write_reg(mmu, opcode, res);
+                self.write_reg::<OBSERVE>(mmu, opcode, res);
                 self.f = if res == 0 { FLAG_Z } else { 0 };
             }
             0x38..=0x3F => {
-                let val = self.read_reg(mmu, opcode);
+                let val = self.read_reg::<OBSERVE>(mmu, opcode);
                 let res = val >> 1;
-                self.write_reg(mmu, opcode, res);
+                self.write_reg::<OBSERVE>(mmu, opcode, res);
                 self.f =
                     if res == 0 { FLAG_Z } else { 0 } | if val & 0x01 != 0 { FLAG_C } else { 0 };
             }
             0x40..=0x7F => {
                 let bit = (opcode - 0x40) >> 3;
                 // BIT (HL) performs only the read, for 12 clocks in total.
-                let val = self.read_reg(mmu, opcode);
+                let val = self.read_reg::<OBSERVE>(mmu, opcode);
                 self.f =
                     (self.f & FLAG_C) | FLAG_H | if val & (1 << bit) == 0 { FLAG_Z } else { 0 };
             }
             0x80..=0xBF => {
                 let bit = (opcode - 0x80) >> 3;
-                let mut val = self.read_reg(mmu, opcode);
+                let mut val = self.read_reg::<OBSERVE>(mmu, opcode);
                 val &= !(1 << bit);
-                self.write_reg(mmu, opcode, val);
+                self.write_reg::<OBSERVE>(mmu, opcode, val);
             }
             0xC0..=0xFF => {
                 let bit = (opcode - 0xC0) >> 3;
-                let mut val = self.read_reg(mmu, opcode);
+                let mut val = self.read_reg::<OBSERVE>(mmu, opcode);
                 val |= 1 << bit;
-                self.write_reg(mmu, opcode, val);
+                self.write_reg::<OBSERVE>(mmu, opcode, val);
             }
         }
     }
 
-    fn handle_interrupts(&mut self, mmu: &mut crate::mmu::Mmu) {
+    fn handle_interrupts<const OBSERVE: bool>(&mut self, mmu: &mut crate::mmu::Mmu) {
         let pending = (mmu.if_reg & mmu.ie_reg) & 0x1F;
         if pending == 0 {
             return;
@@ -734,14 +768,22 @@ impl Cpu {
             // On CGB B/C an interrupt already pending at a speed-switching
             // STOP reuses one entry M-cycle. Interrupts arriving during the
             // settling wait discard the prefetch and use the normal entry.
-            mmu.watchpoints.instruction_pc = None;
+            if OBSERVE {
+                mmu.watchpoints.instruction_pc = None;
+                if let Some(listener) = &mut mmu.trace_observer {
+                    (listener.sink)(crate::debug::TraceEvent::InterruptStart {
+                        dot: self.cycles,
+                        lcd_position: mmu.ppu.lcd_position(),
+                    });
+                }
+            }
             let immediate_stop_irq = self.stop_prefetch.is_some()
                 && matches!(
                     mmu.model().cgb_revision(),
                     Some(CgbRevision::RevB | CgbRevision::RevC)
                 );
             self.tick(mmu, if immediate_stop_irq { 1 } else { 2 });
-            self.tick_idu(mmu, self.sp);
+            self.tick_idu::<OBSERVE>(mmu, self.sp);
 
             // Interrupt entry pushes the return address onto the stack.
             // If the upper-byte push targets IE ($FFFF), the write can change
@@ -751,7 +793,7 @@ impl Cpu {
 
             // Upper byte push.
             self.sp = self.sp.wrapping_sub(1);
-            self.write8(mmu, self.sp, (return_pc >> 8) as u8);
+            self.write8::<OBSERVE>(mmu, self.sp, (return_pc >> 8) as u8);
 
             let queue = (mmu.ie_reg & mmu.if_reg) & 0x1F;
 
@@ -783,7 +825,7 @@ impl Cpu {
             self.sp = self.sp.wrapping_sub(1);
             self.synchronize_bus_access(mmu, self.sp, true);
             mmu.last_cpu_pc = Some(self.pc);
-            mmu.trace_write(self.sp, return_pc as u8, self.cycles);
+            mmu.trace_write::<OBSERVE>(self.sp, return_pc as u8, self.cycles);
             // IF acknowledge shares the last stack write. A source that
             // rises after its acknowledge strobe remains pending on exit.
             let ack_clock = match bit {
@@ -810,11 +852,13 @@ impl Cpu {
                 self.pc = 0;
             }
 
-            mmu.observe(CpuEvent::Interrupt {
-                dot: self.cycles,
-                return_pc,
-                vector: self.pc,
-            });
+            if OBSERVE {
+                mmu.observe(CpuEvent::Interrupt {
+                    dot: self.cycles,
+                    return_pc,
+                    vector: self.pc,
+                });
+            }
 
             #[cfg(feature = "cpu-trace")]
             {
@@ -958,8 +1002,8 @@ impl Cpu {
     // Keep the bounded runner's decoder in its loop, allowing clock-deadline
     // and register state to remain visible across instruction boundaries.
     // The batch checks for observers and watchpoints before entering its loop.
-    // Specializing opcode and operand fetches here keeps debugger dispatch out
-    // of ordinary playback. Both paths use the same bus accesses and clocks.
+    // Specialize all CPU bus strobes, including stack and interrupt accesses,
+    // so playback keeps the same clocks without testing debugger hooks.
     #[inline(always)]
     fn step_instruction<const OBSERVE: bool>(&mut self, mmu: &mut crate::mmu::Mmu) -> StepKind {
         if self.faulted {
@@ -994,7 +1038,7 @@ impl Cpu {
                 // Oscillator wake interval in SameBoy v1.0.2 GB_cpu_run
                 // (Core/sm83_cpu.c, Lior Halphon, MIT/Expat).
                 self.tick(mmu, 2);
-                self.handle_interrupts(mmu);
+                self.handle_interrupts::<OBSERVE>(mmu);
             }
             return StepKind::Stop;
         }
@@ -1022,7 +1066,7 @@ impl Cpu {
             }
             if !self.halt_bug || self.dma_prefetch.is_none() {
                 if self.ime {
-                    self.handle_interrupts(mmu);
+                    self.handle_interrupts::<OBSERVE>(mmu);
                 }
                 return StepKind::Dma;
             }
@@ -1051,7 +1095,7 @@ impl Cpu {
                     return StepKind::Halt;
                 }
             }
-            self.handle_interrupts(mmu);
+            self.handle_interrupts::<OBSERVE>(mmu);
             return StepKind::Halt;
         }
 
@@ -1106,13 +1150,13 @@ impl Cpu {
             }
             0x02 => {
                 let addr = self.get_bc();
-                self.write8(mmu, addr, self.a);
+                self.write8::<OBSERVE>(mmu, addr, self.a);
             }
             0x03 => {
                 let old = self.get_bc();
                 let val = old.wrapping_add(1);
                 self.set_bc(val);
-                self.tick_idu(mmu, old);
+                self.tick_idu::<OBSERVE>(mmu, old);
             }
             0x04 => {
                 let res = self.b.wrapping_add(1);
@@ -1144,7 +1188,7 @@ impl Cpu {
             }
             0x08 => {
                 let addr = self.fetch16::<OBSERVE>(mmu);
-                self.write16(mmu, addr, self.sp);
+                self.write16::<OBSERVE>(mmu, addr, self.sp);
             }
             0x09 => {
                 let hl = self.get_hl();
@@ -1166,13 +1210,13 @@ impl Cpu {
             }
             0x0A => {
                 let addr = self.get_bc();
-                self.a = self.read8(mmu, addr);
+                self.a = self.read8::<OBSERVE>(mmu, addr);
             }
             0x0B => {
                 let old = self.get_bc();
                 let val = old.wrapping_sub(1);
                 self.set_bc(val);
-                self.tick_idu(mmu, old);
+                self.tick_idu::<OBSERVE>(mmu, old);
             }
             0x0C => {
                 let res = self.c.wrapping_add(1);
@@ -1284,13 +1328,13 @@ impl Cpu {
             }
             0x12 => {
                 let addr = self.get_de();
-                self.write8(mmu, addr, self.a);
+                self.write8::<OBSERVE>(mmu, addr, self.a);
             }
             0x13 => {
                 let old = self.get_de();
                 let val = old.wrapping_add(1);
                 self.set_de(val);
-                self.tick_idu(mmu, old);
+                self.tick_idu::<OBSERVE>(mmu, old);
             }
             0x14 => {
                 let res = self.d.wrapping_add(1);
@@ -1346,13 +1390,13 @@ impl Cpu {
             }
             0x1A => {
                 let addr = self.get_de();
-                self.a = self.read8(mmu, addr);
+                self.a = self.read8::<OBSERVE>(mmu, addr);
             }
             0x1B => {
                 let old = self.get_de();
                 let val = old.wrapping_sub(1);
                 self.set_de(val);
-                self.tick_idu(mmu, old);
+                self.tick_idu::<OBSERVE>(mmu, old);
             }
             0x1C => {
                 let res = self.e.wrapping_add(1);
@@ -1396,14 +1440,17 @@ impl Cpu {
             }
             0x22 => {
                 let addr = self.get_hl();
-                self.write8(mmu, addr, self.a);
+                if OBSERVE {
+                    mmu.watchpoints.idu(addr);
+                }
+                self.write8::<OBSERVE>(mmu, addr, self.a);
                 self.set_hl(addr.wrapping_add(1));
             }
             0x23 => {
                 let old = self.get_hl();
                 let val = old.wrapping_add(1);
                 self.set_hl(val);
-                self.tick_idu(mmu, old);
+                self.tick_idu::<OBSERVE>(mmu, old);
             }
             0x24 => {
                 let res = self.h.wrapping_add(1);
@@ -1470,14 +1517,14 @@ impl Cpu {
             }
             0x2A => {
                 let addr = self.get_hl();
-                self.a = self.read8_with_idu(mmu, addr);
+                self.a = self.read_data::<OBSERVE>(mmu, addr, OamBugAccess::ReadDuringIncDec);
                 self.set_hl(addr.wrapping_add(1));
             }
             0x2B => {
                 let old = self.get_hl();
                 let val = old.wrapping_sub(1);
                 self.set_hl(val);
-                self.tick_idu(mmu, old);
+                self.tick_idu::<OBSERVE>(mmu, old);
             }
             0x2C => {
                 let res = self.l.wrapping_add(1);
@@ -1520,28 +1567,31 @@ impl Cpu {
             }
             0x32 => {
                 let addr = self.get_hl();
-                self.write8(mmu, addr, self.a);
+                if OBSERVE {
+                    mmu.watchpoints.idu(addr);
+                }
+                self.write8::<OBSERVE>(mmu, addr, self.a);
                 self.set_hl(addr.wrapping_sub(1));
             }
             0x33 => {
                 let old = self.sp;
                 self.sp = self.sp.wrapping_add(1);
-                self.tick_idu(mmu, old);
+                self.tick_idu::<OBSERVE>(mmu, old);
             }
             0x34 => {
                 let addr = self.get_hl();
-                let old = self.read8(mmu, addr);
+                let old = self.read8::<OBSERVE>(mmu, addr);
                 let val = old.wrapping_add(1);
-                self.write8(mmu, addr, val);
+                self.write8::<OBSERVE>(mmu, addr, val);
                 self.f = (self.f & FLAG_C)
                     | if val == 0 { FLAG_Z } else { 0 }
                     | if (old & 0x0F) + 1 > 0x0F { FLAG_H } else { 0 };
             }
             0x35 => {
                 let addr = self.get_hl();
-                let old = self.read8(mmu, addr);
+                let old = self.read8::<OBSERVE>(mmu, addr);
                 let val = old.wrapping_sub(1);
-                self.write8(mmu, addr, val);
+                self.write8::<OBSERVE>(mmu, addr, val);
                 self.f = (self.f & FLAG_C)
                     | FLAG_N
                     | if val == 0 { FLAG_Z } else { 0 }
@@ -1550,7 +1600,7 @@ impl Cpu {
             0x36 => {
                 let val = self.fetch8::<OBSERVE>(mmu);
                 let addr = self.get_hl();
-                self.write8(mmu, addr, val);
+                self.write8::<OBSERVE>(mmu, addr, val);
             }
             0x37 => {
                 self.f = (self.f & FLAG_Z) | FLAG_C;
@@ -1583,13 +1633,13 @@ impl Cpu {
             }
             0x3A => {
                 let addr = self.get_hl();
-                self.a = self.read8_with_idu(mmu, addr);
+                self.a = self.read_data::<OBSERVE>(mmu, addr, OamBugAccess::ReadDuringIncDec);
                 self.set_hl(addr.wrapping_sub(1));
             }
             0x3B => {
                 let old = self.sp;
                 self.sp = self.sp.wrapping_sub(1);
-                self.tick_idu(mmu, old);
+                self.tick_idu::<OBSERVE>(mmu, old);
             }
             0x3C => {
                 let res = self.a.wrapping_add(1);
@@ -1618,8 +1668,8 @@ impl Cpu {
                 self.f = (self.f & FLAG_Z) | if self.f & FLAG_C != 0 { 0 } else { FLAG_C };
             }
             0x40..=0x75 | 0x77..=0x7F => {
-                let val = self.read_reg(mmu, opcode);
-                self.write_reg(mmu, opcode >> 3, val);
+                let val = self.read_reg::<OBSERVE>(mmu, opcode);
+                self.write_reg::<OBSERVE>(mmu, opcode >> 3, val);
             }
             0x76 => {
                 self.synchronize_clocks(mmu);
@@ -1641,12 +1691,19 @@ impl Cpu {
                     mmu.dma_enter_halt();
                     self.enter_halt(self.pc, pending);
                 } else {
+                    if OBSERVE {
+                        mmu.watchpoints.instruction_exception(
+                            Exception::HaltBug,
+                            instruction_pc,
+                            opcode,
+                        );
+                    }
                     self.halt_bug = true;
                     self.exit_halt();
                 }
             }
             opcode @ 0x80..=0x87 => {
-                let val = self.read_reg(mmu, opcode);
+                let val = self.read_reg::<OBSERVE>(mmu, opcode);
                 let (res, carry) = self.a.overflowing_add(val);
                 self.f = if res == 0 { FLAG_Z } else { 0 }
                     | if (self.a & 0x0F) + (val & 0x0F) > 0x0F {
@@ -1658,7 +1715,7 @@ impl Cpu {
                 self.a = res;
             }
             opcode @ 0x88..=0x8F => {
-                let val = self.read_reg(mmu, opcode);
+                let val = self.read_reg::<OBSERVE>(mmu, opcode);
                 let carry_in = if self.f & FLAG_C != 0 { 1 } else { 0 };
                 let (res1, carry1) = self.a.overflowing_add(val);
                 let (res2, carry2) = res1.overflowing_add(carry_in);
@@ -1672,7 +1729,7 @@ impl Cpu {
                 self.a = res2;
             }
             opcode @ 0x90..=0x97 => {
-                let val = self.read_reg(mmu, opcode);
+                let val = self.read_reg::<OBSERVE>(mmu, opcode);
                 let (res, borrow) = self.a.overflowing_sub(val);
                 self.f = FLAG_N
                     | if res == 0 { FLAG_Z } else { 0 }
@@ -1685,7 +1742,7 @@ impl Cpu {
                 self.a = res;
             }
             opcode @ 0x98..=0x9F => {
-                let val = self.read_reg(mmu, opcode);
+                let val = self.read_reg::<OBSERVE>(mmu, opcode);
                 let carry_in = if self.f & FLAG_C != 0 { 1 } else { 0 };
                 let (res1, borrow1) = self.a.overflowing_sub(val);
                 let (res2, borrow2) = res1.overflowing_sub(carry_in);
@@ -1700,12 +1757,12 @@ impl Cpu {
                 self.a = res2;
             }
             opcode @ 0xA0..=0xA7 => {
-                let val = self.read_reg(mmu, opcode);
+                let val = self.read_reg::<OBSERVE>(mmu, opcode);
                 self.a &= val;
                 self.f = if self.a == 0 { FLAG_Z } else { 0 } | FLAG_H;
             }
             opcode @ 0xA8..=0xAE => {
-                let val = self.read_reg(mmu, opcode);
+                let val = self.read_reg::<OBSERVE>(mmu, opcode);
                 self.a ^= val;
                 self.f = if self.a == 0 { FLAG_Z } else { 0 };
             }
@@ -1715,12 +1772,12 @@ impl Cpu {
                 self.f = 0x80;
             }
             opcode @ 0xB0..=0xB7 => {
-                let val = self.read_reg(mmu, opcode);
+                let val = self.read_reg::<OBSERVE>(mmu, opcode);
                 self.a |= val;
                 self.f = if self.a == 0 { FLAG_Z } else { 0 };
             }
             opcode @ 0xB8..=0xBF => {
-                let val = self.read_reg(mmu, opcode);
+                let val = self.read_reg::<OBSERVE>(mmu, opcode);
                 let res = self.a.wrapping_sub(val);
                 self.f = FLAG_N
                     | if res == 0 { FLAG_Z } else { 0 }
@@ -1734,7 +1791,7 @@ impl Cpu {
             0xC0 => {
                 if self.f & FLAG_Z == 0 {
                     self.tick(mmu, 1);
-                    self.pc = self.pop_stack(mmu);
+                    self.pc = self.pop_stack::<OBSERVE>(mmu);
                     mmu.note_branch::<OBSERVE>(instruction_pc, self.pc, self.cycles);
                     self.tick(mmu, 1);
                 } else {
@@ -1742,7 +1799,7 @@ impl Cpu {
                 }
             }
             0xC1 => {
-                let val = self.pop_stack(mmu);
+                let val = self.pop_stack::<OBSERVE>(mmu);
                 self.set_bc(val);
             }
             0xC2 => {
@@ -1762,14 +1819,14 @@ impl Cpu {
             0xC4 => {
                 let addr = self.fetch16::<OBSERVE>(mmu);
                 if self.f & FLAG_Z == 0 {
-                    self.push_stack(mmu, self.pc);
+                    self.push_stack::<OBSERVE>(mmu, self.pc);
                     self.pc = addr;
                     mmu.note_branch::<OBSERVE>(instruction_pc, self.pc, self.cycles);
                 }
             }
             0xC5 => {
                 let val = self.get_bc();
-                self.push_stack(mmu, val);
+                self.push_stack::<OBSERVE>(mmu, val);
             }
             0xC6 => {
                 let val = self.fetch8::<OBSERVE>(mmu);
@@ -1786,14 +1843,14 @@ impl Cpu {
             0xC7 | 0xCF | 0xD7 | 0xDF | 0xE7 | 0xEF | 0xF7 | 0xFF => {
                 // RST embeds its vector in bits 3–5 of the opcode.
                 let target = u16::from(opcode & 0x38);
-                self.push_stack(mmu, self.pc);
+                self.push_stack::<OBSERVE>(mmu, self.pc);
                 self.pc = target;
                 mmu.note_branch::<OBSERVE>(instruction_pc, self.pc, self.cycles);
             }
             0xC8 => {
                 if self.f & FLAG_Z != 0 {
                     self.tick(mmu, 1);
-                    self.pc = self.pop_stack(mmu);
+                    self.pc = self.pop_stack::<OBSERVE>(mmu);
                     mmu.note_branch::<OBSERVE>(instruction_pc, self.pc, self.cycles);
                     self.tick(mmu, 1);
                 } else {
@@ -1801,7 +1858,7 @@ impl Cpu {
                 }
             }
             0xC9 => {
-                self.pc = self.pop_stack(mmu);
+                self.pc = self.pop_stack::<OBSERVE>(mmu);
                 mmu.note_branch::<OBSERVE>(instruction_pc, self.pc, self.cycles);
                 self.tick(mmu, 1);
             }
@@ -1815,19 +1872,19 @@ impl Cpu {
             }
             0xCB => {
                 let op = self.fetch8::<OBSERVE>(mmu);
-                self.handle_cb(op, mmu);
+                self.handle_cb::<OBSERVE>(op, mmu);
             }
             0xCC => {
                 let addr = self.fetch16::<OBSERVE>(mmu);
                 if self.f & FLAG_Z != 0 {
-                    self.push_stack(mmu, self.pc);
+                    self.push_stack::<OBSERVE>(mmu, self.pc);
                     self.pc = addr;
                     mmu.note_branch::<OBSERVE>(instruction_pc, self.pc, self.cycles);
                 }
             }
             0xCD => {
                 let addr = self.fetch16::<OBSERVE>(mmu);
-                self.push_stack(mmu, self.pc);
+                self.push_stack::<OBSERVE>(mmu, self.pc);
                 self.pc = addr;
                 mmu.note_branch::<OBSERVE>(instruction_pc, self.pc, self.cycles);
             }
@@ -1848,7 +1905,7 @@ impl Cpu {
             0xD0 => {
                 if self.f & FLAG_C == 0 {
                     self.tick(mmu, 1);
-                    self.pc = self.pop_stack(mmu);
+                    self.pc = self.pop_stack::<OBSERVE>(mmu);
                     mmu.note_branch::<OBSERVE>(instruction_pc, self.pc, self.cycles);
                     self.tick(mmu, 1);
                 } else {
@@ -1856,7 +1913,7 @@ impl Cpu {
                 }
             }
             0xD1 => {
-                let val = self.pop_stack(mmu);
+                let val = self.pop_stack::<OBSERVE>(mmu);
                 self.set_de(val);
             }
             0xD2 => {
@@ -1870,14 +1927,14 @@ impl Cpu {
             0xD4 => {
                 let addr = self.fetch16::<OBSERVE>(mmu);
                 if self.f & FLAG_C == 0 {
-                    self.push_stack(mmu, self.pc);
+                    self.push_stack::<OBSERVE>(mmu, self.pc);
                     self.pc = addr;
                     mmu.note_branch::<OBSERVE>(instruction_pc, self.pc, self.cycles);
                 }
             }
             0xD5 => {
                 let val = self.get_de();
-                self.push_stack(mmu, val);
+                self.push_stack::<OBSERVE>(mmu, val);
             }
             0xD6 => {
                 let val = self.fetch8::<OBSERVE>(mmu);
@@ -1895,7 +1952,7 @@ impl Cpu {
             0xD8 => {
                 if self.f & FLAG_C != 0 {
                     self.tick(mmu, 1);
-                    self.pc = self.pop_stack(mmu);
+                    self.pc = self.pop_stack::<OBSERVE>(mmu);
                     mmu.note_branch::<OBSERVE>(instruction_pc, self.pc, self.cycles);
                     self.tick(mmu, 1);
                 } else {
@@ -1903,7 +1960,7 @@ impl Cpu {
                 }
             }
             0xD9 => {
-                self.pc = self.pop_stack(mmu);
+                self.pc = self.pop_stack::<OBSERVE>(mmu);
                 mmu.note_branch::<OBSERVE>(instruction_pc, self.pc, self.cycles);
                 self.ime = true;
                 self.tick(mmu, 1);
@@ -1919,7 +1976,7 @@ impl Cpu {
             0xDC => {
                 let addr = self.fetch16::<OBSERVE>(mmu);
                 if self.f & FLAG_C != 0 {
-                    self.push_stack(mmu, self.pc);
+                    self.push_stack::<OBSERVE>(mmu, self.pc);
                     self.pc = addr;
                     mmu.note_branch::<OBSERVE>(instruction_pc, self.pc, self.cycles);
                 }
@@ -1942,19 +1999,19 @@ impl Cpu {
             0xE0 => {
                 let offset = self.fetch8::<OBSERVE>(mmu);
                 let addr = 0xFF00u16 | offset as u16;
-                self.write8(mmu, addr, self.a);
+                self.write8::<OBSERVE>(mmu, addr, self.a);
             }
             0xE1 => {
-                let val = self.pop_stack(mmu);
+                let val = self.pop_stack::<OBSERVE>(mmu);
                 self.set_hl(val);
             }
             0xE2 => {
                 let addr = 0xFF00u16 | self.c as u16;
-                self.write8(mmu, addr, self.a);
+                self.write8::<OBSERVE>(mmu, addr, self.a);
             }
             0xE5 => {
                 let val = self.get_hl();
-                self.push_stack(mmu, val);
+                self.push_stack::<OBSERVE>(mmu, val);
             }
             0xE6 => {
                 let val = self.fetch8::<OBSERVE>(mmu);
@@ -1983,7 +2040,7 @@ impl Cpu {
             }
             0xEA => {
                 let addr = self.fetch16::<OBSERVE>(mmu);
-                self.write8(mmu, addr, self.a);
+                self.write8::<OBSERVE>(mmu, addr, self.a);
             }
             0xEE => {
                 let val = self.fetch8::<OBSERVE>(mmu);
@@ -1993,16 +2050,16 @@ impl Cpu {
             0xF0 => {
                 let offset = self.fetch8::<OBSERVE>(mmu);
                 let addr = 0xFF00u16 | offset as u16;
-                self.a = self.read8(mmu, addr);
+                self.a = self.read8::<OBSERVE>(mmu, addr);
             }
             0xF1 => {
-                let val = self.pop_stack(mmu);
+                let val = self.pop_stack::<OBSERVE>(mmu);
                 self.a = (val >> 8) as u8;
                 self.f = (val as u8) & 0xF0;
             }
             0xF2 => {
                 let addr = 0xFF00u16 | self.c as u16;
-                self.a = self.read8(mmu, addr);
+                self.a = self.read8::<OBSERVE>(mmu, addr);
             }
             0xF3 => {
                 self.ime = false;
@@ -2010,7 +2067,7 @@ impl Cpu {
             }
             0xF5 => {
                 let val = ((self.a as u16) << 8) | (self.f as u16 & 0xF0);
-                self.push_stack(mmu, val);
+                self.push_stack::<OBSERVE>(mmu, val);
             }
             0xF6 => {
                 let val = self.fetch8::<OBSERVE>(mmu);
@@ -2039,7 +2096,7 @@ impl Cpu {
             }
             0xFA => {
                 let addr = self.fetch16::<OBSERVE>(mmu);
-                self.a = self.read8(mmu, addr);
+                self.a = self.read8::<OBSERVE>(mmu, addr);
             }
             0xFB => {
                 self.ime_enable_delay = 2;
@@ -2063,6 +2120,13 @@ impl Cpu {
                     opcode,
                     self.pc.wrapping_sub(1)
                 );
+                if OBSERVE {
+                    mmu.watchpoints.instruction_exception(
+                        Exception::InvalidOpcode,
+                        instruction_pc,
+                        opcode,
+                    );
+                }
                 self.faulted = true;
                 return StepKind::Instruction {
                     pc: instruction_pc,
@@ -2078,7 +2142,7 @@ impl Cpu {
             self.ime_enable_delay -= 1;
         }
         if !self.stopped {
-            self.handle_interrupts(mmu);
+            self.handle_interrupts::<OBSERVE>(mmu);
         }
         StepKind::Instruction {
             pc: instruction_pc,

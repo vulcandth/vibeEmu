@@ -281,7 +281,7 @@ impl GameBoy {
     /// Restore a checked state atomically in memory. Callers needing durable
     /// undo should persist [`Self::save_state`] before calling this method.
     /// A successful restore retains audio output, battery file paths, watchpoint
-    /// rules, and CPU/serial observers. It clears a pending watchpoint and
+    /// rules, and CPU, trace and serial observers. It clears a pending watchpoint and
     /// restores the saved portable link stub. No battery file is written.
     ///
     /// # Errors
@@ -304,8 +304,9 @@ impl GameBoy {
             .restore_output_state(self.mmu.apu.take_output_state());
         next.mmu.serial.observer = self.mmu.serial.observer.take();
         next.mmu.observer = self.mmu.observer.take();
+        next.mmu.trace_observer = self.mmu.trace_observer.take();
         next.mmu.watchpoints = std::mem::take(&mut self.mmu.watchpoints);
-        next.mmu.watchpoints.clear_hit();
+        next.mmu.watchpoints.forget_ram_history();
         *self = next;
     }
 }

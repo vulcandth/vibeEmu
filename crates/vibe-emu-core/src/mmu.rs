@@ -10,6 +10,7 @@ use crate::{
 
 use crate::ppu::OamBugAccess;
 
+mod exceptions;
 mod sgb2_bus;
 pub use sgb2_bus::{Sgb2BusCycle, Sgb2BusPins};
 
@@ -226,6 +227,7 @@ pub struct Mmu {
     cgb_unusable_oam: [u8; 0x60],
 
     pub(crate) observer: Option<crate::debug::CpuObserver>,
+    pub(crate) trace_observer: Option<crate::debug::TraceListener>,
 
     /// Active debugger watchpoints.
     pub watchpoints: crate::watchpoints::WatchpointEngine,
@@ -240,6 +242,7 @@ state_fields!(Mmu {
 } skip {
     peripheral_batch: Default::default(), boot_rom: Default::default(),
     last_sgb2_bus_cycle: Default::default(), observer: Default::default(),
+    trace_observer: Default::default(),
     watchpoints: Default::default(),
 });
 
@@ -271,13 +274,34 @@ impl Mmu {
     }
 
     pub(crate) fn observed(&self) -> bool {
-        self.observer.is_some() || self.watchpoints.active()
+        self.observer.is_some() || self.trace_observer.is_some() || self.watchpoints.active()
     }
 
     #[inline(always)]
     pub(crate) fn observe(&mut self, event: crate::debug::CpuEvent) {
         if let Some(sink) = self.observer.as_mut() {
             sink(event);
+        }
+        if let Some(listener) = &mut self.trace_observer {
+            // CPU and DMA writes share the same pre-write peek. Sample the
+            // beam at the actual strobe, even if the instruction crosses a
+            // line or starts/stops the LCD.
+            if let crate::debug::CpuEvent::Bus {
+                dot,
+                pc,
+                address,
+                value,
+                write: true,
+            } = event
+            {
+                listener.dot = dot;
+                self.observe_write(address, value, crate::debug::WriteOrigin::Cpu { pc });
+            } else {
+                (listener.sink)(crate::debug::TraceEvent::Cpu {
+                    event,
+                    lcd_position: self.ppu.lcd_position(),
+                });
+            }
         }
     }
 
@@ -288,7 +312,7 @@ impl Mmu {
         access: OamBugAccess,
         dot: u64,
     ) -> u8 {
-        let value = self.read_cpu_bus(address, access);
+        let value = self.read_cpu_bus::<OBSERVE>(address, access);
         if OBSERVE {
             self.observe(crate::debug::CpuEvent::Bus {
                 dot,
@@ -302,15 +326,32 @@ impl Mmu {
     }
 
     #[inline(always)]
-    pub(crate) fn trace_write(&mut self, address: u16, value: u8, dot: u64) {
-        self.observe(crate::debug::CpuEvent::Bus {
-            dot,
-            pc: self.watchpoints.instruction_pc,
-            address,
-            value,
-            write: true,
-        });
-        self.write_byte(address, value);
+    pub(crate) fn trace_write<const OBSERVE: bool>(&mut self, address: u16, value: u8, dot: u64) {
+        if OBSERVE {
+            self.observe(crate::debug::CpuEvent::Bus {
+                dot,
+                pc: self.watchpoints.instruction_pc,
+                address,
+                value,
+                write: true,
+            });
+        }
+        self.write_cpu_bus::<OBSERVE>(address, value);
+    }
+
+    #[inline(never)]
+    fn observe_write(&mut self, address: u16, value: u8, origin: crate::debug::WriteOrigin) {
+        let previous = self.peek_byte(address);
+        if let Some(listener) = &mut self.trace_observer {
+            (listener.sink)(crate::debug::TraceEvent::Write(crate::debug::MemoryWrite {
+                dot: listener.dot,
+                origin,
+                address,
+                previous,
+                value,
+                lcd_position: self.ppu.lcd_position(),
+            }));
+        }
     }
 
     pub(crate) fn dma_snapshot(&self) -> crate::debug::DmaSnapshot {
@@ -782,6 +823,7 @@ impl Mmu {
             main_bus: 0xFF,
             last_sgb2_bus_cycle: None,
             observer: None,
+            trace_observer: None,
             watchpoints: crate::watchpoints::WatchpointEngine::default(),
         }
     }
@@ -860,6 +902,7 @@ impl Mmu {
             main_bus: 0xFF,
             last_sgb2_bus_cycle: None,
             observer: None,
+            trace_observer: None,
             watchpoints: crate::watchpoints::WatchpointEngine::default(),
         }
     }
@@ -900,8 +943,9 @@ impl Mmu {
         replacement.serial.connect(self.serial.take_port());
         replacement.serial.observer = self.serial.observer.take();
         replacement.observer = self.observer.take();
+        replacement.trace_observer = self.trace_observer.take();
         replacement.watchpoints = std::mem::take(&mut self.watchpoints);
-        replacement.watchpoints.clear_hit();
+        replacement.watchpoints.reset_ram_history();
         replacement.ppu.copy_dmg_lcd_settings(&self.ppu);
         *self = *replacement;
     }
@@ -913,8 +957,9 @@ impl Mmu {
         replacement.serial.connect(self.serial.take_port());
         replacement.serial.observer = self.serial.observer.take();
         replacement.observer = self.observer.take();
+        replacement.trace_observer = self.trace_observer.take();
         replacement.watchpoints = std::mem::take(&mut self.watchpoints);
-        replacement.watchpoints.clear_hit();
+        replacement.watchpoints.reset_ram_history();
         replacement.ppu.copy_dmg_lcd_settings(&self.ppu);
         *self = *replacement;
     }
@@ -1059,6 +1104,7 @@ impl Mmu {
             }
             _ => self.write_mapped(addr, value),
         }
+        self.watchpoints.ram_write(addr, self.wram_bank);
         Ok(())
     }
 
@@ -1280,17 +1326,32 @@ impl Mmu {
     #[cfg(test)]
     /// Read a byte from the memory map, subject to DMA blocking and bus-open rules.
     pub fn read_byte(&mut self, addr: u16) -> u8 {
-        self.read_cpu_bus(addr, OamBugAccess::Read)
+        self.read_cpu_bus::<true>(addr, OamBugAccess::Read)
     }
 
     #[cfg(test)]
     /// Read while the CPU's 16-bit increment/decrement unit drives the address bus.
     pub(crate) fn read_byte_with_idu(&mut self, addr: u16) -> u8 {
-        self.read_cpu_bus(addr, OamBugAccess::ReadDuringIncDec)
+        self.read_cpu_bus::<true>(addr, OamBugAccess::ReadDuringIncDec)
+    }
+
+    /// Finish direct memory reads and synchronized device accesses at
+    /// the same bus boundary, before the CPU advances the next clock.
+    #[inline]
+    fn finish_cpu_read<const OBSERVE: bool>(&mut self, addr: u16, value: u8) -> u8 {
+        self.latch_cpu_bus(addr, value, false);
+        if OBSERVE {
+            self.watchpoints
+                .note_read(self.watchpoints.instruction_pc, addr, value);
+            if self.watchpoints.checking_exceptions() {
+                self.check_bus(addr, value, false);
+            }
+        }
+        value
     }
 
     #[inline]
-    fn read_cpu_bus(&mut self, addr: u16, access: OamBugAccess) -> u8 {
+    fn read_cpu_bus<const OBSERVE: bool>(&mut self, addr: u16, access: OamBugAccess) -> u8 {
         // Ordinary memory neither observes peripheral clocks nor changes bus
         // ownership. Keep it in this small dispatcher; device reads and ROM
         // overlays/conflicts retain the synchronized path below.
@@ -1305,25 +1366,19 @@ impl Mmu {
                 self.wram[self.wram_bank][usize::from(addr & 0xfff)]
             }
             0xff80..=0xfffe => self.hram[usize::from(addr - 0xff80)],
-            _ => return self.read_byte_observed(addr, access),
+            _ => return self.read_byte_observed::<OBSERVE>(addr, access),
         };
-        self.latch_cpu_bus(addr, value, false);
-        self.watchpoints
-            .note_read(self.watchpoints.instruction_pc, addr, value);
-        value
+        self.finish_cpu_read::<OBSERVE>(addr, value)
     }
 
     #[inline(never)]
-    fn read_byte_observed(&mut self, addr: u16, access: OamBugAccess) -> u8 {
+    fn read_byte_observed<const OBSERVE: bool>(&mut self, addr: u16, access: OamBugAccess) -> u8 {
         self.synchronize_ppu_access(addr);
         if (0xff04..=0xff07).contains(&addr) {
             self.synchronize_timer();
         }
         let value = self.read_byte_inner(addr, false, access);
-        self.latch_cpu_bus(addr, value, false);
-        self.watchpoints
-            .note_read(self.watchpoints.instruction_pc, addr, value);
-        value
+        self.finish_cpu_read::<OBSERVE>(addr, value)
     }
 
     #[cfg(test)]
@@ -1355,12 +1410,21 @@ impl Mmu {
         self.read_byte_inner(addr, true, OamBugAccess::Read)
     }
 
-    /// Write a byte to the memory map.
+    #[cfg(test)]
     pub fn write_byte(&mut self, addr: u16, val: u8) {
+        self.write_cpu_bus::<true>(addr, val);
+    }
+
+    fn write_cpu_bus<const OBSERVE: bool>(&mut self, addr: u16, val: u8) {
         self.synchronize_ppu_access(addr);
         self.latch_cpu_bus(addr, val, true);
-        self.watchpoints
-            .note_write(self.watchpoints.instruction_pc, addr, val);
+        if OBSERVE {
+            self.watchpoints
+                .note_write(self.watchpoints.instruction_pc, addr, val);
+            if self.watchpoints.checking_exceptions() {
+                self.check_bus(addr, val, true);
+            }
+        }
         if self.dma_cycles > 0 {
             match self.oam_dma_access(addr) {
                 OamDmaAccess::Independent => {}
@@ -1639,6 +1703,13 @@ impl Mmu {
 
     /// Write to VRAM bypassing mode checks (used by DMA transfers)
     fn vram_dma_write(&mut self, addr: u16, val: u8) {
+        if self.trace_observer.is_some() {
+            self.observe_write(
+                addr,
+                val,
+                crate::debug::WriteOrigin::VideoDma(self.hdma.src.wrapping_sub(1)),
+            );
+        }
         self.ppu.invalidate_mode3_obj_data();
         self.ppu.vram[self.ppu.vram_bank][(addr - 0x8000) as usize] = val;
     }
@@ -1757,8 +1828,17 @@ impl Mmu {
             if elapsed.is_multiple_of(per_byte) {
                 let idx: u16 = elapsed / per_byte;
                 if idx < 0xA0 && !vram_dma_owns_bus {
-                    self.ppu.oam[idx as usize] =
-                        self.dma_read_byte(self.dma_source.wrapping_add(idx));
+                    let src = self.dma_source.wrapping_add(idx);
+                    let value = self.dma_read_byte(src);
+                    if self.trace_observer.is_some() {
+                        self.observe_write(
+                            0xfe00 + idx,
+                            value,
+                            crate::debug::WriteOrigin::OamDma(src),
+                        );
+                    }
+                    self.ppu.oam[idx as usize] = value;
+                    self.watchpoints.ram_write(0xfe00 + idx, self.wram_bank);
                 }
             }
 
@@ -1865,6 +1945,13 @@ impl Mmu {
         if self.dma_cycles != 0 && (self.key1 & 0x80 != 0 || self.dma_cycles % 4 == 3) {
             let addr = src as u8;
             if addr < 0xa0 {
+                if self.trace_observer.is_some() {
+                    self.observe_write(
+                        0xfe00 + u16::from(addr),
+                        byte,
+                        crate::debug::WriteOrigin::VideoDma(src),
+                    );
+                }
                 self.ppu.oam[usize::from(addr)] = byte;
             } else {
                 self.write_cgb_unusable_oam(0xfe00 | u16::from(addr), byte);

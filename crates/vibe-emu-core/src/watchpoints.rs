@@ -1,5 +1,8 @@
 use std::ops::RangeInclusive;
 
+mod exceptions;
+pub use exceptions::Exception;
+
 /// Reason a watchpoint was triggered.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum WatchpointTrigger {
@@ -72,6 +75,7 @@ pub struct WatchpointHit {
 #[derive(Debug, Default, Clone)]
 pub(crate) struct WatchpointEngine {
     watchpoints: Vec<Watchpoint>,
+    diagnostics: Option<Box<exceptions::Diagnostics>>,
     has_read: bool,
     has_write: bool,
     has_execute: bool,
@@ -83,7 +87,12 @@ pub(crate) struct WatchpointEngine {
 
 impl WatchpointEngine {
     pub(crate) fn active(&self) -> bool {
-        !self.suspended && (self.has_read || self.has_write || self.has_execute || self.has_jump)
+        !self.suspended
+            && (self.has_read
+                || self.has_write
+                || self.has_execute
+                || self.has_jump
+                || self.diagnostics.is_some())
     }
 
     /// Replace the active watchpoint list.
@@ -146,6 +155,7 @@ impl WatchpointEngine {
         if self.has_execute && !self.suspended && self.pending_hit.is_none() {
             self.record(WatchpointTrigger::Execute, Some(pc), pc, Some(opcode));
         }
+        self.decode(pc, opcode);
     }
 
     pub(crate) fn jump(&mut self, pc: u16, target: u16) {

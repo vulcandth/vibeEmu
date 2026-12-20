@@ -65,17 +65,19 @@ fn memory_dispatch_preserves_full_bus_reads_and_observation_state() {
                 for addr in 0..=u16::MAX {
                     assert_eq!(
                         fast.read_byte(addr),
-                        reference.read_byte_observed(addr, OamBugAccess::Read),
+                        reference.read_byte_observed::<true>(addr, OamBugAccess::Read),
                         "{model:?}, boot={boot}, DMA={dma_source:?}, address={addr:04x}"
                     );
                     assert_eq!(
                         (fast.data_bus, fast.main_bus),
                         (reference.data_bus, reference.main_bus)
                     );
-                    assert_eq!(
-                        fast.watchpoints.take_hit(),
-                        reference.watchpoints.take_hit()
-                    );
+                    let hit = fast
+                        .watchpoints
+                        .take_hit()
+                        .expect("missing read watchpoint");
+                    assert_eq!((hit.id, hit.addr), (7, addr));
+                    assert_eq!(Some(hit), reference.watchpoints.take_hit());
                 }
                 // Include mapper/bus latches and side effects of every I/O
                 // read, not just the values returned by the dispatchers.
