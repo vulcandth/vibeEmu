@@ -57,18 +57,24 @@ def main():
                 "--config", config if config.is_file() else ROOT / "about.toml",
                 "--name", "report", directory,
             ]
-            output = subprocess.check_output(command, cwd=ROOT, encoding="utf-8")
+            # cargo-about rejects redirected stdout under PowerShell. Use its
+            # file output on every platform, then normalize the same UTF-8 text.
+            rendered = directory / "rendered.md"
+            subprocess.run([*command, "--output-file", rendered], cwd=ROOT, check=True)
+            output = rendered.read_text(encoding="utf-8")
             # Some bundled notices carry trailing spaces, which otherwise
             # trigger git diff --check whenever cargo-about reorders them.
             lines = (line.rstrip(" \t") for line in output.rstrip().split("\n"))
-            generated = "\n".join(lines) + "\n"
-            if report.exists() and report.read_text(encoding="utf-8") == generated:
+            # The desktop reader embeds the report verbatim. Match the
+            # repository's LF convention even when generating on Windows.
+            generated = ("\n".join(lines) + "\n").encode("utf-8")
+            if report.exists() and report.read_bytes() == generated:
                 continue
             if args.check:
                 print(f"Stale report: {report.relative_to(ROOT)}")
                 stale = True
             else:
-                report.write_text(generated, encoding="utf-8")
+                report.write_bytes(generated)
                 print(f"Updated {report.relative_to(ROOT)}")
     return int(stale)
 

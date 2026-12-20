@@ -4,23 +4,34 @@ use egui::{Key, KeyboardShortcut, Modifiers};
 
 pub const DEBUG_COMMANDS: &[(Action, &str)] = &[
     (Action::TogglePause, "Run / pause"),
-    (Action::RunNoBreak, "Run without breakpoints"),
+    (Action::RunNoBreak, "Run ignoring breaks"),
     (Action::StepInto, "Step into"),
     (Action::StepOver, "Step over"),
     (Action::StepOut, "Step out"),
+    (Action::StepFrame, "Next frame"),
     (Action::RunToCursor, "Run to cursor"),
-    (
-        Action::RunToCursorNoBreak,
-        "Run to cursor without breakpoints",
-    ),
+    (Action::RunToCursorNoBreak, "Run to cursor ignoring breaks"),
     (Action::JumpToCursor, "Jump to cursor"),
     (Action::CallCursor, "Call cursor"),
     (Action::JumpStack, "Jump to stack return address"),
     (Action::ToggleBreakpoint, "Toggle cursor breakpoint"),
+    (Action::EditBreakpoint, "Breakpoint condition…"),
+    (Action::GoToAddress, "Go to address or symbol…"),
+    (Action::FindMemory, "Find in memory…"),
     (Action::ReloadSymbols, "Reload symbols"),
 ];
 
-pub fn defaults(mac: bool) -> Vec<(Action, KeyboardShortcut)> {
+type Bindings = Vec<(Action, KeyboardShortcut)>;
+
+/// The menu bar, key capture and gameplay all consult the same immutable set.
+pub fn defaults(mac: bool) -> &'static [(Action, KeyboardShortcut)] {
+    use std::sync::LazyLock;
+    static MAC: LazyLock<Bindings> = LazyLock::new(|| bindings(true));
+    static OTHER: LazyLock<Bindings> = LazyLock::new(|| bindings(false));
+    if mac { &MAC } else { &OTHER }
+}
+
+fn bindings(mac: bool) -> Bindings {
     let command = Modifiers::COMMAND;
     let shift_command = command | Modifiers::SHIFT;
     let mut bindings = vec![
@@ -38,13 +49,32 @@ pub fn defaults(mac: bool) -> Vec<(Action, KeyboardShortcut)> {
             Action::ReloadRom,
             KeyboardShortcut::new(shift_command, Key::R),
         ),
-        (Action::CloseRom, KeyboardShortcut::new(command, Key::W)),
+        // AppKit reserves ⌘W for the front window and ⌘M for Minimize.
+        (
+            Action::CloseRom,
+            KeyboardShortcut::new(if mac { shift_command } else { command }, Key::W),
+        ),
         (Action::Reset, KeyboardShortcut::new(command, Key::R)),
-        (Action::ToggleMute, KeyboardShortcut::new(command, Key::M)),
+        (
+            Action::ToggleMute,
+            KeyboardShortcut::new(if mac { shift_command } else { command }, Key::M),
+        ),
         (Action::Settings, KeyboardShortcut::new(command, Key::Comma)),
+        (
+            Action::Help,
+            if mac {
+                KeyboardShortcut::new(shift_command, Key::Slash)
+            } else {
+                KeyboardShortcut::new(Modifiers::NONE, Key::F1)
+            },
+        ),
         (Action::Quit, KeyboardShortcut::new(command, Key::Q)),
         (Action::Play, KeyboardShortcut::new(command, Key::Num1)),
         (Action::Develop, KeyboardShortcut::new(command, Key::Num2)),
+        (
+            Action::PictureOnly,
+            KeyboardShortcut::new(command, Key::Num3),
+        ),
         (
             Action::TogglePause,
             KeyboardShortcut::new(Modifiers::NONE, Key::F9),
@@ -66,6 +96,10 @@ pub fn defaults(mac: bool) -> Vec<(Action, KeyboardShortcut)> {
             KeyboardShortcut::new(Modifiers::NONE, Key::F8),
         ),
         (
+            Action::StepFrame,
+            KeyboardShortcut::new(Modifiers::SHIFT, Key::F7),
+        ),
+        (
             Action::RunToCursor,
             KeyboardShortcut::new(Modifiers::NONE, Key::F4),
         ),
@@ -81,16 +115,25 @@ pub fn defaults(mac: bool) -> Vec<(Action, KeyboardShortcut)> {
             Action::CallCursor,
             KeyboardShortcut::new(Modifiers::SHIFT, Key::F6),
         ),
+        (Action::GoToAddress, KeyboardShortcut::new(command, Key::G)),
+        (Action::FindMemory, KeyboardShortcut::new(command, Key::F)),
         (Action::JumpStack, KeyboardShortcut::new(command, Key::F8)),
         (
             Action::ToggleBreakpoint,
             KeyboardShortcut::new(Modifiers::NONE, Key::F2),
         ),
         (
+            Action::EditBreakpoint,
+            KeyboardShortcut::new(Modifiers::SHIFT, Key::F2),
+        ),
+        (
             Action::ReloadSymbols,
             KeyboardShortcut::new(shift_command, Key::L),
         ),
     ];
+    if !mac {
+        bindings.push((Action::About, KeyboardShortcut::new(command, Key::Slash)));
+    }
     bindings.push((
         Action::ToggleFullscreen,
         if mac {
@@ -102,29 +145,156 @@ pub fn defaults(mac: bool) -> Vec<(Action, KeyboardShortcut)> {
     bindings
 }
 
-fn consume_exact(input: &mut egui::InputState, shortcut: &KeyboardShortcut) -> bool {
+/// A gameplay binding is a single key. Modified application shortcuts
+/// such as Ctrl+O leave the plain letter available for the game.
+pub(super) fn reserved(key: Key, mac: bool) -> bool {
+    matches!(
+        key,
+        Key::ControlLeft
+            | Key::ControlRight
+            | Key::AltLeft
+            | Key::AltRight
+            | Key::SuperLeft
+            | Key::SuperRight
+    ) || (!mac && key == Key::F10)
+        || defaults(mac)
+            .iter()
+            .any(|(_, chord)| chord.modifiers == Modifiers::NONE && chord.logical_key == key)
+}
+
+/// AppKit uses literal characters for key equivalents and the Unicode
+/// function-key range starting at NSF1FunctionKey (U+F704).
+#[cfg(any(target_os = "macos", test))]
+pub(super) fn appkit_key(key: Key) -> Option<char> {
+    match key {
+        Key::Comma => return Some(','),
+        Key::Slash => return Some('/'),
+        _ => {}
+    }
+    let name = key.name();
+    if name.len() == 1 {
+        return name.chars().next().map(|c| c.to_ascii_lowercase());
+    }
+    let function = name.strip_prefix('F')?.parse::<u32>().ok()?;
+    if (1..=35).contains(&function) {
+        char::from_u32(0xf703 + function)
+    } else {
+        None
+    }
+}
+
+/// A held key may step through a routine. Repeating commands that toggle
+/// a setting or replace a saved state would make the result unpredictable.
+pub(super) fn repeats(action: Action) -> bool {
+    matches!(
+        action,
+        Action::StepInto | Action::StepOver | Action::StepOut | Action::StepFrame
+    )
+}
+
+pub(super) fn consume(ctx: &egui::Context, modifiers: Modifiers, key: Key) -> bool {
+    let repeat = matches!(
+        key,
+        Key::ArrowUp
+            | Key::ArrowDown
+            | Key::ArrowLeft
+            | Key::ArrowRight
+            | Key::PageUp
+            | Key::PageDown
+            | Key::F3
+    );
+    ctx.input_mut(|i| consume_exact(i, &KeyboardShortcut::new(modifiers, key), repeat))
+}
+
+fn consume_exact(input: &mut egui::InputState, shortcut: &KeyboardShortcut, repeat: bool) -> bool {
     // egui's consume_shortcut deliberately ignores extra Shift/Alt modifiers.
-    // Here F9 and Shift+F9 are different commands, so match the full combination.
+    // F9 and Shift+F9 are different commands. On macOS Control is a
+    // distinct physical modifier even with Command held (⌘F vs ⌃⌘F).
+    // On Windows/Linux egui reports Control as both ctrl and command.
     let mut consumed = false;
     input.events.retain(|event| {
         let matches = matches!(event,
             egui::Event::Key { key, pressed: true, modifiers, .. }
-            if *key == shortcut.logical_key && modifiers.matches_exact(shortcut.modifiers));
-        consumed |= matches;
+            if *key == shortcut.logical_key
+                && (!modifiers.mac_cmd || modifiers.ctrl == shortcut.modifiers.ctrl)
+                && modifiers.matches_exact(shortcut.modifiers));
+        consumed |= matches && (repeat || !matches!(event, egui::Event::Key { repeat: true, .. }));
         !matches
     });
     consumed
 }
 
+/// A key press belongs to one window even if the backend embeds several
+/// inspectors in a single input pass. Resolve shared profile bindings before
+/// consuming the event. Held joypad buttons use keys_down independently.
+fn consume_bindings<const N: usize>(
+    input: &mut egui::InputState,
+    keys: [Option<Key>; N],
+) -> [bool; N] {
+    let mut pressed = [false; N];
+    let modified = |m: Modifiers| m.command || m.ctrl || m.alt || m.mac_cmd;
+    if modified(input.modifiers) {
+        return pressed;
+    }
+    input.events.retain(|event| {
+        let egui::Event::Key {
+            key,
+            pressed: true,
+            repeat,
+            modifiers,
+            ..
+        } = event
+        else {
+            return true;
+        };
+        if modified(*modifiers) {
+            return true;
+        }
+        let matches = keys.map(|binding| binding == Some(*key));
+        if !repeat {
+            for (hit, matched) in pressed.iter_mut().zip(matches) {
+                *hit |= matched;
+            }
+        }
+        !matches.contains(&true)
+    });
+    pressed
+}
+
+pub(super) fn editing_text(ctx: &egui::Context) -> bool {
+    // The event cursor and dock tabs also accept keyboard focus.
+    // Navigation must not swallow the debugger's function keys.
+    ctx.memory(|m| m.focused())
+        .is_some_and(|id| egui::TextEdit::load_state(ctx, id).is_some())
+}
+
+pub(super) fn while_editing(action: Action, shortcut: &KeyboardShortcut) -> bool {
+    shortcut.modifiers.command && !action.is_debugger()
+}
+
 impl VibeEmuApp {
     pub(super) fn shortcut_text(&self, ctx: &egui::Context, action: Action) -> String {
+        if action == Action::About && !cfg!(target_os = "macos") {
+            return "Ctrl+/".to_owned();
+        }
+        if action == Action::Settings {
+            return if cfg!(target_os = "macos") {
+                "⌘,"
+            } else {
+                "Ctrl+,"
+            }
+            .to_owned();
+        }
         if action == Action::Screenshot {
-            return format!("{:?}", self.keybinds.screenshot_key());
+            return self
+                .keybinds
+                .key(RebindTarget::Screenshot)
+                .map_or_else(String::new, |key| keybinds::caption(key).into());
         }
         defaults(cfg!(target_os = "macos"))
-            .into_iter()
+            .iter()
             .find(|(a, _)| *a == action)
-            .map_or_else(String::new, |(_, shortcut)| ctx.format_shortcut(&shortcut))
+            .map_or_else(String::new, |(_, shortcut)| ctx.format_shortcut(shortcut))
     }
 
     pub(super) fn action_enabled(&self, action: Action) -> bool {
@@ -134,16 +304,22 @@ impl VibeEmuApp {
         if !action.available(self.current_rom_path.is_some(), self.loading.is_some()) {
             return false;
         }
+        if action == Action::PictureOnly {
+            return self.ui_config.preferences.workspace == Workspace::Play
+                && !self.ui_config.window_size.is_fullscreen();
+        }
         if !action.is_debugger() {
             return true;
         }
-        if self.ui_config.preferences.workspace != Workspace::Develop
-            && !self.show_debugger
-            && self.develop_layout.floating_panels().is_empty()
-        {
+        if !self.debug_menu_visible() {
             return false;
         }
-        if !self.paused && action != Action::ReloadSymbols {
+        if !self.paused
+            && !matches!(
+                action,
+                Action::ReloadSymbols | Action::GoToAddress | Action::FindMemory
+            )
+        {
             return false;
         }
         !matches!(
@@ -153,55 +329,150 @@ impl VibeEmuApp {
                 | Action::JumpToCursor
                 | Action::CallCursor
                 | Action::ToggleBreakpoint
+                | Action::EditBreakpoint
         ) || self.debugger_state.cursor().is_some()
     }
 
+    /// Modal editors and key capture own input even when a native menu
+    /// delivers its command to a different viewport.
+    pub(super) fn commands_blocked(&self) -> bool {
+        self.value_editor.is_some() || self.problem.is_some() || self.rebinding.is_some()
+    }
+
     pub(super) fn handle_shortcuts(&mut self, ctx: &egui::Context) {
+        if self.commands_blocked() || egui::Popup::is_any_open(ctx) {
+            return;
+        }
+        let editing = editing_text(ctx);
         // Modified shortcuts remain available in text fields. Unmodified F keys
         // do not execute while editing values or rebinding gameplay input.
-        for (action, shortcut) in defaults(cfg!(target_os = "macos")) {
-            if action.is_debugger() && (self.show_options || ctx.egui_wants_keyboard_input()) {
+        for &(action, shortcut) in defaults(cfg!(target_os = "macos")) {
+            // AppKit handles the key window's toggleFullScreen: action.
+            // A disabled item (e.g. a fixed-size dialog) must not fall
+            // through and toggle the player instead.
+            #[cfg(target_os = "macos")]
+            if action == Action::ToggleFullscreen && self.menu.is_some() {
                 continue;
             }
-            if self.action_enabled(action) && ctx.input_mut(|i| consume_exact(i, &shortcut)) {
+            if editing && !while_editing(action, &shortcut) {
+                continue;
+            }
+            if self.action_enabled(action)
+                && ctx.input_mut(|i| consume_exact(i, &shortcut, repeats(action)))
+            {
                 self.dispatch_action(ctx, action);
             }
+        }
+        if !editing {
+            self.handle_bound_commands(ctx);
+        }
+    }
+
+    /// The player and inspector windows share Pause and Screenshot. Only
+    /// the player owns the optional single-key Quit binding and joypad.
+    fn handle_bound_commands(&mut self, ctx: &egui::Context) {
+        let widget = ctx.egui_wants_keyboard_input();
+        let binding = |target| {
+            self.keybinds
+                .key(target)
+                .filter(|key| !widget || !desktop::widget_key(*key))
+        };
+        let quit = binding(RebindTarget::Quit).filter(|key| {
+            ctx.viewport_id() == egui::ViewportId::ROOT && !widget && *key != Key::Escape
+        });
+        let pause = binding(RebindTarget::Pause);
+        let capture = binding(RebindTarget::Screenshot)
+            .filter(|_| !self.show_game_menu && !self.show_options && !self.states.open);
+        let [quit, pause, capture] = ctx.input_mut(|i| consume_bindings(i, [quit, pause, capture]));
+        if quit {
+            self.dispatch_action(ctx, Action::Quit);
+        } else if pause {
+            self.dispatch_action(ctx, Action::TogglePause);
+        }
+        if capture {
+            self.dispatch_action(ctx, Action::Screenshot);
         }
     }
 
     pub(super) fn draw_shortcuts_reference(&self, ui: &mut egui::Ui) {
-        ui.heading("Application shortcuts");
-        for (action, label) in [
-            (Action::OpenRom, "Open ROM"),
-            (Action::ReloadRom, "Reload ROM"),
-            (Action::CloseRom, "Close ROM"),
-            (Action::ToggleMute, "Mute / unmute"),
-            (Action::Reset, "Reset"),
-            (Action::Settings, "Settings"),
-            (Action::ToggleFullscreen, "Fullscreen"),
-            (Action::Play, "Play workspace"),
-            (Action::Develop, "Develop workspace"),
-            (Action::Quit, "Quit"),
-        ]
-        .into_iter()
-        .chain(DEBUG_COMMANDS.iter().copied())
-        {
-            ui.label(format!(
-                "{} — {label}",
-                self.shortcut_text(ui.ctx(), action)
-            ));
-        }
+        ui.strong("Application shortcuts");
+        egui::Grid::new("application_shortcuts")
+            .num_columns(2)
+            .spacing([16.0, 4.0])
+            .striped(true)
+            .show(ui, |ui| {
+                if !cfg!(target_os = "macos") {
+                    ui.label("Open the menu bar");
+                    ui.monospace("F10");
+                    ui.end_row();
+                    ui.label("Open a menu");
+                    ui.monospace("Alt + first letter");
+                    ui.end_row();
+                }
+                for (action, label) in [
+                    (Action::OpenRom, "Open ROM"),
+                    (Action::ReloadRom, "Reload ROM"),
+                    (Action::CloseRom, "Close ROM"),
+                    (Action::ToggleMute, "Mute / unmute"),
+                    (Action::Reset, "Reset"),
+                    (Action::QuickSave, "Quick save"),
+                    (Action::QuickLoad, "Quick load"),
+                    (Action::UndoLoad, "Undo load"),
+                    (Action::Settings, "Settings"),
+                    (Action::Help, "vibeEmu Help"),
+                    (Action::ToggleFullscreen, "Fullscreen"),
+                    (Action::Play, "Play workspace"),
+                    (Action::Develop, "Develop workspace"),
+                    (Action::PictureOnly, "Picture only"),
+                    (Action::Quit, "Quit"),
+                ]
+                .into_iter()
+                .chain(DEBUG_COMMANDS.iter().copied())
+                {
+                    ui.label(label);
+                    ui.monospace(self.shortcut_text(ui.ctx(), action));
+                    ui.end_row();
+                }
+            });
     }
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn macos_window_shortcuts_are_left_to_the_front_window() {
+        let shortcuts = defaults(true);
+        for (_, shortcut) in shortcuts {
+            assert!(appkit_key(shortcut.logical_key).is_some(), "{shortcut:?}");
+        }
+        assert_eq!(appkit_key(Key::F), Some('f'));
+        assert_eq!(appkit_key(Key::F9), Some('\u{f70c}'));
+        assert_eq!(appkit_key(Key::Comma), Some(','));
+        assert_eq!(appkit_key(Key::Num2), Some('2'));
+        for key in [Key::W, Key::M, Key::H] {
+            assert!(
+                !shortcuts.iter().any(
+                    |(_, shortcut)| *shortcut == KeyboardShortcut::new(Modifiers::COMMAND, key)
+                )
+            );
+        }
+        for (action, key) in [(Action::CloseRom, Key::W), (Action::ToggleMute, Key::M)] {
+            assert!(shortcuts.contains(&(
+                action,
+                KeyboardShortcut::new(Modifiers::COMMAND | Modifiers::SHIFT, key)
+            )));
+            assert!(
+                defaults(false).contains(&(action, KeyboardShortcut::new(Modifiers::COMMAND, key)))
+            );
+        }
+    }
     #[test]
     fn each_shortcut_dispatches_only_its_exact_command() {
         for mac in [false, true] {
             let bindings = defaults(mac);
-            for (expected, shortcut) in &bindings {
+            for (expected, shortcut) in bindings {
                 let mut modifiers = shortcut.modifiers;
                 if modifiers.command {
                     if mac {
@@ -221,11 +492,35 @@ mod tests {
                 let dispatched: Vec<_> = bindings
                     .iter()
                     .filter_map(|(action, candidate)| {
-                        consume_exact(&mut input, candidate).then_some(*action)
+                        consume_exact(&mut input, candidate, repeats(*action)).then_some(*action)
                     })
                     .collect();
                 assert_eq!(dispatched, vec![*expected]);
             }
+        }
+    }
+
+    #[test]
+    fn holding_a_shortcut_only_repeats_steps() {
+        for &(action, shortcut) in defaults(false) {
+            let mut input = egui::InputState::default();
+            input.events.push(egui::Event::Key {
+                key: shortcut.logical_key,
+                physical_key: None,
+                pressed: true,
+                repeat: true,
+                modifiers: shortcut.modifiers,
+            });
+            let fires = consume_exact(&mut input, &shortcut, repeats(action));
+            assert_eq!(
+                fires,
+                matches!(
+                    action,
+                    Action::StepInto | Action::StepOver | Action::StepOut | Action::StepFrame
+                ),
+                "{action:?}"
+            );
+            assert!(input.events.is_empty(), "{action:?}");
         }
     }
 

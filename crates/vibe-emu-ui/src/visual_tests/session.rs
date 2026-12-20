@@ -1,0 +1,495 @@
+use super::*;
+
+#[test]
+fn switching_devices_discards_queued_and_late_cable_events() {
+    let mut s = Desktop::new();
+    let (link, commands, events) = network_link::Session::channels();
+    s.app.link = Some(link);
+    s.app.serial_peripheral = SerialPeripheral::LinkCable;
+    events.send(LinkEvent::Connected).unwrap();
+    s.app.poll_link_events();
+    assert_eq!(s.app.link_cable_state, LinkCableState::Connected);
+    events.send(LinkEvent::Disconnected).unwrap();
+    events.send(LinkEvent::Connected).unwrap();
+    events.send(LinkEvent::RemotePaused).unwrap();
+    s.app.serial_peripheral = SerialPeripheral::None;
+    s.app.disconnect_serial_peripheral();
+    s.app.poll_link_events();
+    assert!(!s.app.paused);
+    assert_eq!(s.app.link_cable_state, LinkCableState::Disconnected);
+    assert!(events.try_send(LinkEvent::Connected).is_err());
+    assert!(matches!(commands.try_recv(), Ok(LinkCommand::Disconnect)));
+    assert!(matches!(commands.try_recv(), Ok(LinkCommand::Shutdown)));
+}
+
+fn resize_commands(
+    screen: &mut Desktop,
+    size: Vec2,
+    fullscreen: bool,
+    command: impl Fn(&mut VibeEmuApp, &egui::Context),
+) -> Vec<egui::ViewportCommand> {
+    let rect = Rect::from_min_size(Pos2::ZERO, size);
+    let mut input = egui::RawInput {
+        screen_rect: Some(rect),
+        ..Default::default()
+    };
+    let root = egui::ViewportId::ROOT;
+    let viewport = input.viewports.entry(root).or_default();
+    viewport.fullscreen = Some(fullscreen);
+    viewport.inner_rect = Some(rect);
+    let mut frame = screen.ctx.run_ui(input, |ui| {
+        screen.app.observe_window(ui.ctx(), false);
+        command(&mut screen.app, ui.ctx());
+    });
+    frame.textures_delta.clear();
+    frame.viewport_output.remove(&root).unwrap().commands
+}
+
+#[test]
+fn resizing_a_floating_player_never_unsets_fullscreen_on_wayland() {
+    use egui::ViewportCommand::*;
+    let mut s = Desktop::new();
+    let play = s.size;
+    let picture = vec2(320.0, 288.0);
+    for (start, action, expected) in [
+        (play, Action::PictureOnly, picture),
+        (picture, Action::Play, play),
+        (play, Action::Develop, desktop::DEVELOP),
+        (vec2(977.0, 620.0), Action::Play, play),
+        (play, Action::Develop, vec2(977.0, 620.0)),
+    ] {
+        let cmds = resize_commands(&mut s, start, false, |app, ctx| {
+            app.dispatch_action(ctx, action)
+        });
+        assert!(!cmds.iter().any(|cmd| matches!(cmd, Fullscreen(_))));
+        assert!(cmds.contains(&InnerSize(expected)), "{action:?}: {cmds:?}");
+    }
+}
+
+#[test]
+fn scale_change_waits_for_fullscreen_to_end_and_tracks_native_toggles() {
+    use egui::ViewportCommand::*;
+    let mut s = Desktop::new();
+    let play = s.size;
+    let large = vec2(1600.0, 900.0);
+    let enter = resize_commands(&mut s, play, false, |app, ctx| {
+        app.dispatch_action(ctx, Action::ToggleFullscreen);
+    });
+    assert!(enter.contains(&Fullscreen(true)));
+    let exit = resize_commands(&mut s, large, true, |app, ctx| {
+        app.set_window_size(ctx, WindowSize::X3);
+    });
+    assert!(exit.contains(&Fullscreen(false)));
+    assert!(!exit.iter().any(|cmd| matches!(cmd, InnerSize(_))));
+    resize_commands(&mut s, large, true, |_, _| {});
+    let restored = resize_commands(&mut s, play, false, |_, _| {});
+    let target = s.app.chrome().play_size((160, 144), 3);
+    assert!(restored.contains(&InnerSize(target)));
+    assert_eq!(s.app.ui_config.window_size, WindowSize::X3);
+    for full in [true, false] {
+        let cmds = resize_commands(&mut s, if full { large } else { target }, full, |_, _| {});
+        assert_eq!(s.app.ui_config.window_size.is_fullscreen(), full);
+        assert_eq!(s.app.ui_config.windowed_size(), WindowSize::X3);
+        assert!(!cmds.iter().any(|cmd| matches!(cmd, Fullscreen(_))));
+    }
+}
+
+#[test]
+fn holding_a_command_key_does_not_reopen_the_menu_or_repeat_a_toggle() {
+    use egui::{Key, Modifiers};
+    let mut s = Desktop::new();
+    s.settle();
+    let press = |key, modifiers, repeat| Event::Key {
+        key,
+        physical_key: Some(key),
+        pressed: true,
+        modifiers,
+        repeat,
+    };
+    for repeated in [false, true, true] {
+        s.pass(vec![press(Key::Num3, Modifiers::COMMAND, repeated)]);
+        assert!(s.app.picture_only);
+    }
+    for repeated in [false, true, true] {
+        s.pass(vec![press(Key::Escape, Modifiers::NONE, repeated)]);
+        assert!(!s.app.picture_only);
+        assert!(!s.app.show_game_menu);
+    }
+}
+
+#[test]
+fn physical_shifts_stay_independent_and_repeat_does_not_toggle_pause() {
+    use egui::{Key, Modifiers};
+    let mut s = Desktop::new();
+    s.settle();
+    s.app
+        .keybinds
+        .assign(RebindTarget::Joypad(0x40), Some(Key::ShiftLeft));
+    s.app
+        .keybinds
+        .assign(RebindTarget::Joypad(0x80), Some(Key::ShiftRight));
+    let event = |key, pressed, modifiers| Event::Key {
+        key,
+        physical_key: Some(key),
+        pressed,
+        repeat: false,
+        modifiers,
+    };
+    s.pass(vec![event(Key::ShiftLeft, true, Modifiers::SHIFT)]);
+    assert_eq!(s.app.joypad_state, 0xbf);
+    s.pass(vec![event(Key::ShiftRight, true, Modifiers::SHIFT)]);
+    assert_eq!(s.app.joypad_state, 0x3f);
+    s.pass(vec![event(Key::ShiftLeft, false, Modifiers::SHIFT)]);
+    assert_eq!(s.app.joypad_state, 0x7f);
+    s.pass(vec![Event::WindowFocused(false)]);
+    assert_eq!(s.app.joypad_state, 0xff);
+    s.pass(vec![Event::WindowFocused(true)]);
+    s.shortcut(Modifiers::COMMAND, Key::P);
+    assert!(!s.app.paused);
+    s.pass(vec![event(Key::P, true, Modifiers::NONE)]);
+    assert!(s.app.paused);
+    s.pass(vec![event(Key::P, true, Modifiers::NONE)]);
+    assert!(s.app.paused);
+    s.pass(vec![event(Key::P, false, Modifiers::NONE)]);
+    s.key(Key::P);
+    assert!(!s.app.paused);
+}
+
+#[test]
+fn bound_commands_follow_debugger_focus_and_leave_editing_and_navigation_alone() {
+    use egui::{Key, Modifiers};
+    for view in [
+        View::Desktop,
+        View::Debugger,
+        View::Tool(Panel::Disassembly),
+    ] {
+        let mut s = Desktop::new();
+        s.app.ui_config.preferences.workspace = Workspace::Develop;
+        let pictures = s._profile.path().join("pictures");
+        s.app.ui_config.screenshot_directory = Some(pictures.clone());
+        s.view = view;
+        s.size = desktop::DEVELOP;
+        s.stop(DebuggerPauseReason::Manual);
+        s.settle();
+
+        s.shortcut(Modifiers::COMMAND, Key::G);
+        s.key(Key::P);
+        s.key(Key::F12);
+        assert!(s.app.paused);
+        assert!(!pictures.exists());
+        s.pass(vec![Event::Text("0040".into())]);
+        s.key(Key::Enter);
+        assert_eq!(s.app.debugger_state.cursor().unwrap().addr, 0x40);
+
+        s.key(Key::P);
+        assert!(!s.app.paused, "the paused grid swallowed the pause binding");
+        s.key(Key::P);
+        assert!(s.app.paused);
+        s.key(Key::F12);
+        assert_eq!(pictures.read_dir().unwrap().count(), 1);
+
+        let cursor = s.app.debugger_state.cursor();
+        s.app
+            .keybinds
+            .assign(RebindTarget::Pause, Some(Key::ArrowDown));
+        s.key(Key::ArrowDown);
+        assert!(s.app.paused, "cursor movement should take priority");
+        assert_ne!(s.app.debugger_state.cursor(), cursor);
+
+        s.app.keybinds.assign(RebindTarget::Pause, Some(Key::T));
+        s.key(Key::P);
+        assert!(s.app.paused);
+        s.key(Key::T);
+        assert!(!s.app.paused);
+    }
+}
+
+#[test]
+fn capture_feedback_fits_the_status_bar_without_obscuring_the_picture() {
+    let mut s = Desktop::new();
+    let pictures = s
+        ._profile
+        .path()
+        .join("Folder with spaces")
+        .join("pictures");
+    s.app.ui_config.screenshot_directory = Some(pictures.clone());
+    for paused in [false, true] {
+        s.app.paused = paused;
+        s.settle();
+        s.key(egui::Key::F12);
+        s.single_line("Screenshot saved");
+        s.single_line(if paused { "Paused" } else { "Running" });
+        s.single_line("100%");
+        let label = s.label("Screenshot saved");
+        let game = s.image_rect(|r| r.size() == vec2(320.0, 288.0));
+        assert!(label.y > game.bottom());
+        let path = s.app.last_screenshot.as_ref().unwrap().path.clone();
+        assert!(path.is_file(), "{path:?}");
+        assert_eq!(
+            path.parent().unwrap().canonicalize().unwrap(),
+            pictures.canonicalize().unwrap()
+        );
+        s.click_at(label);
+        assert!(s.output.platform_output.commands.iter().any(|command| matches!(
+            command, egui::OutputCommand::CopyText(text) if *text == path.display().to_string()
+        )));
+    }
+
+    s.app.set_picture_only(&s.ctx, true);
+    s.size = vec2(160.0, 144.0);
+    s.key(egui::Key::F12);
+    assert!(s.app.picture_only);
+    assert_eq!(pictures.read_dir().unwrap().count(), 3);
+    assert!(
+        !s.output
+            .shapes
+            .iter()
+            .any(|s| matches!(s.shape, egui::Shape::Text(_)))
+    );
+    s.image_rect(|r| r.size() == vec2(160.0, 144.0));
+    s.app.set_picture_only(&s.ctx, false);
+    s.view = View::Settings;
+    s.size = vec2(700.0, 520.0);
+    s.app.options_tab = OptionsTab::Capture;
+    s.settle();
+    s.single_line("Screenshot folder");
+    s.single_line("Last screenshot");
+    s.click("Capture PNG");
+    assert_eq!(pictures.read_dir().unwrap().count(), 4);
+    s.app.ui_config.screenshot_directory =
+        Some(s.app.last_screenshot.as_ref().unwrap().path.clone());
+    s.settle();
+    s.click("Capture PNG");
+    assert!(matches!(s.app.problem, Some(Problem::Screenshot(_))));
+    assert!(s.app.last_screenshot.is_none());
+}
+
+#[test]
+fn png_capture_uses_the_visible_sgb_crop_before_screen_effects() {
+    let mut s = Desktop::new();
+    let pictures = s._profile.path().join("pictures");
+    s.app.ui_config.screenshot_directory = Some(pictures);
+    s.app.ui_config.video_filter.effect = DisplayEffect::Scanlines;
+    let mut frame: Vec<_> = (0_u32..224)
+        .flat_map(|y| (0..256).map(move |x| (x << 16) | (y << 8) | 0xa5))
+        .collect();
+    s.app.screen.swap(&mut frame);
+    for (border, width, height, x0, y0) in [(true, 256, 224, 0, 0), (false, 160, 144, 48, 40)] {
+        s.app.ui_config.show_sgb_border = border;
+        s.key(egui::Key::F12);
+        let path = &s.app.last_screenshot.as_ref().unwrap().path;
+        let png = png::Decoder::new(Cursor::new(std::fs::read(path).unwrap()));
+        let mut reader = png.read_info().unwrap();
+        let mut pixels = vec![0; reader.output_buffer_size().unwrap()];
+        let info = reader.next_frame(&mut pixels).unwrap();
+        assert_eq!(
+            (info.width, info.height, info.color_type),
+            (width, height, png::ColorType::Rgb)
+        );
+        for (i, &pixel) in pixels.as_chunks::<3>().0.iter().enumerate() {
+            let (x, y) = (i as u32 % width + x0, i as u32 / width + y0);
+            assert_eq!(pixel, [x as u8, y as u8, 0xa5]);
+        }
+    }
+}
+
+#[test]
+fn embedded_inspectors_dispatch_a_bound_command_only_once() {
+    let mut s = Desktop::new();
+    s.app.show_debugger = true;
+    // Legacy profiles can bind more than one action to the same key.
+    let pictures = s._profile.path().join("pictures");
+    s.app.ui_config.screenshot_directory = Some(pictures.clone());
+    s.app
+        .keybinds
+        .assign(RebindTarget::Screenshot, Some(egui::Key::P));
+    s.size = desktop::DEVELOP;
+    s.stop(DebuggerPauseReason::Manual);
+    s.settle();
+    s.key(egui::Key::P);
+    assert!(!s.app.paused);
+    assert_eq!(pictures.read_dir().unwrap().count(), 1);
+    s.key(egui::Key::P);
+    assert!(s.app.paused);
+}
+
+#[test]
+fn controls_swap_unbind_and_cancel_without_stealing_shortcuts() {
+    use egui::Key;
+    let mut s = Desktop::new();
+    s.view = View::Settings;
+    s.size = vec2(700.0, 520.0);
+    s.app.show_options = true;
+    s.app.options_tab = OptionsTab::Controls;
+    s.settle();
+    s.click("S");
+    s.key(Key::F5);
+    s.label("F5 is an application shortcut. Choose another key.");
+    s.key(Key::Escape);
+    assert!(s.app.rebinding.is_none());
+    assert!(s.app.states.pending.is_none());
+    assert_eq!(s.app.keybinds, KeyBindings::default());
+    s.click("S");
+    s.key(Key::A);
+    s.label("Swap keys");
+    assert_eq!(s.app.keybinds, KeyBindings::default());
+    s.click("Swap keys");
+    let a = RebindTarget::Joypad(0x10);
+    let b = RebindTarget::Joypad(0x20);
+    assert_eq!(s.app.keybinds.key(a), Some(Key::S));
+    assert_eq!(s.app.keybinds.key(b), Some(Key::A));
+    s.click("S");
+    s.click("Unbind");
+    assert_eq!(s.app.keybinds.key(a), None);
+    s.click("F12");
+    s.key(Key::Semicolon);
+    let restored = KeyBindings::load_from_file(&s.app.keybinds_path);
+    assert_eq!(restored, s.app.keybinds);
+    assert_eq!(restored.key(RebindTarget::Screenshot), Some(Key::Semicolon));
+    s.click("Restore defaults");
+    assert_eq!(
+        KeyBindings::load_from_file(&s.app.keybinds_path),
+        KeyBindings::default()
+    );
+    s.click("Unbound");
+    s.click("Use Escape to quit");
+    assert!(s.app.keybinds.escape_quits());
+    s.click("Escape");
+    s.click("Unbind");
+    assert!(!s.app.keybinds.escape_quits());
+}
+
+#[test]
+fn frame_rate_starts_at_the_measured_rate_and_excludes_pauses() {
+    let mut screen = Desktop::new();
+    let app = &mut screen.app;
+    app.current_fps = 0.0;
+    let start = app.last_fps_update;
+    for (seconds, frames, paused, expected) in [
+        (1, 60, false, 60.0),
+        (200, 1, true, 0.0),
+        (201, 30, false, 30.0),
+    ] {
+        app.frame_count_since_update = frames;
+        app.paused = paused;
+        app.update_frame_rate(start + Duration::from_secs(seconds));
+        assert_eq!(app.current_fps, expected);
+        assert_eq!(app.frame_count_since_update, 0);
+    }
+}
+
+#[test]
+fn picture_only_is_temporary_and_can_always_be_left_with_the_keyboard() {
+    use egui::{Key, Modifiers};
+    let mut screen = Desktop::new();
+    screen.app.ui_config.preferences.show_status = false;
+    screen.settle();
+    let mut command = Modifiers::COMMAND;
+    if cfg!(target_os = "macos") {
+        command.mac_cmd = true;
+    } else {
+        command.ctrl = true;
+    }
+    for exit in [Key::Escape, Key::Num1, Key::Num3, Key::Num2] {
+        screen.shortcut(command, Key::Num3);
+        assert!(screen.app.picture_only && !screen.app.chrome().menu);
+        assert_eq!(screen.app.chrome().min_size(), vec2(160.0, 144.0));
+        screen.size = screen.app.chrome().play_size((160, 144), 2);
+        screen.settle();
+        screen.shortcut(
+            if exit == Key::Escape {
+                Modifiers::NONE
+            } else {
+                command
+            },
+            exit,
+        );
+        assert!(!screen.app.picture_only && !screen.app.show_game_menu);
+        assert!(!screen.app.chrome().status);
+        assert_eq!(screen.app.chrome().min_size(), vec2(320.0, 168.0));
+    }
+    assert_eq!(
+        screen.app.ui_config.preferences.workspace,
+        Workspace::Develop
+    );
+    assert!(!screen.app.action_enabled(Action::PictureOnly));
+}
+
+#[test]
+fn moving_between_inspectors_keeps_auto_pause_separate_from_manual_stops() {
+    let mut s = Desktop::new();
+    s.app.ui_config.preferences.pause_on_focus_loss = true;
+    let focus = |s: &mut Desktop, root: bool, tool: bool| {
+        let mut input = egui::RawInput {
+            focused: root,
+            ..Default::default()
+        };
+        input
+            .viewports
+            .entry(develop::panel_viewport(Panel::Profiler))
+            .or_default()
+            .focused = Some(tool);
+        s.output
+            .append(s.ctx.run_ui(input, |ui| s.app.update_focus_pause(ui.ctx())));
+    };
+    focus(&mut s, false, true);
+    assert!(!s.app.focus_paused);
+    focus(&mut s, false, false);
+    assert!(s.app.focus_paused && !s.app.paused);
+    focus(&mut s, false, false);
+    s.stop(DebuggerPauseReason::Manual);
+    focus(&mut s, true, false);
+    assert!(s.app.paused && !s.app.focus_paused);
+    let changes = s
+        .commands
+        .try_iter()
+        .filter_map(|cmd| match cmd {
+            EmuCommand::SuspendForFocus(suspend) => Some(suspend),
+            _ => None,
+        })
+        .collect::<Vec<_>>();
+    assert_eq!(changes, [true, false]);
+}
+
+#[test]
+fn a_failed_battery_write_preserves_the_game_during_reload_close_and_exit() {
+    let mut screen = Desktop::new();
+    let dir = screen.app.ui_config_path.parent().unwrap().to_owned();
+    std::fs::create_dir_all(&dir).unwrap();
+    let path = dir.join("battery.gb");
+    let mut rom = vec![0; 0x8000];
+    rom[0x147] = 3;
+    rom[0x149] = 2;
+    std::fs::write(&path, rom).unwrap();
+    let cart = Cartridge::from_file(&path).unwrap();
+    screen.app.gb.lock().unwrap().load_cart(cart);
+    screen.app.current_rom_path = Some(path.clone());
+    // A directory at the save file destination gives a real, repeatable
+    // replacement error on Windows, macOS and Linux, even as root.
+    let save = path.with_extension("sav");
+    std::fs::create_dir(&save).unwrap();
+    for (change, exit) in [
+        (rom::Change::Open(path.clone()), false),
+        (rom::Change::Close, false),
+        (rom::Change::Quit, true),
+    ] {
+        screen.app.begin_rom_change(change);
+        screen.flush_rom();
+        assert_eq!(screen.app.current_rom_path.as_ref(), Some(&path));
+        assert!(screen.app.loading.is_none());
+        assert!(screen.app.paused);
+        assert!(
+            matches!(&screen.app.problem, Some(Problem::Battery {quitting,..}) if *quitting == exit)
+        );
+        assert!(screen.app.quit == rom::Quit::Idle);
+        screen.settle();
+        screen.label("Could not save game progress");
+        screen.click(if exit { "Cancel" } else { "Close" });
+        assert!(screen.app.problem.is_none());
+    }
+    std::fs::remove_dir(&save).unwrap();
+    screen.app.begin_rom_change(rom::Change::Close);
+    screen.flush_rom();
+    assert_eq!(std::fs::metadata(save).unwrap().len(), 8192);
+    assert!(screen.app.current_rom_path.is_none());
+}

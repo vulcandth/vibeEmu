@@ -4,6 +4,10 @@ use std::{backtrace::Backtrace, io::Write, path::PathBuf};
 use vibe_emu_core::{gameboy::GameBoy, hardware::Model};
 
 #[derive(Clone, Copy, Debug)]
+#[expect(
+    dead_code,
+    reason = "the panic report uses all fields via pretty-printed Debug"
+)]
 struct MachineContext {
     operation: &'static str,
     model: Model,
@@ -154,11 +158,11 @@ mod tests {
 
     #[test]
     fn panic_report_contains_state_even_while_emulator_is_locked() {
-        let directory =
-            std::env::temp_dir().join(format!("vibeemu-panic-probe-{}", std::process::id()));
+        let profile = crate::test_profile();
+        let directory = profile.path();
         let output = std::process::Command::new(std::env::current_exe().unwrap())
             .args(["--exact", "crash_report::tests::panic_probe", "--nocapture"])
-            .env("VIBEEMU_PANIC_TEST_DIR", &directory)
+            .env("VIBEEMU_PANIC_TEST_DIR", directory)
             .output()
             .unwrap();
         assert!(!output.status.success());
@@ -173,21 +177,16 @@ mod tests {
             assert!(text.contains("0x7123"));
             assert!(text.contains("regression panic checkpoint"));
             found = true;
-            std::fs::remove_file(path).unwrap();
         }
         assert!(found);
-        std::fs::remove_dir(directory.join("crashes")).unwrap();
-        std::fs::remove_dir(directory).unwrap();
     }
 
     #[test]
     fn reports_never_replace_existing_evidence() {
-        let path =
-            std::env::temp_dir().join(format!("vibeemu-panic-test-{}.log", std::process::id()));
-        let _ = std::fs::remove_file(&path);
+        let profile = crate::test_profile();
+        let path = profile.path().join("report.log");
         write_report(path.clone(), b"original").unwrap();
         assert!(write_report(path.clone(), b"replacement").is_err());
         assert_eq!(std::fs::read(&path).unwrap(), b"original");
-        std::fs::remove_file(path).unwrap();
     }
 }

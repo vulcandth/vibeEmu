@@ -63,6 +63,8 @@ mod tests {
 #[derive(Clone, Debug, Default)]
 pub struct PpuSnapshot {
     pub frame_counter: u64,
+    pub native_color: bool,
+    pub dmg_colors: [u32; 4],
     pub cgb: bool,
 
     pub lcdc: u8,
@@ -104,6 +106,7 @@ impl PpuSnapshot {
 #[derive(Clone, Debug, Default)]
 pub struct UiSnapshot {
     pub cpu: CpuSnapshot,
+    pub sound: Option<std::sync::Arc<crate::sound::Snapshot>>,
     pub ppu: PpuSnapshot,
     pub debugger: DebuggerSnapshot,
 }
@@ -116,8 +119,6 @@ pub struct DebuggerSnapshot {
     pub active_rom_bank: u16,
     pub lower_rom_bank: u16,
     pub boot_mapped: bool,
-    pub disassembly_base: u16,
-    pub disassembly_bytes: Vec<u8>,
     pub stack_base: u16,
     pub stack_bytes: Vec<u8>,
     pub cgb_mode: bool,
@@ -126,7 +127,7 @@ pub struct DebuggerSnapshot {
     pub sram_bank: u8,
     pub sram_enabled: bool,
 
-    /// Full $0000-$FFFF memory image while paused. This is used for the virtualized
+    /// Passive $0000-$FFFF memory image for the debugger. This is used for the virtualized
     /// full-address-space disassembly view.
     pub mem_image: Option<Box<[u8; 0x10000]>>,
 }
@@ -140,8 +141,6 @@ impl Default for DebuggerSnapshot {
             active_rom_bank: 1,
             lower_rom_bank: 0,
             boot_mapped: false,
-            disassembly_base: 0,
-            disassembly_bytes: vec![0; 0x200],
             stack_base: 0,
             stack_bytes: vec![0; 0x40],
             cgb_mode: false,
@@ -168,6 +167,21 @@ impl UiSnapshot {
         }
     }
 
+    pub fn rom_range_bank(&self, start: u16, end: u16) -> Option<u16> {
+        if start > end || (start >> 14) != (end >> 14) {
+            return None;
+        }
+        // Even if both ends map to ROM0, the CGB boot ROM can cover
+        // part of the interval between them.
+        if self.debugger.boot_mapped && self.debugger.cgb_mode && start < 0x900 && end >= 0x200 {
+            return None;
+        }
+        match self.breakpoint_bank(start) {
+            BankMatch::Rom(bank) => Some(bank),
+            _ => None,
+        }
+    }
+
     /// Capture passive inspection data; this must never perform CPU bus reads.
     pub fn from_gb(gb: &GameBoy, paused: bool) -> Self {
         let view = gb.inspect();
@@ -178,6 +192,8 @@ impl UiSnapshot {
         };
         let ppu_snap = PpuSnapshot {
             frame_counter: gb.frame(FrameSource::Lcd).number(),
+            native_color: video.native_color,
+            dmg_colors: view.dmg_palette(),
             cgb: gb.model().is_cgb(),
             lcdc: view.peek(0xff40),
             stat: view.peek(0xff41),
@@ -212,14 +228,11 @@ impl UiSnapshot {
         let cgb_mode = gb.model().is_cgb();
         let vram_bank = video.bank;
         let wram_bank = view.wram_bank();
-        let mem_image = paused.then(|| {
-            let mut image = Box::new([0u8; 0x10000]);
-            view.read(0, &mut image[..]);
-            image
-        });
-        let disassembly_base = cpu.pc.saturating_sub(0x40);
-        let mut disassembly_bytes = vec![0; 0x200];
-        view.read(disassembly_base, &mut disassembly_bytes);
+        // Passive reads keep the running Memory and Disassembly panels in
+        // the same mapping and CPU step as Registers. Editing still needs pause.
+        let mut image = Box::new([0u8; 0x10000]);
+        view.read(0, &mut image[..]);
+        let mem_image = Some(image);
         let stack_base = cpu.sp;
         let mut stack_bytes = vec![0; 0x40];
         view.read(stack_base, &mut stack_bytes);
@@ -231,8 +244,6 @@ impl UiSnapshot {
             lower_rom_bank,
             boot_mapped: view.boot_mapped(),
             active_rom_bank,
-            disassembly_base,
-            disassembly_bytes,
             stack_base,
             stack_bytes,
             cgb_mode,
@@ -245,6 +256,7 @@ impl UiSnapshot {
 
         Self {
             cpu,
+            sound: crate::sound::Snapshot::capture(gb).map(std::sync::Arc::new),
             ppu: ppu_snap,
             debugger: dbg,
         }

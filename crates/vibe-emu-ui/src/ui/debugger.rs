@@ -1,5 +1,6 @@
 use crate::ui::{
-    code_data::{CellKind, CodeDataTracker, ExecutedInstruction},
+    code_data::{CodeDataTracker, ExecutedInstruction},
+    condition::Condition,
     snapshot::UiSnapshot,
 };
 use std::{
@@ -17,52 +18,48 @@ pub struct BreakpointSpec {
     pub addr: u16,
 }
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub struct DebuggerRunToRequest {
-    pub target: BreakpointSpec,
-    pub ignore_breakpoints: bool,
+impl BreakpointSpec {
+    pub(crate) fn mapped(self, snapshot: &UiSnapshot) -> bool {
+        self.bank == BankMatch::Any || self.bank == snapshot.breakpoint_bank(self.addr)
+    }
 }
 
-#[derive(Debug, Clone)]
-struct CachedDisassembly {
-    key: DisasmCacheKey,
-    addr_to_row: Vec<u32>,
-    rows: Vec<DisasmRow>,
+#[derive(Default, Debug, Clone)]
+struct Options {
+    enabled: bool,
+    condition: Option<Condition>,
 }
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-struct DisasmCacheKey {
-    active_rom_bank: u16,
-    cgb_mode: bool,
-    vram_bank: u8,
-    wram_bank: u8,
-    sram_bank: u8,
-    sram_enabled: bool,
-    sym_revision: u64,
-    analysis_revision: u64,
+/// Only enabled rules are forwarded to the worker. Temporary run targets
+/// have their own lifetime and are independent of these conditions.
+#[derive(Clone, Debug)]
+pub(crate) struct BreakpointRule {
+    pub point: BreakpointSpec,
+    pub condition: Option<Condition>,
 }
 
-#[derive(Debug, Clone)]
-struct DisasmRow {
-    addr: u16,
-    bp_bank: BankMatch,
-    display_bank: u16,
-    label: Option<String>,
-    bytes: String,
-    text: String,
-    len: u16,
+impl From<BreakpointSpec> for BreakpointRule {
+    fn from(point: BreakpointSpec) -> Self {
+        Self {
+            point,
+            condition: None,
+        }
+    }
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum DebuggerPauseReason {
     Manual,
     Step,
-    DebuggerFocus,
+    Frame,
+    Capture,
+    Fault,
     Breakpoint {
         bank: BankMatch,
         addr: u16,
     },
     Watchpoint {
+        id: u32,
         trigger: WatchpointTrigger,
         addr: u16,
         value: Option<u8>,
@@ -70,61 +67,57 @@ pub enum DebuggerPauseReason {
     },
 }
 
-#[derive(Debug, Default, Clone)]
-pub struct DebuggerState {
-    breakpoints: BTreeMap<BreakpointSpec, bool>,
-    add_breakpoint_hex: String,
-    goto_disasm: String,
-    cursor: Option<BreakpointSpec>,
-    sym: Option<RgbdsSymbols>,
-    sym_path: Option<PathBuf>,
-    status_line: Option<String>,
-    pending_scroll_to_pc: bool,
-    pending_scroll_to_addr: Option<u16>,
-    last_paused: bool,
-    last_pc: Option<u16>,
-    pause_reason: Option<DebuggerPauseReason>,
-    cached_disassembly: Option<CachedDisassembly>,
-    code_data: CodeDataTracker,
-    sym_revision: u64,
-    pending_focus_main: bool,
-    pending_breakpoints_sync: bool,
-    next_debug_cmd_id: u64,
-    pending_step_cmd_id: Option<u64>,
-    waiting_debug_cmd_id: Option<u64>,
-    pending_run_to: Option<DebuggerRunToRequest>,
-    pending_step_over: bool,
-    pending_run_to_cursor: bool,
-    pending_continue: bool,
-    pending_continue_no_break: bool,
-    pending_continue_ignore_once: Option<BreakpointSpec>,
-    pending_pause: bool,
-    pending_reload_symbols: bool,
-    pending_run_to_cursor_no_break: bool,
-    pending_step_out: bool,
-    pending_jump_to_cursor: bool,
-    pending_call_cursor: bool,
-    pending_jump_sp: bool,
-    pending_toggle_animate: bool,
-    pending_jump_to_addr: Option<u16>,
-    pending_call_addr: Option<u16>,
+impl DebuggerPauseReason {
+    pub(crate) fn is_exception(self) -> bool {
+        matches!(self, Self::Watchpoint { id, .. } if crate::exceptions::kind(id).is_some())
+    }
+}
+
+impl From<&WatchpointHit> for DebuggerPauseReason {
+    fn from(hit: &WatchpointHit) -> Self {
+        Self::Watchpoint {
+            id: hit.id,
+            trigger: hit.trigger,
+            addr: hit.addr,
+            value: hit.value,
+            pc: hit.pc,
+        }
+    }
+}
+
+// Cache the virtual list, not the decoded text. Changes to RAM, mapping or
+// manual alignment can create new rows even when the PC has not moved.
+#[derive(Clone, Debug)]
+struct DisassemblyIndex {
+    image: Box<[u8]>,
+    mapping: (u16, u16, bool, bool),
+    anchors: [u16; 3],
+    rows: std::sync::Arc<[(u16, bool)]>,
+}
+
+// A manual selection (including *:addr) carries its own bank. A stop at a
+// watchpoint origin needs the machine's mapping once the snapshot arrives.
+#[derive(Clone, Copy, Debug)]
+enum ScrollTo {
+    Pc,
+    Origin(u16),
+    Selection(BreakpointSpec),
 }
 
 #[derive(Debug, Default, Clone)]
-pub struct DebuggerUiActions {
-    pub request_pause: bool,
-    pub request_continue: bool,
-    pub request_continue_no_break: bool,
-    pub request_continue_ignore_once: Option<BreakpointSpec>,
-    pub request_step: Option<u64>,
-    pub request_run_to: Option<DebuggerRunToRequest>,
-    pub request_jump_to_cursor: Option<u16>,
-    pub request_call_cursor: Option<u16>,
-    pub request_jump_sp: bool,
-    pub request_focus_main: bool,
-    pub request_toggle_animate: bool,
-    pub breakpoints_updated: bool,
-    pub breakpoints: Vec<BreakpointSpec>,
+pub struct DebuggerState {
+    breakpoints: BTreeMap<BreakpointSpec, Options>,
+    cursor: Option<BreakpointSpec>,
+    history: Vec<BreakpointSpec>,
+    index: Option<DisassemblyIndex>,
+    pub focus_address: bool,
+    sym: Option<RgbdsSymbols>,
+    sym_path: Option<PathBuf>,
+    status_line: Option<String>,
+    pending_scroll: Option<ScrollTo>,
+    pause_reason: Option<DebuggerPauseReason>,
+    code_data: CodeDataTracker,
+    pending_breakpoints_sync: bool,
 }
 
 impl DebuggerState {
@@ -134,186 +127,80 @@ impl DebuggerState {
 
     pub fn set_pause_reason(&mut self, reason: DebuggerPauseReason) {
         self.pause_reason = Some(reason);
+        if reason != DebuggerPauseReason::Manual {
+            self.status_line = None;
+        }
+        // An access can stop *after* an instruction. Keep its origin visible,
+        // even if it branched. Interrupt-entry cycles have no instruction PC.
+        self.pending_scroll = Some(match reason {
+            DebuggerPauseReason::Breakpoint { bank, addr } => {
+                ScrollTo::Selection(BreakpointSpec { bank, addr })
+            }
+            DebuggerPauseReason::Watchpoint { pc: Some(pc), .. } => ScrollTo::Origin(pc),
+            _ => ScrollTo::Pc,
+        });
     }
 
     pub fn request_scroll_to_pc(&mut self) {
-        self.pending_scroll_to_pc = true;
-        self.pending_scroll_to_addr = None;
+        self.pending_scroll = Some(ScrollTo::Pc);
     }
 
-    pub fn take_pending_scroll(&mut self, pc: u16) -> Option<u16> {
-        if self.pending_scroll_to_pc {
-            self.pending_scroll_to_pc = false;
-            return Some(pc);
-        }
-        self.pending_scroll_to_addr.take()
+    pub fn has_pending_target(&self) -> bool {
+        matches!(
+            self.pending_scroll,
+            Some(ScrollTo::Origin(_) | ScrollTo::Selection(_))
+        )
     }
 
-    pub fn note_breakpoint_hit(&mut self, bank: BankMatch, addr: u16) {
-        self.pause_reason = Some(DebuggerPauseReason::Breakpoint { bank, addr });
-        self.pending_scroll_to_addr = Some(addr);
-        self.pending_scroll_to_pc = false;
-    }
-
-    pub fn note_watchpoint_hit(&mut self, hit: &WatchpointHit) {
-        self.pause_reason = Some(DebuggerPauseReason::Watchpoint {
-            trigger: hit.trigger,
-            addr: hit.addr,
-            value: hit.value,
-            pc: hit.pc,
-        });
-        self.pending_scroll_to_addr = Some(hit.addr);
-        self.pending_scroll_to_pc = false;
-    }
-
-    pub fn ack_debug_cmd(&mut self, cmd_id: u64) {
-        if self.waiting_debug_cmd_id == Some(cmd_id) {
-            self.waiting_debug_cmd_id = None;
-        }
-    }
-
-    pub fn request_pause(&mut self) {
-        self.pending_pause = true;
-        self.pending_scroll_to_pc = true;
-    }
-
-    pub fn request_step(&mut self) {
-        if self.waiting_debug_cmd_id.is_some() {
-            return;
-        }
-
-        let cmd_id = self.next_debug_cmd_id;
-        self.next_debug_cmd_id = self.next_debug_cmd_id.wrapping_add(1);
-        self.pending_step_cmd_id = Some(cmd_id);
-        self.waiting_debug_cmd_id = Some(cmd_id);
-        self.pause_reason = Some(DebuggerPauseReason::Step);
-        self.pending_scroll_to_pc = true;
-    }
-
-    pub fn request_step_over(&mut self) {
-        if self.waiting_debug_cmd_id.is_some() {
-            return;
-        }
-        self.pending_step_over = true;
-        self.pending_scroll_to_pc = true;
-    }
-
-    pub fn request_run_to_cursor(&mut self) {
-        if self.waiting_debug_cmd_id.is_some() {
-            return;
-        }
-        self.pending_run_to_cursor = true;
-        self.pending_run_to_cursor_no_break = false;
-    }
-
-    pub fn request_run_to_cursor_no_break(&mut self) {
-        if self.waiting_debug_cmd_id.is_some() {
-            return;
-        }
-        self.pending_run_to_cursor = false;
-        self.pending_run_to_cursor_no_break = true;
-    }
-
-    fn request_continue(&mut self) {
-        self.pending_continue = true;
-        self.pending_continue_no_break = false;
-        self.pending_continue_ignore_once = None;
-        self.pause_reason = None;
-    }
-
-    fn request_continue_no_break(&mut self) {
-        self.pending_continue = false;
-        self.pending_continue_no_break = true;
-        self.pending_continue_ignore_once = None;
-        self.pause_reason = None;
-    }
-
-    fn request_continue_ignore_once(&mut self, bp: BreakpointSpec) {
-        self.pending_continue = false;
-        self.pending_continue_no_break = false;
-        self.pending_continue_ignore_once = Some(bp);
-        self.pause_reason = None;
-    }
-
-    pub fn request_continue_and_focus_main(&mut self) {
-        self.pending_continue = true;
-        self.pending_continue_no_break = false;
-        self.pending_continue_ignore_once = None;
-        self.pending_focus_main = true;
-        self.pause_reason = None;
-    }
-
-    pub fn request_continue_no_break_and_focus_main(&mut self) {
-        self.pending_continue = false;
-        self.pending_continue_no_break = true;
-        self.pending_continue_ignore_once = None;
-        self.pending_focus_main = true;
-        self.pause_reason = None;
-    }
-
-    pub fn request_run_not_this_break_and_focus_main(&mut self) {
-        if self.waiting_debug_cmd_id.is_some() {
-            return;
-        }
-
-        let Some(DebuggerPauseReason::Breakpoint { bank, addr }) = self.pause_reason else {
-            self.status_line = Some("Not paused at a breakpoint".to_string());
-            return;
+    /// Resolve a stop against the fresh snapshot only once, so the keyboard
+    /// and the highlight always act on exactly the same logical location.
+    pub fn take_pending_scroll(&mut self, snapshot: &UiSnapshot) -> Option<u16> {
+        let requested = self.pending_scroll.take()?;
+        let mapped = |addr| BreakpointSpec {
+            addr,
+            bank: snapshot.breakpoint_bank(addr),
         };
-
-        self.request_continue_ignore_once(BreakpointSpec { bank, addr });
-        self.pending_focus_main = true;
+        let point = match requested {
+            ScrollTo::Selection(bp) if bp.mapped(snapshot) => bp,
+            ScrollTo::Origin(addr) => mapped(addr),
+            _ => mapped(snapshot.cpu.pc),
+        };
+        self.cursor = Some(point);
+        Some(point.addr)
     }
 
-    pub fn request_step_out(&mut self) {
-        if self.waiting_debug_cmd_id.is_some() {
-            return;
+    pub fn watchpoint_origin(&self) -> Option<u16> {
+        match self.pause_reason {
+            Some(DebuggerPauseReason::Watchpoint { pc, .. }) => pc,
+            _ => None,
         }
-        self.pending_step_out = true;
     }
 
-    pub fn request_jump_to_cursor(&mut self) {
-        if self.waiting_debug_cmd_id.is_some() {
-            return;
-        }
-        self.pending_jump_to_cursor = true;
+    pub fn resume(&mut self) {
+        self.pause_reason = None;
     }
 
-    pub fn request_call_cursor(&mut self) {
-        if self.waiting_debug_cmd_id.is_some() {
-            return;
-        }
-        self.pending_call_cursor = true;
-    }
-
-    pub fn request_jump_sp(&mut self) {
-        if self.waiting_debug_cmd_id.is_some() {
-            return;
-        }
-        self.pending_jump_sp = true;
-    }
-
-    pub fn request_toggle_animate(&mut self) {
-        self.pending_toggle_animate = true;
-    }
-
-    pub fn breakpoints(&self) -> impl Iterator<Item = BreakpointSpec> + '_ {
-        self.breakpoints
-            .iter()
-            .filter_map(|(&bp, &enabled)| enabled.then_some(bp))
-    }
-
-    pub fn set_breakpoints_from_emu(
-        &mut self,
-        breakpoints: impl IntoIterator<Item = BreakpointSpec>,
-    ) {
-        self.breakpoints = breakpoints.into_iter().map(|bp| (bp, true)).collect();
-        self.pending_breakpoints_sync = false;
+    pub fn take_breakpoint_update(&mut self) -> Option<Vec<BreakpointRule>> {
+        std::mem::take(&mut self.pending_breakpoints_sync).then(|| {
+            self.breakpoints
+                .iter()
+                .filter(|(_, slot)| slot.enabled)
+                .map(|(&point, slot)| BreakpointRule {
+                    point,
+                    condition: slot.condition.clone(),
+                })
+                .collect()
+        })
     }
 
     pub fn load_symbols_for_rom_path(&mut self, rom_path: Option<&Path>) {
         // A new machine must not inherit inferred code boundaries from the last ROM.
-        self.code_data = CodeDataTracker::new();
+        self.code_data = CodeDataTracker::default();
+        self.index = None;
+        self.cursor = None;
+        self.history.clear();
+        self.pause_reason = None;
+        self.request_scroll_to_pc();
         let Some(rom_path) = rom_path else {
             self.sym = None;
             self.sym_path = None;
@@ -321,95 +208,36 @@ impl DebuggerState {
         };
 
         let sym_path = rom_path.with_extension("sym");
-        self.sym_path = Some(sym_path.clone());
-        match fs::read_to_string(&sym_path) {
+        self.read_symbols(sym_path);
+    }
+
+    fn read_symbols(&mut self, path: PathBuf) {
+        self.index = None;
+        let name = path.file_name().unwrap_or_default().to_string_lossy();
+        match fs::read_to_string(&path) {
             Ok(text) => match RgbdsSymbols::parse(&text) {
                 Ok(sym) => {
                     self.status_line = Some(format!(
-                        "Loaded symbols: {}",
-                        sym_path.file_name().unwrap_or_default().to_string_lossy()
+                        "{} from {name}",
+                        crate::desktop::count(sym.by_name.len(), "symbol", "symbols")
                     ));
                     self.sym = Some(sym);
-                    self.sym_revision = self.sym_revision.wrapping_add(1);
-                    self.cached_disassembly = None;
                 }
                 Err(e) => {
                     self.sym = None;
-                    self.status_line = Some(format!("Symbol parse failed: {e}"));
-                    self.sym_revision = self.sym_revision.wrapping_add(1);
-                    self.cached_disassembly = None;
-                }
-            },
-            Err(_) => {
-                self.sym = None;
-                self.status_line = Some("No .sym file found".to_string());
-                self.sym_revision = self.sym_revision.wrapping_add(1);
-                self.cached_disassembly = None;
-            }
-        }
-    }
-
-    pub fn take_actions(&mut self) -> DebuggerUiActions {
-        let out = DebuggerUiActions {
-            request_pause: self.pending_pause,
-            request_continue: self.pending_continue,
-            request_continue_no_break: self.pending_continue_no_break,
-            request_continue_ignore_once: self.pending_continue_ignore_once.take(),
-            request_step: self.pending_step_cmd_id.take(),
-            request_run_to: self.pending_run_to.take(),
-            request_jump_to_cursor: self.pending_jump_to_addr.take(),
-            request_call_cursor: self.pending_call_addr.take(),
-            request_jump_sp: self.pending_jump_sp,
-            request_focus_main: self.pending_focus_main,
-            request_toggle_animate: self.pending_toggle_animate,
-            breakpoints_updated: self.pending_breakpoints_sync,
-            breakpoints: self.breakpoints().collect(),
-        };
-
-        self.pending_pause = false;
-        self.pending_continue = false;
-        self.pending_continue_no_break = false;
-        self.pending_jump_sp = false;
-        self.pending_toggle_animate = false;
-        self.pending_focus_main = false;
-        self.pending_breakpoints_sync = false;
-
-        if self.pending_reload_symbols {
-            self.pending_reload_symbols = false;
-            if let Some(path) = self.sym_path.clone() {
-                self.reload_symbols_from_path(&path);
-            }
-        }
-
-        out
-    }
-
-    fn reload_symbols_from_path(&mut self, sym_path: &Path) {
-        match fs::read_to_string(sym_path) {
-            Ok(text) => match RgbdsSymbols::parse(&text) {
-                Ok(sym) => {
-                    self.sym = Some(sym);
-                    self.sym_revision = self.sym_revision.wrapping_add(1);
-                    self.cached_disassembly = None;
-                    self.status_line = Some(format!(
-                        "Reloaded symbols: {}",
-                        sym_path.file_name().unwrap_or_default().to_string_lossy()
-                    ));
-                }
-                Err(e) => {
-                    self.sym = None;
-                    self.sym_revision = self.sym_revision.wrapping_add(1);
-                    self.cached_disassembly = None;
-                    self.status_line = Some(format!("Symbol parse failed: {e}"));
+                    self.status_line = Some(format!("Could not parse {name}: {e}"));
                 }
             },
             Err(e) => {
                 self.sym = None;
-                self.sym_revision = self.sym_revision.wrapping_add(1);
-                self.cached_disassembly = None;
-                self.status_line = Some(format!("Failed to read .sym: {e}"));
+                self.status_line = Some(if e.kind() == std::io::ErrorKind::NotFound {
+                    format!("No symbols • {name} not found")
+                } else {
+                    format!("Could not read {name}: {e}")
+                });
             }
         }
+        self.sym_path = Some(path);
     }
 
     pub fn status_line(&self) -> Option<&str> {
@@ -421,11 +249,28 @@ impl DebuggerState {
     }
 
     pub fn add_breakpoint(&mut self, bp: BreakpointSpec) {
-        let should_sync = self.breakpoints.get(&bp).copied() != Some(true);
-        self.breakpoints.insert(bp, true);
-        if should_sync {
-            self.pending_breakpoints_sync = true;
-        }
+        let slot = self.breakpoints.entry(bp).or_default();
+        self.pending_breakpoints_sync |= !slot.enabled;
+        slot.enabled = true;
+    }
+
+    pub fn condition(&self, bp: &BreakpointSpec) -> Option<&str> {
+        self.breakpoints
+            .get(bp)?
+            .condition
+            .as_ref()
+            .map(Condition::text)
+    }
+
+    /// An edit is applied as one change, so a failed edit can never make an
+    /// existing breakpoint unconditional or accidentally re-enable it.
+    pub fn set_condition(&mut self, bp: BreakpointSpec, condition: Option<Condition>) {
+        let slot = self.breakpoints.entry(bp).or_insert_with(|| Options {
+            enabled: true,
+            condition: None,
+        });
+        slot.condition = condition;
+        self.pending_breakpoints_sync = true;
     }
 
     pub fn remove_breakpoint(&mut self, bp: &BreakpointSpec) {
@@ -435,13 +280,9 @@ impl DebuggerState {
     }
 
     pub fn toggle_breakpoint(&mut self, bp: BreakpointSpec) {
-        if let Some(slot) = self.breakpoints.get_mut(&bp) {
-            *slot = !*slot;
-            self.pending_breakpoints_sync = true;
-        } else {
-            self.breakpoints.insert(bp, true);
-            self.pending_breakpoints_sync = true;
-        }
+        let slot = self.breakpoints.entry(bp).or_default();
+        slot.enabled = !slot.enabled;
+        self.pending_breakpoints_sync = true;
     }
 
     pub fn clear_breakpoints(&mut self) {
@@ -452,11 +293,13 @@ impl DebuggerState {
     }
 
     pub fn has_breakpoint(&self, bp: &BreakpointSpec) -> Option<bool> {
-        self.breakpoints.get(bp).copied()
+        self.breakpoints.get(bp).map(|slot| slot.enabled)
     }
 
     pub fn all_breakpoints(&self) -> impl Iterator<Item = (&BreakpointSpec, &bool)> {
-        self.breakpoints.iter()
+        self.breakpoints
+            .iter()
+            .map(|(bp, slot)| (bp, &slot.enabled))
     }
 
     pub fn set_cursor(&mut self, bp: BreakpointSpec) {
@@ -491,182 +334,130 @@ impl DebuggerState {
         parse_breakpoint_input(input, snapshot, self.sym.as_ref())
     }
 
-    pub fn goto_address(&mut self, input: &str, snapshot: &UiSnapshot) {
-        let trimmed = input.trim();
-        if trimmed.is_empty() {
-            return;
+    pub fn go_to(&mut self, point: BreakpointSpec, snapshot: &UiSnapshot) -> bool {
+        if !point.mapped(snapshot) {
+            self.status_line = Some(format!(
+                "Bank {:02X} is not mapped at ${:04X}. Set a breakpoint there to catch it.",
+                point.bank, point.addr
+            ));
+            return false;
         }
-
-        let mut found: Option<(Option<u16>, u16)> = None;
-
-        if let Some(sym) = self.sym.as_ref()
-            && let Some((bank, addr)) = sym.lookup_name(trimmed)
-        {
-            found = Some((Some(bank), addr));
-        }
-
-        if found.is_none() {
-            let t = trimmed.trim_start_matches("0x").trim_start_matches('$');
-            if let Ok(addr) = u16::from_str_radix(t, 16) {
-                found = Some((None, addr));
+        let previous = self.cursor.unwrap_or_else(|| BreakpointSpec {
+            bank: snapshot.breakpoint_bank(snapshot.cpu.pc),
+            addr: snapshot.cpu.pc,
+        });
+        if previous != point && self.history.last() != Some(&previous) {
+            if self.history.len() == 64 {
+                self.history.remove(0);
             }
+            self.history.push(previous);
         }
+        self.status_line = None;
+        self.cursor = Some(point);
+        self.pending_scroll = Some(ScrollTo::Selection(point));
+        true
+    }
 
-        let Some((bank, addr)) = found else {
-            self.status_line = Some(format!("Unknown symbol/address: {trimmed}"));
-            return;
-        };
+    pub fn can_go_back(&self) -> bool {
+        !self.history.is_empty()
+    }
 
-        if let Some(bank) = bank {
-            if (0x4000..=0x7FFF).contains(&addr) && bank != snapshot.debugger.active_rom_bank {
-                self.status_line = Some(format!(
-                    "Symbol is in ROM bank {bank:02X}, active bank is {:02X} (view may not match)",
-                    snapshot.debugger.active_rom_bank
-                ));
-            } else {
+    pub fn go_back(&mut self, snapshot: &UiSnapshot) {
+        while let Some(previous) = self.history.pop() {
+            if previous.mapped(snapshot) {
+                self.cursor = Some(previous);
+                self.pending_scroll = Some(ScrollTo::Selection(previous));
                 self.status_line = None;
+                break;
             }
-        } else {
-            self.status_line = None;
         }
+    }
 
-        self.pending_scroll_to_addr = Some(addr);
+    pub fn goto_address(&mut self, input: &str, snapshot: &UiSnapshot) -> bool {
+        let Some(point) = self.parse_breakpoint_input(input, snapshot) else {
+            self.status_line = Some(format!("Unknown symbol or address: {input}"));
+            return false;
+        };
+        self.go_to(point, snapshot)
     }
 
     pub fn reload_symbols(&mut self) {
-        if let Some(sym_path) = self.sym_path.clone() {
-            self.reload_symbols_from_path(&sym_path);
+        if let Some(path) = self.sym_path.clone() {
+            self.read_symbols(path);
         }
-    }
-
-    pub fn invalidate_disasm_cache(&mut self) {
-        self.cached_disassembly = None;
     }
 
     pub fn set_status(&mut self, status: String) {
         self.status_line = Some(status);
     }
 
-    pub fn handle_step_over_request(
-        &mut self,
-        paused: bool,
-        pc: u16,
-        mut memory: impl FnMut(u16) -> u8,
-        snapshot: &UiSnapshot,
-    ) {
-        if !self.pending_step_over || !paused {
-            return;
+    /// Apply a session-only display annotation. A selection must live entirely
+    /// within one visible ROM window. Boot overlays and RAM are excluded.
+    pub fn mark_data(&mut self, snap: &UiSnapshot, start: u16, end: u16, marked: bool) -> bool {
+        let Some(bank) = snap.rom_range_bank(start, end) else {
+            return false;
+        };
+        self.code_data.mark_data(bank, start, end, marked);
+        self.index = None;
+        true
+    }
+
+    pub fn is_data(&self, snap: &UiSnapshot, addr: u16) -> bool {
+        matches!(snap.breakpoint_bank(addr), BankMatch::Rom(bank) if self.code_data.is_data(bank, addr))
+    }
+
+    /// A multi-byte opcode truncated by a data boundary must not appear to
+    /// consume bytes from the table, even if its first byte was unmarked.
+    pub fn display_data(&self, snap: &UiSnapshot, addr: u16, opcode: u8) -> bool {
+        if addr >= 0x8000 {
+            return false;
         }
-        self.pending_step_over = false;
+        let size = u16::from(super::code_data::sm83_instr_len(opcode));
+        (addr..addr + size).any(|a| self.is_data(snap, a))
+    }
 
-        let opcode = memory(pc);
-
-        let should_step_over = matches!(
-            opcode,
-            0xC4 | 0xCC
-                | 0xCD
-                | 0xD4
-                | 0xDC
-                | 0xC7
-                | 0xCF
-                | 0xD7
-                | 0xDF
-                | 0xE7
-                | 0xEF
-                | 0xF7
-                | 0xFF
+    pub fn disassembly_rows(
+        &mut self,
+        snapshot: &UiSnapshot,
+        image: &[u8],
+        anchors: [u16; 3],
+    ) -> std::sync::Arc<[(u16, bool)]> {
+        let dbg = &snapshot.debugger;
+        let mapping = (
+            dbg.lower_rom_bank,
+            dbg.active_rom_bank,
+            dbg.boot_mapped,
+            dbg.cgb_mode,
         );
-
-        if should_step_over {
-            let next_pc = pc.wrapping_add(3);
-            let bank = bp_bank_for_addr(next_pc, snapshot);
-            self.pending_run_to = Some(DebuggerRunToRequest {
-                target: BreakpointSpec {
-                    bank,
-                    addr: next_pc,
-                },
-                ignore_breakpoints: false,
-            });
-        } else {
-            self.request_step();
+        if let Some(index) = &self.index
+            && index.mapping == mapping
+            && index.anchors == anchors
+            && index.image.as_ref() == image
+        {
+            return index.rows.clone();
         }
-    }
-
-    pub fn handle_run_to_cursor_request(&mut self, paused: bool) {
-        if !paused {
-            return;
-        }
-
-        if self.pending_run_to_cursor || self.pending_run_to_cursor_no_break {
-            let ignore_bp = self.pending_run_to_cursor_no_break;
-            self.pending_run_to_cursor = false;
-            self.pending_run_to_cursor_no_break = false;
-
-            if let Some(cursor) = self.cursor {
-                self.pending_run_to = Some(DebuggerRunToRequest {
-                    target: cursor,
-                    ignore_breakpoints: ignore_bp,
-                });
-            } else {
-                self.status_line = Some("No cursor set".to_string());
-            }
-        }
-    }
-
-    pub fn handle_step_out_request(
-        &mut self,
-        paused: bool,
-        sp: u16,
-        mut memory: impl FnMut(u16) -> u8,
-        snapshot: &UiSnapshot,
-    ) {
-        if !self.pending_step_out || !paused {
-            return;
-        }
-        self.pending_step_out = false;
-
-        let lo = memory(sp);
-        let hi = memory(sp.wrapping_add(1));
-        let return_addr = u16::from_le_bytes([lo, hi]);
-
-        let bank = bp_bank_for_addr(return_addr, snapshot);
-        self.pending_run_to = Some(DebuggerRunToRequest {
-            target: BreakpointSpec {
-                bank,
-                addr: return_addr,
-            },
-            ignore_breakpoints: false,
+        let addresses = super::disasm::instruction_addresses(image, &anchors, |addr, byte| {
+            self.display_data(snapshot, addr, byte)
         });
-    }
-
-    pub fn handle_jump_to_cursor_request(&mut self, paused: bool) {
-        if !self.pending_jump_to_cursor || !paused {
-            return;
+        let mut rows = Vec::with_capacity(addresses.len());
+        for addr in addresses {
+            if self
+                .first_label_for_mapping(snapshot.breakpoint_bank(addr), addr)
+                .is_some()
+            {
+                rows.push((addr, true));
+            }
+            rows.push((addr, false));
         }
-        self.pending_jump_to_cursor = false;
-
-        if let Some(cursor) = self.cursor {
-            self.pending_jump_to_addr = Some(cursor.addr);
-        } else {
-            self.status_line = Some("No cursor set".to_string());
-        }
-    }
-
-    pub fn handle_call_cursor_request(&mut self, paused: bool) {
-        if !self.pending_call_cursor || !paused {
-            return;
-        }
-        self.pending_call_cursor = false;
-
-        if let Some(cursor) = self.cursor {
-            self.pending_call_addr = Some(cursor.addr);
-        } else {
-            self.status_line = Some("No cursor set".to_string());
-        }
-    }
-
-    pub fn code_data(&self) -> &CodeDataTracker {
-        &self.code_data
+        let index = DisassemblyIndex {
+            mapping,
+            anchors,
+            image: image.into(),
+            rows: rows.into(),
+        };
+        let result = index.rows.clone();
+        self.index = Some(index);
+        result
     }
 
     pub fn prepare_code_colors(&mut self, snapshot: &UiSnapshot) {
@@ -679,15 +470,19 @@ impl DebuggerState {
         let Some(mem) = &snapshot.debugger.mem_image else {
             return super::highlight::Role::Plain;
         };
+        if self.is_data(snapshot, addr) {
+            return super::highlight::Role::Plain;
+        }
         for offset in 0..3u16 {
             let start = addr.wrapping_sub(offset);
             let BankMatch::Rom(bank) = snapshot.breakpoint_bank(start) else {
                 continue;
             };
-            if self
-                .code_data
-                .code_len_at(start, bank)
-                .is_some_and(|len| u16::from(len) > offset)
+            if !self.display_data(snapshot, start, mem[start as usize])
+                && self
+                    .code_data
+                    .code_len_at(start, bank)
+                    .is_some_and(|len| u16::from(len) > offset)
             {
                 return super::highlight::byte_role(mem[start as usize], offset as usize);
             }
@@ -698,25 +493,6 @@ impl DebuggerState {
     pub fn symbols(&self) -> Option<&RgbdsSymbols> {
         self.sym.as_ref()
     }
-}
-
-#[allow(dead_code)]
-fn display_bank_for_addr(addr: u16, snapshot: &UiSnapshot) -> u16 {
-    match addr {
-        0x0000..=0x3FFF => snapshot.debugger.lower_rom_bank,
-        0x4000..=0x7FFF => snapshot.debugger.active_rom_bank,
-        0x8000..=0x9FFF => snapshot.debugger.vram_bank.into(),
-        0xA000..=0xBFFF => snapshot.debugger.sram_bank.into(),
-        0xC000..=0xCFFF => 0,
-        0xD000..=0xDFFF => snapshot.debugger.wram_bank.into(),
-        0xE000..=0xEFFF => 0,
-        0xF000..=0xFDFF => snapshot.debugger.wram_bank.into(),
-        _ => 0,
-    }
-}
-
-fn bp_bank_for_addr(addr: u16, snapshot: &UiSnapshot) -> BankMatch {
-    snapshot.breakpoint_bank(addr)
 }
 
 fn parse_breakpoint_input(
@@ -730,14 +506,12 @@ fn parse_breakpoint_input(
     }
 
     if let Some((bank_str, addr_str)) = trimmed.split_once(':') {
-        let bank_str = bank_str.trim_start_matches('$').trim_start_matches("0x");
-        let addr_str = addr_str.trim_start_matches('$').trim_start_matches("0x");
-        let bank = match bank_str {
+        let bank = match bank_str.trim() {
             "*" => BankMatch::Any,
-            "BOOT" => BankMatch::Boot,
-            _ => BankMatch::Rom(u16::from_str_radix(bank_str, 16).ok()?),
+            s if s.eq_ignore_ascii_case("boot") => BankMatch::Boot,
+            _ => BankMatch::Rom(super::address::hex_word(bank_str)?),
         };
-        let addr = u16::from_str_radix(addr_str, 16).ok()?;
+        let addr = super::address::address(addr_str)?;
         return Some(BreakpointSpec { bank, addr });
     }
 
@@ -754,15 +528,14 @@ fn parse_breakpoint_input(
         });
     }
 
-    let t = trimmed.trim_start_matches('$').trim_start_matches("0x");
-    let addr = u16::from_str_radix(t, 16).ok()?;
-    let bank = bp_bank_for_addr(addr, snapshot);
+    let addr = super::address::address(trimmed)?;
+    let bank = snapshot.breakpoint_bank(addr);
     Some(BreakpointSpec { bank, addr })
 }
 
 #[derive(Debug, Default, Clone)]
 pub struct RgbdsSymbols {
-    by_bank_addr: HashMap<(u16, u16), Vec<String>>,
+    by_bank_addr: BTreeMap<(u16, u16), Vec<String>>,
     by_name: HashMap<String, (u16, u16)>,
 }
 
@@ -804,8 +577,7 @@ impl RgbdsSymbols {
     }
 
     pub fn first_label_for(&self, bank: u16, addr: u16) -> Option<&str> {
-        self.by_bank_addr
-            .get(&(bank, addr))
+        self.labels_for(bank, addr)
             .and_then(|v| {
                 v.iter()
                     .find(|name| !name.contains('.'))
@@ -825,16 +597,11 @@ impl RgbdsSymbols {
     /// Find the nearest label at or before the given address within the same bank.
     /// Returns (label_name, offset_from_label).
     pub fn nearest_label_for(&self, bank: u16, addr: u16) -> Option<(&str, u16)> {
-        // Search backwards from addr to find the nearest label
-        for offset in 0..=addr {
-            let check_addr = addr.wrapping_sub(offset);
-            if let Some(labels) = self.by_bank_addr.get(&(bank, check_addr))
-                && let Some(label) = labels.first()
-            {
-                return Some((label.as_str(), offset));
-            }
-        }
-        None
+        let (&(_, start), labels) = self
+            .by_bank_addr
+            .range((bank, 0)..=(bank, addr))
+            .next_back()?;
+        Some((labels.first()?.as_str(), addr - start))
     }
 }
 
@@ -843,13 +610,105 @@ mod tests {
     use super::*;
 
     #[test]
+    fn data_marks_follow_physical_banks_and_reindex_truncated_instructions() {
+        use super::super::highlight::Role;
+        let mut snap = UiSnapshot::default();
+        snap.debugger.active_rom_bank = 5;
+        snap.debugger.lower_rom_bank = 0;
+        snap.cpu.pc = 0x4000;
+        let mut image = Box::new([0; 0x10000]);
+        image[0x4000..0x4004].copy_from_slice(&[0xc3, 0x01, 0x02, 0xc9]);
+        snap.debugger.mem_image = Some(image.clone());
+        let mut d = DebuggerState::default();
+        d.prepare_code_colors(&snap);
+        let rows =
+            |d: &mut DebuggerState, s: &UiSnapshot| d.disassembly_rows(s, &image[..], [0x4000; 3]);
+        assert!(!rows(&mut d, &snap).contains(&(0x4001, false)));
+        assert_eq!(d.memory_byte_role(&snap, 0x4001), Role::Operand16);
+        assert!(d.mark_data(&snap, 0x4001, 0x4002, true));
+        assert!(d.display_data(&snap, 0x4000, 0xc3));
+        for addr in 0x4000..=0x4002 {
+            assert!(rows(&mut d, &snap).contains(&(addr, false)));
+            assert_eq!(d.memory_byte_role(&snap, addr), Role::Plain);
+        }
+        assert!(!d.mark_data(&snap, 0x3fff, 0x4000, true));
+        assert!(!d.mark_data(&snap, 0xff80, 0xff81, true));
+        snap.debugger.active_rom_bank = 6;
+        assert!(!d.is_data(&snap, 0x4001));
+        snap.debugger.lower_rom_bank = 5;
+        assert!(d.is_data(&snap, 1));
+        snap.debugger.boot_mapped = true;
+        snap.debugger.cgb_mode = true;
+        assert!(!d.is_data(&snap, 1));
+        assert!(!d.mark_data(&snap, 0x100, 0x900, true));
+        snap.debugger.boot_mapped = false;
+        assert!(d.mark_data(&snap, 1, 2, false));
+        snap.debugger.active_rom_bank = 5;
+        assert_eq!(d.memory_byte_role(&snap, 0x4001), Role::Operand16);
+        assert!(!rows(&mut d, &snap).contains(&(0x4001, false)));
+        d.mark_data(&snap, 0x4000, 0x4001, true);
+        d.load_symbols_for_rom_path(None);
+        assert!(!d.is_data(&snap, 0x4000));
+    }
+
+    #[test]
     fn follow_resolves_current_pc_without_reserving_ffff() {
         let mut state = DebuggerState::default();
+        let mut snap = UiSnapshot::default();
+        snap.cpu.pc = 0x9000;
         state.request_scroll_to_pc();
-        assert_eq!(state.take_pending_scroll(0x9000), Some(0x9000));
-        state.note_breakpoint_hit(BankMatch::Any, 0xffff);
-        assert_eq!(state.take_pending_scroll(0x100), Some(0xffff));
-        assert_eq!(state.take_pending_scroll(0x100), None);
+        assert_eq!(state.take_pending_scroll(&snap), Some(0x9000));
+        state.set_pause_reason(DebuggerPauseReason::Breakpoint {
+            bank: BankMatch::Any,
+            addr: 0xffff,
+        });
+        snap.cpu.pc = 0x100;
+        assert_eq!(state.take_pending_scroll(&snap), Some(0xffff));
+        assert_eq!(state.take_pending_scroll(&snap), None);
+    }
+
+    #[test]
+    fn a_watchpoint_follows_its_instruction_or_uses_the_interrupt_pc() {
+        let mut state = DebuggerState::default();
+        for (pc, target) in [(Some(0x224), 0x224), (None, 0x40)] {
+            state.set_pause_reason(DebuggerPauseReason::from(&WatchpointHit {
+                id: 7,
+                trigger: WatchpointTrigger::Write,
+                addr: 0xff43,
+                value: Some(0xff),
+                pc,
+            }));
+            let mut snapshot = UiSnapshot::default();
+            snapshot.cpu.pc = 0x40;
+            assert_eq!(state.take_pending_scroll(&snapshot), Some(target));
+            assert_eq!(state.watchpoint_origin(), pc);
+            state.resume();
+            assert_eq!(state.watchpoint_origin(), None);
+        }
+    }
+
+    #[test]
+    fn paused_index_reuses_rows_and_tracks_ram_alignment_and_bank_changes() {
+        let mut state = DebuggerState {
+            sym: Some(RgbdsSymbols::parse("02:4000 NextBank\n").unwrap()),
+            ..Default::default()
+        };
+        let mut snap = UiSnapshot::default();
+        let mut mem = vec![0; 0x10000];
+        let rows = state.disassembly_rows(&snap, &mem, [0x100; 3]);
+        assert_eq!(rows.len(), 0x10000);
+        assert!(std::sync::Arc::ptr_eq(
+            &rows,
+            &state.disassembly_rows(&snap, &mem, [0x100; 3])
+        ));
+        mem[0xc000] = 0xcd;
+        let rows = state.disassembly_rows(&snap, &mem, [0x100; 3]);
+        assert!(!rows.contains(&(0xc001, false)));
+        let rows = state.disassembly_rows(&snap, &mem, [0x100, 0xc001, 0x100]);
+        assert!(rows.contains(&(0xc001, false)));
+        snap.debugger.active_rom_bank = 2;
+        let rows = state.disassembly_rows(&snap, &mem, [0x100, 0xc001, 0x100]);
+        assert!(rows.contains(&(0x4000, true)));
     }
 
     #[test]

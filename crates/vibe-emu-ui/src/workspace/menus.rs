@@ -1,0 +1,515 @@
+//! Both the native menu and the in-window menu resolve this command tree.
+use super::*;
+use develop_layout::Panel;
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) enum MainMenu {
+    File,
+    Emulation,
+    View,
+    States,
+    Tools,
+    Debug,
+    Help,
+}
+
+impl MainMenu {
+    pub(crate) const ALL: [Self; 7] = [
+        Self::File,
+        Self::Emulation,
+        Self::View,
+        Self::States,
+        Self::Tools,
+        Self::Debug,
+        Self::Help,
+    ];
+
+    pub(super) fn mnemonic(self) -> egui::Key {
+        use egui::Key;
+        match self {
+            Self::File => Key::F,
+            Self::Emulation => Key::E,
+            Self::View => Key::V,
+            Self::States => Key::S,
+            Self::Tools => Key::T,
+            Self::Debug => Key::D,
+            Self::Help => Key::H,
+        }
+    }
+
+    pub(crate) fn title(self) -> &'static str {
+        match self {
+            Self::File => "File",
+            Self::Emulation => "Emulation",
+            Self::View => "View",
+            Self::States => "States",
+            Self::Tools => "Tools",
+            Self::Debug => "Debug",
+            Self::Help => "Help",
+        }
+    }
+}
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub(crate) enum Command {
+    Action(Action),
+    Recent(PathBuf),
+    ClearHistory,
+    PinCurrent,
+    Speed(u16),
+    Settings(OptionsTab),
+    Scale(WindowSize),
+    Fit,
+    Border,
+    Status,
+    TogglePanel(Panel),
+    ResetLayout,
+    Inspect(Panel),
+    ToggleDebugger,
+    Read(help::Document),
+    Releases,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub(crate) enum Entry {
+    Separator,
+    Branch(&'static str, Vec<Entry>),
+    Item {
+        label: String,
+        command: Command,
+        enabled: bool,
+        icon: Icon,
+    },
+}
+
+impl Entry {
+    /// AppKit's fullscreen action belongs to the key window, which may
+    /// be an inspector. None means that window cannot enter fullscreen.
+    #[cfg(any(target_os = "macos", test))]
+    pub(crate) fn native_fullscreen(items: &mut [Self], fullscreen: Option<bool>) {
+        for item in items {
+            if let Self::Item {
+                label,
+                enabled,
+                command: Command::Action(Action::ToggleFullscreen),
+                icon,
+            } = item
+            {
+                *label = if fullscreen == Some(true) {
+                    "Exit Full Screen"
+                } else {
+                    "Enter Full Screen"
+                }
+                .into();
+                *enabled &= fullscreen.is_some();
+                *icon = Icon::Blank;
+            }
+        }
+    }
+
+    /// AppKit resolves key equivalents before the text field or binding
+    /// editor sees them. Include these states in the native menu snapshot.
+    #[cfg(any(target_os = "macos", test))]
+    pub(crate) fn restrict_input(items: &mut [Self], blocked: bool, editing: bool) {
+        if !blocked && !editing {
+            return;
+        }
+        for item in items {
+            match item {
+                Self::Separator => {}
+                Self::Branch(_, children) => Self::restrict_input(children, blocked, editing),
+                Self::Item {
+                    command, enabled, ..
+                } => {
+                    let suppress = editing && conflicts_with_editor(command);
+                    *enabled &= !blocked && !suppress;
+                }
+            }
+        }
+
+        fn conflicts_with_editor(command: &Command) -> bool {
+            let Command::Action(action) = command else {
+                return false;
+            };
+            shortcuts::defaults(true)
+                .iter()
+                .any(|(candidate, shortcut)| {
+                    action == candidate && !shortcuts::while_editing(*action, shortcut)
+                })
+        }
+    }
+
+    fn item(label: impl Into<String>, command: Command) -> Self {
+        Self::Item {
+            label: label.into(),
+            command,
+            enabled: true,
+            icon: Icon::Blank,
+        }
+    }
+    fn enabled(mut self, yes: bool) -> Self {
+        if let Self::Item { enabled, .. } = &mut self {
+            *enabled = yes;
+        }
+        self
+    }
+    fn icon(mut self, value: Icon) -> Self {
+        if let Self::Item { icon, .. } = &mut self {
+            *icon = value;
+        }
+        self
+    }
+    fn checked(self, checked: bool) -> Self {
+        self.icon(if checked { Icon::Check } else { Icon::Blank })
+    }
+}
+
+impl VibeEmuApp {
+    pub(crate) fn debug_menu_visible(&self) -> bool {
+        self.ui_config.preferences.workspace == Workspace::Develop
+            || self.show_debugger
+            || !self.develop_layout.floating_panels().is_empty()
+    }
+
+    pub(crate) fn action_entry(&self, label: &str, action: Action) -> Entry {
+        Entry::item(label, Command::Action(action))
+            .icon(self.action_icon(action))
+            .enabled(self.action_enabled(action))
+    }
+
+    fn recent_entries(&self) -> Vec<Entry> {
+        let cfg = &self.ui_config;
+        let mut items = Vec::new();
+        let can_load = self.action_enabled(Action::OpenRom);
+        for path in cfg.pinned_roms.iter().chain(
+            cfg.recent_roms
+                .iter()
+                .filter(|p| !cfg.pinned_roms.contains(p)),
+        ) {
+            let label = path.file_name().unwrap_or_default().to_string_lossy();
+            items.push(
+                Entry::item(label, Command::Recent(path.clone()))
+                    .checked(cfg.pinned_roms.contains(path))
+                    .enabled(can_load),
+            );
+        }
+        if !items.is_empty() {
+            items.push(Entry::Separator);
+        }
+        if let Some(path) = &self.current_rom_path {
+            items.push(Entry::item(
+                if cfg.pinned_roms.contains(path) {
+                    "Unpin ROM"
+                } else {
+                    "Pin ROM"
+                },
+                Command::PinCurrent,
+            ));
+        }
+        items.push(
+            Entry::item("Clear list", Command::ClearHistory)
+                .enabled(cfg.recent_roms.iter().any(|p| !cfg.pinned_roms.contains(p))),
+        );
+        items
+    }
+
+    fn view_entries(&self) -> Vec<Entry> {
+        use Entry::{Branch, Separator};
+        let item = |name: &str, cmd| Entry::item(name, cmd);
+        let preferences = &self.ui_config.preferences;
+        let mut items = vec![
+            self.action_entry("Play", Action::Play),
+            self.action_entry("Develop", Action::Develop),
+            Separator,
+            self.action_entry("Fullscreen", Action::ToggleFullscreen),
+        ];
+        if preferences.workspace == Workspace::Play {
+            items.push(self.action_entry("Picture only", Action::PictureOnly));
+            items.push(Branch(
+                "Window scale",
+                WindowSize::SCALES
+                    .into_iter()
+                    .enumerate()
+                    .map(|(i, size)| {
+                        Entry::item(format!("{}×", i + 1), Command::Scale(size))
+                            .checked(self.ui_config.window_size == size)
+                    })
+                    .collect(),
+            ));
+            items.push(
+                item("Fit to screen", Command::Fit)
+                    .checked(self.ui_config.window_size == WindowSize::FullscreenStretched),
+            );
+        }
+        items
+            .push(item("Show SGB border", Command::Border).checked(self.ui_config.show_sgb_border));
+        items.push(item("Status bar", Command::Status).checked(preferences.show_status));
+        if preferences.workspace == Workspace::Develop {
+            items.push(Separator);
+            items.push(Branch(
+                "Develop panels",
+                Panel::ALL
+                    .into_iter()
+                    .map(|p| {
+                        item(p.title(), Command::TogglePanel(p))
+                            .checked(self.develop_layout.visible(p))
+                    })
+                    .collect(),
+            ));
+            items.push(item("Reset layout", Command::ResetLayout));
+        }
+        items
+    }
+
+    /// Native menus move Settings, About and Quit to the application menu.
+    pub(crate) fn entries(&self, menu: MainMenu, native: bool) -> Vec<Entry> {
+        use Entry::{Branch, Separator};
+        let action = |name: &str, a| self.action_entry(name, a);
+        match menu {
+            MainMenu::File => {
+                let mut items = vec![
+                    action("Open ROM…", Action::OpenRom),
+                    Branch("Recent ROMs", self.recent_entries()),
+                    action("Reload ROM", Action::ReloadRom),
+                    action("Close ROM", Action::CloseRom),
+                ];
+                if !native {
+                    items.extend([Separator, action("Exit", Action::Quit)]);
+                }
+                items
+            }
+            MainMenu::Emulation => {
+                let speed = self.ui_config.preferences.speed_percent;
+                let mut speeds: Vec<_> = [25, 50, 100, 150, 200, 400]
+                    .into_iter()
+                    .map(|n| Entry::item(format!("{n}%"), Command::Speed(n)).checked(speed == n))
+                    .collect();
+                let custom = ![25, 50, 100, 150, 200, 400].contains(&speed);
+                let label = if custom {
+                    format!("{speed}%…")
+                } else {
+                    "Custom…".to_owned()
+                };
+                speeds.push(
+                    Entry::item(label, Command::Settings(OptionsTab::General)).checked(custom),
+                );
+                vec![
+                    action(
+                        if self.paused { "Resume" } else { "Pause" },
+                        Action::TogglePause,
+                    ),
+                    action("Reset", Action::Reset),
+                    Branch("Speed", speeds),
+                    Entry::item("System & Boot…", Command::Settings(OptionsTab::System)),
+                    Separator,
+                    action("Mute", Action::ToggleMute),
+                ]
+            }
+            MainMenu::View => self.view_entries(),
+            MainMenu::States => vec![
+                action("Save states…", Action::SaveStates),
+                action("Quick save", Action::QuickSave),
+                action("Quick load", Action::QuickLoad),
+                action("Undo load", Action::UndoLoad),
+            ],
+            MainMenu::Tools => {
+                let mut items = Vec::new();
+                if !native {
+                    items.push(action("Settings…", Action::Settings));
+                }
+                items.extend([
+                    action("Capture screenshot", Action::Screenshot),
+                    Entry::item("Peripherals…", Command::Settings(OptionsTab::Peripherals)),
+                    Separator,
+                ]);
+                for panel in Panel::INSPECTORS {
+                    let icon = match panel {
+                        Panel::Events => Icon::Events,
+                        Panel::Profiler => Icon::Profile,
+                        Panel::Sound => Icon::Speaker,
+                        _ => Icon::Blank,
+                    };
+                    items.push(Entry::item(panel.tool_name(), Command::Inspect(panel)).icon(icon));
+                }
+                items.push(
+                    Entry::item("Detached debugger", Command::ToggleDebugger)
+                        .checked(self.show_debugger),
+                );
+                items
+            }
+            MainMenu::Debug => {
+                let mut items = Vec::new();
+                for &(a, label) in shortcuts::DEBUG_COMMANDS {
+                    if matches!(
+                        a,
+                        Action::StepInto
+                            | Action::JumpToCursor
+                            | Action::ToggleBreakpoint
+                            | Action::GoToAddress
+                    ) {
+                        items.push(Separator);
+                    }
+                    items.push(action(label, a));
+                    if a == Action::EditBreakpoint {
+                        items.push(Entry::item(
+                            "Exceptions…",
+                            Command::Settings(OptionsTab::Exceptions),
+                        ));
+                    }
+                }
+                items
+            }
+            MainMenu::Help => {
+                let mut items = vec![
+                    action("vibeEmu Help", Action::Help),
+                    Entry::item("Controls…", Command::Settings(OptionsTab::Controls)),
+                    Separator,
+                    Entry::item("View releases…", Command::Releases),
+                    Entry::item("From the author…", Command::Read(help::Document::Author)),
+                    Entry::item(
+                        "Third-party licenses…",
+                        Command::Read(help::Document::Notices),
+                    ),
+                ];
+                if !native {
+                    items.push(action("About vibeEmu…", Action::About));
+                }
+                items
+            }
+        }
+    }
+
+    pub(crate) fn draw_commands(&mut self, ui: &mut egui::Ui, menu: MainMenu) {
+        let items = self.entries(menu, false);
+        self.draw_entries(ui, &items);
+    }
+
+    fn draw_entries(&mut self, ui: &mut egui::Ui, entries: &[Entry]) {
+        let separators = entries
+            .iter()
+            .filter(|e| matches!(e, Entry::Separator))
+            .count();
+        desktop::menu::fit_rows(ui, entries.len() - separators, separators);
+        for entry in entries {
+            match entry {
+                Entry::Separator => {
+                    ui.add(egui::Separator::default().spacing(desktop::menu::SEPARATOR));
+                }
+                Entry::Branch(title, children) => {
+                    submenu(ui, title, |ui| self.draw_entries(ui, children));
+                }
+                Entry::Item {
+                    label,
+                    command,
+                    enabled,
+                    icon,
+                } => {
+                    let key = match command {
+                        Command::Action(a) => self.shortcut_text(ui.ctx(), *a),
+                        _ => String::new(),
+                    };
+                    let button = command_button(ui, label, &key, *icon);
+                    let button = if matches!(command, Command::Recent(_)) {
+                        button.truncate()
+                    } else {
+                        button
+                    };
+                    let mut response = ui.add_enabled(*enabled, button);
+                    response = match command {
+                        Command::Recent(path) => response.on_hover_text(path.display().to_string()),
+                        Command::ClearHistory => {
+                            response.on_hover_text("Clear unpinned ROMs from the list")
+                        }
+                        Command::PinCurrent => response.on_hover_text(
+                            if self
+                                .current_rom_path
+                                .as_ref()
+                                .is_some_and(|path| self.ui_config.pinned_roms.contains(path))
+                            {
+                                "Unpin the current ROM"
+                            } else {
+                                "Keep the current ROM at the top of the list"
+                            },
+                        ),
+                        Command::Action(Action::PictureOnly) => response
+                            .on_hover_text("Hide the bars and fit the window to the picture. Right-click the picture to restore the menus."),
+                        Command::Fit => response
+                            .on_hover_text("Fill the screen while preserving the aspect ratio"),
+                        _ => response,
+                    };
+                    if response.clicked() {
+                        ui.close();
+                        self.dispatch_command(ui.ctx(), command.clone());
+                    }
+                }
+            }
+        }
+    }
+
+    pub(crate) fn dispatch_command(&mut self, ctx: &egui::Context, command: Command) {
+        match command {
+            Command::Action(action) => self.dispatch_action(ctx, action),
+            Command::Recent(path) => {
+                if self.action_enabled(Action::OpenRom) {
+                    self.pending_rom_load = Some(path);
+                }
+            }
+            Command::ClearHistory => {
+                self.ui_config
+                    .recent_roms
+                    .retain(|p| self.ui_config.pinned_roms.contains(p));
+                self.save_ui_config();
+            }
+            Command::PinCurrent => {
+                if let Some(path) = self.current_rom_path.clone() {
+                    let pinned = &mut self.ui_config.pinned_roms;
+                    if pinned.contains(&path) {
+                        pinned.retain(|p| p != &path);
+                    } else {
+                        pinned.push(path);
+                    }
+                    self.save_ui_config();
+                }
+            }
+            Command::Speed(percent) => {
+                self.ui_config.preferences.speed_percent = percent;
+                self.apply_speed();
+                self.save_ui_config();
+            }
+            Command::Settings(tab) => self.open_settings(ctx, tab),
+            Command::Scale(size) => self.set_window_size(ctx, size),
+            Command::Fit => {
+                let size = if self.ui_config.window_size == WindowSize::FullscreenStretched {
+                    self.ui_config.windowed_size()
+                } else {
+                    WindowSize::FullscreenStretched
+                };
+                self.set_window_size(ctx, size);
+            }
+            Command::Border | Command::Status => {
+                if command == Command::Border {
+                    self.ui_config.show_sgb_border ^= true;
+                } else {
+                    self.ui_config.preferences.show_status ^= true;
+                }
+                self.save_ui_config();
+                if self.ui_config.preferences.workspace == Workspace::Play {
+                    self.apply_window_scale(ctx);
+                }
+            }
+            Command::TogglePanel(p) => self
+                .develop_layout
+                .set_visible(p, !self.develop_layout.visible(p)),
+            Command::ResetLayout => {
+                self.develop_layout.reset();
+                self.show_debugger = false;
+            }
+            Command::Inspect(p) => self.inspect_panel(ctx, p),
+            Command::ToggleDebugger => self.show_debugger ^= true,
+            Command::Read(doc) => self.open_document(ctx, doc),
+            Command::Releases => {
+                ctx.open_url(egui::OpenUrl::new_tab(format!("{APP_GITHUB_URL}/releases")))
+            }
+        }
+    }
+}

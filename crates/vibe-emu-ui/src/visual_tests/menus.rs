@@ -1,0 +1,399 @@
+use super::*;
+
+fn assert_menu_focus(s: &Desktop, label: &str) {
+    let id = s.ctx.memory(|m| m.focused()).expect("menu focus");
+    let focus = s.ctx.read_response(id).unwrap();
+    let pos = s.label(label);
+    assert!(
+        focus.interact_rect.contains(pos),
+        "{label} at {pos:?} outside focused item {:?} (visible {:?})",
+        focus.rect,
+        focus.interact_rect
+    );
+}
+
+#[test]
+fn short_menus_follow_the_keyboard_and_wrap_after_pointer_or_key_open() {
+    use egui::{Key, Modifiers};
+    let mut s = Desktop::new();
+    s.size = vec2(320., 168.);
+    s.app.ui_config.preferences.show_status = false;
+    s.settle();
+    s.shortcut(Modifiers::ALT, Key::T);
+    assert_menu_focus(&s, "Settings…");
+    s.key(Key::ArrowUp);
+    assert_menu_focus(&s, "Detached debugger");
+    s.key(Key::ArrowDown);
+    assert_menu_focus(&s, "Settings…");
+    s.key(Key::Escape);
+    s.click("Tools");
+    s.key(Key::ArrowDown);
+    assert_menu_focus(&s, "Settings…");
+    s.key(Key::ArrowUp);
+    assert_menu_focus(&s, "Detached debugger");
+    s.key(Key::ArrowUp);
+    assert_menu_focus(&s, "Sound Viewer");
+    s.key(Key::ArrowDown);
+    s.key(Key::Enter);
+    assert!(s.app.show_debugger);
+}
+
+#[test]
+fn keyboard_switch_ignores_a_resting_pointer_until_it_moves_again() {
+    let mut s = Desktop::new();
+    s.settle();
+    let file = s.label("File");
+    let view = s.label("View");
+    s.click_at(file);
+    s.pass(vec![Event::PointerMoved(file)]);
+    // Keep the pointer stationary throughout the new popup's sizing pass.
+    for pressed in [true, false] {
+        s.pass(vec![Event::Key {
+            key: egui::Key::ArrowRight,
+            physical_key: None,
+            pressed,
+            modifiers: Default::default(),
+            repeat: false,
+        }]);
+    }
+    for _ in 0..3 {
+        s.pass(Vec::new());
+    }
+    assert_menu_focus(&s, "Pause");
+    s.pass(vec![Event::PointerMoved(view)]);
+    s.settle();
+    s.label("Window scale");
+    s.key(egui::Key::Escape);
+    assert!(!egui::Popup::is_any_open(&s.ctx));
+}
+
+#[test]
+fn horizontal_menu_navigation_wraps_and_enters_the_selected_branch() {
+    use egui::{Key, Modifiers};
+    let mut s = Desktop::new();
+    s.settle();
+    s.key(Key::F10);
+    assert_menu_focus(&s, "Open ROM…");
+    s.key(Key::ArrowLeft);
+    assert_menu_focus(&s, "vibeEmu Help");
+    s.key(Key::ArrowRight);
+    assert_menu_focus(&s, "Open ROM…");
+    s.key(Key::ArrowRight);
+    assert_menu_focus(&s, "Pause");
+    s.key(Key::ArrowDown);
+    s.key(Key::ArrowDown);
+    assert_menu_focus(&s, "Speed");
+    s.key(Key::ArrowRight);
+    assert_menu_focus(&s, "25%");
+    s.key(Key::ArrowLeft);
+    assert_menu_focus(&s, "Speed");
+    s.shortcut(Modifiers::ALT, Key::V);
+    assert_menu_focus(&s, "Play");
+    s.key(Key::Escape);
+    assert!(!egui::Popup::is_any_open(&s.ctx));
+}
+
+#[test]
+fn access_the_menu_bar_and_a_submenu_entirely_from_the_keyboard() {
+    use egui::{Key, Modifiers, Popup};
+    let mut screen = Desktop::new();
+    screen.settle();
+    screen.key(Key::F10);
+    screen.label("Open ROM…");
+    screen.key(Key::Escape);
+    assert!(!Popup::is_any_open(&screen.ctx));
+    screen.shortcut(Modifiers::ALT, Key::E);
+    screen.label("Pause");
+    screen.key(Key::ArrowDown);
+    screen.key(Key::ArrowDown);
+    screen.key(Key::ArrowRight);
+    screen.label("25%");
+    screen.key(Key::ArrowDown);
+    screen.key(Key::Enter);
+    assert_eq!(screen.app.ui_config.preferences.speed_percent, 50);
+    assert!(!Popup::is_any_open(&screen.ctx));
+    screen.shortcut(Modifiers::ALT, Key::V);
+    screen.label("Window scale");
+    screen.key(Key::End);
+    screen.key(Key::Escape);
+    assert!(!Popup::is_any_open(&screen.ctx));
+    screen.shortcut(Modifiers::ALT, Key::H);
+    screen.label("vibeEmu Help");
+    screen.key(Key::Enter);
+    assert_eq!(
+        screen.app.reader.as_ref().unwrap().document,
+        help::Document::Guide
+    );
+}
+
+#[test]
+fn native_fonts_keep_the_menu_and_its_neighboring_items_reachable() {
+    let mut screen = Desktop::new();
+    desktop::install(&screen.ctx);
+    screen.size = vec2(320.0, 192.0);
+    screen.settle();
+    screen.click("View");
+    screen.click("Window scale");
+    screen.check_cascade("Picture only", "1×");
+    screen.single_line("Status bar");
+    screen.click("Picture only");
+    assert!(screen.app.picture_only);
+}
+
+#[test]
+fn a_full_recent_list_leaves_the_parent_and_its_shortcuts_usable() {
+    let mut s = Desktop::new();
+    s.app.ui_config.pinned_roms = vec![PathBuf::from("Demo.gb")];
+    s.app.ui_config.recent_roms = (1..=12)
+        .map(|n| {
+            PathBuf::from(format!(
+                "A very long cartridge name — revision {n:02} (Color).gbc"
+            ))
+        })
+        .collect();
+    s.app.ui_config.preferences.show_status = false;
+    for points in [13.0, 14.0, 15.0] {
+        s.ctx.all_styles_mut(|style| {
+            for role in [egui::TextStyle::Body, egui::TextStyle::Button] {
+                style
+                    .text_styles
+                    .insert(role, egui::FontId::proportional(points));
+            }
+        });
+        s.size = vec2(320.0, 168.0);
+        s.settle();
+        s.click("File");
+        s.click("Recent ROMs");
+        s.check_cascade("Reload ROM", "Demo.gb");
+        let shortcut = s.app.shortcut_text(&s.ctx, Action::ReloadRom);
+        s.click(&shortcut);
+        assert_eq!(s.app.pending_rom_load.take(), s.app.current_rom_path);
+        s.click("File");
+        s.click("Recent ROMs");
+        s.click("Demo.gb");
+        assert_eq!(
+            s.app.pending_rom_load.take(),
+            Some(PathBuf::from("Demo.gb"))
+        );
+    }
+}
+
+#[test]
+fn a_submenu_never_blocks_clicks_in_the_parent_menu() {
+    let mut screen = Desktop::new();
+    screen.app.ui_config.recent_roms = vec![
+        "Cloudrise.gb".into(),
+        "An exceptionally long name with no convenient breaks (Version 1.0) (Color).gbc".into(),
+    ];
+    for size in [
+        vec2(320.0, 336.0),
+        vec2(320.0, 192.0),
+        vec2(320.0, 168.0),
+        vec2(352.0, 336.0),
+        vec2(384.0, 432.0),
+        vec2(400.0, 368.0),
+        vec2(640.0, 624.0),
+    ] {
+        screen.size = size;
+        screen.app.ui_config.preferences.show_status = size.y > 168.0;
+        screen.settle();
+        screen.click("Emulation");
+        screen.click("Speed");
+        screen.check_cascade("Speed", "25%");
+        // Click close to the outside edge as well as in the label itself.
+        let mute_key = screen.app.shortcut_text(&screen.ctx, Action::ToggleMute);
+        screen.click(&mute_key);
+        let sound = &screen.app.sound_enabled;
+        assert!(!sound.load(Ordering::Relaxed), "Mute blocked at {size:?}");
+        screen.app.dispatch_action(&screen.ctx, Action::ToggleMute);
+        screen.settle();
+        screen.click("File");
+        screen.click("Recent ROMs");
+        screen.check_cascade("Reload ROM", "Pin ROM");
+        screen.click("Reload ROM");
+        assert_eq!(
+            screen.app.pending_rom_load.take(),
+            screen.app.current_rom_path,
+            "Reload blocked at {size:?}"
+        );
+        screen.click("View");
+        screen.click("Window scale");
+        screen.check_cascade("Fit to screen", "1×");
+        screen.single_line("6×");
+        let scale = screen.app.ui_config.window_size;
+        screen.click("Fit to screen");
+        assert_eq!(
+            screen.app.ui_config.window_size,
+            WindowSize::FullscreenStretched,
+            "Fit blocked at {size:?}"
+        );
+        screen
+            .app
+            .dispatch_action(&screen.ctx, Action::ToggleFullscreen);
+        assert_eq!(screen.app.ui_config.window_size, scale);
+    }
+}
+
+#[test]
+fn exception_search_includes_group_titles_and_the_actual_option_labels() {
+    let mut s = Desktop::new();
+    s.view = View::Settings;
+    s.size = vec2(700.0, 520.0);
+    for (query, label) in [
+        ("blocked VRAM", "Blocked VRAM access"),
+        ("break $40", "LD B,B ($40)"),
+        ("sprite conflict", "OAM DMA conflict"),
+        ("16-bit inc/dec", "16-bit inc/dec in $FE00–$FEFF"),
+    ] {
+        s.app.options_tab = OptionsTab::General;
+        s.app.settings_search = query.to_owned();
+        s.settle();
+        assert_eq!(s.app.options_tab, OptionsTab::Exceptions, "{query}");
+        s.single_line(label);
+    }
+}
+
+#[test]
+fn dropdown_hit_targets_and_keyboard_preview_work_in_wide_and_narrow_settings() {
+    let mut s = Desktop::new();
+    s.view = View::Settings;
+    s.size = vec2(700.0, 520.0);
+    s.settle();
+    let trigger = s.button_rect("Dark");
+    assert_eq!(trigger.height(), 22.0);
+    assert!((s.label("Theme").y - trigger.center().y).abs() <= 1.5);
+    s.click("Dark");
+    let system = s.label("System");
+    let light = s.label("Light");
+    assert!((light.y - system.y - desktop::BAR).abs() < 1.6);
+    // Row padding belongs to the clickable button. Only the one-point
+    // window outline is outside it.
+    s.click_at(egui::pos2(trigger.left() + 2.0, light.y));
+    assert_eq!(s.app.ui_config.preferences.theme, Theme::Light);
+    s.click("Light");
+    s.key(egui::Key::ArrowDown);
+    assert_eq!(s.app.ui_config.preferences.theme, Theme::Light);
+    s.key(egui::Key::Escape);
+    assert_eq!(s.app.ui_config.preferences.theme, Theme::Light);
+    s.click("Light");
+    s.key(egui::Key::ArrowUp);
+    s.key(egui::Key::Enter);
+    assert_eq!(s.app.ui_config.preferences.theme, Theme::System);
+    s.click("System");
+    let light = s.label("Light");
+    s.click_at(egui::pos2(trigger.right() - 2.0, light.y));
+    assert_eq!(s.app.ui_config.preferences.theme, Theme::Light);
+    s.size = vec2(320.0, 230.0);
+    s.settle();
+    s.label("Close");
+    s.click("General");
+    s.key(egui::Key::End);
+    s.label("Exceptions");
+    s.key(egui::Key::ArrowUp);
+    s.label("Developer");
+    s.key(egui::Key::Enter);
+    assert_eq!(s.app.options_tab, OptionsTab::Developer);
+    s.label("Close");
+}
+
+#[test]
+fn application_menu_mirrors_action_availability_and_native_menu_placement() {
+    use crate::workspace::menus::{Command, Entry, MainMenu};
+    let mut s = Desktop::new();
+    let has = |entries: &[Entry], cmd: Command| {
+        entries
+            .iter()
+            .any(|entry| matches!(entry,Entry::Item{command,enabled:true,..} if *command==cmd))
+    };
+    for (menu, cmd) in [
+        (MainMenu::Help, Command::Action(Action::About)),
+        (MainMenu::Tools, Command::Action(Action::Settings)),
+        (MainMenu::File, Command::Action(Action::Quit)),
+    ] {
+        assert!(has(&s.app.entries(menu, false), cmd.clone()));
+        assert!(!has(&s.app.entries(menu, true), cmd));
+    }
+    let action = Command::Action(Action::QuickSave);
+    for native in [true, false] {
+        assert!(has(
+            &s.app.entries(MainMenu::States, native),
+            action.clone()
+        ));
+    }
+    s.app.dispatch_action(&s.ctx, Action::CloseRom);
+    s.flush_rom();
+    assert!(s.app.current_rom_path.is_none());
+    for native in [true, false] {
+        assert!(!has(
+            &s.app.entries(MainMenu::States, native),
+            action.clone()
+        ));
+    }
+}
+
+#[test]
+fn native_fullscreen_follows_the_front_window_independently_of_the_player() {
+    use crate::workspace::menus::{Command, Entry, MainMenu};
+    let s = Desktop::new();
+    for (front, title) in [
+        (Some(false), "Enter Full Screen"),
+        (Some(true), "Exit Full Screen"),
+        (None, "Enter Full Screen"),
+    ] {
+        let mut view = s.app.entries(MainMenu::View, true);
+        Entry::native_fullscreen(&mut view, front);
+        let commands: Vec<_> = view
+            .iter()
+            .filter_map(|item| match item {
+                Entry::Item {
+                    label,
+                    command: Command::Action(Action::ToggleFullscreen),
+                    enabled,
+                    icon,
+                } => Some((label.as_str(), *enabled, *icon)),
+                _ => None,
+            })
+            .collect();
+        assert_eq!(commands, [(title, front.is_some(), desktop::Icon::Blank)]);
+    }
+}
+
+#[test]
+fn native_key_equivalents_yield_to_text_inputs_and_binding_capture() {
+    use crate::workspace::menus::{Command, Entry, MainMenu};
+    fn enabled(entries: &[Entry], expected: Action) -> bool {
+        entries.iter().any(|item|matches!(item,Entry::Item{command:Command::Action(action),enabled:true,..} if *action==expected))
+    }
+    let mut s = Desktop::new();
+    s.app.ui_config.preferences.workspace = Workspace::Develop;
+    s.size = desktop::DEVELOP;
+    s.stop(DebuggerPauseReason::Manual);
+    s.settle();
+    let mut debug = s.app.entries(MainMenu::Debug, true);
+    assert!(enabled(&debug, Action::StepOver));
+    assert!(enabled(&debug, Action::TogglePause));
+    assert!(enabled(&debug, Action::FindMemory));
+    s.shortcut(egui::Modifiers::COMMAND, egui::Key::G);
+    assert!(shortcuts::editing_text(&s.ctx));
+    let before = s.app.gb.lock().unwrap().elapsed_dots();
+    s.key(egui::Key::F3);
+    s.key(egui::Key::F9);
+    assert!(s.app.paused);
+    assert_eq!(s.app.gb.lock().unwrap().elapsed_dots(), before);
+    Entry::restrict_input(&mut debug, false, true);
+    for action in [Action::TogglePause, Action::StepOver, Action::FindMemory] {
+        assert!(!enabled(&debug, action));
+    }
+    let mut file = s.app.entries(MainMenu::File, true);
+    Entry::restrict_input(&mut file, false, true);
+    assert!(enabled(&file, Action::OpenRom));
+    Entry::restrict_input(&mut file, true, false);
+    fn all_disabled(items: &[Entry]) -> bool {
+        items.iter().all(|item| match item {
+            Entry::Item { enabled, .. } => !*enabled,
+            Entry::Branch(_, children) => all_disabled(children),
+            Entry::Separator => true,
+        })
+    }
+    assert!(all_disabled(&file));
+}

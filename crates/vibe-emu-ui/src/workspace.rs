@@ -1,8 +1,15 @@
 use super::*;
+pub(crate) mod menus;
+use desktop::{
+    Icon,
+    menu::{command_button, submenu},
+};
+use execution::RunMode;
+use menus::MainMenu;
 use vibe_emu_frontend::{Action, Workspace};
 
 impl VibeEmuApp {
-    pub(super) fn draw_empty_game(&mut self, ui: &mut egui::Ui) {
+    pub(super) fn logo(&mut self, ui: &egui::Ui, side: f32) -> Option<egui::Image<'static>> {
         if self.logo_texture.is_none()
             && let Some(icon) = load_window_icon()
         {
@@ -15,45 +22,277 @@ impl VibeEmuApp {
                 egui::TextureOptions::LINEAR,
             ));
         }
-        let available = ui.available_rect_before_wrap();
-        let side = available
-            .width()
-            .min((available.height() - 48.0).max(24.0))
-            .min(280.0);
-        let rect = egui::Rect::from_center_size(
-            available.center() - egui::vec2(0.0, 18.0),
-            egui::Vec2::splat(side),
-        );
-        if let Some(logo) = &self.logo_texture {
-            ui.put(rect, egui::Image::new(logo).fit_to_exact_size(rect.size()));
+        let logo = self.logo_texture.as_ref()?;
+        Some(egui::Image::new((logo.id(), egui::Vec2::splat(side))))
+    }
+
+    pub(super) fn draw_empty_game(&mut self, ui: &mut egui::Ui) {
+        let area = ui.available_rect_before_wrap();
+        let shortcut = self.shortcut_text(ui.ctx(), Action::OpenRom);
+        let over = ui.input(|i| !i.raw.hovered_files.is_empty());
+        let recent = self
+            .ui_config
+            .recent_roms
+            .first()
+            .cloned()
+            .filter(|_| area.height() >= 208.0);
+        let footer = if recent.is_some() { 102.0 } else { 72.0 };
+        let side = (area.height() - footer - 24.0)
+            .clamp(0.0, 144.0)
+            .min(area.width());
+        if over {
+            ui.painter().rect_stroke(
+                area.shrink(4.0),
+                3.0,
+                (2.0, ui.visuals().hyperlink_color),
+                egui::StrokeKind::Inside,
+            );
         }
-        let text_rect = egui::Rect::from_min_max(
-            egui::pos2(available.left(), rect.bottom() + 8.0),
-            available.max,
-        );
-        ui.put(
-            text_rect,
-            egui::Label::new(format!(
-                "Open a ROM ({}) or drop it here",
-                self.shortcut_text(ui.ctx(), Action::OpenRom)
-            ))
-            .wrap(),
-        );
+        let top = ((area.height() - side - footer) / 2.0).max(0.0);
+        ui.vertical_centered(|ui| {
+            ui.add_space(top);
+            if side > 18.0
+                && let Some(logo) = self.logo(ui, side)
+            {
+                ui.add(logo);
+                ui.add_space(8.0);
+            }
+            if self.loading.is_some() {
+                ui.spinner();
+                ui.label("Opening ROM…");
+                return;
+            }
+            let open = egui::Button::new((Icon::Open.atom(), "Open ROM…"))
+                .min_size(egui::vec2(124.0, 30.0));
+            if ui
+                .add_enabled(self.action_enabled(Action::OpenRom), open)
+                .on_hover_text(format!("Open ROM ({shortcut})"))
+                .clicked()
+            {
+                self.dispatch_action(ui.ctx(), Action::OpenRom);
+            }
+            ui.weak(if over {
+                "Release to open"
+            } else {
+                "or drop a .gb or .gbc file here"
+            });
+            if let Some(path) = recent {
+                ui.add_space(5.0);
+                let name = path.file_name().unwrap_or_default().to_string_lossy();
+                if ui
+                    .add(
+                        egui::Button::new(format!("Recent: {name}"))
+                            .truncate()
+                            .frame_when_inactive(false),
+                    )
+                    .on_hover_text(path.display().to_string())
+                    .clicked()
+                {
+                    self.pending_rom_load = Some(path);
+                }
+            }
+        });
+    }
+
+    pub(super) fn draw_status_bar(&mut self, ui: &mut egui::Ui) {
+        let width = ui.available_width();
+        let loaded = self.current_rom_path.is_some();
+        let loading = self.loading.is_some();
+        let show_detail =
+            self.ui_config.preferences.workspace == Workspace::Develop && width > 600.0;
+        let suspended = loaded && !loading && self.focus_paused && !self.paused;
+        let state = if suspended {
+            "Inactive"
+        } else if self.analysis.recording() {
+            "Recording"
+        } else if let Some(pending) = &self.loading {
+            pending.status()
+        } else if !loaded {
+            "Ready"
+        } else if self.paused {
+            match self.debugger_state.pause_reason().filter(|_| !show_detail) {
+                Some(DebuggerPauseReason::Breakpoint { .. }) => "Breakpoint",
+                Some(reason) if reason.is_exception() => "Exception",
+                Some(DebuggerPauseReason::Watchpoint { .. }) => "Watchpoint",
+                Some(DebuggerPauseReason::Fault) => "CPU fault",
+                _ => "Paused",
+            }
+        } else if self.fast_forward {
+            "Fast"
+        } else {
+            "Running"
+        };
+        let prefs = &self.ui_config.preferences;
+        let speed = if self.fast_forward {
+            prefs.fast_forward_percent
+        } else {
+            prefs.speed_percent
+        };
+        let speed_text = format!("{speed}%");
+        let link = match self.serial_peripheral {
+            SerialPeripheral::None => None,
+            SerialPeripheral::MobileAdapter => Some("Mobile"),
+            SerialPeripheral::LinkCable => Some(match self.link_cable_state {
+                LinkCableState::Disconnected => "Link off",
+                LinkCableState::Listening => "Listening",
+                LinkCableState::Connecting => "Connecting",
+                LinkCableState::Connected => "Connected",
+            }),
+        };
+        let fps = if !self.paused && loaded && !loading && self.current_fps > 0.0 {
+            format!("{:.1} FPS", self.current_fps)
+        } else {
+            String::new()
+        };
+        ui.horizontal_centered(|ui| {
+            ui.spacing_mut().item_spacing.x = 4.0;
+            ui.add_space(3.0);
+            if loaded && !loading {
+                let icon = if self.paused || suspended {
+                    Icon::Pause
+                } else {
+                    Icon::Play
+                };
+                let hint = if self.paused { "Resume" } else { "Pause" };
+                let response = ui
+                    .add(egui::Button::new((icon.atom(), state)).frame_when_inactive(false))
+                    .on_hover_ui(|ui| {
+                        if self.paused && !show_detail {
+                            let status = self.debugger_status();
+                            if !status.is_empty() {
+                                ui.label(status);
+                            }
+                        }
+                        ui.label(format!(
+                            "{hint} ({})",
+                            self.shortcut_text(ui.ctx(), Action::TogglePause)
+                        ));
+                    });
+                if self.paused
+                    && !show_detail
+                    && let Some(DebuggerPauseReason::Watchpoint { id, addr, .. }) =
+                        self.debugger_state.pause_reason()
+                {
+                    self.stop_menu(&response, id, addr);
+                }
+                if response.clicked() {
+                    self.dispatch_action(ui.ctx(), Action::TogglePause);
+                }
+            } else {
+                ui.add_space(4.0);
+                ui.label(state);
+            }
+            if let Some(link) = link {
+                ui.separator();
+                ui.label(link);
+            }
+            if show_detail {
+                let status = self.debugger_status();
+                if !status.is_empty() {
+                    ui.separator();
+                    ui.allocate_ui_with_layout(
+                        egui::vec2(width * 0.46, desktop::BAR),
+                        egui::Layout::left_to_right(egui::Align::Center),
+                        |ui| {
+                            self.draw_debugger_status(ui, status);
+                        },
+                    );
+                }
+            }
+            ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                ui.add_space(3.0);
+                let just_saved = self
+                    .last_screenshot
+                    .as_ref()
+                    .is_some_and(|file| file.recent(ui.ctx()));
+                if loaded {
+                    // Keep the state, speed and mute controls accessible when
+                    // the filename gives way to a brief confirmation.
+                    let min_fps_room = if just_saved { 248.0 } else { 108.0 };
+                    if !fps.is_empty() && ui.available_width() >= min_fps_room {
+                        ui.label(fps);
+                        ui.separator();
+                    }
+                    if ui.available_width() >= 52.0 {
+                        ui.label(&speed_text);
+                    }
+                }
+                if ui.available_width() >= 36.0
+                    && (loaded || !self.sound_enabled.load(Ordering::Relaxed))
+                {
+                    let sound = self.sound_enabled.load(Ordering::Relaxed);
+                    let icon = if sound { Icon::Speaker } else { Icon::Muted };
+                    let label = if sound { "Mute" } else { "Unmute" };
+                    if ui
+                        .add(egui::Button::new(icon.atom()).frame_when_inactive(false))
+                        .on_hover_text(format!(
+                            "{label} ({})",
+                            self.shortcut_text(ui.ctx(), Action::ToggleMute)
+                        ))
+                        .clicked()
+                    {
+                        self.dispatch_action(ui.ctx(), Action::ToggleMute);
+                    }
+                }
+                if just_saved && let Some(saved) = &self.last_screenshot {
+                    ui.separator();
+                    saved.label(ui, "Screenshot saved");
+                } else if ui.available_width() > 78.0
+                    && let Some(path) = &self.current_rom_path
+                {
+                    ui.separator();
+                    let name = path.file_name().unwrap_or_default().to_string_lossy();
+                    ui.add(egui::Label::new(egui::RichText::new(name).weak()).truncate())
+                        .on_hover_text(path.display().to_string());
+                }
+            });
+        });
     }
 
     pub(super) fn action_button(&mut self, ui: &mut egui::Ui, label: &str, action: Action) {
         let shortcut = self.shortcut_text(ui.ctx(), action);
-        let mut button = egui::Button::new(label);
-        if egui::containers::menu::is_in_menu(ui) {
-            button = menu_command_button(ui, label, &shortcut);
-        }
-        if ui
-            .add_enabled(self.action_enabled(action), button)
-            .on_hover_text(shortcut)
-            .clicked()
-        {
+        let menu = egui::containers::menu::is_in_menu(ui);
+        let icon = self.action_icon(action);
+        let button = if menu {
+            command_button(ui, label, &shortcut, icon)
+        } else {
+            egui::Button::new(label)
+        };
+        let response = ui.add_enabled(self.action_enabled(action), button);
+        if response.clicked() {
             self.dispatch_action(ui.ctx(), action);
-            ui.close();
+            if menu {
+                ui.close();
+            }
+            self.show_game_menu = false;
+        }
+        if !menu && !shortcut.is_empty() {
+            response.on_hover_text(format!("{label} ({shortcut})"));
+        }
+    }
+
+    pub(super) fn action_icon(&self, action: Action) -> Icon {
+        match action {
+            Action::OpenRom => Icon::Open,
+            Action::Help => Icon::Help,
+            Action::TogglePause if self.paused => Icon::Play,
+            Action::TogglePause => Icon::Pause,
+            Action::StepFrame => Icon::NextFrame,
+            Action::StepInto => Icon::StepInto,
+            Action::StepOver => Icon::StepOver,
+            Action::StepOut => Icon::StepOut,
+            Action::RunToCursor => Icon::RunTo,
+            Action::QuickSave => Icon::Save,
+            Action::Screenshot => Icon::Camera,
+            Action::ToggleBreakpoint => Icon::Breakpoint,
+            Action::ToggleMute if !self.sound_enabled.load(Ordering::Relaxed) => Icon::Check,
+            Action::Play if self.ui_config.preferences.workspace == Workspace::Play => Icon::Check,
+            Action::Develop if self.ui_config.preferences.workspace == Workspace::Develop => {
+                Icon::Check
+            }
+            Action::PictureOnly if self.picture_only => Icon::Check,
+            Action::ToggleFullscreen if self.ui_config.window_size.is_fullscreen() => Icon::Check,
+            _ => Icon::Blank,
         }
     }
 
@@ -71,47 +310,20 @@ impl VibeEmuApp {
                 }
             }
             Action::ReloadRom => self.pending_rom_load = self.current_rom_path.clone(),
-            Action::CloseRom => {
-                self.mem_edit = None;
-                crash_report::set_rom(None);
-                if let Ok(mut gb) = self.gb.lock()
-                    && let Err(error) = gb.flush_battery()
-                {
-                    self.load_error = Some(format!("Battery save failed: {error}"));
-                    return;
-                }
-                self.paused = true;
-                let _ = self.emu_tx.send(EmuCommand::SetPaused(true));
-                self.release_gameplay_input();
-                self.disconnect_serial_peripheral();
-                self.current_rom_path = None;
-                self.texture = None;
-                self.framebuffer.clear();
-                self.debugger_snapshot = None;
-                self.show_game_menu = false;
-            }
+            Action::CloseRom => self.begin_rom_change(rom::Change::Close),
             Action::TogglePause => {
-                self.mem_edit = None;
-                self.paused = !self.paused;
                 if self.paused {
-                    self.debugger_state.request_pause();
+                    self.start_run(Default::default(), RunMode::Continue);
                 } else {
-                    self.debugger_state.request_continue_and_focus_main();
-                }
-                self.focus_paused = false;
-                let _ = self.emu_tx.send(EmuCommand::SetPaused(self.paused));
-                if let Some(tx) = &self.link_cmd_tx {
-                    let _ = tx.send(if self.paused {
-                        LinkCommand::NotifyPause
-                    } else {
-                        LinkCommand::NotifyResume
-                    });
+                    self.pause();
                 }
             }
             Action::Reset => {
+                self.clear_debug_history();
                 let _ = self.emu_tx.send(EmuCommand::Reset);
             }
             Action::SaveStates => {
+                desktop::window::focus(ctx, *VIEWPORT_STATES);
                 self.states.open = true;
                 self.start_state_operation(save_states::Request::List);
             }
@@ -124,25 +336,35 @@ impl VibeEmuApp {
             Action::UndoLoad => self.start_state_operation(save_states::Request::Load(
                 vibe_emu_core::state_store::Slot::Recovery,
             )),
-            Action::Screenshot => self.capture_screenshot(),
+            Action::Screenshot => self.capture_screenshot(ctx),
             Action::ToggleMute => {
                 self.sound_enabled.fetch_xor(true, Ordering::Relaxed);
                 self.persist_runtime_settings();
             }
             Action::ToggleFullscreen => {
-                self.selected_window_scale = if self.selected_window_size().is_fullscreen() {
-                    1
+                let size = if self.ui_config.window_size.is_fullscreen() {
+                    self.ui_config.windowed_size()
                 } else {
-                    6
+                    WindowSize::Fullscreen
                 };
-                self.apply_window_scale(ctx);
-                self.persist_runtime_settings();
+                self.set_window_size(ctx, size);
             }
             Action::Settings => {
+                desktop::window::focus(ctx, *VIEWPORT_OPTIONS);
                 self.show_options = true;
                 self.show_game_menu = false;
             }
+            Action::Help => self.open_document(ctx, help::Document::Guide),
+            Action::About => {
+                desktop::window::focus(ctx, *VIEWPORT_ABOUT);
+                self.show_about = true;
+            }
+            Action::PictureOnly => self.set_picture_only(ctx, !self.picture_only),
             Action::ToggleMenu => {
+                if self.picture_only && !self.ui_config.window_size.is_fullscreen() {
+                    self.set_picture_only(ctx, false);
+                    return;
+                }
                 if self.show_options {
                     self.show_options = false;
                 } else {
@@ -151,47 +373,83 @@ impl VibeEmuApp {
                 self.release_gameplay_input();
             }
             Action::Play | Action::Develop => {
-                self.ui_config.preferences.workspace = if action == Action::Play {
+                let workspace = if action == Action::Play {
                     Workspace::Play
                 } else {
                     Workspace::Develop
                 };
-                self.save_ui_config();
-                if action == Action::Develop {
-                    ctx.send_viewport_cmd_to(
-                        egui::ViewportId::ROOT,
-                        egui::ViewportCommand::InnerSize(egui::vec2(1100.0, 760.0)),
-                    );
-                    self.debugger_state.request_scroll_to_pc();
-                } else {
+                if self.ui_config.preferences.workspace != workspace || self.picture_only {
+                    self.picture_only = false;
+                    self.show_game_menu = false;
+                    if workspace == Workspace::Play {
+                        self.remember_develop_size(ctx);
+                    }
+                    self.value_editor = None;
+                    self.ui_config.preferences.workspace = workspace;
+                    self.save_ui_config();
                     self.apply_window_scale(ctx);
+                }
+                if workspace == Workspace::Develop && !self.debugger_state.has_pending_target() {
+                    self.debugger_state.request_scroll_to_pc();
                 }
             }
             Action::Quit => {
-                let _ = self.emu_tx.send(EmuCommand::Shutdown);
                 ctx.send_viewport_cmd_to(egui::ViewportId::ROOT, egui::ViewportCommand::Close);
             }
-            Action::RunNoBreak => {
-                self.debugger_state
-                    .request_continue_no_break_and_focus_main();
-                self.paused = false;
-                let _ = self.emu_tx.send(EmuCommand::SetPaused(false));
+            Action::RunNoBreak => self.start_run(
+                debug_run::DebugRun {
+                    ignore_breaks: true,
+                    ..Default::default()
+                },
+                RunMode::Continue,
+            ),
+            Action::StepInto | Action::StepOver => self.step_instruction(action),
+            Action::StepOut => self.step_out(),
+            Action::StepFrame => self.start_run(Default::default(), RunMode::Frame),
+            Action::RunToCursor | Action::RunToCursorNoBreak => {
+                if let Some(cursor) = self.debugger_state.cursor() {
+                    self.start_run(
+                        debug_run::DebugRun {
+                            target: Some(cursor.into()),
+                            ignore_breaks: action == Action::RunToCursorNoBreak,
+                            ..Default::default()
+                        },
+                        RunMode::Continue,
+                    );
+                }
             }
-            Action::StepInto => self.do_single_step(),
-            Action::StepOver => self.debugger_state.request_step_over(),
-            Action::StepOut => self.debugger_state.request_step_out(),
-            Action::RunToCursor => self.debugger_state.request_run_to_cursor(),
-            Action::RunToCursorNoBreak => self.debugger_state.request_run_to_cursor_no_break(),
-            Action::JumpToCursor => self.debugger_state.request_jump_to_cursor(),
-            Action::CallCursor => self.debugger_state.request_call_cursor(),
-            Action::JumpStack => self.debugger_state.request_jump_sp(),
+            Action::JumpToCursor | Action::CallCursor | Action::JumpStack => self.move_pc(action),
             Action::ToggleBreakpoint => {
                 if let Some(cursor) = self.debugger_state.cursor() {
                     self.debugger_state.toggle_breakpoint(cursor);
                 }
             }
-            Action::ReloadSymbols => self.debugger_state.reload_symbols(),
+            Action::EditBreakpoint => {
+                if let Some(cursor) = self.debugger_state.cursor() {
+                    self.edit_breakpoint(ctx, cursor);
+                }
+            }
+            Action::GoToAddress | Action::FindMemory => {
+                let panel = if action == Action::GoToAddress {
+                    self.request_address_input();
+                    develop_layout::Panel::Disassembly
+                } else {
+                    self.memory.find();
+                    develop_layout::Panel::Memory
+                };
+                if desktop::window::active(ctx) != *VIEWPORT_DEBUGGER {
+                    self.open_panel(ctx, panel);
+                }
+            }
+            Action::ReloadSymbols => self.reload_symbols(),
         }
+    }
+
+    pub(super) fn set_picture_only(&mut self, ctx: &egui::Context, yes: bool) {
+        self.picture_only = yes;
+        self.show_game_menu = false;
+        self.release_gameplay_input();
+        self.apply_window_scale(ctx);
     }
 
     pub(super) fn release_gameplay_input(&mut self) {
@@ -226,263 +484,92 @@ impl VibeEmuApp {
     }
 
     pub(super) fn draw_menu_bar(&mut self, ui: &mut egui::Ui) {
-        let show_debug = self.ui_config.preferences.workspace == Workspace::Develop
-            || self.show_debugger
-            || !self.develop_layout.floating_panels().is_empty();
-        main_menu_bar(ui, show_debug, |ui, menu| match menu {
-            MainMenu::File => {
-                self.action_button(ui, "Open ROM…", Action::OpenRom);
-                submenu(ui, "Recent ROMs", |ui| {
-                    for path in self
-                        .ui_config
-                        .pinned_roms
-                        .iter()
-                        .chain(
-                            self.ui_config
-                                .recent_roms
-                                .iter()
-                                .filter(|p| !self.ui_config.pinned_roms.contains(p)),
-                        )
-                        .cloned()
-                        .collect::<Vec<_>>()
-                    {
-                        let name = path.file_name().unwrap_or_default().to_string_lossy();
-                        if ui
-                            .button(name)
-                            .on_hover_text(path.display().to_string())
-                            .clicked()
-                        {
-                            self.pending_rom_load = Some(path);
-                            ui.close();
-                        }
-                    }
-                    ui.separator();
-                    if ui.button("Clear unpinned history").clicked() {
-                        self.ui_config.recent_roms.clear();
-                        self.save_ui_config();
-                    }
-                    if let Some(path) = self.current_rom_path.clone() {
-                        let pinned = self.ui_config.pinned_roms.contains(&path);
-                        if ui
-                            .button(if pinned {
-                                "Unpin current ROM"
-                            } else {
-                                "Pin current ROM"
-                            })
-                            .clicked()
-                        {
-                            if pinned {
-                                self.ui_config.pinned_roms.retain(|p| p != &path);
-                            } else {
-                                self.ui_config.pinned_roms.push(path);
-                            }
-                            self.save_ui_config();
-                        }
-                    }
-                });
-                self.action_button(ui, "Reload ROM", Action::ReloadRom);
-                self.action_button(ui, "Close ROM", Action::CloseRom);
-                ui.separator();
-                self.action_button(ui, "Exit", Action::Quit);
-            }
-            MainMenu::Emulation => {
-                self.action_button(
-                    ui,
-                    if self.paused { "Resume" } else { "Pause" },
-                    Action::TogglePause,
-                );
-                self.action_button(ui, "Reset", Action::Reset);
-                submenu(ui, "Speed", |ui| {
-                    for percent in [25, 50, 100, 150, 200, 400] {
-                        if ui
-                            .selectable_value(
-                                &mut self.ui_config.preferences.speed_percent,
-                                percent,
-                                format!("{percent}%"),
-                            )
-                            .changed()
-                        {
-                            self.apply_speed();
-                            self.save_ui_config();
-                        }
-                    }
-                    if ui
-                        .button(format!(
-                            "Custom speed… ({}%)",
-                            self.ui_config.preferences.speed_percent
-                        ))
-                        .clicked()
-                    {
-                        self.options_tab = OptionsTab::General;
-                        self.show_options = true;
-                        ui.close();
-                    }
-                });
-                submenu(ui, "Hardware mode", |ui| {
-                    self.draw_emulation_mode_submenu(ui);
-                });
-            }
-            MainMenu::View => {
-                self.action_button(ui, "Play workspace", Action::Play);
-                self.action_button(ui, "Develop workspace", Action::Develop);
-                self.action_button(ui, "Fullscreen", Action::ToggleFullscreen);
-                submenu(ui, "Window scale", |ui| {
-                    for n in 1..=6 {
-                        if ui.button(format!("{n}×")).clicked() {
-                            self.selected_window_scale = n - 1;
-                            self.apply_window_scale(ui.ctx());
-                            self.persist_runtime_settings();
-                        }
-                    }
-                    ui.separator();
-                    for (label, index) in [("Fullscreen (integer)", 6), ("Fullscreen (fit)", 7)] {
-                        if ui.button(label).clicked() {
-                            self.selected_window_scale = index;
-                            self.apply_window_scale(ui.ctx());
-                            self.persist_runtime_settings();
-                        }
-                    }
-                });
-                if ui
-                    .checkbox(&mut self.ui_config.show_sgb_border, "Show SGB border")
-                    .changed()
-                {
-                    self.save_ui_config();
-                    self.apply_window_scale(ui.ctx());
-                }
-                if ui
-                    .checkbox(&mut self.ui_config.preferences.show_status, "Status bar")
-                    .changed()
-                {
-                    self.save_ui_config();
-                }
-                submenu(ui, "Develop panels", |ui| {
-                    for panel in develop_layout::Panel::ALL {
-                        let mut visible = self.develop_layout.visible(panel);
-                        if ui.checkbox(&mut visible, panel.title()).changed() {
-                            self.develop_layout.set_visible(panel, visible);
-                        }
-                    }
-                });
-                if ui.button("Reset workspace layout").clicked() {
-                    self.develop_layout.reset();
-                    self.show_debugger = false;
-                    self.show_watchpoints = false;
-                    self.show_vram_viewer = false;
-                }
-            }
-            MainMenu::States => {
-                self.action_button(ui, "Save states…", Action::SaveStates);
-                self.action_button(ui, "Quick save", Action::QuickSave);
-                self.action_button(ui, "Quick load", Action::QuickLoad);
-                self.action_button(ui, "Undo load", Action::UndoLoad);
-            }
-            MainMenu::Tools => {
-                self.action_button(ui, "Capture screenshot", Action::Screenshot);
-                self.action_button(ui, "Mute / unmute", Action::ToggleMute);
-                submenu(ui, "Peripherals", |ui| {
-                    self.draw_serial_peripheral_submenu(ui);
-                });
-                ui.separator();
-                ui.checkbox(&mut self.show_debugger, "Detached debugger");
-                ui.checkbox(&mut self.show_watchpoints, "Watchpoints");
-                ui.checkbox(&mut self.show_vram_viewer, "VRAM viewer");
-            }
-            MainMenu::Debug => {
-                for &(action, label) in shortcuts::DEBUG_COMMANDS {
-                    self.action_button(ui, label, action);
-                }
-            }
-            MainMenu::Settings => {
-                self.action_button(ui, "Settings…", Action::Settings);
-            }
-            MainMenu::Help => {
-                if ui.button("Controls").clicked() {
-                    self.options_tab = OptionsTab::Controls;
-                    self.show_options = true;
-                }
-                if ui.button("About and licenses").clicked() {
-                    self.show_about = true;
-                }
-            }
+        if self.commands_blocked() {
+            ui.disable();
+        }
+        main_menu_bar(ui, self.debug_menu_visible(), |ui, menu| {
+            self.draw_commands(ui, menu)
         });
-        ui.horizontal_wrapped(|ui| {
-            for (label, workspace, action) in [
-                ("Play", Workspace::Play, Action::Play),
-                ("Develop", Workspace::Develop, Action::Develop),
-            ] {
-                if ui
-                    .selectable_label(self.ui_config.preferences.workspace == workspace, label)
-                    .clicked()
-                {
-                    self.dispatch_action(ui.ctx(), action);
-                }
-            }
-            ui.separator();
-            self.action_button(
-                ui,
-                if self.paused { "Resume" } else { "Pause" },
-                Action::TogglePause,
-            );
-            self.action_button(ui, "Reset", Action::Reset);
-            ui.small(format!("{}%", self.ui_config.preferences.speed_percent));
-        });
+    }
+
+    pub(super) fn open_settings(&mut self, ctx: &egui::Context, tab: OptionsTab) {
+        self.settings_search.clear();
+        self.options_tab = tab;
+        self.dispatch_action(ctx, Action::Settings);
+    }
+
+    fn game_actions(&self) -> [[(&'static str, Action); 2]; 4] {
+        let play = self.ui_config.preferences.workspace == Workspace::Play;
+        let primary = if self.current_rom_path.is_none() {
+            ("Open ROM…", Action::OpenRom)
+        } else if self.paused {
+            ("Resume", Action::TogglePause)
+        } else {
+            ("Pause", Action::TogglePause)
+        };
+        let sound = if self.sound_enabled.load(Ordering::Relaxed) {
+            "Mute"
+        } else {
+            "Unmute"
+        };
+        let screen = if self.ui_config.window_size.is_fullscreen() {
+            "Exit fullscreen"
+        } else {
+            "Fullscreen"
+        };
+        let workspace = if play {
+            ("Develop", Action::Develop)
+        } else {
+            ("Play", Action::Play)
+        };
+        [
+            [primary, ("Reset", Action::Reset)],
+            [
+                ("Save states…", Action::SaveStates),
+                ("Screenshot", Action::Screenshot),
+            ],
+            [
+                (sound, Action::ToggleMute),
+                (screen, Action::ToggleFullscreen),
+            ],
+            [("Settings…", Action::Settings), workspace],
+        ]
     }
 
     pub(super) fn draw_game_actions(&mut self, ui: &mut egui::Ui) {
-        self.action_button(
-            ui,
-            if self.paused { "Resume" } else { "Pause" },
-            Action::TogglePause,
-        );
-        self.action_button(ui, "Reset", Action::Reset);
-        self.action_button(ui, "Save states…", Action::SaveStates);
-        self.action_button(ui, "Screenshot", Action::Screenshot);
-        self.action_button(ui, "Mute / unmute", Action::ToggleMute);
-        self.action_button(ui, "Fullscreen", Action::ToggleFullscreen);
-        submenu(ui, "Peripherals", |ui| {
-            self.draw_serial_peripheral_submenu(ui);
-        });
-        self.action_button(ui, "Settings…", Action::Settings);
-        self.action_button(ui, "Play workspace", Action::Play);
-        self.action_button(ui, "Develop workspace", Action::Develop);
+        for (label, action) in self.game_actions().into_iter().flatten() {
+            self.action_button(ui, label, action);
+        }
     }
-}
 
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-enum MainMenu {
-    File,
-    Emulation,
-    View,
-    States,
-    Tools,
-    Debug,
-    Settings,
-    Help,
-}
-
-impl MainMenu {
-    const ALL: [Self; 8] = [
-        Self::File,
-        Self::Emulation,
-        Self::View,
-        Self::States,
-        Self::Tools,
-        Self::Debug,
-        Self::Settings,
-        Self::Help,
-    ];
-
-    fn title(self) -> &'static str {
-        match self {
-            Self::File => "File",
-            Self::Emulation => "Emulation",
-            Self::View => "View",
-            Self::States => "States",
-            Self::Tools => "Tools",
-            Self::Debug => "Debug",
-            Self::Settings => "Settings",
-            Self::Help => "Help",
+    pub(super) fn game_menu(&mut self, ctx: &egui::Context) {
+        let actions = self.game_actions();
+        let response = desktop::modal(ctx, egui::Id::unique("game_menu")).show(ctx, |ui| {
+            // Keep all actions reachable at 1× even with the status bar hidden.
+            egui::Grid::new("game_actions")
+                .spacing([6.0, 5.0])
+                .show(ui, |ui| {
+                    for row in actions {
+                        for (label, action) in row {
+                            let response = ui.add_enabled(
+                                self.action_enabled(action),
+                                egui::Button::new(label).min_size(egui::vec2(126.0, 26.0)),
+                            );
+                            if response.clicked() {
+                                self.show_game_menu = false;
+                                self.dispatch_action(ui.ctx(), action);
+                            }
+                            let key = self.shortcut_text(ui.ctx(), action);
+                            if !key.is_empty() {
+                                response.on_hover_text(key);
+                            }
+                        }
+                        ui.end_row();
+                    }
+                });
+        });
+        if response.should_close() {
+            self.show_game_menu = false;
         }
     }
 }
@@ -492,92 +579,100 @@ fn main_menu_bar(
     show_debug: bool,
     mut content: impl FnMut(&mut egui::Ui, MainMenu),
 ) {
-    egui::MenuBar::new().ui(ui, |ui| {
-        // Keep every top-level menu discoverable at the default 2x size and
-        // enlarged text settings. Inherit the native menu ownership/config so
-        // wrapped rows still support hover switching and keyboard navigation.
-        ui.horizontal_wrapped(|ui| {
-            // Compact gaps keep normal Play menus on one row at 320pt,
-            // preserving room for the 2x game image. Larger text or Debug
-            // can wrap without making any menu unreachable.
-            ui.spacing_mut().item_spacing.x = 2.0;
-            for menu in MainMenu::ALL {
-                if menu != MainMenu::Debug || show_debug {
-                    ui.menu_button(menu.title(), |ui| content(ui, menu));
+    use egui::containers::menu::{MenuBar, MenuConfig};
+    MenuBar::new()
+        .style(desktop::bar_style)
+        .config(MenuConfig::new().style(desktop::popup))
+        .ui(ui, |ui| {
+            ui.horizontal_wrapped(|ui| {
+                let titles = MainMenu::ALL
+                    .into_iter()
+                    .filter(|m| *m != MainMenu::Debug || show_debug);
+                let width = titles
+                    .clone()
+                    .map(|m| desktop::text_width(ui, egui::TextStyle::Button, m.title()).ceil())
+                    .sum::<f32>();
+                let padding =
+                    ((ui.available_width() - width) / (2 * titles.clone().count()) as f32).floor();
+                ui.spacing_mut().button_padding.x = padding.clamp(2.0, 6.0);
+                let active = ui.is_enabled()
+                    && ui.input(|i| i.focused)
+                    && ui.memory(|m| m.allows_interaction(ui.layer_id()));
+                let navigate = active
+                    .then(|| desktop::menu::bar_navigation(ui, titles.clone().map(MainMenu::title)))
+                    .flatten();
+                for (index, menu) in titles.enumerate() {
+                    let activate = navigate == Some(index)
+                        || active
+                            && (shortcuts::consume(
+                                ui.ctx(),
+                                egui::Modifiers::ALT,
+                                menu.mnemonic(),
+                            ) || menu == MainMenu::File
+                                && shortcuts::consume(
+                                    ui.ctx(),
+                                    egui::Modifiers::NONE,
+                                    egui::Key::F10,
+                                ));
+                    desktop::menu::bar_item(ui, menu.title(), activate, |ui| content(ui, menu));
                 }
-            }
+            });
         });
-    });
 }
 
+#[cfg(test)]
 fn menu_command_button<'a>(ui: &egui::Ui, label: &'a str, shortcut: &'a str) -> egui::Button<'a> {
-    let font = egui::TextStyle::Button.resolve(ui.style());
-    let text_width = ui.fonts_mut(|fonts| {
-        [label, shortcut]
-            .into_iter()
-            .map(|text| {
-                fonts
-                    .layout_no_wrap(text.to_owned(), font.clone(), egui::Color32::WHITE)
-                    .size()
-                    .x
-            })
-            .sum::<f32>()
-    });
-    // Reserve an explicit gap as well as both text columns. A one-item menu
-    // otherwise sizes itself too narrowly for a long shortcut such as Ctrl+Comma.
-    let width = text_width + 24.0 + 2.0 * ui.spacing().button_padding.x;
-    egui::Button::new(label)
-        .shortcut_text(shortcut)
-        .min_size(egui::vec2(
-            width.min(ui.ctx().content_rect().width() - 16.0),
-            0.0,
-        ))
-}
-
-/// Retain native cascading menus and their hover/keyboard ownership. Bound the
-/// child to the space beside its parent so egui's automatic placement can pick
-/// left/right instead of falling back below and obscuring sibling actions.
-pub(super) fn submenu(
-    ui: &mut egui::Ui,
-    title: &str,
-    content: impl FnOnce(&mut egui::Ui),
-) -> egui::Response {
-    use egui::containers::menu;
-    if !menu::is_in_menu(ui) {
-        return ui.menu_button(title, content).response;
-    }
-    let screen = ui.ctx().content_rect();
-    let parent = ui
-        .ctx()
-        .read_response(menu::find_menu_root(ui).unique_id)
-        .map_or(ui.max_rect(), |response| response.rect);
-    let margin = egui::Frame::menu(ui.style()).total_margin().sum();
-    // Native submenu anchors are inset by half the menu frame; their gap is
-    // that inset plus two points. Include the child's frame in the budget.
-    let side_room = (parent.left() - screen.left()).max(screen.right() - parent.right());
-    // Leave a few points for pixel rounding and the scroll area's inner spacing.
-    let width = (side_room - margin.x - 8.0).max(24.0);
-    let y = ui.available_rect_before_wrap().top();
-    let height = (screen.bottom() - y).max(y - screen.top()) - margin.y - 20.0;
-    ui.menu_button(title, |ui| {
-        // Cap the native menu width without expanding its justified contents
-        // to fill all remaining window space.
-        ui.set_max_width(width.min(ui.max_rect().width()));
-        // Allow wrapped rows to grow after a live resize; otherwise the area
-        // can keep the previous frame's shorter height as its scroll viewport.
-        ui.set_max_height(height.max(40.0));
-        ui.style_mut().wrap_mode = Some(egui::TextWrapMode::Wrap);
-        egui::ScrollArea::vertical()
-            .id_salt(title)
-            .max_height(height.max(40.0))
-            .show(ui, content);
-    })
-    .response
+    command_button(ui, label, shortcut, Icon::Blank)
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn game_fits_exactly_inside_the_real_play_panels() {
+        let ctx = egui::Context::default();
+        desktop::install(&ctx);
+        for status in [false, true] {
+            for screen in [(160, 144), (256, 224)] {
+                for n in 1..=6 {
+                    let size = desktop::Chrome::normal(false, status).play_size(screen, n);
+                    for _ in 0..2 {
+                        let mut available = egui::Vec2::ZERO;
+                        let mut output = ctx.run_ui(
+                            egui::RawInput {
+                                screen_rect: Some(egui::Rect::from_min_size(
+                                    egui::Pos2::ZERO,
+                                    size,
+                                )),
+                                ..Default::default()
+                            },
+                            |ui| {
+                                desktop::menu_panel(ui, |ui| main_menu_bar(ui, false, |_, _| {}));
+                                if status {
+                                    desktop::status_panel(ui, |ui| {
+                                        ui.horizontal_centered(|ui| {
+                                            ui.label("Ready");
+                                        });
+                                    });
+                                }
+                                egui::CentralPanel::default()
+                                    .frame(egui::Frame::NONE)
+                                    .show(ui, |ui| available = ui.available_size());
+                            },
+                        );
+                        output.textures_delta.clear();
+                        assert_eq!(
+                            available.y,
+                            (screen.1 * n) as f32,
+                            "{size:?}, status {status}, {screen:?}"
+                        );
+                        assert_eq!(desktop::fit(available, screen, true), n as f32);
+                    }
+                }
+            }
+        }
+    }
 
     #[test]
     fn all_main_menus_remain_visible_and_open_after_resize() {

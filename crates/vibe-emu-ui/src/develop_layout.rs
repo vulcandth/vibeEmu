@@ -1,5 +1,7 @@
 //! Workspace layout only: no game settings or emulated machine state.
+mod home;
 use egui_dock::{DockState, Node, NodeIndex, Surface, Tree};
+use home::Home;
 use serde::{Deserialize, Serialize};
 use std::{collections::HashSet, io, path::PathBuf, time::Instant};
 
@@ -9,26 +11,58 @@ pub enum Panel {
     Disassembly,
     Registers,
     Memory,
+    Events,
+    Profiler,
     Video,
+    Sound,
     Watchpoints,
     Game,
 }
 
 impl Panel {
-    pub const ALL: [Self; 6] = [
+    pub const ALL: [Self; 9] = [
         Self::Disassembly,
         Self::Registers,
         Self::Memory,
+        Self::Events,
+        Self::Profiler,
         Self::Video,
+        Self::Sound,
         Self::Watchpoints,
         Self::Game,
     ];
+    pub const INSPECTORS: [Self; 5] = [
+        Self::Events,
+        Self::Profiler,
+        Self::Watchpoints,
+        Self::Video,
+        Self::Sound,
+    ];
+    const LOWER: [Self; 6] = [
+        Self::Memory,
+        Self::Events,
+        Self::Profiler,
+        Self::Video,
+        Self::Sound,
+        Self::Watchpoints,
+    ];
+
+    pub fn tool_name(self) -> &'static str {
+        match self {
+            Self::Video => "VRAM viewer",
+            _ => self.title(),
+        }
+    }
+
     pub fn title(self) -> &'static str {
         match self {
             Self::Disassembly => "Disassembly",
             Self::Registers => "Registers & stack",
             Self::Memory => "Memory",
+            Self::Events => "Event Viewer",
+            Self::Profiler => "Profiler",
             Self::Video => "Video",
+            Self::Sound => "Sound Viewer",
             Self::Watchpoints => "Watchpoints",
             Self::Game => "Game preview",
         }
@@ -132,6 +166,8 @@ struct Document {
     floating: Vec<Floating>,
     #[serde(default)]
     detached: Vec<Panel>,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    homes: Vec<Home>,
 }
 
 impl Document {
@@ -163,6 +199,7 @@ impl Document {
             main: LayoutNode::capture(dock.main_surface(), NodeIndex::root()),
             floating,
             detached: detached.to_vec(),
+            homes: Vec::new(),
         }
     }
 
@@ -209,7 +246,10 @@ pub struct DevelopLayout {
     pub dock: DockState<Panel>,
     pub compact_panel: Panel,
     pub pending_float: Option<Panel>,
+    pub pending_focus: Option<Panel>,
+    pub maximized: Option<Panel>,
     detached: Vec<Panel>,
+    homes: Vec<Home>,
     path: PathBuf,
     saved: Option<Document>,
     last_attempt: Instant,
@@ -242,11 +282,25 @@ impl DevelopLayout {
             dock.remove_tab(dock.find_tab(&panel).unwrap());
             detached.push(panel);
         }
+        let homes = saved
+            .as_ref()
+            .map(|doc| {
+                doc.homes
+                    .iter()
+                    .filter(|h| detached.contains(&h.panel))
+                    .take(Panel::ALL.len())
+                    .cloned()
+                    .collect()
+            })
+            .unwrap_or_default();
         Self {
             dock,
+            homes,
             detached,
             compact_panel: Panel::Disassembly,
             pending_float: None,
+            pending_focus: None,
+            maximized: None,
             path,
             saved,
             last_attempt: Instant::now(),
@@ -256,16 +310,19 @@ impl DevelopLayout {
     fn default_dock() -> DockState<Panel> {
         let mut dock = DockState::new(vec![Panel::Disassembly]);
         let tree = dock.main_surface_mut();
-        let [top, _] = tree.split_below(NodeIndex::root(), 0.62, vec![Panel::Memory, Panel::Video]);
-        let [_, right] = tree.split_right(top, 0.53, vec![Panel::Registers]);
-        tree.split_right(right, 0.53, vec![Panel::Game, Panel::Watchpoints]);
+        let [top, _] = tree.split_below(NodeIndex::root(), 0.59, Panel::LOWER.to_vec());
+        let [_, right] = tree.split_right(top, 0.465, vec![Panel::Registers]);
+        tree.split_right(right, 0.415, vec![Panel::Game]);
         dock
     }
 
     pub fn reset(&mut self) {
         self.dock = Self::default_dock();
         self.detached.clear();
+        self.homes.clear();
         self.pending_float = None;
+        self.pending_focus = None;
+        self.maximized = None;
         self.compact_panel = Panel::Disassembly;
     }
 
@@ -273,10 +330,20 @@ impl DevelopLayout {
         self.dock.find_tab(&panel).is_some() || self.detached.contains(&panel)
     }
 
+    /// Show a destination together with its neighboring panes. Jumping out of
+    /// a maximized inspector restores the dock, preserving the inspection.
+    pub fn reveal(&mut self, panel: Panel) {
+        if self.maximized != Some(panel) {
+            self.maximized = None;
+        }
+        self.set_visible(panel, true);
+    }
+
     pub fn set_visible(&mut self, panel: Panel, visible: bool) {
         if self.detached.contains(&panel) {
             if !visible {
                 self.detached.retain(|p| *p != panel);
+                self.homes.retain(|h| h.panel != panel);
             }
             return;
         }
@@ -284,7 +351,7 @@ impl DevelopLayout {
             (Some(path), false) => {
                 self.dock.remove_tab(path);
             }
-            (None, true) => self.dock.push_to_first_leaf(panel),
+            (None, true) => self.insert(panel),
             _ => {}
         }
         if visible {
@@ -294,23 +361,59 @@ impl DevelopLayout {
 
     pub fn focus(&mut self, panel: Panel) {
         self.compact_panel = panel;
+        if self.maximized.is_some() {
+            self.maximized = Some(panel);
+        }
         if let Some(path) = self.dock.find_tab(&panel) {
             let _ = self.dock.set_active_tab(path);
             self.dock.set_focused_node_and_surface(path.node_path());
         }
     }
 
-    pub fn floating_panels(&self) -> Vec<Panel> {
-        self.detached.clone()
+    fn insert(&mut self, panel: Panel) {
+        if let Some(i) = self.homes.iter().position(|h| h.panel == panel)
+            && self.homes.remove(i).insert(&mut self.dock).is_some()
+        {
+            return;
+        }
+        let bottom = Panel::LOWER;
+        if bottom.contains(&panel)
+            && let Some(other) = bottom.iter().find_map(|p| self.dock.find_tab(p))
+        {
+            self.dock.set_focused_node_and_surface(other.node_path());
+            self.dock.push_to_focused_leaf(panel);
+        } else {
+            self.dock.push_to_first_leaf(panel);
+        }
+    }
+
+    pub fn floating_panels(&self) -> &[Panel] {
+        &self.detached
+    }
+
+    pub fn is_detached(&self, panel: Panel) -> bool {
+        self.detached.contains(&panel)
+    }
+
+    pub fn set_detached(&mut self, panel: Panel, detached: bool) {
+        if self.is_detached(panel) != detached {
+            if detached && !self.visible(panel) {
+                self.insert(panel);
+            }
+            self.toggle_floating(panel);
+        }
     }
 
     /// Move an existing panel; never duplicate its debugger state or contents.
     pub fn toggle_floating(&mut self, panel: Panel) {
         if self.detached.contains(&panel) {
             self.detached.retain(|p| *p != panel);
-            self.dock.push_to_first_leaf(panel);
+            self.insert(panel);
             self.focus(panel);
         } else if let Some(path) = self.dock.find_tab(&panel) {
+            if let Some(home) = Home::capture(&self.dock, panel) {
+                self.homes.push(home);
+            }
             self.dock.remove_tab(path);
             self.detached.push(panel);
         }
@@ -322,7 +425,8 @@ impl DevelopLayout {
             return Ok(());
         }
         self.last_attempt = Instant::now();
-        let document = Document::capture(&self.dock, &self.detached);
+        let mut document = Document::capture(&self.dock, &self.detached);
+        document.homes.clone_from(&self.homes);
         if self.saved.as_ref() == Some(&document) {
             return Ok(());
         }
@@ -346,8 +450,8 @@ mod tests {
 
     #[test]
     fn native_windows_persist_and_old_floats_migrate_without_duplicates() {
-        let path =
-            std::env::temp_dir().join(format!("vibeemu-native-layout-{}.json", std::process::id()));
+        let profile = crate::test_profile();
+        let path = profile.path().join("workspace.json");
         let mut dock = DevelopLayout::default_dock();
         dock.remove_tab(dock.find_tab(&Panel::Memory).unwrap());
         dock.add_window(vec![Panel::Memory]);
@@ -371,13 +475,12 @@ mod tests {
         assert_eq!(restored.dock.iter_all_tabs().count(), Panel::ALL.len());
         layout.reset();
         assert!(layout.floating_panels().is_empty());
-        std::fs::remove_file(path).unwrap();
     }
 
     #[test]
     fn every_panel_can_undock_and_dock_back_without_duplicates() {
-        let mut layout =
-            DevelopLayout::load(std::env::temp_dir().join("vibeemu-undock-test-unused.json"));
+        let profile = crate::test_profile();
+        let mut layout = DevelopLayout::load(profile.path().join("workspace.json"));
         layout.reset();
         for panel in Panel::ALL {
             layout.toggle_floating(panel);
@@ -396,7 +499,8 @@ mod tests {
 
     #[test]
     fn persisted_layout_can_be_replaced_and_all_closed_panels_reopened() {
-        let path = std::env::temp_dir().join(format!("vibeemu-layout-{}.json", std::process::id()));
+        let profile = crate::test_profile();
+        let path = profile.path().join("workspace.json");
         let mut layout = DevelopLayout::load(path.clone());
         layout.reset();
         layout.save(true).unwrap();
@@ -415,9 +519,8 @@ mod tests {
                 .dock
                 .iter_all_tabs()
                 .count(),
-            6
+            Panel::ALL.len()
         );
-        std::fs::remove_file(path).unwrap();
     }
 
     #[test]
@@ -432,7 +535,7 @@ mod tests {
         let parsed: Document = serde_json::from_slice(&json).unwrap();
         let restored = parsed.restore().unwrap();
         assert!(restored.find_tab(&Panel::Video).is_none());
-        assert_eq!(restored.iter_all_tabs().count(), 5);
+        assert_eq!(restored.iter_all_tabs().count(), Panel::ALL.len() - 1);
         assert_eq!(Document::capture(&restored, &[]), document);
     }
 

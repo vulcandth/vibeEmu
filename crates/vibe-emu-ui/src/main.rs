@@ -1,19 +1,38 @@
-#![allow(dead_code)]
-#![allow(unused_imports)]
 #![cfg_attr(all(windows, not(debug_assertions)), windows_subsystem = "windows")]
 
 use std::path::PathBuf;
 use vibe_emu_core::gameboy::{BankMatch, Breakpoint, RunStop};
 use vibe_emu_core::gameboy::{Buttons, FrameSource, Player};
+mod analysis;
 mod app_settings;
 mod audio;
+mod capture;
 mod crash_report;
+mod debug_controls;
+mod debug_run;
+mod desktop;
 mod develop;
 mod develop_layout;
 mod disassembly;
+mod display;
+mod exceptions;
+mod execution;
+mod help;
+#[cfg(target_os = "macos")]
+mod macos;
 mod memory;
+mod problem;
+mod recorder;
+mod rom;
+use problem::Problem;
 mod save_states;
 mod shortcuts;
+mod sound;
+mod value_editor;
+mod video;
+#[cfg(test)]
+mod visual_tests;
+mod window_sizing;
 mod workspace;
 use vibe_emu_frontend::{Action, SettingsCategory as OptionsTab, Workspace};
 mod input_timing;
@@ -24,30 +43,24 @@ mod ui;
 mod ui_config;
 
 use clap::{Parser, ValueEnum};
-use cpal::traits::StreamTrait;
 use eframe::{egui, egui_wgpu, wgpu};
 use log::{debug, error, info, warn};
 use rfd::FileDialog;
-use std::collections::HashMap;
 use std::io::{BufWriter, Cursor};
-use std::net::TcpStream;
 use std::sync::atomic::{AtomicBool, Ordering};
-use std::sync::{Arc, Mutex, RwLock, mpsc};
+use std::sync::{Arc, Mutex, mpsc};
 use std::thread;
 use std::time::{Duration, Instant};
-use vibe_emu_core::serial::{LinkPort, NullLinkPort};
+use vibe_emu_core::serial::NullLinkPort;
 use vibe_emu_core::{cartridge::Cartridge, gameboy::GameBoy, hardware::Model};
-use vibe_emu_mobile::{
-    MobileAdapter, MobileAdapterDevice, MobileAddr, MobileConfig, MobileHost, MobileLinkPort,
-    MobileNumber, MobileSockType, StdMobileHost,
-};
+use vibe_emu_mobile::{MobileAdapter, MobileAdapterDevice, MobileLinkPort};
 
 #[cfg(not(target_os = "android"))]
 use gilrs::{Axis as GamepadAxis, Button as GamepadButton, GamepadId, Gilrs};
 
 use crossbeam_channel as cb;
-use keybinds::KeyBindings;
-use network_link::{LinkCommand, LinkEvent, NetworkLinkPort};
+use keybinds::{KeyBindings, RebindTarget};
+use network_link::{LinkCommand, LinkEvent};
 use ui::debugger::{BreakpointSpec, DebuggerPauseReason, DebuggerState};
 use ui::snapshot::UiSnapshot;
 use ui_config::{
@@ -55,25 +68,13 @@ use ui_config::{
     WindowSize,
 };
 
-mod about_assets {
-    include!(concat!(env!("OUT_DIR"), "/about_assets.rs"));
-}
-
-const DEFAULT_WINDOW_SCALE: u32 = 2;
-const MAX_WINDOW_SCALE: usize = 6;
 const MAX_RECENT_ROMS: usize = 10;
-const MENU_BAR_HEIGHT: f32 = 48.0;
-const STATUS_BAR_HEIGHT: f32 = 24.0;
 const GB_FPS: f64 = 59.7275;
 const FRAME_TIME: Duration = Duration::from_nanos((1e9_f64 / GB_FPS) as u64);
-const FF_MULT: f32 = 4.0;
 const APP_NAME: &str = "vibeEmu";
 const APP_VERSION: &str = env!("CARGO_PKG_VERSION");
 const APP_LICENSE: &str = env!("CARGO_PKG_LICENSE");
 const APP_GITHUB_URL: &str = "https://github.com/vulcandth/vibeEmu";
-const APP_SHORT_DESCRIPTION: &str =
-    "Game Boy and Game Boy Color emulator written in Rust with an egui/eframe desktop frontend.";
-
 #[cfg(not(target_os = "android"))]
 struct GamepadInput {
     gilrs: Gilrs,
@@ -191,38 +192,14 @@ impl GamepadInput {
 use std::sync::LazyLock;
 static VIEWPORT_DEBUGGER: LazyLock<egui::ViewportId> =
     LazyLock::new(|| egui::ViewportId::from_hash_of("debugger"));
-static VIEWPORT_VRAM_VIEWER: LazyLock<egui::ViewportId> =
-    LazyLock::new(|| egui::ViewportId::from_hash_of("vram_viewer"));
-static VIEWPORT_WATCHPOINTS: LazyLock<egui::ViewportId> =
-    LazyLock::new(|| egui::ViewportId::from_hash_of("watchpoints"));
 static VIEWPORT_OPTIONS: LazyLock<egui::ViewportId> =
     LazyLock::new(|| egui::ViewportId::from_hash_of("options"));
 static VIEWPORT_ABOUT: LazyLock<egui::ViewportId> =
     LazyLock::new(|| egui::ViewportId::from_hash_of("about"));
-static VIEWPORT_LEGAL: LazyLock<egui::ViewportId> =
-    LazyLock::new(|| egui::ViewportId::from_hash_of("legal"));
-
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-enum LegalDocument {
-    License,
-    ThirdPartyLicenses,
-}
-
-impl LegalDocument {
-    fn title(self) -> &'static str {
-        match self {
-            Self::License => "LICENSE",
-            Self::ThirdPartyLicenses => "THIRD_PARTY_LICENSES.md",
-        }
-    }
-
-    fn body(self) -> &'static str {
-        match self {
-            Self::License => about_assets::LICENSE_TEXT,
-            Self::ThirdPartyLicenses => about_assets::THIRD_PARTY_LICENSES_TEXT,
-        }
-    }
-}
+static VIEWPORT_STATES: LazyLock<egui::ViewportId> =
+    LazyLock::new(|| egui::ViewportId::from_hash_of("save_states"));
+static VIEWPORT_READER: LazyLock<egui::ViewportId> =
+    LazyLock::new(|| egui::ViewportId::from_hash_of("document"));
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, ValueEnum)]
 enum LogLevelArg {
@@ -295,7 +272,7 @@ struct Args {
     #[arg(long)]
     sgb_bootrom: Option<std::path::PathBuf>,
 
-    /// Accepted for compatibility. Use the Develop workspace to debug.
+    /// Open the Develop workspace and pause before the first instruction.
     #[arg(long)]
     debug: bool,
 
@@ -577,12 +554,19 @@ struct Speed {
 }
 
 enum EmuCommand {
+    FlushBattery(mpsc::Sender<Result<(), String>>),
     State(
         save_states::Request,
         PathBuf,
         mpsc::Sender<save_states::Reply>,
     ),
     SetPaused(bool),
+    /// Temporarily stop advancing the machine without ending a debugger run.
+    SuspendForFocus(bool),
+    Run(debug_run::DebugRun, execution::RunMode),
+    EndCapture,
+    LiveEvents(Option<recorder::Live>),
+    AudioMonitor(Option<[bool; 4]>),
     Reset,
     SetSpeed(Speed),
     UpdateInput {
@@ -590,184 +574,15 @@ enum EmuCommand {
         at: Instant,
     },
     UpdateSgbInput([u8; 3]),
-    UpdateBreakpoints(Vec<ui::debugger::BreakpointSpec>),
-    SetRegister {
-        reg: RegisterId,
-        value: u16,
-    },
+    UpdateBreakpoints(Vec<ui::debugger::BreakpointRule>),
     Shutdown,
 }
 
 use vibe_emu_core::debug::Register as RegisterId;
 
 enum EmuEvent {
-    Frame { frame: Vec<u32>, frame_index: u64 },
-    BreakpointHit { bank: BankMatch, addr: u16 },
-    WatchpointHit(vibe_emu_core::watchpoints::WatchpointHit),
-    CpuFault,
-}
-
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-enum RebindTarget {
-    Joypad(u8),
-    Pause,
-    FastForward,
-    Screenshot,
-    Quit,
-}
-
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
-enum VideoFilterPreset {
-    #[default]
-    CurrentMethod,
-    HorizontalBlur,
-    Bilinear,
-    Scanlines,
-    LcdGrid,
-}
-
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
-enum VramTab {
-    #[default]
-    BgMap,
-    Tiles,
-    Oam,
-    Palettes,
-}
-
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
-enum BgMapSelect {
-    #[default]
-    Auto,
-    Map9800,
-    Map9C00,
-}
-
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
-enum TileDataSelect {
-    #[default]
-    Auto,
-    Addr8800,
-    Addr8000,
-}
-
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
-enum TilesDisplayMode {
-    #[default]
-    Paletted,
-    Grayscale,
-    PaletteUsage,
-}
-
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-enum TileUsageSource {
-    Bg,
-    Obj,
-}
-
-impl TileUsageSource {
-    fn label(self) -> &'static str {
-        match self {
-            Self::Bg => "BG Map",
-            Self::Obj => "OBJ",
-        }
-    }
-}
-
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-struct TileUsageSummary {
-    source: TileUsageSource,
-    palette: usize,
-    x_flip: bool,
-    y_flip: bool,
-    priority: bool,
-}
-
-const VRAM_TILE_DMG_COLORS: [u32; 4] = [0x009BBC0F, 0x008BAC0F, 0x00306230, 0x000F380F];
-const VRAM_TILE_GRAYSCALE_COLORS: [u32; 4] = [0x00FFFFFF, 0x00AAAAAA, 0x00555555, 0x00000000];
-const VRAM_TILE_UNUSED_USAGE_COLORS: [u32; 4] = [0x00282C34, 0x00353A44, 0x00454C58, 0x00586270];
-// Matches palettes.png in the repo root: BG row first, OBJ row second, palettes 0-7.
-const VRAM_TILE_BG_USAGE_SWATCHES: [u32; 8] = [
-    0x00A1B0C0, 0x00E51D4E, 0x008BE71B, 0x002E96FE, 0x00FEE01D, 0x00F48334, 0x0046F1F1, 0x00DE35EE,
-];
-const VRAM_TILE_OBJ_USAGE_SWATCHES: [u32; 8] = [
-    0x00536272, 0x008D0F05, 0x001CB22E, 0x004605CC, 0x00FE79A9, 0x009B6528, 0x00499A91, 0x007C1E5F,
-];
-
-struct VramViewerState {
-    bg_map_tex: Option<egui::TextureHandle>,
-    bg_map_buf: Vec<u8>,
-    tiles_tex: Option<egui::TextureHandle>,
-    tiles_buf: Vec<u8>,
-    tiles_banks: u8,
-    oam_sprite_textures: Vec<Option<egui::TextureHandle>>,
-    oam_sprite_bufs: Vec<Vec<u8>>,
-    oam_selected: usize,
-    oam_sprite_h: u8,
-    palette_sel_is_bg: bool,
-    palette_sel_pal: u8,
-    palette_sel_col: u8,
-
-    // BG Map tab options
-    bg_last_frame: u64,
-    bg_show_grid: bool,
-    bg_show_viewport: bool,
-    bg_map_select: BgMapSelect,
-    bg_tile_data_select: TileDataSelect,
-    bg_selected_tile: Option<(u8, u8)>,
-    bg_tile_preview_tex: Option<egui::TextureHandle>,
-    bg_tile_preview_buf: Vec<u8>,
-
-    // Tiles tab options
-    tiles_last_frame: u64,
-    tiles_last_display_mode: TilesDisplayMode,
-    tiles_show_grid: bool,
-    tiles_display_mode: TilesDisplayMode,
-    tiles_selected: Option<(u8, u16)>,
-    tiles_preview_tex: Option<egui::TextureHandle>,
-    tiles_preview_buf: Vec<u8>,
-
-    // OAM tab options
-    oam_last_frame: u64,
-    oam_screen_tex: Option<egui::TextureHandle>,
-    oam_screen_buf: Vec<u8>,
-}
-
-impl Default for VramViewerState {
-    fn default() -> Self {
-        Self {
-            bg_map_tex: None,
-            bg_map_buf: vec![0; 256 * 256 * 4],
-            tiles_tex: None,
-            tiles_buf: vec![0; 256 * 192 * 4],
-            tiles_banks: 1,
-            oam_sprite_textures: vec![None; 40],
-            oam_sprite_bufs: (0..40).map(|_| vec![0u8; 8 * 16 * 4]).collect(),
-            oam_selected: 0,
-            oam_sprite_h: 8,
-            palette_sel_is_bg: true,
-            palette_sel_pal: 0,
-            palette_sel_col: 0,
-            bg_last_frame: 0,
-            bg_show_grid: true,
-            bg_show_viewport: true,
-            bg_map_select: BgMapSelect::Auto,
-            bg_tile_data_select: TileDataSelect::Auto,
-            bg_selected_tile: None,
-            bg_tile_preview_tex: None,
-            bg_tile_preview_buf: vec![0; 8 * 8 * 4],
-            tiles_last_frame: 0,
-            tiles_last_display_mode: TilesDisplayMode::Paletted,
-            tiles_show_grid: true,
-            tiles_display_mode: TilesDisplayMode::Paletted,
-            tiles_selected: None,
-            tiles_preview_tex: None,
-            tiles_preview_buf: vec![0; 8 * 8 * 4],
-            oam_last_frame: 0,
-            oam_screen_tex: None,
-            oam_screen_buf: vec![0; 160 * 144 * 4],
-        }
-    }
+    Frame(Vec<u32>),
+    Stopped(DebuggerPauseReason),
 }
 
 struct EmuThreadChannels {
@@ -796,28 +611,31 @@ fn poll_frame_commands(
     }
 }
 
-#[allow(clippy::too_many_arguments)]
 fn run_emulator_thread(
     gb: Arc<Mutex<Box<GameBoy>>>,
     mut speed: Speed,
     initial_paused: bool,
     channels: EmuThreadChannels,
-    external_clock_pending: Arc<network_link::ExternalClockPending>,
-    slave_ready: Arc<network_link::SlaveReadyState>,
-    link_timestamp: Arc<std::sync::atomic::AtomicU32>,
-    link_doublespeed: Arc<std::sync::atomic::AtomicBool>,
+    signals: network_link::Signals,
 ) {
+    let network_link::Signals {
+        external_clock_pending,
+        slave_ready,
+        timestamp: link_timestamp,
+    } = signals;
     let EmuThreadChannels {
         rx,
         frame_tx,
-        frame_pool_tx: _,
+        frame_pool_tx,
         frame_pool_rx,
     } = channels;
 
     let mut paused = initial_paused;
-    let mut frame_count = 0u64;
+    let mut suspended = false;
     let mut next_frame = Instant::now() + FRAME_TIME;
-    let mut breakpoints: Vec<Breakpoint> = Vec::new();
+    let mut execution = execution::Execution::default();
+    let mut capture: Option<recorder::Recorder> = None;
+    let mut live: Option<recorder::Recorder> = None;
     let mut cumulative_bgb_timestamp: u32 = 0;
     let mut input_queue = input_timing::InputQueue::default();
     let mut deferred_commands = std::collections::VecDeque::new();
@@ -825,10 +643,51 @@ fn run_emulator_thread(
     loop {
         while let Some(cmd) = deferred_commands.pop_front().or_else(|| rx.try_recv().ok()) {
             match cmd {
+                EmuCommand::FlushBattery(reply) => {
+                    // The pause command immediately preceding this in the
+                    // queue completes the last frame before SRAM is flushed.
+                    let _ = reply.send(rom::flush_battery(&gb));
+                }
+                EmuCommand::SuspendForFocus(value) => {
+                    // Native window activation can briefly leave all viewports
+                    // unfocused. Preserve the run target and any recording.
+                    suspended = value;
+                    next_frame = Instant::now() + FRAME_TIME;
+                }
                 EmuCommand::SetPaused(p) => {
                     debug!("[emu] SetPaused({p})");
                     paused = p;
+                    if let Some(session) = capture.take() {
+                        session.finish();
+                    }
+                    execution.cancel();
                     next_frame = Instant::now() + FRAME_TIME;
+                }
+                EmuCommand::Run(run, mode) => {
+                    if let Some(session) = capture.take() {
+                        session.finish();
+                    }
+                    execution.begin(run, matches!(mode, execution::RunMode::Frame));
+                    if let execution::RunMode::Record(plan) = mode {
+                        capture = Some(recorder::Recorder::new(plan));
+                    }
+                    paused = false;
+                    next_frame = Instant::now() + FRAME_TIME;
+                }
+                EmuCommand::EndCapture => {
+                    if let Some(session) = capture.take()
+                        && session.finish()
+                    {
+                        paused = true;
+                        execution.cancel();
+                        let _ = frame_tx.send(EmuEvent::Stopped(DebuggerPauseReason::Capture));
+                    }
+                }
+                EmuCommand::LiveEvents(feed) => live = feed.map(recorder::Recorder::live),
+                EmuCommand::AudioMonitor(muted) => {
+                    if let Ok(mut gb) = gb.lock() {
+                        gb.set_audio_monitor(muted);
+                    }
                 }
                 EmuCommand::State(request, root, reply) => {
                     let result = match gb.lock() {
@@ -836,6 +695,9 @@ fn run_emulator_thread(
                             input_queue.apply_all(&mut gb);
                             let result = save_states::execute(&mut gb, &root, request);
                             if result.restored {
+                                capture = None;
+                                live = None;
+                                execution.cancel();
                                 for player in 0..4 {
                                     gb.restore_buttons(
                                         Player::from_index(player).unwrap(),
@@ -852,6 +714,9 @@ fn run_emulator_thread(
                     let _ = reply.send(result);
                 }
                 EmuCommand::Reset => {
+                    capture = None;
+                    live = None;
+                    execution.cancel();
                     info!("[reset] emu-thread reset start");
                     if let Ok(mut gb) = gb.lock() {
                         input_queue.apply_all(&mut gb);
@@ -861,6 +726,10 @@ fn run_emulator_thread(
                             gb.reset();
                         }
                         next_frame = Instant::now() + FRAME_TIME;
+                        if paused {
+                            let _ =
+                                frame_tx.try_send(EmuEvent::Stopped(DebuggerPauseReason::Manual));
+                        }
                         info!("[reset] emu-thread reset complete");
                     } else {
                         error!("[reset] emu-thread failed to lock gb for reset");
@@ -884,27 +753,14 @@ fn run_emulator_thread(
                         }
                     }
                 }
-                EmuCommand::UpdateBreakpoints(bps) => {
-                    breakpoints.clear();
-                    for bp in bps {
-                        breakpoints.push(Breakpoint {
-                            address: bp.addr,
-                            bank: bp.bank,
-                        });
-                    }
-                }
-                EmuCommand::SetRegister { reg, value } => {
-                    if let Ok(mut gb) = gb.lock() {
-                        gb.edit().set_register(reg, value);
-                    }
-                }
+                EmuCommand::UpdateBreakpoints(bps) => execution.update(bps),
                 EmuCommand::Shutdown => {
                     return;
                 }
             }
         }
 
-        if paused {
+        if paused || suspended {
             if let Ok(mut gb) = gb.lock() {
                 input_queue.apply_all(&mut gb);
             }
@@ -946,6 +802,13 @@ fn run_emulator_thread(
         // timestamps locate them within the frame about to be emulated.
         poll_frame_commands(&rx, &mut deferred_commands, &mut input_queue);
 
+        if !deferred_commands.is_empty() {
+            // Dispatch a pause requested during the pacing sleep before advancing.
+            // Keep the original deadline for inspector and controller changes.
+            next_frame -= frame_duration;
+            continue;
+        }
+
         let mut frame_buf = frame_pool_rx
             .try_recv()
             .unwrap_or_else(|_| vec![0u32; 160 * 144]);
@@ -956,6 +819,12 @@ fn run_emulator_thread(
             crash_report::record(&mut gb, "frame begin");
             let frame_count_before = gb.frame(FrameSource::Display).number();
             let frame_start_dots = gb.elapsed_dots();
+            if live.as_ref().is_some_and(recorder::Recorder::disconnected) {
+                live = None;
+            }
+            if let Some(session) = capture.as_mut().or(live.as_mut()) {
+                session.begin_frame(&mut gb);
+            }
 
             let mut ext_clock_active = false;
             let mut ext_clock_bits_remaining: u8 = 0;
@@ -968,15 +837,10 @@ fn run_emulator_thread(
                 input_queue.apply_due(&mut gb, elapsed, input_frame);
                 let input_budget = input_queue.budget(elapsed, input_frame);
                 let prev_dot_div = gb.inspect().timer().dot_div;
-                let result = gb.run_until(input_budget.into(), &breakpoints);
-                pause_event = match result.stop {
-                    RunStop::Breakpoint(point) => Some(EmuEvent::BreakpointHit {
-                        bank: point.bank,
-                        addr: point.address,
-                    }),
-                    RunStop::Watchpoint(hit) => Some(EmuEvent::WatchpointHit(hit)),
-                    RunStop::Fault => Some(EmuEvent::CpuFault),
-                    _ => None,
+                pause_event = if let Some(session) = capture.as_mut().or(live.as_mut()) {
+                    session.slice(&mut gb, &mut execution, input_budget.into())
+                } else {
+                    execution.slice(&mut gb, input_budget.into()).1
                 };
                 let dot_div_delta = gb.inspect().timer().dot_div.wrapping_sub(prev_dot_div) as u32;
                 // Update cumulative timestamp for BGB protocol (2 MiHz = dot_div / 2)
@@ -984,10 +848,6 @@ fn run_emulator_thread(
                 cumulative_bgb_timestamp = cumulative_bgb_timestamp.wrapping_add(dot_div_delta / 2);
                 let bgb_ts = cumulative_bgb_timestamp & 0x7FFF_FFFF;
                 link_timestamp.store(bgb_ts, std::sync::atomic::Ordering::Release);
-                link_doublespeed.store(
-                    gb.inspect().cpu().double_speed,
-                    std::sync::atomic::Ordering::Release,
-                );
 
                 // Update slave ready state for the network thread
                 if let Some(byte) = gb.pending_external_byte() {
@@ -1048,26 +908,40 @@ fn run_emulator_thread(
                     break;
                 }
             }
+            if let Some(session) = capture.as_mut().or(live.as_mut()) {
+                let complete = gb.frame(FrameSource::Display).number() != frame_count_before;
+                let done = session.end_frame(&mut gb, complete);
+                if (done || pause_event.is_some())
+                    && let Some(session) = capture.take()
+                    && session.finish()
+                    && pause_event.is_none()
+                {
+                    pause_event = Some(EmuEvent::Stopped(DebuggerPauseReason::Capture));
+                }
+            }
             gb.frame(FrameSource::Display).copy_to(&mut frame_buf);
         }
 
         if let Some(event) = pause_event {
             paused = true;
+            execution.cancel();
+            let _ = frame_pool_tx.try_send(frame_buf);
             let _ = frame_tx.send(event);
             continue;
         }
 
-        frame_count += 1;
-        let _ = frame_tx.try_send(EmuEvent::Frame {
-            frame: frame_buf,
-            frame_index: frame_count,
-        });
+        if let Err(error) = frame_tx.try_send(EmuEvent::Frame(frame_buf))
+            && let EmuEvent::Frame(frame) = error.into_inner()
+        {
+            // Fast-forward can outrun presentation. Reuse the skipped frame.
+            let _ = frame_pool_tx.try_send(frame);
+        }
     }
 }
 
-type RomLoadResult = Result<(Box<GameBoy>, std::path::PathBuf), String>;
-
 struct VibeEmuApp {
+    #[cfg(target_os = "macos")]
+    menu: Option<macos::MenuBar>,
     states: save_states::StateUi,
     gb: Arc<Mutex<Box<GameBoy>>>,
     emu_tx: mpsc::Sender<EmuCommand>,
@@ -1080,12 +954,8 @@ struct VibeEmuApp {
     ui_config_path: std::path::PathBuf,
     ui_config: UiConfig,
 
-    framebuffer: Vec<u32>,
-    texture: Option<egui::TextureHandle>,
+    screen: display::Screen,
     logo_texture: Option<egui::TextureHandle>,
-    display_horizontal_filter: AxisFilter,
-    display_vertical_filter: AxisFilter,
-    display_effect: DisplayEffect,
     paused: bool,
     current_rom_path: Option<std::path::PathBuf>,
     keybinds: KeyBindings,
@@ -1099,19 +969,19 @@ struct VibeEmuApp {
     gamepad: Option<GamepadInput>,
 
     show_debugger: bool,
-    show_vram_viewer: bool,
     show_options: bool,
     show_about: bool,
-    legal_document: Option<LegalDocument>,
+    reader: Option<help::Reader>,
 
     show_game_menu: bool,
+    // Session-only. Always launch with the menu and the user's chosen status bar.
+    picture_only: bool,
     focus_paused: bool,
     develop_layout: develop_layout::DevelopLayout,
     settings_search: String,
     audio_controls: Arc<audio::OutputControls>,
 
     active_load_config: LoadConfig,
-    pending_load_config: Option<LoadConfig>,
 
     // Options window state
     emulation_mode: EmulationMode,
@@ -1119,50 +989,33 @@ struct VibeEmuApp {
     bootrom_paths: [String; 7],
     sgb_bootrom_override: Option<Vec<u8>>,
     dmg_neutral: bool,
-    loading: Option<mpsc::Receiver<RomLoadResult>>,
-    load_error: Option<String>,
-    selected_window_scale: usize,
-    current_display_scale: f32,
-    rebinding: Option<RebindTarget>,
-    shift: keyboard::SharedShift,
-    shift_presses: [u64; 2],
-    rebind_shift_presses: [u64; 2],
+    loading: Option<rom::Pending>,
+    quit: rom::Quit,
+    problem: Option<Problem>,
+    sizing: window_sizing::Sizing,
+    rebinding: Option<app_settings::KeyCapture>,
     options_tab: OptionsTab,
 
     // Debugger state
-    debugger_snapshot: Option<UiSnapshot>,
+    analysis: analysis::Analysis,
+    sound: sound::Viewer,
+    debugger_snapshot: Option<Arc<UiSnapshot>>,
     debugger_state: DebuggerState,
     add_breakpoint_input: String,
     goto_disasm_input: String,
 
     // VRAM Viewer state
-    vram_tab: VramTab,
-    vram_viewer: VramViewerState,
-    cached_ppu_snapshot: Option<ui::snapshot::PpuSnapshot>,
+    vram_viewer: video::Viewer,
 
     // Watchpoints window state
-    show_watchpoints: bool,
-    watchpoints: Vec<vibe_emu_core::watchpoints::Watchpoint>,
-    next_watchpoint_id: u32,
-    wp_edit_addr_range: String,
-    wp_edit_value: String,
-    wp_edit_on_read: bool,
-    wp_edit_on_write: bool,
-    wp_edit_on_execute: bool,
-    wp_edit_on_jump: bool,
-    wp_edit_debug_msg: String,
-    wp_selected_index: Option<usize>,
+    watchpoints: ui::watchpoints::WatchpointsState,
 
     // Register editing popup state
-    reg_edit_popup: Option<RegisterId>,
-    reg_edit_value: String,
+    stopwatch_start: Option<u64>,
+    value_editor: Option<value_editor::Editor>,
 
     // Memory viewer state
-    mem_viewer_addr: u16,
-    mem_viewer_cursor: u16,
-    mem_viewer_goto: String,
-    mem_viewer_scroll_to: Option<usize>,
-    mem_edit: Option<(u16, String)>,
+    memory: memory::State,
 
     // Mobile Adapter state
     mobile_config_path: PathBuf,
@@ -1172,239 +1025,28 @@ struct VibeEmuApp {
     // Serial peripheral state
     serial_peripheral: SerialPeripheral,
     link_cable_state: LinkCableState,
-    link_cmd_tx: Option<mpsc::Sender<LinkCommand>>,
-    link_event_rx: Option<cb::Receiver<LinkEvent>>,
-    link_network_state: Option<Arc<Mutex<network_link::NetworkState>>>,
-    link_transfer_condvar: Option<Arc<network_link::TransferCondvar>>,
-    link_timestamp: Arc<std::sync::atomic::AtomicU32>,
-    link_doublespeed: Arc<std::sync::atomic::AtomicBool>,
-    link_external_clock_pending: Arc<network_link::ExternalClockPending>,
-    link_pending_timestamp: Arc<network_link::PendingTimestamp>,
-    link_slave_ready: Arc<network_link::SlaveReadyState>,
+    link: Option<network_link::Session>,
+    link_signals: network_link::Signals,
     link_host: String,
     link_port: String,
 
     // Status bar state
+    last_screenshot: Option<desktop::paths::SavedFile>,
     last_fps_update: std::time::Instant,
     frame_count_since_update: u64,
     current_fps: f64,
 }
 
 impl VibeEmuApp {
-    fn current_video_filter_config(&self) -> VideoFilterConfig {
-        VideoFilterConfig {
-            horizontal: self.display_horizontal_filter,
-            vertical: self.display_vertical_filter,
-            effect: self.display_effect,
-        }
-    }
-
-    fn apply_video_filter_config(&mut self, config: VideoFilterConfig) {
-        self.display_horizontal_filter = config.horizontal;
-        self.display_vertical_filter = config.vertical;
-        self.display_effect = config.effect;
-    }
-
-    fn video_filter_preset_label(preset: VideoFilterPreset) -> &'static str {
-        match preset {
-            VideoFilterPreset::CurrentMethod => "Current method (default)",
-            VideoFilterPreset::HorizontalBlur => "Horizontal blur (30fps.net)",
-            VideoFilterPreset::Bilinear => "Bilinear",
-            VideoFilterPreset::Scanlines => "Scanlines",
-            VideoFilterPreset::LcdGrid => "LCD grid",
-        }
-    }
-
-    fn video_filter_preset_config(preset: VideoFilterPreset) -> VideoFilterConfig {
-        match preset {
-            VideoFilterPreset::CurrentMethod => VideoFilterConfig {
-                horizontal: AxisFilter::Nearest,
-                vertical: AxisFilter::Nearest,
-                effect: DisplayEffect::None,
-            },
-            VideoFilterPreset::HorizontalBlur => VideoFilterConfig {
-                horizontal: AxisFilter::Linear,
-                vertical: AxisFilter::Nearest,
-                effect: DisplayEffect::None,
-            },
-            VideoFilterPreset::Bilinear => VideoFilterConfig {
-                horizontal: AxisFilter::Linear,
-                vertical: AxisFilter::Linear,
-                effect: DisplayEffect::None,
-            },
-            VideoFilterPreset::Scanlines => VideoFilterConfig {
-                horizontal: AxisFilter::Nearest,
-                vertical: AxisFilter::Nearest,
-                effect: DisplayEffect::Scanlines,
-            },
-            VideoFilterPreset::LcdGrid => VideoFilterConfig {
-                horizontal: AxisFilter::Nearest,
-                vertical: AxisFilter::Nearest,
-                effect: DisplayEffect::LcdGrid,
-            },
-        }
-    }
-
-    fn video_filter_preset_for_config(config: VideoFilterConfig) -> Option<VideoFilterPreset> {
-        [
-            VideoFilterPreset::CurrentMethod,
-            VideoFilterPreset::HorizontalBlur,
-            VideoFilterPreset::Bilinear,
-            VideoFilterPreset::Scanlines,
-            VideoFilterPreset::LcdGrid,
-        ]
-        .into_iter()
-        .find(|preset| Self::video_filter_preset_config(*preset) == config)
-    }
-
-    fn axis_filter_label(filter: AxisFilter) -> &'static str {
-        match filter {
-            AxisFilter::Nearest => "Nearest",
-            AxisFilter::Linear => "Linear",
-        }
-    }
-
-    fn display_effect_label(effect: DisplayEffect) -> &'static str {
-        match effect {
-            DisplayEffect::None => "None",
-            DisplayEffect::Scanlines => "Scanlines",
-            DisplayEffect::LcdGrid => "LCD grid",
-        }
-    }
-
-    fn blend_two_rgb(a: u32, b: u32) -> u32 {
-        let r = (((a >> 16) & 0xFF) + ((b >> 16) & 0xFF)).div_ceil(2) as u8;
-        let g = (((a >> 8) & 0xFF) + ((b >> 8) & 0xFF)).div_ceil(2) as u8;
-        let blue = ((a & 0xFF) + (b & 0xFF)).div_ceil(2) as u8;
-        (u32::from(r) << 16) | (u32::from(g) << 8) | u32::from(blue)
-    }
-
-    fn blend_three_rgb(a: u32, b: u32, c: u32) -> u32 {
-        let r =
-            ((((a >> 16) & 0xFF) + (((b >> 16) & 0xFF) * 2) + ((c >> 16) & 0xFF) + 2) / 4) as u8;
-        let g = ((((a >> 8) & 0xFF) + (((b >> 8) & 0xFF) * 2) + ((c >> 8) & 0xFF) + 2) / 4) as u8;
-        let blue = (((a & 0xFF) + ((b & 0xFF) * 2) + (c & 0xFF) + 2) / 4) as u8;
-        (u32::from(r) << 16) | (u32::from(g) << 8) | u32::from(blue)
-    }
-
-    fn lerp_rgb(a: u32, b: u32, t_num: usize, t_den: usize) -> u32 {
-        if t_den == 0 || t_num == 0 {
-            return a;
-        }
-        if t_num >= t_den {
-            return b;
-        }
-
-        let t_num_u32 = t_num as u32;
-        let t_den_u32 = t_den as u32;
-        let inv = t_den_u32 - t_num_u32;
-
-        let r = ((((a >> 16) & 0xFF) * inv + ((b >> 16) & 0xFF) * t_num_u32 + (t_den_u32 / 2))
-            / t_den_u32) as u8;
-        let g = ((((a >> 8) & 0xFF) * inv + ((b >> 8) & 0xFF) * t_num_u32 + (t_den_u32 / 2))
-            / t_den_u32) as u8;
-        let blue =
-            (((a & 0xFF) * inv + (b & 0xFF) * t_num_u32 + (t_den_u32 / 2)) / t_den_u32) as u8;
-
-        (u32::from(r) << 16) | (u32::from(g) << 8) | u32::from(blue)
-    }
-
-    fn blend_four_rgb(a: u32, b: u32, c: u32, d: u32) -> u32 {
-        let r = ((((a >> 16) & 0xFF)
-            + ((b >> 16) & 0xFF)
-            + ((c >> 16) & 0xFF)
-            + ((d >> 16) & 0xFF)
-            + 2)
-            / 4) as u8;
-        let g =
-            ((((a >> 8) & 0xFF) + ((b >> 8) & 0xFF) + ((c >> 8) & 0xFF) + ((d >> 8) & 0xFF) + 2)
-                / 4) as u8;
-        let blue = (((a & 0xFF) + (b & 0xFF) + (c & 0xFF) + (d & 0xFF) + 2) / 4) as u8;
-        (u32::from(r) << 16) | (u32::from(g) << 8) | u32::from(blue)
-    }
-
-    fn darken_rgb(rgb: u32, factor: u16) -> u32 {
-        let factor = factor.min(256);
-        let r = ((((rgb >> 16) & 0xFF) * u32::from(factor) + 128) / 256) as u8;
-        let g = ((((rgb >> 8) & 0xFF) * u32::from(factor) + 128) / 256) as u8;
-        let blue = (((rgb & 0xFF) * u32::from(factor) + 128) / 256) as u8;
-        (u32::from(r) << 16) | (u32::from(g) << 8) | u32::from(blue)
-    }
-
-    fn apply_display_effect(rgb: u32, effect: DisplayEffect, x: usize, y: usize) -> u32 {
-        match effect {
-            DisplayEffect::None => rgb,
-            DisplayEffect::Scanlines => {
-                if y % 2 == 1 {
-                    Self::darken_rgb(rgb, 205)
-                } else {
-                    rgb
-                }
-            }
-            DisplayEffect::LcdGrid => {
-                let odd_x = x % 2 == 1;
-                let odd_y = y % 2 == 1;
-                let factor = if odd_x && odd_y {
-                    190
-                } else if odd_x || odd_y {
-                    225
-                } else {
-                    256
-                };
-                Self::darken_rgb(rgb, factor)
-            }
-        }
-    }
-
-    fn window_size_to_index(window_size: WindowSize) -> usize {
-        match window_size {
-            WindowSize::X1 => 0,
-            WindowSize::X2 => 1,
-            WindowSize::X3 => 2,
-            WindowSize::X4 => 3,
-            WindowSize::X5 => 4,
-            WindowSize::X6 => 5,
-            WindowSize::Fullscreen => 6,
-            WindowSize::FullscreenStretched => 7,
-        }
-    }
-
-    fn selected_window_size(&self) -> WindowSize {
-        match self.selected_window_scale {
-            0 => WindowSize::X1,
-            1 => WindowSize::X2,
-            2 => WindowSize::X3,
-            3 => WindowSize::X4,
-            4 => WindowSize::X5,
-            5 => WindowSize::X6,
-            6 => WindowSize::Fullscreen,
-            7 => WindowSize::FullscreenStretched,
-            _ => WindowSize::X2,
-        }
-    }
-
     fn persist_runtime_settings(&mut self) {
-        self.ui_config.window_size = self.selected_window_size();
         self.ui_config.sound_enabled = self.sound_enabled.load(Ordering::Relaxed);
         self.ui_config.emulation_mode = self.emulation_mode;
-        self.ui_config.video_filter = VideoFilterConfig {
-            horizontal: self.display_horizontal_filter,
-            vertical: self.display_vertical_filter,
-            effect: self.display_effect,
-        };
-        self.save_ui_config();
-    }
-
-    fn add_recent_rom(&mut self, path: &std::path::Path) {
-        self.ui_config.recent_roms.retain(|p| p != path);
-        self.ui_config.recent_roms.insert(0, path.to_path_buf());
-        self.ui_config.recent_roms.truncate(MAX_RECENT_ROMS);
         self.save_ui_config();
     }
 
     #[allow(clippy::too_many_arguments)]
     fn new(
-        _cc: &eframe::CreationContext<'_>,
+        cc: &eframe::CreationContext<'_>,
         gb: Arc<Mutex<Box<GameBoy>>>,
         emu_tx: mpsc::Sender<EmuCommand>,
         frame_rx: cb::Receiver<EmuEvent>,
@@ -1416,22 +1058,15 @@ impl VibeEmuApp {
         ui_config_path: std::path::PathBuf,
         ui_config: UiConfig,
         mobile_config_path: PathBuf,
-        external_clock_pending: Arc<network_link::ExternalClockPending>,
-        pending_timestamp: Arc<network_link::PendingTimestamp>,
-        local_timestamp: Arc<std::sync::atomic::AtomicU32>,
-        link_doublespeed: Arc<std::sync::atomic::AtomicBool>,
-        slave_ready: Arc<network_link::SlaveReadyState>,
+        link_signals: network_link::Signals,
     ) -> Self {
+        desktop::install(&cc.egui_ctx);
         let paused = rom_path.is_none();
         if paused {
             let _ = emu_tx.send(EmuCommand::SetPaused(true));
         }
 
         let sound_enabled = Arc::new(AtomicBool::new(ui_config.sound_enabled));
-        let selected_window_scale = Self::window_size_to_index(ui_config.window_size);
-        let display_horizontal_filter = ui_config.video_filter.horizontal;
-        let display_vertical_filter = ui_config.video_filter.vertical;
-        let display_effect = ui_config.video_filter.effect;
 
         let active_load_config = load_config.clone();
         let LoadConfig {
@@ -1446,7 +1081,9 @@ impl VibeEmuApp {
 
         let audio_controls = Arc::new(audio::OutputControls::default());
         audio_controls.set(ui_config.preferences.volume, ui_config.preferences.mono);
-        let audio_stream = if let Ok(mut gb_lock) = gb.lock() {
+        // An offscreen test context has no native window or host devices.
+        let native = cc.winit_window().is_some();
+        let audio_stream = if native && let Ok(mut gb_lock) = gb.lock() {
             audio::start_stream(
                 &mut gb_lock,
                 true,
@@ -1486,14 +1123,10 @@ impl VibeEmuApp {
             states: Default::default(),
             ui_config_path,
             ui_config,
-            framebuffer,
-            texture: None,
+            screen: display::Screen::new(framebuffer),
             logo_texture: None,
-            display_horizontal_filter,
-            display_vertical_filter,
-            display_effect,
             paused,
-            current_rom_path: rom_path,
+            current_rom_path: None,
             keybinds,
             keybinds_path,
             joypad_state: 0xFF,
@@ -1502,18 +1135,17 @@ impl VibeEmuApp {
             pending_rom_load: None,
 
             #[cfg(not(target_os = "android"))]
-            gamepad: GamepadInput::try_new(),
+            gamepad: native.then(GamepadInput::try_new).flatten(),
             active_load_config,
-            pending_load_config: None,
             show_game_menu: false,
+            picture_only: false,
             focus_paused: false,
             settings_search: String::new(),
             audio_controls,
             show_debugger: false,
-            show_vram_viewer: false,
             show_options: false,
             show_about: false,
-            legal_document: None,
+            reader: None,
             emulation_mode,
             bootrom_override,
             bootrom_paths: bootrom_paths.map(|p| {
@@ -1523,55 +1155,34 @@ impl VibeEmuApp {
             sgb_bootrom_override,
             dmg_neutral,
             loading: None,
-            load_error: None,
-            selected_window_scale,
-            current_display_scale: 1.0,
+            problem: None,
+            quit: Default::default(),
+            sizing: window_sizing::Sizing::default(),
             rebinding: None,
-            shift: Default::default(),
-            shift_presses: [0; 2],
-            rebind_shift_presses: [0; 2],
+            #[cfg(target_os = "macos")]
+            menu: None,
             options_tab: OptionsTab::default(),
+            analysis: Default::default(),
+            sound: Default::default(),
             debugger_snapshot: None,
             debugger_state: DebuggerState::default(),
             add_breakpoint_input: String::new(),
             goto_disasm_input: String::new(),
-            vram_tab: VramTab::default(),
-            vram_viewer: VramViewerState::default(),
-            cached_ppu_snapshot: None,
-            show_watchpoints: false,
-            watchpoints: Vec::new(),
-            next_watchpoint_id: 1,
-            wp_edit_addr_range: String::new(),
-            wp_edit_value: String::new(),
-            wp_edit_on_read: false,
-            wp_edit_on_write: false,
-            wp_edit_on_execute: true,
-            wp_edit_on_jump: false,
-            wp_edit_debug_msg: String::new(),
-            wp_selected_index: None,
-            reg_edit_popup: None,
-            reg_edit_value: String::new(),
-            mem_viewer_addr: 0,
-            mem_viewer_cursor: 0,
-            mem_viewer_goto: String::new(),
-            mem_viewer_scroll_to: None,
-            mem_edit: None,
+            vram_viewer: video::Viewer::default(),
+            watchpoints: Default::default(),
+            stopwatch_start: None,
+            value_editor: None,
+            memory: memory::State::default(),
             mobile_config_path,
             mobile_error: None,
             mobile_adapter: None,
             serial_peripheral: SerialPeripheral::None,
             link_cable_state: LinkCableState::Disconnected,
-            link_cmd_tx: None,
-            link_event_rx: None,
-            link_network_state: None,
-            link_transfer_condvar: None,
-            link_timestamp: local_timestamp,
-            link_doublespeed,
-            link_external_clock_pending: external_clock_pending,
-            link_pending_timestamp: pending_timestamp,
-            link_slave_ready: slave_ready,
+            link: None,
+            link_signals,
             link_host: "127.0.0.1".to_string(),
             link_port: "5000".to_string(),
+            last_screenshot: None,
             last_fps_update: std::time::Instant::now(),
             frame_count_since_update: 0,
             current_fps: 0.0,
@@ -1580,9 +1191,8 @@ impl VibeEmuApp {
         app.apply_persisted_serial_settings();
         app.apply_speed();
 
-        // Load symbols for ROM if one was provided at startup
-        if let Some(ref path) = app.current_rom_path {
-            app.debugger_state.load_symbols_for_rom_path(Some(path));
+        if let Some(path) = rom_path {
+            app.remember_rom(path);
         }
 
         app
@@ -1637,10 +1247,17 @@ impl VibeEmuApp {
             SerialPeripheralKind::LinkCable => SerialPeripheral::LinkCable,
         };
 
+        self.activate_serial_peripheral();
+    }
+
+    fn activate_serial_peripheral(&mut self) {
         match self.serial_peripheral {
             SerialPeripheral::None => {}
             SerialPeripheral::MobileAdapter => self.connect_mobile_adapter(),
-            SerialPeripheral::LinkCable => self.init_link_cable_network(),
+            SerialPeripheral::LinkCable => {
+                self.link
+                    .get_or_insert_with(|| network_link::Session::spawn(self.link_signals.clone()));
+            }
         }
     }
 
@@ -1655,452 +1272,67 @@ impl VibeEmuApp {
         self.save_ui_config();
     }
 
-    fn frame_dimensions(&self) -> (usize, usize) {
-        if self.ui_config.show_sgb_border && self.framebuffer.len() == 256 * 224 {
-            (256, 224)
-        } else {
-            (160, 144)
-        }
-    }
-
-    fn frame_pixel(&self, x: usize, y: usize) -> u32 {
-        if !self.ui_config.show_sgb_border && self.framebuffer.len() == 256 * 224 {
-            self.framebuffer[(y + 40) * 256 + x + 48]
-        } else {
-            self.framebuffer[y * self.frame_dimensions().0 + x]
-        }
-    }
-
-    fn apply_window_scale(&self, ctx: &egui::Context) {
-        let fullscreen = self.selected_window_size().is_fullscreen();
-        ctx.send_viewport_cmd_to(
-            egui::ViewportId::ROOT,
-            egui::ViewportCommand::Fullscreen(fullscreen),
-        );
-        if fullscreen {
-            return;
-        }
-        let (width, height) = self.frame_dimensions();
-        let scale = (self.selected_window_scale + 1) as f32;
-        let new_size = egui::vec2(
-            (width as f32 * scale).max(320.0),
-            height as f32 * scale + MENU_BAR_HEIGHT + STATUS_BAR_HEIGHT,
-        );
-        let new_size = if self.ui_config.preferences.workspace == Workspace::Develop {
-            new_size.max(egui::vec2(1100.0, 760.0))
-        } else {
-            new_size
-        };
-        ctx.send_viewport_cmd_to(
-            egui::ViewportId::ROOT,
-            egui::ViewportCommand::InnerSize(new_size),
-        );
-    }
-
-    fn draw_emulation_mode_submenu(&mut self, ui: &mut egui::Ui) -> bool {
-        let mut close_requested = false;
-        let prev_mode = self.emulation_mode;
-
-        if ui
-            .radio_value(
-                &mut self.emulation_mode,
-                EmulationMode::Auto,
-                "Game Boy or GBC (no SGB)",
-            )
-            .clicked()
-        {
-            close_requested = true;
-        }
-        if ui
-            .radio_value(
-                &mut self.emulation_mode,
-                EmulationMode::ForceDmg,
-                "Force DMG",
-            )
-            .clicked()
-        {
-            close_requested = true;
-        }
-        if ui
-            .radio_value(
-                &mut self.emulation_mode,
-                EmulationMode::ForceCgb,
-                "Force CGB",
-            )
-            .clicked()
-        {
-            close_requested = true;
-        }
-
-        for (mode, label) in [
-            (EmulationMode::AutoPreferCgb, "Automatic, prefer GBC"),
-            (EmulationMode::AutoPreferSgb, "Automatic, prefer SGB"),
-            (EmulationMode::ForceMgb, "Force MGB"),
-            (EmulationMode::ForceSgb, "Force SGB"),
-            (EmulationMode::ForceSgb2, "Force SGB2"),
-            (EmulationMode::ForceCgbSgb, "SGB + GBC"),
-            (
-                EmulationMode::CgbInitialSgbBorder,
-                "GBC + initial SGB border",
-            ),
-            (EmulationMode::ForceAgb0, "Force AGB0"),
-            (EmulationMode::ForceAgb, "Force AGB"),
-        ] {
-            close_requested |= ui
-                .radio_value(&mut self.emulation_mode, mode, label)
-                .clicked();
-        }
-
-        if self.emulation_mode != prev_mode {
-            self.persist_runtime_settings();
-        }
-
-        ui.separator();
-        ui.label("Mode changes apply when a ROM is loaded.");
-        if ui
-            .add_enabled(
-                self.current_rom_path.is_some() && self.loading.is_none(),
-                egui::Button::new("Apply and reload current ROM"),
-            )
-            .clicked()
-        {
-            self.pending_rom_load = self.current_rom_path.clone();
-            close_requested = true;
-        }
-        close_requested
-    }
-
-    fn draw_serial_peripheral_submenu(&mut self, ui: &mut egui::Ui) -> bool {
-        let mut close_requested = false;
-        let prev_peripheral = self.serial_peripheral;
-
-        if ui
-            .radio_value(&mut self.serial_peripheral, SerialPeripheral::None, "None")
-            .clicked()
-        {
-            if prev_peripheral != SerialPeripheral::None {
-                self.disconnect_serial_peripheral();
+    fn discard_frames(&self) {
+        for event in self.frame_rx.try_iter() {
+            if let EmuEvent::Frame(frame) = event {
+                let _ = self.frame_pool_tx.try_send(frame);
             }
-            self.persist_serial_settings();
-            close_requested = true;
-        }
-        if ui
-            .radio_value(
-                &mut self.serial_peripheral,
-                SerialPeripheral::MobileAdapter,
-                "Mobile Adapter",
-            )
-            .clicked()
-        {
-            if prev_peripheral != SerialPeripheral::MobileAdapter {
-                self.disconnect_serial_peripheral();
-                self.connect_mobile_adapter();
-            }
-            self.persist_serial_settings();
-            close_requested = true;
-        }
-        if ui
-            .radio_value(
-                &mut self.serial_peripheral,
-                SerialPeripheral::LinkCable,
-                "Link Cable (Network)",
-            )
-            .clicked()
-        {
-            if prev_peripheral != SerialPeripheral::LinkCable {
-                self.disconnect_serial_peripheral();
-                self.init_link_cable_network();
-            }
-            self.persist_serial_settings();
-        }
-
-        if self.serial_peripheral == SerialPeripheral::LinkCable {
-            ui.separator();
-            let state_text = match self.link_cable_state {
-                LinkCableState::Disconnected => "Disconnected",
-                LinkCableState::Listening => "Listening...",
-                LinkCableState::Connecting => "Connecting...",
-                LinkCableState::Connected => "✓ Connected",
-            };
-            ui.label(format!("Status: {}", state_text));
-
-            ui.horizontal(|ui| {
-                ui.label("Host:");
-                if ui
-                    .add(egui::TextEdit::singleline(&mut self.link_host).desired_width(100.0))
-                    .changed()
-                {
-                    self.persist_serial_settings();
-                }
-            });
-            ui.horizontal(|ui| {
-                ui.label("Port:");
-                if ui
-                    .add(egui::TextEdit::singleline(&mut self.link_port).desired_width(60.0))
-                    .changed()
-                {
-                    self.persist_serial_settings();
-                }
-            });
-
-            ui.horizontal(|ui| {
-                let can_act = matches!(self.link_cable_state, LinkCableState::Disconnected);
-                if ui
-                    .add_enabled(can_act, egui::Button::new("Listen"))
-                    .clicked()
-                    && let Ok(port) = self.link_port.parse::<u16>()
-                    && let Some(ref tx) = self.link_cmd_tx
-                {
-                    let _ = tx.send(LinkCommand::Listen { port });
-                    self.link_cable_state = LinkCableState::Listening;
-                }
-                if ui
-                    .add_enabled(can_act, egui::Button::new("Connect"))
-                    .clicked()
-                    && let Ok(port) = self.link_port.parse::<u16>()
-                    && let Some(ref tx) = self.link_cmd_tx
-                {
-                    let _ = tx.send(LinkCommand::Connect {
-                        host: self.link_host.clone(),
-                        port,
-                    });
-                    self.link_cable_state = LinkCableState::Connecting;
-                }
-            });
-
-            let can_disconnect = !matches!(self.link_cable_state, LinkCableState::Disconnected);
-            if ui
-                .add_enabled(can_disconnect, egui::Button::new("Disconnect"))
-                .clicked()
-                && let Some(ref tx) = self.link_cmd_tx
-            {
-                let _ = tx.send(LinkCommand::Disconnect);
-                self.link_cable_state = LinkCableState::Disconnected;
-            }
-        }
-
-        if self.serial_peripheral == SerialPeripheral::MobileAdapter {
-            ui.separator();
-            let settings = &mut self.ui_config.serial.mobile;
-            egui::ComboBox::from_label("Device")
-                .selected_text(format!("{:?}", settings.mobile_device))
-                .show_ui(ui, |ui| {
-                    use MobileAdapterDevice::*;
-                    for device in [Blue, Yellow, Green, Red] {
-                        ui.selectable_value(
-                            &mut settings.mobile_device,
-                            device,
-                            format!("{device:?}"),
-                        );
-                    }
-                });
-            ui.checkbox(&mut settings.mobile_unmetered, "Unmetered");
-            ui.horizontal(|ui| {
-                ui.label("P2P port");
-                ui.add(egui::DragValue::new(&mut settings.mobile_p2p_port).range(1..=65535));
-            });
-            for (label, field) in [
-                ("Primary DNS", &mut settings.mobile_dns1),
-                ("Secondary DNS", &mut settings.mobile_dns2),
-                ("Relay", &mut settings.mobile_relay),
-            ] {
-                ui.horizontal(|ui| {
-                    ui.label(label);
-                    ui.add(
-                        egui::TextEdit::singleline(field)
-                            .desired_width(180.0)
-                            .hint_text("IP or IP:port"),
-                    );
-                });
-            }
-            if ui.button("Apply and reconnect").clicked() {
-                self.connect_mobile_adapter();
-                if self.mobile_error.is_none() {
-                    self.persist_serial_settings();
-                }
-            }
-            if let Some(error) = &self.mobile_error {
-                ui.label(error);
-            }
-            if let Some(adapter) = &self.mobile_adapter
-                && let Ok(adapter) = adapter.lock()
-                && let Some(number) = adapter.phone_number()
-            {
-                ui.label(format!("Phone number: {number}"));
-            }
-        }
-
-        close_requested
-    }
-
-    fn handle_input(&mut self, ctx: &egui::Context) {
-        let shift = self.shift.lock().map(|state| *state).unwrap_or_default();
-        let shift_pressed = shift.newly_pressed(self.shift_presses);
-        self.shift_presses = shift.presses;
-        let focused = ctx.input(|i| i.focused);
-        if !focused && self.ui_config.preferences.pause_on_focus_loss && !self.paused {
-            self.paused = true;
-            self.focus_paused = true;
-            let _ = self.emu_tx.send(EmuCommand::SetPaused(true));
-        } else if focused && self.focus_paused {
-            self.focus_paused = false;
-            self.paused = false;
-            let _ = self.emu_tx.send(EmuCommand::SetPaused(false));
-        }
-        if focused && self.rebinding.is_none() {
-            if ctx.input(|i| i.key_pressed(egui::Key::Escape)) {
-                let action = if self.keybinds.quit_is_bound()
-                    && self.keybinds.quit_key() == egui::Key::Escape.into()
-                {
-                    Action::Quit
-                } else {
-                    Action::ToggleMenu
-                };
-                self.dispatch_action(ctx, action);
-            }
-            self.handle_shortcuts(ctx);
-            if !ctx.egui_wants_keyboard_input() {
-                if ctx.input(|i| self.keybinds.pause_key().pressed(i, shift_pressed)) {
-                    self.dispatch_action(ctx, Action::TogglePause);
-                }
-                if self.keybinds.quit_is_bound()
-                    && ctx.input(|i| self.keybinds.quit_key().pressed(i, shift_pressed))
-                    && self.keybinds.quit_key() != egui::Key::Escape.into()
-                {
-                    self.dispatch_action(ctx, Action::Quit);
-                }
-            }
-        }
-        if ctx.egui_wants_keyboard_input()
-            || ctx.input(|i| i.modifiers.command || i.modifiers.alt || i.modifiers.ctrl)
-            || self.show_options
-            || self.show_game_menu
-            || self.states.open
-            || self.states.pending.is_some()
-            || self.rebinding.is_some()
-            || (!focused && !self.ui_config.preferences.background_controllers)
-        {
-            self.release_gameplay_input();
-            return;
-        }
-
-        let mut new_state = 0xFFu8;
-        let mut new_fast_forward = false;
-        let mut capture_screenshot = false;
-
-        ctx.input(|i| {
-            if !focused {
-                return;
-            }
-            for (action, key) in self.keybinds.iter() {
-                if key.down(i, shift.down) {
-                    match action.as_str() {
-                        "right" => new_state &= !0x01,
-                        "left" => new_state &= !0x02,
-                        "up" => new_state &= !0x04,
-                        "down" => new_state &= !0x08,
-                        "a" => new_state &= !0x10,
-                        "b" => new_state &= !0x20,
-                        "select" => new_state &= !0x40,
-                        "start" => new_state &= !0x80,
-                        _ => {}
-                    }
-                }
-            }
-
-            new_fast_forward = self.keybinds.fast_forward_key().down(i, shift.down);
-            capture_screenshot = self.keybinds.screenshot_key().pressed(i, shift_pressed);
-        });
-
-        #[cfg(not(target_os = "android"))]
-        if let Some(gamepad) = &mut self.gamepad {
-            let multiplayer = self
-                .gb
-                .lock()
-                .is_ok_and(|gb| gb.inspect().sgb().is_some_and(|sgb| sgb.command_host));
-            let (pad_states, pad_ff) = gamepad.sample(multiplayer);
-            new_state &= pad_states[0];
-            let extra = [pad_states[1], pad_states[2], pad_states[3]]
-                .map(|state| !vibe_emu_frontend::neutralize_opposites(!state));
-            if extra != self.sgb_joypad_states {
-                self.sgb_joypad_states = extra;
-                let _ = self.emu_tx.send(EmuCommand::UpdateSgbInput(extra));
-            }
-            new_fast_forward |= pad_ff;
-        }
-
-        new_state = !vibe_emu_frontend::neutralize_opposites(!new_state);
-        if new_state != self.joypad_state {
-            self.joypad_state = new_state;
-            let _ = self.emu_tx.send(EmuCommand::UpdateInput {
-                state: new_state,
-                at: Instant::now(),
-            });
-        }
-
-        if new_fast_forward != self.fast_forward {
-            self.fast_forward = new_fast_forward;
-            self.apply_speed();
-        }
-
-        if capture_screenshot {
-            self.dispatch_action(ctx, Action::Screenshot);
         }
     }
 
     fn poll_frames(&mut self) {
         if self.current_rom_path.is_none() {
-            while self.frame_rx.try_recv().is_ok() {}
+            self.discard_frames();
             return;
         }
         while let Ok(evt) = self.frame_rx.try_recv() {
             match evt {
-                EmuEvent::Frame {
-                    mut frame,
-                    frame_index: _,
-                } => {
-                    std::mem::swap(&mut self.framebuffer, &mut frame);
+                EmuEvent::Frame(mut frame) => {
+                    self.screen.swap(&mut frame);
                     let _ = self.frame_pool_tx.try_send(frame);
                     self.frame_count_since_update += 1;
                 }
-                EmuEvent::WatchpointHit(hit) => {
-                    self.paused = true;
-                    self.debugger_state.note_watchpoint_hit(&hit);
-                    self.debugger_snapshot =
-                        self.gb.lock().ok().map(|gb| UiSnapshot::from_gb(&gb, true));
-                }
-                EmuEvent::CpuFault => {
-                    self.paused = true;
-                    self.debugger_state.set_status("CPU fault".to_string());
-                    self.debugger_snapshot =
-                        self.gb.lock().ok().map(|gb| UiSnapshot::from_gb(&gb, true));
-                }
-                EmuEvent::BreakpointHit { bank, addr } => {
-                    self.paused = true;
-                    self.debugger_state.note_breakpoint_hit(bank, addr);
+                EmuEvent::Stopped(reason) => {
+                    self.note_debugger_stop(reason);
                     if let Ok(gb) = self.gb.lock() {
-                        self.debugger_snapshot = Some(UiSnapshot::from_gb(&gb, true));
+                        self.screen.refresh(&gb);
+                        self.debugger_snapshot = Some(Arc::new(UiSnapshot::from_gb(&gb, true)));
                     }
-                    self.debugger_state.request_scroll_to_pc();
+                    if let Some(link) = &self.link {
+                        let _ = link.commands.send(LinkCommand::NotifyPause);
+                    }
                 }
             }
         }
 
         self.poll_link_events();
 
-        let elapsed = self.last_fps_update.elapsed();
-        if elapsed >= Duration::from_secs(1) {
-            let instant_fps = self.frame_count_since_update as f64 / elapsed.as_secs_f64();
-            // Exponential moving average for smoother display
-            self.current_fps = self.current_fps * 0.7 + instant_fps * 0.3;
-            self.frame_count_since_update = 0;
-            self.last_fps_update = std::time::Instant::now();
+        self.update_frame_rate(Instant::now());
+    }
+
+    fn update_frame_rate(&mut self, now: Instant) {
+        let elapsed = now.duration_since(self.last_fps_update);
+        if self.paused || self.focus_paused || self.loading.is_some() {
+            self.current_fps = 0.0;
+        } else if elapsed >= Duration::from_secs(1) {
+            let sample = self.frame_count_since_update as f64 / elapsed.as_secs_f64();
+            // Seed the average from a full second of play. Time spent paused
+            // must not show up as dropped frames when the game resumes.
+            self.current_fps = if self.current_fps == 0.0 {
+                sample
+            } else {
+                self.current_fps * 0.7 + sample * 0.3
+            };
+        } else {
+            return;
         }
+        self.frame_count_since_update = 0;
+        self.last_fps_update = now;
     }
 
     fn poll_link_events(&mut self) {
-        if let Some(ref rx) = self.link_event_rx {
-            while let Ok(event) = rx.try_recv() {
+        if let Some(link) = &self.link {
+            for event in link.events.try_iter() {
                 match event {
                     LinkEvent::Listening { port } => {
                         info!("Link cable listening on port {}", port);
@@ -2109,15 +1341,8 @@ impl VibeEmuApp {
                     LinkEvent::Connected => {
                         info!("Link cable connected");
                         self.link_cable_state = LinkCableState::Connected;
-                        if let Some(net_state) = &self.link_network_state {
-                            let link_port = NetworkLinkPort::new_v2(
-                                Arc::clone(net_state),
-                                Arc::clone(&self.link_timestamp),
-                                Arc::clone(&self.link_doublespeed),
-                            );
-                            if let Ok(mut gb) = self.gb.lock() {
-                                gb.replace_link(Box::new(link_port));
-                            }
+                        if let Ok(mut gb) = self.gb.lock() {
+                            gb.replace_link(Box::new(link.port()));
                         }
                     }
                     LinkEvent::Disconnected => {
@@ -2135,7 +1360,11 @@ impl VibeEmuApp {
                         }
                     }
                     LinkEvent::RemoteResumed => {
-                        if self.paused {
+                        if self.paused
+                            && self.loading.is_none()
+                            && self.problem.is_none()
+                            && self.quit == rom::Quit::Idle
+                        {
                             info!("Remote emulator resumed - resuming local");
                             self.paused = false;
                             let _ = self.emu_tx.send(EmuCommand::SetPaused(false));
@@ -2154,37 +1383,12 @@ impl VibeEmuApp {
     }
 
     fn disconnect_serial_peripheral(&mut self) {
-        if let Some(ref tx) = self.link_cmd_tx {
-            let _ = tx.send(LinkCommand::Disconnect);
-        }
+        self.link = None;
         self.link_cable_state = LinkCableState::Disconnected;
         self.mobile_adapter = None;
 
         if let Ok(mut gb) = self.gb.lock() {
             gb.replace_link(Box::new(NullLinkPort::default()));
-        }
-    }
-
-    fn init_link_cable_network(&mut self) {
-        if self.link_cmd_tx.is_none() {
-            let (cmd_tx, cmd_rx) = mpsc::channel();
-            let (event_tx, event_rx) = cb::bounded(16);
-            let ext_clock = Arc::clone(&self.link_external_clock_pending);
-            let pending_ts = Arc::clone(&self.link_pending_timestamp);
-            let local_ts = Arc::clone(&self.link_timestamp);
-            let slave_ready = Arc::clone(&self.link_slave_ready);
-            let (net_state, condvar, _shared_ts) = network_link::spawn_network_thread(
-                cmd_rx,
-                event_tx,
-                ext_clock,
-                pending_ts,
-                local_ts,
-                slave_ready,
-            );
-            self.link_cmd_tx = Some(cmd_tx);
-            self.link_event_rx = Some(event_rx);
-            self.link_network_state = Some(net_state);
-            self.link_transfer_condvar = Some(condvar);
         }
     }
 
@@ -2211,258 +1415,6 @@ impl VibeEmuApp {
         }
     }
 
-    fn update_texture(&mut self, ctx: &egui::Context) {
-        if self.current_rom_path.is_none() {
-            self.texture = None;
-            return;
-        }
-        let (src_width, src_height) = self.frame_dimensions();
-
-        let scale = self
-            .current_display_scale
-            .round()
-            .clamp(1.0, MAX_WINDOW_SCALE as f32) as usize;
-        let out_width = src_width * scale;
-        let out_height = src_height * scale;
-
-        let horizontal_linear = self.display_horizontal_filter == AxisFilter::Linear && scale > 1;
-        let vertical_linear = self.display_vertical_filter == AxisFilter::Linear && scale > 1;
-
-        let mut pixels = Vec::with_capacity(out_width * out_height);
-        for out_y in 0..out_height {
-            let src_y = out_y / scale;
-            let sub_y = out_y % scale;
-            let src_y_next = (src_y + 1).min(src_height - 1);
-
-            for out_x in 0..out_width {
-                let src_x = out_x / scale;
-                let sub_x = out_x % scale;
-                let src_x_next = (src_x + 1).min(src_width - 1);
-
-                let top_left = self.frame_pixel(src_x, src_y);
-                let top_right = self.frame_pixel(src_x_next, src_y);
-                let bottom_left = self.frame_pixel(src_x, src_y_next);
-                let bottom_right = self.frame_pixel(src_x_next, src_y_next);
-
-                let top = if horizontal_linear {
-                    Self::lerp_rgb(top_left, top_right, sub_x, scale)
-                } else {
-                    top_left
-                };
-                let bottom = if horizontal_linear {
-                    Self::lerp_rgb(bottom_left, bottom_right, sub_x, scale)
-                } else {
-                    bottom_left
-                };
-
-                let rgb = if vertical_linear {
-                    Self::lerp_rgb(top, bottom, sub_y, scale)
-                } else {
-                    top
-                };
-
-                let rgb = Self::apply_display_effect(rgb, self.display_effect, out_x, out_y);
-                let r = ((rgb >> 16) & 0xFF) as u8;
-                let g = ((rgb >> 8) & 0xFF) as u8;
-                let b = (rgb & 0xFF) as u8;
-                pixels.push(egui::Color32::from_rgb(r, g, b));
-            }
-        }
-
-        let image = egui::ColorImage::new([out_width, out_height], pixels);
-
-        match &mut self.texture {
-            Some(tex) => tex.set(image, egui::TextureOptions::NEAREST),
-            None => {
-                self.texture =
-                    Some(ctx.load_texture("gb_framebuffer", image, egui::TextureOptions::NEAREST));
-            }
-        }
-    }
-
-    fn screenshot_output_dir(&self) -> std::path::PathBuf {
-        if let Some(path) = &self.ui_config.screenshot_directory {
-            return path.clone();
-        }
-        if let Some(rom_path) = &self.current_rom_path
-            && let Some(parent) = rom_path.parent()
-        {
-            return parent.join("screenshots");
-        }
-
-        #[cfg(target_os = "windows")]
-        {
-            if let Some(profile) = std::env::var_os("USERPROFILE") {
-                return std::path::PathBuf::from(profile)
-                    .join("Pictures")
-                    .join("vibeemu")
-                    .join("screenshots");
-            }
-        }
-
-        if let Some(home) = std::env::var_os("HOME") {
-            return std::path::PathBuf::from(home)
-                .join("Pictures")
-                .join("vibeemu")
-                .join("screenshots");
-        }
-
-        std::path::PathBuf::from("screenshots")
-    }
-
-    fn screenshot_prefix(&self) -> String {
-        self.current_rom_path
-            .as_ref()
-            .and_then(|path| path.file_stem())
-            .and_then(|name| name.to_str())
-            .map(|name| name.to_string())
-            .filter(|name| !name.is_empty())
-            .unwrap_or_else(|| "vibeemu".to_string())
-    }
-
-    fn save_current_frame_screenshot(&self) -> std::io::Result<std::path::PathBuf> {
-        let (width, height) = self.frame_dimensions();
-
-        let output_dir = self.screenshot_output_dir();
-        std::fs::create_dir_all(&output_dir)?;
-
-        let now = std::time::SystemTime::now()
-            .duration_since(std::time::UNIX_EPOCH)
-            .unwrap_or_default();
-        let file_name = format!(
-            "{}-{}-{:03}.png",
-            self.screenshot_prefix(),
-            now.as_secs(),
-            now.subsec_millis()
-        );
-        let output_path = output_dir.join(file_name);
-
-        let file = std::fs::File::create(&output_path)?;
-        let writer = BufWriter::new(file);
-        let mut encoder = png::Encoder::new(writer, width as u32, height as u32);
-        encoder.set_color(png::ColorType::Rgb);
-        encoder.set_depth(png::BitDepth::Eight);
-        let mut png_writer = encoder
-            .write_header()
-            .map_err(|e| std::io::Error::other(format!("PNG header write failed: {e}")))?;
-
-        let mut rgb_data = Vec::with_capacity(width * height * 3);
-        for pixel in (0..height).flat_map(|y| (0..width).map(move |x| self.frame_pixel(x, y))) {
-            rgb_data.push(((pixel >> 16) & 0xFF) as u8);
-            rgb_data.push(((pixel >> 8) & 0xFF) as u8);
-            rgb_data.push((pixel & 0xFF) as u8);
-        }
-
-        png_writer
-            .write_image_data(&rgb_data)
-            .map_err(|e| std::io::Error::other(format!("PNG data write failed: {e}")))?;
-
-        Ok(output_path)
-    }
-
-    fn capture_screenshot(&mut self) {
-        match self.save_current_frame_screenshot() {
-            Ok(path) => info!("Saved screenshot to {}", path.display()),
-            Err(e) => {
-                warn!("Failed to save screenshot: {e}");
-                self.load_error = Some(format!("Could not save the screenshot: {e}"));
-            }
-        }
-    }
-
-    fn load_rom(&mut self, path: std::path::PathBuf) {
-        if self.states.pending.is_some() {
-            return;
-        }
-
-        self.mem_edit = None;
-        if self.loading.is_some() {
-            return;
-        }
-        // Save before re-reading this cartridge: applying a model must not lose current SRAM.
-        if let Ok(mut gb) = self.gb.lock()
-            && let Err(error) = gb.flush_battery()
-        {
-            log::error!("Battery save failed: {error}");
-        }
-        self.paused = true;
-        let _ = self.emu_tx.send(EmuCommand::SetPaused(true));
-        self.load_error = None;
-        let config = self.load_config();
-        self.pending_load_config = Some(config.clone());
-        let (tx, rx) = mpsc::channel();
-        self.loading = Some(rx);
-        thread::Builder::new()
-            .name("rom-loader".into())
-            .stack_size(ROM_LOADER_STACK_SIZE)
-            .spawn(move || {
-                let result = Cartridge::from_file(&path)
-                    .map_err(|e| format!("Cannot load {}: {e}", path.display()))
-                    .and_then(|cart| create_machine(Some(cart), &config))
-                    .map(|gb| (gb, path));
-                let _ = tx.send(result);
-            })
-            .expect("ROM loader thread");
-    }
-
-    fn poll_rom_load(&mut self) {
-        let Some(rx) = &self.loading else { return };
-        let result = match rx.try_recv() {
-            Ok(result) => result,
-            Err(mpsc::TryRecvError::Empty) => return,
-            Err(mpsc::TryRecvError::Disconnected) => Err("ROM loader stopped unexpectedly".into()),
-        };
-        self.loading = None;
-        match result {
-            Ok((mut next, path)) => {
-                crash_report::set_rom(Some(&path));
-                crash_report::record(&mut next, "ROM loaded");
-                if let Some(config) = self.pending_load_config.take() {
-                    self.active_load_config = config;
-                }
-                if let Some(palette) = self.ui_config.dmg_palette {
-                    next.set_dmg_palette(palette);
-                }
-                if let Ok(mut gb) = self.gb.lock() {
-                    // Keep an attached link/mobile peripheral across a model reload.
-                    next.replace_link(gb.take_link());
-                    next.set_watchpoints(self.watchpoints.clone());
-                    *gb = next;
-                    self._audio_stream = audio::start_stream(
-                        &mut gb,
-                        true,
-                        self.sound_enabled.clone(),
-                        self.audio_controls.clone(),
-                    );
-                    gb.restore_buttons(Player::One, Buttons::from_active_low(self.joypad_state));
-                    for (i, state) in self.sgb_joypad_states.iter().enumerate() {
-                        gb.restore_buttons(
-                            Player::from_index(i + 1).unwrap(),
-                            Buttons::from_active_low(*state),
-                        );
-                    }
-                    self.framebuffer = gb
-                        .frame(FrameSource::Display)
-                        .contiguous_pixels()
-                        .unwrap()
-                        .to_vec();
-                }
-                while self.frame_rx.try_recv().is_ok() {}
-                self.states = Default::default();
-                self.current_rom_path = Some(path.clone());
-                self.add_recent_rom(&path);
-                self.debugger_state.load_symbols_for_rom_path(Some(&path));
-                self.paused = false;
-                self.apply_speed();
-                let _ = self.emu_tx.send(EmuCommand::SetPaused(false));
-            }
-            Err(e) => {
-                error!("{e}");
-                self.load_error = Some(e);
-            }
-        }
-    }
-
     fn handle_file_drop(&mut self, ctx: &egui::Context) {
         let dropped_paths: Vec<std::path::PathBuf> = ctx.input(|i| {
             i.raw
@@ -2486,158 +1438,102 @@ impl VibeEmuApp {
 
 impl eframe::App for VibeEmuApp {
     fn logic(&mut self, ctx: &egui::Context, _frame: &mut eframe::Frame) {
+        let zoom_changed = ctx.zoom_factor() != self.ui_config.preferences.ui_scale;
         self.apply_appearance(ctx);
+        self.observe_window(ctx, zoom_changed);
+        if self
+            .value_editor
+            .as_ref()
+            .is_some_and(|editor| !editor.owner_exists(ctx))
+        {
+            self.value_editor = None;
+        }
+        #[cfg(target_os = "macos")]
+        self.handle_native_commands(ctx);
         self.handle_input(ctx);
         self.handle_file_drop(ctx);
         let previous_dimensions = self.frame_dimensions();
-        self.poll_rom_load();
+        self.poll_rom_change(ctx);
         self.poll_state_operation();
-        if self.loading.is_some() {
-            ctx.request_repaint_after(Duration::from_millis(16));
-        }
+        self.handle_close_request(ctx);
         self.poll_frames();
+        self.analysis.poll(ctx, &mut self.debugger_state);
+        // Use the same passive CPU, bus and LCD state in every inspector.
+        // A busy worker can defer a refresh without stalling the UI.
+        if self.current_rom_path.is_some() && self.debug_menu_visible() {
+            if let Ok(gb) = self.gb.try_lock() {
+                self.debugger_snapshot = Some(Arc::new(UiSnapshot::from_gb(&gb, self.paused)));
+            } else {
+                ctx.request_repaint_after(Duration::from_millis(16));
+            }
+        }
         self.audio_controls.suppress(
             self.paused
+                || self.focus_paused
                 || self.current_rom_path.is_none()
                 || self.states.pending.is_some()
                 || self.fast_forward
                 || self.ui_config.preferences.speed_percent != 100,
         );
-        if previous_dimensions != self.frame_dimensions() {
+        if self.picture_only && (self.current_rom_path.is_none() || self.problem.is_some()) {
+            // The launcher and recovery dialogs need the normal minimum width.
+            self.set_picture_only(ctx, false);
+        } else if previous_dimensions != self.frame_dimensions() {
             self.apply_window_scale(ctx);
         }
-        self.update_texture(ctx);
 
-        if let Some(path) = self.pending_rom_load.take() {
-            self.load_rom(path);
+        if self.problem.is_none()
+            && let Some(path) = self.pending_rom_load.take()
+        {
+            self.begin_rom_change(rom::Change::Open(path));
         }
 
-        if !self.paused {
+        if self.loading.is_some() || self.quit == rom::Quit::Requested {
+            // A minimized root may skip drawing but still needs to collect a
+            // battery-flush acknowledgement and finish a pending OS close.
+            ctx.request_repaint_after(Duration::from_millis(16));
+        } else if !self.paused && !self.focus_paused {
             ctx.request_repaint();
         }
     }
 
     fn ui(&mut self, ui: &mut egui::Ui, _frame: &mut eframe::Frame) {
         let ctx = ui.ctx().clone();
+        let was_loading = self.loading.is_some();
         self.draw_save_states(&ctx);
 
-        egui::Panel::top("menu_bar").show(ui, |ui| {
-            self.draw_menu_bar(ui);
-        });
-
-        if self.ui_config.preferences.show_status {
-            egui::Panel::bottom("status_bar")
-                .frame(egui::Frame::side_top_panel(ui.style()).inner_margin(4.0))
-                .show(ui, |ui| {
-                    let total_width = ui.available_width();
-
-                    ui.horizontal(|ui| {
-                        let status_text = if self.loading.is_some() {
-                            ("Loading / capturing SGB border...", egui::Color32::YELLOW)
-                        } else if self.paused {
-                            ("⏸ Paused", egui::Color32::YELLOW)
-                        } else if self.fast_forward {
-                            ("⏩ Fast", egui::Color32::GREEN)
-                        } else {
-                            ("▶ Running", egui::Color32::GREEN)
-                        };
-                        ui.colored_label(status_text.1, status_text.0);
-                        match self.serial_peripheral {
-                            SerialPeripheral::None => {}
-                            SerialPeripheral::MobileAdapter => {
-                                ui.separator();
-                                ui.colored_label(egui::Color32::LIGHT_BLUE, "📱 Mobile");
-                            }
-                            SerialPeripheral::LinkCable => {
-                                ui.separator();
-                                let (text, color) = match self.link_cable_state {
-                                    LinkCableState::Disconnected => {
-                                        ("🔗 Link", egui::Color32::GRAY)
-                                    }
-                                    LinkCableState::Listening => {
-                                        ("🔗 Listening", egui::Color32::YELLOW)
-                                    }
-                                    LinkCableState::Connecting => {
-                                        ("🔗 Connecting", egui::Color32::YELLOW)
-                                    }
-                                    LinkCableState::Connected => {
-                                        ("🔗 Connected", egui::Color32::GREEN)
-                                    }
-                                };
-                                ui.colored_label(color, text);
-                            }
-                        }
-
-                        let fps_text = format!("{:.1} FPS", self.current_fps);
-                        let fps_reserve = 80.0;
-                        let remaining = total_width - ui.min_rect().width() - fps_reserve - 30.0;
-
-                        if remaining > 60.0
-                            && let Some(path) = &self.current_rom_path
-                            && let Some(name) = path.file_name().and_then(|n| n.to_str())
-                        {
-                            ui.separator();
-                            ui.add_sized(
-                                [remaining.min(200.0), ui.available_height()],
-                                egui::Label::new(name)
-                                    .truncate()
-                                    .wrap_mode(egui::TextWrapMode::Truncate),
-                            );
-                        }
-
-                        ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                            ui.label(fps_text);
-                        });
-                    });
-                });
+        let play = self.ui_config.preferences.workspace == Workspace::Play;
+        let chrome = self.chrome();
+        if chrome.menu {
+            desktop::menu_panel(ui, |ui| self.draw_menu_bar(ui));
+        }
+        if chrome.status {
+            desktop::status_panel(ui, |ui| self.draw_status_bar(ui));
         }
         egui::CentralPanel::default()
-            .frame(egui::Frame::NONE)
+            .frame(
+                egui::Frame::NONE.fill(if play && self.current_rom_path.is_some() {
+                    egui::Color32::BLACK
+                } else {
+                    ui.visuals().extreme_bg_color
+                }),
+            )
             .show(ui, |ui| {
-                if self.ui_config.preferences.workspace == Workspace::Develop {
+                if !play {
                     self.draw_develop_workspace(ui);
                     return;
                 }
-                let available = ui.available_size();
-                let (width, height) = self.frame_dimensions();
-                let fit = (available.x / width as f32).min(available.y / height as f32);
-                let scale = if self.selected_window_size().use_integer_scaling() {
-                    if fit >= 1.0 {
-                        fit.floor()
-                    } else {
-                        fit.max(0.01)
-                    }
-                } else {
-                    fit.max(0.01)
-                };
-                self.current_display_scale = scale;
-                let menu_scale = (scale as usize).clamp(1, MAX_WINDOW_SCALE) - 1;
-                if !self.selected_window_size().is_fullscreen()
-                    && self.selected_window_scale != menu_scale
-                {
-                    self.selected_window_scale = menu_scale;
-                    self.ui_config.window_size = self.selected_window_size();
-                }
-
-                if let Some(tex) = &self.texture {
-                    let size = egui::vec2(width as f32 * scale, height as f32 * scale);
-                    let offset = (available - size) / 2.0;
-                    let rect = egui::Rect::from_min_size(
-                        ui.min_rect().min + egui::vec2(offset.x, offset.y),
-                        size,
-                    );
-                    let response = ui.put(
-                        rect,
-                        egui::Image::new(tex)
-                            .fit_to_exact_size(size)
-                            .sense(egui::Sense::click()),
-                    );
+                if self.current_rom_path.is_some() {
+                    let response =
+                        self.draw_picture(ui, self.ui_config.window_size.use_integer_scaling());
                     if response.double_clicked()
                         && self.ui_config.preferences.double_click_fullscreen
                     {
                         self.dispatch_action(&ctx, Action::ToggleFullscreen);
                     }
-                    response.context_menu(|ui| self.draw_game_actions(ui));
+                    if response.secondary_clicked() {
+                        self.dispatch_action(&ctx, Action::ToggleMenu);
+                    }
                 } else {
                     self.draw_empty_game(ui);
                 }
@@ -2647,35 +1543,15 @@ impl eframe::App for VibeEmuApp {
 
         if self.show_debugger {
             self.draw_debugger_window(&ctx);
-        }
-
-        if self.show_vram_viewer {
-            self.draw_vram_viewer_window(&ctx);
-        }
-
-        if self.show_watchpoints {
-            self.draw_watchpoints_window(&ctx);
-        }
-
-        if let Some(error) = self.load_error.clone() {
-            let mut open = true;
-            egui::Window::new("Operation failed")
-                .open(&mut open)
-                .show(&ctx, |ui| {
-                    ui.label(error);
-                    if ui.button("Open settings").clicked() {
-                        self.show_options = true;
-                        self.options_tab = OptionsTab::System;
-                    }
-                });
-            if !open {
-                self.load_error = None;
+            if self.develop_layout.pending_focus.is_some() {
+                self.apply_panel_window_changes(&ctx);
             }
         }
+
+        self.draw_value_editor(&ctx);
+        self.draw_problem(&ctx);
         if self.show_game_menu {
-            egui::Window::new("Game menu")
-                .collapsible(false)
-                .show(&ctx, |ui| self.draw_game_actions(ui));
+            self.game_menu(&ctx);
         }
         if self.show_options {
             self.draw_options_window(&ctx);
@@ -2685,9 +1561,16 @@ impl eframe::App for VibeEmuApp {
             self.draw_about_window(&ctx);
         }
 
-        if self.legal_document.is_some() {
-            self.draw_legal_window(&ctx);
+        self.draw_document_window(&ctx);
+        self.analysis.sync_live(&self.emu_tx);
+        self.sound.sync_live(&self.emu_tx);
+        // A menu command may have started a save after logic ran.
+        if !was_loading && self.loading.is_some() {
+            ctx.request_repaint();
         }
+        self.sync_breakpoints();
+        #[cfg(target_os = "macos")]
+        self.refresh_native_menu();
     }
 
     fn on_exit(&mut self, _gl: Option<&eframe::glow::Context>) {
@@ -2695,2749 +1578,13 @@ impl eframe::App for VibeEmuApp {
             log::error!("Could not save workspace layout: {error}");
         }
         self.persist_runtime_settings();
-        if let Ok(mut gb) = self.gb.lock()
-            && let Err(error) = gb.flush_battery()
+        if self.quit != rom::Quit::Ready
+            && self.current_rom_path.is_some()
+            && let Err(error) = rom::flush_battery(&self.gb)
         {
             log::error!("Battery save failed: {error}");
         }
         let _ = self.emu_tx.send(EmuCommand::Shutdown);
-    }
-}
-
-impl VibeEmuApp {
-    fn draw_about_window(&mut self, ctx: &egui::Context) {
-        ctx.show_viewport_immediate(
-            *VIEWPORT_ABOUT,
-            egui::ViewportBuilder::default()
-                .with_title(format!("About {APP_NAME}"))
-                .with_inner_size([560.0, 520.0]),
-            |ui, class| {
-                if ui.ctx().input(|i| i.viewport().close_requested()) {
-                    self.show_about = false;
-                }
-
-                match class {
-                    egui::ViewportClass::EmbeddedWindow => {
-                        egui::Frame::NONE.show(ui, |ui| {
-                            self.draw_about_content(ui);
-                        });
-                    }
-                    _ => {
-                        egui::CentralPanel::default().show(ui, |ui| {
-                            self.draw_about_content(ui);
-                        });
-                    }
-                }
-            },
-        );
-    }
-
-    fn draw_about_content(&mut self, ui: &mut egui::Ui) {
-        egui::ScrollArea::vertical().show(ui, |ui| {
-            ui.vertical_centered(|ui| {
-                ui.heading(format!("{APP_NAME} {APP_VERSION}"));
-                ui.label("Game Boy / Game Boy Color emulator");
-            });
-
-            ui.add_space(8.0);
-            ui.label(APP_SHORT_DESCRIPTION);
-
-            ui.add_space(12.0);
-            ui.separator();
-            ui.add_space(8.0);
-            ui.label("From the author:");
-            ui.group(|ui| {
-                ui.label(about_assets::AUTHOR_STATEMENT_EXCERPT);
-            });
-
-            ui.add_space(12.0);
-            egui::Grid::new("about_info_grid")
-                .num_columns(2)
-                .spacing([12.0, 8.0])
-                .show(ui, |ui| {
-                    ui.strong("GitHub:");
-                    ui.hyperlink_to(APP_GITHUB_URL, APP_GITHUB_URL);
-                    ui.end_row();
-
-                    ui.strong("App license:");
-                    ui.label(APP_LICENSE);
-                    ui.end_row();
-
-                    ui.strong("License files:");
-                    ui.horizontal_wrapped(|ui| {
-                        if ui.link("LICENSE").clicked() {
-                            self.legal_document = Some(LegalDocument::License);
-                        }
-                        ui.label("|");
-                        if ui.link("THIRD_PARTY_LICENSES.md").clicked() {
-                            self.legal_document = Some(LegalDocument::ThirdPartyLicenses);
-                        }
-                    });
-                    ui.end_row();
-                });
-
-            ui.add_space(12.0);
-            ui.separator();
-            ui.add_space(8.0);
-
-            ui.label("vibeEmu is distributed under the MIT license.");
-            ui.label("The About page can open embedded copies of both legal documents.");
-
-            if cfg!(feature = "mobile-bundled") {
-                ui.label(
-                    "Bundled builds also include vendored libmobile under LGPL-3.0-or-later. See THIRD_PARTY_LICENSES.md for details.",
-                );
-            }
-
-            ui.add_space(12.0);
-            if ui.button("Close").clicked() {
-                self.show_about = false;
-            }
-        });
-    }
-
-    fn draw_legal_window(&mut self, ctx: &egui::Context) {
-        let Some(document) = self.legal_document else {
-            return;
-        };
-
-        ctx.show_viewport_immediate(
-            *VIEWPORT_LEGAL,
-            egui::ViewportBuilder::default()
-                .with_title(document.title())
-                .with_inner_size([760.0, 640.0]),
-            |ui, class| {
-                if ui.ctx().input(|i| i.viewport().close_requested()) {
-                    self.legal_document = None;
-                }
-
-                match class {
-                    egui::ViewportClass::EmbeddedWindow => {
-                        egui::Frame::NONE.show(ui, |ui| {
-                            self.draw_legal_content(ui, document);
-                        });
-                    }
-                    _ => {
-                        egui::CentralPanel::default().show(ui, |ui| {
-                            self.draw_legal_content(ui, document);
-                        });
-                    }
-                }
-            },
-        );
-    }
-
-    fn draw_legal_content(&mut self, ui: &mut egui::Ui, document: LegalDocument) {
-        ui.horizontal(|ui| {
-            ui.heading(document.title());
-            ui.separator();
-            ui.label("Embedded with the app for compliance and portability.");
-        });
-        ui.add_space(8.0);
-
-        egui::ScrollArea::vertical().show(ui, |ui| {
-            ui.style_mut().wrap_mode = Some(egui::TextWrapMode::Extend);
-            let mut body = document.body().to_owned();
-            ui.add(
-                egui::TextEdit::multiline(&mut body)
-                    .font(egui::TextStyle::Monospace)
-                    .desired_width(f32::INFINITY)
-                    .interactive(false),
-            );
-        });
-
-        ui.add_space(8.0);
-        if ui.button("Close").clicked() {
-            self.legal_document = None;
-        }
-    }
-
-    fn draw_options_window(&mut self, ctx: &egui::Context) {
-        ctx.show_viewport_immediate(
-            *VIEWPORT_OPTIONS,
-            egui::ViewportBuilder::default()
-                .with_title("Settings")
-                .with_inner_size([800.0, 640.0]),
-            |ui, class| {
-                if ui.ctx().input(|i| i.viewport().close_requested()) {
-                    self.show_options = false;
-                }
-
-                match class {
-                    egui::ViewportClass::EmbeddedWindow => {
-                        let ctx = ui.ctx().clone();
-                        egui::Frame::NONE.show(ui, |ui| {
-                            self.draw_options_content(ui, &ctx);
-                        });
-                    }
-                    _ => {
-                        let ctx = ui.ctx().clone();
-                        egui::CentralPanel::default().show(ui, |ui| {
-                            self.draw_options_content(ui, &ctx);
-                        });
-                    }
-                }
-            },
-        );
-    }
-
-    fn draw_debugger_window(&mut self, ctx: &egui::Context) {
-        // Use try_lock to avoid blocking the emulator thread during fast forward
-        if let Ok(gb) = self.gb.try_lock() {
-            self.debugger_snapshot = Some(UiSnapshot::from_gb(&gb, self.paused));
-        }
-
-        ctx.show_viewport_immediate(
-            *VIEWPORT_DEBUGGER,
-            egui::ViewportBuilder::default()
-                .with_title("Debugger")
-                .with_inner_size([750.0, 550.0]),
-            |ui, class| {
-                if ui.ctx().input(|i| i.viewport().close_requested()) {
-                    self.show_debugger = false;
-                }
-
-                match class {
-                    egui::ViewportClass::EmbeddedWindow => {
-                        egui::Frame::NONE.show(ui, |ui| {
-                            self.draw_debugger_content(ui);
-                        });
-                    }
-                    _ => {
-                        egui::CentralPanel::default().show(ui, |ui| {
-                            self.draw_debugger_content(ui);
-                        });
-                    }
-                }
-            },
-        );
-    }
-
-    fn draw_debugger_content(&mut self, ui: &mut egui::Ui) {
-        if ui.ctx().input(|i| i.focused) && self.rebinding.is_none() {
-            self.handle_shortcuts(&ui.ctx().clone());
-        }
-        // Process pending debugger actions first
-        self.process_debugger_actions();
-
-        let Some(snapshot) = self.debugger_snapshot.clone() else {
-            ui.label("Unable to access emulator state");
-            return;
-        };
-
-        self.draw_debugger_toolbar(ui, &snapshot);
-        let snapshot = self.debugger_snapshot.clone().unwrap_or(snapshot);
-        ui.separator();
-
-        // Calculate space for top (disassembly/state) and bottom (memory viewer)
-        let available = ui.available_height();
-        let status_bar_height = 24.0;
-        let mem_viewer_height = ((available - status_bar_height) * 0.35).clamp(120.0, 280.0);
-        let top_height = available - mem_viewer_height - status_bar_height - 16.0;
-
-        // Top portion: disassembly and state panes
-        ui.allocate_ui_with_layout(
-            egui::vec2(ui.available_width(), top_height),
-            egui::Layout::left_to_right(egui::Align::TOP),
-            |ui| {
-                ui.columns(2, |columns| {
-                    self.draw_disassembly_pane(&mut columns[0], &snapshot);
-                    self.draw_state_panes(&mut columns[1], &snapshot);
-                });
-            },
-        );
-
-        ui.separator();
-
-        // Bottom portion: memory viewer
-        ui.allocate_ui_with_layout(
-            egui::vec2(ui.available_width(), mem_viewer_height),
-            egui::Layout::top_down(egui::Align::LEFT),
-            |ui| {
-                self.draw_memory_viewer(ui, &snapshot);
-            },
-        );
-
-        if let Some(status) = self.debugger_state.status_line() {
-            ui.separator();
-            ui.label(egui::RichText::new(status).weak());
-        }
-    }
-
-    fn draw_debugger_toolbar(&mut self, ui: &mut egui::Ui, snapshot: &UiSnapshot) {
-        ui.horizontal_wrapped(|ui| {
-            for (action, label) in [
-                (
-                    Action::TogglePause,
-                    if self.paused { "Run" } else { "Pause" },
-                ),
-                (Action::RunNoBreak, "Run*"),
-                (Action::StepInto, "Step"),
-                (Action::StepOver, "Step Over"),
-                (Action::StepOut, "Step Out"),
-                (Action::RunToCursor, "Run To"),
-                (Action::RunToCursorNoBreak, "Run To*"),
-                (Action::JumpToCursor, "Jump"),
-                (Action::CallCursor, "Call"),
-                (Action::JumpStack, "Jump(SP)"),
-            ] {
-                if ui
-                    .add_enabled(self.action_enabled(action), egui::Button::new(label))
-                    .on_hover_text(self.shortcut_text(ui.ctx(), action))
-                    .clicked()
-                {
-                    self.dispatch_action(ui.ctx(), action);
-                }
-            }
-
-            if let Some(reason) = self.debugger_state.pause_reason() {
-                ui.separator();
-                let reason_text = match reason {
-                    DebuggerPauseReason::Manual => "Paused (manual)".to_string(),
-                    DebuggerPauseReason::Step => "Paused (step)".to_string(),
-                    DebuggerPauseReason::DebuggerFocus => "Paused (debugger focus)".to_string(),
-                    DebuggerPauseReason::Breakpoint { bank, addr } => {
-                        format!("Paused (breakpoint {:02X}:{:04X})", bank, addr)
-                    }
-                    DebuggerPauseReason::Watchpoint {
-                        trigger,
-                        addr,
-                        value,
-                        pc,
-                    } => {
-                        let label = match trigger {
-                            vibe_emu_core::watchpoints::WatchpointTrigger::Read => "read",
-                            vibe_emu_core::watchpoints::WatchpointTrigger::Write => "write",
-                            vibe_emu_core::watchpoints::WatchpointTrigger::Execute => "execute",
-                            vibe_emu_core::watchpoints::WatchpointTrigger::Jump => "jump",
-                        };
-                        let value_str = value.map(|v| format!("=${v:02X} ")).unwrap_or_default();
-                        let pc_str = pc.map(|p| format!("pc={p:04X} ")).unwrap_or_default();
-                        format!("Paused (watchpoint {label} {pc_str}{value_str}@ {addr:04X})")
-                    }
-                };
-                ui.label(egui::RichText::new(reason_text).weak());
-            }
-        });
-
-        ui.horizontal_wrapped(|ui| {
-            ui.label("BP:");
-            let bp_resp = ui.add(
-                egui::TextEdit::singleline(&mut self.add_breakpoint_input)
-                    .desired_width(100.0)
-                    .font(egui::TextStyle::Monospace),
-            );
-            let bp_submitted =
-                bp_resp.lost_focus() && ui.input(|i| i.key_pressed(egui::Key::Enter));
-            if (ui.button("Add").clicked() || bp_submitted)
-                && let Some(bp) = self
-                    .debugger_state
-                    .parse_breakpoint_input(&self.add_breakpoint_input, snapshot)
-            {
-                self.debugger_state.add_breakpoint(bp);
-                self.add_breakpoint_input.clear();
-            }
-            if ui.button("Clear").clicked() {
-                self.debugger_state.clear_breakpoints();
-            }
-
-            ui.separator();
-
-            ui.label("Go:");
-            let goto_resp = ui.add(
-                egui::TextEdit::singleline(&mut self.goto_disasm_input)
-                    .desired_width(120.0)
-                    .font(egui::TextStyle::Monospace),
-            );
-            let goto_submitted =
-                goto_resp.lost_focus() && ui.input(|i| i.key_pressed(egui::Key::Enter));
-            if ui.button("Go").clicked() || goto_submitted {
-                self.debugger_state
-                    .goto_address(&self.goto_disasm_input, snapshot);
-                self.goto_disasm_input.clear();
-            }
-
-            if ui.button("Reload .sym").clicked() {
-                self.debugger_state.reload_symbols();
-            }
-        });
-    }
-
-    fn do_single_step(&mut self) {
-        if let Ok(mut gb) = self.gb.lock() {
-            crash_report::record(&mut gb, "before single step");
-            let result = gb.step();
-            if let Some(hit) = result.hit {
-                self.debugger_state.note_watchpoint_hit(&hit);
-            }
-            crash_report::record(&mut gb, "after single step");
-            // Update snapshot immediately after step so disassembly shows correct memory
-            self.debugger_snapshot = Some(UiSnapshot::from_gb(&gb, true));
-        }
-        self.debugger_state
-            .set_pause_reason(DebuggerPauseReason::Step);
-        self.debugger_state.request_scroll_to_pc();
-    }
-
-    fn process_debugger_actions(&mut self) {
-        let Some(snapshot) = self.debugger_snapshot.clone() else {
-            return;
-        };
-
-        // Process step over request
-        if let Ok(gb) = self.gb.lock() {
-            let pc = snapshot.cpu.pc;
-            self.debugger_state.handle_step_over_request(
-                self.paused,
-                pc,
-                |addr| gb.inspect().peek(addr),
-                &snapshot,
-            );
-        }
-
-        // Process run to cursor request
-        self.debugger_state
-            .handle_run_to_cursor_request(self.paused);
-
-        // Process step out request
-        if let Ok(gb) = self.gb.lock() {
-            self.debugger_state.handle_step_out_request(
-                self.paused,
-                snapshot.cpu.sp,
-                |addr| gb.inspect().peek(addr),
-                &snapshot,
-            );
-        }
-
-        // Process jump to cursor request
-        self.debugger_state
-            .handle_jump_to_cursor_request(self.paused);
-
-        // Process call cursor request
-        self.debugger_state.handle_call_cursor_request(self.paused);
-
-        // Get pending actions (includes request_jump_sp)
-        let actions = self.debugger_state.take_actions();
-
-        // Handle run_to: run until we hit the target or a breakpoint
-        if let Some(run_to) = actions.request_run_to {
-            self.execute_run_to(run_to);
-        }
-
-        // Handle jump to addr (change PC directly)
-        if let Some(addr) = actions.request_jump_to_cursor
-            && let Ok(mut gb) = self.gb.lock()
-        {
-            gb.edit().set_register(RegisterId::PC, addr);
-            self.debugger_snapshot = Some(UiSnapshot::from_gb(&gb, true));
-            self.debugger_state.request_scroll_to_pc();
-        }
-
-        // Handle call addr (push return, then jump)
-        if let Some(addr) = actions.request_call_cursor
-            && let Ok(mut gb) = self.gb.lock()
-        {
-            let pc = gb.inspect().cpu().pc;
-            let sp = gb.inspect().cpu().sp.wrapping_sub(2);
-            if let Err(error) = gb.edit().write_u16(sp, pc) {
-                self.debugger_state.set_status(error.to_string());
-                return;
-            }
-            gb.edit().set_register(RegisterId::SP, sp);
-            gb.edit().set_register(RegisterId::PC, addr);
-            self.debugger_snapshot = Some(UiSnapshot::from_gb(&gb, true));
-            self.debugger_state.request_scroll_to_pc();
-        }
-
-        // Handle jump SP (pop return address)
-        if actions.request_jump_sp
-            && let Ok(mut gb) = self.gb.lock()
-        {
-            let sp = gb.inspect().cpu().sp;
-            let lo = gb.inspect().peek(sp);
-            let hi = gb.inspect().peek(sp.wrapping_add(1));
-            let addr = (hi as u16) << 8 | lo as u16;
-            gb.edit().set_register(RegisterId::SP, sp.wrapping_add(2));
-            gb.edit().set_register(RegisterId::PC, addr);
-            self.debugger_snapshot = Some(UiSnapshot::from_gb(&gb, true));
-            self.debugger_state.request_scroll_to_pc();
-        }
-
-        // Sync breakpoints to emulator thread if changed
-        if actions.breakpoints_updated {
-            let _ = self
-                .emu_tx
-                .send(EmuCommand::UpdateBreakpoints(actions.breakpoints));
-        }
-    }
-
-    fn execute_run_to(&mut self, run_to: ui::debugger::DebuggerRunToRequest) {
-        let mut points = vec![Breakpoint {
-            bank: run_to.target.bank,
-            address: run_to.target.addr,
-        }];
-        if !run_to.ignore_breakpoints {
-            points.extend(self.debugger_state.breakpoints().map(|point| Breakpoint {
-                bank: point.bank,
-                address: point.addr,
-            }));
-        }
-        self.debugger_state
-            .set_pause_reason(DebuggerPauseReason::Step);
-        if let Ok(mut gb) = self.gb.lock() {
-            let mut remaining = 40_000_000;
-            while remaining > 0 {
-                let result = gb.run_until(remaining, &points);
-                remaining = remaining.saturating_sub(result.dots);
-                match result.stop {
-                    RunStop::Breakpoint(point) => {
-                        self.debugger_state
-                            .note_breakpoint_hit(point.bank, point.address);
-                        break;
-                    }
-                    RunStop::Watchpoint(hit) => {
-                        self.debugger_state.note_watchpoint_hit(&hit);
-                        break;
-                    }
-                    RunStop::Frame | RunStop::Serial => {}
-                    RunStop::Budget => {
-                        self.debugger_state
-                            .set_status("Run-to dot budget exhausted".to_string());
-                        break;
-                    }
-                    RunStop::Fault => {
-                        self.debugger_state.set_status("CPU fault".to_string());
-                        break;
-                    }
-                }
-            }
-            self.debugger_snapshot = Some(UiSnapshot::from_gb(&gb, true));
-        }
-
-        self.debugger_state.request_scroll_to_pc();
-    }
-
-    fn draw_state_panes(&mut self, ui: &mut egui::Ui, snapshot: &UiSnapshot) {
-        let cpu = &snapshot.cpu;
-        let ppu = &snapshot.ppu;
-        let dbg = &snapshot.debugger;
-
-        let af = ((cpu.a as u16) << 8) | cpu.f as u16;
-        let bc = ((cpu.b as u16) << 8) | cpu.c as u16;
-        let de = ((cpu.d as u16) << 8) | cpu.e as u16;
-        let hl = ((cpu.h as u16) << 8) | cpu.l as u16;
-
-        // Helper macro for editable register labels
-        let mut pending_edit: Option<(RegisterId, u16)> = None;
-
-        // BGB-style compact register display with right-click editing
-        egui::Grid::new("cpu_regs_bgb")
-            .num_columns(4)
-            .spacing([12.0, 2.0])
-            .show(ui, |ui| {
-                // AF register (right-click to edit)
-                let af_resp = ui.add(
-                    egui::Label::new(egui::RichText::new(format!("af= {:04X}", af)).monospace())
-                        .sense(egui::Sense::click()),
-                );
-                if af_resp.secondary_clicked() {
-                    self.reg_edit_popup = Some(RegisterId::AF);
-                    self.reg_edit_value = format!("{:04X}", af);
-                }
-                ui.monospace(format!("lcdc={:02X}", ppu.lcdc));
-                ui.end_row();
-
-                // BC register
-                let bc_resp = ui.add(
-                    egui::Label::new(egui::RichText::new(format!("bc= {:04X}", bc)).monospace())
-                        .sense(egui::Sense::click()),
-                );
-                if bc_resp.secondary_clicked() {
-                    self.reg_edit_popup = Some(RegisterId::BC);
-                    self.reg_edit_value = format!("{:04X}", bc);
-                }
-                ui.monospace(format!("stat={:02X}", ppu.stat));
-                ui.end_row();
-
-                // DE register
-                let de_resp = ui.add(
-                    egui::Label::new(egui::RichText::new(format!("de= {:04X}", de)).monospace())
-                        .sense(egui::Sense::click()),
-                );
-                if de_resp.secondary_clicked() {
-                    self.reg_edit_popup = Some(RegisterId::DE);
-                    self.reg_edit_value = format!("{:04X}", de);
-                }
-                ui.monospace(format!("ly=  {:02X}", ppu.ly));
-                ui.end_row();
-
-                // HL register
-                let hl_resp = ui.add(
-                    egui::Label::new(egui::RichText::new(format!("hl= {:04X}", hl)).monospace())
-                        .sense(egui::Sense::click()),
-                );
-                if hl_resp.secondary_clicked() {
-                    self.reg_edit_popup = Some(RegisterId::HL);
-                    self.reg_edit_value = format!("{:04X}", hl);
-                }
-                ui.monospace(format!("ie=  {:02X}", dbg.ie_reg));
-                ui.end_row();
-
-                // SP register
-                let sp_resp = ui.add(
-                    egui::Label::new(
-                        egui::RichText::new(format!("sp= {:04X}", cpu.sp)).monospace(),
-                    )
-                    .sense(egui::Sense::click()),
-                );
-                if sp_resp.secondary_clicked() {
-                    self.reg_edit_popup = Some(RegisterId::SP);
-                    self.reg_edit_value = format!("{:04X}", cpu.sp);
-                }
-                ui.monospace(format!("if=  {:02X}", dbg.if_reg));
-                ui.end_row();
-
-                // PC register
-                let pc_resp = ui.add(
-                    egui::Label::new(
-                        egui::RichText::new(format!("pc= {:04X}", cpu.pc)).monospace(),
-                    )
-                    .sense(egui::Sense::click()),
-                );
-                if pc_resp.secondary_clicked() {
-                    self.reg_edit_popup = Some(RegisterId::PC);
-                    self.reg_edit_value = format!("{:04X}", cpu.pc);
-                }
-                ui.monospace(format!("ime= {}", if cpu.ime { 1 } else { 0 }));
-                ui.end_row();
-            });
-
-        // Register edit popup
-        if let Some(reg) = self.reg_edit_popup {
-            let popup_id = ui.make_persistent_id("reg_edit_popup");
-            let reg_name = match reg {
-                RegisterId::AF => "AF",
-                RegisterId::BC => "BC",
-                RegisterId::DE => "DE",
-                RegisterId::HL => "HL",
-                RegisterId::SP => "SP",
-                RegisterId::PC => "PC",
-            };
-
-            egui::Window::new(format!("Edit {}", reg_name))
-                .id(popup_id)
-                .collapsible(false)
-                .resizable(false)
-                .anchor(egui::Align2::CENTER_CENTER, [0.0, 0.0])
-                .show(ui.ctx(), |ui| {
-                    ui.horizontal(|ui| {
-                        ui.label("Value:");
-                        let resp = ui.add(
-                            egui::TextEdit::singleline(&mut self.reg_edit_value)
-                                .desired_width(60.0)
-                                .font(egui::TextStyle::Monospace),
-                        );
-                        if resp.lost_focus() && ui.input(|i| i.key_pressed(egui::Key::Enter)) {
-                            if let Ok(val) = u16::from_str_radix(&self.reg_edit_value, 16) {
-                                pending_edit = Some((reg, val));
-                            }
-                            self.reg_edit_popup = None;
-                        }
-                    });
-                    ui.horizontal(|ui| {
-                        if ui.button("OK").clicked() {
-                            if let Ok(val) = u16::from_str_radix(&self.reg_edit_value, 16) {
-                                pending_edit = Some((reg, val));
-                            }
-                            self.reg_edit_popup = None;
-                        }
-                        if ui.button("Cancel").clicked() {
-                            self.reg_edit_popup = None;
-                        }
-                    });
-                });
-        }
-
-        // Send register edit command if needed
-        if let Some((reg, value)) = pending_edit {
-            let _ = self.emu_tx.send(EmuCommand::SetRegister { reg, value });
-        }
-
-        ui.add_space(4.0);
-
-        // Flags as checkboxes
-        let f = cpu.f;
-        let mut z_flag = (f & 0x80) != 0;
-        let mut n_flag = (f & 0x40) != 0;
-        let mut h_flag = (f & 0x20) != 0;
-        let mut c_flag = (f & 0x10) != 0;
-
-        ui.horizontal(|ui| {
-            let mut flags_changed = false;
-            if ui.checkbox(&mut z_flag, "Z").changed() {
-                flags_changed = true;
-            }
-            if ui.checkbox(&mut n_flag, "N").changed() {
-                flags_changed = true;
-            }
-            if ui.checkbox(&mut h_flag, "H").changed() {
-                flags_changed = true;
-            }
-            if ui.checkbox(&mut c_flag, "C").changed() {
-                flags_changed = true;
-            }
-            if flags_changed {
-                let new_f = (if z_flag { 0x80 } else { 0 })
-                    | (if n_flag { 0x40 } else { 0 })
-                    | (if h_flag { 0x20 } else { 0 })
-                    | (if c_flag { 0x10 } else { 0 });
-                let new_af = ((cpu.a as u16) << 8) | (new_f as u16);
-                let _ = self.emu_tx.send(EmuCommand::SetRegister {
-                    reg: RegisterId::AF,
-                    value: new_af,
-                });
-            }
-            ui.monospace(format!("rom= {:02X}", dbg.active_rom_bank));
-        });
-
-        ui.separator();
-
-        // Breakpoints section
-        ui.strong("Breakpoints");
-
-        let mut to_remove: Option<BreakpointSpec> = None;
-        let entries: Vec<(BreakpointSpec, bool)> = self
-            .debugger_state
-            .all_breakpoints()
-            .map(|(&bp, &en)| (bp, en))
-            .collect();
-
-        egui::ScrollArea::vertical()
-            .id_salt("bp_list")
-            .max_height(100.0)
-            .show(ui, |ui| {
-                for (bp, enabled) in entries {
-                    ui.horizontal(|ui| {
-                        let mut en = enabled;
-                        if ui.checkbox(&mut en, "").changed() {
-                            self.debugger_state.toggle_breakpoint(bp);
-                        }
-
-                        let sym_label = self
-                            .debugger_state
-                            .first_label_for_mapping(bp.bank, bp.addr);
-                        let label = if let Some(sym) = sym_label {
-                            format!("{:02X}:{:04X}  {sym}", bp.bank, bp.addr)
-                        } else {
-                            format!("{:02X}:{:04X}", bp.bank, bp.addr)
-                        };
-                        ui.monospace(&label);
-
-                        if ui.small_button("×").clicked() {
-                            to_remove = Some(bp);
-                        }
-                    });
-                }
-            });
-
-        if let Some(bp) = to_remove {
-            self.debugger_state.remove_breakpoint(&bp);
-        }
-
-        ui.separator();
-
-        // Stack view
-        ui.strong("Stack");
-
-        let base = snapshot.debugger.stack_base;
-        let bytes = &snapshot.debugger.stack_bytes;
-
-        egui::ScrollArea::vertical()
-            .id_salt("stack_view")
-            .max_height(100.0)
-            .show(ui, |ui| {
-                for (i, chunk) in bytes.as_chunks::<2>().0.iter().take(16).enumerate() {
-                    let addr = base.wrapping_add((i as u16) * 2);
-                    let val = (chunk[1] as u16) << 8 | (chunk[0] as u16);
-                    ui.monospace(format!("{addr:04X}: {val:04X}"));
-                }
-            });
-    }
-
-    fn draw_watchpoints_window(&mut self, ctx: &egui::Context) {
-        ctx.show_viewport_immediate(
-            *VIEWPORT_WATCHPOINTS,
-            egui::ViewportBuilder::default()
-                .with_title("Watchpoints")
-                .with_inner_size([400.0, 300.0]),
-            |ui, class| {
-                if ui.ctx().input(|i| i.viewport().close_requested()) {
-                    self.show_watchpoints = false;
-                }
-
-                match class {
-                    egui::ViewportClass::EmbeddedWindow => {
-                        egui::Frame::NONE.show(ui, |ui| {
-                            self.draw_watchpoints_content(ui);
-                        });
-                    }
-                    _ => {
-                        egui::CentralPanel::default().show(ui, |ui| {
-                            self.draw_watchpoints_content(ui);
-                        });
-                    }
-                }
-            },
-        );
-    }
-
-    fn draw_watchpoints_content(&mut self, ui: &mut egui::Ui) {
-        let mut changed = false;
-        let mut to_remove: Option<usize> = None;
-
-        // Watchpoint list (top portion, scrollable)
-        let list_height = ui.available_height() - 140.0;
-        egui::ScrollArea::vertical()
-            .id_salt("wp_list")
-            .max_height(list_height.max(80.0))
-            .auto_shrink([false, false])
-            .show(ui, |ui| {
-                for (i, wp) in self.watchpoints.iter().enumerate() {
-                    let is_selected = self.wp_selected_index == Some(i);
-                    let start = *wp.range.start();
-
-                    // Build type string (r/w/x/j)
-                    let mut type_str = String::new();
-                    if wp.on_read {
-                        type_str.push('r');
-                    }
-                    if wp.on_write {
-                        type_str.push('w');
-                    }
-                    if wp.on_execute {
-                        type_str.push('x');
-                    }
-                    if wp.on_jump {
-                        type_str.push('j');
-                    }
-                    if type_str.is_empty() {
-                        type_str = "-".to_string();
-                    }
-
-                    // Get label for address
-                    let label_str = self
-                        .debugger_state
-                        .first_label_for(0, start)
-                        .map(|s| format!("{:04X}+{}", 0, s))
-                        .unwrap_or_default();
-
-                    let text = format!(
-                        "{}:{:04X}    {}    {}",
-                        if wp.enabled { "0" } else { "-" },
-                        start,
-                        type_str,
-                        label_str
-                    );
-
-                    let resp =
-                        ui.selectable_label(is_selected, egui::RichText::new(text).monospace());
-                    if resp.clicked() {
-                        self.wp_selected_index = Some(i);
-                        // Populate edit fields with selected watchpoint
-                        let start = *wp.range.start();
-                        let end = *wp.range.end();
-                        self.wp_edit_addr_range = if start == end {
-                            format!("{:04X}", start)
-                        } else {
-                            format!("{:04X}-{:04X}", start, end)
-                        };
-                        self.wp_edit_value = wp
-                            .value_match
-                            .map(|v| format!("{:02X}", v))
-                            .unwrap_or_default();
-                        self.wp_edit_on_read = wp.on_read;
-                        self.wp_edit_on_write = wp.on_write;
-                        self.wp_edit_on_execute = wp.on_execute;
-                        self.wp_edit_on_jump = wp.on_jump;
-                        self.wp_edit_debug_msg = wp.message.clone().unwrap_or_default();
-                    }
-                }
-            });
-
-        ui.add_space(8.0);
-
-        // Input fields row
-        ui.horizontal(|ui| {
-            ui.label("addr range");
-            ui.add(
-                egui::TextEdit::singleline(&mut self.wp_edit_addr_range)
-                    .desired_width(80.0)
-                    .font(egui::TextStyle::Monospace),
-            );
-            ui.label("value");
-            ui.add(
-                egui::TextEdit::singleline(&mut self.wp_edit_value)
-                    .desired_width(40.0)
-                    .font(egui::TextStyle::Monospace),
-            );
-            ui.checkbox(&mut self.wp_edit_on_read, "on read");
-            ui.checkbox(&mut self.wp_edit_on_execute, "on execute");
-        });
-
-        ui.horizontal(|ui| {
-            ui.add_space(148.0); // Align with value field
-            ui.checkbox(&mut self.wp_edit_on_write, "on write");
-            ui.checkbox(&mut self.wp_edit_on_jump, "on jump");
-        });
-
-        ui.horizontal(|ui| {
-            ui.label("Debug msg:");
-            ui.add(
-                egui::TextEdit::singleline(&mut self.wp_edit_debug_msg)
-                    .desired_width(ui.available_width() - 10.0)
-                    .font(egui::TextStyle::Monospace),
-            );
-        });
-
-        ui.add_space(4.0);
-
-        // Button row
-        ui.horizontal(|ui| {
-            if ui.button("Add").clicked()
-                && let Some((start, end)) =
-                    self.parse_watchpoint_range(&self.wp_edit_addr_range.clone())
-            {
-                let value_match = if self.wp_edit_value.is_empty() {
-                    None
-                } else {
-                    u8::from_str_radix(self.wp_edit_value.trim(), 16).ok()
-                };
-                let wp = vibe_emu_core::watchpoints::Watchpoint {
-                    id: self.next_watchpoint_id,
-                    enabled: true,
-                    range: start..=end,
-                    on_read: self.wp_edit_on_read,
-                    on_write: self.wp_edit_on_write,
-                    on_execute: self.wp_edit_on_execute,
-                    on_jump: self.wp_edit_on_jump,
-                    value_match,
-                    message: if self.wp_edit_debug_msg.is_empty() {
-                        None
-                    } else {
-                        Some(self.wp_edit_debug_msg.clone())
-                    },
-                };
-                self.next_watchpoint_id += 1;
-                self.watchpoints.push(wp);
-                changed = true;
-            }
-
-            if ui.button("Delete").clicked()
-                && let Some(i) = self.wp_selected_index
-            {
-                to_remove = Some(i);
-            }
-
-            if ui.button("Replace").clicked()
-                && let Some(i) = self.wp_selected_index
-                && let Some((start, end)) =
-                    self.parse_watchpoint_range(&self.wp_edit_addr_range.clone())
-            {
-                let value_match = if self.wp_edit_value.is_empty() {
-                    None
-                } else {
-                    u8::from_str_radix(self.wp_edit_value.trim(), 16).ok()
-                };
-                if let Some(wp) = self.watchpoints.get_mut(i) {
-                    wp.range = start..=end;
-                    wp.on_read = self.wp_edit_on_read;
-                    wp.on_write = self.wp_edit_on_write;
-                    wp.on_execute = self.wp_edit_on_execute;
-                    changed = true;
-                    wp.on_jump = self.wp_edit_on_jump;
-                    wp.value_match = value_match;
-                    wp.message = if self.wp_edit_debug_msg.is_empty() {
-                        None
-                    } else {
-                        Some(self.wp_edit_debug_msg.clone())
-                    };
-                }
-            }
-
-            ui.add_space(20.0);
-
-            for enabled in [false, true] {
-                let selected = self
-                    .wp_selected_index
-                    .and_then(|i| self.watchpoints.get_mut(i));
-                changed |= ui::watchpoints::enable_button(ui, selected, enabled).changed();
-            }
-        });
-
-        // Handle deletion
-        if let Some(i) = to_remove {
-            self.watchpoints.remove(i);
-            changed = true;
-            self.wp_selected_index = None;
-        }
-        if changed && let Ok(mut gb) = self.gb.lock() {
-            gb.set_watchpoints(self.watchpoints.clone());
-        }
-    }
-
-    fn parse_watchpoint_range(&self, input: &str) -> Option<(u16, u16)> {
-        let trimmed = input.trim();
-        let trimmed = trimmed
-            .strip_prefix("$")
-            .or_else(|| trimmed.strip_prefix("0x"))
-            .unwrap_or(trimmed);
-
-        if let Some((start_str, end_str)) = trimmed.split_once('-') {
-            let start = u16::from_str_radix(start_str.trim(), 16).ok()?;
-            let end = u16::from_str_radix(end_str.trim(), 16).ok()?;
-            Some((start, end))
-        } else {
-            let addr = u16::from_str_radix(trimmed, 16).ok()?;
-            Some((addr, addr))
-        }
-    }
-
-    fn draw_vram_viewer_window(&mut self, ctx: &egui::Context) {
-        // During fast forward, use try_lock to avoid slowing down emulation.
-        // During normal play, use blocking lock to ensure fresh data every frame.
-        if self.fast_forward {
-            if let Ok(gb) = self.gb.try_lock() {
-                self.cached_ppu_snapshot = Some(UiSnapshot::from_gb(&gb, self.paused).ppu);
-            }
-        } else if let Ok(gb) = self.gb.lock() {
-            self.cached_ppu_snapshot = Some(UiSnapshot::from_gb(&gb, self.paused).ppu);
-        }
-
-        // Clone so we can pass it into the closure without borrowing self
-        let ppu_snapshot = self.cached_ppu_snapshot.clone();
-
-        ctx.show_viewport_immediate(
-            *VIEWPORT_VRAM_VIEWER,
-            egui::ViewportBuilder::default()
-                .with_title("VRAM Viewer")
-                .with_inner_size([860.0, 500.0]),
-            |ui, class| {
-                if ui.ctx().input(|i| i.viewport().close_requested()) {
-                    self.show_vram_viewer = false;
-                }
-
-                match class {
-                    egui::ViewportClass::EmbeddedWindow => {
-                        let ctx = ui.ctx().clone();
-                        egui::Frame::NONE.show(ui, |ui| {
-                            self.draw_vram_viewer_content(ui, &ctx, ppu_snapshot.as_ref());
-                        });
-                    }
-                    _ => {
-                        let ctx = ui.ctx().clone();
-                        egui::CentralPanel::default().show(ui, |ui| {
-                            self.draw_vram_viewer_content(ui, &ctx, ppu_snapshot.as_ref());
-                        });
-                    }
-                }
-            },
-        );
-    }
-
-    fn draw_vram_viewer_content(
-        &mut self,
-        ui: &mut egui::Ui,
-        ctx: &egui::Context,
-        ppu_snapshot: Option<&ui::snapshot::PpuSnapshot>,
-    ) {
-        ui.horizontal(|ui| {
-            if ui
-                .selectable_label(self.vram_tab == VramTab::BgMap, "BG Map")
-                .clicked()
-            {
-                self.vram_tab = VramTab::BgMap;
-            }
-            if ui
-                .selectable_label(self.vram_tab == VramTab::Tiles, "Tiles")
-                .clicked()
-            {
-                self.vram_tab = VramTab::Tiles;
-            }
-            if ui
-                .selectable_label(self.vram_tab == VramTab::Oam, "OAM")
-                .clicked()
-            {
-                self.vram_tab = VramTab::Oam;
-            }
-            if ui
-                .selectable_label(self.vram_tab == VramTab::Palettes, "Palettes")
-                .clicked()
-            {
-                self.vram_tab = VramTab::Palettes;
-            }
-        });
-
-        ui.separator();
-
-        if let Some(ppu) = ppu_snapshot {
-            match self.vram_tab {
-                VramTab::BgMap => self.draw_bg_map_tab(ui, ctx, ppu),
-                VramTab::Tiles => self.draw_tiles_tab(ui, ctx, ppu),
-                VramTab::Oam => self.draw_oam_tab(ui, ctx, ppu),
-                VramTab::Palettes => self.draw_palettes_tab(ui, ppu),
-            }
-        } else {
-            ui.label("Unable to access emulator state");
-        }
-    }
-
-    fn draw_bg_map_tab(
-        &mut self,
-        ui: &mut egui::Ui,
-        ctx: &egui::Context,
-        ppu: &ui::snapshot::PpuSnapshot,
-    ) {
-        const DMG_COLORS: [u32; 4] = [0x009BBC0F, 0x008BAC0F, 0x00306230, 0x000F380F];
-        const MAP_W: usize = 32;
-        const MAP_H: usize = 32;
-        const TILE: usize = 8;
-        const IMG_W: usize = MAP_W * TILE;
-        const IMG_H: usize = MAP_H * TILE;
-
-        let lcdc = ppu.lcdc;
-        let cgb = ppu.cgb;
-
-        let map_base = match self.vram_viewer.bg_map_select {
-            BgMapSelect::Auto => {
-                if lcdc & 0x08 != 0 {
-                    0x1C00
-                } else {
-                    0x1800
-                }
-            }
-            BgMapSelect::Map9800 => 0x1800,
-            BgMapSelect::Map9C00 => 0x1C00,
-        };
-
-        let signed_mode = match self.vram_viewer.bg_tile_data_select {
-            TileDataSelect::Auto => lcdc & 0x10 == 0,
-            TileDataSelect::Addr8800 => true,
-            TileDataSelect::Addr8000 => false,
-        };
-
-        let frame = ppu.frame_counter;
-        let map_select = self.vram_viewer.bg_map_select;
-        let tile_select = self.vram_viewer.bg_tile_data_select;
-
-        if frame != self.vram_viewer.bg_last_frame || self.vram_viewer.bg_map_tex.is_none() {
-            self.vram_viewer.bg_last_frame = frame;
-            let rgba = &mut self.vram_viewer.bg_map_buf;
-            rgba.fill(0);
-
-            let bgp = ppu.bgp;
-
-            for tile_y in 0..MAP_H {
-                for tile_x in 0..MAP_W {
-                    let tile_idx = ppu.vram0[map_base + tile_y * MAP_W + tile_x];
-                    let attr = if cgb {
-                        ppu.vram1[map_base + tile_y * MAP_W + tile_x]
-                    } else {
-                        0
-                    };
-                    let tile_num = if signed_mode {
-                        tile_idx as i8 as i16
-                    } else {
-                        tile_idx as i16
-                    };
-
-                    let tile_addr = if signed_mode {
-                        (0x1000i32 + (tile_num as i32) * 16) as usize
-                    } else {
-                        (tile_num as usize) * 16
-                    };
-
-                    let bank = if cgb && attr & 0x08 != 0 { 1 } else { 0 };
-                    let x_flip = cgb && attr & 0x20 != 0;
-                    let y_flip = cgb && attr & 0x40 != 0;
-                    let vram = ppu.vram_bank(bank);
-                    if tile_addr + 16 > vram.len() {
-                        continue;
-                    }
-                    for row in 0..TILE {
-                        let actual_row = if y_flip { 7 - row } else { row };
-                        let lo = vram[tile_addr + actual_row * 2];
-                        let hi = vram[tile_addr + actual_row * 2 + 1];
-                        for col in 0..TILE {
-                            let actual_col = if x_flip { col } else { 7 - col };
-                            let bit = actual_col;
-                            let idx = ((hi >> bit) & 1) << 1 | ((lo >> bit) & 1);
-                            let color = if cgb {
-                                let pal = (attr & 0x07) as usize;
-                                ppu.cgb_bg_colors[pal][idx as usize]
-                            } else {
-                                let shade = (bgp >> (idx * 2)) & 0x03;
-                                DMG_COLORS[shade as usize]
-                            };
-                            let x = tile_x * TILE + col;
-                            let y = tile_y * TILE + row;
-                            let off = (y * IMG_W + x) * 4;
-                            rgba[off] = ((color >> 16) & 0xFF) as u8;
-                            rgba[off + 1] = ((color >> 8) & 0xFF) as u8;
-                            rgba[off + 2] = (color & 0xFF) as u8;
-                            rgba[off + 3] = 0xFF;
-                        }
-                    }
-                }
-            }
-
-            let pixels: Vec<egui::Color32> = rgba
-                .as_chunks::<4>()
-                .0
-                .iter()
-                .map(|c| egui::Color32::from_rgb(c[0], c[1], c[2]))
-                .collect();
-            let image = egui::ColorImage::new([IMG_W, IMG_H], pixels);
-            match &mut self.vram_viewer.bg_map_tex {
-                Some(tex) => tex.set(image, egui::TextureOptions::NEAREST),
-                None => {
-                    self.vram_viewer.bg_map_tex =
-                        Some(ctx.load_texture("bg_map", image, egui::TextureOptions::NEAREST));
-                }
-            }
-        }
-
-        ui.horizontal(|ui| {
-            ui.vertical(|ui| {
-                if let Some(tex) = &self.vram_viewer.bg_map_tex {
-                    let scale = 1.5_f32;
-                    let draw_size = egui::vec2(256.0 * scale, 256.0 * scale);
-
-                    let (response, painter) = ui.allocate_painter(draw_size, egui::Sense::click());
-                    let rect = response.rect;
-
-                    painter.image(
-                        tex.id(),
-                        rect,
-                        egui::Rect::from_min_max(egui::pos2(0.0, 0.0), egui::pos2(1.0, 1.0)),
-                        egui::Color32::WHITE,
-                    );
-
-                    if self.vram_viewer.bg_show_grid {
-                        let grid_stroke = egui::Stroke::new(1.0_f32, egui::Color32::from_gray(80));
-                        for i in 1..MAP_W {
-                            let x = rect.min.x + (i as f32) * 8.0 * scale;
-                            painter.line_segment(
-                                [egui::pos2(x, rect.min.y), egui::pos2(x, rect.max.y)],
-                                grid_stroke,
-                            );
-                        }
-                        for i in 1..MAP_H {
-                            let y = rect.min.y + (i as f32) * 8.0 * scale;
-                            painter.line_segment(
-                                [egui::pos2(rect.min.x, y), egui::pos2(rect.max.x, y)],
-                                grid_stroke,
-                            );
-                        }
-                    }
-
-                    if self.vram_viewer.bg_show_viewport {
-                        let scx = ppu.scx as f32;
-                        let scy = ppu.scy as f32;
-                        let vp_w = 160.0;
-                        let vp_h = 144.0;
-                        let map_size = 256.0;
-                        let stroke = egui::Stroke::new(1.5_f32, egui::Color32::RED);
-
-                        let x_wraps = scx + vp_w > map_size;
-                        let y_wraps = scy + vp_h > map_size;
-
-                        if !x_wraps && !y_wraps {
-                            let viewport_rect = egui::Rect::from_min_size(
-                                rect.min + egui::vec2(scx * scale, scy * scale),
-                                egui::vec2(vp_w * scale, vp_h * scale),
-                            );
-                            painter.rect_stroke(
-                                viewport_rect,
-                                0.0,
-                                stroke,
-                                egui::StrokeKind::Middle,
-                            );
-                        } else {
-                            let x1_start = scx;
-                            let x1_end = if x_wraps { map_size } else { scx + vp_w };
-                            let x1_w = x1_end - x1_start;
-                            let x2_start = 0.0;
-                            let x2_w = if x_wraps {
-                                (scx + vp_w) - map_size
-                            } else {
-                                0.0
-                            };
-                            let y1_start = scy;
-                            let y1_end = if y_wraps { map_size } else { scy + vp_h };
-                            let y1_h = y1_end - y1_start;
-                            let y2_start = 0.0;
-                            let y2_h = if y_wraps {
-                                (scy + vp_h) - map_size
-                            } else {
-                                0.0
-                            };
-
-                            let r1 = egui::Rect::from_min_size(
-                                rect.min + egui::vec2(x1_start * scale, y1_start * scale),
-                                egui::vec2(x1_w * scale, y1_h * scale),
-                            );
-                            painter.rect_stroke(r1, 0.0, stroke, egui::StrokeKind::Middle);
-
-                            if x_wraps {
-                                let r2 = egui::Rect::from_min_size(
-                                    rect.min + egui::vec2(x2_start * scale, y1_start * scale),
-                                    egui::vec2(x2_w * scale, y1_h * scale),
-                                );
-                                painter.rect_stroke(r2, 0.0, stroke, egui::StrokeKind::Middle);
-                            }
-                            if y_wraps {
-                                let r3 = egui::Rect::from_min_size(
-                                    rect.min + egui::vec2(x1_start * scale, y2_start * scale),
-                                    egui::vec2(x1_w * scale, y2_h * scale),
-                                );
-                                painter.rect_stroke(r3, 0.0, stroke, egui::StrokeKind::Middle);
-                            }
-                            if x_wraps && y_wraps {
-                                let r4 = egui::Rect::from_min_size(
-                                    rect.min + egui::vec2(x2_start * scale, y2_start * scale),
-                                    egui::vec2(x2_w * scale, y2_h * scale),
-                                );
-                                painter.rect_stroke(r4, 0.0, stroke, egui::StrokeKind::Middle);
-                            }
-                        }
-                    }
-
-                    if let Some((sel_x, sel_y)) = self.vram_viewer.bg_selected_tile {
-                        let sel_rect = egui::Rect::from_min_size(
-                            rect.min
-                                + egui::vec2(
-                                    sel_x as f32 * 8.0 * scale,
-                                    sel_y as f32 * 8.0 * scale,
-                                ),
-                            egui::vec2(8.0 * scale, 8.0 * scale),
-                        );
-                        painter.rect_stroke(
-                            sel_rect,
-                            0.0,
-                            egui::Stroke::new(2.0_f32, egui::Color32::YELLOW),
-                            egui::StrokeKind::Middle,
-                        );
-                    }
-
-                    if response.clicked()
-                        && let Some(pos) = response.interact_pointer_pos()
-                    {
-                        let rel = pos - rect.min;
-                        let tile_x = ((rel.x / scale) / 8.0) as u8;
-                        let tile_y = ((rel.y / scale) / 8.0) as u8;
-                        if tile_x < 32 && tile_y < 32 {
-                            self.vram_viewer.bg_selected_tile = Some((tile_x, tile_y));
-                        }
-                    }
-
-                    if response.hovered()
-                        && let Some(pos) = ui.ctx().pointer_hover_pos()
-                        && rect.contains(pos)
-                    {
-                        let rel = pos - rect.min;
-                        let tile_x = ((rel.x / scale) / 8.0) as u8;
-                        let tile_y = ((rel.y / scale) / 8.0) as u8;
-                        if tile_x < 32 && tile_y < 32 {
-                            response.on_hover_text(format!("Tile ({tile_x}, {tile_y})"));
-                        }
-                    }
-                }
-            });
-
-            ui.add_space(8.0);
-
-            ui.vertical(|ui| {
-                let (
-                    sel_x,
-                    sel_y,
-                    tile_idx,
-                    attr,
-                    bank,
-                    x_flip,
-                    y_flip,
-                    priority,
-                    pal_num,
-                    tile_addr,
-                ) = if let Some((sel_x, sel_y)) = self.vram_viewer.bg_selected_tile {
-                    let tile_idx = ppu.vram0[map_base + (sel_y as usize) * MAP_W + sel_x as usize];
-                    let attr = if cgb {
-                        ppu.vram1[map_base + (sel_y as usize) * MAP_W + sel_x as usize]
-                    } else {
-                        0
-                    };
-
-                    let tile_num = if signed_mode {
-                        tile_idx as i8 as i16
-                    } else {
-                        tile_idx as i16
-                    };
-                    let tile_addr = if signed_mode {
-                        (0x1000i32 + (tile_num as i32) * 16) as usize
-                    } else {
-                        (tile_num as usize) * 16
-                    };
-
-                    let bank = if cgb && attr & 0x08 != 0 { 1 } else { 0 };
-                    let x_flip = cgb && attr & 0x20 != 0;
-                    let y_flip = cgb && attr & 0x40 != 0;
-                    let priority = cgb && attr & 0x80 != 0;
-                    let pal_num = attr & 0x07;
-
-                    (
-                        Some(sel_x),
-                        Some(sel_y),
-                        Some(tile_idx),
-                        Some(attr),
-                        bank,
-                        x_flip,
-                        y_flip,
-                        priority,
-                        pal_num,
-                        Some(tile_addr),
-                    )
-                } else {
-                    (None, None, None, None, 0, false, false, false, 0, None)
-                };
-
-                if let Some(tile_addr) = tile_addr {
-                    let preview_buf = &mut self.vram_viewer.bg_tile_preview_buf;
-                    let vram = ppu.vram_bank(bank);
-                    if tile_addr + 16 <= vram.len() {
-                        for row in 0..8 {
-                            let actual_row = if y_flip { 7 - row } else { row };
-                            let lo = vram[tile_addr + actual_row * 2];
-                            let hi = vram[tile_addr + actual_row * 2 + 1];
-                            for col in 0..8 {
-                                let actual_col = if x_flip { col } else { 7 - col };
-                                let bit = actual_col;
-                                let idx = ((hi >> bit) & 1) << 1 | ((lo >> bit) & 1);
-                                let color = if cgb {
-                                    ppu.cgb_bg_colors[pal_num as usize][idx as usize]
-                                } else {
-                                    let shade = (ppu.bgp >> (idx * 2)) & 0x03;
-                                    DMG_COLORS[shade as usize]
-                                };
-                                let off = (row * 8 + col) * 4;
-                                preview_buf[off] = ((color >> 16) & 0xFF) as u8;
-                                preview_buf[off + 1] = ((color >> 8) & 0xFF) as u8;
-                                preview_buf[off + 2] = (color & 0xFF) as u8;
-                                preview_buf[off + 3] = 0xFF;
-                            }
-                        }
-                    }
-
-                    let pixels: Vec<egui::Color32> = preview_buf
-                        .as_chunks::<4>()
-                        .0
-                        .iter()
-                        .map(|c| egui::Color32::from_rgb(c[0], c[1], c[2]))
-                        .collect();
-                    let image = egui::ColorImage::new([8, 8], pixels);
-                    match &mut self.vram_viewer.bg_tile_preview_tex {
-                        Some(tex) => tex.set(image, egui::TextureOptions::NEAREST),
-                        None => {
-                            self.vram_viewer.bg_tile_preview_tex = Some(ctx.load_texture(
-                                "bg_tile_preview",
-                                image,
-                                egui::TextureOptions::NEAREST,
-                            ));
-                        }
-                    }
-
-                    ui.horizontal(|ui| {
-                        if let Some(tex) = &self.vram_viewer.bg_tile_preview_tex {
-                            ui.image((tex.id(), egui::vec2(64.0, 64.0)));
-                        }
-                    });
-                } else {
-                    ui.allocate_space(egui::vec2(64.0, 64.0));
-                }
-
-                ui.add_space(8.0);
-                ui.heading("Details");
-
-                egui::Grid::new("bg_map_details")
-                    .num_columns(2)
-                    .spacing([12.0, 4.0])
-                    .show(ui, |ui| {
-                        ui.label("X");
-                        ui.label(sel_x.map_or("--".to_string(), |x| format!("{:02X}", x)));
-                        ui.end_row();
-
-                        ui.label("Y");
-                        ui.label(sel_y.map_or("--".to_string(), |y| format!("{:02X}", y)));
-                        ui.end_row();
-
-                        ui.label("Tile No.");
-                        ui.label(tile_idx.map_or("--".to_string(), |t| format!("{:02X}", t)));
-                        ui.end_row();
-
-                        if cgb {
-                            ui.label("Attribute");
-                            ui.label(attr.map_or("--".to_string(), |a| format!("{:02X}", a)));
-                            ui.end_row();
-                        }
-
-                        ui.label("Map address");
-                        if let (Some(sel_x), Some(sel_y)) = (sel_x, sel_y) {
-                            let map_addr =
-                                0x8000 + map_base + (sel_y as usize) * MAP_W + sel_x as usize;
-                            ui.label(format!("{:04X}", map_addr));
-                        } else {
-                            ui.label("----");
-                        }
-                        ui.end_row();
-
-                        ui.label("Tile address");
-                        if let Some(tile_addr) = tile_addr {
-                            let vram_tile_addr = 0x8000 + tile_addr;
-                            ui.label(format!("{}:{:04X}", bank, vram_tile_addr));
-                        } else {
-                            ui.label("-:----");
-                        }
-                        ui.end_row();
-
-                        if cgb {
-                            ui.label("X-flip");
-                            ui.label(if sel_x.is_some() {
-                                if x_flip { "Yes" } else { "No" }
-                            } else {
-                                "--"
-                            });
-                            ui.end_row();
-
-                            ui.label("Y-flip");
-                            ui.label(if sel_y.is_some() {
-                                if y_flip { "Yes" } else { "No" }
-                            } else {
-                                "--"
-                            });
-                            ui.end_row();
-
-                            ui.label("BG palette");
-                            ui.label(if sel_x.is_some() {
-                                format!("{}", pal_num)
-                            } else {
-                                "--".to_string()
-                            });
-                            ui.end_row();
-
-                            ui.label("Priority");
-                            ui.label(if sel_x.is_some() {
-                                if priority { "Yes" } else { "No" }
-                            } else {
-                                "--"
-                            });
-                            ui.end_row();
-                        }
-                    });
-            });
-
-            ui.add_space(8.0);
-
-            ui.vertical(|ui| {
-                ui.checkbox(&mut self.vram_viewer.bg_show_grid, "Grid");
-                ui.checkbox(&mut self.vram_viewer.bg_show_viewport, "SCX/SCY viewport");
-
-                ui.add_space(8.0);
-
-                ui.horizontal(|ui| {
-                    ui.label("Map:");
-                    ui.selectable_value(
-                        &mut self.vram_viewer.bg_map_select,
-                        BgMapSelect::Auto,
-                        "Auto",
-                    );
-                    ui.selectable_value(
-                        &mut self.vram_viewer.bg_map_select,
-                        BgMapSelect::Map9800,
-                        "9800",
-                    );
-                    ui.selectable_value(
-                        &mut self.vram_viewer.bg_map_select,
-                        BgMapSelect::Map9C00,
-                        "9C00",
-                    );
-                });
-
-                ui.horizontal(|ui| {
-                    ui.label("Tiles:");
-                    ui.selectable_value(
-                        &mut self.vram_viewer.bg_tile_data_select,
-                        TileDataSelect::Auto,
-                        "Auto",
-                    );
-                    ui.selectable_value(
-                        &mut self.vram_viewer.bg_tile_data_select,
-                        TileDataSelect::Addr8800,
-                        "8800",
-                    );
-                    ui.selectable_value(
-                        &mut self.vram_viewer.bg_tile_data_select,
-                        TileDataSelect::Addr8000,
-                        "8000",
-                    );
-                });
-
-                ui.add_space(8.0);
-                let active_map = match map_select {
-                    BgMapSelect::Auto => {
-                        if lcdc & 0x08 != 0 {
-                            "9C00"
-                        } else {
-                            "9800"
-                        }
-                    }
-                    BgMapSelect::Map9800 => "9800",
-                    BgMapSelect::Map9C00 => "9C00",
-                };
-                let active_tiles = match tile_select {
-                    TileDataSelect::Auto => {
-                        if lcdc & 0x10 != 0 {
-                            "8000"
-                        } else {
-                            "8800"
-                        }
-                    }
-                    TileDataSelect::Addr8800 => "8800",
-                    TileDataSelect::Addr8000 => "8000",
-                };
-                ui.label(format!("Active: Map ${active_map}, Tiles ${active_tiles}"));
-                ui.label(format!("SCX: {}, SCY: {}", ppu.scx, ppu.scy));
-            });
-        });
-    }
-
-    fn draw_tiles_tab(
-        &mut self,
-        ui: &mut egui::Ui,
-        ctx: &egui::Context,
-        ppu: &ui::snapshot::PpuSnapshot,
-    ) {
-        const TILE_W: usize = 8;
-        const TILE_H: usize = 8;
-        const TILES_PER_ROW: usize = 16;
-        const ROWS: usize = 24;
-
-        let banks: usize = if ppu.cgb { 2 } else { 1 };
-        let img_w = TILES_PER_ROW * TILE_W * banks;
-        let img_h = ROWS * TILE_H;
-
-        if banks != self.vram_viewer.tiles_banks as usize {
-            self.vram_viewer.tiles_banks = banks as u8;
-            self.vram_viewer.tiles_tex = None;
-        }
-
-        let frame = ppu.frame_counter;
-        let display_mode = self.vram_viewer.tiles_display_mode;
-
-        if frame != self.vram_viewer.tiles_last_frame
-            || display_mode != self.vram_viewer.tiles_last_display_mode
-            || self.vram_viewer.tiles_tex.is_none()
-        {
-            self.vram_viewer.tiles_last_frame = frame;
-            self.vram_viewer.tiles_last_display_mode = display_mode;
-            let buf = &mut self.vram_viewer.tiles_buf[..img_w * img_h * 4];
-            buf.fill(0);
-
-            for bank in 0..banks {
-                for tile_idx in 0..384 {
-                    let col = tile_idx % TILES_PER_ROW;
-                    let row = tile_idx / TILES_PER_ROW;
-                    let tile_addr = tile_idx * 16;
-                    let usage = Self::find_tile_usage(ppu, bank, tile_idx);
-
-                    for y in 0..TILE_H {
-                        let vram = ppu.vram_bank(bank);
-                        let lo = vram[tile_addr + y * 2];
-                        let hi = vram[tile_addr + y * 2 + 1];
-
-                        for x in 0..TILE_W {
-                            let bit = 7 - x;
-                            let idx = ((hi >> bit) & 1) << 1 | ((lo >> bit) & 1);
-                            let rgb =
-                                Self::tile_pixel_color(ppu, idx as usize, usage, display_mode);
-
-                            let px = (bank * 128) + (col * TILE_W) + x;
-                            let py = row * TILE_H + y;
-                            let off = (py * img_w + px) * 4;
-
-                            buf[off] = ((rgb >> 16) & 0xFF) as u8;
-                            buf[off + 1] = ((rgb >> 8) & 0xFF) as u8;
-                            buf[off + 2] = (rgb & 0xFF) as u8;
-                            buf[off + 3] = 0xFF;
-                        }
-                    }
-                }
-            }
-
-            let pixels: Vec<egui::Color32> = buf
-                .as_chunks::<4>()
-                .0
-                .iter()
-                .map(|c| egui::Color32::from_rgb(c[0], c[1], c[2]))
-                .collect();
-            let image = egui::ColorImage::new([img_w, img_h], pixels);
-            match &mut self.vram_viewer.tiles_tex {
-                Some(tex) => tex.set(image, egui::TextureOptions::NEAREST),
-                None => {
-                    self.vram_viewer.tiles_tex =
-                        Some(ctx.load_texture("tiles", image, egui::TextureOptions::NEAREST));
-                }
-            }
-        }
-
-        ui.horizontal(|ui| {
-            ui.vertical(|ui| {
-                if let Some(tex) = &self.vram_viewer.tiles_tex {
-                    let scale = 2.0_f32;
-                    let tex_w = img_w as f32;
-                    let tex_h = img_h as f32;
-                    let draw_size = egui::vec2(tex_w * scale, tex_h * scale);
-
-                    let (response, painter) = ui.allocate_painter(draw_size, egui::Sense::click());
-                    let rect = response.rect;
-
-                    painter.image(
-                        tex.id(),
-                        rect,
-                        egui::Rect::from_min_max(egui::pos2(0.0, 0.0), egui::pos2(1.0, 1.0)),
-                        egui::Color32::WHITE,
-                    );
-
-                    if self.vram_viewer.tiles_show_grid {
-                        let grid_stroke = egui::Stroke::new(1.0_f32, egui::Color32::from_gray(80));
-                        let total_cols = TILES_PER_ROW * banks;
-                        for i in 1..total_cols {
-                            let x = rect.min.x + (i as f32) * 8.0 * scale;
-                            painter.line_segment(
-                                [egui::pos2(x, rect.min.y), egui::pos2(x, rect.max.y)],
-                                grid_stroke,
-                            );
-                        }
-                        for i in 1..ROWS {
-                            let y = rect.min.y + (i as f32) * 8.0 * scale;
-                            painter.line_segment(
-                                [egui::pos2(rect.min.x, y), egui::pos2(rect.max.x, y)],
-                                grid_stroke,
-                            );
-                        }
-                    }
-
-                    if let Some((sel_bank, sel_idx)) = self.vram_viewer.tiles_selected {
-                        let col = (sel_idx as usize) % TILES_PER_ROW;
-                        let row = (sel_idx as usize) / TILES_PER_ROW;
-                        let x_off = (sel_bank as usize) * TILES_PER_ROW + col;
-                        let sel_rect = egui::Rect::from_min_size(
-                            rect.min
-                                + egui::vec2(x_off as f32 * 8.0 * scale, row as f32 * 8.0 * scale),
-                            egui::vec2(8.0 * scale, 8.0 * scale),
-                        );
-                        painter.rect_stroke(
-                            sel_rect,
-                            0.0,
-                            egui::Stroke::new(2.0_f32, egui::Color32::YELLOW),
-                            egui::StrokeKind::Middle,
-                        );
-                    }
-
-                    if response.clicked()
-                        && let Some(pos) = response.interact_pointer_pos()
-                    {
-                        let rel = pos - rect.min;
-                        let tile_col = ((rel.x / scale) / 8.0) as usize;
-                        let tile_row = ((rel.y / scale) / 8.0) as usize;
-                        let bank = if tile_col >= TILES_PER_ROW { 1 } else { 0 };
-                        let col_in_bank = tile_col % TILES_PER_ROW;
-                        let tile_idx = tile_row * TILES_PER_ROW + col_in_bank;
-                        if tile_idx < 384 {
-                            self.vram_viewer.tiles_selected = Some((bank as u8, tile_idx as u16));
-                        }
-                    }
-
-                    if response.hovered()
-                        && let Some(pos) = ui.ctx().pointer_hover_pos()
-                        && rect.contains(pos)
-                    {
-                        let rel = pos - rect.min;
-                        let tile_col = ((rel.x / scale) / 8.0) as usize;
-                        let tile_row = ((rel.y / scale) / 8.0) as usize;
-                        response.on_hover_text(format!("Tile ({tile_col}, {tile_row})"));
-                    }
-                }
-            });
-
-            ui.add_space(8.0);
-
-            ui.vertical(|ui| {
-                let selected_usage = self
-                    .vram_viewer
-                    .tiles_selected
-                    .and_then(|(sel_bank, sel_idx)| {
-                        Self::find_tile_usage(ppu, sel_bank as usize, sel_idx as usize)
-                    });
-
-                if let Some((sel_bank, sel_idx)) = self.vram_viewer.tiles_selected {
-                    let tile_addr = (sel_idx as usize) * 16;
-                    let vram = ppu.vram_bank(sel_bank as usize);
-
-                    let preview_buf = &mut self.vram_viewer.tiles_preview_buf;
-                    if tile_addr + 16 <= vram.len() {
-                        for row in 0..8 {
-                            let lo = vram[tile_addr + row * 2];
-                            let hi = vram[tile_addr + row * 2 + 1];
-                            for col in 0..8 {
-                                let bit = 7 - col;
-                                let idx = ((hi >> bit) & 1) << 1 | ((lo >> bit) & 1);
-                                let color =
-                                    Self::tile_pixel_color(ppu, idx as usize, selected_usage, display_mode);
-                                let off = (row * 8 + col) * 4;
-                                preview_buf[off] = ((color >> 16) & 0xFF) as u8;
-                                preview_buf[off + 1] = ((color >> 8) & 0xFF) as u8;
-                                preview_buf[off + 2] = (color & 0xFF) as u8;
-                                preview_buf[off + 3] = 0xFF;
-                            }
-                        }
-                    }
-
-                    let pixels: Vec<egui::Color32> = preview_buf
-                        .as_chunks::<4>().0.iter()
-                        .map(|c| egui::Color32::from_rgb(c[0], c[1], c[2]))
-                        .collect();
-                    let image = egui::ColorImage::new([8, 8], pixels);
-                    match &mut self.vram_viewer.tiles_preview_tex {
-                        Some(tex) => tex.set(image, egui::TextureOptions::NEAREST),
-                        None => {
-                            self.vram_viewer.tiles_preview_tex = Some(ctx.load_texture(
-                                "tiles_preview",
-                                image,
-                                egui::TextureOptions::NEAREST,
-                            ));
-                        }
-                    }
-
-                    if let Some(tex) = &self.vram_viewer.tiles_preview_tex {
-                        ui.image((tex.id(), egui::vec2(64.0, 64.0)));
-                    }
-                } else {
-                    ui.allocate_space(egui::vec2(64.0, 64.0));
-                }
-
-                ui.add_space(8.0);
-
-                egui::Grid::new("tiles_details")
-                    .num_columns(2)
-                    .spacing([12.0, 4.0])
-                    .show(ui, |ui| {
-                        ui.label("Tile Number");
-                        if let Some((_, sel_idx)) = self.vram_viewer.tiles_selected {
-                            ui.label(format!("{:02X}", sel_idx));
-                        } else {
-                            ui.label("--");
-                        }
-                        ui.end_row();
-
-                        ui.label("Tile Address");
-                        if let Some((sel_bank, sel_idx)) = self.vram_viewer.tiles_selected {
-                            let addr = 0x8000 + (sel_idx as usize) * 16;
-                            ui.label(format!("{}:{:04X}", sel_bank, addr));
-                        } else {
-                            ui.label("-:----");
-                        }
-                        ui.end_row();
-
-                        ui.label("Source");
-                        if let Some(usage) = selected_usage {
-                            ui.label(usage.source.label());
-                        } else {
-                            ui.label("--");
-                        }
-                        ui.end_row();
-
-                        ui.label("Palette");
-                        if let Some(usage) = selected_usage {
-                            let text = match (ppu.cgb, usage.source) {
-                                (true, TileUsageSource::Bg) => format!("BG {}", usage.palette),
-                                (true, TileUsageSource::Obj) => format!("OBJ {}", usage.palette),
-                                (false, TileUsageSource::Obj) => format!("OBP{}", usage.palette),
-                                (false, TileUsageSource::Bg) => "--".to_owned(),
-                            };
-                            ui.label(text);
-                        } else {
-                            ui.label("--");
-                        }
-                        ui.end_row();
-
-                        ui.label("X Flip");
-                        if let Some(usage) = selected_usage {
-                            ui.label(if usage.x_flip { "Yes" } else { "No" });
-                        } else {
-                            ui.label("--");
-                        }
-                        ui.end_row();
-
-                        ui.label("Y Flip");
-                        if let Some(usage) = selected_usage {
-                            ui.label(if usage.y_flip { "Yes" } else { "No" });
-                        } else {
-                            ui.label("--");
-                        }
-                        ui.end_row();
-
-                        ui.label("Priority");
-                        if let Some(usage) = selected_usage {
-                            ui.label(if usage.priority { "Yes" } else { "No" });
-                        } else {
-                            ui.label("--");
-                        }
-                        ui.end_row();
-                    });
-
-                ui.add_space(12.0);
-                ui.separator();
-                ui.add_space(8.0);
-
-                ui.label("Display");
-                ui.horizontal_wrapped(|ui| {
-                    ui.selectable_value(
-                        &mut self.vram_viewer.tiles_display_mode,
-                        TilesDisplayMode::Paletted,
-                        "Paletted",
-                    );
-                    ui.selectable_value(
-                        &mut self.vram_viewer.tiles_display_mode,
-                        TilesDisplayMode::Grayscale,
-                        "Grayscale",
-                    );
-                    ui.add_enabled_ui(ppu.cgb, |ui| {
-                        ui.selectable_value(
-                            &mut self.vram_viewer.tiles_display_mode,
-                            TilesDisplayMode::PaletteUsage,
-                            "Palette usage",
-                        );
-                    });
-                });
-
-                if self.vram_viewer.tiles_display_mode == TilesDisplayMode::PaletteUsage {
-                    if ppu.cgb {
-                        ui.label(egui::RichText::new(
-                            "Shade still tracks color ID 0-3; hue shows the first palette usage found.",
-                        )
-                        .small()
-                        .weak());
-                        ui.add_space(6.0);
-                        Self::draw_tiles_palette_usage_legend(ui);
-                    } else {
-                        ui.label(
-                            egui::RichText::new("Palette usage view is only available in CGB mode.")
-                                .small()
-                                .weak(),
-                        );
-                    }
-                }
-
-                ui.add_space(8.0);
-                ui.checkbox(&mut self.vram_viewer.tiles_show_grid, "Grid");
-            });
-        });
-    }
-
-    fn tile_pixel_color(
-        ppu: &ui::snapshot::PpuSnapshot,
-        color_idx: usize,
-        usage: Option<TileUsageSummary>,
-        display_mode: TilesDisplayMode,
-    ) -> u32 {
-        if !ppu.cgb {
-            let shade = (ppu.bgp >> (color_idx * 2)) & 0x03;
-            return VRAM_TILE_DMG_COLORS[shade as usize];
-        }
-
-        match display_mode {
-            TilesDisplayMode::Paletted => match usage {
-                Some(usage) => match usage.source {
-                    TileUsageSource::Bg => ppu.cgb_bg_colors[usage.palette][color_idx],
-                    TileUsageSource::Obj => ppu.cgb_ob_colors[usage.palette][color_idx],
-                },
-                None => VRAM_TILE_GRAYSCALE_COLORS[color_idx],
-            },
-            TilesDisplayMode::Grayscale => VRAM_TILE_GRAYSCALE_COLORS[color_idx],
-            TilesDisplayMode::PaletteUsage => match usage {
-                Some(usage) => Self::tile_usage_mode_color(usage.source, usage.palette, color_idx),
-                None => VRAM_TILE_UNUSED_USAGE_COLORS[color_idx],
-            },
-        }
-    }
-
-    fn tile_usage_mode_color(source: TileUsageSource, palette: usize, color_idx: usize) -> u32 {
-        Self::tile_usage_shade_color(Self::tile_usage_swatch_color(source, palette), color_idx)
-    }
-
-    fn tile_usage_swatch_color(source: TileUsageSource, palette: usize) -> u32 {
-        match source {
-            TileUsageSource::Bg => VRAM_TILE_BG_USAGE_SWATCHES[palette],
-            TileUsageSource::Obj => VRAM_TILE_OBJ_USAGE_SWATCHES[palette],
-        }
-    }
-
-    fn tile_usage_shade_color(swatch: u32, color_idx: usize) -> u32 {
-        let (red, green, blue) = Self::rgb_components(swatch);
-        let (hue, lightness, saturation) = Self::rgb_to_hsl(red, green, blue);
-        let target_lightness = match color_idx {
-            0 => 0.92,
-            1 => lightness,
-            2 => lightness * 0.62,
-            _ => lightness * 0.33,
-        }
-        .clamp(0.0, 1.0);
-        let (red, green, blue) = Self::hsl_to_rgb(hue, target_lightness, saturation);
-        Self::rgb_color(red, green, blue)
-    }
-
-    fn rgb_components(color: u32) -> (f32, f32, f32) {
-        (
-            ((color >> 16) & 0xFF) as f32 / 255.0,
-            ((color >> 8) & 0xFF) as f32 / 255.0,
-            (color & 0xFF) as f32 / 255.0,
-        )
-    }
-
-    fn rgb_color(red: f32, green: f32, blue: f32) -> u32 {
-        let red = (red.clamp(0.0, 1.0) * 255.0).round() as u32;
-        let green = (green.clamp(0.0, 1.0) * 255.0).round() as u32;
-        let blue = (blue.clamp(0.0, 1.0) * 255.0).round() as u32;
-        (red << 16) | (green << 8) | blue
-    }
-
-    fn rgb_to_hsl(red: f32, green: f32, blue: f32) -> (f32, f32, f32) {
-        let max = red.max(green).max(blue);
-        let min = red.min(green).min(blue);
-        let lightness = (max + min) * 0.5;
-        let delta = max - min;
-
-        if delta <= f32::EPSILON {
-            return (0.0, lightness, 0.0);
-        }
-
-        let saturation = delta / (1.0 - (2.0 * lightness - 1.0).abs());
-        let hue = if (max - red).abs() <= f32::EPSILON {
-            ((green - blue) / delta).rem_euclid(6.0)
-        } else if (max - green).abs() <= f32::EPSILON {
-            ((blue - red) / delta) + 2.0
-        } else {
-            ((red - green) / delta) + 4.0
-        } / 6.0;
-
-        (hue, lightness, saturation)
-    }
-
-    fn hsl_to_rgb(hue: f32, lightness: f32, saturation: f32) -> (f32, f32, f32) {
-        if saturation <= f32::EPSILON {
-            return (lightness, lightness, lightness);
-        }
-
-        let q = if lightness < 0.5 {
-            lightness * (1.0 + saturation)
-        } else {
-            lightness + saturation - lightness * saturation
-        };
-        let p = 2.0 * lightness - q;
-
-        (
-            Self::hue_to_rgb(p, q, hue + 1.0 / 3.0),
-            Self::hue_to_rgb(p, q, hue),
-            Self::hue_to_rgb(p, q, hue - 1.0 / 3.0),
-        )
-    }
-
-    fn hue_to_rgb(p: f32, q: f32, hue: f32) -> f32 {
-        let hue = hue.rem_euclid(1.0);
-        if hue < 1.0 / 6.0 {
-            p + (q - p) * 6.0 * hue
-        } else if hue < 0.5 {
-            q
-        } else if hue < 2.0 / 3.0 {
-            p + (q - p) * (2.0 / 3.0 - hue) * 6.0
-        } else {
-            p
-        }
-    }
-
-    fn effective_bg_tile_index(lcdc: u8, map_tile: u8) -> usize {
-        if lcdc & 0x10 == 0 {
-            ((map_tile as i8 as i16) + 256) as usize
-        } else {
-            map_tile as usize
-        }
-    }
-
-    fn find_tile_usage(
-        ppu: &ui::snapshot::PpuSnapshot,
-        bank: usize,
-        tile_idx: usize,
-    ) -> Option<TileUsageSummary> {
-        let map_bases = [0x1800_usize, 0x1C00_usize];
-
-        if ppu.cgb {
-            for &map_base in &map_bases {
-                for map_offset in 0..(32 * 32) {
-                    let map_tile = ppu.vram0[map_base + map_offset];
-                    if Self::effective_bg_tile_index(ppu.lcdc, map_tile) != tile_idx {
-                        continue;
-                    }
-
-                    let attr = ppu.vram1[map_base + map_offset];
-                    let attr_bank = if attr & 0x08 != 0 { 1 } else { 0 };
-                    if attr_bank != bank {
-                        continue;
-                    }
-
-                    return Some(TileUsageSummary {
-                        source: TileUsageSource::Bg,
-                        palette: (attr & 0x07) as usize,
-                        x_flip: attr & 0x20 != 0,
-                        y_flip: attr & 0x40 != 0,
-                        priority: attr & 0x80 != 0,
-                    });
-                }
-            }
-        }
-
-        let tall_sprites = ppu.lcdc & 0x04 != 0;
-        for i in 0..40 {
-            let base = i * 4;
-            if base + 3 >= ppu.oam.len() {
-                break;
-            }
-            let oam_tile = ppu.oam[base + 2] as usize;
-            let attr = ppu.oam[base + 3];
-            let oam_bank = if ppu.cgb && attr & 0x08 != 0 { 1 } else { 0 };
-
-            let (tile_match, tile_match_bottom) = if tall_sprites {
-                let top_tile = oam_tile & 0xFE;
-                let bottom_tile = oam_tile | 0x01;
-                (tile_idx == top_tile, tile_idx == bottom_tile)
-            } else {
-                (tile_idx == oam_tile, false)
-            };
-
-            if (tile_match || tile_match_bottom) && oam_bank == bank {
-                let pal = if ppu.cgb {
-                    (attr & 0x07) as usize
-                } else if attr & 0x10 != 0 {
-                    1
-                } else {
-                    0
-                };
-                return Some(TileUsageSummary {
-                    source: TileUsageSource::Obj,
-                    palette: pal,
-                    x_flip: attr & 0x20 != 0,
-                    y_flip: attr & 0x40 != 0,
-                    priority: attr & 0x80 != 0,
-                });
-            }
-        }
-
-        None
-    }
-
-    fn draw_tiles_palette_usage_legend(ui: &mut egui::Ui) {
-        fn draw_usage_cell(ui: &mut egui::Ui, label: &str, color: u32) {
-            let fill = egui::Color32::from_rgb(
-                ((color >> 16) & 0xFF) as u8,
-                ((color >> 8) & 0xFF) as u8,
-                (color & 0xFF) as u8,
-            );
-            let luma = 0.2126 * f32::from(fill.r())
-                + 0.7152 * f32::from(fill.g())
-                + 0.0722 * f32::from(fill.b());
-            let text_color = if luma < 140.0 {
-                egui::Color32::WHITE
-            } else {
-                egui::Color32::BLACK
-            };
-
-            let (rect, _) = ui.allocate_exact_size(egui::vec2(18.0, 16.0), egui::Sense::hover());
-            ui.painter().rect_filled(rect, 3.0, fill);
-            ui.painter().rect_stroke(
-                rect,
-                3.0,
-                egui::Stroke::new(1.0_f32, egui::Color32::from_black_alpha(96)),
-                egui::StrokeKind::Middle,
-            );
-            ui.painter().text(
-                rect.center(),
-                egui::Align2::CENTER_CENTER,
-                label,
-                egui::FontId::monospace(8.0),
-                text_color,
-            );
-        }
-
-        fn draw_usage_row(ui: &mut egui::Ui, label: &str, source: TileUsageSource) {
-            ui.horizontal(|ui| {
-                ui.spacing_mut().item_spacing.x = 1.0;
-                ui.add_sized(
-                    [30.0, 16.0],
-                    egui::Label::new(egui::RichText::new(label).strong()),
-                );
-                for palette in 0..8 {
-                    draw_usage_cell(
-                        ui,
-                        &palette.to_string(),
-                        VibeEmuApp::tile_usage_swatch_color(source, palette),
-                    );
-                }
-            });
-        }
-
-        ui.label(egui::RichText::new("Legend").strong());
-        ui.vertical(|ui| {
-            ui.spacing_mut().item_spacing.y = 2.0;
-            draw_usage_row(ui, "BG", TileUsageSource::Bg);
-            draw_usage_row(ui, "OBJ", TileUsageSource::Obj);
-        });
-
-        ui.label(egui::RichText::new("0-7 = palette").small().weak());
-    }
-
-    fn draw_oam_tab(
-        &mut self,
-        ui: &mut egui::Ui,
-        ctx: &egui::Context,
-        ppu: &ui::snapshot::PpuSnapshot,
-    ) {
-        let sprite_h: u8 = if ppu.lcdc & 0x04 != 0 { 16 } else { 8 };
-        let is_8x16 = sprite_h == 16;
-
-        if sprite_h != self.vram_viewer.oam_sprite_h {
-            self.vram_viewer.oam_sprite_h = sprite_h;
-        }
-
-        const DMG_COLORS: [u32; 4] = [0x009BBC0F, 0x008BAC0F, 0x00306230, 0x000F380F];
-
-        let render_sprite_to_buf =
-            |buf: &mut [u8], sprite_idx: usize, ppu: &ui::snapshot::PpuSnapshot| {
-                let base = sprite_idx * 4;
-                let tile_num = ppu.oam[base + 2];
-                let attr = ppu.oam[base + 3];
-                let x_flip = attr & 0x20 != 0;
-                let y_flip = attr & 0x40 != 0;
-                let bank = if ppu.cgb && (attr & 0x08 != 0) { 1 } else { 0 };
-
-                let tile_num_base = if is_8x16 { tile_num & 0xFE } else { tile_num };
-
-                for ty in 0..sprite_h as usize {
-                    let actual_ty = if y_flip {
-                        sprite_h as usize - 1 - ty
-                    } else {
-                        ty
-                    };
-                    let tile_offset = if is_8x16 && actual_ty >= 8 { 1 } else { 0 };
-                    let current_tile = tile_num_base.wrapping_add(tile_offset);
-                    let row_in_tile = (actual_ty % 8) as u16;
-
-                    let tile_addr = (current_tile as u16) * 16;
-                    let vram = if bank == 1 { &ppu.vram1 } else { &ppu.vram0 };
-                    let lo = vram
-                        .get(tile_addr as usize + row_in_tile as usize * 2)
-                        .copied()
-                        .unwrap_or(0);
-                    let hi = vram
-                        .get(tile_addr as usize + row_in_tile as usize * 2 + 1)
-                        .copied()
-                        .unwrap_or(0);
-
-                    for tx in 0..8usize {
-                        let actual_tx = if x_flip { 7 - tx } else { tx };
-                        let bit = 7 - actual_tx;
-                        let color_idx = ((hi >> bit) & 1) << 1 | ((lo >> bit) & 1);
-
-                        let rgb = if ppu.cgb {
-                            let pal_num = (attr & 0x07) as usize;
-                            if color_idx == 0 {
-                                0x00FFFFFF
-                            } else {
-                                ppu.cgb_ob_colors[pal_num][color_idx as usize]
-                            }
-                        } else {
-                            let obp = if attr & 0x10 != 0 { ppu.obp1 } else { ppu.obp0 };
-                            let shade = (obp >> (color_idx * 2)) & 0x03;
-                            if color_idx == 0 {
-                                0x00FFFFFF
-                            } else {
-                                DMG_COLORS[shade as usize]
-                            }
-                        };
-
-                        let px = ty * 8 + tx;
-                        buf[px * 4] = ((rgb >> 16) & 0xFF) as u8;
-                        buf[px * 4 + 1] = ((rgb >> 8) & 0xFF) as u8;
-                        buf[px * 4 + 2] = (rgb & 0xFF) as u8;
-                        buf[px * 4 + 3] = if color_idx == 0 { 0 } else { 255 };
-                    }
-                }
-            };
-
-        let frame = ppu.frame_counter;
-        let needs_update =
-            frame != self.vram_viewer.oam_last_frame || self.vram_viewer.oam_screen_tex.is_none();
-
-        if needs_update {
-            self.vram_viewer.oam_last_frame = frame;
-
-            for (i, buf) in self.vram_viewer.oam_sprite_bufs.iter_mut().enumerate() {
-                render_sprite_to_buf(buf, i, ppu);
-            }
-
-            for (px_idx, &px) in ppu.framebuffer.iter().enumerate() {
-                let r = ((px >> 16) & 0xFF) as u8;
-                let g = ((px >> 8) & 0xFF) as u8;
-                let b = (px & 0xFF) as u8;
-                self.vram_viewer.oam_screen_buf[px_idx * 4] = r;
-                self.vram_viewer.oam_screen_buf[px_idx * 4 + 1] = g;
-                self.vram_viewer.oam_screen_buf[px_idx * 4 + 2] = b;
-                self.vram_viewer.oam_screen_buf[px_idx * 4 + 3] = 255;
-            }
-        }
-
-        for i in 0..40 {
-            let buf_len = 8 * sprite_h as usize * 4;
-            let tex = self.vram_viewer.oam_sprite_textures[i].get_or_insert_with(|| {
-                ctx.load_texture(
-                    format!("oam_sprite_{}", i),
-                    egui::ColorImage::from_rgba_unmultiplied(
-                        [8, sprite_h as usize],
-                        &self.vram_viewer.oam_sprite_bufs[i][..buf_len],
-                    ),
-                    egui::TextureOptions::NEAREST,
-                )
-            });
-            if needs_update {
-                tex.set(
-                    egui::ColorImage::from_rgba_unmultiplied(
-                        [8, sprite_h as usize],
-                        &self.vram_viewer.oam_sprite_bufs[i][..buf_len],
-                    ),
-                    egui::TextureOptions::NEAREST,
-                );
-            }
-        }
-
-        let screen_tex = self.vram_viewer.oam_screen_tex.get_or_insert_with(|| {
-            ctx.load_texture(
-                "oam_screen",
-                egui::ColorImage::from_rgba_unmultiplied(
-                    [160, 144],
-                    &self.vram_viewer.oam_screen_buf,
-                ),
-                egui::TextureOptions::NEAREST,
-            )
-        });
-        if needs_update {
-            screen_tex.set(
-                egui::ColorImage::from_rgba_unmultiplied(
-                    [160, 144],
-                    &self.vram_viewer.oam_screen_buf,
-                ),
-                egui::TextureOptions::NEAREST,
-            );
-        }
-
-        ui.horizontal(|ui| {
-            ui.vertical(|ui| {
-                ui.heading("Sprites");
-
-                let sprites_scale = 2.0;
-                let cell_w = 24.0 * sprites_scale;
-                let cell_h = if is_8x16 { 48.0 } else { 28.0 } * sprites_scale;
-                let cols = 10;
-                let rows = 4;
-                let grid_w = cols as f32 * cell_w;
-                let grid_h = rows as f32 * cell_h;
-
-                let (response, painter) =
-                    ui.allocate_painter(egui::vec2(grid_w, grid_h), egui::Sense::click());
-                let rect = response.rect;
-
-                painter.rect_filled(rect, 0.0, egui::Color32::WHITE);
-
-                for i in 0..40 {
-                    let col = i % cols;
-                    let row = i / cols;
-                    let cell_rect = egui::Rect::from_min_size(
-                        rect.min + egui::vec2(col as f32 * cell_w, row as f32 * cell_h),
-                        egui::vec2(cell_w, cell_h),
-                    );
-
-                    let base = i * 4;
-                    let y_pos = ppu.oam[base] as i16;
-                    let x_pos = ppu.oam[base + 1] as i16;
-
-                    let screen_y = y_pos - 16;
-                    let screen_x = x_pos - 8;
-                    let is_offscreen = screen_x <= -8
-                        || screen_x >= 160
-                        || screen_y <= -(sprite_h as i16)
-                        || screen_y >= 144;
-
-                    if i == self.vram_viewer.oam_selected {
-                        painter.rect_filled(cell_rect, 0.0, egui::Color32::from_rgb(180, 210, 255));
-                    }
-
-                    if let Some(tex) = &self.vram_viewer.oam_sprite_textures[i] {
-                        let sprite_w = 8.0 * 2.0 * sprites_scale;
-                        let sprite_h_scaled = sprite_h as f32 * 2.0 * sprites_scale;
-                        let sprite_rect = egui::Rect::from_center_size(
-                            cell_rect.center() + egui::vec2(0.0, 4.0 * sprites_scale),
-                            egui::vec2(sprite_w, sprite_h_scaled),
-                        );
-                        painter.image(
-                            tex.id(),
-                            sprite_rect,
-                            egui::Rect::from_min_max(egui::pos2(0.0, 0.0), egui::pos2(1.0, 1.0)),
-                            egui::Color32::WHITE,
-                        );
-
-                        if is_offscreen {
-                            let center = sprite_rect.center();
-                            let size = 6.0 * sprites_scale;
-                            painter.line_segment(
-                                [
-                                    center - egui::vec2(size, size),
-                                    center + egui::vec2(size, size),
-                                ],
-                                egui::Stroke::new(2.0_f32, egui::Color32::RED),
-                            );
-                            painter.line_segment(
-                                [
-                                    center + egui::vec2(-size, size),
-                                    center + egui::vec2(size, -size),
-                                ],
-                                egui::Stroke::new(2.0_f32, egui::Color32::RED),
-                            );
-                        }
-                    }
-
-                    let label_pos =
-                        egui::pos2(cell_rect.center().x, cell_rect.top() + 6.0 * sprites_scale);
-                    painter.text(
-                        label_pos,
-                        egui::Align2::CENTER_CENTER,
-                        format!("{:02}", i),
-                        egui::FontId::monospace(8.0 * sprites_scale),
-                        egui::Color32::DARK_GRAY,
-                    );
-                }
-
-                for col in 0..=cols {
-                    let x = rect.left() + col as f32 * cell_w;
-                    painter.line_segment(
-                        [egui::pos2(x, rect.top()), egui::pos2(x, rect.bottom())],
-                        egui::Stroke::new(1.0_f32, egui::Color32::from_gray(80)),
-                    );
-                }
-                for row in 0..=rows {
-                    let y = rect.top() + row as f32 * cell_h;
-                    painter.line_segment(
-                        [egui::pos2(rect.left(), y), egui::pos2(rect.right(), y)],
-                        egui::Stroke::new(1.0_f32, egui::Color32::from_gray(80)),
-                    );
-                }
-
-                if let Some(pos) = response.interact_pointer_pos() {
-                    let rel = pos - rect.min;
-                    let col = (rel.x / cell_w) as usize;
-                    let row = (rel.y / cell_h) as usize;
-                    let idx = row * cols + col;
-                    if idx < 40 {
-                        self.vram_viewer.oam_selected = idx;
-                    }
-                }
-            });
-
-            ui.add_space(16.0);
-
-            ui.vertical(|ui| {
-                ui.heading("Screen Position");
-                let scale = 1.0;
-                let (screen_response, screen_painter) = ui.allocate_painter(
-                    egui::vec2(160.0 * scale, 144.0 * scale),
-                    egui::Sense::hover(),
-                );
-                let screen_rect = screen_response.rect;
-
-                screen_painter.image(
-                    screen_tex.id(),
-                    screen_rect,
-                    egui::Rect::from_min_max(egui::pos2(0.0, 0.0), egui::pos2(1.0, 1.0)),
-                    egui::Color32::WHITE,
-                );
-
-                let sel = self.vram_viewer.oam_selected;
-                let base = sel * 4;
-                let y_pos = ppu.oam[base] as i16;
-                let x_pos = ppu.oam[base + 1] as i16;
-                let screen_y = (y_pos - 16) as f32 * scale;
-                let screen_x = (x_pos - 8) as f32 * scale;
-                let sprite_w = 8.0 * scale;
-                let sprite_h_scaled = sprite_h as f32 * scale;
-
-                let sprite_screen_rect = egui::Rect::from_min_size(
-                    screen_rect.min + egui::vec2(screen_x, screen_y),
-                    egui::vec2(sprite_w, sprite_h_scaled),
-                );
-                screen_painter.rect_stroke(
-                    sprite_screen_rect,
-                    0.0,
-                    egui::Stroke::new(1.0_f32, egui::Color32::YELLOW),
-                    egui::StrokeKind::Middle,
-                );
-
-                ui.add_space(8.0);
-
-                ui.heading("Details");
-                ui.separator();
-
-                if sel < 40 {
-                    let base = sel * 4;
-                    let y_pos = ppu.oam[base];
-                    let x_pos = ppu.oam[base + 1];
-                    let tile_num = ppu.oam[base + 2];
-                    let attr = ppu.oam[base + 3];
-
-                    let x_flip = attr & 0x20 != 0;
-                    let y_flip = attr & 0x40 != 0;
-                    let priority = attr & 0x80 != 0;
-
-                    let screen_y = y_pos as i16 - 16;
-                    let screen_x = x_pos as i16 - 8;
-
-                    let oam_addr = 0xFE00 + (sel as u16) * 4;
-                    let tile_addr = if is_8x16 {
-                        (tile_num & 0xFE) as u16 * 16
-                    } else {
-                        tile_num as u16 * 16
-                    };
-
-                    egui::Grid::new("oam_details_grid")
-                        .num_columns(2)
-                        .spacing([8.0, 2.0])
-                        .show(ui, |ui| {
-                            ui.label("X coord:");
-                            ui.monospace(format!("{} (${:02X})", screen_x, x_pos));
-                            ui.end_row();
-
-                            ui.label("Y coord:");
-                            ui.monospace(format!("{} (${:02X})", screen_y, y_pos));
-                            ui.end_row();
-
-                            ui.label("Tile No:");
-                            ui.monospace(format!("${:02X}", tile_num));
-                            ui.end_row();
-
-                            ui.label("Attribute:");
-                            ui.monospace(format!("${:02X}", attr));
-                            ui.end_row();
-
-                            ui.label("   X-flip:");
-                            ui.checkbox(&mut x_flip.clone(), "");
-                            ui.end_row();
-
-                            ui.label("   Y-flip:");
-                            ui.checkbox(&mut y_flip.clone(), "");
-                            ui.end_row();
-
-                            ui.label("   Palette:");
-                            if ppu.cgb {
-                                ui.monospace(format!("OBJ {}", attr & 0x07));
-                            } else {
-                                ui.monospace(format!(
-                                    "OBP{}",
-                                    if attr & 0x10 != 0 { 1 } else { 0 }
-                                ));
-                            }
-                            ui.end_row();
-
-                            if ppu.cgb {
-                                ui.label("   Bank:");
-                                ui.monospace(format!("{}", if attr & 0x08 != 0 { 1 } else { 0 }));
-                                ui.end_row();
-                            }
-
-                            ui.label("   Priority:");
-                            ui.checkbox(&mut priority.clone(), "BG over OBJ");
-                            ui.end_row();
-
-                            ui.label("OAM addr:");
-                            ui.monospace(format!("${:04X}", oam_addr));
-                            ui.end_row();
-
-                            ui.label("Tile addr:");
-                            ui.monospace(format!("${:04X}", tile_addr));
-                            ui.end_row();
-                        });
-                }
-            });
-        });
-    }
-
-    fn draw_palettes_tab(&mut self, ui: &mut egui::Ui, ppu: &ui::snapshot::PpuSnapshot) {
-        const DMG_COLORS: [u32; 4] = [0x009BBC0F, 0x008BAC0F, 0x00306230, 0x000F380F];
-        let bg_pals = if ppu.cgb { 8 } else { 1 };
-        let ob_pals = if ppu.cgb { 8 } else { 2 };
-
-        ui.columns(3, |columns| {
-            columns[0].heading("BG Palettes");
-            for pal in 0..bg_pals {
-                columns[0].horizontal(|ui| {
-                    ui.label(format!("{}:", pal));
-                    for col in 0..4 {
-                        let rgb = if ppu.cgb {
-                            ppu.cgb_bg_colors[pal][col]
-                        } else {
-                            let shade = (ppu.bgp >> (col * 2)) & 0x03;
-                            DMG_COLORS[shade as usize]
-                        };
-                        let r = ((rgb >> 16) & 0xFF) as u8;
-                        let g = ((rgb >> 8) & 0xFF) as u8;
-                        let b = (rgb & 0xFF) as u8;
-                        let color = egui::Color32::from_rgb(r, g, b);
-
-                        let selected = self.vram_viewer.palette_sel_is_bg
-                            && self.vram_viewer.palette_sel_pal as usize == pal
-                            && self.vram_viewer.palette_sel_col as usize == col;
-
-                        let (rect, response) =
-                            ui.allocate_exact_size(egui::vec2(20.0, 20.0), egui::Sense::click());
-                        if response.clicked() {
-                            self.vram_viewer.palette_sel_is_bg = true;
-                            self.vram_viewer.palette_sel_pal = pal as u8;
-                            self.vram_viewer.palette_sel_col = col as u8;
-                        }
-                        ui.painter().rect_filled(rect, 0.0, color);
-                        let stroke_color = if selected {
-                            egui::Color32::YELLOW
-                        } else {
-                            egui::Color32::GRAY
-                        };
-                        ui.painter().rect_stroke(
-                            rect,
-                            0.0,
-                            egui::Stroke::new(1.0_f32, stroke_color),
-                            egui::StrokeKind::Middle,
-                        );
-                    }
-                });
-            }
-
-            columns[1].heading("OBJ Palettes");
-            for pal in 0..ob_pals {
-                columns[1].horizontal(|ui| {
-                    ui.label(format!("{}:", pal));
-                    for col in 0..4 {
-                        let rgb = if ppu.cgb {
-                            ppu.cgb_ob_colors[pal][col]
-                        } else {
-                            let obp = if pal == 0 { ppu.obp0 } else { ppu.obp1 };
-                            let shade = (obp >> (col * 2)) & 0x03;
-                            DMG_COLORS[shade as usize]
-                        };
-                        let r = ((rgb >> 16) & 0xFF) as u8;
-                        let g = ((rgb >> 8) & 0xFF) as u8;
-                        let b = (rgb & 0xFF) as u8;
-                        let color = egui::Color32::from_rgb(r, g, b);
-
-                        let selected = !self.vram_viewer.palette_sel_is_bg
-                            && self.vram_viewer.palette_sel_pal as usize == pal
-                            && self.vram_viewer.palette_sel_col as usize == col;
-
-                        let (rect, response) =
-                            ui.allocate_exact_size(egui::vec2(20.0, 20.0), egui::Sense::click());
-                        if response.clicked() {
-                            self.vram_viewer.palette_sel_is_bg = false;
-                            self.vram_viewer.palette_sel_pal = pal as u8;
-                            self.vram_viewer.palette_sel_col = col as u8;
-                        }
-                        ui.painter().rect_filled(rect, 0.0, color);
-                        let stroke_color = if selected {
-                            egui::Color32::YELLOW
-                        } else {
-                            egui::Color32::GRAY
-                        };
-                        ui.painter().rect_stroke(
-                            rect,
-                            0.0,
-                            egui::Stroke::new(1.0_f32, stroke_color),
-                            egui::StrokeKind::Middle,
-                        );
-                    }
-                });
-            }
-
-            columns[2].heading("Selected Color");
-            let is_bg = self.vram_viewer.palette_sel_is_bg;
-            let pal = self.vram_viewer.palette_sel_pal as usize;
-            let col = self.vram_viewer.palette_sel_col as usize;
-
-            let rgb = if is_bg {
-                if ppu.cgb {
-                    ppu.cgb_bg_colors.get(pal).and_then(|p| p.get(col)).copied()
-                } else {
-                    let shade = (ppu.bgp >> (col * 2)) & 0x03;
-                    Some(DMG_COLORS[shade as usize])
-                }
-            } else if ppu.cgb {
-                ppu.cgb_ob_colors.get(pal).and_then(|p| p.get(col)).copied()
-            } else {
-                let obp = if pal == 0 { ppu.obp0 } else { ppu.obp1 };
-                let shade = (obp >> (col * 2)) & 0x03;
-                Some(DMG_COLORS[shade as usize])
-            };
-
-            if let Some(rgb) = rgb {
-                let r = ((rgb >> 16) & 0xFF) as u8;
-                let g = ((rgb >> 8) & 0xFF) as u8;
-                let b = (rgb & 0xFF) as u8;
-                let color = egui::Color32::from_rgb(r, g, b);
-
-                let (rect, _) =
-                    columns[2].allocate_exact_size(egui::vec2(48.0, 48.0), egui::Sense::hover());
-                columns[2].painter().rect_filled(rect, 0.0, color);
-                columns[2].painter().rect_stroke(
-                    rect,
-                    0.0,
-                    egui::Stroke::new(1.0_f32, egui::Color32::WHITE),
-                    egui::StrokeKind::Middle,
-                );
-
-                let r5 = (r >> 3) as u16;
-                let g5 = (g >> 3) as u16;
-                let b5 = (b >> 3) as u16;
-                let word = r5 | (g5 << 5) | (b5 << 10);
-
-                columns[2].add_space(4.0);
-                columns[2].monospace(format!(
-                    "{} Pal {} Col {}",
-                    if is_bg { "BG" } else { "OBJ" },
-                    pal,
-                    col
-                ));
-                columns[2].monospace(format!("RGB: ({}, {}, {})", r, g, b));
-                columns[2].monospace(format!("GBC: ${:04X}", word));
-            }
-        });
     }
 }
 
@@ -5457,33 +1604,6 @@ fn run_headless_frame(gb: &mut GameBoy) -> Result<(), &'static str> {
     Err("Frame deadline reached")
 }
 
-fn default_mobile_path() -> PathBuf {
-    #[cfg(target_os = "windows")]
-    {
-        if let Some(appdata) = std::env::var_os("APPDATA") {
-            return std::path::PathBuf::from(appdata)
-                .join("vibeemu")
-                .join("mobile.config");
-        }
-    }
-
-    if let Some(xdg) = std::env::var_os("XDG_DATA_HOME") {
-        return std::path::PathBuf::from(xdg)
-            .join("vibeemu")
-            .join("mobile.config");
-    }
-
-    if let Some(home) = std::env::var_os("HOME") {
-        return std::path::PathBuf::from(home)
-            .join(".local")
-            .join("share")
-            .join("vibeemu")
-            .join("mobile.config");
-    }
-
-    std::path::PathBuf::from("mobile.config")
-}
-
 fn main() {
     crash_report::install(&ui_config::default_ui_config_path());
     let args = Args::parse();
@@ -5491,15 +1611,17 @@ fn main() {
     init_logging(&args);
 
     let headless = args.headless;
-    let rom_path = args.rom.clone();
-    let _debug_enabled = args.debug;
+    let rom_path = args.rom.clone().map(rom::absolute_path);
 
     let ui_config_path = ui_config::default_ui_config_path();
     let mut ui_config = ui_config::load_from_file(&ui_config_path);
+    if args.debug && !headless {
+        ui_config.preferences.workspace = Workspace::Develop;
+    }
     let mobile_config_path = args
         .mobile_config
         .clone()
-        .unwrap_or_else(default_mobile_path);
+        .unwrap_or_else(desktop::paths::mobile);
     if args.mobile {
         ui_config.serial.peripheral = SerialPeripheralKind::MobileAdapter;
         let settings = &mut ui_config.serial.mobile;
@@ -5570,33 +1692,23 @@ fn main() {
         bootrom_paths: ui_config.bootrom_paths(),
     };
 
-    let cart: Option<Cartridge> = rom_path
-        .as_ref()
-        .and_then(|p| match Cartridge::from_file(p) {
-            Ok(cart) => Some(cart),
-            Err(e) => {
-                error!("Failed to load ROM: {e}");
-                None
-            }
-        });
-
-    if headless && cart.is_none() {
+    if headless && rom_path.is_none() {
         error!("No ROM supplied (required for --headless)");
         std::process::exit(1);
     }
-
     let startup_config = load_config.clone();
+    let startup_path = rom_path.clone();
     let machine = thread::Builder::new()
         .name("startup-loader".into())
         .stack_size(ROM_LOADER_STACK_SIZE)
-        .spawn(move || create_machine(cart, &startup_config))
+        .spawn(move || rom::read_machine(startup_path.as_deref(), &startup_config))
         .expect("startup loader thread")
         .join()
         .expect("startup loader panicked");
     let (mut gb, initial_error) = match machine {
         Ok(gb) => (gb, None),
         Err(e) => {
-            error!("{e}");
+            error!("{}", e.detail());
             if headless {
                 std::process::exit(1);
             }
@@ -5669,12 +1781,9 @@ fn main() {
         .unwrap_or_else(keybinds::default_keybinds_path);
     let keybinds = KeyBindings::load_from_file(&keybinds_path);
 
+    ui_config.exceptions.install(&mut gb);
     let gb = Arc::new(Mutex::new(gb));
-    let external_clock_pending = Arc::new(network_link::ExternalClockPending::default());
-    let pending_timestamp = Arc::new(network_link::PendingTimestamp::default());
-    let local_timestamp = Arc::new(std::sync::atomic::AtomicU32::new(0));
-    let link_doublespeed = Arc::new(std::sync::atomic::AtomicBool::new(false));
-    let slave_ready = Arc::new(network_link::SlaveReadyState::default());
+    let link_signals = network_link::Signals::default();
 
     let (to_emu_tx, to_emu_rx) = mpsc::channel();
     let (from_emu_frame_tx, from_emu_frame_rx) = cb::bounded(3);
@@ -5688,12 +1797,9 @@ fn main() {
         factor: 1.0,
         fast: false,
     };
-    let initial_paused = rom_path.is_none() || initial_error.is_some();
+    let initial_paused = args.debug || rom_path.is_none() || initial_error.is_some();
     let frame_pool_tx_clone = frame_pool_tx.clone();
-    let emu_ext_clock = Arc::clone(&external_clock_pending);
-    let emu_slave_ready = Arc::clone(&slave_ready);
-    let emu_link_timestamp = Arc::clone(&local_timestamp);
-    let emu_link_doublespeed = Arc::clone(&link_doublespeed);
+    let emu_signals = link_signals.clone();
 
     let _emu_handle = thread::Builder::new()
         .name("emulator".into())
@@ -5709,18 +1815,12 @@ fn main() {
                     frame_pool_tx,
                     frame_pool_rx,
                 },
-                emu_ext_clock,
-                emu_slave_ready,
-                emu_link_timestamp,
-                emu_link_doublespeed,
+                emu_signals,
             );
         })
         .expect("emulator thread");
 
-    let scale = ui_config
-        .window_size
-        .scale_factor_px()
-        .unwrap_or(DEFAULT_WINDOW_SCALE) as f32;
+    let scale = ui_config.play_scale();
     let (width, height) = gb
         .lock()
         .map(|gb| {
@@ -5731,13 +1831,12 @@ fn main() {
             }
         })
         .unwrap_or((160, 144));
+    let chrome =
+        desktop::Chrome::normal(cfg!(target_os = "macos"), ui_config.preferences.show_status);
     let initial_size = if ui_config.preferences.workspace == Workspace::Develop {
-        [1100.0, 760.0]
+        desktop::DEVELOP
     } else {
-        [
-            (width as f32 * scale).max(320.0),
-            height as f32 * scale + MENU_BAR_HEIGHT + STATUS_BAR_HEIGHT,
-        ]
+        chrome.play_size((width, height), scale)
     };
     let mut wgpu_setup = egui_wgpu::WgpuSetupCreateNew::without_display_handle();
 
@@ -5857,10 +1956,11 @@ fn main() {
     let native_options = eframe::NativeOptions {
         renderer,
         viewport: egui::ViewportBuilder::default()
-            .with_title("vibeEmu")
+            .with_title(APP_NAME)
+            .with_app_id(desktop::APP_ID)
             .with_fullscreen(ui_config.window_size.is_fullscreen())
             .with_inner_size(initial_size)
-            .with_min_inner_size([320.0, 216.0])
+            .with_min_inner_size(chrome.min_size())
             .with_icon(load_window_icon().unwrap_or_default()),
         wgpu_options: egui_wgpu::WgpuConfiguration {
             wgpu_setup: egui_wgpu::WgpuSetup::CreateNew(wgpu_setup),
@@ -5869,11 +1969,11 @@ fn main() {
         ..Default::default()
     };
 
-    let rom_path_clone = rom_path.clone();
+    let rom_path_clone = rom_path.filter(|_| initial_error.is_none());
 
-    let shift = keyboard::SharedShift::default();
-    let app_shift = shift.clone();
-    if let Err(e) = keyboard::run_native(
+    #[cfg(target_os = "macos")]
+    macos::configure_windows();
+    if let Err(e) = eframe::run_native(
         "vibeEmu",
         native_options,
         Box::new(move |cc| {
@@ -5890,29 +1990,38 @@ fn main() {
                 ui_config_path.clone(),
                 ui_config.clone(),
                 mobile_config_path,
-                external_clock_pending,
-                pending_timestamp,
-                local_timestamp,
-                link_doublespeed,
-                slave_ready,
+                link_signals,
             );
-            if initial_error.is_some() {
-                app.paused = true;
+            #[cfg(target_os = "macos")]
+            {
+                app.menu = macos::MenuBar::install(&cc.egui_ctx);
+                if app.menu.is_none() {
+                    app.apply_window_scale(&cc.egui_ctx);
+                }
             }
-            app.load_error = initial_error;
-            app.shift = app_shift;
+            app.problem = initial_error;
+            app.paused = initial_paused;
             Ok(Box::new(app))
         }),
-        shift,
     ) {
         error!("eframe error: {e}");
     }
 }
 
+/// Give each desktop test an exclusive profile. Do not reuse files from
+/// an interrupted run or another process, even after its PID is recycled.
+#[cfg(test)]
+fn test_profile() -> tempfile::TempDir {
+    let root = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../target/ui-tests");
+    std::fs::create_dir_all(&root).unwrap();
+    tempfile::Builder::new()
+        .prefix("profile-")
+        .tempdir_in(root)
+        .unwrap()
+}
+
 #[cfg(test)]
 mod tests {
-    use super::{TileUsageSource, TileUsageSummary, VibeEmuApp};
-    use crate::ui::snapshot::PpuSnapshot;
 
     #[test]
     fn headless_batching_matches_scalar_frame_execution() {
@@ -6007,9 +2116,8 @@ mod tests {
     #[test]
     fn bootrom_selection_and_hybrid_load_paths() {
         use super::*;
-        let directory =
-            std::env::temp_dir().join(format!("vibeemu-boot-settings-{}", std::process::id()));
-        std::fs::create_dir_all(&directory).unwrap();
+        let profile = test_profile();
+        let directory = profile.path();
         let paths = ui_config::BOOT_MODELS.map(|(label, model)| {
             let path = directory.join(format!("{label}.bin"));
             let data = vec![label.as_bytes()[0]; if model.is_cgb() { 0x900 } else { 0x100 }];
@@ -6083,7 +2191,6 @@ mod tests {
         // No SGB header: an unrelated missing donor ROM must not block CGB play.
         let gb = create_machine(Some(Cartridge::from_bytes(vec![0; 0x8000])), &config).unwrap();
         assert!(gb.inspect().sgb().is_none());
-        std::fs::remove_dir_all(directory).unwrap();
     }
 
     #[test]
@@ -6109,78 +2216,5 @@ mod tests {
             Some(EmuCommand::UpdateInput { state: 0xFD, .. })
         ));
         assert!(deferred.is_empty());
-    }
-
-    fn test_ppu_snapshot() -> PpuSnapshot {
-        PpuSnapshot {
-            cgb: true,
-            lcdc: 0x91,
-            vram0: vec![0; 0x2000],
-            vram1: vec![0; 0x2000],
-            oam: vec![0; 160],
-            ..PpuSnapshot::default()
-        }
-    }
-
-    #[test]
-    fn find_tile_usage_reads_bg_map_attributes() {
-        let mut ppu = test_ppu_snapshot();
-        ppu.vram0[0x1800] = 42;
-        ppu.vram1[0x1800] = 0xED;
-
-        assert_eq!(
-            VibeEmuApp::find_tile_usage(&ppu, 1, 42),
-            Some(TileUsageSummary {
-                source: TileUsageSource::Bg,
-                palette: 5,
-                x_flip: true,
-                y_flip: true,
-                priority: true,
-            })
-        );
-    }
-
-    #[test]
-    fn find_tile_usage_prefers_bg_map_before_oam() {
-        let mut ppu = test_ppu_snapshot();
-        ppu.vram0[0x1800] = 17;
-        ppu.vram1[0x1800] = 0x03;
-        ppu.oam[2] = 17;
-        ppu.oam[3] = 0x84;
-
-        assert_eq!(
-            VibeEmuApp::find_tile_usage(&ppu, 0, 17),
-            Some(TileUsageSummary {
-                source: TileUsageSource::Bg,
-                palette: 3,
-                x_flip: false,
-                y_flip: false,
-                priority: false,
-            })
-        );
-    }
-
-    #[test]
-    fn find_tile_usage_falls_back_to_oam() {
-        let mut ppu = test_ppu_snapshot();
-        ppu.oam[2] = 10;
-        ppu.oam[3] = 0xCA;
-
-        assert_eq!(
-            VibeEmuApp::find_tile_usage(&ppu, 1, 10),
-            Some(TileUsageSummary {
-                source: TileUsageSource::Obj,
-                palette: 2,
-                x_flip: false,
-                y_flip: true,
-                priority: true,
-            })
-        );
-    }
-
-    #[test]
-    fn effective_bg_tile_index_uses_signed_addressing_when_requested() {
-        assert_eq!(VibeEmuApp::effective_bg_tile_index(0x00, 0x00), 256);
-        assert_eq!(VibeEmuApp::effective_bg_tile_index(0x10, 0x80), 128);
     }
 }
