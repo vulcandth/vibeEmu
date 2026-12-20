@@ -283,9 +283,8 @@ impl Mmu {
             sink(event);
         }
         if let Some(listener) = &mut self.trace_observer {
-            // CPU and DMA writes share the same pre-write peek. Sample the
-            // beam at the actual strobe, even if the instruction crosses a
-            // line or starts/stops the LCD.
+            // Peek at the actual strobe, even if the instruction crosses a
+            // line or starts/stops the LCD. DMA already has its destination.
             if let crate::debug::CpuEvent::Bus {
                 dot,
                 pc,
@@ -295,7 +294,12 @@ impl Mmu {
             } = event
             {
                 listener.dot = dot;
-                self.observe_write(address, value, crate::debug::WriteOrigin::Cpu { pc });
+                self.observe_write(
+                    address,
+                    self.peek_byte(address),
+                    value,
+                    crate::debug::WriteOrigin::Cpu { pc },
+                );
             } else {
                 (listener.sink)(crate::debug::TraceEvent::Cpu {
                     event,
@@ -339,9 +343,16 @@ impl Mmu {
         self.write_cpu_bus::<OBSERVE>(address, value);
     }
 
-    #[inline(never)]
-    fn observe_write(&mut self, address: u16, value: u8, origin: crate::debug::WriteOrigin) {
-        let previous = self.peek_byte(address);
+    // DMA passes the physical byte it is about to replace. Inlining lets
+    // the unobserved path skip the read and event construction altogether.
+    #[inline]
+    fn observe_write(
+        &mut self,
+        address: u16,
+        previous: u8,
+        value: u8,
+        origin: crate::debug::WriteOrigin,
+    ) {
         if let Some(listener) = &mut self.trace_observer {
             (listener.sink)(crate::debug::TraceEvent::Write(crate::debug::MemoryWrite {
                 dot: listener.dot,
@@ -1688,24 +1699,20 @@ impl Mmu {
     // the OAM destination. Trace and initialize the same physical byte.
     fn dma_write_oam(&mut self, index: u16, value: u8, origin: crate::debug::WriteOrigin) {
         let address = 0xfe00 + index;
-        if self.trace_observer.is_some() {
-            self.observe_write(address, value, origin);
-        }
-        self.ppu.oam[usize::from(index)] = value;
+        let index = usize::from(index);
+        self.observe_write(address, self.ppu.oam[index], value, origin);
+        self.ppu.oam[index] = value;
         self.watchpoints.ram_write(address, self.wram_bank);
     }
 
     /// Write to VRAM bypassing mode checks (used by DMA transfers)
     fn vram_dma_write(&mut self, addr: u16, val: u8) {
-        if self.trace_observer.is_some() {
-            self.observe_write(
-                addr,
-                val,
-                crate::debug::WriteOrigin::VideoDma(self.hdma.src.wrapping_sub(1)),
-            );
-        }
+        let bank = self.ppu.vram_bank;
+        let index = usize::from(addr - 0x8000);
+        let origin = crate::debug::WriteOrigin::VideoDma(self.hdma.src.wrapping_sub(1));
+        self.observe_write(addr, self.ppu.vram[bank][index], val, origin);
         self.ppu.invalidate_mode3_obj_data();
-        self.ppu.vram[self.ppu.vram_bank][(addr - 0x8000) as usize] = val;
+        self.ppu.vram[bank][index] = val;
     }
 
     pub(crate) fn set_dma_halted(&mut self, halted: bool) {

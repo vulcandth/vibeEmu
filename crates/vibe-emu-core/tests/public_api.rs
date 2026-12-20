@@ -978,13 +978,34 @@ fn dma_timestamps_use_machine_dots_even_without_an_lcd_beam() {
         gb.edit()
             .write_region(Region::WorkRam(0), 0, &data)
             .unwrap();
-        if video {
+        let target = if video {
+            // A passive DMA trace must read the selected bank, even during
+            // the transfer. Give both banks a different previous value.
+            gb.edit()
+                .write_region(Region::VideoRam(0), 0, &[0x77; 16])
+                .unwrap();
+            gb.edit().write(0xff4f, 1).unwrap();
             for (reg, byte) in [(0xff51, 0xc0), (0xff52, 0), (0xff53, 0), (0xff54, 0)] {
                 gb.edit().write(reg, byte).unwrap();
             }
-        }
+            Region::VideoRam(1)
+        } else {
+            Region::Oam
+        };
+        let prior = data.map(|byte| !byte);
+        gb.edit().write_region(target, 0, &prior[..count]).unwrap();
         let before = gb.elapsed_dots();
         gb.run_for_dots(900);
+        assert_eq!(
+            &gb.inspect().region(target).unwrap()[..count],
+            &data[..count]
+        );
+        if video {
+            assert_eq!(
+                &gb.inspect().region(Region::VideoRam(0)).unwrap()[..16],
+                &[0x77; 16]
+            );
+        }
         let writes = log.lock().unwrap();
         assert_eq!(writes.len(), 1 + count);
         assert_eq!(writes[0].dot, before + 16);
@@ -1003,7 +1024,7 @@ fn dma_timestamps_use_machine_dots_even_without_an_lcd_beam() {
                 write.address,
                 (if video { 0x8000 } else { 0xfe00 }) + i as u16
             );
-            assert_eq!(write.value, data[i]);
+            assert_eq!((write.previous, write.value), (prior[i], data[i]));
             assert!(write.lcd_position.is_none());
             assert_eq!(write.dot, writes[1].dot + i as u64 * cadence);
             assert!(write.dot < gb.elapsed_dots());

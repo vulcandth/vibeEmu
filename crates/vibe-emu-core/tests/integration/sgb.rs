@@ -250,6 +250,14 @@ fn border_download_through_lcd_preserves_tiles_and_palette_data() {
                 assert_eq!(output[y * 256 + x], expected, "{model:?} pixel ({x}, {y})");
             }
         }
+        // A live host must not turn into a display-only border on reset.
+        assert!(gb.mmu.ppu.sgb.as_ref().unwrap().border().is_some());
+        gb.reset();
+        let host = gb.mmu.ppu.sgb.as_ref().unwrap();
+        assert!(host.is_command_host());
+        assert!(host.border().is_none());
+        command(&mut gb, 0x11, &[3]);
+        assert_eq!(gb.mmu.ppu.sgb.as_ref().unwrap().player_count(), 4);
     }
 }
 

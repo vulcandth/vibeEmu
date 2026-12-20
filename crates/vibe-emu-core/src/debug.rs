@@ -673,6 +673,8 @@ pub struct MemoryWrite {
     /// Logical destination.
     pub address: u16,
     /// Mapped byte immediately before the write, using [`Inspector::peek`] semantics.
+    /// DMA reports the previous byte at the actual destination, including
+    /// the selected VRAM bank, even when CPU access is blocked.
     pub previous: u8,
     /// Value driven onto the bus.
     pub value: u8,
