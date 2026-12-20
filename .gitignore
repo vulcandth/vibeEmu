@@ -6,6 +6,7 @@
 *.rtc
 *.mobile
 *.sym
+!examples/cloudrise/Cloudrise.sym
 test_roms/
 bootroms/
 imgui.ini
