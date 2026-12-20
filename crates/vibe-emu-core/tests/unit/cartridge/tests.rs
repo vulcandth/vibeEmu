@@ -1,6 +1,9 @@
 use super::*;
 use std::time::UNIX_EPOCH;
 
+#[path = "diagnostics.rs"]
+mod diagnostics;
+
 fn mapping_test_cart(kind: u8, len: usize) -> Cartridge {
     let mut cart = Cartridge::from_bytes(vec![0; 0x8000]);
     cart.mbc_state = match kind {

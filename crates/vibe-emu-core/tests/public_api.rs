@@ -1069,6 +1069,38 @@ fn lcd_schedule_tracks_scroll_and_sprite_stalls_in_hblank_only() {
 }
 
 #[test]
+fn color_lcd_schedule_places_the_window_restart_at_wx_minus_seven() {
+    let capture = |window| {
+        let mut rom = vec![0; 0x8000];
+        rom[0x143] = 0x80;
+        rom[0x100..0x102].copy_from_slice(&[0x18, 0xfe]);
+        let mut gb = GameBoy::with_cartridge(Model::Agb, Cartridge::from_bytes(rom), None).unwrap();
+        for (address, value) in [
+            (0xff40, 0),
+            (0xff43, 3), // Fine scrolling delays output, not the window's X coordinate.
+            (0xff4a, 0),
+            (0xff4b, 47),
+            (0xff40, if window { 0xb1 } else { 0x91 }),
+        ] {
+            gb.edit().write(address, value).unwrap();
+        }
+        (0..200)
+            .find_map(|_| {
+                gb.step();
+                gb.inspect().line_timing().filter(|s| s.line == 2)
+            })
+            .expect("line 2 HBlank")
+    };
+    let bg = capture(false);
+    let window = capture(true);
+    assert!(window.reconstructed);
+    assert_eq!(window.hblank, bg.hblank + 6);
+    for (x, (base, actual)) in bg.pixels.into_iter().zip(window.pixels).enumerate() {
+        assert_eq!(actual, base + if x < 40 { 0 } else { 6 }, "pixel {x}");
+    }
+}
+
+#[test]
 fn detailed_trace_brackets_irq_entry_in_display_dots_at_both_speeds() {
     use vibe_emu_core::debug::TraceEvent;
 
@@ -1254,9 +1286,14 @@ fn reconnecting_audio_redirects_future_samples_and_allows_draining_the_old_queue
 
 fn two_pulses() -> GameBoy {
     let mut gb = machine(&[0x18, 0xfe]);
+    gb.edit().write(0xff26, 0).unwrap();
+    gb.edit().write(0xff26, 0x80).unwrap();
+    start_pulses(&mut gb);
+    gb
+}
+
+fn start_pulses(gb: &mut GameBoy) {
     for (offset, value) in [
-        (0x26, 0),
-        (0x26, 0x80),
         (0x24, 0x77),
         (0x25, 0x12), // Pulse 1 on the left, pulse 2 on the right.
         (0x11, 0x80),
@@ -1270,7 +1307,46 @@ fn two_pulses() -> GameBoy {
     ] {
         gb.edit().write(0xff00 | offset, value).unwrap();
     }
-    gb
+}
+
+#[test]
+fn a_muted_mix_starts_clean_after_apu_power_off_or_all_dacs_disconnecting() {
+    // Compare a continuously attached monitor to a newly attached one at
+    // the same sample phase. A stale high-pass filter leaves a transient.
+    for power_off in [false, true] {
+        let restart = |reconnect| {
+            let mut gb = two_pulses();
+            let queue = gb.enable_audio(44_100);
+            let drain = || std::iter::from_fn(|| queue.pop_stereo()).collect::<Vec<_>>();
+            let mute = Some([false, true, false, false]);
+            gb.set_audio_monitor(mute);
+            gb.run_for_dots(8192);
+            assert!(drain().iter().any(|&(l, _)| l != 0));
+            if power_off {
+                // A power cycle between samples must also clear the filter.
+                gb.edit().write(0xff26, 0).unwrap();
+                gb.edit().write(0xff26, 0x80).unwrap();
+            } else {
+                gb.edit().write(0xff12, 0).unwrap();
+                gb.edit().write(0xff17, 0).unwrap();
+                gb.run_for_dots(1024);
+                let silent = drain();
+                assert!(!silent.is_empty());
+                assert!(silent.into_iter().all(|pair| pair == (0, 0)));
+            }
+            if reconnect {
+                gb.set_audio_monitor(None);
+                gb.set_audio_monitor(mute);
+            }
+            start_pulses(&mut gb);
+            gb.run_for_dots(8192);
+            let samples = drain();
+            assert!(samples.iter().any(|&(l, _)| l != 0));
+            assert!(samples.iter().all(|&(_, r)| r == 0));
+            samples
+        };
+        assert_eq!(restart(false), restart(true), "power_off={power_off}");
+    }
 }
 
 #[test]

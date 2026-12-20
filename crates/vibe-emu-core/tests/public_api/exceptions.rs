@@ -165,6 +165,76 @@ fn ram_history_tracks_echoes_edits_banks_and_restores_without_guessing() {
     assert!(gb.inspect().tracking_ram_writes());
 }
 
+fn color_with_write_history() -> GameBoy {
+    let mut rom = vec![0; 0x8000];
+    rom[0x143] = 0x80;
+    let mut gb = GameBoy::with_cartridge(Model::Agb, Cartridge::from_bytes(rom), None).unwrap();
+    gb.set_exception_watchpoints([(UninitializedRam, 1), (OamDmaConflict, 2)]);
+    gb.edit().write(0xff40, 0).unwrap();
+    gb.edit().write(0xff70, 5).unwrap();
+    gb
+}
+
+// Read the target through LD A,[HL] in HRAM so the debugger sees a CPU access.
+fn check_history(gb: &mut GameBoy, address: u16, written: Option<u8>) {
+    gb.edit().write(0xff80, 0x7e).unwrap();
+    gb.edit().set_register(Register::HL, address);
+    gb.edit().jump(0xff80);
+    let result = gb.step();
+    if let Some(value) = written {
+        assert_eq!(result.hit, None, "read at {address:04x}");
+        assert_eq!(gb.inspect().cpu().a, value);
+    } else {
+        let hit = result.hit.expect("expected unwritten RAM warning");
+        assert_eq!((hit.id, hit.trigger, hit.addr), (1, Load, address));
+    }
+}
+
+#[test]
+fn region_edits_initialize_only_the_written_bytes_in_the_selected_physical_bank() {
+    let mut gb = color_with_write_history();
+    for (region, start) in [(Region::WorkRam(5), 0xd000), (Region::Oam, 0xfe00)] {
+        // Cross a 64-bit boundary in the shadow map.
+        gb.edit().write_region(region, 63, &[0x4d, 0x65]).unwrap();
+        check_history(&mut gb, start + 62, None);
+        check_history(&mut gb, start + 63, Some(0x4d));
+        check_history(&mut gb, start + 64, Some(0x65));
+        check_history(&mut gb, start + 65, None);
+    }
+    gb.edit().write(0xff70, 4).unwrap();
+    check_history(&mut gb, 0xd03f, None);
+}
+
+#[test]
+fn cartridge_dma_conflict_reports_the_cpu_address_but_tracks_the_physical_write() {
+    // DMA supplies A12. Verify both directions across the WRAM bank boundary.
+    for (page, cpu, physical) in [(0, 0xd012u16, 0xc012), (0x10, 0xc012, 0xd012)] {
+        let mut gb = color_with_write_history();
+        let [lo, hi] = cpu.to_le_bytes();
+        gb.edit()
+            .write_region(
+                Region::HighRam,
+                0,
+                &[
+                    0x3e, page, 0xe0, 0x46, // Start OAM DMA from cartridge ROM.
+                    0x3e, 0x42, 0xea, lo, hi, // Store through the shared bus.
+                    0x18, 0xfe, // Wait in HRAM.
+                ],
+            )
+            .unwrap();
+        gb.edit().jump(0xff80);
+        let conflict = hit(&mut gb);
+        assert_eq!(
+            (conflict.id, conflict.addr, conflict.trigger),
+            (2, cpu, Write)
+        );
+        assert_eq!((conflict.pc, conflict.value), (Some(0xff86), Some(0x42)));
+        assert_eq!(gb.run_for_dots(800).stop, RunStop::Budget);
+        check_history(&mut gb, physical, Some(0x42));
+        check_history(&mut gb, cpu, None);
+    }
+}
+
 #[test]
 fn actual_lcd_strobes_distinguish_idle_transfer_and_vblank() {
     for (addr, kind) in [(0x8123, BlockedVram), (0xfe48, BlockedOam)] {
