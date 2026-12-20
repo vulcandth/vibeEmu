@@ -63,8 +63,13 @@ pub fn fit_rows(ui: &mut egui::Ui, rows: usize, separators: usize) {
     let room = ui.max_rect().height() - separators as f32 * SEPARATOR;
     // At 1× and 2× the neighboring menu may also need room for a solid
     // scrollbar and a check mark. Reclaim padding before clipping names.
-    if ui.ctx().content_rect().width() < 350.0 {
-        ui.spacing_mut().button_padding.x = 4.0;
+    let width = ui.ctx().content_rect().width();
+    if width < 350.0 {
+        ui.spacing_mut().button_padding.x = if super::width_in_ems(ui, width) < 23.0 {
+            2.0
+        } else {
+            4.0
+        };
     }
     // On Windows the Segoe UI line box is taller than the bundled
     // font's. Reclaim vertical padding before sacrificing a whole row.

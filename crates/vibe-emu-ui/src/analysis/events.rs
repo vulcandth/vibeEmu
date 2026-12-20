@@ -398,7 +398,7 @@ impl Viewer {
     fn filters(&mut self, ui: &mut egui::Ui, report: &Report, sidebar: bool) {
         let width = ui.available_width();
         let compact = !sidebar && (width < 680.0 || ui.available_height() < 155.0);
-        ui.horizontal_wrapped(|ui| {
+        desktop::toolbar(ui, desktop::width_in_ems(ui, width) < 23.0, |ui| {
             let next = self.frame + 1 < report.traces.len();
             if desktop::step_button(
                 ui,
@@ -415,7 +415,19 @@ impl Viewer {
             let suffix = if frame.partial() { " (partial)" } else { "" };
             let label = format!("Frame {}{suffix}", frame.number);
             if width < 440.0 {
-                ui.add_sized([65.0, 22.0], egui::Label::new(&label).truncate())
+                // Keep both arrows stationary. At 60 Hz the frame count
+                // passes three digits in less than 17 seconds.
+                let reserve = desktop::text_width(ui, egui::TextStyle::Body, "Frame 888")
+                    .ceil()
+                    .max(65.0);
+                let short = if frame.partial() {
+                    format!("#{}*", frame.number)
+                } else if frame.number >= 1000 {
+                    format!("#{}", frame.number)
+                } else {
+                    label.clone()
+                };
+                ui.add_sized([reserve, 22.0], egui::Label::new(short).truncate())
                     .on_hover_text(label);
             } else {
                 ui.label(label);

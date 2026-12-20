@@ -81,8 +81,10 @@ stepping to see new events accumulate in the current frame. Selecting an
 event freezes the view without pausing the game. Return to **Live** to follow it.
 A recording shares data with the Profiler. Choose 1, 10, 60 or 300 frames,
 or stop manually. At most eight event frames and 16,384 events per frame
-are retained. A breakpoint can leave a partial frame. The profile covers
-the recording even after earlier event frames have rolled off.
+are retained. A breakpoint can leave a partial frame. Narrow windows
+use `#1234` for long frame numbers and an asterisk for partial frames.
+Hover over the number for the full label. The profile covers the
+recording even after earlier event frames have rolled off.
 
 **Include** adds a ROM range to the next recording. Try `0200-023F` and
 enable **Reads** to include instruction fetches there. The viewer’s text

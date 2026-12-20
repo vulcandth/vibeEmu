@@ -74,6 +74,15 @@ impl Desktop {
         Self::with_model(EmulationMode::ForceCgb)
     }
 
+    fn on_platform(os: egui::os::OperatingSystem) -> Self {
+        let screen = Self::new();
+        screen.ctx.set_os(os);
+        screen
+            .ctx
+            .all_styles_mut(|s| desktop::platform_typography(s, os));
+        screen
+    }
+
     fn with_model(mode: EmulationMode) -> Self {
         let ctx = egui::Context::default();
         let cc = eframe::CreationContext::_new_kittest(ctx.clone());
@@ -165,21 +174,28 @@ impl Desktop {
         self.pass(vec![]);
     }
 
+    #[track_caller]
     fn image_rect(&self, expected: impl Fn(Rect) -> bool) -> Rect {
-        self.output
+        // A plain egui::Image is a painted rectangle. Plots and
+        // atlas views may emit a textured mesh instead.
+        let bounds = self
+            .output
             .shapes
             .iter()
-            .find_map(|shape| {
-                // A plain egui::Image is a painted rectangle. Plots and
-                // atlas views may emit a textured mesh instead.
-                let bounds = match &shape.shape {
-                    egui::Shape::Rect(rect) if rect.brush.is_some() => rect.rect,
-                    egui::Shape::Mesh(image) => image.calc_bounds(),
-                    _ => return None,
-                };
-                expected(bounds).then_some(bounds)
-            })
-            .expect("expected a rendered texture")
+            .filter_map(|shape| match &shape.shape {
+                egui::Shape::Rect(rect) if rect.brush.is_some() => Some(rect.rect),
+                egui::Shape::Mesh(image) => Some(image.calc_bounds()),
+                _ => None,
+            });
+        if let Some(found) = bounds.clone().find(|&r| expected(r)) {
+            return found;
+        }
+        panic!(
+            "No matching texture at {:?} on {:?}, saw {:?}",
+            self.size,
+            self.ctx.os(),
+            bounds.collect::<Vec<_>>()
+        )
     }
 
     fn label(&self, name: &str) -> Pos2 {
@@ -287,6 +303,7 @@ impl Desktop {
         self.single_line(child);
     }
 
+    #[track_caller]
     fn single_line(&self, name: &str) {
         let _ = self.label(name);
         for s in &self.output.shapes {

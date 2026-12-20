@@ -356,6 +356,10 @@ fn live_partial_frame_follows_the_newest_write_across_run_and_step() {
     let row = s.label("C000").y;
     s.label_in_row("00:016D", Some(row));
     s.label_in_row("02", Some(row));
+    s.view = View::Tool(Panel::Events);
+    s.size = vec2(320.0, 240.0);
+    s.settle();
+    s.single_line("#1*");
 }
 
 #[test]

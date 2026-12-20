@@ -338,7 +338,9 @@ impl Analysis {
         debugger: &DebuggerState,
     ) -> Option<Intent> {
         let compact = ui.available_width() < 680.0 || ui.available_height() < 190.0;
-        ui.horizontal_wrapped(|ui| {
+        // Keep enough space for “Until stopped” even at the smallest size.
+        let tight = desktop::width_in_ems(ui, ui.available_width()) < 26.0;
+        desktop::toolbar(ui, tight, |ui| {
             if let Some(pending) = &mut self.pending {
                 return pending.controls(ui);
             }
@@ -358,10 +360,13 @@ impl Analysis {
                     "Check the ROM range in recording options"
                 })
                 .clicked();
+            let duration_width = desktop::button_width(ui, &["Until stopped", "300 frames"], 0.0)
+                + ui.spacing().icon_width
+                + ui.spacing().icon_spacing;
             desktop::dropdown(
                 ui,
                 "duration",
-                if compact { 93.0 } else { 112.0 },
+                duration_width.max(112.0),
                 &mut self.frames[index],
                 &[1, 10, 60, 300, 0].map(|n| (n, duration(n))),
             )

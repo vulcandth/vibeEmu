@@ -9,6 +9,22 @@ pub fn entry(value: &mut String) -> egui::TextEdit<'_> {
         .min_size(vec2(0.0, 22.0))
 }
 
+/// Reclaim horizontal padding before wrapping a toolbar onto another line.
+/// Keep the button height, text size and the rest of the panel unchanged.
+pub fn toolbar<R>(
+    ui: &mut Ui,
+    tight: bool,
+    body: impl FnOnce(&mut Ui) -> R,
+) -> egui::InnerResponse<R> {
+    ui.horizontal_wrapped(|ui| {
+        if tight {
+            ui.spacing_mut().button_padding.x = 4.0;
+            ui.spacing_mut().item_spacing.x = 4.0;
+        }
+        body(ui)
+    })
+}
+
 /// Reserve a label and its control as one item in a wrapping toolbar.
 pub fn labeled<R>(ui: &mut Ui, label: &str, width: f32, control: impl FnOnce(&mut Ui) -> R) -> R {
     labeled_column(ui, label, 0.0, width, control)

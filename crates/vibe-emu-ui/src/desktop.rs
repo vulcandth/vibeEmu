@@ -8,7 +8,7 @@ mod controls;
 mod grid;
 pub use controls::{
     actions, choice, dismiss_button, dropdown, entry, labeled, labeled_column, modal,
-    navigation_key, options, step_button, submitted, triangle, widget_key,
+    navigation_key, options, step_button, submitted, toolbar, triangle, widget_key,
 };
 pub use grid::{GridCursor, move_row};
 pub mod menu;
@@ -94,6 +94,12 @@ pub fn text_width(ui: &Ui, style: TextStyle, text: &str) -> f32 {
             .size()
             .x
     })
+}
+
+/// Size compact layouts relative to the current font. Increasing text size
+/// should make a toolbar reclaim its padding just like narrowing a window.
+pub fn width_in_ems(ui: &Ui, width: f32) -> f32 {
+    width / TextStyle::Button.resolve(ui.style()).size
 }
 
 /// In a wrapping toolbar the whole next line may be available, but using
@@ -192,7 +198,8 @@ pub fn install(ctx: &egui::Context) {
     if installed {
         ctx.set_fonts(fonts);
     }
-    ctx.all_styles_mut(style);
+    let os = ctx.os();
+    ctx.all_styles_mut(|s| style(s, os));
 }
 
 fn font_candidates() -> [(egui::FontFamily, Vec<std::path::PathBuf>); 2] {
@@ -258,13 +265,19 @@ pub(crate) fn typography(s: &mut Style, body: f32) {
         .insert(TextStyle::Small, FontId::proportional(body - 1.0));
 }
 
-fn style(s: &mut Style) {
-    let body = if cfg!(target_os = "macos") {
-        14.0
-    } else {
-        13.0
-    };
-    typography(s, body);
+pub(crate) fn platform_typography(s: &mut Style, os: egui::os::OperatingSystem) {
+    typography(
+        s,
+        if os == egui::os::OperatingSystem::Mac {
+            14.0
+        } else {
+            13.0
+        },
+    );
+}
+
+fn style(s: &mut Style, os: egui::os::OperatingSystem) {
+    platform_typography(s, os);
     s.animation_time = 0.0; // The popup background must be opaque with its first row.
     s.spacing.button_padding = vec2(8.0, 2.0);
     s.spacing.interact_size.y = 22.0;

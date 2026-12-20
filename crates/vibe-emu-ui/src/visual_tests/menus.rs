@@ -142,39 +142,37 @@ fn native_fonts_keep_the_menu_and_its_neighboring_items_reachable() {
 
 #[test]
 fn a_full_recent_list_leaves_the_parent_and_its_shortcuts_usable() {
-    let mut s = Desktop::new();
-    s.app.ui_config.pinned_roms = vec![PathBuf::from("Demo.gb")];
-    s.app.ui_config.recent_roms = (1..=12)
-        .map(|n| {
-            PathBuf::from(format!(
-                "A very long cartridge name — revision {n:02} (Color).gbc"
-            ))
-        })
-        .collect();
-    s.app.ui_config.preferences.show_status = false;
-    for points in [13.0, 14.0, 15.0] {
-        s.ctx.all_styles_mut(|style| {
-            for role in [egui::TextStyle::Body, egui::TextStyle::Button] {
-                style
-                    .text_styles
-                    .insert(role, egui::FontId::proportional(points));
-            }
-        });
-        s.size = vec2(320.0, 168.0);
-        s.settle();
-        s.click("File");
-        s.click("Recent ROMs");
-        s.check_cascade("Reload ROM", "Demo.gb");
-        let shortcut = s.app.shortcut_text(&s.ctx, Action::ReloadRom);
-        s.click(&shortcut);
-        assert_eq!(s.app.pending_rom_load.take(), s.app.current_rom_path);
-        s.click("File");
-        s.click("Recent ROMs");
-        s.click("Demo.gb");
-        assert_eq!(
-            s.app.pending_rom_load.take(),
-            Some(PathBuf::from("Demo.gb"))
-        );
+    use egui::os::OperatingSystem::{Mac, Nix, Windows};
+    for os in [Mac, Nix, Windows] {
+        let mut s = Desktop::on_platform(os);
+        s.app.ui_config.pinned_roms = vec![PathBuf::from("Demo.gb")];
+        s.app.ui_config.recent_roms = (1..=12)
+            .map(|n| {
+                PathBuf::from(format!(
+                    "A very long cartridge name — revision {n:02} (Color).gbc"
+                ))
+            })
+            .collect();
+        s.app.ui_config.preferences.show_status = false;
+        for points in [13.0, 14.0, 15.0] {
+            s.ctx
+                .all_styles_mut(|style| desktop::typography(style, points));
+            s.size = vec2(320.0, 168.0);
+            s.settle();
+            s.click("File");
+            s.click("Recent ROMs");
+            s.check_cascade("Reload ROM", "Demo.gb");
+            let shortcut = s.app.shortcut_text(&s.ctx, Action::ReloadRom);
+            s.click(&shortcut);
+            assert_eq!(s.app.pending_rom_load.take(), s.app.current_rom_path);
+            s.click("File");
+            s.click("Recent ROMs");
+            s.click("Demo.gb");
+            assert_eq!(
+                s.app.pending_rom_load.take(),
+                Some(PathBuf::from("Demo.gb"))
+            );
+        }
     }
 }
 

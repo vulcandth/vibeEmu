@@ -274,16 +274,12 @@ pub(super) fn while_editing(action: Action, shortcut: &KeyboardShortcut) -> bool
 
 impl VibeEmuApp {
     pub(super) fn shortcut_text(&self, ctx: &egui::Context, action: Action) -> String {
-        if action == Action::About && !cfg!(target_os = "macos") {
+        let mac = ctx.os() == egui::os::OperatingSystem::Mac;
+        if action == Action::About && !mac {
             return "Ctrl+/".to_owned();
         }
         if action == Action::Settings {
-            return if cfg!(target_os = "macos") {
-                "⌘,"
-            } else {
-                "Ctrl+,"
-            }
-            .to_owned();
+            return if mac { "⌘," } else { "Ctrl+," }.to_owned();
         }
         if action == Action::Screenshot {
             return self
@@ -291,7 +287,7 @@ impl VibeEmuApp {
                 .key(RebindTarget::Screenshot)
                 .map_or_else(String::new, |key| keybinds::caption(key).into());
         }
-        defaults(cfg!(target_os = "macos"))
+        defaults(mac)
             .iter()
             .find(|(a, _)| *a == action)
             .map_or_else(String::new, |(_, shortcut)| ctx.format_shortcut(shortcut))
@@ -346,7 +342,7 @@ impl VibeEmuApp {
         let editing = editing_text(ctx);
         // Modified shortcuts remain available in text fields. Unmodified F keys
         // do not execute while editing values or rebinding gameplay input.
-        for &(action, shortcut) in defaults(cfg!(target_os = "macos")) {
+        for &(action, shortcut) in defaults(ctx.os() == egui::os::OperatingSystem::Mac) {
             // AppKit handles the key window's toggleFullScreen: action.
             // A disabled item (e.g. a fixed-size dialog) must not fall
             // through and toggle the player instead.
@@ -401,7 +397,7 @@ impl VibeEmuApp {
             .spacing([16.0, 4.0])
             .striped(true)
             .show(ui, |ui| {
-                if !cfg!(target_os = "macos") {
+                if ui.ctx().os() != egui::os::OperatingSystem::Mac {
                     ui.label("Open the menu bar");
                     ui.monospace("F10");
                     ui.end_row();

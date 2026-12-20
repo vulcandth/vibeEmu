@@ -564,34 +564,68 @@ fn tab_commands_move_the_same_panel_across_groups() {
 
 #[test]
 fn desktop_workflows_with_mac_text_metrics_and_button_order() {
-    let mac = || {
-        let screen = Desktop::new();
-        screen.ctx.set_os(egui::os::OperatingSystem::Mac);
-        screen.ctx.all_styles_mut(|s| desktop::typography(s, 14.0));
-        screen
-    };
-    tour::compact_with(mac(), |s, _| s.output.textures_delta.clear());
-    tour::tour_with(mac(), |s, _| s.output.textures_delta.clear());
+    let mac = Desktop::on_platform(egui::os::OperatingSystem::Mac);
+    tour::tour_with(mac, |s, _| s.output.textures_delta.clear());
 }
 
 #[test]
 fn compact_inspectors_keep_the_chart_and_recording_controls_accessible() {
-    tour::compact(|screen, name| {
-        if name == "profiler-compact" {
-            // The next profile defaults to 60 frames. The current result
-            // was recorded from Event Viewer and covers just one frame.
-            screen.single_line("60 frames");
-            screen.single_line("Recorded 1 frame");
-            // Optional timing details must leave room for the third routine.
-            screen.single_line("Ripple");
-        }
-        if name == "event-compact" {
-            screen.image_rect(|r| {
-                r.width() >= 180.0 && (r.aspect_ratio() - 456.0 / 154.0).abs() < 0.02
-            });
-        }
-        screen.output.textures_delta.clear();
-    });
+    use egui::os::OperatingSystem::{Mac, Nix, Windows};
+    for os in [Mac, Nix, Windows] {
+        tour::compact_with(Desktop::on_platform(os), |screen, name| {
+            if name == "profiler-compact" {
+                // The next profile defaults to 60 frames. The current result
+                // was recorded from Event Viewer and covers just one frame.
+                screen.single_line("60 frames");
+                screen.single_line("Recorded 1 frame");
+                // Optional timing details must leave room for the third routine.
+                screen.single_line("Ripple");
+            }
+            if name == "event-compact" {
+                check_compact_chart(screen);
+            }
+            screen.output.textures_delta.clear();
+        });
+    }
+}
+
+fn check_compact_chart(screen: &Desktop) {
+    screen.label_in_row("Options", Some(screen.label("Record").y));
+    screen.single_line("Frame 159");
+    screen.image_rect(|r| r.width() >= 180.0 && (r.aspect_ratio() - 456.0 / 154.0).abs() < 0.02);
+}
+
+#[test]
+fn native_fonts_keep_compact_recording_controls_on_one_line() {
+    let native = Desktop::new();
+    desktop::install(&native.ctx);
+    for s in [native, Desktop::on_platform(egui::os::OperatingSystem::Mac)] {
+        check_recording_durations(s);
+    }
+}
+
+fn check_recording_durations(mut s: Desktop) {
+    s.stop(DebuggerPauseReason::Manual);
+    s.size = vec2(320.0, 240.0);
+    s.view = View::Tool(Panel::Events);
+    s.settle();
+    s.record();
+    s.click("Chart");
+    check_compact_chart(&s);
+    let mut previous = "1 frame";
+    for duration in ["10 frames", "60 frames", "300 frames", "Until stopped"] {
+        s.click(previous);
+        s.click(duration);
+        s.settle();
+        s.single_line(duration);
+        check_compact_chart(&s);
+        previous = duration;
+    }
+    // The same choice has to fit after enlarging the window, when the
+    // standard button padding comes back.
+    s.size = vec2(840.0, 520.0);
+    s.settle();
+    s.single_line("Until stopped");
 }
 
 #[test]

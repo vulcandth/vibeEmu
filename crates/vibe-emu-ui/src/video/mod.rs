@@ -200,14 +200,7 @@ impl Viewer {
     }
 
     fn toolbar(&mut self, ui: &mut Ui, ppu: &PpuSnapshot, compact: bool) {
-        ui.horizontal_wrapped(|ui| {
-            if compact {
-                // All four views and the Details toggle share a row at 320 pt.
-                ui.spacing_mut().button_padding.x = 4.0;
-                ui.spacing_mut().item_spacing.x = 4.0;
-            }
-            self.controls(ui, ppu, compact)
-        });
+        desktop::toolbar(ui, compact, |ui| self.controls(ui, ppu, compact));
         ui.separator();
     }
 
