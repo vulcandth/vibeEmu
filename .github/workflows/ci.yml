@@ -45,6 +45,9 @@ jobs:
     name: ${{ matrix.os }} / ${{ matrix.crate }}
     runs-on: ${{ matrix.os }}
     strategy:
+      # A platform-specific failure should still leave the other desktop
+      # results, Linux gallery and core accuracy report available for review.
+      fail-fast: false
       matrix:
         os: [ubuntu-latest, windows-latest]
         crate: [vibe-emu-core, vibe-emu-ui]
