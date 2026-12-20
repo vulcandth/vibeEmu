@@ -1,10 +1,7 @@
 use crate::ui::snapshot::UiSnapshot;
 use std::collections::{HashMap, HashSet};
 
-/// Classification state for disassembly alignment.
-///
-/// This is intentionally UI-facing and independent from the debugger UI so it can be reused
-/// later by other tooling (e.g. importing mgbdis-style block annotations).
+/// Inferred instruction boundaries for memory highlighting.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum CellKind {
     /// No information yet; treat as data for rendering.
@@ -15,26 +12,6 @@ pub enum CellKind {
     CodeBody,
     /// Known data (non-code).
     Data,
-    /// Known text (non-code).
-    Text,
-    /// Known image (non-code).
-    Image,
-}
-
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
-pub enum BlockKind {
-    Code,
-    Data,
-    Text,
-    Image,
-}
-
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
-pub struct BlockRange {
-    pub bank: u16,
-    pub start: u16,
-    pub end_inclusive: u16,
-    pub kind: BlockKind,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
@@ -44,95 +21,45 @@ pub struct ExecutedInstruction {
     pub len: u8,
 }
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-struct TrackerKey {
-    lower_rom_bank: u16,
-    active_rom_bank: u16,
-    seed_revision: u64,
-    forced_revision: u64,
-}
-
-/// Tracks which addresses should be treated as code vs data for disassembly rendering.
-///
-/// Current implementation focuses on ROM execution flow, because that's what both the debugger
-/// disassembly and future ROM-oriented tools need. Non-ROM regions default to Data/Unknown.
-#[derive(Debug, Clone)]
+/// Inferred instructions and explicit data marks are independent. Clearing a
+/// mark should reveal previous observations, including recorded execution.
+#[derive(Debug, Default, Clone)]
 pub struct CodeDataTracker {
-    key: Option<TrackerKey>,
-
+    mapping: Option<(u16, u16)>,
     banks: HashMap<u16, Vec<CellKind>>,
-
-    forced_blocks: Vec<BlockRange>,
-
     observed_entrypoints: HashSet<(u16, u16)>,
-    seed_revision: u64,
-    forced_revision: u64,
-    revision: u64,
-}
-
-impl Default for CodeDataTracker {
-    fn default() -> Self {
-        Self::new()
-    }
+    // Index by physical ROM bank and offset, even when mapped into ROM0.
+    data: HashMap<u16, Vec<bool>>,
 }
 
 impl CodeDataTracker {
-    pub fn new() -> Self {
-        Self {
-            key: None,
-            banks: HashMap::new(),
-            forced_blocks: Vec::new(),
-            observed_entrypoints: HashSet::new(),
-            seed_revision: 0,
-            forced_revision: 0,
-            revision: 0,
-        }
-    }
-
-    pub fn revision(&self) -> u64 {
-        self.revision
-    }
-
     pub fn note_executed(&mut self, executed: impl IntoIterator<Item = ExecutedInstruction>) {
-        let mut changed = false;
         for e in executed {
-            if !is_rom_addr(e.addr) {
-                continue;
+            if is_rom_addr(e.addr) {
+                self.mark_code(e.bank, e.addr, e.len);
+                self.observe_entrypoint(e.bank, e.addr);
             }
-
-            let bank = e.bank;
-
-            let len = e.len.max(1);
-
-            if self.mark_code(bank, e.addr, len) {
-                changed = true;
-            }
-
-            if self.observe_entrypoint(bank, e.addr) {
-                changed = true;
-            }
-        }
-
-        if changed {
-            self.revision = self.revision.wrapping_add(1);
         }
     }
 
-    pub fn apply_forced_blocks(&mut self, blocks: impl IntoIterator<Item = BlockRange>) {
-        self.forced_blocks.clear();
-        self.forced_blocks.extend(blocks);
-        let code_seeds: Vec<(u16, u16)> = self
-            .forced_blocks
-            .iter()
-            .filter(|b| matches!(b.kind, BlockKind::Code))
-            .map(|b| (b.bank, b.start))
-            .collect();
-        for (bank, addr) in code_seeds {
-            let _ = self.observe_entrypoint(bank, addr);
+    pub fn mark_data(&mut self, bank: u16, start: u16, end: u16, marked: bool) {
+        let indices = usize::from(start & 0x3fff)..=usize::from(end & 0x3fff);
+        if marked {
+            let data = self.data.entry(bank).or_insert_with(|| vec![false; 0x4000]);
+            data[indices].fill(true);
+        } else if let Some(data) = self.data.get_mut(&bank) {
+            data[indices].fill(false);
+            if !data.contains(&true) {
+                self.data.remove(&bank);
+            }
         }
+        self.mapping = None;
+    }
 
-        self.forced_revision = self.forced_revision.wrapping_add(1);
-        self.key = None;
+    pub fn is_data(&self, bank: u16, addr: u16) -> bool {
+        self.data
+            .get(&bank)
+            .is_some_and(|data| data[usize::from(addr & 0x3fff)])
     }
 
     pub fn observe_entrypoint(&mut self, bank: u16, addr: u16) -> bool {
@@ -141,8 +68,7 @@ impl CodeDataTracker {
             return false;
         }
 
-        self.seed_revision = self.seed_revision.wrapping_add(1);
-        self.key = None;
+        self.mapping = None;
         true
     }
 
@@ -169,7 +95,7 @@ impl CodeDataTracker {
 
     pub fn ensure_up_to_date(&mut self, snapshot: &UiSnapshot) {
         let Some(mem) = snapshot.debugger.mem_image.as_deref().map(|m| m.as_slice()) else {
-            self.key = None;
+            self.mapping = None;
             self.banks.clear();
             return;
         };
@@ -187,18 +113,11 @@ impl CodeDataTracker {
                 active_bank
             }
         };
-        let key = TrackerKey {
-            lower_rom_bank: lower_bank,
-            active_rom_bank: active_bank,
-            seed_revision: self.seed_revision,
-            forced_revision: self.forced_revision,
-        };
-
-        if self.key == Some(key) {
+        let mapping = (lower_bank, active_bank);
+        if self.mapping == Some(mapping) {
             return;
         }
-
-        self.key = Some(key);
+        self.mapping = Some(mapping);
 
         let mut work: Vec<(u16, u16)> = Vec::new();
         let mut queued: HashSet<(u16, u16)> = HashSet::new();
@@ -209,10 +128,7 @@ impl CodeDataTracker {
             }
         }
 
-        let mut popped = 0u32;
-
         while let Some((bank, start)) = work.pop() {
-            popped = popped.wrapping_add(1);
             if !is_rom_addr(start) {
                 continue;
             }
@@ -232,7 +148,7 @@ impl CodeDataTracker {
                 }
 
                 let bank = mapped(pc);
-                if is_forced_non_code(&self.forced_blocks, bank, pc) {
+                if self.is_data(bank, pc) {
                     break;
                 }
 
@@ -249,11 +165,8 @@ impl CodeDataTracker {
                     sm83_instr_len(opcode)
                 };
 
-                if self.mark_code(bank, pc, len) {
-                    // Marking new code may unlock more UI cache usage.
-                }
-
-                let flows = flow_edges(pc, opcode, mem, len, active_bank);
+                self.mark_code(bank, pc, len);
+                let flows = flow_edges(pc, opcode, mem, len);
                 if let Some(target) = flows.jump_target {
                     let target_bank = mapped(target);
                     if queued.insert((target_bank, target)) {
@@ -272,18 +185,8 @@ impl CodeDataTracker {
                 }
 
                 pc = pc.wrapping_add(len as u16);
-
-                let bank = mapped(pc);
-                if is_forced_non_code(&self.forced_blocks, bank, pc) {
-                    break;
-                }
             }
         }
-
-        // Apply forced blocks as the final authority.
-        self.apply_forced_block_overlay(lower_bank, active_bank);
-
-        self.revision = self.revision.wrapping_add(1);
     }
 
     fn observe_common_entrypoints(&mut self, snapshot: &UiSnapshot) {
@@ -302,47 +205,12 @@ impl CodeDataTracker {
         let _ = self.observe_entrypoint(bank, pc);
     }
 
-    fn apply_forced_block_overlay(&mut self, lower_bank: u16, active_rom_bank: u16) {
-        let forced_blocks = self.forced_blocks.clone();
-        for b in forced_blocks {
-            let end = b.end_inclusive.max(b.start);
-            let mut addr = b.start;
-            loop {
-                let mapped_bank = if addr < 0x4000 {
-                    lower_bank
-                } else {
-                    active_rom_bank
-                };
-                if mapped_bank == b.bank {
-                    let cell = match b.kind {
-                        BlockKind::Code => self.kind_at(addr, mapped_bank),
-                        BlockKind::Data => CellKind::Data,
-                        BlockKind::Text => CellKind::Text,
-                        BlockKind::Image => CellKind::Image,
-                    };
-
-                    // Forced non-code blocks should override whatever was inferred.
-                    if !matches!(b.kind, BlockKind::Code) {
-                        self.set_cell(mapped_bank, addr, cell);
-                    }
-                }
-
-                if addr == end {
-                    break;
-                }
-                addr = addr.wrapping_add(1);
-            }
-        }
-    }
-
-    fn mark_code(&mut self, bank: u16, addr: u16, len: u8) -> bool {
+    fn mark_code(&mut self, bank: u16, addr: u16, len: u8) {
         let len = len.max(1);
-        let mut changed = false;
 
         let current = self.kind_at(addr, bank);
         if !matches!(current, CellKind::CodeStart { .. }) {
             self.set_cell(bank, addr, CellKind::CodeStart { len });
-            changed = true;
         }
 
         for i in 1..len {
@@ -352,16 +220,10 @@ impl CodeDataTracker {
             }
 
             let cur = self.kind_at(a, bank);
-            if matches!(
-                cur,
-                CellKind::Unknown | CellKind::Data | CellKind::Text | CellKind::Image
-            ) {
+            if matches!(cur, CellKind::Unknown | CellKind::Data) {
                 self.set_cell(bank, a, CellKind::CodeBody);
-                changed = true;
             }
         }
-
-        changed
     }
 
     fn set_cell(&mut self, bank: u16, addr: u16, kind: CellKind) {
@@ -380,15 +242,6 @@ impl CodeDataTracker {
 
 fn is_rom_addr(addr: u16) -> bool {
     addr <= 0x7FFF
-}
-
-fn is_forced_non_code(blocks: &[BlockRange], bank: u16, addr: u16) -> bool {
-    blocks.iter().any(|b| {
-        b.bank == bank
-            && addr >= b.start
-            && addr <= b.end_inclusive
-            && !matches!(b.kind, BlockKind::Code)
-    })
 }
 
 #[derive(Debug, Clone, Copy, Default)]
@@ -421,7 +274,7 @@ pub fn sm83_instr_len(opcode: u8) -> u8 {
     }
 }
 
-fn flow_edges(pc: u16, opcode: u8, mem: &[u8], len: u8, active_rom_bank: u16) -> Flow {
+fn flow_edges(pc: u16, opcode: u8, mem: &[u8], len: u8) -> Flow {
     let mut out = Flow::default();
 
     match opcode {
@@ -429,7 +282,6 @@ fn flow_edges(pc: u16, opcode: u8, mem: &[u8], len: u8, active_rom_bank: u16) ->
         0xC3 => {
             let target = read_u16_le(mem, pc.wrapping_add(1));
             if is_rom_addr(target) {
-                let _ = active_rom_bank;
                 out.jump_target = Some(target);
             }
             out.stop_linear = true;
@@ -438,7 +290,6 @@ fn flow_edges(pc: u16, opcode: u8, mem: &[u8], len: u8, active_rom_bank: u16) ->
         0xC2 | 0xCA | 0xD2 | 0xDA => {
             let target = read_u16_le(mem, pc.wrapping_add(1));
             if is_rom_addr(target) {
-                let _ = active_rom_bank;
                 out.jump_target = Some(target);
             }
         }
@@ -447,7 +298,6 @@ fn flow_edges(pc: u16, opcode: u8, mem: &[u8], len: u8, active_rom_bank: u16) ->
             let off = mem.get(pc.wrapping_add(1) as usize).copied().unwrap_or(0) as i8;
             let target = pc.wrapping_add(len as u16).wrapping_add(off as i16 as u16);
             if is_rom_addr(target) {
-                let _ = active_rom_bank;
                 out.jump_target = Some(target);
             }
             out.stop_linear = true;
@@ -457,7 +307,6 @@ fn flow_edges(pc: u16, opcode: u8, mem: &[u8], len: u8, active_rom_bank: u16) ->
             let off = mem.get(pc.wrapping_add(1) as usize).copied().unwrap_or(0) as i8;
             let target = pc.wrapping_add(len as u16).wrapping_add(off as i16 as u16);
             if is_rom_addr(target) {
-                let _ = active_rom_bank;
                 out.jump_target = Some(target);
             }
         }
@@ -465,7 +314,6 @@ fn flow_edges(pc: u16, opcode: u8, mem: &[u8], len: u8, active_rom_bank: u16) ->
         0xCD => {
             let target = read_u16_le(mem, pc.wrapping_add(1));
             if is_rom_addr(target) {
-                let _ = active_rom_bank;
                 out.call_target = Some(target);
             }
         }
@@ -473,14 +321,12 @@ fn flow_edges(pc: u16, opcode: u8, mem: &[u8], len: u8, active_rom_bank: u16) ->
         0xC4 | 0xCC | 0xD4 | 0xDC => {
             let target = read_u16_le(mem, pc.wrapping_add(1));
             if is_rom_addr(target) {
-                let _ = active_rom_bank;
                 out.call_target = Some(target);
             }
         }
         // RST vectors
         0xC7 | 0xCF | 0xD7 | 0xDF | 0xE7 | 0xEF | 0xF7 | 0xFF => {
             let vec = (opcode & 0x38) as u16;
-            let _ = active_rom_bank;
             out.call_target = Some(vec);
         }
         // RET / RETI
@@ -491,9 +337,7 @@ fn flow_edges(pc: u16, opcode: u8, mem: &[u8], len: u8, active_rom_bank: u16) ->
         0xE9 => {
             out.stop_linear = true;
         }
-        _ => {
-            let _ = mem;
-        }
+        _ => {}
     }
 
     out
@@ -518,7 +362,7 @@ mod tests {
         mem[0x0103] = 0x00;
         snap.debugger.mem_image = Some(mem);
 
-        let mut tracker = CodeDataTracker::new();
+        let mut tracker = CodeDataTracker::default();
         tracker.ensure_up_to_date(&snap);
 
         let active_bank = snap.debugger.lower_rom_bank;

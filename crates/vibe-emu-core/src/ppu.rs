@@ -1966,7 +1966,8 @@ impl Ppu {
     }
 
     fn schedule_sprite_fetches(&mut self, scx: u8, lcdc: u8) -> (u16, u16) {
-        let (stalls, trailing, attribute_dots) = self.sprite_fetch_timing(scx, lcdc, &[]);
+        let (stalls, trailing, attribute_dots) =
+            self.sprite_fetch_timing(scx, lcdc, &[], |_, _| {});
         if self.is_cgb_native_mode() {
             for (sprite, dot) in self.line_sprites[..self.sprite_count]
                 .iter_mut()
@@ -1981,7 +1982,7 @@ impl Ppu {
     }
 
     fn sprite_stall_dots(&self, scx: u8, lcdc: u8, events: &[Mode3LcdcEvent]) -> (u16, u16) {
-        let (stalls, trailing, _) = self.sprite_fetch_timing(scx, lcdc, events);
+        let (stalls, trailing, _) = self.sprite_fetch_timing(scx, lcdc, events, |_, _| {});
         (stalls, trailing)
     }
 
@@ -1990,6 +1991,7 @@ impl Ppu {
         scx: u8,
         lcdc: u8,
         events: &[Mode3LcdcEvent],
+        mut visit: impl FnMut(u16, u16),
     ) -> (u16, u16, [u16; MAX_SPRITES_PER_LINE]) {
         let mut attribute_dots = [u16::MAX; MAX_SPRITES_PER_LINE];
         if self.sprite_count == 0 || (events.is_empty() && lcdc & 2 == 0 && !self.cgb()) {
@@ -2057,6 +2059,7 @@ impl Ppu {
                 // Removing OBJ enable on DMG releases a fetch in progress.
                 cost = cost.min(event_dot(off) - trigger);
             }
+            visit(raw_x, cost);
             stalls += cost;
             if raw_x > 166 {
                 trailing += cost;
@@ -2108,6 +2111,69 @@ impl Ppu {
     /// Dot cycles elapsed within the current PPU mode.
     pub fn mode_clock(&self) -> u16 {
         self.mode_clock
+    }
+
+    pub(crate) fn lcd_position(&self) -> Option<(u8, u16)> {
+        if !self.lcd_enabled() {
+            return None;
+        }
+        let start = match self.mode {
+            MODE_TRANSFER => MODE2_CYCLES,
+            MODE_HBLANK if !self.cgb_lcd_startup => MODE2_CYCLES + self.mode3_target_cycles,
+            _ => 0,
+        };
+        Some((self.ly, start + self.mode_clock))
+    }
+
+    pub(crate) fn line_timing(&self) -> Option<crate::debug::LineTiming> {
+        if !self.lcd_enabled()
+            || !self.in_hblank()
+            || self.cgb_lcd_startup
+            || self.ly as usize >= SCREEN_HEIGHT
+            || self.dmg_hblank_render_pending
+        {
+            return None;
+        }
+        let hblank = MODE2_CYCLES + self.mode3_target_cycles;
+        let times = &self.dmg_line_mode3_t_at_pixel;
+        let origin = MODE2_CYCLES.saturating_add_signed(self.mode3_render_offset());
+        // The palette sampler can stop short of the final pixels when OBJ
+        // fetches overlap. Use its timestamps only for a complete line.
+        let reconstructed = self.is_cgb_native_mode()
+            || times[0] == 0
+            || times[SCREEN_WIDTH - 1].saturating_add(origin) > hblank
+            || times.windows(2).any(|pair| pair[0] >= pair[1]);
+        let pixels = if reconstructed {
+            // Ask the scheduler for the stalls without rerunning the PPU.
+            let fine = self
+                .mode3_fine_discard
+                .unwrap_or(u16::from(self.mode3_scx_base & 7));
+            let mut delays = [0u16; SCREEN_WIDTH];
+            let changes = &self.mode3_lcdc_events[..self.mode3_lcdc_event_count];
+            self.sprite_fetch_timing(fine as u8, self.mode3_lcdc_base, changes, |raw_x, cost| {
+                delays[usize::from(raw_x.saturating_sub(8))] += cost;
+            });
+            let mut next = MODE3_CYCLES - SCREEN_WIDTH as u16 + fine;
+            if let Some((trigger, cost)) = self.mode3_window_restart
+                && let Some(delay) = delays.get_mut(usize::from(trigger.saturating_sub(next)))
+            {
+                *delay += cost;
+            }
+            delays.map(|delay| {
+                next += delay + 1;
+                MODE2_CYCLES + next - 1
+            })
+        } else {
+            // FIFO clocks count the completed dot. Convert the renderer's
+            // phase to the bus-visible origin before indexing the raster.
+            times.map(|t| origin.saturating_add(t).saturating_sub(1))
+        };
+        Some(crate::debug::LineTiming {
+            line: self.ly,
+            reconstructed,
+            hblank,
+            pixels,
+        })
     }
 
     /// Duration of HBlank on the current scanline, in LCD dots.

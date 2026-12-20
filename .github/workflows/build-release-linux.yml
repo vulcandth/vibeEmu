@@ -31,6 +31,7 @@ jobs:
             libx11-dev \
             libgtk-3-dev \
             build-essential \
+            desktop-file-utils \
             pkg-config \
             libfontconfig1-dev \
             libudev-dev
@@ -52,13 +53,22 @@ jobs:
           cp "$release/LICENSE" "$dist/LICENSE"
           cp "$release/THIRD_PARTY_LICENSES.md" "$dist/THIRD_PARTY_LICENSES.md"
           chmod +x "$dist/vibeEmu"
-          tar -C "$dist" -czf "dist/vibeEmu-linux-${{ matrix.target }}.tar.gz" vibeEmu LICENSE THIRD_PARTY_LICENSES.md
+          id=com.vibeemu.vibeemu
+          desktop-file-validate "packaging/linux/$id.desktop"
+          install -Dm644 "packaging/linux/$id.desktop" "$dist/share/applications/$id.desktop"
+          for icon in gfx/app_icons/png/*x*.png; do
+            size=$(basename "$icon" .png)
+            install -Dm644 "$icon" "$dist/share/icons/hicolor/$size/apps/$id.png"
+          done
+          tar -C "$dist" -czf "dist/vibeEmu-linux-${{ matrix.target }}.tar.gz" vibeEmu LICENSE THIRD_PARTY_LICENSES.md share
 
       - name: Verify packaged artifact
         run: |
           tar -tzf "dist/vibeEmu-linux-${{ matrix.target }}.tar.gz" | grep -Fx "vibeEmu"
           tar -tzf "dist/vibeEmu-linux-${{ matrix.target }}.tar.gz" | grep -Fx "LICENSE"
           tar -tzf "dist/vibeEmu-linux-${{ matrix.target }}.tar.gz" | grep -Fx "THIRD_PARTY_LICENSES.md"
+          tar -tzf "dist/vibeEmu-linux-${{ matrix.target }}.tar.gz" | grep -Fx "share/applications/com.vibeemu.vibeemu.desktop"
+          tar -tzf "dist/vibeEmu-linux-${{ matrix.target }}.tar.gz" | grep -Fx "share/icons/hicolor/512x512/apps/com.vibeemu.vibeemu.png"
 
       - name: Upload artifact
         uses: actions/upload-artifact@v4

@@ -8,6 +8,9 @@
 //!   Pace the host with the elapsed LCD dots and [`Model::clock_hz`].
 //! - For a debugger, use [`GameBoy::step`] or [`GameBoy::run_until`] and inspect
 //!   state with [`GameBoy::inspect`]. See [`debug`] for memory and register edits.
+//! - [Trace a scroll write](GameBoy::set_trace_observer), [inspect sound channels](GameBoy::set_audio_monitor)
+//!   or [stop on a hardware exception](GameBoy::set_exception_watchpoints).
+//!   These per-machine tools work with default features disabled.
 //! - Exchange a game's battery save with [`GameBoy::export_sav`] and
 //!   [`GameBoy::import_sav`]. Use [`GameBoy::save_state`] and [`GameBoy::load_state`]
 //!   to resume the complete machine, including cartridge RAM.
@@ -100,7 +103,7 @@ mod input;
 /// Memory map and hardware plumbing.
 mod mmu;
 
-/// Optional debugger watchpoints (read/write/execute/jump).
+/// Optional address watchpoints and hardware exception rules.
 pub mod watchpoints;
 
 /// Pixel Processing Unit (PPU) emulation.

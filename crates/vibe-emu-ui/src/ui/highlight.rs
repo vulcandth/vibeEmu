@@ -1,5 +1,5 @@
 //! Presentation-only instruction and byte highlighting. No emulated reads occur here.
-use eframe::egui::{self, Color32, FontId, TextFormat, text::LayoutJob};
+use eframe::egui::{self, Color32, TextFormat, text::LayoutJob};
 use serde::{Deserialize, Serialize};
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -80,7 +80,7 @@ impl Colors {
             text,
             0.0,
             TextFormat {
-                font_id: FontId::monospace(ui.text_style_height(&egui::TextStyle::Monospace)),
+                font_id: egui::TextStyle::Monospace.resolve(ui.style()),
                 color: self.color(ui, role),
                 ..Default::default()
             },

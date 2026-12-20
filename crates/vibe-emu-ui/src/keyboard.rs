@@ -1,134 +1,98 @@
-//! Egui represents Shift as one modifier, without a key event or left/right side.
-//! Observe winit's physical keys before forwarding every event to eframe.
-use std::sync::{Arc, Mutex};
-use winit::{
-    application::ApplicationHandler,
-    event::*,
-    event_loop::*,
-    keyboard::{KeyCode, PhysicalKey},
-    window::WindowId,
-};
+//! Route egui's per-window keys to commands, the game and its controllers.
+//! egui-winit reports physical left/right shifts and suppresses synthetic
+//! presses on focus changes before these events reach the active window.
+use super::*;
 
-#[derive(Clone, Copy, Default)]
-pub struct ShiftState {
-    pub down: [bool; 2],
-    pub presses: [u64; 2],
-}
-
-impl ShiftState {
-    fn key(&mut self, code: KeyCode, down: bool, synthetic: bool) {
-        let side = match code {
-            KeyCode::ShiftLeft => 0,
-            KeyCode::ShiftRight => 1,
-            _ => return,
-        };
-        if down && !self.down[side] && !synthetic {
-            self.presses[side] = self.presses[side].wrapping_add(1);
+impl VibeEmuApp {
+    pub(super) fn update_focus_pause(&mut self, ctx: &egui::Context) {
+        let suspend =
+            self.ui_config.preferences.pause_on_focus_loss && !desktop::window::app_focused(ctx);
+        if self.focus_paused != suspend {
+            self.focus_paused = suspend;
+            let _ = self.emu_tx.send(EmuCommand::SuspendForFocus(suspend));
         }
-        self.down[side] = down;
     }
 
-    fn release(&mut self) {
-        self.down = [false; 2];
-    }
-
-    pub fn newly_pressed(&self, previous: [u64; 2]) -> [bool; 2] {
-        std::array::from_fn(|side| self.presses[side] != previous[side])
-    }
-}
-
-pub type SharedShift = Arc<Mutex<ShiftState>>;
-
-struct KeyboardApp<'a> {
-    app: eframe::EframeWinitApplication<'a>,
-    shift: SharedShift,
-}
-
-impl ApplicationHandler<eframe::UserEvent> for KeyboardApp<'_> {
-    fn resumed(&mut self, el: &ActiveEventLoop) {
-        self.app.resumed(el);
-    }
-    fn new_events(&mut self, el: &ActiveEventLoop, cause: StartCause) {
-        self.app.new_events(el, cause);
-    }
-    fn user_event(&mut self, el: &ActiveEventLoop, event: eframe::UserEvent) {
-        self.app.user_event(el, event);
-    }
-    fn window_event(&mut self, el: &ActiveEventLoop, id: WindowId, event: WindowEvent) {
-        if let Ok(mut shift) = self.shift.lock() {
-            match &event {
-                WindowEvent::KeyboardInput {
-                    event,
-                    is_synthetic,
-                    ..
-                } => {
-                    if let PhysicalKey::Code(code) = event.physical_key {
-                        shift.key(code, event.state == ElementState::Pressed, *is_synthetic);
-                    }
-                }
-                WindowEvent::Focused(false) | WindowEvent::Destroyed => shift.release(),
-                _ => {}
+    pub(super) fn handle_input(&mut self, ctx: &egui::Context) {
+        self.update_focus_pause(ctx);
+        if self.loading.is_some() || self.quit != rom::Quit::Idle {
+            self.release_gameplay_input();
+            return;
+        }
+        let focused = ctx.input(|i| i.focused);
+        if self.commands_blocked() {
+            self.release_gameplay_input();
+            return;
+        }
+        if focused && !egui::Popup::is_any_open(ctx) {
+            if (!ctx.egui_wants_keyboard_input() || self.show_game_menu)
+                && shortcuts::consume(ctx, egui::Modifiers::NONE, egui::Key::Escape)
+            {
+                let action = if self.keybinds.escape_quits() {
+                    Action::Quit
+                } else {
+                    Action::ToggleMenu
+                };
+                self.dispatch_action(ctx, action);
             }
+            self.handle_shortcuts(ctx);
         }
-        self.app.window_event(el, id, event);
-    }
-    fn device_event(&mut self, el: &ActiveEventLoop, id: DeviceId, event: DeviceEvent) {
-        self.app.device_event(el, id, event);
-    }
-    fn about_to_wait(&mut self, el: &ActiveEventLoop) {
-        self.app.about_to_wait(el);
-    }
-    fn suspended(&mut self, el: &ActiveEventLoop) {
-        if let Ok(mut shift) = self.shift.lock() {
-            shift.release();
+        if ctx.egui_wants_keyboard_input()
+            || egui::Popup::is_any_open(ctx)
+            || ctx.input(|i| i.modifiers.command || i.modifiers.alt || i.modifiers.ctrl)
+            || self.show_options
+            || self.show_game_menu
+            || self.states.open
+            || self.states.pending.is_some()
+            || (!focused && !self.ui_config.preferences.background_controllers)
+        {
+            self.release_gameplay_input();
+            return;
         }
-        self.app.suspended(el);
-    }
-    fn exiting(&mut self, el: &ActiveEventLoop) {
-        self.app.exiting(el);
-    }
-    fn memory_warning(&mut self, el: &ActiveEventLoop) {
-        self.app.memory_warning(el);
-    }
-}
 
-pub fn run_native(
-    name: &str,
-    mut options: eframe::NativeOptions,
-    creator: eframe::AppCreator<'_>,
-    shift: SharedShift,
-) -> eframe::Result {
-    let mut builder = EventLoop::<eframe::UserEvent>::with_user_event();
-    if let Some(hook) = options.event_loop_builder.take() {
-        hook(&mut builder);
-    }
-    let event_loop = builder.build()?;
-    let app = eframe::create_native(name, options, creator, &event_loop);
-    event_loop.run_app(&mut KeyboardApp { app, shift })?;
-    Ok(())
-}
+        let mut new_state = 0xFFu8;
+        let mut new_fast_forward = false;
 
-#[cfg(test)]
-mod tests {
-    use super::*;
+        ctx.input(|i| {
+            if !focused {
+                return;
+            }
+            new_state = self.keybinds.joypad_state(i);
+            new_fast_forward = self
+                .keybinds
+                .key(RebindTarget::FastForward)
+                .is_some_and(|key| i.key_down(key));
+        });
 
-    #[test]
-    fn shift_sides_release_repeat_and_focus_synthesis_are_independent() {
-        let mut state = ShiftState::default();
-        state.key(KeyCode::ShiftLeft, true, false);
-        state.key(KeyCode::ShiftLeft, true, false);
-        assert_eq!(state.down, [true, false]);
-        assert_eq!(state.presses, [1, 0]);
-        state.key(KeyCode::ShiftRight, true, false);
-        state.key(KeyCode::ShiftLeft, false, false);
-        assert_eq!(state.down, [false, true]);
-        state.release();
-        assert_eq!(state.down, [false, false]);
-        let armed = state.presses;
-        state.key(KeyCode::ShiftLeft, true, true);
-        assert_eq!(state.newly_pressed(armed), [false, false]);
-        state.key(KeyCode::ShiftLeft, false, false);
-        state.key(KeyCode::ShiftLeft, true, false);
-        assert_eq!(state.newly_pressed(armed), [true, false]);
+        #[cfg(not(target_os = "android"))]
+        if let Some(gamepad) = &mut self.gamepad {
+            let multiplayer = self
+                .gb
+                .lock()
+                .is_ok_and(|gb| gb.inspect().sgb().is_some_and(|sgb| sgb.command_host));
+            let (pad_states, pad_ff) = gamepad.sample(multiplayer);
+            new_state &= pad_states[0];
+            let extra = [pad_states[1], pad_states[2], pad_states[3]]
+                .map(|state| !vibe_emu_frontend::neutralize_opposites(!state));
+            if extra != self.sgb_joypad_states {
+                self.sgb_joypad_states = extra;
+                let _ = self.emu_tx.send(EmuCommand::UpdateSgbInput(extra));
+            }
+            new_fast_forward |= pad_ff;
+        }
+
+        new_state = !vibe_emu_frontend::neutralize_opposites(!new_state);
+        if new_state != self.joypad_state {
+            self.joypad_state = new_state;
+            let _ = self.emu_tx.send(EmuCommand::UpdateInput {
+                state: new_state,
+                at: Instant::now(),
+            });
+        }
+
+        if new_fast_forward != self.fast_forward {
+            self.fast_forward = new_fast_forward;
+            self.apply_speed();
+        }
     }
 }

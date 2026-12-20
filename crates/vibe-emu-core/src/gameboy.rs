@@ -258,7 +258,15 @@ impl GameBoy {
         self.mmu.load_cart(cart);
     }
 
-    /// Resets to the post-boot state, preserving cartridge and boot ROM.
+    /// Reset to the post-boot state, keeping the cartridge powered and the
+    /// boot image unmapped. Use [`Self::reset_power_on`] to reset the mapper
+    /// and run an installed boot ROM.
+    ///
+    /// Both resets retain audio output, the monitor mix, the link port,
+    /// observers for CPU, trace and serial events, watchpoints and exception
+    /// rules. They clear sample history and restart unwritten RAM tracking
+    /// if enabled. A live Super Game Boy host starts fresh. A borrowed
+    /// [border](Self::borrow_sgb_border) stays on the display.
     ///
     /// # Examples
     ///
@@ -277,73 +285,69 @@ impl GameBoy {
     /// assert!(gb.cartridge().is_some()); // cartridge preserved
     /// ```
     pub fn reset(&mut self) {
-        let sgb_extensions = self
-            .mmu
-            .ppu
-            .sgb
-            .as_ref()
-            .is_some_and(|sgb| sgb.is_command_host());
-        let border = self
-            .mmu
-            .ppu
-            .sgb
-            .as_ref()
-            .filter(|sgb| !sgb.is_command_host())
-            .and_then(|sgb| sgb.border());
-        let cart = self.mmu.cart.take();
-        let boot = self.mmu.boot_rom.take();
-        self.cpu = Cpu::new(self.model);
-        self.mmu.reset_post_boot_in_place(self.model);
-        if sgb_extensions {
-            self.enable_sgb_extensions();
-        }
-        if let Some(border) = border {
-            self.mmu.ppu.set_sgb_border(border);
-        }
-        if let Some(c) = cart {
-            self.load_cart(c);
-        }
-        if let Some(b) = boot {
-            self.mmu.boot_rom = Some(b);
-            self.mmu.boot_mapped = false;
-        }
+        self.restart(false);
     }
 
-    /// Resets to the power-on state, preserving cartridge and boot ROM.
+    /// Reset to the power-on state, preserving cartridge and boot ROM.
     ///
-    /// Soft reset keeps the mapper powered. A power cycle resets bank selection,
-    /// RAM enable, and mapper control registers, retaining SRAM and RTC contents.
+    /// This resets bank selection, RAM enable and mapper control registers,
+    /// retaining SRAM and RTC contents. The CPU starts at address zero, with
+    /// the boot ROM mapped if present. Host connections survive as in [`Self::reset`].
+    ///
+    /// # Examples
+    ///
+    /// ```
+    /// use vibe_emu_core::{Cartridge, GameBoy, Model};
+    ///
+    /// let cart = Cartridge::try_from_bytes(vec![0; 0x8000])?;
+    /// let boot = vec![0; 0x100]; // A stand-in for a DMG boot image.
+    /// let mut gb = GameBoy::with_cartridge(Model::default(), cart, Some(boot))?;
+    /// gb.reset();
+    /// assert!(!gb.inspect().boot_mapped());
+    /// assert_eq!(gb.inspect().cpu().pc, 0x100);
+    /// gb.reset_power_on();
+    /// assert!(gb.inspect().boot_mapped());
+    /// assert_eq!(gb.inspect().cpu().pc, 0);
+    /// # Ok::<(), Box<dyn std::error::Error>>(())
+    /// ```
     pub fn reset_power_on(&mut self) {
-        let sgb_extensions = self
-            .mmu
-            .ppu
-            .sgb
-            .as_ref()
-            .is_some_and(|sgb| sgb.is_command_host());
-        let border = self
-            .mmu
-            .ppu
-            .sgb
-            .as_ref()
-            .filter(|sgb| !sgb.is_command_host())
-            .and_then(|sgb| sgb.border());
-        let cart = self.mmu.cart.take();
-        let boot = self.mmu.boot_rom.take();
-        self.cpu = Cpu::new_power_on();
-        self.mmu.reset_power_on_in_place(self.model);
-        if sgb_extensions {
-            self.enable_sgb_extensions();
+        self.restart(true);
+    }
+
+    fn restart(&mut self, power_cycle: bool) {
+        // Keep the replacement MMU boxed throughout. Moving its full contents
+        // into an existing allocation can overflow a 1 MiB debug-build stack.
+        let mut next = if power_cycle {
+            Self::new_power_on(self.model)
+        } else {
+            Self::new(self.model)
+        };
+        next.mmu.take_host_state(&mut self.mmu);
+        next.mmu.serial.connect(self.mmu.serial.take_port());
+        next.mmu.watchpoints.reset_ram_history();
+        next.mmu.ppu.copy_dmg_lcd_settings(&self.mmu.ppu);
+        // Restart a live host even if it has drawn a border. Only a borrowed
+        // border is a persistent display setting on the recipient machine.
+        let sgb = self.mmu.ppu.sgb.as_deref();
+        if sgb.is_some_and(crate::sgb::Sgb::is_command_host) {
+            next.enable_sgb_extensions();
+        } else if let Some(border) = sgb.and_then(crate::sgb::Sgb::border) {
+            next.mmu.ppu.set_sgb_border(border);
         }
-        if let Some(border) = border {
-            self.mmu.ppu.set_sgb_border(border);
+        if let Some(mut cart) = self.mmu.cart.take() {
+            if power_cycle {
+                cart.power_cycle();
+            }
+            next.load_cart(cart);
         }
-        if let Some(mut c) = cart {
-            c.power_cycle();
-            self.load_cart(c);
+        if let Some(boot) = self.mmu.boot_rom.take() {
+            if power_cycle {
+                next.mmu.load_boot_rom(boot);
+            } else {
+                next.mmu.boot_rom = Some(boot);
+            }
         }
-        if let Some(b) = boot {
-            self.mmu.load_boot_rom(b);
-        }
+        *self = next;
     }
 }
 

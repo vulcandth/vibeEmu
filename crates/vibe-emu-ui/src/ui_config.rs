@@ -146,16 +146,10 @@ pub enum WindowSize {
 }
 
 impl WindowSize {
-    pub fn scale_factor_px(&self) -> Option<u32> {
-        match self {
-            Self::X1 => Some(1),
-            Self::X2 => Some(2),
-            Self::X3 => Some(3),
-            Self::X4 => Some(4),
-            Self::X5 => Some(5),
-            Self::X6 => Some(6),
-            Self::Fullscreen | Self::FullscreenStretched => None,
-        }
+    pub const SCALES: [Self; 6] = [Self::X1, Self::X2, Self::X3, Self::X4, Self::X5, Self::X6];
+
+    pub fn from_scale(scale: usize) -> Self {
+        Self::SCALES[scale.clamp(1, Self::SCALES.len()) - 1]
     }
 
     pub fn is_fullscreen(self) -> bool {
@@ -171,6 +165,7 @@ impl WindowSize {
 #[serde(default)]
 pub struct UiConfig {
     pub debugger_colors: crate::ui::highlight::Colors,
+    pub exceptions: crate::exceptions::Choices,
     pub dmg_revision: u8,
     pub cgb_revision: u8,
     pub dmg_palette: Option<[u32; 4]>,
@@ -187,6 +182,7 @@ pub struct UiConfig {
     pub show_sgb_border: bool,
     pub recent_roms: Vec<PathBuf>,
     pub window_size: WindowSize,
+    last_windowed_size: WindowSize,
     pub sound_enabled: bool,
     pub emulation_mode: EmulationMode,
     pub video_filter: VideoFilterConfig,
@@ -197,6 +193,7 @@ impl Default for UiConfig {
     fn default() -> Self {
         Self {
             debugger_colors: crate::ui::highlight::Colors::default(),
+            exceptions: Default::default(),
             dmg_revision: 2,
             cgb_revision: 5,
             dmg_palette: None,
@@ -213,6 +210,7 @@ impl Default for UiConfig {
             show_sgb_border: true,
             recent_roms: Vec::new(),
             window_size: WindowSize::default(),
+            last_windowed_size: WindowSize::default(),
             sound_enabled: true,
             emulation_mode: EmulationMode::default(),
             video_filter: VideoFilterConfig::default(),
@@ -222,6 +220,35 @@ impl Default for UiConfig {
 }
 
 impl UiConfig {
+    /// Preserve the last fixed scale across both fullscreen modes and restarts.
+    pub fn windowed_size(&self) -> WindowSize {
+        if !self.window_size.is_fullscreen() {
+            self.window_size
+        } else if !self.last_windowed_size.is_fullscreen() {
+            self.last_windowed_size
+        } else {
+            WindowSize::default()
+        }
+    }
+
+    pub fn play_scale(&self) -> usize {
+        let size = self.windowed_size();
+        WindowSize::SCALES
+            .iter()
+            .position(|&s| s == size)
+            .unwrap_or(1)
+            + 1
+    }
+
+    pub fn set_window_size(&mut self, size: WindowSize) {
+        self.last_windowed_size = if size.is_fullscreen() {
+            self.windowed_size()
+        } else {
+            size
+        };
+        self.window_size = size;
+    }
+
     pub fn bootrom_paths(&self) -> [Option<PathBuf>; 7] {
         [
             self.dmg_bootrom_path.clone(),
@@ -248,25 +275,7 @@ impl UiConfig {
 }
 
 pub fn default_ui_config_path() -> PathBuf {
-    #[cfg(target_os = "windows")]
-    {
-        if let Some(appdata) = std::env::var_os("APPDATA") {
-            return PathBuf::from(appdata).join("vibeemu").join("ui.toml");
-        }
-    }
-
-    if let Some(xdg) = std::env::var_os("XDG_CONFIG_HOME") {
-        return PathBuf::from(xdg).join("vibeemu").join("ui.toml");
-    }
-
-    if let Some(home) = std::env::var_os("HOME") {
-        return PathBuf::from(home)
-            .join(".config")
-            .join("vibeemu")
-            .join("ui.toml");
-    }
-
-    PathBuf::from("ui.toml")
+    crate::desktop::paths::config("ui.toml")
 }
 
 pub fn load_from_file(path: &PathBuf) -> UiConfig {
@@ -303,6 +312,24 @@ pub fn save_to_file(path: &PathBuf, cfg: &UiConfig) -> std::io::Result<()> {
 mod tests {
     use super::*;
     use vibe_emu_core::{cartridge::Cartridge, hardware::Model};
+
+    #[test]
+    fn fullscreen_round_trip_preserves_the_fixed_scale() {
+        for (i, size) in WindowSize::SCALES.into_iter().enumerate() {
+            let mut cfg: UiConfig = toml::from_str(&format!("window_size = '{}x'", i + 1)).unwrap();
+            assert_eq!(cfg.window_size, size);
+            cfg.set_window_size(WindowSize::Fullscreen);
+            cfg.set_window_size(WindowSize::FullscreenStretched);
+            let loaded: UiConfig = toml::from_str(&toml::to_string(&cfg).unwrap()).unwrap();
+            assert_eq!(loaded.windowed_size(), size);
+            assert_eq!(loaded.play_scale(), i + 1);
+            assert_eq!(WindowSize::from_scale(i + 1), size);
+        }
+        let legacy: UiConfig = toml::from_str("window_size = 'fullscreen'").unwrap();
+        assert_eq!(legacy.play_scale(), 2);
+        assert_eq!(WindowSize::from_scale(0), WindowSize::X1);
+        assert_eq!(WindowSize::from_scale(20), WindowSize::X6);
+    }
 
     #[test]
     fn old_settings_and_all_model_bootroms_round_trip() {

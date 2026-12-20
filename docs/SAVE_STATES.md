@@ -22,8 +22,9 @@ sessions first. Disconnected and loopback transfers work with save states.
 | Undo load | Ctrl/Cmd+F5 | Swap the running machine with Recovery. Repeat to switch back. |
 
 Each game has ten numbered slots in addition to Quick and Recovery.
-**Export** captures the running machine. **Import** loads a file. Canceling
-a picker leaves the machine and slots alone.
+On desktop, **Export current state** captures the running machine and
+**Import and load** restores a file. Canceling a picker leaves the machine
+and slots alone.
 
 Before loading a slot or importing a file, the app validates the incoming
 state and saves the current machine to Recovery. If either step fails, the
@@ -71,7 +72,7 @@ export. See [the codec](../crates/vibe-emu-core/src/save_state.rs) and
 
 ## Screenshots
 
-![Windows menus at the default 2x size](screenshots/save-states-windows-2x.png)
+![Desktop slot browser with a Quick save and an empty Recovery slot](screenshots/save-states.png)
 
 ![Android pause menu with Quick actions](screenshots/save-states-android-menu.png)
 

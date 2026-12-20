@@ -280,9 +280,12 @@ impl GameBoy {
 
     /// Restore a checked state atomically in memory. Callers needing durable
     /// undo should persist [`Self::save_state`] before calling this method.
-    /// A successful restore retains audio output, battery file paths, watchpoint
-    /// rules, and CPU/serial observers. It clears a pending watchpoint and
-    /// restores the saved portable link stub. No battery file is written.
+    /// A successful restore retains audio output, the monitor mix, battery
+    /// file paths, watchpoint and exception rules, and CPU, trace and serial
+    /// observers. It clears the monitor history and any pending hit, restores
+    /// the saved portable link stub and leaves battery files untouched.
+    /// [Unwritten RAM tracking](crate::debug::Inspector::tracking_ram_writes)
+    /// resumes at the next reset if enabled.
     ///
     /// # Errors
     /// See [`Self::prepare_state`] for compatibility and validation failures.
@@ -299,13 +302,8 @@ impl GameBoy {
             .as_mut()
             .unwrap()
             .inherit_save_path(self.mmu.cart.as_ref().unwrap());
-        next.mmu
-            .apu
-            .restore_output_state(self.mmu.apu.take_output_state());
-        next.mmu.serial.observer = self.mmu.serial.observer.take();
-        next.mmu.observer = self.mmu.observer.take();
-        next.mmu.watchpoints = std::mem::take(&mut self.mmu.watchpoints);
-        next.mmu.watchpoints.clear_hit();
+        next.mmu.take_host_state(&mut self.mmu);
+        next.mmu.watchpoints.forget_ram_history();
         *self = next;
     }
 }

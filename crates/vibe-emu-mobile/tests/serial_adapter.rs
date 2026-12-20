@@ -1,11 +1,11 @@
 #![cfg(feature = "bundled")]
 
 use std::{
-    io::{Read, Write},
+    io::{self, Read, Write},
     net::{TcpListener, TcpStream, UdpSocket},
     path::Path,
     sync::{Arc, Mutex},
-    time::Duration,
+    time::{Duration, Instant},
 };
 use vibe_emu_core::{
     cartridge::Cartridge,
@@ -49,6 +49,44 @@ impl Console {
         while self.gb.elapsed_dots() < end {
             self.gb.run_for_dots(end - self.gb.elapsed_dots());
         }
+    }
+
+    // The adapter progresses in emulated time, but even a loopback TCP
+    // handshake is scheduled by the host. Keep both sides moving until
+    // the expected event, rather than assuming a fixed number of frames.
+    fn wait_for<T>(&mut self, event: &str, mut probe: impl FnMut(&Self) -> Option<T>) -> T {
+        let deadline = Instant::now() + TIMEOUT;
+        loop {
+            if let Some(result) = probe(self) {
+                return result;
+            }
+            assert!(Instant::now() < deadline, "timed out waiting for {event}");
+            self.advance(4196);
+            std::thread::sleep(Duration::from_millis(1));
+        }
+    }
+
+    fn accept(&mut self, listener: &TcpListener) -> TcpStream {
+        listener.set_nonblocking(true).unwrap();
+        let (peer, _) = self.wait_for("TCP connection", |_| ready(listener.accept()));
+        peer.set_nonblocking(false).unwrap();
+        peer.set_read_timeout(Some(TIMEOUT)).unwrap();
+        peer.set_write_timeout(Some(TIMEOUT)).unwrap();
+        peer
+    }
+
+    fn relay_read<const N: usize>(&mut self, peer: &mut TcpStream) -> [u8; N] {
+        let mut bytes = [0; N];
+        let mut filled = 0;
+        peer.set_nonblocking(true).unwrap();
+        self.wait_for("relay request", |_| {
+            let n = ready(peer.read(&mut bytes[filled..]))?;
+            assert_ne!(n, 0, "relay disconnected after {filled} of {N} bytes");
+            filled += n;
+            (filled == N).then_some(())
+        });
+        peer.set_nonblocking(false).unwrap();
+        bytes
     }
 
     fn byte(&mut self, value: u8) -> u8 {
@@ -118,14 +156,19 @@ fn local_endpoint(port: u16) -> [u8; 6] {
     [127, 0, 0, 1, hi, lo]
 }
 
-fn accept(listener: &TcpListener) -> TcpStream {
-    // Called only after the adapter has acknowledged a successful connect.
-    listener.set_nonblocking(true).unwrap();
-    let (peer, _) = listener.accept().unwrap();
-    peer.set_nonblocking(false).unwrap();
-    peer.set_read_timeout(Some(TIMEOUT)).unwrap();
-    peer.set_write_timeout(Some(TIMEOUT)).unwrap();
-    peer
+fn ready<T>(result: io::Result<T>) -> Option<T> {
+    match result {
+        Ok(value) => Some(value),
+        Err(e)
+            if matches!(
+                e.kind(),
+                io::ErrorKind::WouldBlock | io::ErrorKind::Interrupted
+            ) =>
+        {
+            None
+        }
+        Err(e) => panic!("loopback I/O failed: {e}"),
+    }
 }
 
 #[test]
@@ -143,7 +186,7 @@ fn local_tcp_udp_and_dns_over_serial() {
     console.login();
     let listener = TcpListener::bind("127.0.0.1:0").unwrap();
     let conn = console.command(0x23, &local_endpoint(listener.local_addr().unwrap().port()))[0];
-    let mut peer = accept(&listener);
+    let mut peer = console.accept(&listener);
     assert_eq!(console.command(0x15, &[conn, 42]), [conn]);
     let mut received = [0];
     peer.read_exact(&mut received).unwrap();
@@ -202,7 +245,7 @@ fn p2p_session_cleanup_and_config_reopen() {
     let status = console.command(0x17, &[]);
     assert_eq!(status, [0, 0x48, 0xf0]);
     console.command(0x12, b"\x01127.000.000.001");
-    let mut peer = accept(&listener);
+    let mut peer = console.accept(&listener);
     console.command(0x15, &[0xff, 0x42]);
     let mut data = [0];
     peer.read_exact(&mut data).unwrap();
@@ -222,28 +265,15 @@ fn emulated_time_drives_relay_number_assignment() {
             ..Default::default()
         },
     );
-    for _ in 0..16 {
-        console.advance(8192);
-    }
-    let mut peer = accept(&listener);
-    let mut auth = [0; 8];
-    peer.read_exact(&mut auth).unwrap();
-    assert_eq!(&auth, b"\0MOBILE\0");
+    let mut peer = console.accept(&listener);
+    assert_eq!(&console.relay_read::<8>(&mut peer), b"\0MOBILE\0");
     peer.write_all(b"\0MOBILE\0").unwrap();
-    for _ in 0..16 {
-        console.advance(8192);
-    }
-    let mut command = [0; 2];
-    peer.read_exact(&mut command).unwrap();
-    assert_eq!(command, [0, 2]);
+    assert_eq!(console.relay_read::<2>(&mut peer), [0, 2]);
     peer.write_all(b"\0\x02\x071234567").unwrap();
-    for _ in 0..16 {
-        console.advance(8192);
-    }
-    assert_eq!(
-        console.adapter.lock().unwrap().phone_number(),
-        Some("1234567")
-    );
+    let number = console.wait_for("relay number", |c| {
+        c.adapter.lock().unwrap().phone_number().map(str::to_owned)
+    });
+    assert_eq!(number, "1234567");
 }
 
 #[test]

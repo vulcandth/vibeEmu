@@ -36,6 +36,12 @@ pub fn execute(gb: &mut GameBoy, root: &std::path::Path, request: Request) -> Re
         Ok(s) => s,
         Err(e) => return Reply::error(e.to_string()),
     };
+    let success = match &request {
+        Request::List => String::new(),
+        Request::Save(slot) => format!("Saved to {}.", slot.label()),
+        Request::Export(_) => "State exported.".into(),
+        Request::Load(_) | Request::Import(_) => "State loaded. Use Undo load to go back.".into(),
+    };
     let restores = matches!(request, Request::Load(_) | Request::Import(_));
     let result = match request {
         Request::List => Ok(()),
@@ -46,10 +52,7 @@ pub fn execute(gb: &mut GameBoy, root: &std::path::Path, request: Request) -> Re
     };
     let restored = restores && result.is_ok();
     let message = match result {
-        Ok(()) if restored => {
-            "State loaded. Cartridge SRAM restored; pre-load state is in Recovery.".into()
-        }
-        Ok(()) => "Ready. Saves include all cartridge SRAM.".into(),
+        Ok(()) => success,
         Err(e) => format!("State operation failed: {e}"),
     };
     let rows = Slot::ALL
@@ -58,8 +61,16 @@ pub fn execute(gb: &mut GameBoy, root: &std::path::Path, request: Request) -> Re
             let (label, available) = match store.metadata(slot) {
                 Ok(Some(m)) => (
                     format!(
-                        "{:?} · {} LCD dots · Unix {}",
-                        m.model, m.cycles, m.created_unix
+                        "{}  ·  {}  ·  {} dots",
+                        state_time(m.created_unix),
+                        match m.model {
+                            Model::Dmg(rev) =>
+                                format!("DMG-{}", format!("{rev:?}").trim_start_matches("Rev")),
+                            Model::Cgb(rev) =>
+                                format!("CGB-{}", format!("{rev:?}").trim_start_matches("Rev")),
+                            other => format!("{other:?}").to_uppercase(),
+                        },
+                        m.cycles
                     ),
                     true,
                 ),
@@ -113,14 +124,13 @@ impl VibeEmuApp {
         };
         self.states.pending = None;
         self.states.message = reply.message;
-        self.states.notify_until = Some(Instant::now() + Duration::from_secs(5));
+        self.states.notify_until = (!self.states.open && !self.states.message.is_empty())
+            .then(|| Instant::now() + Duration::from_secs(4));
         self.states.rows = reply.rows;
         if reply.restored {
-            self.mem_edit = None;
-            self.debugger_snapshot = None;
-            self.cached_ppu_snapshot = None;
+            self.clear_debug_history();
             self.debugger_state.request_scroll_to_pc();
-            while self.frame_rx.try_recv().is_ok() {}
+            self.discard_frames();
             if let Ok(mut gb) = self.gb.lock() {
                 // Host input must be reconciled after restoring historical input.
                 gb.restore_buttons(
@@ -133,8 +143,7 @@ impl VibeEmuApp {
                         crate::Buttons::from_active_low(*state),
                     );
                 }
-                gb.frame(crate::FrameSource::Display)
-                    .copy_to(&mut self.framebuffer);
+                self.screen.refresh(&gb);
                 self._audio_stream = audio::start_stream(
                     &mut gb,
                     true,
@@ -147,14 +156,59 @@ impl VibeEmuApp {
 
     pub(super) fn draw_save_states(&mut self, ctx: &egui::Context) {
         let enabled = self.loading.is_none() && self.current_rom_path.is_some();
-        if let Some(request) = self.states.draw(ctx, enabled) {
+        let linked = self.serial_peripheral == SerialPeripheral::MobileAdapter
+            || self.link_cable_state != LinkCableState::Disconnected;
+        if let Some(request) = self.states.draw(ctx, enabled, linked) {
             self.start_state_operation(request);
         }
     }
 }
 
+// State files store Unix seconds. Show the same UTC time on all platforms,
+// including for states imported from another machine.
+fn state_time(seconds: u64) -> String {
+    let mut days = seconds / 86400;
+    if days >= 2932897 {
+        // 10000-01-01
+        return "Unknown date".into();
+    }
+    let mut year = 1970_u64;
+    let leap = |y: u64| y.is_multiple_of(4) && (!y.is_multiple_of(100) || y.is_multiple_of(400));
+    while days >= 365 + u64::from(leap(year)) {
+        days -= 365 + u64::from(leap(year));
+        year += 1;
+    }
+    let mut month = 1;
+    for n in [
+        31,
+        28 + u64::from(leap(year)),
+        31,
+        30,
+        31,
+        30,
+        31,
+        31,
+        30,
+        31,
+        30,
+        31,
+    ] {
+        if days < n {
+            break;
+        }
+        days -= n;
+        month += 1;
+    }
+    format!(
+        "{year}-{month:02}-{:02} {:02}:{:02} UTC",
+        days + 1,
+        seconds / 3600 % 24,
+        seconds / 60 % 60
+    )
+}
+
 impl StateUi {
-    fn draw(&mut self, ctx: &egui::Context, enabled: bool) -> Option<Request> {
+    fn draw(&mut self, ctx: &egui::Context, enabled: bool, linked: bool) -> Option<Request> {
         if !self.open {
             if self.pending.is_some()
                 || self
@@ -174,41 +228,144 @@ impl StateUi {
             }
             return None;
         }
-        let mut open = true;
         let mut request = None;
-        let busy = self.pending.is_some();
-        egui::Window::new("Save states")
-            .default_width(520.0)
-            .max_width((ctx.content_rect().width() - 24.0).max(200.0)).open(&mut open).resizable(true).show(ctx, |ui| {
-            ui.label("Loading replaces cartridge SRAM. Undo load restores the pre-load machine and SRAM.");
-            ui.label("Disconnect link cable / Mobile Adapter before saving or loading.");
-            ui.label(&self.message);
-            ui.add_enabled_ui(!busy && enabled, |ui| {
-                ui.horizontal_wrapped(|ui| {
-                    if ui.button("Refresh").clicked() { request = Some(Request::List); }
-                    if ui.button("Import and load…").clicked()
-                        && let Some(path) = FileDialog::new().add_filter("vibeEmu state", &["vstate"]).pick_file() { request = Some(Request::Import(path)); }
-                    if ui.button("Export current state…").clicked()
-                        && let Some(path) = FileDialog::new().add_filter("vibeEmu state", &["vstate"]).set_file_name("game.vstate").save_file() { request = Some(Request::Export(path)); }
-                });
-                egui::ScrollArea::vertical().max_height(420.0).show(ui, |ui| {
-                    for (slot, metadata, available) in &self.rows {
-                        ui.group(|ui| {
-                            ui.horizontal_wrapped(|ui| {
-                                ui.strong(slot.label());
-                                if *slot != Slot::Recovery && ui.button("Save / overwrite").clicked() { request = Some(Request::Save(*slot)); }
-                                if ui.add_enabled(*available, egui::Button::new("Load")).clicked() { request = Some(Request::Load(*slot)); }
-                            });
-                            ui.small(metadata);
-                        });
-                    }
-                });
-            });
-        });
-        self.open = open;
-        if busy {
+        if desktop::Window::new(*VIEWPORT_STATES, "Save states", [584.0, 510.0])
+            .min([340.0, 260.0])
+            .show(ctx, |ui| request = self.contents(ui, enabled, linked))
+        {
+            self.open = false;
+        }
+        if self.pending.is_some() {
             ctx.request_repaint_after(Duration::from_millis(16));
         }
+        request
+    }
+
+    pub(super) fn contents(
+        &mut self,
+        ui: &mut egui::Ui,
+        enabled: bool,
+        linked: bool,
+    ) -> Option<Request> {
+        let mut request = None;
+        let busy = self.pending.is_some();
+        let ready = !busy && enabled && !linked;
+        if desktop::footer(ui, |ui| {
+            if ui
+                .add_enabled(!busy && enabled, egui::Button::new("Refresh"))
+                .clicked()
+            {
+                request = Some(Request::List);
+            }
+        }) {
+            self.open = false;
+        }
+        ui.horizontal_wrapped(|ui| {
+            if ui
+                .add_enabled(ready, egui::Button::new("Import and load…"))
+                .clicked()
+                && let Some(path) = FileDialog::new()
+                    .add_filter("vibeEmu state", &["vstate"])
+                    .pick_file()
+            {
+                request = Some(Request::Import(path));
+            }
+            if ui
+                .add_enabled(ready, egui::Button::new("Export current state…"))
+                .clicked()
+                && let Some(path) = FileDialog::new()
+                    .add_filter("vibeEmu state", &["vstate"])
+                    .set_file_name("game.vstate")
+                    .save_file()
+            {
+                request = Some(Request::Export(path));
+            }
+        });
+        ui.separator();
+        if linked {
+            ui.colored_label(
+                ui.visuals().warn_fg_color,
+                "Disconnect the link cable or Mobile Adapter to save or load.",
+            );
+        } else {
+            ui.label(
+                "Loading replaces cartridge SRAM. Undo load restores the previous state and SRAM.",
+            );
+        }
+        if self.message.is_empty() {
+            ui.weak("Choose a slot or import a .vstate file.");
+        } else {
+            ui.add(egui::Label::new(&self.message).truncate())
+                .on_hover_text(&self.message);
+        }
+        ui.separator();
+        egui::ScrollArea::vertical()
+            .auto_shrink([false, false])
+            .show(ui, |ui| {
+                ui.spacing_mut().item_spacing.y = 2.0;
+                let load_width = desktop::button_width(ui, &["Load", "Undo load"], 80.0);
+                let save_width = desktop::button_width(ui, &["Save", "Overwrite"], 80.0);
+                for (index, (slot, metadata, available)) in self.rows.iter().enumerate() {
+                    egui::Frame::NONE
+                        .fill(desktop::stripe(ui, index))
+                        .inner_margin(egui::Margin::symmetric(5, 2))
+                        .show(ui, |ui| {
+                            ui.horizontal(|ui| {
+                                let recovery = *slot == Slot::Recovery;
+                                let label = if recovery {
+                                    "Recovery".into()
+                                } else {
+                                    slot.label()
+                                };
+                                ui.allocate_ui(egui::vec2(62.0, 22.0), |ui| {
+                                    ui.set_min_width(62.0);
+                                    ui.strong(label);
+                                });
+                                let width = (ui.available_width()
+                                    - save_width
+                                    - load_width
+                                    - ui.spacing().item_spacing.x * 2.0)
+                                    .max(32.0);
+                                ui.allocate_ui(egui::vec2(width, 22.0), |ui| {
+                                    let mut text = egui::RichText::new(metadata);
+                                    if !*available {
+                                        text = text.weak();
+                                    }
+                                    ui.add(egui::Label::new(text).truncate())
+                                        .on_hover_text(metadata);
+                                });
+                                ui.with_layout(
+                                    egui::Layout::right_to_left(egui::Align::Center),
+                                    |ui| {
+                                        let load = if recovery { "Undo load" } else { "Load" };
+                                        if ui
+                                            .add_enabled(
+                                                ready && *available,
+                                                egui::Button::new(load)
+                                                    .min_size(egui::vec2(load_width, 22.0)),
+                                            )
+                                            .clicked()
+                                        {
+                                            request = Some(Request::Load(*slot));
+                                        }
+                                        let save = if *available { "Overwrite" } else { "Save" };
+                                        if !recovery
+                                            && ui
+                                                .add_enabled(
+                                                    ready,
+                                                    egui::Button::new(save)
+                                                        .min_size(egui::vec2(save_width, 22.0)),
+                                                )
+                                                .clicked()
+                                        {
+                                            request = Some(Request::Save(*slot));
+                                        }
+                                    },
+                                );
+                            });
+                        });
+                }
+            });
         request
     }
 }
@@ -216,6 +373,14 @@ impl StateUi {
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn slot_times_use_calendar_dates_and_handle_invalid_metadata() {
+        assert_eq!(state_time(0), "1970-01-01 00:00 UTC");
+        assert_eq!(state_time(951_827_696), "2000-02-29 12:34 UTC");
+        assert_eq!(state_time(4_107_542_400), "2100-03-01 00:00 UTC");
+        assert_eq!(state_time(u64::MAX), "Unknown date");
+    }
+
     #[test]
     fn state_browser_renders_busy_errors_and_reopening_in_small_windows() {
         let ctx = egui::Context::default();
@@ -240,7 +405,7 @@ mod tests {
                         ..Default::default()
                     },
                     |ui| {
-                        assert!(state.draw(ui.ctx(), true).is_none());
+                        assert!(state.draw(ui.ctx(), true, false).is_none());
                     },
                 );
                 // This layout test has no renderer to upload the font atlas.
@@ -248,7 +413,7 @@ mod tests {
                 assert!(!output.shapes.is_empty());
                 state.open = false;
                 ctx.run_ui(egui::RawInput::default(), |ui| {
-                    assert!(state.draw(ui.ctx(), true).is_none());
+                    assert!(state.draw(ui.ctx(), true, false).is_none());
                 })
                 .textures_delta
                 .clear();
@@ -258,7 +423,8 @@ mod tests {
 
     #[test]
     fn repeated_load_undo_and_failed_import_preserve_machine_and_recovery() {
-        let root = std::env::temp_dir().join(format!("vibe-state-ui-{}", std::process::id()));
+        let profile = crate::test_profile();
+        let root = profile.path().join("states");
         let mut gb = GameBoy::new(Model::default());
         gb.load_cart(Cartridge::from_bytes(vec![0; 0x8000]));
         let list = execute(&mut gb, &root, Request::List);
@@ -278,6 +444,5 @@ mod tests {
         assert!(!failed.restored);
         assert!(failed.message.contains("failed"));
         assert_eq!(gb.inspect().cpu().a, 17);
-        std::fs::remove_dir_all(root).unwrap();
     }
 }

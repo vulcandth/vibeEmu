@@ -1,6 +1,9 @@
+pub mod address;
 pub mod code_data;
+pub mod condition;
 pub mod debugger;
 pub mod disasm;
 pub mod highlight;
+pub mod ports;
 pub mod snapshot;
 pub mod watchpoints;

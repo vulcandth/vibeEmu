@@ -1,20 +1,45 @@
 # Remaining UI work
 
+## Desktop UI and debugger
+
+- [x] Use compact Play and temporary Picture only windows, with an adjustable
+  status bar and keyboard access to the desktop menus.
+- [x] Share menu commands, shortcuts, field validation, dialog buttons and
+  secondary windows. Use native macOS menus and platform icon packaging.
+- [x] Restore dock layouts and return detached tools to their previous
+  groups. Keep the player compact when following a link from another tool.
+- [x] Add the Event Viewer, instruction and routine profiling, interval
+  timing, caller and callee views, and CSV export.
+- [x] Add the Sound Viewer with synchronized channel graphs, solo and
+  mute controls, sample inspection and links to registers and events.
+- [x] Add opt-in exception breaks and [check the debugger commands](DEBUGGER.md#check-the-debugger-against-bgb)
+  with keyboard tests, a real worker and independent BGB stops.
+- [x] Link disassembly, RGBDS symbols, byte and register edits, conditional
+  breakpoints, watchpoints and video inspection.
+- [x] Include an offline Help reader, an author’s note, links to other
+  emulators and searchable third-party licenses.
+- [x] Exercise workflows on the [RGBDS demo](../examples/cloudrise/) and
+  compare [curated desktop screenshots](screenshots/) in CI.
+- [x] [Measure Play frame preparation](screenshots/README.md#measure-play-frame-preparation)
+  using the same Cloudrise frames and settings before and after the
+  rendering change.
+
 ## Implementation follow-ups
 
 - [ ] Complete customizable application/controller bindings and keyboard-only navigation.
 - [ ] Add typed Android JNI frontend operations and capability metadata.
 - [ ] Make Android instance details responsive across window sizes.
-- [ ] Measure before/after Play-mode performance with the same ROMs and settings.
+- [ ] Check sustained frame pacing on physical displays at different
+  refresh rates with audio enabled.
 - [ ] Add content-derived ROM identities, global/game overrides, inherited-value UI,
   migrations, and defaults for the remaining settings categories.
 - [ ] Add controller profiles, player assignment/remapping, rapid fire, motion
   sources, and editable Android touch layouts/haptics.
 - [ ] Finish palette import/export, LCD-off colors, aspect/scaling/border policies,
   screenshot raw/filtered/border/copy/share choices, and Android thumbnails.
-- [ ] Add memory/register-edit history, conditional break/watch expressions,
-  symbol navigation, a diagnostic console, and opt-in hardware violation events.
-- [ ] Add audio device/rate/latency/channel monitoring and dirty-aware periodic saves.
+- [ ] Add memory and register edit history, expressions beyond the existing
+  watchpoint value filter and a diagnostic console.
+- [ ] Add audio device, rate and latency controls and dirty-aware periodic saves.
 - [ ] Preserve conflicting battery saves and add explicit desktop save import/export.
 
 ## Save states
@@ -41,9 +66,12 @@
 
 ## Verification requiring Matthew or another tester
 
-- [ ] Verify drag/rearrangement and layout restoration with a mouse in the final build.
-- [ ] Run native macOS/Linux interactive checks: detached panels, Dock back/close,
-  shortcuts, minimum windows, high DPI, and keyboard-only navigation.
+- [x] Verify Windows tab drags, splits, grouping and layout restoration after restart.
+- [x] Exercise Play, Picture only, Develop and Settings on Linux X11 at 100% and 150%.
+- [x] Exercise Play, Picture only, Develop, fullscreen and Settings on a private
+  headless Wayland display (Sway, floating windows) at 100% and 200%.
+- [ ] Check live AppKit menus and the Dock on macOS and exercise docking,
+  keyboard navigation and multiple physical monitors on macOS and Wayland.
 - [ ] Finish Android lifecycle/controller/TV checks, including process recreation,
   large text, rotation, split windows, controller reconnects, and picker cancellation.
 - [ ] Complete release smoke tests on supported desktop and Android devices.

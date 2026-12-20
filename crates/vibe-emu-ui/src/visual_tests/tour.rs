@@ -1,0 +1,573 @@
+use super::*;
+
+pub(super) fn tour(take: impl FnMut(&mut Desktop, &str)) {
+    tour_with(Desktop::new(), take);
+}
+
+pub(super) fn tour_with(mut screen: Desktop, mut take: impl FnMut(&mut Desktop, &str)) {
+    let demo = screen.app.current_rom_path.take();
+    let history = std::mem::take(&mut screen.app.ui_config.recent_roms);
+    screen.settle();
+    screen.single_line("Open ROM…");
+    take(&mut screen, "welcome");
+    screen.app.ui_config.recent_roms = history;
+    screen.settle();
+    screen.single_line("Recent: Cloudrise.gb");
+    take(&mut screen, "welcome-recent");
+    screen.app.current_rom_path = demo;
+    screen.settle();
+    screen.image_rect(|r| r.size() == vec2(320.0, 288.0));
+    screen.label("Running");
+    take(&mut screen, "play");
+    let original_size = screen.size;
+    for n in 3..=6 {
+        screen.size = screen.app.chrome().play_size((160, 144), n);
+        screen.settle();
+        screen.image_rect(|r| r.size() == vec2(160.0, 144.0) * n as f32);
+        take(&mut screen, &format!("play-{n}x"));
+    }
+    screen.size = original_size;
+    screen.settle();
+    screen.click("File");
+    screen.label("Open ROM…");
+    screen.label("Close ROM");
+    take(&mut screen, "file-menu");
+    assert_eq!(
+        screen.app.ui_config.recent_roms.first(),
+        screen.app.current_rom_path.as_ref()
+    );
+    screen.click("Recent ROMs");
+    screen.label("Cloudrise.gb");
+    take(&mut screen, "recent-menu");
+    screen.click("Reload ROM");
+    assert_eq!(
+        screen.app.pending_rom_load.take(),
+        screen.app.current_rom_path
+    );
+    screen.click("Emulation");
+    screen.click("Speed");
+    screen.label("400%");
+    take(&mut screen, "speed-menu");
+    screen.click("Mute");
+    assert!(!screen.app.sound_enabled.load(Ordering::Relaxed));
+    screen.app.dispatch_action(&screen.ctx, Action::ToggleMute);
+    screen.click("Help");
+    screen.label("Third-party licenses…");
+    screen.label("vibeEmu Help");
+    take(&mut screen, "help-menu");
+    screen.key(egui::Key::Escape);
+
+    let player = screen.size;
+    screen.size = vec2(320.0, 192.0);
+    screen.settle();
+    screen.click("View");
+    screen.click("Window scale");
+    take(&mut screen, "scale-menu");
+    screen.check_cascade("Fit to screen", "1×");
+    screen.single_line("Status bar");
+    screen.click("1×");
+    assert_eq!(screen.app.ui_config.window_size, WindowSize::X1);
+    screen.click("Tools");
+    take(&mut screen, "tools-menu");
+    screen.single_line("Capture screenshot");
+    screen.single_line("VRAM viewer");
+    screen.key(egui::Key::Escape);
+    screen.click("View");
+    screen.click("Picture only");
+    assert!(screen.app.picture_only);
+    screen.size = screen.app.chrome().play_size((160, 144), 1);
+    assert_eq!(screen.size, vec2(160.0, 144.0));
+    screen.settle();
+    screen.image_rect(|r| r.size() == vec2(160.0, 144.0));
+    take(&mut screen, "picture-only");
+    screen.click_button(egui::pos2(80.0, 72.0), egui::PointerButton::Secondary);
+    assert!(!screen.app.picture_only && !screen.app.show_game_menu);
+    screen.app.ui_config.set_window_size(WindowSize::X2);
+    screen.size = player;
+    screen.app.show_game_menu = true;
+    screen.settle();
+    take(&mut screen, "game-menu");
+    screen.app.show_game_menu = false;
+    screen.stop(DebuggerPauseReason::Manual);
+    screen.app.ui_config.preferences.workspace = Workspace::Develop;
+    screen.app.show_memory(&screen.ctx, 0xc000);
+    screen.size = desktop::DEVELOP;
+    screen.settle();
+    assert!(
+        screen
+            .app
+            .debugger_state
+            .goto_address("Flight", screen.app.debugger_snapshot.as_ref().unwrap())
+    );
+    screen.settle();
+    screen.label("Breakpoints");
+    screen.label("Step over");
+    take(&mut screen, "develop");
+
+    screen.click("Profiler");
+    screen.click("Timing");
+    screen.click("Address or symbol");
+    for name in ["Scanline", "ScrollLayer.done"] {
+        screen.pass(vec![Event::Text(name.to_owned())]);
+        screen.key(egui::Key::Enter);
+    }
+    screen.label("Next recording");
+    screen.click("Restore layout");
+    screen.app.develop_layout.focus(Panel::Events);
+    screen.settle();
+    screen.record();
+    screen.label("Export CSV");
+    screen.label("Sources");
+    take(&mut screen, "event-dock");
+    screen.click("Event Viewer");
+    screen.label("Restore layout");
+    screen.label("Sources");
+    screen.label("SCX");
+    take(&mut screen, "event-viewer");
+    screen.click("None");
+    screen.click("SCX");
+    // Select a write in the middle of the water effect by its hardware
+    // coordinates. The chart should bring the matching table row into view.
+    let chart = screen.image_rect(|bounds| {
+        bounds.width() > 900.0 && (bounds.aspect_ratio() - 456.0 / 154.0).abs() < 0.01
+    });
+    screen.click_at(chart.min + vec2(42.5 / 456.0, 12.5 / 154.0) * chart.size());
+    screen.label("Line 12  ·  Dot 42  ·  OAM scan");
+    screen.click_at(chart.min + vec2(322.5 / 456.0, 123.5 / 154.0) * chart.size());
+    let selected = screen.label("123");
+    for label in ["SCX", "322", "ScrollLayer.wait+$7", "00:0224"] {
+        screen.label_in_row(label, Some(selected.y));
+    }
+    take(&mut screen, "event-scroll");
+    screen.click("Set start");
+    screen.key(egui::Key::ArrowDown);
+    screen.label("+912 dots");
+    screen.label("125");
+    take(&mut screen, "event-interval");
+    screen.key(egui::Key::ArrowUp);
+    screen.label("+0 dots");
+    screen.click("Clear start");
+    screen.key(egui::Key::Enter);
+    screen.label("123");
+    let point = screen.app.debugger_state.cursor().unwrap();
+    assert_eq!(point.addr, 0x0224);
+    screen.shortcut(egui::Modifiers::SHIFT, egui::Key::F2);
+    screen.label("Break if");
+    screen.pass(vec![Event::Text("LY = #123 && A & $03 = 1".into())]);
+    screen.settle();
+    let apply = screen.label("Apply");
+    let cancel = screen.label_in_row("Cancel", Some(apply.y));
+    match screen.ctx.os() {
+        egui::os::OperatingSystem::Mac | egui::os::OperatingSystem::Nix => {
+            assert!(cancel.x < apply.x)
+        }
+        _ => assert!(apply.x < cancel.x),
+    }
+    take(&mut screen, "condition");
+    screen.key(egui::Key::Enter);
+    assert_eq!(
+        screen.app.debugger_state.condition(&point),
+        Some("LY = #123 && A & $03 = 1")
+    );
+    assert_eq!(screen.app.debugger_state.has_breakpoint(&point), Some(true));
+    screen.key(egui::Key::F2);
+    assert_eq!(
+        screen.app.debugger_state.has_breakpoint(&point),
+        Some(false)
+    );
+    screen.shortcut(egui::Modifiers::SHIFT, egui::Key::F2);
+    screen.pass(vec![Event::Text("LY = #256".into())]);
+    screen.key(egui::Key::Enter);
+    screen.label("This value must fit in one byte.");
+    screen.click("Cancel");
+    assert_eq!(
+        screen.app.debugger_state.condition(&point),
+        Some("LY = #123 && A & $03 = 1")
+    );
+    screen.key(egui::Key::F2);
+    assert_eq!(screen.app.debugger_state.has_breakpoint(&point), Some(true));
+    screen.key(egui::Key::F2);
+    assert_eq!(
+        screen.app.debugger_state.has_breakpoint(&point),
+        Some(false)
+    );
+    screen.click("Profiler");
+    screen.settle();
+    screen.click("Routines");
+    screen.click("60 frames");
+    screen.click("1 frame");
+    screen.label("Ripple");
+    screen.label("DrawBalloon");
+    take(&mut screen, "profiler");
+    screen.click("Ripple");
+    screen.click("Inspect routine");
+    screen.label("25 entries  ·  2000 self dots");
+    screen.label("00:023C");
+    take(&mut screen, "routine");
+    screen.click("Callers");
+    screen.label("Call site and target");
+    screen.label("ScrollLayer.water+$5 to Ripple");
+    take(&mut screen, "routine-callers");
+    screen.click("Callees");
+    screen.label("No routines were called directly.");
+    screen.click("Back");
+    screen.label("DrawBalloon");
+    screen.click("Call tree");
+    screen.label("Ripple");
+    take(&mut screen, "call-tree");
+    screen.click("Collapse all");
+    screen.click("Expand all");
+    screen.click("Callers");
+    take(&mut screen, "callers");
+    screen.click("Timing");
+    screen.label("27 samples");
+    take(&mut screen, "timing");
+    screen.click("Restore layout");
+
+    screen.app.develop_layout.focus(Panel::Video);
+    screen.settle();
+    screen.label("Map cell (0, 0)");
+    take(&mut screen, "video-dock");
+    screen.app.develop_layout.maximized = Some(Panel::Video);
+    screen.settle();
+    screen.label("Show tile");
+    // Pick the lighthouse in the map, move the selection and follow its tile.
+    let map = screen
+        .image_rect(|bounds| bounds.width() > 400.0 && (bounds.aspect_ratio() - 1.0).abs() < 0.01);
+    screen.click_at(map.min + map.size() * vec2(16.5, 8.5) / 32.0);
+    screen.label("Map cell (16, 8)");
+    screen.key(egui::Key::ArrowRight);
+    screen.label("Map cell (17, 8)");
+    screen.label("$9911");
+    take(&mut screen, "video-map");
+    screen.key(egui::Key::Enter);
+    screen.label("Show in memory");
+    take(&mut screen, "video-tiles");
+    let ppu = &screen.app.debugger_snapshot.as_ref().unwrap().ppu;
+    let palette = ppu.vram1[0x1911] & 7;
+    screen.click(&format!("$9911  Map (17,  8)  BG {palette}"));
+    screen.label("Map cell (17, 8)");
+    screen.click("OAM");
+    screen.label("Sprite 0");
+    let preview = screen.image_rect(|bounds| bounds.size() == vec2(160.0, 144.0));
+    let oam = &screen.app.debugger_snapshot.as_ref().unwrap().ppu.oam;
+    let center = vec2(oam[17 * 4 + 1] as f32 - 4.0, oam[17 * 4] as f32 - 8.0);
+    screen.click_at(preview.min + center);
+    screen.label("Sprite 17");
+    take(&mut screen, "video-sprites");
+    screen.click("OBJ 1");
+    screen.label("OBJ 1  ·  Color 0");
+    screen.label("Copy RGB555");
+    take(&mut screen, "video-palettes");
+    screen.click("Restore layout");
+    screen.app.inspect_panel(&screen.ctx, Panel::Watchpoints);
+    for (addr, write, message) in [
+        (0xff43, true, "Water scroll"),
+        (0xff44, false, "Check scanline"),
+    ] {
+        screen.app.watchpoints.prepare(addr..=addr, write);
+        screen.settle();
+        if write {
+            // Ignore the VBlank setup writes. Stop when the wave shifts right.
+            screen.click("Any");
+            screen.pass(vec![Event::Text("01".into())]);
+        }
+        screen.click("Optional stop message");
+        screen.pass(vec![Event::Text(message.into())]);
+        screen.key(egui::Key::Enter);
+        screen.label(message);
+    }
+    screen.click("Disable");
+    screen.label("Enable");
+    screen.click("Restore layout");
+    screen.label("Water scroll");
+    screen.label("Check scanline");
+    take(&mut screen, "watchpoints");
+    screen.click("Event Viewer");
+    assert!(matches!(
+        screen.capture(),
+        DebuggerPauseReason::Watchpoint { addr: 0xff43, .. }
+    ));
+    let message = screen.app.debugger_status();
+    assert!(message.contains("Water scroll"));
+    screen.click_button(screen.label(&message), egui::PointerButton::Secondary);
+    screen.click("Show stop in Event Viewer");
+    let y = screen.label("Break").y;
+    screen.label_in_row("00:0224", Some(y));
+    screen.label_in_row("01", Some(y));
+    screen.label_in_row("326", Some(y));
+    screen.label_in_row("123", Some(y));
+    screen.single_line("SCX");
+    take(&mut screen, "event-break");
+    screen.app.ui_config.preferences.theme = Theme::Light;
+    screen.app.apply_appearance(&screen.ctx);
+    screen.view = View::Settings;
+    screen.size = vec2(700.0, 520.0);
+    screen.settle();
+    screen.label("Close");
+    let close = screen.button_rect("Close");
+    let restore = screen.button_rect("Restore defaults");
+    assert_eq!(close.y_range(), restore.y_range());
+    assert_eq!(close.height(), desktop::BAR);
+    assert!((screen.size.x - close.right() - 12.0).abs() <= 0.5);
+    assert!((screen.size.y - close.bottom() - 12.0).abs() <= 0.5);
+    take(&mut screen, "settings");
+    screen.click("Light");
+    screen.label("System");
+    screen.label("Dark");
+    take(&mut screen, "settings-dropdown");
+    screen.key(egui::Key::Escape);
+    assert_eq!(screen.app.ui_config.preferences.theme, Theme::Light);
+    screen.app.show_options = true;
+    screen.click("Controls");
+    screen.label("Pause / resume");
+    screen.label("Up arrow");
+    take(&mut screen, "controls");
+    screen.click("S");
+    screen.key(egui::Key::A);
+    screen.label("Swap keys");
+    take(&mut screen, "key-conflict");
+    screen.click("Cancel");
+    screen.click("Peripherals");
+    screen.label("Serial device");
+    screen.label("None");
+    take(&mut screen, "peripherals");
+    screen.click("Exceptions");
+    for option in [
+        "HALT bug",
+        "LD B,B ($40)",
+        "Invalid opcode",
+        "OAM DMA conflict",
+        "16-bit inc/dec in $FE00–$FEFF",
+        "LCD off outside VBlank",
+        "SGB transfer start",
+    ] {
+        screen.single_line(option);
+        screen.click(option);
+    }
+    screen.single_line("7 of 13 enabled");
+    screen.label_in_row("Sprite memory", Some(screen.label("CPU").y));
+    screen.label_in_row("Display and Super Game Boy", Some(screen.label("Memory").y));
+    take(&mut screen, "exceptions");
+    screen.click("Restore defaults");
+    screen.single_line("0 of 13 enabled");
+    screen.slots();
+    screen.label("Quick");
+    take(&mut screen, "save-states");
+
+    screen.view = View::About;
+    screen.size = vec2(504.0, 390.0);
+    screen.app.dispatch_action(&screen.ctx, Action::About);
+    screen.settle();
+    screen.label("SameBoy by Lior Halphon");
+    screen.label("BGB by beware");
+    screen.label("MIT license");
+    take(&mut screen, "about");
+    screen.click("Third-party licenses…");
+    screen.view = View::Reader;
+    screen.size = vec2(712.0, 536.0);
+    screen.settle();
+    screen.label("SameBoy");
+    take(&mut screen, "third-party");
+    screen.click("Find…");
+    screen.pass(vec![Event::Text("egui 0.".into())]);
+    screen.settle();
+    // Keep the gallery valid on dependency updates.
+    let egui_label = include_str!("../../THIRD_PARTY_LICENSES.md")
+        .lines()
+        .find_map(|line| {
+            line.strip_prefix("- [egui ")
+                .and_then(|v| v.split_once("]("))
+        })
+        .map(|(version, _)| format!("egui {version}"))
+        .unwrap();
+    screen.label(&egui_label);
+    take(&mut screen, "license-search");
+    for width in [712.0, 394.0] {
+        screen.size.x = width;
+        screen.settle();
+        let done = screen.button_rect("Done");
+        let license = screen.button_rect("License text");
+        assert!(
+            (done.left() - license.left()).abs() < 1.0,
+            "navigation buttons misaligned {done:?} {license:?}"
+        );
+        assert!(license.right() <= width - 11.0);
+    }
+    screen.size.x = 712.0;
+    screen.settle();
+    screen.click("License text");
+    screen.label("1 match");
+    take(&mut screen, "license-text");
+    screen.key(egui::Key::F3);
+    screen.label("1 of 1");
+    screen.label(&egui_label);
+    screen.click("Copy all");
+    assert!(screen.output.platform_output.commands.iter().any(|cmd| {
+        matches!(cmd, egui::OutputCommand::CopyText(body)
+            if body.as_bytes() == include_bytes!("../../THIRD_PARTY_LICENSES.md"))
+    }));
+    screen.key(egui::Key::Escape);
+    screen.label("Find…");
+    screen.app.dispatch_action(&screen.ctx, Action::Help);
+    screen.settle();
+    screen.label("Playing a game");
+    screen.label("Default controls");
+    take(&mut screen, "help");
+    screen.click("Find…");
+    screen.pass(vec![Event::Text("64 dots".into())]);
+    screen.settle();
+    screen.label("Timing intervals");
+    screen.label("1 of 1");
+    take(&mut screen, "help-search");
+}
+
+pub(super) fn compact(take: impl FnMut(&mut Desktop, &str)) {
+    compact_with(Desktop::new(), take);
+}
+
+pub(super) fn compact_with(mut s: Desktop, mut take: impl FnMut(&mut Desktop, &str)) {
+    s.stop(DebuggerPauseReason::Manual);
+    s.size = vec2(320.0, 240.0);
+    s.view = View::Tool(Panel::Events);
+    s.settle();
+    s.record();
+    s.click("Options");
+    s.label("Pause at end");
+    s.label("Include");
+    take(&mut s, "event-options");
+    s.settle();
+    s.key(egui::Key::Escape);
+    s.click("Sources");
+    for item in [
+        "Reads",
+        "Writes",
+        "LCD",
+        "Integer scale",
+        "Register or address",
+        "None",
+    ] {
+        s.label(item);
+    }
+    take(&mut s, "event-sources");
+    s.key(egui::Key::Escape);
+    s.click("Chart");
+    take(&mut s, "event-compact");
+    s.settle();
+    s.click("Events");
+    for heading in ["Line", "Dot", "Event", "Op", "Addr", "Old", "Value"] {
+        s.single_line(heading);
+    }
+    take(&mut s, "event-list-compact");
+    s.settle();
+    s.view = View::Tool(Panel::Profiler);
+    s.settle();
+    s.label("Filter profile");
+    s.label("Self dots");
+    s.label("8952");
+    take(&mut s, "profiler-compact");
+    s.settle();
+    s.click("Options");
+    s.label("Nest IRQs");
+    take(&mut s, "profiler-options");
+    s.settle();
+    s.key(egui::Key::Escape);
+    s.click("Routines");
+    s.click("Timing");
+    s.label("Add interval");
+    take(&mut s, "timing-compact");
+    s.view = View::Tool(Panel::Video);
+    s.settle();
+    let y = s.label("Background").y;
+    s.label_in_row("Map", Some(y));
+    s.label_in_row("Tiles", Some(s.label("Auto").y));
+    take(&mut s, "video-compact");
+    s.settle();
+    s.click("OAM");
+    take(&mut s, "video-oam-compact");
+    s.settle();
+    s.click("Details");
+    s.label("Sprite 0");
+    take(&mut s, "video-details-compact");
+    s.settle();
+    s.label_in_row("Details", Some(s.label("OAM").y));
+    s.click("Details");
+    s.settle();
+    s.view = View::Tool(Panel::Watchpoints);
+    s.settle();
+    take(&mut s, "watchpoints-compact");
+    s.app.show_debugger = true;
+    s.view = View::Debugger;
+    for (name, size) in [
+        ("debugger", vec2(920.0, 650.0)),
+        ("debugger-compact", vec2(580.0, 430.0)),
+    ] {
+        s.size = size;
+        s.settle();
+        for label in [
+            "Back",
+            "PC",
+            "Run",
+            "Debug",
+            "Find…",
+            "Edit byte…",
+            "LCDC",
+            "Zero",
+            "Add",
+        ] {
+            s.single_line(label);
+        }
+        if name == "debugger" {
+            s.single_line("Byte colors");
+        }
+        take(&mut s, name);
+    }
+    s.app.show_debugger = false;
+    s.view = View::Tool(Panel::Sound);
+    s.size = vec2(760.0, 510.0);
+    s.sound_samples();
+    for name in [
+        "Pulse 1",
+        "Pulse 2",
+        "Wave",
+        "Noise",
+        "Freeze",
+        "1024 samples",
+        "Reset mix",
+    ] {
+        s.single_line(name);
+    }
+    let row = s.label("Pulse 1").y;
+    for name in ["Pulse 2", "Mute", "Solo"] {
+        s.label_in_row(name, Some(row));
+    }
+    take(&mut s, "sound");
+    s.size = vec2(320.0, 240.0);
+    s.settle();
+    for name in [
+        "Freeze",
+        "1024 samples",
+        "Reset mix",
+        "Pulse 1",
+        "Pulse 2",
+        "Wave",
+        "Noise",
+        "Mute",
+        "Solo",
+    ] {
+        s.single_line(name);
+    }
+    take(&mut s, "sound-compact");
+    s.size = vec2(760.0, 510.0);
+    s.app.ui_config.preferences.theme = Theme::Light;
+    s.app.apply_appearance(&s.ctx);
+    s.settle();
+    s.click("Solo");
+    let point = s.label("Wave") + vec2(156.0, 69.0);
+    s.click_at(point);
+    s.key(egui::Key::Home);
+    s.key(egui::Key::ArrowRight);
+    s.label("Sample 1   23.17 ms from end");
+    s.click_at(point);
+    take(&mut s, "sound-frozen");
+}

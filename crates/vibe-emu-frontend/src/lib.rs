@@ -26,8 +26,11 @@ pub enum Action {
     UndoLoad,
     ToggleMute,
     ToggleFullscreen,
+    PictureOnly,
     ToggleMenu,
     Settings,
+    Help,
+    About,
     Play,
     Develop,
     Quit,
@@ -35,12 +38,16 @@ pub enum Action {
     StepInto,
     StepOver,
     StepOut,
+    StepFrame,
     RunToCursor,
     RunToCursorNoBreak,
     JumpToCursor,
     CallCursor,
     JumpStack,
     ToggleBreakpoint,
+    EditBreakpoint,
+    GoToAddress,
+    FindMemory,
     ReloadSymbols,
 }
 
@@ -53,12 +60,16 @@ impl Action {
                 | Self::StepInto
                 | Self::StepOver
                 | Self::StepOut
+                | Self::StepFrame
                 | Self::RunToCursor
                 | Self::RunToCursorNoBreak
                 | Self::JumpToCursor
                 | Self::CallCursor
                 | Self::JumpStack
                 | Self::ToggleBreakpoint
+                | Self::EditBreakpoint
+                | Self::GoToAddress
+                | Self::FindMemory
                 | Self::ReloadSymbols
         )
     }
@@ -71,6 +82,7 @@ impl Action {
                     | Self::CloseRom
                     | Self::TogglePause
                     | Self::Reset
+                    | Self::PictureOnly
                     | Self::Screenshot
                     | Self::SaveStates
                     | Self::QuickSave
@@ -103,11 +115,12 @@ pub enum SettingsCategory {
     Peripherals,
     Files,
     Developer,
+    Exceptions,
 }
 
 impl SettingsCategory {
     /// All sections in display order.
-    pub const ALL: [Self; 9] = [
+    pub const ALL: [Self; 10] = [
         Self::General,
         Self::System,
         Self::Video,
@@ -117,6 +130,7 @@ impl SettingsCategory {
         Self::Peripherals,
         Self::Files,
         Self::Developer,
+        Self::Exceptions,
     ];
 
     /// Display name used both in navigation and in search.
@@ -131,6 +145,7 @@ impl SettingsCategory {
             Self::Peripherals => "Peripherals",
             Self::Files => "Files",
             Self::Developer => "Developer",
+            Self::Exceptions => "Exceptions",
         }
     }
 
@@ -138,15 +153,28 @@ impl SettingsCategory {
     /// case. An empty search matches every section.
     pub fn matches(self, query: &str) -> bool {
         let keywords = match self {
-            Self::General => "theme appearance focus pause status fullscreen",
-            Self::System => "model hardware revision boot rom reset reload",
-            Self::Video => "palette color sampling filter border scale lcd scanlines",
+            Self::General => {
+                "theme appearance dark light focus pause status fullscreen speed fast forward fast-forward interface scale zoom background"
+            }
+            Self::System => "model hardware revision boot rom reset reload cgb dmg sgb agb mgb",
+            Self::Video => {
+                "palette color sampling filter border lcd scanlines sgb nearest blur bilinear"
+            }
             Self::Audio => "sound mute volume mono stereo",
-            Self::Controls => "keyboard controller gamepad keybind shortcut input",
-            Self::Capture => "screenshot png capture directory",
+            Self::Controls => {
+                "keyboard controller gamepad keybind shortcut input binding rebind joypad"
+            }
+            Self::Capture => "screenshot png capture directory folder",
             Self::Peripherals => "serial link cable mobile adapter network dns relay",
-            Self::Files => "recent pinned rom files directory",
-            Self::Developer => "debugger symbols watchpoint breakpoint font memory workspace",
+            Self::Files => {
+                "recent pinned rom files directory settings configuration save states path folders"
+            }
+            Self::Developer => {
+                "debugger symbols watchpoint syntax color highlight instruction byte vram workspace"
+            }
+            Self::Exceptions => {
+                "debugger break on breakpoint pause source ld b,b opcode halt bug cpu invalid inaccessible vram oam dma lcd vblank inc dec echo uninitialized wram hram locked ram mbc mapper cartridge sgb transfer packet"
+            }
         };
         let haystack = format!("{} {keywords}", self.label()).to_lowercase();
         query
@@ -261,6 +289,11 @@ mod tests {
         assert!(!Action::OpenRom.available(true, true));
         assert!(Action::Settings.available(false, true));
         assert!(SettingsCategory::System.matches("boot model"));
+        assert!(SettingsCategory::General.matches("FAST-forward speed"));
+        assert!(SettingsCategory::Video.matches("blur"));
+        assert!(SettingsCategory::Developer.matches("syntax color"));
+        assert!(SettingsCategory::Exceptions.matches("break on VRAM"));
+        assert!(SettingsCategory::Files.matches("save states"));
         assert!(!SettingsCategory::Audio.matches("boot"));
     }
 }

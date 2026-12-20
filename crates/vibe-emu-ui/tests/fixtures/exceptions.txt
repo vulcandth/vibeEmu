@@ -1,0 +1,14 @@
+# Instruction that triggered each exception on BGB 1.6.6 (see scripts/check_debugger_stops.py).
+# Settings key       BGB setting            System  Entry  Origin
+ld_b_b              DebugSrcBrk            DMG     0300   0302
+echo_ram            DebugEcho              DMG     0310   0310
+uninitialized_ram   DebugWRAMbreak         DMG     0320   0323
+locked_ram          DebugSramBreak         DMG     0330   0330
+mapper_write        DebugMBCaddr           DMG     0340   0347
+lcd_off             DebugDisableLCD        DMG     0350   0351
+halt_bug            DebugHaltBugBreak      DMG     0360   0367
+oam_inc_dec         DebugInc16OAMBreak     DMG     0370   0374
+blocked_vram        DebugVRAMbreak         DMG     0380   0385
+sgb_packet          DebugSgbStartBreak     SGB     0390   0399
+oam_dma             DebugOAMDMABreak       DMG     03A0   FF85
+invalid_opcode      InvalidOpBreak         DMG     02C0   02C0

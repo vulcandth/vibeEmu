@@ -279,14 +279,6 @@ impl ExternalClockPending {
     }
 }
 
-pub struct PendingTimestamp(pub AtomicU32);
-
-impl Default for PendingTimestamp {
-    fn default() -> Self {
-        Self(AtomicU32::new(0))
-    }
-}
-
 pub struct SlaveReadyState(pub AtomicU32);
 
 impl Default for SlaveReadyState {
@@ -316,50 +308,16 @@ impl SlaveReadyState {
     }
 }
 
-// Legacy type alias for main.rs compatibility
-pub type NetworkState = LinkState;
-
-pub struct TransferCondvar(pub Mutex<()>, pub std::sync::Condvar);
-
-impl Default for TransferCondvar {
-    fn default() -> Self {
-        Self(Mutex::new(()), std::sync::Condvar::new())
-    }
+/// Emulation and the network worker share only the serial line signals.
+#[derive(Clone, Default)]
+pub struct Signals {
+    pub external_clock_pending: Arc<ExternalClockPending>,
+    pub slave_ready: Arc<SlaveReadyState>,
+    pub timestamp: Arc<AtomicU32>,
 }
 
 pub struct NetworkLinkPort {
     state: Arc<Mutex<LinkState>>,
-    shared_timestamp: Arc<AtomicU32>,
-}
-
-impl NetworkLinkPort {
-    pub fn new(
-        state: Arc<Mutex<LinkState>>,
-        _external_clock_pending: Arc<ExternalClockPending>,
-        _transfer_condvar: Arc<TransferCondvar>,
-        timestamp: Arc<AtomicU32>,
-        _slave_ready: Arc<SlaveReadyState>,
-    ) -> Self {
-        Self {
-            state,
-            shared_timestamp: timestamp,
-        }
-    }
-
-    pub fn new_v2(
-        state: Arc<Mutex<LinkState>>,
-        timestamp: Arc<AtomicU32>,
-        _doublespeed: Arc<AtomicBool>,
-    ) -> Self {
-        Self {
-            state,
-            shared_timestamp: timestamp,
-        }
-    }
-
-    fn _get_timestamp(&self) -> u32 {
-        self.shared_timestamp.load(Ordering::Acquire)
-    }
 }
 
 impl LinkPort for NetworkLinkPort {
@@ -445,31 +403,49 @@ impl LinkPort for NetworkLinkPort {
     }
 }
 
-pub fn spawn_network_thread(
-    cmd_rx: mpsc::Receiver<LinkCommand>,
-    event_tx: cb::Sender<LinkEvent>,
-    external_clock_pending: Arc<ExternalClockPending>,
-    _pending_timestamp: Arc<PendingTimestamp>,
-    local_timestamp: Arc<AtomicU32>,
-    slave_ready: Arc<SlaveReadyState>,
-) -> (Arc<Mutex<LinkState>>, Arc<TransferCondvar>, Arc<AtomicU32>) {
-    let state = Arc::new(Mutex::new(LinkState::default()));
-    let state_clone = Arc::clone(&state);
-    let condvar = Arc::new(TransferCondvar::default());
-    let timestamp_clone = Arc::clone(&local_timestamp);
+/// Own the command/event pair and cable endpoint together. Removing a
+/// device drops its receiver, so a late connection cannot replace the
+/// next device or pause a different cartridge.
+pub struct Session {
+    pub commands: mpsc::Sender<LinkCommand>,
+    pub events: cb::Receiver<LinkEvent>,
+    state: Arc<Mutex<LinkState>>,
+}
 
-    thread::spawn(move || {
-        network_thread_main(
-            cmd_rx,
-            event_tx,
-            state_clone,
-            external_clock_pending,
-            slave_ready,
-            local_timestamp,
-        );
-    });
+impl Session {
+    pub(super) fn channels() -> (Self, mpsc::Receiver<LinkCommand>, cb::Sender<LinkEvent>) {
+        let (commands, rx) = mpsc::channel();
+        let (tx, events) = cb::bounded(16);
+        (
+            Self {
+                commands,
+                events,
+                state: Default::default(),
+            },
+            rx,
+            tx,
+        )
+    }
 
-    (state, condvar, timestamp_clone)
+    pub fn spawn(signals: Signals) -> Self {
+        let (session, rx, tx) = Self::channels();
+        let network = Arc::clone(&session.state);
+        thread::spawn(move || network_thread_main(rx, tx, network, signals));
+        session
+    }
+
+    pub fn port(&self) -> NetworkLinkPort {
+        NetworkLinkPort {
+            state: Arc::clone(&self.state),
+        }
+    }
+}
+
+impl Drop for Session {
+    fn drop(&mut self) {
+        let _ = self.commands.send(LinkCommand::Disconnect);
+        let _ = self.commands.send(LinkCommand::Shutdown);
+    }
 }
 
 fn send_packet(stream: &mut TcpStream, packet: &BgbPacket) -> bool {
@@ -710,15 +686,17 @@ fn drain_packets(rx_buf: &mut Vec<u8>) -> Vec<BgbPacket> {
     packets
 }
 
-#[allow(clippy::too_many_arguments)]
 fn network_thread_main(
     cmd_rx: mpsc::Receiver<LinkCommand>,
     event_tx: cb::Sender<LinkEvent>,
     state: Arc<Mutex<LinkState>>,
-    external_clock_pending: Arc<ExternalClockPending>,
-    slave_ready: Arc<SlaveReadyState>,
-    timestamp: Arc<AtomicU32>,
+    signals: Signals,
 ) {
+    let Signals {
+        external_clock_pending,
+        slave_ready,
+        timestamp,
+    } = signals;
     let mut listener: Option<TcpListener> = None;
     let mut stream: Option<TcpStream> = None;
     let mut pending_connect: Option<PendingConnect> = None;

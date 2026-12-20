@@ -48,6 +48,62 @@ The [profiling examples](https://github.com/vulcandth/vibeEmu/blob/main/docs/PER
 measure audio queue throughput and emulator speed. The two that run games
 take a path to your own ROM.
 
+## Inspecting the LCD and bus
+
+The workspace core adds detailed tracing alongside the CPU observer.
+These additions require a build from this checkout. For a published
+crate, use its versioned API documentation.
+
+Run `cargo run -p vibe-emu-core --example trace` from the workspace to
+locate a scroll write and inspect the next available scanline. The
+[example](https://github.com/vulcandth/vibeEmu/blob/main/crates/vibe-emu-core/examples/trace.rs)
+uses a six-byte program and runs as a documentation test.
+
+- `gb.inspect().lcd_position()` returns the internal line and dot, or
+  `None` while the LCD is off. The internal line can differ from LY.
+- During visible HBlank, `gb.inspect().line_timing()` reports the first
+  HBlank dot and the output dot for each of the 160 pixels. Check
+  `reconstructed` before relying on individual pixel clocks. Some lines
+  use the transfer scheduler’s stall model instead of FIFO timestamps.
+- `gb.set_trace_observer(...)` installs a synchronous callback for
+  `debug::TraceEvent`. CPU reads and control flow include LCD positions.
+  CPU and DMA writes include the mapped byte before the write and the
+  driven value. A blocked write or register mask can make the final
+  contents differ. The observer excludes debugger peeks and edits.
+
+Keep only the observations you need in caller-owned storage. Pass
+`None` to detach. The existing `set_cpu_observer` stream is independent.
+The [desktop Event Viewer](https://github.com/vulcandth/vibeEmu/blob/main/docs/DEBUGGER.md#trace-the-water-effect)
+uses these observations to match a scroll write with its instruction
+and location on a scanline.
+
+### Optional debugger checks and audio
+
+These additions also require the workspace core. They add no runtime
+dependencies. Start with `gb.set_exception_watchpoints([(Exception::BlockedVram, 1)])`
+using `vibe_emu_core::watchpoints::Exception`. Give each rule its own ID
+across both exception and ordinary watchpoints. Check `step().hit` or
+`RunStop::Watchpoint` for the first hit, including the instruction PC
+when available. Pass `[]` to remove just the exception checks.
+
+Enable `Exception::UninitializedRam` before running or reset to start
+tracking. `gb.inspect().tracking_ram_writes()` is false after loading a
+state, which lacks per-byte write history. `gb.edit().jump(address)`
+explicitly redirects execution and releases a sleeping or locked CPU.
+
+Call `gb.set_audio_monitor(Some([false; 4]))` to collect up to 4,096
+samples of the four channels at the output sample rate. Read
+`gb.inspect().audio_monitor()` for the samples, timers and channel levels.
+Each sample contains four values from 0 to 15 in pulse 1, pulse 2, wave
+and noise order. Capture works without a sound device. Set a flag to
+true to mute that channel in the host mix. The captured values and
+game registers remain unchanged. Pass `None` to detach.
+
+When comparing recordings with 0.1.0, you may hear a difference during
+HALT on monochrome models. In 0.1.0, batched playback sometimes sampled
+a different channel level than single-stepping. The workspace core keeps
+the same sample timing with or without a passive debugger attached.
+
 ## Migrating from 0.0.2
 
 Version 0.1.0 raises the minimum Rust version from 1.85 to 1.88. `GameBoy`
@@ -102,7 +158,7 @@ the buffer API for checkpoints.
 | Installed boot image | Retained, overlay disabled | Retained, overlay enabled if supplied | Existing image must match saved identity |
 | Cartridge and clock | Retains mapper, SRAM and RTC | Resets mapper controls, retains SRAM and RTC | Restores saved mapper, SRAM and RTC, keeps current file paths |
 | Controller input | Released | Released | Restores saved input. Use `restore_buttons` to reconcile physical controllers without a synthetic edge. |
-| Link, audio and debugger | Keeps endpoint, audio connection, observers and watchpoint rules | Same as soft reset | Restores the saved portable link stub. Keeps current audio connection, CPU/serial observers and watchpoint rules. External link sessions reject checkpoint operations. |
+| Link, audio and debugger | Keeps endpoint, audio connection, observers and watchpoint rules | Same as soft reset | Restores the saved portable link stub. Keeps current audio connection, CPU, trace and serial observers and watchpoint rules. External link sessions reject checkpoint operations. |
 | SGB display | Preserves command-host mode or borrowed border | Same as soft reset | Validates host mode and restores saved display state |
 
 A one-shot SGB scanline observation ends on reset or restore. Clocks, frame

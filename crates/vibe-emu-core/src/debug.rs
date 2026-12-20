@@ -5,6 +5,11 @@
 //! consumes device read effects or triggers a watchpoint. Physical regions
 //! expose their backing bytes independently of the active mapping.
 //!
+//! To observe a running machine, [trace the bus](GameBoy::set_trace_observer),
+//! [monitor the mixer](GameBoy::set_audio_monitor) or
+//! [stop at a hardware condition](GameBoy::set_exception_watchpoints).
+//! Use [`Editor::jump`] to resume at a different address.
+//!
 //! ```
 //! use vibe_emu_core::{GameBoy, Model, debug::Region};
 //!
@@ -26,7 +31,7 @@ use crate::{
 };
 use std::fmt;
 
-pub use crate::apu::ApuDebugState;
+pub use crate::apu::{ApuDebugState, AudioMonitor};
 pub use crate::mmu::{Sgb2BusCycle, Sgb2BusPins};
 pub use crate::sgb::SgbLcdEvent;
 
@@ -122,6 +127,23 @@ pub struct VideoSnapshot {
     pub native_color: bool,
 }
 
+/// Output schedule for one completed LCD scanline, available during HBlank.
+/// All positions count LCD dots from zero at the start of the line.
+/// See [`Inspector::line_timing`] and the [scroll example](GameBoy::set_trace_observer).
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct LineTiming {
+    /// Visible line (0–143).
+    pub line: u8,
+    /// True if pixel clocks were reconstructed from the scheduler's scroll,
+    /// window and sprite stalls. False for a complete set of FIFO timestamps.
+    pub reconstructed: bool,
+    /// First HBlank dot. This varies with fine scrolling, window and OBJ fetches.
+    pub hblank: u16,
+    /// Output dot for each of the 160 visible pixels, from left to right.
+    /// Gaps between consecutive entries are fetch stalls.
+    pub pixels: [u16; 160],
+}
+
 /// Serial state between CPU steps.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct SerialSnapshot {
@@ -188,6 +210,14 @@ pub struct SgbSnapshot {
 pub struct Inspector<'a>(pub(crate) &'a GameBoy);
 
 impl<'a> Inspector<'a> {
+    /// Whether the debugger has a complete write history since reset for
+    /// [`crate::watchpoints::Exception::UninitializedRam`]. Enabling this
+    /// check on a running machine or loading a save state leaves the history
+    /// unavailable until reset. See [`GameBoy::set_exception_watchpoints`].
+    pub fn tracking_ram_writes(&self) -> bool {
+        self.0.mmu.watchpoints.tracking_ram()
+    }
+
     /// Snapshot of CPU registers and execution status.
     pub fn cpu(self) -> CpuSnapshot {
         let c = &self.0.cpu;
@@ -296,6 +326,24 @@ impl<'a> Inspector<'a> {
             native_color: p.is_cgb_native_mode(),
         }
     }
+    /// Internal scanline and zero-based dot, including blanking. Returns
+    /// `None` while LCDC.7 is off. The internal line may differ from LY,
+    /// including near the end of VBlank. For the position at a bus strobe
+    /// use [`GameBoy::set_trace_observer`].
+    pub fn lcd_position(self) -> Option<(u8, u16)> {
+        self.0.mmu.ppu.lcd_position()
+    }
+    /// Inspect the current line once transfer has finished. Returns `None`
+    /// outside visible HBlank or while the LCD is starting or completing
+    /// a deferred render. [`LineTiming::reconstructed`] distinguishes
+    /// scheduler estimates from complete monochrome FIFO timestamps.
+    ///
+    /// Poll at instruction boundaries and retain the lines you need. The
+    /// [scroll example](GameBoy::set_trace_observer) shows how to obtain a
+    /// schedule and compare it with [`Self::lcd_position`].
+    pub fn line_timing(self) -> Option<LineTiming> {
+        self.0.mmu.ppu.line_timing()
+    }
     /// Four 0x00RRGGBB colors from one of eight CGB BG or OBJ palettes.
     pub fn color_palette(self, object: bool, palette: u8) -> Option<[u32; 4]> {
         let p = &self.0.mmu.ppu;
@@ -312,6 +360,11 @@ impl<'a> Inspector<'a> {
     /// Snapshot of power, DAC, length counters and channel activity for the four sound channels.
     pub fn audio(self) -> ApuDebugState {
         self.0.mmu.apu.debug_state()
+    }
+    /// Current mixer inputs and recent sample history when the host has
+    /// enabled [audio monitoring](GameBoy::set_audio_monitor).
+    pub fn audio_monitor(self) -> Option<AudioMonitor<'a>> {
+        self.0.mmu.apu.monitor()
     }
     /// Serial registers and pending external transfer.
     pub fn serial(self) -> SerialSnapshot {
@@ -486,8 +539,34 @@ impl Editor<'_> {
             .and_then(|s| s.get_mut(offset..)?.get_mut(..bytes.len()))
             .ok_or(RegionError { region, offset })?;
         dest.copy_from_slice(bytes);
+        m.watchpoints.ram_patch(region, offset, bytes.len());
         Ok(())
     }
+    /// Redirect the next instruction fetch, discarding any prefetched opcode
+    /// and releasing HALT, STOP or illegal-opcode lockup without ticking the
+    /// machine. The current memory mapping and pending interrupts are preserved.
+    /// For an edit that keeps the CPU asleep, use [`Self::set_register`].
+    ///
+    /// # Examples
+    ///
+    /// ```
+    /// use vibe_emu_core::GameBoy;
+    ///
+    /// let mut gb = GameBoy::default();
+    /// gb.edit().write(0xff80, 0x76).unwrap(); // HALT in high RAM
+    /// gb.edit().jump(0xff80);
+    /// gb.step();
+    /// assert!(gb.inspect().cpu().halted);
+    /// let before = gb.elapsed_dots();
+    /// gb.edit().jump(0xff90);
+    /// assert!(!gb.inspect().cpu().halted);
+    /// assert_eq!(gb.inspect().cpu().pc, 0xff90);
+    /// assert_eq!(gb.elapsed_dots(), before);
+    /// ```
+    pub fn jump(&mut self, address: u16) {
+        self.0.cpu.debug_jump(address, &mut self.0.mmu);
+    }
+
     /// Change a register pair without executing an instruction.
     pub fn set_register(&mut self, register: Register, value: u16) {
         let c = &mut self.0.cpu;
@@ -565,6 +644,82 @@ pub enum CpuEvent {
 /// forward records in caller-owned storage. Dropping the listener ends capture.
 pub type CpuObserver = Box<dyn FnMut(CpuEvent) + Send>;
 
+/// Device driving a memory write. DMA transfers have a source address
+/// instead of a CPU instruction.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[non_exhaustive]
+pub enum WriteOrigin {
+    /// CPU strobe, including interrupt entry and denied writes.
+    Cpu {
+        /// Instruction responsible, absent during interrupt entry.
+        pc: Option<u16>,
+    },
+    /// Sprite DMA, with the source address of this byte.
+    OamDma(u16),
+    /// CGB general or HBlank DMA, with the source address of this byte.
+    VideoDma(u16),
+}
+
+/// A write observed before it reaches the destination. The passive peek
+/// includes read masks on I/O ports. The driven byte may differ from the
+/// final contents, for example on a write to DIV or a blocked VRAM access.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct MemoryWrite {
+    /// Elapsed machine dots, on the same clock as [`CpuEvent::Bus`].
+    /// This timestamp remains available with the LCD disabled.
+    pub dot: u64,
+    /// Source and, for the CPU, instruction context.
+    pub origin: WriteOrigin,
+    /// Logical destination.
+    pub address: u16,
+    /// Mapped byte immediately before the write, using [`Inspector::peek`] semantics.
+    /// DMA reports the previous byte at the actual destination, including
+    /// the selected VRAM bank, even when CPU access is blocked.
+    pub previous: u8,
+    /// Value driven onto the bus.
+    pub value: u8,
+    /// Internal LCD line and dot at the strobe, absent when the LCD is off.
+    pub lcd_position: Option<(u8, u16)>,
+}
+
+/// A single event on the detailed debugger timeline. Each bus strobe is
+/// reported once. CPU writes appear as [`Self::Write`] with the old value.
+/// See [`GameBoy::set_trace_observer`] for an example that filters writes.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[non_exhaustive]
+pub enum TraceEvent {
+    /// An instruction, read, branch or interrupt from the CPU observer stream.
+    Cpu {
+        /// CPU observation with its elapsed-dot timestamp.
+        event: CpuEvent,
+        /// Internal LCD line and dot when the event occurred. Absent while
+        /// the LCD is off, including the read that fetches the next opcode.
+        lcd_position: Option<(u8, u16)>,
+    },
+    /// CPU or DMA write at the destination bus, before side effects.
+    Write(MemoryWrite),
+    /// The CPU has committed to interrupt entry, before the internal
+    /// cycles and stack writes. Pair with [`CpuEvent::Interrupt`] for the
+    /// actual duration and vector, which arbitration can still change.
+    InterruptStart {
+        /// Elapsed LCD dots at the start of entry.
+        dot: u64,
+        /// Internal LCD line and dot. Absent while the LCD is off.
+        lcd_position: Option<(u8, u16)>,
+    },
+}
+
+/// Optional synchronous listener for a CPU and DMA timeline.
+/// Install or detach it with [`GameBoy::set_trace_observer`].
+pub type TraceObserver = Box<dyn FnMut(TraceEvent) + Send>;
+
+// Transient host state. Do not put the observer clock into save states or
+// make emulation depend on whether a debugger is attached.
+pub(crate) struct TraceListener {
+    pub(crate) sink: TraceObserver,
+    pub(crate) dot: u64,
+}
+
 /// Per-machine callback for events in a requested SGB1 scanline.
 pub type SgbLcdObserver = Box<dyn FnMut(SgbLcdEvent) + Send>;
 
@@ -577,6 +732,42 @@ impl GameBoy {
     pub fn observe_sgb_line(&mut self, line: u8, observer: SgbLcdObserver) -> bool {
         self.mmu.ppu.observe_sgb_line(line, observer)
     }
+    /// Capture four-channel [mixer input](Inspector::audio_monitor) at the
+    /// audio sample rate, even with no stereo consumer (default 44,100 Hz).
+    /// Pass `Some([false; 4])` to listen normally, or set individual entries
+    /// to true to mute pulse 1, pulse 2, wave or noise on the host. This
+    /// changes only future output. Game-visible registers are unaffected.
+    ///
+    /// Changing the mix preserves history. Reset, restore and reconnecting
+    /// audio start a new history while retaining the mix. Pass `None` to
+    /// release the history and resume listening to all four channels.
+    ///
+    /// # Examples
+    ///
+    /// Capture a pulse while it is muted. This works without a sound device.
+    ///
+    /// ```
+    /// use vibe_emu_core::{Cartridge, GameBoy};
+    ///
+    /// let mut gb = GameBoy::default();
+    /// gb.load_cart(Cartridge::from_bytes(vec![0; 32 * 1024])); // NOPs
+    /// gb.set_audio_monitor(Some([true, false, false, false]));
+    /// gb.edit().write(0xff11, 0x80).unwrap(); // 50% pulse duty
+    /// gb.edit().write(0xff12, 0xf0).unwrap(); // maximum volume
+    /// gb.edit().write(0xff13, 0xd6).unwrap();
+    /// gb.edit().write(0xff14, 0x86).unwrap(); // trigger pulse 1
+    /// gb.run_for_dots(8192);
+    ///
+    /// let monitor = gb.inspect().audio_monitor().unwrap();
+    /// assert!(monitor.muted[0]);
+    /// assert_eq!(monitor.samples().map(|s| s[0]).max(), Some(15));
+    /// gb.set_audio_monitor(None);
+    /// assert!(gb.inspect().audio_monitor().is_none());
+    /// ```
+    pub fn set_audio_monitor(&mut self, muted: Option<[bool; 4]>) {
+        self.mmu.apu.set_monitor(muted);
+    }
+
     /// Observe SB writes and completed outgoing bytes without connecting a
     /// link peer. Reset and restore preserve the listener; pass `None` to detach.
     pub fn set_serial_observer(&mut self, observer: Option<crate::serial::SerialObserver>) {
@@ -588,7 +779,29 @@ impl GameBoy {
     pub fn set_cpu_observer(&mut self, observer: Option<CpuObserver>) {
         self.mmu.observer = observer;
     }
-    /// Replace watchpoints and clear any pending hit. Bounded runs surface the first hit.
+    /// Trace CPU events and DMA writes with internal LCD coordinates.
+    /// Debugger peeks and edits are excluded. Independent of the CPU observer,
+    /// which keeps receiving the original [`CpuEvent`] stream including writes.
+    /// Reset and restore preserve both listeners. Pass `None` to detach.
+    /// The callback runs synchronously on the emulation thread. Keep a
+    /// bounded history or forward events without blocking that thread.
+    ///
+    /// # Examples
+    ///
+    /// Find the instruction that wrote to SCX and inspect a completed line.
+    ///
+    /// ```
+    #[doc = include_str!("../examples/trace.rs")]
+    /// ```
+    pub fn set_trace_observer(&mut self, observer: Option<TraceObserver>) {
+        self.mmu.trace_observer = observer.map(|sink| TraceListener {
+            sink,
+            dot: self.elapsed_dots(),
+        });
+    }
+    /// Replace address watchpoints and clear any pending hit.
+    /// [Exception rules](Self::set_exception_watchpoints) are preserved.
+    /// Bounded runs surface the first hit across both sets of rules.
     pub fn set_watchpoints(&mut self, points: Vec<crate::watchpoints::Watchpoint>) {
         self.mmu.watchpoints.set_watchpoints(points);
     }

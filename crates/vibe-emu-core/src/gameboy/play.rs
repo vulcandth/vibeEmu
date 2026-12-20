@@ -359,11 +359,13 @@ impl GameBoy {
     ///
     /// Calling this again redirects future samples to the new consumer. The
     /// previous consumer can still drain its queued frames. A rate of zero
-    /// produces no samples.
+    /// produces no samples. Calling this method clears the history of an
+    /// active [audio monitor](Self::set_audio_monitor) and keeps its mute mix.
     pub fn enable_audio(&mut self, sample_rate: u32) -> AudioConsumer {
         self.mmu.apu.enable_output(sample_rate)
     }
-    /// Disconnect audio output. Emulated sound hardware continues to run.
+    /// Disconnect stereo output. The emulated sound hardware and any
+    /// [audio monitor](Self::set_audio_monitor) continue at the configured rate.
     pub fn disable_audio(&mut self) {
         self.mmu.apu.disable_output();
     }

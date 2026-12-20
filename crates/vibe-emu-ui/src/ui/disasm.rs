@@ -315,28 +315,34 @@ fn decode_cb(op: u8) -> (String, u16) {
     (s, 2)
 }
 
-/// Display `len` bytes at offset `addr` as uppercase hex pairs, padding
-/// beyond the end of the slice with zeroes.
-pub fn format_bytes(mem: &[u8], addr: u16, len: u16) -> String {
-    let mut s = String::with_capacity(len as usize * 3);
-    for i in 0..len {
-        if i > 0 {
-            s.push(' ');
+/// The disassembler and memory selection use the same clipboard format.
+pub fn format_bytes(bytes: &[u8]) -> String {
+    use std::fmt::Write;
+    let mut result = String::with_capacity(bytes.len() * 3);
+    for &byte in bytes {
+        if !result.is_empty() {
+            result.push(' ');
         }
-        let b = mem.get(addr as usize + i as usize).copied().unwrap_or(0);
-        s.push_str(&format!("{b:02X}"));
+        let _ = write!(result, "{byte:02X}");
     }
-    s
+    result
 }
 
 /// Index the visible memory image, preserving known entry points even when a
 /// linear interpretation of preceding data would skip over them.
-pub fn instruction_addresses(mem: &[u8], anchors: &[u16]) -> Vec<u16> {
+pub fn instruction_addresses(
+    mem: &[u8],
+    anchors: &[u16],
+    data: impl Fn(u16, u8) -> bool,
+) -> Vec<u16> {
     let mut result = Vec::new();
     let mut addr = 0usize;
     while addr < mem.len().min(0x10000) {
         result.push(addr as u16);
         let mut next = addr + super::code_data::sm83_instr_len(mem[addr]) as usize;
+        if data(addr as u16, mem[addr]) {
+            next = addr + 1;
+        }
         for &anchor in anchors {
             let anchor = anchor as usize;
             if addr < anchor && anchor < next {
@@ -393,7 +399,7 @@ mod tests {
     #[test]
     fn long_jump_and_last_address_are_always_indexed() {
         let mem = vec![0xcd; 0x10000];
-        let rows = instruction_addresses(&mem, &[0x8000, 0xffff]);
+        let rows = instruction_addresses(&mem, &[0x8000, 0xffff], |_, _| false);
         assert!(rows.contains(&0x8000));
         assert!(rows.contains(&0xffff));
         assert!(rows.windows(2).all(|r| r[0] < r[1]));

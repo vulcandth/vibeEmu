@@ -1,4 +1,7 @@
 //! Release contracts exercised through the supported library surface.
+#[path = "public_api/exceptions.rs"]
+mod exceptions;
+
 use std::{
     io::{Cursor, Read},
     sync::{Arc, Mutex},
@@ -190,6 +193,30 @@ fn installed_diagnostics_receive_cartridge_and_cpu_events() {
             "vibe_emu_core::apu",
             &["CH1 trigger", "CH1 hold_skip", "noise event=NR43"],
         );
+    }
+}
+
+#[test]
+fn explicit_debugger_jumps_leave_sleep_or_lockup_without_running_clocks() {
+    for opcode in [0x76, 0x10, 0xd3] {
+        let mut gb = machine(&[opcode, 0, 0x04]);
+        gb.edit().write(0xff00, 0x10).unwrap();
+        gb.step();
+        let before = gb.inspect().cpu();
+        assert!(before.halted || before.stopped || before.faulted);
+        let dots = gb.elapsed_dots();
+        gb.edit().jump(0x102);
+        assert_eq!(gb.elapsed_dots(), dots);
+        let cpu = gb.inspect().cpu();
+        assert!(!cpu.halted && !cpu.stopped && !cpu.faulted);
+        assert_eq!(
+            gb.step().kind,
+            StepKind::Instruction {
+                pc: 0x102,
+                opcode: 4
+            }
+        );
+        assert_eq!(gb.inspect().cpu().b, before.b.wrapping_add(1));
     }
 }
 
@@ -729,6 +756,430 @@ fn battery_sidecar_errors_are_visible_before_play() {
 }
 
 #[test]
+fn detailed_writes_preserve_machine_state_and_distinguish_dma() {
+    use vibe_emu_core::debug::{TraceEvent, WriteOrigin};
+    let setup = || {
+        let mut gb = machine(&[0x18, 0xfe]);
+        // Execute LD A,$C0 / LDH [$46],A / JR -2 from HRAM during DMA.
+        gb.edit()
+            .write_region(Region::HighRam, 0, &[0x3e, 0xc0, 0xe0, 0x46, 0x18, 0xfe])
+            .unwrap();
+        gb.edit().set_register(Register::PC, 0xff80);
+        gb.edit()
+            .write_region(Region::WorkRam(0), 0, &[0xa9; 160])
+            .unwrap();
+        gb.edit()
+            .write_region(Region::Oam, 0, &[0x16; 160])
+            .unwrap();
+        gb
+    };
+    let mut plain = setup();
+    let mut watched = setup();
+    let events = Arc::new(Mutex::new(Vec::new()));
+    let log = events.clone();
+    watched.set_trace_observer(Some(Box::new(move |e| {
+        if let TraceEvent::Write(write) = e {
+            log.lock().unwrap().push(write);
+        }
+    })));
+    let t = UNIX_EPOCH + Duration::from_secs(123);
+    let checkpoint = watched.save_state_at(t).unwrap();
+    watched.load_state(&checkpoint).unwrap();
+    plain.load_state(&checkpoint).unwrap();
+    plain.edit().write(0xc000, 0xa9).unwrap();
+    watched.edit().write(0xc000, 0xa9).unwrap();
+    assert_eq!(plain.run_for_dots(900), watched.run_for_dots(900));
+    assert_eq!(plain.inspect().cpu(), watched.inspect().cpu());
+    assert_eq!(plain.inspect().audio(), watched.inspect().audio());
+    assert_eq!(plain.inspect().timer(), watched.inspect().timer());
+    assert_eq!(plain.inspect().video(), watched.inspect().video());
+    assert_eq!(
+        plain.inspect().region(Region::Oam),
+        watched.inspect().region(Region::Oam)
+    );
+    // An observed run bypasses peripheral batching. One common batch
+    // refreshes the inactive APU scratch dividers saved in v1 states.
+    watched.set_trace_observer(None);
+    assert_eq!(plain.run_for_dots(1024), watched.run_for_dots(1024));
+    assert!(plain.save_state_at(t).unwrap() == watched.save_state_at(t).unwrap());
+    let events = events.lock().unwrap();
+    assert_eq!(events.len(), 161);
+    assert!(matches!(
+        events[0].origin,
+        WriteOrigin::Cpu {
+            pc: Some(0xff82),
+            ..
+        }
+    ));
+    assert_eq!((events[0].address, events[0].value), (0xff46, 0xc0));
+    for (i, e) in events[1..].iter().enumerate() {
+        assert_eq!(e.origin, WriteOrigin::OamDma(0xc000 + i as u16));
+        assert_eq!(
+            (e.address, e.previous, e.value),
+            (0xfe00 + i as u16, 0x16, 0xa9)
+        );
+        assert!(e.lcd_position.is_some());
+        assert_eq!(e.dot, events[1].dot + 4 * i as u64);
+    }
+}
+
+#[test]
+fn detailed_trace_samples_the_bus_without_replacing_the_cpu_observer() {
+    use vibe_emu_core::debug::{TraceEvent, WriteOrigin};
+    for color in [false, true] {
+        let mut rom = vec![0; 0x8000];
+        rom[0x143] = 0x80;
+        let mut gb = GameBoy::with_cartridge(
+            Model::from_cgb_flag(color),
+            Cartridge::from_bytes(rom),
+            None,
+        )
+        .unwrap();
+        let timeline = Arc::new(Mutex::new(Vec::new()));
+        let cpu = Arc::new(Mutex::new(Vec::new()));
+        let log = timeline.clone();
+        gb.set_trace_observer(Some(Box::new(move |e| log.lock().unwrap().push(e))));
+        let log = cpu.clone();
+        gb.set_cpu_observer(Some(Box::new(move |e| log.lock().unwrap().push(e))));
+
+        // Run NOPs from WRAM, each a single fetch exactly at the boundary.
+        // Check line transitions against the PPU before the access, including
+        // the irregular first line after LCD startup.
+        gb.edit().write(0xff40, 0).unwrap();
+        gb.edit()
+            .write_region(Region::WorkRam(0), 0, &[0; 512])
+            .unwrap();
+        gb.edit().set_register(Register::PC, 0xc000);
+        for i in 0..360 {
+            if i == 2 {
+                gb.edit().write(0xff40, 0x91).unwrap();
+            }
+            let expected = gb.inspect().lcd_position();
+            let before = gb.elapsed_dots();
+            gb.run_for_dots(1);
+            let mut events = timeline.lock().unwrap();
+            assert_eq!(
+                events[0],
+                TraceEvent::Cpu {
+                    event: CpuEvent::Bus {
+                        address: 0xc000 + i,
+                        pc: Some(0xc000 + i),
+                        value: 0,
+                        write: false,
+                        dot: before
+                    },
+                    lcd_position: expected,
+                }
+            );
+            assert_eq!(expected.is_some(), i >= 2);
+            let mut plain = cpu.lock().unwrap();
+            assert_eq!(plain.len(), events.len());
+            for (event, trace) in plain.drain(..).zip(events.drain(..)) {
+                let TraceEvent::Cpu { event: traced, .. } = trace else {
+                    panic!("unexpected write")
+                };
+                assert_eq!(event, traced);
+            }
+        }
+        assert!(gb.inspect().lcd_position().unwrap().0 >= 2);
+
+        // LD A,0 / LDH [$40],A / NOP. The write itself has a position,
+        // but no beam exists at the following opcode fetch.
+        gb.edit()
+            .write_region(Region::HighRam, 0, &[0x3e, 0, 0xe0, 0x40, 0])
+            .unwrap();
+        gb.edit().set_register(Register::PC, 0xff80);
+        for _ in 0..3 {
+            gb.run_for_dots(1);
+        }
+        let events = timeline.lock().unwrap();
+        let plain = cpu.lock().unwrap();
+        assert_eq!(plain.len(), events.len());
+        let mut writes = 0;
+        for (old, new) in plain.iter().zip(events.iter()) {
+            match new {
+                TraceEvent::Cpu {
+                    event,
+                    lcd_position,
+                } => {
+                    assert_eq!(old, event);
+                    if matches!(
+                        event,
+                        CpuEvent::Bus {
+                            address: 0xff84,
+                            ..
+                        }
+                    ) {
+                        assert_eq!(*lcd_position, None);
+                    }
+                }
+                TraceEvent::Write(w) => {
+                    writes += 1;
+                    assert_eq!(w.address, 0xff40);
+                    assert_eq!(w.origin, WriteOrigin::Cpu { pc: Some(0xff82) });
+                    assert!(w.lcd_position.is_some());
+                    assert_eq!(
+                        *old,
+                        CpuEvent::Bus {
+                            address: w.address,
+                            pc: Some(0xff82),
+                            value: 0,
+                            write: true,
+                            dot: w.dot
+                        }
+                    );
+                }
+                _ => panic!("unexpected observation {new:?}"),
+            }
+        }
+        assert_eq!(writes, 1);
+        drop(plain);
+        drop(events);
+        gb.set_trace_observer(None);
+        let count = timeline.lock().unwrap().len();
+        gb.run_for_dots(1);
+        assert_eq!(timeline.lock().unwrap().len(), count);
+        assert!(cpu.lock().unwrap().len() > count);
+    }
+}
+
+#[test]
+fn dma_timestamps_use_machine_dots_even_without_an_lcd_beam() {
+    use vibe_emu_core::debug::{TraceEvent, WriteOrigin};
+    // Start either an OAM transfer or one CGB general DMA block using
+    // LD A,n / LDH [n],A. Execution from HRAM remains possible during OAM DMA.
+    for (color, video, port, start, count, cadence) in [
+        (false, false, 0x46, 0xc0, 160, 4),
+        (true, false, 0x46, 0xc0, 160, 4),
+        (true, true, 0x55, 0, 16, 2),
+    ] {
+        let mut rom = vec![0; 0x8000];
+        rom[0x143] = 0x80;
+        let mut gb = GameBoy::with_cartridge(
+            Model::from_cgb_flag(color),
+            Cartridge::from_bytes(rom),
+            None,
+        )
+        .unwrap();
+        let log = Arc::new(Mutex::new(Vec::new()));
+        let events = log.clone();
+        gb.set_trace_observer(Some(Box::new(move |e| {
+            if let TraceEvent::Write(write) = e {
+                events.lock().unwrap().push(write);
+            }
+        })));
+        gb.reset();
+        gb.edit().write(0xff40, 0).unwrap();
+        gb.edit()
+            .write_region(Region::HighRam, 0, &[0x3e, start, 0xe0, port, 0x18, 0xfe])
+            .unwrap();
+        gb.edit().set_register(Register::PC, 0xff80);
+        let data = std::array::from_fn::<_, 160, _>(|i| i as u8);
+        gb.edit()
+            .write_region(Region::WorkRam(0), 0, &data)
+            .unwrap();
+        let target = if video {
+            // A passive DMA trace must read the selected bank, even during
+            // the transfer. Give both banks a different previous value.
+            gb.edit()
+                .write_region(Region::VideoRam(0), 0, &[0x77; 16])
+                .unwrap();
+            gb.edit().write(0xff4f, 1).unwrap();
+            for (reg, byte) in [(0xff51, 0xc0), (0xff52, 0), (0xff53, 0), (0xff54, 0)] {
+                gb.edit().write(reg, byte).unwrap();
+            }
+            Region::VideoRam(1)
+        } else {
+            Region::Oam
+        };
+        let prior = data.map(|byte| !byte);
+        gb.edit().write_region(target, 0, &prior[..count]).unwrap();
+        let before = gb.elapsed_dots();
+        gb.run_for_dots(900);
+        assert_eq!(
+            &gb.inspect().region(target).unwrap()[..count],
+            &data[..count]
+        );
+        if video {
+            assert_eq!(
+                &gb.inspect().region(Region::VideoRam(0)).unwrap()[..16],
+                &[0x77; 16]
+            );
+        }
+        let writes = log.lock().unwrap();
+        assert_eq!(writes.len(), 1 + count);
+        assert_eq!(writes[0].dot, before + 16);
+        assert!(writes[1].dot >= writes[0].dot);
+        for (i, write) in writes[1..].iter().enumerate() {
+            let src = 0xc000 + i as u16;
+            assert_eq!(
+                write.origin,
+                if video {
+                    WriteOrigin::VideoDma(src)
+                } else {
+                    WriteOrigin::OamDma(src)
+                }
+            );
+            assert_eq!(
+                write.address,
+                (if video { 0x8000 } else { 0xfe00 }) + i as u16
+            );
+            assert_eq!((write.previous, write.value), (prior[i], data[i]));
+            assert!(write.lcd_position.is_none());
+            assert_eq!(write.dot, writes[1].dot + i as u64 * cadence);
+            assert!(write.dot < gb.elapsed_dots());
+        }
+    }
+}
+
+#[test]
+fn lcd_schedule_tracks_scroll_and_sprite_stalls_in_hblank_only() {
+    for color in [false, true] {
+        let mut rom = vec![0; 0x8000];
+        rom[0x143] = 0x80;
+        rom[0x100..0x102].copy_from_slice(&[0x18, 0xfe]);
+        let mut gb = GameBoy::with_cartridge(
+            Model::from_cgb_flag(color),
+            Cartridge::from_bytes(rom),
+            None,
+        )
+        .unwrap();
+        gb.edit().write(0xff40, 0).unwrap();
+        assert_eq!(gb.inspect().lcd_position(), None);
+        assert_eq!(gb.inspect().line_timing(), None);
+        gb.edit().write_region(Region::Oam, 0, &[0; 160]).unwrap();
+        gb.edit()
+            .write_region(Region::Oam, 0, &[18, 48, 1, 0])
+            .unwrap();
+        gb.edit().write(0xff43, 3).unwrap();
+        gb.edit().write(0xff40, 0x93).unwrap();
+        let mut lines = Vec::new();
+        for _ in 0..200 {
+            gb.run_for_dots(1);
+            let view = gb.inspect();
+            let (line, dot) = view.lcd_position().unwrap();
+            if let Some(schedule) = view.line_timing() {
+                assert_eq!(schedule.line, line);
+                assert_eq!(view.video().mode, 0);
+                assert!(dot >= schedule.hblank && dot < 456);
+                if line == 1 || line == 2 {
+                    assert!(
+                        schedule.pixels.windows(2).all(|w| w[0] < w[1]),
+                        "{color} {schedule:?}"
+                    );
+                    if lines
+                        .last()
+                        .is_none_or(|prev: &vibe_emu_core::debug::LineTiming| prev.line != line)
+                    {
+                        lines.push(schedule);
+                    }
+                }
+            }
+        }
+        assert_eq!(lines.len(), 2);
+        assert_eq!(lines[0].hblank, 255);
+        assert_eq!(lines[1].hblank, 263);
+        assert_eq!(lines[0].pixels[159] - lines[0].pixels[0], 159);
+        assert_eq!(lines[1].pixels[159] - lines[1].pixels[0], 167);
+        assert_eq!(lines[1].pixels[40] - lines[1].pixels[39], 9);
+        if color {
+            assert!(lines.iter().all(|l| l.reconstructed));
+            assert_eq!(lines[0].pixels[0], 95);
+        }
+    }
+}
+
+#[test]
+fn color_lcd_schedule_places_the_window_restart_at_wx_minus_seven() {
+    let capture = |window| {
+        let mut rom = vec![0; 0x8000];
+        rom[0x143] = 0x80;
+        rom[0x100..0x102].copy_from_slice(&[0x18, 0xfe]);
+        let mut gb = GameBoy::with_cartridge(Model::Agb, Cartridge::from_bytes(rom), None).unwrap();
+        for (address, value) in [
+            (0xff40, 0),
+            (0xff43, 3), // Fine scrolling delays output, not the window's X coordinate.
+            (0xff4a, 0),
+            (0xff4b, 47),
+            (0xff40, if window { 0xb1 } else { 0x91 }),
+        ] {
+            gb.edit().write(address, value).unwrap();
+        }
+        (0..200)
+            .find_map(|_| {
+                gb.step();
+                gb.inspect().line_timing().filter(|s| s.line == 2)
+            })
+            .expect("line 2 HBlank")
+    };
+    let bg = capture(false);
+    let window = capture(true);
+    assert!(window.reconstructed);
+    assert_eq!(window.hblank, bg.hblank + 6);
+    for (x, (base, actual)) in bg.pixels.into_iter().zip(window.pixels).enumerate() {
+        assert_eq!(actual, base + if x < 40 { 0 } else { 6 }, "pixel {x}");
+    }
+}
+
+#[test]
+fn detailed_trace_brackets_irq_entry_in_display_dots_at_both_speeds() {
+    use vibe_emu_core::debug::TraceEvent;
+
+    for fast in [false, true] {
+        let mut rom = vec![0; 0x8000];
+        rom[0x143] = 0x80;
+        // Switch to double speed if requested, then take VBlank after EI, NOP.
+        rom[0x100..0x108].copy_from_slice(&[0x3e, 1, 0xe0, 0x4d, 0x10, 0, 0xfb, 0]);
+        let mut gb = GameBoy::with_cartridge(
+            Model::from_cgb_flag(true),
+            Cartridge::try_from_bytes(rom).unwrap(),
+            None,
+        )
+        .unwrap();
+        if fast {
+            let setup = Breakpoint {
+                bank: BankMatch::Rom(0),
+                address: 0x106,
+            };
+            assert_eq!(
+                gb.run_until(70_224, &[setup]).stop,
+                RunStop::Breakpoint(setup)
+            );
+        } else {
+            gb.edit().set_register(Register::PC, 0x106);
+        }
+        assert_eq!(gb.inspect().cpu().double_speed, fast);
+        gb.edit().write(0xffff, 1).unwrap();
+        gb.edit().write(0xff0f, 1).unwrap();
+        let events = Arc::new(Mutex::new(Vec::new()));
+        let sink = events.clone();
+        gb.set_trace_observer(Some(Box::new(move |e| sink.lock().unwrap().push(e))));
+        gb.step();
+        let start = gb.elapsed_dots();
+        let step = gb.step();
+        assert_eq!(gb.inspect().cpu().pc, 0x40);
+        let events = events.lock().unwrap();
+        let marks: Vec<_> = events
+            .iter()
+            .filter_map(|e| match *e {
+                TraceEvent::InterruptStart { dot, .. } => Some(("entry", dot - start)),
+                TraceEvent::Cpu {
+                    event:
+                        CpuEvent::Interrupt {
+                            dot, vector: 0x40, ..
+                        },
+                    ..
+                } => Some(("vector", dot - start)),
+                _ => None,
+            })
+            .collect();
+        let cycle = if fast { 2 } else { 4 };
+        assert_eq!(step.dots, 6 * cycle);
+        assert_eq!(marks, [("entry", cycle), ("vector", 6 * cycle)]);
+    }
+}
+
+#[test]
 fn interrupt_entry_reports_the_stack_write_without_an_instruction_pc() {
     let mut gb = machine(&[0xfb, 0, 0]); // EI; NOP lets delayed IME become active.
     gb.edit().write(0xffff, 1).unwrap();
@@ -852,6 +1303,156 @@ fn reconnecting_audio_redirects_future_samples_and_allows_draining_the_old_queue
     let muted = gb.enable_audio(0);
     gb.run_for_dots(4096);
     assert!(muted.is_empty());
+}
+
+fn two_pulses() -> GameBoy {
+    let mut gb = machine(&[0x18, 0xfe]);
+    gb.edit().write(0xff26, 0).unwrap();
+    gb.edit().write(0xff26, 0x80).unwrap();
+    start_pulses(&mut gb);
+    gb
+}
+
+fn start_pulses(gb: &mut GameBoy) {
+    for (offset, value) in [
+        (0x24, 0x77),
+        (0x25, 0x12), // Pulse 1 on the left, pulse 2 on the right.
+        (0x11, 0x80),
+        (0x12, 0xf0),
+        (0x13, 0xd6),
+        (0x14, 0x86),
+        (0x16, 0x40),
+        (0x17, 0x70),
+        (0x18, 0x23),
+        (0x19, 0x87),
+    ] {
+        gb.edit().write(0xff00 | offset, value).unwrap();
+    }
+}
+
+#[test]
+fn a_muted_mix_starts_clean_after_apu_power_off_or_all_dacs_disconnecting() {
+    // Compare a continuously attached monitor to a newly attached one at
+    // the same sample phase. A stale high-pass filter leaves a transient.
+    for power_off in [false, true] {
+        let restart = |reconnect| {
+            let mut gb = two_pulses();
+            let queue = gb.enable_audio(44_100);
+            let drain = || std::iter::from_fn(|| queue.pop_stereo()).collect::<Vec<_>>();
+            let mute = Some([false, true, false, false]);
+            gb.set_audio_monitor(mute);
+            gb.run_for_dots(8192);
+            assert!(drain().iter().any(|&(l, _)| l != 0));
+            if power_off {
+                // A power cycle between samples must also clear the filter.
+                gb.edit().write(0xff26, 0).unwrap();
+                gb.edit().write(0xff26, 0x80).unwrap();
+            } else {
+                gb.edit().write(0xff12, 0).unwrap();
+                gb.edit().write(0xff17, 0).unwrap();
+                gb.run_for_dots(1024);
+                let silent = drain();
+                assert!(!silent.is_empty());
+                assert!(silent.into_iter().all(|pair| pair == (0, 0)));
+            }
+            if reconnect {
+                gb.set_audio_monitor(None);
+                gb.set_audio_monitor(mute);
+            }
+            start_pulses(&mut gb);
+            gb.run_for_dots(8192);
+            let samples = drain();
+            assert!(samples.iter().any(|&(l, _)| l != 0));
+            assert!(samples.iter().all(|&(_, r)| r == 0));
+            samples
+        };
+        assert_eq!(restart(false), restart(true), "power_off={power_off}");
+    }
+}
+
+#[test]
+fn audio_monitor_keeps_the_last_mixer_samples_with_or_without_a_device() {
+    let mut gb = two_pulses();
+    let mut device = two_pulses();
+    let mut plain = two_pulses();
+    let playback = device.enable_audio(44_100);
+    assert!(gb.inspect().audio_monitor().is_none());
+    gb.set_audio_monitor(Some([false; 4]));
+    device.set_audio_monitor(Some([true; 4]));
+    for machine in [&mut gb, &mut device, &mut plain] {
+        for _ in 0..8 {
+            machine.run_for_dots(70_224);
+        }
+    }
+    let m = gb.inspect().audio_monitor().unwrap();
+    assert_eq!(m.sample_rate, 44_100);
+    assert_eq!(m.samples().len(), 4096);
+    assert_eq!(m.period_values[..2], [0x6d6, 0x723]);
+    assert_eq!(m.levels[..2], [15, 7]);
+    assert_eq!(m.duty, [2, 1]);
+    assert!(m.samples().any(|s| s[0] == 15));
+    assert!(m.samples().any(|s| s[1] == 7));
+    assert!(m.samples().all(|s| s[2..] == [0, 0]));
+    assert!(
+        m.samples()
+            .eq(device.inspect().audio_monitor().unwrap().samples())
+    );
+    assert!(!playback.is_empty());
+    assert!(std::iter::from_fn(|| playback.pop_stereo()).all(|s| s == (0, 0)));
+    assert_eq!(gb.inspect().pcm_samples(), plain.inspect().pcm_samples());
+    assert_eq!(gb.inspect().audio(), plain.inspect().audio());
+    assert!(gb.save_state_at(UNIX_EPOCH).unwrap() == plain.save_state_at(UNIX_EPOCH).unwrap());
+    gb.enable_audio(0);
+    gb.run_for_dots(8192);
+    assert_eq!(gb.inspect().audio_monitor().unwrap().samples().len(), 0);
+}
+
+#[test]
+fn audio_monitor_mutes_only_the_host_and_survives_restore_without_stale_samples() {
+    let mut gb = two_pulses();
+    let mut plain = two_pulses();
+    let out = gb.enable_audio(48_000);
+    let reference = plain.enable_audio(48_000);
+    let muted = [true, false, false, false];
+    gb.set_audio_monitor(Some(muted));
+    for _ in 0..2 {
+        gb.run_for_dots(32_768);
+        plain.run_for_dots(32_768);
+        let trace = gb.inspect().audio_monitor().unwrap();
+        assert_eq!(trace.muted, muted);
+        assert_eq!(trace.sample_rate, 48_000);
+        assert_eq!(trace.samples().len(), out.len());
+        assert!(trace.samples().any(|s| s[0] != 0));
+        assert_eq!(gb.inspect().peek(0xff25), 0x12);
+        assert_eq!(gb.inspect().pcm_samples(), plain.inspect().pcm_samples());
+        assert!(std::iter::from_fn(|| out.pop_stereo()).all(|(l, _)| l == 0));
+        assert!(std::iter::from_fn(|| reference.pop_stereo()).any(|(l, r)| l != 0 && r != 0));
+        while reference.pop_stereo().is_some() {}
+        let state = gb.save_state_at(UNIX_EPOCH).unwrap();
+        assert!(state == plain.save_state_at(UNIX_EPOCH).unwrap());
+        gb.load_state(&state).unwrap();
+        plain.load_state(&state).unwrap();
+        assert_eq!(gb.inspect().audio_monitor().unwrap().samples().len(), 0);
+    }
+    gb.run_for_dots(4096);
+    plain.run_for_dots(4096);
+    assert!(std::iter::from_fn(|| out.pop_stereo()).any(|(l, r)| l == 0 && r != 0));
+    while out.pop_stereo().is_some() {}
+    while reference.pop_stereo().is_some() {}
+    gb.set_audio_monitor(None);
+    assert!(gb.inspect().audio_monitor().is_none());
+    gb.run_for_dots(4096);
+    plain.run_for_dots(4096);
+    assert!(!out.is_empty());
+    assert!(
+        std::iter::from_fn(|| out.pop_stereo()).eq(std::iter::from_fn(|| reference.pop_stereo()))
+    );
+    gb.set_audio_monitor(Some(muted));
+    gb.run_for_dots(4096);
+    gb.reset_power_on();
+    let m = gb.inspect().audio_monitor().unwrap();
+    assert_eq!(m.muted, muted);
+    assert_eq!(m.samples().len(), 0);
 }
 
 #[test]

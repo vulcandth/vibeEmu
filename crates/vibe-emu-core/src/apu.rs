@@ -14,6 +14,9 @@
 //! - Sweep calculation and overflow check timing
 //! - Various hardware quirk emulation for different CGB revisions
 
+mod monitor;
+pub use monitor::AudioMonitor;
+
 use std::cell::Cell;
 
 use crate::audio_queue::{AudioConsumer, AudioProducer, audio_queue};
@@ -843,6 +846,7 @@ pub struct Apu {
     sample_rate_reciprocal: u32,
     sample_timer_accum: u64,
     audio_out: Option<AudioProducer>,
+    monitor: Option<Box<monitor::Capture>>,
     pcm_samples: [u8; 4],
     pcm_active: [bool; 4],
     pcm_mask: [u8; 2],
@@ -942,7 +946,8 @@ state_fields!(Apu {
     sweep_addend, sweep_completed_addend, sweep_unshifted, sweep_instant_calc_done,
     ch1_restart_hold, ch1_restart_hold_skip, sweep_neg_used,
 } skip {
-    audio_out: Default::default(), hp_steady_left: Default::default(),
+    audio_out: Default::default(), monitor: Default::default(),
+    hp_steady_left: Default::default(),
     hp_steady_right: Default::default(),
 });
 
@@ -950,6 +955,7 @@ pub(crate) struct OutputState {
     sample_rate: u32,
     speed_factor: f32,
     audio_out: Option<AudioProducer>,
+    monitor: Option<Box<monitor::Capture>>,
 }
 
 impl std::fmt::Debug for Apu {
@@ -1468,6 +1474,9 @@ impl Apu {
         self.hp_prev_output_right = 0.0;
         self.hp_steady_left = false;
         self.hp_steady_right = false;
+        if let Some(monitor) = &mut self.monitor {
+            monitor.reset_filters();
+        }
         self.pcm12 = 0;
         self.pcm34 = 0;
         self.pcm_dirty = false;
@@ -1616,6 +1625,7 @@ impl Apu {
             sample_rate_reciprocal: ((1u64 << 32) / 44_100) as u32,
             sample_timer_accum: 0,
             audio_out: None,
+            monitor: None,
             pcm_samples: [0; 4],
             pcm_active: [false; 4],
             pcm_mask: [0xFF; 2],
@@ -1713,6 +1723,7 @@ impl Apu {
             sample_rate: self.sample_rate,
             speed_factor: self.speed_factor,
             audio_out: self.audio_out.take(),
+            monitor: self.monitor.take(),
         }
     }
 
@@ -1724,6 +1735,10 @@ impl Apu {
         self.hp_steady_left = false;
         self.hp_steady_right = false;
         self.audio_out = state.audio_out;
+        self.monitor = state.monitor;
+        if let Some(monitor) = &mut self.monitor {
+            monitor.clear();
+        }
     }
 
     /// Inspect stored register/channel state without advancing audio or consuming
@@ -3703,16 +3718,47 @@ impl Apu {
     }
 
     /// Advance a HALT interval certified by `halt_idle_dots`.
-    fn advance_halt_idle(&mut self, dots: u16, double_speed: bool) {
+    fn advance_halt_idle(&mut self, dots: u16, step_dots: u16) {
         self.advance_quiet(dots);
-        // tick_steps adds one bookkeeping cycle per original M-cycle call.
-        let calls = dots / if double_speed { 2 } else { 4 };
+        // tick_steps adds one bookkeeping cycle per original tick call.
+        let calls = dots / step_dots;
         self.cpu_cycles = self.cpu_cycles.wrapping_add(u64::from(calls - 1));
     }
 
-    /// Run an integral number of halted CPU M-cycles. Audio events need not
-    /// wake the CPU, so handle them locally instead of revisiting every device.
+    /// Match the interrupt sampling boundaries in CPU single-stepping. From
+    /// the second idle M-cycle on, DMG ticks in halves. Even with no IRQ,
+    /// those boundaries affect which pipeline value reaches a mixer sample.
     pub(crate) fn run_halt_steps(
+        &mut self,
+        dots: u16,
+        cpu_div: u16,
+        dot_div: u16,
+        double_speed: bool,
+        first: bool,
+    ) {
+        if self.cgb_mode() {
+            self.run_cpu_mcycles(dots, cpu_div, dot_div, double_speed);
+            return;
+        }
+        debug_assert!(!double_speed);
+        // Queued instruction ticks are full M-cycles, so finish them before
+        // changing the interval. A HALT batch always includes at least two.
+        self.flush_cpu_ticks();
+        let prefix = if first {
+            self.run_cpu_tick_steps_now(4, cpu_div, 4, dot_div, 4, false);
+            4
+        } else {
+            0
+        };
+        self.run_cpu_intervals::<false, 2>(
+            dots - prefix,
+            cpu_div.wrapping_add(prefix),
+            dot_div.wrapping_add(prefix),
+        );
+    }
+
+    /// Queue or run a sequence of full CPU M-cycles.
+    pub(crate) fn run_cpu_mcycles(
         &mut self,
         dots: u16,
         cpu_div: u16,
@@ -3730,43 +3776,50 @@ impl Apu {
         // Clock mode cannot change inside a queued interval. Specialize once
         // per batch so its inner deadline/replay loop uses fixed clock ratios.
         if double_speed {
-            self.run_machine_cycles_at_speed::<true>(dots, cpu_div, dot_div);
+            self.run_cpu_intervals::<true, 2>(dots, cpu_div, dot_div);
         } else {
-            self.run_machine_cycles_at_speed::<false>(dots, cpu_div, dot_div);
+            self.run_cpu_intervals::<false, 4>(dots, cpu_div, dot_div);
         }
     }
 
-    fn run_machine_cycles_at_speed<const DOUBLE_SPEED: bool>(
+    fn run_cpu_intervals<const DOUBLE_SPEED: bool, const STEP_DOTS: u16>(
         &mut self,
         mut dots: u16,
         mut cpu_div: u16,
         mut dot_div: u16,
     ) {
         let double_speed = DOUBLE_SPEED;
-        let m_dots = if double_speed { 2 } else { 4 };
-        debug_assert_eq!(dots % m_dots, 0);
+        let cpu_steps = STEP_DOTS << u32::from(double_speed);
+        debug_assert_eq!(dots % STEP_DOTS, 0);
         while dots != 0 {
-            let idle = self.halt_idle_dots(cpu_div, double_speed).min(dots) / m_dots * m_dots;
+            let idle = self.halt_idle_dots(cpu_div, double_speed).min(dots) / STEP_DOTS * STEP_DOTS;
             // Constant outputs may span audio samples, so retain that cheaper
             // path when it reaches farther than projection between samples.
             let unobserved = if idle == dots {
                 0
             } else {
-                self.unobserved_dots(cpu_div, double_speed).min(dots) / m_dots * m_dots
+                self.unobserved_dots(cpu_div, double_speed).min(dots) / STEP_DOTS * STEP_DOTS
             };
-            if unobserved >= 4 * m_dots && unobserved > idle {
-                self.advance_unobserved::<DOUBLE_SPEED>(unobserved);
+            if unobserved >= 4 * STEP_DOTS && unobserved > idle {
+                self.advance_unobserved::<STEP_DOTS>(unobserved);
                 dots -= unobserved;
                 cpu_div = cpu_div.wrapping_add(unobserved << u32::from(double_speed));
                 dot_div = dot_div.wrapping_add(unobserved);
                 continue;
             }
-            let consumed = if idle >= 2 * m_dots {
-                self.advance_halt_idle(idle, double_speed);
+            let consumed = if idle >= 2 * STEP_DOTS {
+                self.advance_halt_idle(idle, STEP_DOTS);
                 idle
             } else {
-                self.run_cpu_tick_steps_now(m_dots, cpu_div, 4, dot_div, m_dots, double_speed);
-                m_dots
+                self.run_cpu_tick_steps_now(
+                    STEP_DOTS,
+                    cpu_div,
+                    cpu_steps,
+                    dot_div,
+                    STEP_DOTS,
+                    double_speed,
+                );
+                STEP_DOTS
             };
             dots -= consumed;
             cpu_div = cpu_div.wrapping_add(consumed << u32::from(double_speed));
@@ -3845,11 +3898,16 @@ impl Apu {
         }
         let span = 1u16 << if double_speed { 13 } else { 12 };
         let dots = (span - 1 - (cpu_div & (span - 1))) >> u32::from(double_speed);
-        if self.audio_out.is_none() || self.sample_rate == 0 {
+        if !self.samples_observed() || self.sample_rate == 0 {
             return dots;
         }
         let before_sample = self.dots_before_sample();
         dots.min(before_sample.min(u32::from(u16::MAX)) as u16)
+    }
+
+    #[inline]
+    fn samples_observed(&self) -> bool {
+        self.audio_out.is_some() || self.monitor.is_some()
     }
 
     #[inline]
@@ -3870,17 +3928,15 @@ impl Apu {
         quotient + u32::from(numerator - quotient * self.sample_rate >= self.sample_rate)
     }
 
-    fn advance_unobserved<const DOUBLE_SPEED: bool>(&mut self, dots: u16) {
+    fn advance_unobserved<const STEP_DOTS: u16>(&mut self, dots: u16) {
         self.synchronize_waveforms();
         self.quiet_dots = 0;
-        let m_dots = if DOUBLE_SPEED { 2 } else { 4 };
-        // Only three pipeline latches survive. In double speed the oldest is
-        // the output one M-cycle before the end; the other two are the final
-        // output. Normal speed replaces all three with the final output.
-        // Project to that penultimate observation, then advance one last
-        // M-cycle to restore both output latches and per-call wave flags.
+        // Two-dot ticks (DMG HALT and CGB double speed) leave the previous
+        // output in the oldest of three pipeline latches. Four-dot ticks
+        // replace all three. Project to the penultimate observation, then
+        // restore both the output latches and per-call wave flags.
         // Samples, DIV edges, sweep and bus effects were excluded by the caller.
-        let prefix_ticks = i32::from((dots - m_dots) / 2);
+        let prefix_ticks = i32::from((dots - STEP_DOTS) / 2);
         if self.nr52 & 0x80 != 0 {
             self.lf_div ^= ((dots / 2) & 1) as u8;
             self.ch1.clock_2mhz(prefix_ticks);
@@ -3888,17 +3944,17 @@ impl Apu {
             self.ch3.step(prefix_ticks as u32, &self.wave_ram);
             self.clock_noise_channel_2mhz(prefix_ticks);
         }
-        if DOUBLE_SPEED {
+        if STEP_DOTS == 2 {
             self.tick_output_pipelines_fixed::<3>();
         }
         if self.nr52 & 0x80 != 0 {
-            self.ch1.clock_2mhz(i32::from(m_dots / 2));
-            self.ch2.clock_2mhz(i32::from(m_dots / 2));
-            self.ch3.step(u32::from(m_dots / 2), &self.wave_ram);
-            self.clock_noise_channel_2mhz(i32::from(m_dots / 2));
+            self.ch1.clock_2mhz(i32::from(STEP_DOTS / 2));
+            self.ch2.clock_2mhz(i32::from(STEP_DOTS / 2));
+            self.ch3.step(u32::from(STEP_DOTS / 2), &self.wave_ram);
+            self.clock_noise_channel_2mhz(i32::from(STEP_DOTS / 2));
         }
-        self.tick_output_pipelines(m_dots);
-        let calls = dots / m_dots;
+        self.tick_output_pipelines(STEP_DOTS);
+        let calls = dots / STEP_DOTS;
         self.cpu_cycles = self
             .cpu_cycles
             .wrapping_add(u64::from(dots) + u64::from(calls));
@@ -4037,7 +4093,7 @@ impl Apu {
         if self.sample_timer_accum < sample_period {
             return;
         }
-        if self.audio_out.is_none() {
+        if !self.samples_observed() {
             // Keep both divisors constant: the ordinary clock reduces to a
             // mask, while SGB retains its exact SNES-derived sample phase.
             // A runtime u64 remainder here requires software division on ARM11.
@@ -4058,21 +4114,37 @@ impl Apu {
         let sample_period = u64::from(self.model.clock_hz());
         while self.sample_timer_accum >= sample_period {
             self.sample_timer_accum -= sample_period;
-            let (left, right) = self.mix_output();
-            self.push_samples(left, right);
+            if self.audio_out.is_some() {
+                let (left, right) = self.mix_output();
+                self.push_samples(left, right);
+            } else {
+                // A viewer without a host queue only needs the digital inputs.
+                self.sample_mixer();
+            }
         }
     }
 
+    /// Tap the delayed mixer inputs once per sample. PCM register reads
+    /// use different timing and are unsuitable for monitoring playback.
+    fn sample_mixer(&mut self) -> [u8; 4] {
+        let samples = [
+            self.ch1.current_sample(),
+            self.ch2.current_sample(),
+            self.ch3.current_sample(),
+            self.ch4.current_sample(),
+        ];
+        if let Some(monitor) = &mut self.monitor {
+            monitor.push(samples);
+        }
+        samples
+    }
+
     fn mix_output(&mut self) -> (i16, i16) {
+        let [out1, out2, out3, out4] = self.sample_mixer();
         let dacs_on = self.ch1.dac_enabled
             || self.ch2.dac_enabled
             || self.ch3.dac_enabled
             || self.ch4.dac_enabled;
-
-        let out1 = self.ch1.current_sample();
-        let out2 = self.ch2.current_sample();
-        let out3 = self.ch3.current_sample();
-        let out4 = self.ch4.current_sample();
 
         // Digital zero is a positive analog level only while the DAC is on.
         // A disabled DAC contributes analog zero, even if another DAC keeps
@@ -4088,40 +4160,6 @@ impl Apu {
         let ch3 = dac_output(out3, self.ch3.dac_enabled);
         let ch4 = dac_output(out4, self.ch4.dac_enabled);
 
-        let mut left = 0i16;
-        let mut right = 0i16;
-
-        if self.nr51 & 0x10 != 0 {
-            left += ch1;
-        }
-        if self.nr51 & 0x01 != 0 {
-            right += ch1;
-        }
-        if self.nr51 & 0x20 != 0 {
-            left += ch2;
-        }
-        if self.nr51 & 0x02 != 0 {
-            right += ch2;
-        }
-        if self.nr51 & 0x40 != 0 {
-            left += ch3;
-        }
-        if self.nr51 & 0x04 != 0 {
-            right += ch3;
-        }
-        if self.nr51 & 0x80 != 0 {
-            left += ch4;
-        }
-        if self.nr51 & 0x08 != 0 {
-            right += ch4;
-        }
-
-        let left_vol = ((self.nr50 >> 4) & 0x07) + 1;
-        let right_vol = (self.nr50 & 0x07) + 1;
-
-        let left_sample = left * left_vol as i16 * VOLUME_FACTOR;
-        let right_sample = right * right_vol as i16 * VOLUME_FACTOR;
-
         if !dacs_on {
             self.hp_prev_input_left = 0.0;
             self.hp_prev_output_left = 0.0;
@@ -4129,44 +4167,92 @@ impl Apu {
             self.hp_prev_output_right = 0.0;
             self.hp_steady_left = false;
             self.hp_steady_right = false;
-            (0, 0)
-        } else {
-            self.dc_block(left_sample, right_sample)
+            if let Some(monitor) = &mut self.monitor {
+                monitor.reset_filters();
+            }
+            return (0, 0);
         }
+        let channels = [ch1, ch2, ch3, ch4];
+        let (left, right) = Self::stereo_mix(channels, self.nr51, self.nr50);
+        let full_mix = self.dc_block(left, right);
+        if let Some(monitor) = &mut self.monitor
+            && monitor.routes != 0xff
+        {
+            let audible = Self::stereo_mix(channels, self.nr51 & monitor.routes, self.nr50);
+            return monitor.filter(audible, self.hp_coef);
+        }
+        full_mix
+    }
+
+    #[inline]
+    fn stereo_mix([ch1, ch2, ch3, ch4]: [i16; 4], routes: u8, volume: u8) -> (i16, i16) {
+        let mut left = 0i16;
+        let mut right = 0i16;
+
+        if routes & 0x10 != 0 {
+            left += ch1;
+        }
+        if routes & 0x01 != 0 {
+            right += ch1;
+        }
+        if routes & 0x20 != 0 {
+            left += ch2;
+        }
+        if routes & 0x02 != 0 {
+            right += ch2;
+        }
+        if routes & 0x40 != 0 {
+            left += ch3;
+        }
+        if routes & 0x04 != 0 {
+            right += ch3;
+        }
+        if routes & 0x80 != 0 {
+            left += ch4;
+        }
+        if routes & 0x08 != 0 {
+            right += ch4;
+        }
+
+        let left_vol = ((volume >> 4) & 0x07) + 1;
+        let right_vol = (volume & 0x07) + 1;
+
+        let left_sample = left * left_vol as i16 * VOLUME_FACTOR;
+        let right_sample = right * right_vol as i16 * VOLUME_FACTOR;
+        (left_sample, right_sample)
+    }
+
+    #[inline]
+    fn filter_sample(
+        input: i16,
+        coefficient: f32,
+        prev_input: &mut f32,
+        prev_output: &mut f32,
+        steady: &mut bool,
+    ) -> i16 {
+        let input = input as f32;
+        let same_input = input.to_bits() == prev_input.to_bits();
+        if !(*steady && same_input) {
+            let output = input - *prev_input + coefficient * *prev_output;
+            // Bit equality preserves signed zero as well as subnormals.
+            // Do not memoize exceptional results from a malformed state.
+            *steady = same_input && output.to_bits() == prev_output.to_bits() && output.is_finite();
+            *prev_input = input;
+            *prev_output = output;
+        }
+        round_pcm_sample(*prev_output)
     }
 
     fn dc_block(&mut self, left: i16, right: i16) -> (i16, i16) {
-        #[inline]
-        fn filter_sample(
-            input: i16,
-            coefficient: f32,
-            prev_input: &mut f32,
-            prev_output: &mut f32,
-            steady: &mut bool,
-        ) -> i16 {
-            let input = input as f32;
-            let same_input = input.to_bits() == prev_input.to_bits();
-            if !(*steady && same_input) {
-                let output = input - *prev_input + coefficient * *prev_output;
-                // Bit equality preserves signed zero as well as subnormals.
-                // Do not memoize exceptional results from a malformed state.
-                *steady =
-                    same_input && output.to_bits() == prev_output.to_bits() && output.is_finite();
-                *prev_input = input;
-                *prev_output = output;
-            }
-            round_pcm_sample(*prev_output)
-        }
-
         (
-            filter_sample(
+            Self::filter_sample(
                 left,
                 self.hp_coef,
                 &mut self.hp_prev_input_left,
                 &mut self.hp_prev_output_left,
                 &mut self.hp_steady_left,
             ),
-            filter_sample(
+            Self::filter_sample(
                 right,
                 self.hp_coef,
                 &mut self.hp_prev_input_right,
@@ -4178,6 +4264,9 @@ impl Apu {
 
     /// Set the audio output sample rate in Hz.
     pub fn set_sample_rate(&mut self, rate: u32) {
+        if let Some(monitor) = &mut self.monitor {
+            monitor.clear();
+        }
         self.sample_rate = rate;
         self.sample_rate_reciprocal = ((1u64 << 32) / u64::from(rate.max(2))) as u32;
         self.sample_timer_accum = 0;

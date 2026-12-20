@@ -174,7 +174,16 @@ cargo run -p vibe-emu-ui -- path/to/rom.gb
 cargo run -p vibe-emu-ui --release -- path/to/rom.gb
 ```
 
-The release build provides significantly better emulation performance and is recommended for playing games.
+For an included game with matching debugger symbols, run
+
+```bash
+cargo run --locked --release -p vibe-emu-ui -- examples/cloudrise/Cloudrise.gb --model cgb
+```
+
+The [demo](examples/cloudrise/) and [debugger fixture](crates/vibe-emu-ui/tests/fixtures/commands.asm)
+are ready to use. RGBDS 1.0.0 is only needed to rebuild or verify them
+with `python3 scripts/check_desktop_roms.py`. Append `--debug` to the
+launch command to open the debugger paused at startup.
 
 ## Troubleshooting
 
@@ -275,6 +284,45 @@ cargo test -p vibe-emu-core
 cargo test -- --nocapture
 ```
 
+### Core API documentation
+
+For each core change, check what callers observe, even when the Rust
+signatures stay the same. Update the affected Rustdoc and any examples
+in the [core README](crates/vibe-emu-core/README.md). Use a runnable
+example to show how to use a feature or handle a subtle case. The
+[trace example](crates/vibe-emu-core/examples/trace.rs) doubles as a
+doctest for `GameBoy::set_trace_observer` and needs no external ROM.
+
+From the workspace root, check the links and public documentation,
+then run the examples.
+
+```sh
+cargo rustdoc --locked -p vibe-emu-core --lib -- -D warnings -D missing-docs -D rustdoc::broken-intra-doc-links
+cargo test --locked -p vibe-emu-core --doc
+```
+
+Repeat both commands with `--no-default-features`, then with
+`--all-features`. Put the feature flag immediately after
+`-p vibe-emu-core`. Open `target/doc/vibe_emu_core/index.html` to
+review the rendered pages.
+
+### Desktop UI checks
+
+The ordinary desktop tests can run without a display. The optional
+[screenshot check](docs/screenshots/README.md#reproduce-the-gallery)
+needs a wgpu adapter. On Ubuntu, `libvulkan1` and `mesa-vulkan-drivers`
+provide a software renderer for headless hosts. To compare references
+and build the same offline gallery as Linux CI, run
+
+```bash
+VIBE_UI_COMPARE=1 cargo test --locked -p vibe-emu-ui --bin vibe-emu-ui visual_tests::screenshots -- --ignored --exact --nocapture
+python3 scripts/build_desktop_gallery.py
+```
+
+The PNGs and `vibeEmu-gallery.html` appear in `target/ui-screenshots/`.
+For the independent BGB checks, see
+[debugger verification](docs/DEBUGGER.md#check-the-debugger-against-bgb).
+
 ### Code Formatting
 
 Format code according to Rust style guidelines:
@@ -297,6 +345,13 @@ Use the last [published crate](https://crates.io/crates/vibe-emu-core/versions)
 as the starting point for release notes and migration advice. A version that
 only appeared in a development manifest is not a release.
 
+The desktop builds against the workspace core. Its new
+[trace, audio and exception APIs](crates/vibe-emu-core/README.md#inspecting-the-lcd-and-bus)
+are additions since `core-v0.1.0`. Check compatibility before choosing
+the next version. Under [Cargo’s pre-1.0 conventions](https://doc.rust-lang.org/cargo/reference/semver.html),
+compatible additions can ship in the same `0.1.x` line. A breaking
+change would start a new line such as `0.2.0`.
+
 1. Check out the tested commit on `main` with a clean working tree. Check
    `cargo package --list --locked -p vibe-emu-core` for missing fixtures or
    unintended files. Run `cargo publish --dry-run --locked -p vibe-emu-core`.
@@ -310,12 +365,12 @@ only appeared in a development manifest is not a release.
    This checks the unoptimized build and catches missing files that a local
    ROM cache or the workspace's development profile can hide.
 3. Once approved for publication, create and verify a signed, annotated Git
-   tag for the version in the core manifest. For 0.1.0, run
-   `git tag -s core-v0.1.0 -m 'vibe-emu-core 0.1.0'` and
-   `git verify-tag core-v0.1.0`. Confirm the tag points at the tested commit.
+   tag named `core-v<version>` for the new version in the core manifest.
+   Use `git tag -s` and `git verify-tag`. Confirm the tag points at the
+   tested commit.
 4. From that same commit, use an authorized crates.io account to run
    `cargo publish --locked -p vibe-emu-core`. Check that crates.io lists the
-   version, then push that tag with `git push origin refs/tags/core-v0.1.0`.
+   version, then push that tag with `git push origin refs/tags/core-v<version>`.
    Check the signature on GitHub and the API docs on docs.rs.
 
 ## Manual Release Binary Workflows (GitHub Actions)
@@ -346,7 +401,10 @@ The repository includes manually triggered workflows for release binaries:
   - ARM64 builds require the GitHub-hosted `ubuntu-24.04-arm` runner (public-repo ARM runner availability required)
   - Build output: `target/<target>/release/vibe-emu-ui`
   - Uploaded artifact: `vibeEmu-linux-<target>` as `dist/vibeEmu-linux-<target>.tar.gz`
-    containing `vibeEmu`, `LICENSE`, and `THIRD_PARTY_LICENSES.md`
+    containing `vibeEmu`, `LICENSE`, `THIRD_PARTY_LICENSES.md`, a desktop launcher
+    and hicolor icons. To install locally, place `vibeEmu` in a directory on
+    `PATH` such as `~/.local/bin` and merge the archive’s `share/` into
+    `~/.local/share/` (or `$XDG_DATA_HOME/` if set).
 - **macOS**
   - Targets: `x86_64-apple-darwin`, `aarch64-apple-darwin` (combined into a universal app)
   - Build output: `vibeEmu.app/Contents/MacOS/vibeEmu`
@@ -358,7 +416,10 @@ The repository includes manually triggered workflows for release binaries:
 
 - Windows icon embedding is handled by `crates/vibe-emu-ui/build.rs` using
   `gfx/vibeEmu.ico`.
-- macOS app bundle icon is generated from `gfx/vibeEmu_512px.png`.
+- macOS uses the app bundle icon generated from `gfx/vibeEmu_512px.png`.
+  The executable installs the Dock icon and native menus through AppKit.
+- Linux packages `gfx/app_icons/png/` with a launcher matching the
+  Wayland application ID, `com.vibeemu.vibeemu`.
 - To refresh generated icon files after updating the source image, run:
 
 ```bash
@@ -375,10 +436,10 @@ Then commit updated files under `gfx/` before running release workflows.
 
 ## Dependency updates and license report
 
-Keep `eframe`, `egui_dock`, and every platform-specific `wgpu` dependency on
-compatible releases. Currently `egui_dock` 0.21 requires egui 0.36, so the
-desktop uses `eframe` 0.36.2 and `wgpu` 30. Upgrade to egui 0.37 only when
-a compatible docking release is available.
+The desktop uses `eframe` 0.38 and `egui_dock` 0.23. The player and
+screenshot tests both use `wgpu` 30 through `eframe::wgpu`. Keep these
+versions compatible. Review the [desktop previews](docs/screenshots/) when
+updating the renderer, fonts or widgets.
 
 After updating dependency manifests, run `cargo update` and validate with
 `cargo deny --locked check`. The audit includes test dependencies used to
@@ -386,7 +447,9 @@ fetch and unpack ROMs.
 
 CI regenerates the workspace, core, desktop, mobile and mobile-sys reports with
 cargo-about 0.8.4. Use the same version and commit the updated reports with
-dependency changes.
+dependency changes. The desktop executable embeds its own report at compile
+time. **Help → Third-party licenses** works even when the executable is
+moved away from the files in the archive.
 
 ```bash
 cargo install cargo-about --version 0.8.4 --locked

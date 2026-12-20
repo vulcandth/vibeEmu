@@ -1,0 +1,679 @@
+use super::*;
+
+#[test]
+fn sound_viewer_listening_mix_is_reversible_and_never_follows_a_hidden_tab() {
+    let mut s = Desktop::new();
+    s.size = desktop::DEVELOP;
+    s.app.ui_config.preferences.workspace = Workspace::Develop;
+    s.stop(DebuggerPauseReason::Manual);
+    s.settle();
+    let mix = |s: &Desktop| {
+        s.commands
+            .try_iter()
+            .filter_map(|cmd| match cmd {
+                EmuCommand::AudioMonitor(value) => Some(value),
+                _ => None,
+            })
+            .collect::<Vec<_>>()
+    };
+    assert!(mix(&s).is_empty());
+    s.app.inspect_panel(&s.ctx, Panel::Sound);
+    s.settle();
+    assert_eq!(mix(&s), [Some([false; 4])]);
+    s.sound_samples();
+    s.click("Mute");
+    assert_eq!(mix(&s), [Some([true, false, false, false])]);
+    s.click("Solo");
+    assert_eq!(mix(&s), [Some([false, true, true, true])]);
+    s.click("Solo");
+    assert_eq!(mix(&s), [Some([true, false, false, false])]);
+    s.click("Reset mix");
+    assert_eq!(mix(&s), [Some([false; 4])]);
+    s.click("1024 samples");
+    s.click("4096 samples");
+    s.click("Freeze");
+    s.click("Solo");
+    s.click("Restore layout");
+    s.settle();
+    s.click("Memory");
+    assert_eq!(mix(&s), [Some([false, true, true, true]), None]);
+    s.app.inspect_panel(&s.ctx, Panel::Sound);
+    s.settle();
+    assert_eq!(mix(&s), [Some([false; 4])]);
+    s.label("4096 samples");
+}
+
+#[test]
+fn sound_links_select_complete_ranges_and_reuse_the_existing_recording() {
+    let mut s = Desktop::new();
+    s.size = desktop::DEVELOP;
+    s.app.ui_config.preferences.workspace = Workspace::Develop;
+    s.stop(DebuggerPauseReason::Manual);
+    s.app.inspect_panel(&s.ctx, Panel::Events);
+    s.settle();
+    s.record();
+    s.sound_samples();
+    let open = |s: &mut Desktop, channel: &str| {
+        s.app.inspect_panel(&s.ctx, Panel::Sound);
+        s.settle();
+        let point = s.label(channel) + vec2(100.0, 58.0);
+        s.click_button(point, egui::PointerButton::Secondary);
+    };
+    open(&mut s, "Wave");
+    s.click("Show wave RAM");
+    assert_eq!(s.app.memory.selection.bounds(), (0xff30, 0xff3f));
+    open(&mut s, "Pulse 2");
+    s.click("Show registers in Memory");
+    assert_eq!(s.app.memory.selection.bounds(), (0xff16, 0xff19));
+    open(&mut s, "Noise");
+    s.click("Watch writes…");
+    s.label("FF20-FF23");
+    assert!(s.app.watchpoints.points().is_empty());
+    open(&mut s, "Pulse 1");
+    s.click("Filter writes in Event Viewer");
+    s.label("FF10-FF14");
+    s.label("Clear filter");
+}
+
+#[test]
+fn a_watchpoint_installed_in_the_editor_stops_at_the_responsible_instruction() {
+    let mut s = Desktop::new();
+    s.size = desktop::DEVELOP;
+    s.stop(DebuggerPauseReason::Manual);
+    s.app.ui_config.preferences.workspace = Workspace::Develop;
+    s.app.watchpoints.prepare(0xff43..=0xff43, true);
+    s.app.inspect_panel(&s.ctx, Panel::Watchpoints);
+    s.settle();
+    s.click("Add");
+    s.click("Disable");
+    s.click("Read");
+    s.click("Update");
+    let points = s.app.watchpoints.points();
+    assert_eq!(points.len(), 1);
+    assert!(points[0].on_read && points[0].on_write && !points[0].enabled);
+    s.click("Read");
+    s.click("Update");
+    s.click("Enable");
+    let hit = {
+        let mut gb = s.app.gb.lock().unwrap();
+        (0..3)
+            .find_map(|_| {
+                if let RunStop::Watchpoint(hit) = gb.run_until_frame(140_448).stop {
+                    Some(hit)
+                } else {
+                    None
+                }
+            })
+            .expect("Cloudrise writes to SCX")
+    };
+    assert_eq!(hit.addr, 0xff43);
+    assert_eq!(hit.id, points[0].id);
+    s.stop((&hit).into());
+    let snap = s.app.debugger_snapshot.as_ref().unwrap();
+    assert_ne!(hit.pc, Some(snap.cpu.pc));
+    assert_eq!(s.app.debugger_state.take_pending_scroll(snap), hit.pc);
+
+    // The last selected rule can differ from the one that caused a stop.
+    // Disable the actual hit without disturbing the other rule or editor.
+    s.app.watchpoints.prepare(0xff44..=0xff44, true);
+    s.settle();
+    s.click("Add");
+    let status = s.app.debugger_status();
+    let menu = |s: &mut Desktop| s.click_button(s.label(&status), egui::PointerButton::Secondary);
+    menu(&mut s);
+    s.click("Disable this watchpoint");
+    let points = s.app.watchpoints.points();
+    assert!(!points[0].enabled && points[1].enabled);
+    assert!(s.app.paused);
+    s.label("Disable");
+    let run_frame = || s.app.gb.lock().unwrap().run_until_frame(140_448).stop;
+    assert_eq!(run_frame(), RunStop::Frame);
+    menu(&mut s);
+    s.click("Enable this watchpoint");
+    assert!(s.app.watchpoints.get(hit.id).unwrap().enabled);
+    s.app.inspect_panel(&s.ctx, Panel::Memory);
+    s.settle();
+    menu(&mut s);
+    s.click("Edit watchpoint…");
+    assert_eq!(s.app.develop_layout.maximized, Some(Panel::Watchpoints));
+    s.click("Delete");
+    let remaining = s.app.watchpoints.points();
+    assert_eq!(remaining.len(), 1);
+    assert_eq!(remaining[0].range, 0xff44..=0xff44);
+    assert!(!s.app.watchpoints.reveal(hit.id));
+    assert!(!s.app.watchpoints.set_enabled(hit.id, true));
+}
+
+#[test]
+fn video_memory_jump_keeps_the_selected_address_and_the_hardware_bank() {
+    let mut s = Desktop::new();
+    s.size = desktop::DEVELOP;
+    s.stop(DebuggerPauseReason::Manual);
+    s.app.ui_config.preferences.workspace = Workspace::Develop;
+    s.app.inspect_panel(&s.ctx, Panel::Video);
+    s.settle();
+    let bank = s.app.gb.lock().unwrap().inspect().video().bank;
+    s.click("Show tile");
+    s.label("0:$8800");
+    s.click("Show in memory");
+    assert_eq!(s.app.memory.selection.cursor, 0x8800);
+    assert_eq!(s.app.develop_layout.compact_panel, Panel::Memory);
+    assert_eq!(s.app.gb.lock().unwrap().inspect().video().bank, bank);
+}
+
+#[test]
+fn tool_links_keep_play_compact_until_the_user_explicitly_docks() {
+    let mut s = Desktop::new();
+    let app = &mut s.app;
+    for panel in Panel::INSPECTORS {
+        app.inspect_panel(&s.ctx, panel);
+        app.inspect_panel(&s.ctx, panel);
+        assert!(app.develop_layout.is_detached(panel));
+        assert!(app.develop_layout.dock.find_tab(&panel).is_none());
+    }
+    assert_eq!(app.develop_layout.floating_panels(), Panel::INSPECTORS);
+    app.show_memory(&s.ctx, 0x9800);
+    app.apply_panel_window_changes(&s.ctx);
+    assert!(app.develop_layout.is_detached(Panel::Memory));
+    assert_eq!(app.ui_config.preferences.workspace, Workspace::Play);
+    app.develop_layout.pending_float = Some(Panel::Memory);
+    app.develop_layout.pending_focus = Some(Panel::Memory);
+    app.apply_panel_window_changes(&s.ctx);
+    assert_eq!(app.ui_config.preferences.workspace, Workspace::Develop);
+    assert!(!app.develop_layout.is_detached(Panel::Memory));
+    assert_eq!(app.develop_layout.compact_panel, Panel::Memory);
+    app.develop_layout.set_detached(Panel::Video, false);
+    app.inspect_panel(&s.ctx, Panel::Video);
+    assert_eq!(app.develop_layout.maximized, Some(Panel::Video));
+    app.show_memory(&s.ctx, 0x8000);
+    app.apply_panel_window_changes(&s.ctx);
+    assert_eq!(app.develop_layout.maximized, None);
+    assert_eq!(app.develop_layout.compact_panel, Panel::Memory);
+}
+
+#[test]
+fn dragging_a_tool_rearranges_the_workspace_and_survives_restoration() {
+    let mut screen = Desktop::new();
+    screen.app.ui_config.preferences.workspace = Workspace::Develop;
+    screen.size = desktop::DEVELOP;
+    screen.stop(DebuggerPauseReason::Manual);
+    screen.settle();
+    let start = screen.label("Video");
+    let target = screen.label("Game preview");
+    screen.drag(start, target, 24);
+    let layout = &mut screen.app.develop_layout;
+    let video = layout.dock.find_tab(&Panel::Video).unwrap();
+    assert_eq!(
+        video.node_path(),
+        layout.dock.find_tab(&Panel::Game).unwrap().node_path()
+    );
+    assert_ne!(
+        video.node_path(),
+        layout.dock.find_tab(&Panel::Memory).unwrap().node_path()
+    );
+    layout.save(true).unwrap();
+    let restored = develop_layout::DevelopLayout::load(
+        screen.app.ui_config_path.with_file_name("workspace.json"),
+    );
+    assert_eq!(restored.dock.find_tab(&Panel::Video), Some(video));
+}
+
+#[test]
+fn address_shortcut_pauses_a_live_disassembly_and_focuses_the_field() {
+    let mut s = Desktop::new();
+    s.stop(DebuggerPauseReason::Manual);
+    s.app
+        .start_run(Default::default(), execution::RunMode::Continue);
+    s.shortcut(egui::Modifiers::COMMAND, egui::Key::G);
+    assert!(!s.app.paused, "Play without debug tools stays in Play");
+    s.app.ui_config.preferences.workspace = Workspace::Develop;
+    s.size = desktop::DEVELOP;
+    s.settle();
+    assert!(s.app.action_enabled(Action::GoToAddress));
+    s.shortcut(egui::Modifiers::COMMAND, egui::Key::G);
+    assert!(s.app.paused);
+    s.pass(vec![Event::Text("0224".to_owned())]);
+    assert_eq!(s.app.goto_disasm_input, "0224");
+    s.key(egui::Key::Enter);
+    assert_eq!(s.app.debugger_state.cursor().unwrap().addr, 0x0224);
+    assert!(s.app.goto_disasm_input.is_empty());
+    s.shortcut(egui::Modifiers::COMMAND, egui::Key::F);
+    s.pass(vec![Event::Text("3E".to_owned())]);
+    assert_eq!(s.app.memory.search.as_deref(), Some("3E"));
+}
+
+#[test]
+fn debugger_links_keep_the_combined_window_and_select_invalid_input() {
+    let mut s = Desktop::new();
+    s.stop(DebuggerPauseReason::Manual);
+    s.app.show_debugger = true;
+    s.view = View::Debugger;
+    s.size = vec2(580.0, 430.0);
+    s.settle();
+    s.shortcut(egui::Modifiers::COMMAND, egui::Key::G);
+    s.pass(vec![Event::Text("missing".to_owned())]);
+    s.key(egui::Key::Enter);
+    s.label("Unknown symbol or address: missing");
+    s.pass(vec![Event::Text("Flight".to_owned())]);
+    s.key(egui::Key::Enter);
+    assert!(s.app.goto_disasm_input.is_empty());
+    let snapshot = s.app.debugger_snapshot.clone().unwrap();
+    let point = s
+        .app
+        .debugger_state
+        .parse_breakpoint_input("Flight", &snapshot)
+        .unwrap();
+    assert_eq!(s.app.debugger_state.cursor(), Some(point));
+
+    let mut input = egui::RawInput {
+        viewport_id: *VIEWPORT_DEBUGGER,
+        ..Default::default()
+    };
+    input.viewports.entry(input.viewport_id).or_default();
+    s.output.append(s.ctx.run_ui(input, |ui| {
+        s.app.show_memory(ui.ctx(), 0xff43);
+        s.app.show_code(ui.ctx(), point, &snapshot);
+    }));
+    assert_eq!(s.app.memory.selection.cursor, 0xff43);
+    assert_eq!(s.app.develop_layout.pending_focus, None);
+    assert!(s.app.develop_layout.floating_panels().is_empty());
+
+    s.app
+        .start_run(Default::default(), execution::RunMode::Continue);
+    let unmapped = BreakpointSpec {
+        bank: BankMatch::Rom(9),
+        addr: 0x4000,
+    };
+    s.app.show_code(&s.ctx, unmapped, &snapshot);
+    assert!(!s.app.paused);
+    assert!(s.app.debugger_status().contains("not mapped"));
+    s.app.show_code(&s.ctx, point, &snapshot);
+    assert!(s.app.paused);
+    assert_eq!(s.app.develop_layout.pending_focus, Some(Panel::Disassembly));
+}
+
+#[test]
+fn keys_walk_instructions_skip_labels_and_follow_operands() {
+    use egui::{Key, Modifiers};
+    let mut s = Desktop::new();
+    s.stop(DebuggerPauseReason::Manual);
+    s.app.ui_config.preferences.workspace = Workspace::Develop;
+    s.size = desktop::DEVELOP;
+    s.settle();
+    let address = |s: &Desktop| s.app.debugger_state.cursor().unwrap().addr;
+    s.shortcut(Modifiers::COMMAND, Key::G);
+    s.pass(vec![Event::Text("VBlank".into())]);
+    s.key(Key::Enter);
+    assert_eq!(
+        address(&s),
+        0x0040,
+        "one Enter must only submit the address"
+    );
+    s.key(Key::ArrowRight);
+    assert_eq!(address(&s), 0x01ce);
+    s.key(Key::ArrowLeft);
+    assert_eq!(address(&s), 0x0040);
+    s.key(Key::ArrowDown);
+    assert_eq!(address(&s), 0x0043);
+    s.key(Key::ArrowUp);
+    assert_eq!(address(&s), 0x0040);
+    s.key(Key::ArrowUp);
+    assert_eq!(address(&s), 0x003f);
+    s.key(Key::ArrowDown);
+    assert_eq!(address(&s), 0x0040);
+    s.shortcut(Modifiers::COMMAND, Key::G);
+    s.pass(vec![Event::Text("01b9".into())]);
+    s.key(Key::Enter);
+    s.key(Key::Enter);
+    let (_, ready) = s.app.debugger_state.lookup_symbol("wReady").unwrap();
+    assert_eq!(s.app.memory.selection.cursor, ready);
+    assert_eq!(s.app.develop_layout.compact_panel, Panel::Memory);
+    assert_eq!(s.app.joypad_state, 0xff);
+}
+
+#[test]
+fn a_stop_respects_memory_focus_chosen_during_a_run() {
+    use egui::{Key, Modifiers};
+    let mut s = Desktop::new();
+    s.stop(DebuggerPauseReason::Manual);
+    s.app.ui_config.preferences.workspace = Workspace::Develop;
+    s.size = desktop::DEVELOP;
+    s.app.show_memory(&s.ctx, 0xc000);
+    s.settle();
+    s.shortcut(Modifiers::COMMAND, Key::G);
+    s.pass(vec![Event::Text("VBlank".into())]);
+    s.key(Key::Enter);
+    s.key(Key::F9);
+    assert!(!s.app.paused);
+    let y = s.label("WR00:C000").y;
+    s.click_at(s.label_in_row("2A", Some(y)));
+    s.stop(DebuggerPauseReason::Frame);
+    s.settle();
+    s.key(Key::ArrowDown);
+    assert_eq!(s.app.memory.selection.cursor, 0xc010);
+    assert_eq!(s.app.joypad_state, 0xff);
+}
+
+#[test]
+fn select_copy_and_mark_memory_ranges_without_writing_the_rom() {
+    use egui::{Key, Modifiers};
+    let mut s = Desktop::new();
+    s.stop(DebuggerPauseReason::Manual);
+    s.app.ui_config.preferences.workspace = Workspace::Develop;
+    s.app.show_memory(&s.ctx, 0xc000);
+    s.size = desktop::DEVELOP;
+    s.settle();
+    let y = s.label("WR00:C000").y;
+    let first = s.label_in_row("2A", Some(y));
+    let third = s.label_in_row("00", Some(y));
+    s.drag(third, first, 5);
+    assert_eq!(s.app.memory.selection.bounds(), (0xc000, 0xc002));
+    s.pass(vec![Event::Copy]);
+    assert!(
+        s.output.platform_output.commands.iter().any(|cmd| {
+            matches!(cmd, egui::OutputCommand::CopyText(text) if text == "2A 28 00")
+        })
+    );
+    s.shortcut(Modifiers::SHIFT, Key::ArrowRight);
+    assert_eq!(s.app.memory.selection.bounds(), (0xc001, 0xc002));
+    s.shortcut(Modifiers::SHIFT, Key::End);
+    assert_eq!(s.app.memory.selection.bounds(), (0xc002, 0xc00f));
+    s.key(Key::Home);
+    assert_eq!(s.app.memory.selection.bounds(), (0xc000, 0xc000));
+    s.app.show_memory(&s.ctx, 0x100);
+    s.settle();
+    let y = s.label("RO00:0100").y;
+    let first = s.label_in_row("00", Some(y));
+    s.click_at(first);
+    assert_eq!(s.app.memory.selection.bounds(), (0x100, 0x100));
+    s.shortcut(Modifiers::SHIFT, Key::ArrowRight);
+    assert_eq!(s.app.memory.selection.bounds(), (0x100, 0x101));
+    let snapshot = s.app.debugger_snapshot.clone().unwrap();
+    let original = snapshot.debugger.mem_image.as_ref().unwrap()[0x101];
+    let first = s.label_in_row("00", Some(s.label("RO00:0100").y));
+    s.click_button(first, egui::PointerButton::Secondary);
+    assert_eq!(s.app.memory.selection.bounds(), (0x100, 0x101));
+    s.click("Mark as data");
+    assert!(!egui::Popup::is_any_open(&s.ctx));
+    assert_eq!(s.app.memory.selection.bounds(), (0x100, 0x101));
+    assert!(s.app.debugger_state.is_data(&snapshot, 0x100));
+    assert!(s.app.debugger_state.is_data(&snapshot, 0x101));
+    assert!(!s.app.debugger_state.is_data(&snapshot, 0x102));
+    assert_eq!(s.app.gb.lock().unwrap().inspect().peek(0x101), original);
+    let first = s.label_in_row("00", Some(s.label("RO00:0100").y));
+    s.click_button(first, egui::PointerButton::Secondary);
+    s.click("Clear data mark");
+    assert!(!s.app.debugger_state.is_data(&snapshot, 0x100));
+    s.click("Watch…");
+    s.click("Add");
+    assert_eq!(s.app.watchpoints.points()[0].range, 0x100..=0x101);
+}
+
+#[test]
+fn memory_cursor_preserves_the_column_when_paging_and_enter_edits() {
+    use egui::Key;
+    let mut s = Desktop::new();
+    s.stop(DebuggerPauseReason::Manual);
+    s.app.ui_config.preferences.workspace = Workspace::Develop;
+    s.app.show_memory(&s.ctx, 0xc000);
+    s.size = desktop::DEVELOP;
+    s.settle();
+    let y = s.label("WR00:C000").y;
+    s.click_at(s.label_in_row("2A", Some(y)));
+    s.key(Key::ArrowRight);
+    assert_eq!(s.app.memory.selection.cursor, 0xc001);
+    s.key(Key::End);
+    s.key(Key::ArrowDown);
+    assert_eq!(s.app.memory.selection.cursor, 0xc01f);
+    s.key(Key::PageDown);
+    assert!(s.app.memory.selection.cursor > 0xc03f);
+    assert_eq!(s.app.memory.selection.cursor % 16, 15);
+    s.key(Key::PageUp);
+    s.key(Key::Home);
+    assert_eq!(s.app.memory.selection.cursor, 0xc010);
+    s.key(Key::Enter);
+    assert!(s.app.value_editor.is_some());
+    s.key(Key::Escape);
+    assert!(s.app.value_editor.is_none());
+    assert!(!s.app.show_game_menu);
+}
+
+#[test]
+fn watchpoint_rows_use_arrow_keys_space_and_enter() {
+    let mut s = Desktop::new();
+    s.stop(DebuggerPauseReason::Manual);
+    s.app.ui_config.preferences.workspace = Workspace::Develop;
+    s.size = desktop::DEVELOP;
+    s.app.inspect_panel(&s.ctx, Panel::Watchpoints);
+    for addr in [0xff43, 0xff44] {
+        s.app.watchpoints.prepare(addr..=addr, true);
+        s.settle();
+        s.click("Add");
+    }
+    s.click("FF43");
+    s.key(egui::Key::ArrowDown);
+    s.key(egui::Key::Space);
+    let points = s.app.watchpoints.points();
+    assert!(points[0].enabled && !points[1].enabled);
+    s.key(egui::Key::Enter);
+    assert_eq!(s.app.memory.selection.cursor, 0xff44);
+    assert_eq!(s.app.develop_layout.compact_panel, Panel::Memory);
+}
+
+#[test]
+fn profile_keyboard_uses_the_visible_sort_order() {
+    let mut s = Desktop::new();
+    s.stop(DebuggerPauseReason::Manual);
+    s.app.ui_config.preferences.workspace = Workspace::Develop;
+    s.size = desktop::DEVELOP;
+    s.app.inspect_panel(&s.ctx, Panel::Events);
+    s.settle();
+    s.record();
+    s.click("Profiler");
+    s.click("DrawBalloon");
+    s.key(egui::Key::ArrowDown);
+    s.key(egui::Key::Enter);
+    assert_eq!(s.app.debugger_state.cursor().unwrap().addr, 0x023c);
+    assert_eq!(s.app.develop_layout.compact_panel, Panel::Disassembly);
+}
+
+#[test]
+fn quick_drops_use_the_release_position_and_can_be_cancelled() {
+    let mut s = Desktop::new();
+    s.app.ui_config.preferences.workspace = Workspace::Develop;
+    s.size = desktop::DEVELOP;
+    s.stop(DebuggerPauseReason::Manual);
+    s.settle();
+    let video = |s: &Desktop| s.app.develop_layout.dock.find_tab(&Panel::Video).unwrap();
+    let initial = video(&s);
+    s.drag(s.label("Video"), egui::pos2(99.0, 8.0), 1);
+    assert_eq!(video(&s), initial);
+    s.drag(s.label("Video"), s.label("Memory") - vec2(10.0, 0.0), 1);
+    assert_eq!(video(&s).tab.0, 0);
+    let game = s
+        .app
+        .develop_layout
+        .dock
+        .find_tab(&Panel::Game)
+        .unwrap()
+        .node_path();
+    let rect = s.app.develop_layout.dock[game].rect().unwrap();
+    s.drag(s.label("Video"), rect.center(), 1);
+    assert_eq!(video(&s).node_path(), game);
+    s.drag(s.label("Video"), rect.left_center() + vec2(8.0, 0.0), 2);
+    let dock = &s.app.develop_layout.dock;
+    assert_ne!(
+        video(&s).node_path(),
+        dock.find_tab(&Panel::Game).unwrap().node_path()
+    );
+    assert_eq!(dock.iter_leaves().count(), 5);
+    assert_eq!(dock.iter_all_tabs().count(), Panel::ALL.len());
+}
+
+#[test]
+fn tab_commands_move_the_same_panel_across_groups() {
+    let mut s = Desktop::new();
+    s.app.ui_config.preferences.workspace = Workspace::Develop;
+    s.size = desktop::DEVELOP;
+    s.stop(DebuggerPauseReason::Manual);
+    s.settle();
+    let menu = |s: &mut Desktop| s.click_button(s.label("Video"), egui::PointerButton::Secondary);
+    menu(&mut s);
+    s.click("Move tab left");
+    assert_eq!(
+        s.app
+            .develop_layout
+            .dock
+            .find_tab(&Panel::Video)
+            .unwrap()
+            .tab
+            .0,
+        2
+    );
+    menu(&mut s);
+    s.click("Group with");
+    let popup = s.menu_frame("Group with");
+    let item = s
+        .output
+        .shapes
+        .iter()
+        .find_map(|shape| {
+            if let egui::Shape::Text(text) = &shape.shape
+                && text.galley.text() == "Game preview"
+                && text.pos.y > 200.0
+            {
+                Some(text.visual_bounding_rect())
+            } else {
+                None
+            }
+        })
+        .expect("destination in the submenu");
+    assert!(!item.intersects(popup));
+    s.click_at(item.center());
+    let dock = &s.app.develop_layout.dock;
+    assert_eq!(
+        dock.find_tab(&Panel::Video).unwrap().node_path(),
+        dock.find_tab(&Panel::Game).unwrap().node_path()
+    );
+    menu(&mut s);
+    s.click("Split below");
+    let dock = &s.app.develop_layout.dock;
+    assert_eq!(dock.iter_leaves().count(), 5);
+    assert_eq!(dock.iter_all_tabs().count(), Panel::ALL.len());
+}
+
+#[test]
+fn desktop_workflows_with_mac_text_metrics_and_button_order() {
+    let mac = Desktop::on_platform(egui::os::OperatingSystem::Mac);
+    tour::tour_with(mac, |s, _| s.output.textures_delta.clear());
+}
+
+#[test]
+fn compact_inspectors_keep_the_chart_and_recording_controls_accessible() {
+    use egui::os::OperatingSystem::{Mac, Nix, Windows};
+    for os in [Mac, Nix, Windows] {
+        tour::compact_with(Desktop::on_platform(os), |screen, name| {
+            if name == "profiler-compact" {
+                // The next profile defaults to 60 frames. The current result
+                // was recorded from Event Viewer and covers just one frame.
+                screen.single_line("60 frames");
+                screen.single_line("Recorded 1 frame");
+                // Optional timing details must leave room for the third routine.
+                screen.single_line("Ripple");
+            }
+            if name == "event-compact" {
+                check_compact_chart(screen);
+            }
+            screen.output.textures_delta.clear();
+        });
+    }
+}
+
+fn check_compact_chart(screen: &Desktop) {
+    screen.label_in_row("Options", Some(screen.label("Record").y));
+    screen.single_line("Frame 159");
+    screen.image_rect(|r| r.width() >= 180.0 && (r.aspect_ratio() - 456.0 / 154.0).abs() < 0.02);
+}
+
+#[test]
+fn native_fonts_keep_compact_recording_controls_on_one_line() {
+    Desktop::each_native_font(check_recording_durations);
+    check_recording_durations(Desktop::on_platform(egui::os::OperatingSystem::Mac));
+}
+
+fn check_recording_durations(mut s: Desktop) {
+    s.stop(DebuggerPauseReason::Manual);
+    s.size = vec2(320.0, 240.0);
+    s.view = View::Tool(Panel::Events);
+    s.settle();
+    s.record();
+    s.click("Chart");
+    check_compact_chart(&s);
+    let mut previous = "1 frame";
+    for duration in ["10 frames", "60 frames", "300 frames", "Until stopped"] {
+        s.click(previous);
+        s.click(duration);
+        s.settle();
+        s.single_line(duration);
+        check_compact_chart(&s);
+        previous = duration;
+    }
+    // The same choice has to fit after enlarging the window, when the
+    // standard button padding comes back.
+    s.size = vec2(840.0, 520.0);
+    s.settle();
+    s.single_line("Until stopped");
+
+    s.size = vec2(320.0, 240.0);
+    s.view = View::Tool(Panel::Profiler);
+    s.settle();
+    s.label_in_row("Options", Some(s.label("Record").y));
+    s.single_line("60 frames");
+    s.view = View::Tool(Panel::Sound);
+    s.sound_samples();
+    let row = s.label("Freeze").y;
+    s.label_in_row("Reset mix", Some(row));
+    s.single_line("1024 samples");
+    s.click("1024 samples");
+    s.click("4096 samples");
+    s.single_line("4096 samples");
+    s.label_in_row("Reset mix", Some(row));
+
+    // Even the validation state must fit alongside the longest duration.
+    s.view = View::Tool(Panel::Events);
+    s.settle();
+    let options = s.button_rect("Options");
+    s.click("Options");
+    s.click("ROM range");
+    s.pass(vec![Event::Text("C000".into())]);
+    s.settle();
+    s.label("Use 0000–7FFF");
+    s.key(egui::Key::Escape);
+    s.label_in_row("Options!", Some(s.label("Record").y));
+    assert_eq!(options.min, s.button_rect("Options!").min);
+    s.single_line("Until stopped");
+}
+
+#[test]
+fn edit_memory_from_develop_and_reject_an_invalid_byte_before_applying() {
+    let mut s = Desktop::new();
+    s.stop(DebuggerPauseReason::Manual);
+    s.app.ui_config.preferences.workspace = Workspace::Develop;
+    s.app.show_memory(&s.ctx, 0xc000);
+    s.size = desktop::DEVELOP;
+    s.settle();
+    let read = |s: &Desktop| s.app.gb.lock().unwrap().inspect().peek(0xc000);
+    let original = read(&s);
+    s.click("Edit byte…");
+    s.pass(vec![Event::Text("100".into())]);
+    s.key(egui::Key::Enter);
+    assert_eq!(read(&s), original);
+    assert!(s.app.value_editor.is_some());
+    s.click("Cancel");
+    assert!(s.app.value_editor.is_none());
+    s.click("Edit byte…");
+    s.pass(vec![Event::Text("5a".into())]);
+    s.key(egui::Key::Enter);
+    assert_eq!(read(&s), 0x5a);
+    assert!(s.app.value_editor.is_none());
+}

@@ -227,6 +227,17 @@ impl Sgb {
         &self.output
     }
 
+    /// A reset pulse alone is also a common controller scan. The first
+    /// data pulse following reset and release identifies a packet.
+    pub(crate) fn starts_packet(&self, value: u8) -> bool {
+        self.enabled
+            && self.receiving
+            && !self.stop
+            && self.bit.is_multiple_of(128)
+            && self.joyp == 0x30
+            && matches!(value & 0x30, 0x10 | 0x20)
+    }
+
     /// Accept a write to the Game Boy JOYP selection lines.
     pub fn write_joyp(&mut self, value: u8) {
         let value = value & 0x30;

@@ -20,10 +20,11 @@ vibe-emu-frontend = { path = "../vibe-emu-frontend" }
 vibe-emu-core.workspace = true
 vibe-emu-mobile = { path = "../vibe-emu-mobile" }
 clap = { version = "4.6.0", features = ["derive"] }
+# Use eframe::wgpu. Its wgpu feature already includes the native backends.
+# A separate major-version bump here would build two graphics stacks.
 eframe = { version = "0.38.0", default-features = false, features = ["default_fonts", "glow", "wgpu", "wayland", "x11"] }
 egui_dock = "0.23"
 serde_json = "1"
-winit = { version = "0.30.13", default-features = false, features = ["x11", "wayland"] }
 cpal = "0.18"
 png = "0.18"
 pollster = "1.0"
@@ -37,17 +38,20 @@ toml = "1.1.6"
 gilrs = "0.11"
 
 [target.'cfg(target_os = "linux")'.dependencies]
-wgpu = { version = "30", default-features = false, features = ["vulkan", "gles"] }
 rfd = { version = "0.18.0", default-features = false, features = ["gtk3"] }
 
 [target.'cfg(any(target_os = "windows", target_os = "macos"))'.dependencies]
 rfd = { version = "0.18.0" }
 
-[target.'cfg(windows)'.dependencies]
-wgpu = { version = "30", default-features = false, features = ["dx12", "vulkan"] }
-
 [target.'cfg(target_os = "macos")'.dependencies]
-wgpu = { version = "30", default-features = false, features = ["metal"] }
+objc2 = "0.6.5"
+objc2-foundation = { version = "0.3.2", default-features = false, features = ["std", "NSString"] }
+objc2-app-kit = { version = "0.3.2", default-features = false, features = [
+    "std", "NSApplication", "NSCell", "NSControl", "NSEvent", "NSMenu", "NSMenuItem", "NSResponder", "NSWindow",
+] }
+
+[dev-dependencies]
+tempfile = "3"
 
 [target.'cfg(windows)'.build-dependencies]
 winres = "0.1"

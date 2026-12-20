@@ -1,14 +1,173 @@
 use super::*;
 use ui::highlight::{Role, byte_role};
 
+mod operand;
+use operand::Kind;
+
+fn symbolicate(
+    text: &mut String,
+    target: Option<u16>,
+    snapshot: &UiSnapshot,
+    debugger: &DebuggerState,
+) {
+    if let Some(addr) = target {
+        let literal = format!("${addr:04X}");
+        if let Some(label) = debugger.first_label_for_mapping(snapshot.breakpoint_bank(addr), addr)
+        {
+            *text = text.replace(&literal, label);
+        } else if let Some(port) = ui::ports::name(addr) {
+            *text = text.replace(&literal, &format!("r{port}"));
+        }
+    }
+}
+
 impl VibeEmuApp {
+    pub(super) fn request_address_input(&mut self) {
+        // A live disassembly follows the CPU. Freeze it before handing
+        // navigation to the user, exactly as for a code link.
+        if !self.paused {
+            self.pause();
+        }
+        self.debugger_state.focus_address = true;
+    }
+
+    fn disassembly_controls(&mut self, ui: &mut egui::Ui, snapshot: &UiSnapshot, focus: egui::Id) {
+        ui.horizontal_wrapped(|ui| {
+            if !self.paused {
+                ui.weak("Live PC");
+                if ui
+                    .button("Go to…")
+                    .on_hover_text(format!(
+                        "Pause and go to an address or symbol ({})",
+                        self.shortcut_text(ui.ctx(), Action::GoToAddress)
+                    ))
+                    .clicked()
+                {
+                    self.request_address_input();
+                    ui.ctx().request_repaint();
+                }
+                ui.weak("Pause to set breakpoints");
+                return;
+            }
+            if ui
+                .add_enabled(self.debugger_state.can_go_back(), egui::Button::new("Back"))
+                .clicked()
+            {
+                self.debugger_state.go_back(snapshot);
+            }
+            let response = ui.add(
+                crate::desktop::entry(&mut self.goto_disasm_input)
+                    .desired_width(158.0)
+                    .hint_text("Address or symbol")
+                    .font(egui::TextStyle::Monospace),
+            );
+            if std::mem::take(&mut self.debugger_state.focus_address) {
+                desktop::focus_and_select(&response, &self.goto_disasm_input);
+            }
+            let response = response.on_hover_text(format!(
+                "Go to address ({})",
+                self.shortcut_text(ui.ctx(), Action::GoToAddress)
+            ));
+            if ui.button("Go").clicked() || desktop::submitted(&response) {
+                if self
+                    .debugger_state
+                    .goto_address(&self.goto_disasm_input, snapshot)
+                {
+                    self.goto_disasm_input.clear();
+                    ui.memory_mut(|m| m.request_focus(focus));
+                } else {
+                    desktop::focus_and_select(&response, &self.goto_disasm_input);
+                }
+            }
+            if ui
+                .button("PC")
+                .on_hover_text("Go to the current instruction")
+                .clicked()
+            {
+                self.debugger_state.go_to(
+                    BreakpointSpec {
+                        addr: snapshot.cpu.pc,
+                        bank: snapshot.breakpoint_bank(snapshot.cpu.pc),
+                    },
+                    snapshot,
+                );
+            }
+            if ui.available_rect_before_wrap().width() > 96.0 {
+                ui.separator();
+                ui.weak("Byte colors").on_hover_ui(|ui| {
+                    for (label, role) in [
+                        ("Opcode", Role::Opcode),
+                        ("8-bit operand", Role::Operand8),
+                        ("16-bit operand", Role::Operand16),
+                    ] {
+                        ui.colored_label(self.ui_config.debugger_colors.color(ui, role), label);
+                    }
+                    ui.label("Change colors in Settings > Developer.");
+                });
+            }
+        });
+    }
+
     pub(super) fn draw_disassembly_pane(&mut self, ui: &mut egui::Ui, snapshot: &UiSnapshot) {
         let Some(mem) = &snapshot.debugger.mem_image else {
-            ui.label("Memory not available (emulator running)");
+            ui.label("Waiting for the first memory snapshot…");
             return;
         };
         let pc = snapshot.cpu.pc;
         let bank = snapshot.debugger.active_rom_bank;
+        let focus = ui.make_persistent_id("instructions");
+        self.disassembly_controls(ui, snapshot, focus);
+        ui.spacing_mut().item_spacing.y = 1.0;
+        ui.spacing_mut().interact_size.y = 18.0;
+        ui.spacing_mut().button_padding = egui::vec2(1.0, 0.0);
+        // Even a very short CALL can spend a UI pass in the live listing
+        // while the worker completes a step over or out.
+        let live = !self.paused || !snapshot.debugger.paused;
+        desktop::GridCursor::suspend_while(ui, focus, live);
+        if live {
+            let mut addr = pc;
+            let rows = (ui.available_height() / 19.0).max(1.0) as usize;
+            egui::ScrollArea::horizontal().show(ui, |ui| {
+                for i in 0..rows {
+                    let bytes = std::array::from_fn::<_, 3, _>(|n| {
+                        mem[addr.wrapping_add(n as u16) as usize]
+                    });
+                    let (mut text, len, target) = ui::disasm::decode_sm83(&bytes, addr);
+                    symbolicate(&mut text, target, snapshot, &self.debugger_state);
+                    let point = BreakpointSpec {
+                        addr,
+                        bank: snapshot.breakpoint_bank(addr),
+                    };
+                    let mut job = egui::text::LayoutJob::default();
+                    let colors = &self.ui_config.debugger_colors;
+                    let marker = if i == 0 { ">" } else { " " };
+                    colors.append(
+                        ui,
+                        &mut job,
+                        &format!("{marker} {:02X}:{addr:04X}  ", point.bank),
+                        Role::Plain,
+                    );
+                    colors.instruction(ui, &mut job, &text, bytes[0]);
+                    if let Some(name) = self
+                        .debugger_state
+                        .first_label_for_mapping(point.bank, addr)
+                    {
+                        colors.append(ui, &mut job, &format!("  {name}"), Role::Symbol);
+                    }
+                    ui.add(egui::Label::new(job).wrap_mode(egui::TextWrapMode::Extend));
+                    addr = addr.wrapping_add(len);
+                }
+            });
+            return;
+        }
+        let height = ui
+            .text_style_height(&egui::TextStyle::Monospace)
+            .max(ui.spacing().interact_size.y);
+        let stride = height + ui.spacing().item_spacing.y;
+        let keyboard = desktop::GridCursor::new(ui, focus, stride, "Disassembly");
+        if keyboard.key == Some(egui::Key::ArrowLeft) {
+            self.debugger_state.go_back(snapshot);
+        }
         // Each viewport follows independently; one panel must not consume another
         // panel's follow request. Manual Go still takes precedence in this frame.
         let follow_id = ui.scope_id().with("last-disassembly-pc");
@@ -17,44 +176,65 @@ impl VibeEmuApp {
             data.insert_temp(follow_id, (pc, bank));
             previous != Some((pc, bank))
         });
-        let target = self
-            .debugger_state
-            .take_pending_scroll(pc)
-            .or_else(|| changed.then_some(pc));
-        let bank_for = |addr| snapshot.breakpoint_bank(addr);
-        let addresses =
-            ui::disasm::instruction_addresses(mem.as_slice(), &[pc, target.unwrap_or(pc)]);
-        let mut rows = Vec::with_capacity(addresses.len());
-        let mut target_row = None;
-        for addr in addresses {
-            if self
-                .debugger_state
-                .first_label_for_mapping(bank_for(addr), addr)
-                .is_some()
-            {
-                rows.push((addr, true));
-            }
-            if target == Some(addr) {
-                target_row = Some(rows.len());
-            }
-            rows.push((addr, false));
+        let pending = self.debugger_state.take_pending_scroll(snapshot);
+        if self.debugger_state.cursor().is_none() {
+            self.debugger_state.set_cursor(BreakpointSpec {
+                addr: pc,
+                bank: snapshot.breakpoint_bank(pc),
+            });
         }
-        let colors = self.ui_config.debugger_colors.clone();
-        ui.horizontal_wrapped(|ui| {
-            for (label, role) in [("Opcode", Role::Opcode), ("8-bit operand", Role::Operand8), ("16-bit operand", Role::Operand16)] {
-                ui.colored_label(colors.color(ui, role), label);
+        let target = pending.or_else(|| changed.then_some(pc));
+        let cursor = self
+            .debugger_state
+            .cursor()
+            .filter(|p| p.mapped(snapshot))
+            .map(|p| p.addr);
+        let origin = self.debugger_state.watchpoint_origin();
+        let rows = self.debugger_state.disassembly_rows(
+            snapshot,
+            mem.as_slice(),
+            [pc, cursor.or(target).unwrap_or(pc), origin.unwrap_or(pc)],
+        );
+        let row_for = |addr| rows.partition_point(|&(a, label)| a < addr || a == addr && label);
+        let current = row_for(cursor.or(target).unwrap_or(pc));
+        let moved = keyboard.move_row(Some(current), rows.len()).map(|row| {
+            // Labels are separate display rows. Never land the instruction
+            // cursor there, even when paging through consecutive symbols.
+            if rows[row].1 {
+                if row < current && row > 0 {
+                    row - 1
+                } else {
+                    row + 1
+                }
+            } else {
+                row
             }
-        }).response.on_hover_text("Colors describe the displayed decoding; arbitrary data can also decode as instructions. Configure colors in Settings > Developer.");
-        let height = ui
-            .text_style_height(&egui::TextStyle::Monospace)
-            .max(ui.spacing().interact_size.y);
-        let stride = height + ui.spacing().item_spacing.y;
+        });
+        if let Some(index) = moved {
+            let addr = rows[index].0;
+            self.debugger_state.set_cursor(BreakpointSpec {
+                addr,
+                bank: snapshot.breakpoint_bank(addr),
+            });
+        }
+        let target_row = target.map(row_for);
+        let colors = self.ui_config.debugger_colors.clone();
+        let mono = egui::TextStyle::Monospace.resolve(ui.style());
+        let cell = ui.fonts_mut(|f| f.glyph_width(&mono, '0')).max(1.0);
+        let columns = ((ui.available_width()
+            - 16.0
+            - ui.spacing().item_spacing.x
+            - ui.spacing().scroll.bar_width
+            - 6.0)
+            / cell) as usize;
         let mut scroll = egui::ScrollArea::both()
             .auto_shrink([false, false])
             .id_salt("disasm_scroll");
-        if let Some(row) = target_row {
+        if let Some(row) = moved {
+            scroll = keyboard.reveal(ui, scroll, "disasm_scroll", row);
+        } else if let Some(row) = target_row {
             scroll = scroll.vertical_scroll_offset(
-                (row as f32 * stride - ui.available_height() / 2.0).max(0.0),
+                (row as f32 - (ui.available_height() / (2.0 * stride)).floor()).max(0.0) * stride,
             );
         }
         scroll.show_rows(ui, height, rows.len(), |ui, range| {
@@ -74,7 +254,7 @@ impl VibeEmuApp {
                         ui.set_min_height(height);
                         // Match the breakpoint gutter and the two-character PC
                         // marker before the bank:address column below.
-                        let font_size = ui.text_style_height(&egui::TextStyle::Monospace);
+                        let font_size = egui::TextStyle::Monospace.resolve(ui.style()).size;
                         let space = ui.fonts_mut(|fonts| {
                             fonts.glyph_width(&egui::FontId::monospace(font_size), ' ')
                         });
@@ -87,7 +267,7 @@ impl VibeEmuApp {
                                 egui::RichText::new(format!("{short_name}:"))
                                     .monospace()
                                     .strong()
-                                    .size(font_size + if local { 0.0 } else { 1.0 })
+                                    .size(font_size)
                                     .background_color(if local {
                                         egui::Color32::TRANSPARENT
                                     } else {
@@ -106,23 +286,52 @@ impl VibeEmuApp {
                     mem[addr.wrapping_add(1) as usize],
                     mem[addr.wrapping_add(2) as usize],
                 ];
-                let (mut text, len, operand_target) = ui::disasm::decode_sm83(&bytes, addr);
-                if let Some(target) = operand_target
-                    && let Some(name) = self
-                        .debugger_state
-                        .first_label_for_mapping(bank_for(target), target)
-                        .or_else(|| self.debugger_state.first_label_for(0, target))
-                {
-                    text = text.replace(&format!("${target:04X}"), name);
-                }
+                let is_data = self.debugger_state.display_data(snapshot, addr, bytes[0]);
+                let (text, len, target) = if is_data {
+                    (format!("db ${:02X}", bytes[0]), 1, None)
+                } else {
+                    let (mut text, len, operand_target) = ui::disasm::decode_sm83(&bytes, addr);
+                    symbolicate(&mut text, operand_target, snapshot, &self.debugger_state);
+                    (
+                        text,
+                        len,
+                        operand::target(snapshot, addr, bytes, operand_target),
+                    )
+                };
                 let is_pc = addr == pc;
-                let selected = self.debugger_state.cursor() == Some(bp);
+                let selected = cursor == Some(addr);
+                let wildcard = BreakpointSpec {
+                    bank: BankMatch::Any,
+                    addr,
+                };
+                let selected_any = selected && self.debugger_state.cursor() == Some(wildcard);
+                let gutter_point = if selected_any
+                    || (self.debugger_state.has_breakpoint(&bp).is_none()
+                        && self.debugger_state.has_breakpoint(&wildcard).is_some())
+                {
+                    wildcard
+                } else {
+                    bp
+                };
                 let mut job = egui::text::LayoutJob::default();
-                let marker = if is_pc { ">" } else { " " };
+                let marker = if is_pc {
+                    ">"
+                } else if origin == Some(addr) {
+                    "!"
+                } else {
+                    " "
+                };
                 colors.append(
                     ui,
                     &mut job,
-                    &format!("{marker} {:02X}:{addr:04X}  ", bp.bank),
+                    &format!(
+                        "{marker} {:02X}:{addr:04X}  ",
+                        if selected_any {
+                            BankMatch::Any
+                        } else {
+                            bp.bank
+                        }
+                    ),
                     Role::Plain,
                 );
                 for (offset, byte) in bytes.iter().enumerate().take(len as usize) {
@@ -130,7 +339,11 @@ impl VibeEmuApp {
                         ui,
                         &mut job,
                         &format!("{byte:02X} "),
-                        byte_role(bytes[0], offset),
+                        if is_data {
+                            Role::Plain
+                        } else {
+                            byte_role(bytes[0], offset)
+                        },
                     );
                 }
                 colors.append(
@@ -139,10 +352,35 @@ impl VibeEmuApp {
                     &" ".repeat((3 - len as usize) * 3 + 1),
                     Role::Plain,
                 );
-                colors.instruction(ui, &mut job, &text, bytes[0]);
+                if is_data {
+                    colors.append(ui, &mut job, &text, Role::Symbol);
+                } else {
+                    colors.instruction(ui, &mut job, &text, bytes[0]);
+                }
+                // These values come from the snapshot, never a device read.
+                // Indirect addresses and flags are only meaningful at PC.
+                let hint = if is_data {
+                    None
+                } else {
+                    operand::hint(snapshot, addr, bytes[0], target)
+                };
+                let padding = 18_usize.saturating_sub(text.chars().count()).max(2);
+                if let Some(note) = &hint
+                    && job.text.chars().count() + padding + 2 + note.len() <= columns
+                {
+                    job.append(
+                        &format!("{}; {note}", " ".repeat(padding)),
+                        0.0,
+                        egui::TextFormat {
+                            font_id: egui::TextStyle::Monospace.resolve(ui.style()),
+                            color: ui.visuals().weak_text_color(),
+                            ..Default::default()
+                        },
+                    );
+                }
                 if is_pc || selected {
                     let background = if is_pc {
-                        ui.visuals().selection.bg_fill.gamma_multiply(0.45)
+                        ui.visuals().selection.bg_fill
                     } else {
                         ui.visuals().faint_bg_color
                     };
@@ -151,35 +389,122 @@ impl VibeEmuApp {
                     }
                 }
                 ui.horizontal(|ui| {
-                    let enabled = self.debugger_state.has_breakpoint(&bp);
-                    let symbol = match enabled {
-                        Some(true) => "●",
-                        Some(false) => "○",
-                        None => " ",
-                    };
-                    if ui
-                        .add_sized(
-                            [16.0, height],
-                            egui::Button::new(
-                                egui::RichText::new(symbol).color(egui::Color32::RED),
-                            )
-                            .frame(false),
-                        )
-                        .on_hover_text("Toggle breakpoint")
-                        .clicked()
-                    {
-                        self.debugger_state.toggle_breakpoint(bp);
+                    let enabled = self.debugger_state.has_breakpoint(&gutter_point);
+                    let (gutter, response) = ui
+                        .allocate_exact_size(egui::vec2(16.0, height), desktop::GridCursor::cell());
+                    if response.hovered() || enabled.is_some() {
+                        let center = gutter.center();
+                        let red = ui.visuals().error_fg_color;
+                        if enabled == Some(true) {
+                            ui.painter().circle_filled(center, 4.5, red);
+                        } else {
+                            ui.painter().circle_stroke(center, 4.5, (1.3, red));
+                        }
                     }
-                    if ui
-                        .add(
-                            egui::Label::new(job)
-                                .wrap_mode(egui::TextWrapMode::Extend)
-                                .sense(egui::Sense::click()),
-                        )
-                        .clicked()
-                    {
+                    let tooltip =
+                        if gutter_point.bank == BankMatch::Any && bp.bank != BankMatch::Any {
+                            "Toggle breakpoint in all banks (F2)"
+                        } else {
+                            "Toggle breakpoint (F2)"
+                        };
+                    if response.on_hover_text(tooltip).clicked() {
+                        self.debugger_state.set_cursor(gutter_point);
+                        keyboard.focus(ui);
+                        self.debugger_state.toggle_breakpoint(gutter_point);
+                    }
+                    let response = ui.add(
+                        egui::Label::new(job)
+                            .wrap_mode(egui::TextWrapMode::Extend)
+                            .sense(desktop::GridCursor::cell()),
+                    );
+                    if response.clicked() || response.secondary_clicked() {
                         self.debugger_state.set_cursor(bp);
+                        keyboard.focus(ui);
                     }
+                    if let Some(note) = hint {
+                        response
+                            .clone()
+                            .on_hover_text(format!("Current snapshot   {note}"));
+                    }
+                    let follow = target.map(|t| BreakpointSpec {
+                        addr: t.address,
+                        bank: snapshot.breakpoint_bank(t.address),
+                    });
+                    // Absolute loads point at data. Calls and branches point
+                    // at instructions, including code executing from RAM.
+                    let data = target.is_some_and(|t| t.kind != Kind::Code);
+                    let activate = index == current
+                        && matches!(keyboard.key, Some(egui::Key::Enter | egui::Key::ArrowRight));
+                    if (response.double_clicked() || activate)
+                        && let Some(dest) = follow
+                    {
+                        if data {
+                            self.show_memory(ui.ctx(), dest.addr);
+                        } else {
+                            self.debugger_state.go_to(dest, snapshot);
+                        }
+                    }
+                    crate::desktop::menu::context_menu(&response, |ui| {
+                        if let Some(dest) = follow
+                            && ui
+                                .button(format!("View ${:04X} in memory", dest.addr))
+                                .clicked()
+                        {
+                            self.show_memory(ui.ctx(), dest.addr);
+                        }
+                        if let Some(t) = target
+                            && matches!(t.kind, Kind::Read | Kind::Write)
+                            && let Some(dest) = follow
+                            && ui.button(format!("Watch ${:04X}…", dest.addr)).clicked()
+                        {
+                            self.prepare_watchpoint(dest.addr..=dest.addr, t.kind == Kind::Write);
+                        }
+                        if let Some(dest) = follow
+                            && ui.button(format!("Follow ${:04X}", dest.addr)).clicked()
+                        {
+                            self.debugger_state.go_to(dest, snapshot);
+                        }
+                        if ui
+                            .button(if is_data {
+                                "View byte in memory"
+                            } else {
+                                "View instruction bytes"
+                            })
+                            .clicked()
+                        {
+                            self.show_memory(ui.ctx(), addr);
+                        }
+                        if self.debugger_state.is_data(snapshot, addr)
+                            && ui.button("Clear data mark").clicked()
+                        {
+                            self.debugger_state.mark_data(snapshot, addr, addr, false);
+                        }
+                        if !is_data && ui.button("Time from here…").clicked() {
+                            self.analysis.time_from(bp);
+                            self.develop_layout.pending_focus =
+                                Some(develop_layout::Panel::Profiler);
+                        }
+                        if ui.button("Copy bytes").clicked() {
+                            ui.ctx()
+                                .copy_text(ui::disasm::format_bytes(&bytes[..len as usize]));
+                        }
+                        if ui
+                            .button(if is_data {
+                                "Copy data line"
+                            } else {
+                                "Copy instruction"
+                            })
+                            .clicked()
+                        {
+                            ui.ctx()
+                                .copy_text(format!("{:02X}:{addr:04X}  {text}", bp.bank));
+                        }
+                        ui.separator();
+                        self.action_button(ui, "Toggle breakpoint", Action::ToggleBreakpoint);
+                        self.action_button(ui, "Breakpoint condition…", Action::EditBreakpoint);
+                        self.action_button(ui, "Run to cursor", Action::RunToCursor);
+                        self.action_button(ui, "Jump to cursor", Action::JumpToCursor);
+                    });
                 });
             }
         });

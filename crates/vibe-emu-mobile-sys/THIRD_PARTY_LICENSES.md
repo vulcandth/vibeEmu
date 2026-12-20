@@ -917,8 +917,8 @@ are excluded.
 <a id="Apache-2.0"></a>
 ### Apache License 2.0
 
-- [cc 1.12.0](https://github.com/rust-lang/cc-rs)
-- [find-msvc-tools 0.1.16](https://github.com/rust-lang/cc-rs)
+- [cc 1.13.0](https://github.com/rust-lang/cc-rs)
+- [find-msvc-tools 0.1.18](https://github.com/rust-lang/cc-rs)
 
 ```text
                               Apache License

@@ -65,17 +65,19 @@ fn memory_dispatch_preserves_full_bus_reads_and_observation_state() {
                 for addr in 0..=u16::MAX {
                     assert_eq!(
                         fast.read_byte(addr),
-                        reference.read_byte_observed(addr, OamBugAccess::Read),
+                        reference.read_byte_observed::<true>(addr, OamBugAccess::Read),
                         "{model:?}, boot={boot}, DMA={dma_source:?}, address={addr:04x}"
                     );
                     assert_eq!(
                         (fast.data_bus, fast.main_bus),
                         (reference.data_bus, reference.main_bus)
                     );
-                    assert_eq!(
-                        fast.watchpoints.take_hit(),
-                        reference.watchpoints.take_hit()
-                    );
+                    let hit = fast
+                        .watchpoints
+                        .take_hit()
+                        .expect("missing read watchpoint");
+                    assert_eq!((hit.id, hit.addr), (7, addr));
+                    assert_eq!(Some(hit), reference.watchpoints.take_hit());
                 }
                 // Include mapper/bus latches and side effects of every I/O
                 // read, not just the values returned by the dispatchers.
@@ -462,9 +464,7 @@ fn cpu_access_to_the_dma_source_bus_can_replace_only_the_current_oam_byte() {
     }
 }
 
-#[test]
-fn general_dma_drives_the_source_address_and_data_during_oam_dma() {
-    let mut mmu = Mmu::new(Model::Cgb(CgbRevision::RevE));
+fn overlap_general_and_oam_dma(mmu: &mut Mmu) {
     mmu.key1 = 0x80;
     mmu.wram[0][0x20..0x30].fill(0x52);
     mmu.ppu.oam.fill(0x19);
@@ -478,9 +478,50 @@ fn general_dma_drives_the_source_address_and_data_during_oam_dma() {
     for _ in 0..34 {
         mmu.step_dma_buses();
     }
+}
+
+#[test]
+fn general_dma_drives_the_source_address_and_data_during_oam_dma() {
+    let mut mmu = Mmu::new(Model::Cgb(CgbRevision::RevE));
+    overlap_general_and_oam_dma(&mut mmu);
     assert_eq!(&mmu.ppu.vram[0][..16], &[0x52; 16]);
     assert_eq!(&mmu.ppu.oam[0x20..0x30], &[0x52; 16]);
     assert_eq!(mmu.ppu.oam[1], 0x19);
+}
+
+#[test]
+fn overlapping_dma_traces_and_initializes_only_the_oam_bytes_actually_written() {
+    use crate::{
+        GameBoy,
+        debug::{TraceEvent, WriteOrigin},
+        watchpoints::Exception,
+    };
+
+    let mut gb = GameBoy::new(Model::Cgb(CgbRevision::RevE));
+    gb.set_exception_watchpoints([(Exception::UninitializedRam, 7)]);
+    let (tx, rx) = std::sync::mpsc::channel();
+    gb.set_trace_observer(Some(Box::new(move |event| {
+        if let TraceEvent::Write(write) = event
+            && matches!(write.origin, WriteOrigin::VideoDma(_))
+            && (0xfe00..0xfea0).contains(&write.address)
+        {
+            tx.send(write).unwrap();
+        }
+    })));
+    overlap_general_and_oam_dma(&mut gb.mmu);
+
+    // During the overlap, OAM samples the low byte of the general DMA
+    // source address, skipping the ordinary sequential OAM destination.
+    let writes: Vec<_> = rx.try_iter().collect();
+    assert_eq!(writes.len(), 16);
+    for (i, write) in (0x20..0x30).zip(writes) {
+        assert_eq!(write.origin, WriteOrigin::VideoDma(0xc000 + i));
+        assert_eq!(write.address, 0xfe00 + i);
+        assert_eq!((write.previous, write.value), (0x19, 0x52));
+        assert!(!gb.mmu.watchpoints.ram_unwritten(write.address, 0));
+    }
+    assert!(gb.mmu.watchpoints.ram_unwritten(0xfe01, 0));
+    assert!(gb.mmu.watchpoints.ram_unwritten(0xfe30, 0));
 }
 
 #[test]

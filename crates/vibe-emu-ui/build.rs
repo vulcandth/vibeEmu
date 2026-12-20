@@ -11,18 +11,20 @@ fn main() {
     println!("cargo:rerun-if-changed=LICENSE");
     println!("cargo:rerun-if-changed=THIRD_PARTY_LICENSES.md");
 
+    // Build scripts run on the host. Only embed a Win32 resource when the
+    // requested target is Windows as well.
     #[cfg(windows)]
-    {
+    if env::var("CARGO_CFG_TARGET_OS").as_deref() == Ok("windows") {
         let mut res = winres::WindowsResource::new();
         res.set_icon("../../gfx/vibeEmu.ico");
         res.compile().expect("failed to embed Windows icon");
     }
 
     copy_legal_files_to_binary_output_dir();
-    generate_about_assets();
+    embed_author_statement();
 }
 
-fn generate_about_assets() {
+fn embed_author_statement() {
     let manifest_dir = PathBuf::from(
         env::var_os("CARGO_MANIFEST_DIR").expect("CARGO_MANIFEST_DIR should be available"),
     );
@@ -30,23 +32,8 @@ fn generate_about_assets() {
         PathBuf::from(env::var_os("OUT_DIR").expect("OUT_DIR should be available during build"));
     let readme = fs::read_to_string(manifest_dir.join("../../README.md"))
         .expect("failed to read workspace README.md for about page excerpt");
-    let license = fs::read_to_string(manifest_dir.join("LICENSE"))
-        .expect("failed to read LICENSE from vibe-emu-ui crate");
-    let third_party = fs::read_to_string(manifest_dir.join("THIRD_PARTY_LICENSES.md"))
-        .expect("failed to read THIRD_PARTY_LICENSES.md from vibe-emu-ui crate");
-    let about_excerpt = extract_about_excerpt(&readme);
-    let about_assets = format!(
-        concat!(
-            "pub const AUTHOR_STATEMENT_EXCERPT: &str = ",
-            "{:?};\n",
-            "pub const LICENSE_TEXT: &str = {:?};\n",
-            "pub const THIRD_PARTY_LICENSES_TEXT: &str = {:?};\n",
-        ),
-        about_excerpt, license, third_party
-    );
-
-    fs::write(out_dir.join("about_assets.rs"), about_assets)
-        .expect("failed to write generated about assets for vibe-emu-ui");
+    fs::write(out_dir.join("author.txt"), extract_about_excerpt(&readme))
+        .expect("failed to write the author's statement");
 }
 
 fn copy_legal_files_to_binary_output_dir() {
@@ -107,19 +94,20 @@ fn extract_about_excerpt(readme: &str) -> String {
         .filter(|excerpt| !excerpt.is_empty())
         .expect("README about-page excerpt markers should contain content");
 
-    excerpt
-        .lines()
-        .map(str::trim)
-        .filter_map(|line| {
-            let line = line.strip_prefix('>').map(str::trim_start).unwrap_or(line);
-            if line.is_empty() {
-                None
-            } else {
-                Some(line.replace("**", "").replace('*', ""))
+    // Undo Markdown line wrapping but preserve the author's paragraph breaks.
+    let mut text = String::new();
+    for line in excerpt.lines().map(str::trim) {
+        let line = line.strip_prefix('>').unwrap_or(line).trim();
+        if line.is_empty() {
+            text.push_str("\n\n");
+        } else {
+            if !text.is_empty() && !text.ends_with('\n') {
+                text.push(' ');
             }
-        })
-        .collect::<Vec<_>>()
-        .join("\n")
+            text.push_str(&line.replace(['*', '_'], ""));
+        }
+    }
+    text
 }
 
 /// Cargo exposes `OUT_DIR` as a nested path under `target/<profile>/build/.../out`.

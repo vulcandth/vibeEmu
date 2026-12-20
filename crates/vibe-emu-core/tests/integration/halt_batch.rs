@@ -142,6 +142,61 @@ fn halt_batches_preserve_wakeup_dma_serial_and_frame_boundaries() {
 }
 
 #[test]
+fn halt_audio_matches_with_and_without_a_debugger() {
+    for model in [
+        Model::default(),
+        Model::Mgb,
+        Model::Sgb,
+        Model::Sgb2,
+        Model::Cgb(Default::default()),
+    ] {
+        for rate in [44_100, 48_000] {
+            let setup = || {
+                let mut gb = machine(model, false, false);
+                gb.mmu.ie_reg = 0;
+                // A short pulse period puts many output transitions within
+                // two dots of a mixer sample while the CPU waits in HALT.
+                for (reg, value) in [
+                    (0xff24, 0x77),
+                    (0xff25, 0x11),
+                    (0xff11, 0x80),
+                    (0xff12, 0xf0),
+                    (0xff13, 0xfd),
+                    (0xff14, 0x87),
+                ] {
+                    gb.mmu.write_byte(reg, value);
+                }
+                let out = gb.enable_audio(rate);
+                (gb, out)
+            };
+            let (mut play, audio) = setup();
+            let (mut debug, reference) = setup();
+            // The original CPU observer is enough to select instruction
+            // stepping. A passive observer must not change the host mix.
+            debug.set_cpu_observer(Some(Box::new(|_| {})));
+            let mut count = 0;
+            let mut nonzero = false;
+            for budget in [12, 256, 1024, 16_384, 70_224, 8, 70_224] {
+                assert_eq!(play.run_for_dots(budget), debug.run_for_dots(budget));
+                assert!(play.inspect().cpu().halted);
+                assert_eq!(play.inspect().cpu(), debug.inspect().cpu());
+                while let Some(sample) = reference.pop_stereo() {
+                    nonzero |= sample != (0, 0);
+                    assert_eq!(
+                        audio.pop_stereo(),
+                        Some(sample),
+                        "{model:?} {rate} Hz sample {count}"
+                    );
+                    count += 1;
+                }
+                assert!(audio.is_empty());
+            }
+            assert!(count > 1_000 && nonzero);
+        }
+    }
+}
+
+#[test]
 fn bounded_runner_matches_instructions_with_sound_mmio() {
     for model in [Model::default(), Model::Cgb(Default::default())] {
         for double_speed in [false, true] {

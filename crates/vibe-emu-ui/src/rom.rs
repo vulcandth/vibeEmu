@@ -1,0 +1,260 @@
+//! ROM changes are two-phase. Pause and flush on the emulation thread at
+//! a frame boundary, then read the new cartridge on a large-stack loader.
+//! All paths, including an OS close request, leave the old machine in place
+//! if the save fails.
+use super::*;
+use std::path::Path;
+
+/// Keep command-line paths usable when the next session starts in a
+/// different working directory. Preserve symlinks and avoid Windows' UNC
+/// prefix from canonicalization, which would also change the displayed path.
+pub(super) fn absolute_path(path: PathBuf) -> PathBuf {
+    std::path::absolute(&path).unwrap_or(path)
+}
+
+pub(super) enum Change {
+    Open(PathBuf),
+    Close,
+    Quit,
+}
+
+#[derive(Default, Clone, Copy, PartialEq, Eq)]
+pub(super) enum Quit {
+    #[default]
+    Idle,
+    Requested,
+    Ready,
+}
+
+pub(super) struct Loaded {
+    machine: Box<GameBoy>,
+    path: PathBuf,
+    config: LoadConfig,
+}
+
+pub(super) enum Pending {
+    Saving(Change, mpsc::Receiver<Result<(), String>>),
+    Opening(mpsc::Receiver<Result<Loaded, Problem>>),
+}
+
+impl Pending {
+    pub fn status(&self) -> &'static str {
+        match self {
+            Self::Saving(..) => "Saving…",
+            Self::Opening(..) => "Loading…",
+        }
+    }
+}
+
+pub(super) fn flush_battery(gb: &Mutex<Box<GameBoy>>) -> Result<(), String> {
+    gb.lock()
+        .map_err(|_| "The emulation thread stopped unexpectedly.".to_owned())?
+        .flush_battery()
+        .map_err(|err| err.to_string())
+}
+
+/// Startup, File/Open, drag and drop and model reloads use the same errors.
+pub(super) fn read_machine(
+    path: Option<&Path>,
+    config: &LoadConfig,
+) -> Result<Box<GameBoy>, Problem> {
+    let cartridge = path
+        .map(|path| {
+            Cartridge::from_file(path).map_err(|e| Problem::Rom(format!("{}\n{e}", path.display())))
+        })
+        .transpose()?;
+    create_machine(cartridge, config).map_err(Problem::System)
+}
+
+impl VibeEmuApp {
+    /// Only successful loads should update history or replace debugger symbols.
+    pub(super) fn remember_rom(&mut self, path: PathBuf) {
+        let recent = &mut self.ui_config.recent_roms;
+        if recent.first() != Some(&path) {
+            recent.retain(|p| p != &path);
+            recent.insert(0, path.clone());
+            recent.truncate(MAX_RECENT_ROMS);
+            self.save_ui_config();
+        }
+        self.debugger_state.load_symbols_for_rom_path(Some(&path));
+        self.current_rom_path = Some(path);
+    }
+
+    pub(super) fn begin_rom_change(&mut self, change: Change) {
+        if self.loading.is_some() || self.states.pending.is_some() || self.quit == Quit::Ready {
+            return;
+        }
+        self.value_editor = None;
+        self.show_game_menu = false;
+        self.pending_rom_load = None;
+        self.release_gameplay_input();
+        self.pause();
+        if self.current_rom_path.is_none()
+            && let Change::Open(path) = change
+        {
+            self.start_loader(path);
+            return;
+        }
+        // Ordered with SetPaused. No CPU, DMA or pending debugger command can
+        // alter SRAM between this acknowledgement and re-reading the file.
+        let (tx, rx) = mpsc::channel();
+        let _ = self.emu_tx.send(EmuCommand::FlushBattery(tx));
+        self.loading = Some(Pending::Saving(change, rx));
+    }
+
+    fn start_loader(&mut self, path: PathBuf) {
+        let path = absolute_path(path);
+        let config = self.load_config();
+        let (tx, rx) = mpsc::channel();
+        match thread::Builder::new()
+            .name("rom-loader".into())
+            .stack_size(ROM_LOADER_STACK_SIZE)
+            .spawn(move || {
+                let result = read_machine(Some(&path), &config).map(|machine| Loaded {
+                    machine,
+                    path,
+                    config,
+                });
+                let _ = tx.send(result);
+            }) {
+            Ok(_) => self.loading = Some(Pending::Opening(rx)),
+            Err(e) => self.problem = Some(Problem::Rom(e.to_string())),
+        }
+    }
+
+    pub(super) fn handle_close_request(&mut self, ctx: &egui::Context) {
+        if self.quit == Quit::Ready {
+            return;
+        }
+        if ctx.input(|i| i.viewport().close_requested()) {
+            if self.current_rom_path.is_none() && self.loading.is_none() {
+                self.quit = Quit::Ready;
+                return;
+            }
+            ctx.send_viewport_cmd(egui::ViewportCommand::CancelClose);
+            if !matches!(self.loading, Some(Pending::Saving(Change::Quit, _))) {
+                self.quit = Quit::Requested;
+            }
+        }
+        if self.quit == Quit::Requested && self.loading.is_none() && self.states.pending.is_none() {
+            self.quit = Quit::Idle;
+            self.begin_rom_change(Change::Quit);
+        }
+    }
+
+    pub(super) fn confirm_quit(&mut self, ctx: &egui::Context) {
+        self.quit = Quit::Ready;
+        ctx.send_viewport_cmd_to(egui::ViewportId::ROOT, egui::ViewportCommand::Close);
+    }
+
+    pub(super) fn poll_rom_change(&mut self, ctx: &egui::Context) {
+        use mpsc::TryRecvError::{Disconnected, Empty};
+        match self.loading.take() {
+            Some(Pending::Saving(change, rx)) => {
+                let result = match rx.try_recv() {
+                    Ok(result) => result,
+                    Err(Empty) => {
+                        self.loading = Some(Pending::Saving(change, rx));
+                        return;
+                    }
+                    Err(Disconnected) => {
+                        Err("The emulation thread stopped unexpectedly.".to_owned())
+                    }
+                };
+                if let Err(detail) = result {
+                    let quitting = matches!(change, Change::Quit) || self.quit == Quit::Requested;
+                    self.quit = Quit::Idle;
+                    self.problem = Some(Problem::Battery { detail, quitting });
+                    return;
+                }
+                match change {
+                    Change::Open(path) => self.start_loader(path),
+                    Change::Close => self.close_rom(),
+                    Change::Quit => self.confirm_quit(ctx),
+                }
+            }
+            Some(Pending::Opening(rx)) => match rx.try_recv() {
+                Err(Empty) => self.loading = Some(Pending::Opening(rx)),
+                Err(Disconnected) => {
+                    self.problem = Some(Problem::Rom("The ROM loader stopped unexpectedly.".into()))
+                }
+                Ok(Err(problem)) => self.problem = Some(problem),
+                Ok(Ok(loaded)) => self.install_rom(loaded),
+            },
+            None => {}
+        }
+    }
+
+    fn close_rom(&mut self) {
+        crash_report::set_rom(None);
+        self.disconnect_serial_peripheral();
+        self.current_rom_path = None;
+        self._audio_stream = None;
+        // Release the old cartridge and save path even when the player stays open.
+        if let Ok(mut gb) = self.gb.lock() {
+            **gb = GameBoy::default();
+        }
+        self.screen = Default::default();
+        self.debugger_state.load_symbols_for_rom_path(None);
+        self.clear_session();
+    }
+
+    fn clear_session(&mut self) {
+        self.discard_frames();
+        self.memory = Default::default();
+        self.states = Default::default();
+        self.last_screenshot = None;
+        self.sound = Default::default();
+        self.clear_debug_history();
+        self.current_fps = 0.0;
+        self.last_fps_update = Instant::now();
+        self.frame_count_since_update = 0;
+    }
+
+    fn install_rom(&mut self, loaded: Loaded) {
+        let Loaded {
+            mut machine,
+            config,
+            path,
+        } = loaded;
+        if let Some(palette) = self.ui_config.dmg_palette {
+            machine.set_dmg_palette(palette);
+        }
+        {
+            let Ok(mut gb) = self.gb.lock() else {
+                self.problem = Some(Problem::Rom(
+                    "The emulation thread stopped unexpectedly.".into(),
+                ));
+                return;
+            };
+            crash_report::set_rom(Some(&path));
+            crash_report::record(&mut machine, "ROM loaded");
+            // Preserve a connected peripheral when changing the hardware model.
+            machine.replace_link(gb.take_link());
+            machine.set_watchpoints(self.watchpoints.points());
+            self.ui_config.exceptions.install(&mut machine);
+            *gb = machine;
+            self._audio_stream = audio::start_stream(
+                &mut gb,
+                true,
+                self.sound_enabled.clone(),
+                self.audio_controls.clone(),
+            );
+            gb.restore_buttons(Player::One, Buttons::from_active_low(self.joypad_state));
+            for (i, state) in self.sgb_joypad_states.iter().enumerate() {
+                gb.restore_buttons(
+                    Player::from_index(i + 1).unwrap(),
+                    Buttons::from_active_low(*state),
+                );
+            }
+            self.screen.refresh(&gb);
+        }
+        self.clear_session();
+        self.active_load_config = config;
+        self.remember_rom(path);
+        self.debugger_state.resume();
+        self.paused = false;
+        self.apply_speed();
+        let _ = self.emu_tx.send(EmuCommand::SetPaused(false));
+    }
+}
