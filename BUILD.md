@@ -284,6 +284,28 @@ cargo test -p vibe-emu-core
 cargo test -- --nocapture
 ```
 
+### Core API documentation
+
+For each core change, check what callers observe, even when the Rust
+signatures stay the same. Update the affected Rustdoc and any examples
+in the [core README](crates/vibe-emu-core/README.md). Use a runnable
+example to show how to use a feature or handle a subtle case. The
+[trace example](crates/vibe-emu-core/examples/trace.rs) doubles as a
+doctest for `GameBoy::set_trace_observer` and needs no external ROM.
+
+From the workspace root, check the links and public documentation,
+then run the examples.
+
+```sh
+cargo rustdoc --locked -p vibe-emu-core --lib -- -D warnings -D missing-docs -D rustdoc::broken-intra-doc-links
+cargo test --locked -p vibe-emu-core --doc
+```
+
+Repeat both commands with `--no-default-features`, then with
+`--all-features`. Put the feature flag immediately after
+`-p vibe-emu-core`. Open `target/doc/vibe_emu_core/index.html` to
+review the rendered pages.
+
 ### Desktop UI checks
 
 The ordinary desktop tests can run without a display. The optional
