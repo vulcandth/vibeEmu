@@ -236,6 +236,14 @@ jobs:
         shell: bash
         run: bash scripts/test_core_debug.sh
 
+      # An embedding application's dev profile may disable optimizations.
+      # Exercise the 1 MiB stack contract under that profile on Windows.
+      - name: Test unoptimized core API
+        if: runner.os == 'Windows' && matrix.crate == 'vibe-emu-core' && needs.changes.outputs.core == 'true'
+        env:
+          CARGO_PROFILE_TEST_OPT_LEVEL: '0'
+        run: cargo test --locked -p vibe-emu-core --all-features --test public_api
+
       - name: Test UI (debug)
         if: matrix.crate == 'vibe-emu-ui'
         run: cargo test --locked -p vibe-emu-ui

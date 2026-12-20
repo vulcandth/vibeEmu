@@ -936,32 +936,15 @@ impl Mmu {
         }
     }
 
-    pub(crate) fn reset_post_boot_in_place(&mut self, model: Model) {
-        let output_state = self.apu.take_output_state();
-        let mut replacement = Box::new(Self::new(model));
-        replacement.apu.restore_output_state(output_state);
-        replacement.serial.connect(self.serial.take_port());
-        replacement.serial.observer = self.serial.observer.take();
-        replacement.observer = self.observer.take();
-        replacement.trace_observer = self.trace_observer.take();
-        replacement.watchpoints = std::mem::take(&mut self.watchpoints);
-        replacement.watchpoints.reset_ram_history();
-        replacement.ppu.copy_dmg_lcd_settings(&self.ppu);
-        *self = *replacement;
-    }
-
-    pub(crate) fn reset_power_on_in_place(&mut self, model: Model) {
-        let output_state = self.apu.take_output_state();
-        let mut replacement = Box::new(Self::new_power_on(model));
-        replacement.apu.restore_output_state(output_state);
-        replacement.serial.connect(self.serial.take_port());
-        replacement.serial.observer = self.serial.observer.take();
-        replacement.observer = self.observer.take();
-        replacement.trace_observer = self.trace_observer.take();
-        replacement.watchpoints = std::mem::take(&mut self.watchpoints);
-        replacement.watchpoints.reset_ram_history();
-        replacement.ppu.copy_dmg_lcd_settings(&self.ppu);
-        *self = *replacement;
+    /// Transfer the host-owned parts common to both resets and state loads.
+    /// The caller chooses the serial port and how to restart RAM tracking.
+    pub(crate) fn take_host_state(&mut self, previous: &mut Self) {
+        self.apu
+            .restore_output_state(previous.apu.take_output_state());
+        self.serial.observer = previous.serial.observer.take();
+        self.observer = previous.observer.take();
+        self.trace_observer = previous.trace_observer.take();
+        self.watchpoints = std::mem::take(&mut previous.watchpoints);
     }
 
     /// Insert a cartridge into the MMU.
@@ -1701,6 +1684,17 @@ impl Mmu {
         }
     }
 
+    // During overlapping transfers, VRAM DMA can drive both the value and
+    // the OAM destination. Trace and initialize the same physical byte.
+    fn dma_write_oam(&mut self, index: u16, value: u8, origin: crate::debug::WriteOrigin) {
+        let address = 0xfe00 + index;
+        if self.trace_observer.is_some() {
+            self.observe_write(address, value, origin);
+        }
+        self.ppu.oam[usize::from(index)] = value;
+        self.watchpoints.ram_write(address, self.wram_bank);
+    }
+
     /// Write to VRAM bypassing mode checks (used by DMA transfers)
     fn vram_dma_write(&mut self, addr: u16, val: u8) {
         if self.trace_observer.is_some() {
@@ -1830,15 +1824,7 @@ impl Mmu {
                 if idx < 0xA0 && !vram_dma_owns_bus {
                     let src = self.dma_source.wrapping_add(idx);
                     let value = self.dma_read_byte(src);
-                    if self.trace_observer.is_some() {
-                        self.observe_write(
-                            0xfe00 + idx,
-                            value,
-                            crate::debug::WriteOrigin::OamDma(src),
-                        );
-                    }
-                    self.ppu.oam[idx as usize] = value;
-                    self.watchpoints.ram_write(0xfe00 + idx, self.wram_bank);
+                    self.dma_write_oam(idx, value, crate::debug::WriteOrigin::OamDma(src));
                 }
             }
 
@@ -1945,14 +1931,11 @@ impl Mmu {
         if self.dma_cycles != 0 && (self.key1 & 0x80 != 0 || self.dma_cycles % 4 == 3) {
             let addr = src as u8;
             if addr < 0xa0 {
-                if self.trace_observer.is_some() {
-                    self.observe_write(
-                        0xfe00 + u16::from(addr),
-                        byte,
-                        crate::debug::WriteOrigin::VideoDma(src),
-                    );
-                }
-                self.ppu.oam[usize::from(addr)] = byte;
+                self.dma_write_oam(
+                    u16::from(addr),
+                    byte,
+                    crate::debug::WriteOrigin::VideoDma(src),
+                );
             } else {
                 self.write_cgb_unusable_oam(0xfe00 | u16::from(addr), byte);
             }
