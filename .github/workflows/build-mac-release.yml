@@ -116,7 +116,7 @@ jobs:
 
       - name: Verify universal binary, application identity and Dock icon
         run: |
-          lipo -verify_arch x86_64 arm64 vibeEmu.app/Contents/MacOS/vibeEmu
+          lipo vibeEmu.app/Contents/MacOS/vibeEmu -verify_arch x86_64 arm64
           plist=vibeEmu.app/Contents/Info.plist
           plutil -lint "$plist"
           test "$(plutil -extract CFBundleIdentifier raw "$plist")" = com.vibeemu.vibeemu
