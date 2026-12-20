@@ -96,6 +96,10 @@ jobs:
             <string>vibeEmu.icns</string>
             <key>CFBundleName</key>
             <string>vibeEmu</string>
+            <key>CFBundleDisplayName</key>
+            <string>vibeEmu</string>
+            <key>NSHighResolutionCapable</key>
+            <true/>
             <key>CFBundlePackageType</key>
             <string>APPL</string>
             <key>CFBundleShortVersionString</key>
@@ -110,8 +114,15 @@ jobs:
 
           chmod +x vibeEmu.app/Contents/MacOS/vibeEmu
 
-      - name: Verify universal binary
-        run: lipo -info vibeEmu.app/Contents/MacOS/vibeEmu
+      - name: Verify universal binary, application identity and Dock icon
+        run: |
+          lipo -verify_arch x86_64 arm64 vibeEmu.app/Contents/MacOS/vibeEmu
+          plist=vibeEmu.app/Contents/Info.plist
+          plutil -lint "$plist"
+          test "$(plutil -extract CFBundleIdentifier raw "$plist")" = com.vibeemu.vibeemu
+          icon=$(plutil -extract CFBundleIconFile raw "$plist")
+          iconutil -c iconset "vibeEmu.app/Contents/Resources/$icon" -o "$RUNNER_TEMP/vibeEmu.iconset"
+          test -s "$RUNNER_TEMP/vibeEmu.iconset/icon_512x512.png"
 
       - name: Package app bundle (zip)
         run: |
@@ -122,6 +133,7 @@ jobs:
       - name: Verify packaged artifact
         run: |
           unzip -l dist/macos/vibeEmu.app.zip | grep -F "vibeEmu.app/Contents/MacOS/vibeEmu"
+          unzip -l dist/macos/vibeEmu.app.zip | grep -F "vibeEmu.app/Contents/Resources/vibeEmu.icns"
           unzip -l dist/macos/vibeEmu.app.zip | grep -F "vibeEmu.app/Contents/MacOS/LICENSE"
           unzip -l dist/macos/vibeEmu.app.zip | grep -F "vibeEmu.app/Contents/MacOS/THIRD_PARTY_LICENSES.md"
           

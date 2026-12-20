@@ -1,0 +1,11 @@
+[Desktop Entry]
+Type=Application
+Name=vibeEmu
+GenericName=Game Boy Emulator
+Comment=Play and debug Game Boy and Game Boy Color games
+Exec=vibeEmu %f
+Icon=com.vibeemu.vibeemu
+StartupWMClass=com.vibeemu.vibeemu
+Terminal=false
+Categories=Game;Emulator;
+Keywords=Game Boy;Game Boy Color;GB;GBC;Debugger;

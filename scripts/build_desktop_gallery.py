@@ -1,0 +1,224 @@
+"""Pack the desktop tour as one offline HTML file using the latest UI captures."""
+
+from __future__ import annotations
+
+import argparse
+import base64
+import json
+import os
+import struct
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parents[1]
+TEMPLATE = Path(__file__).with_name("desktop_gallery.html")
+
+# Only include named captures from the synthetic ROM. Extra screenshots in
+# the user's output directory must never make it into a shareable file.
+TOUR = {
+    "Play": [
+        (
+            "play", "Cloudrise",
+            "Steer the kitten’s balloon with the arrow keys. The 2× player fits a 320 × "
+            "288 picture between the menus and the status bar.",
+        ),
+        (
+            "play-dmg", "Original Game Boy",
+            "The same ROM also runs in four shades. Choose the original Game Boy in "
+            "System & Boot, then reload the game.",
+        ),
+        (
+            "picture-only", "Picture only",
+            "Choose Picture only to hide both bars. At 1× the game occupies exactly 160 × "
+            "144 pixels. Right-click the picture to restore the menus.",
+        ),
+        (
+            "play-6x", "Cloudrise at 6×",
+            "View → Window scale expands each Game Boy pixel to a 6 × 6 square. "
+            "Use Actual size to inspect the 960 × 864 picture.",
+        ),
+        (
+            "speed-menu", "Speed menu",
+            "Pick a speed while the game stays in view. The submenu opens beside its "
+            "parent so every command stays reachable.",
+        ),
+        (
+            "welcome", "First launch",
+            "Drop a Game Boy or Game Boy Color ROM onto the window, or choose Open ROM to "
+            "browse.",
+        ),
+        (
+            "save-states", "Save states",
+            "Check the date, system and emulated time for an occupied slot. Undo load "
+            "returns you to the moment before your last load.",
+        ),
+    ],
+    "Debug": [
+        (
+            "develop", "Develop workspace",
+            "Arrange code, registers, the game and memory together. Drag a tab to split "
+            "the view or double-click it to focus on a single tool.",
+        ),
+        (
+            "debugger", "Detached debugger",
+            "Keep the player at its usual size. Double-click a return address on the "
+            "stack to find the calling code.",
+        ),
+        (
+            "condition", "Breakpoint condition",
+            "At $0224 this expression checks line 123 and the two low bits of A. It stops "
+            "before the instruction changes the scroll register.",
+        ),
+        (
+            "watchpoints", "Watchpoints",
+            "Stop when the program writes $01 to SCX. Give the rule a name so you can "
+            "recognize it when the debugger pauses.",
+        ),
+        (
+            "exceptions", "Exceptions",
+            "Choose the hardware events that deserve a closer look. For a marker in your "
+            "own source, enable the LD B,B check and insert that instruction.",
+        ),
+    ],
+    "Event Viewer": [
+        (
+            "event-scroll", "Water ripples",
+            "The selected write to SCX changes the horizontal scroll from $FD to $01. "
+            "Double-click it to visit the responsible instruction in ScrollLayer.wait.",
+        ),
+        (
+            "event-interval", "Between two writes",
+            "Set the starting point on line 123 and move down to line 125. The two scroll "
+            "writes are exactly 912 display dots apart.",
+        ),
+        (
+            "event-break", "When a rule fires",
+            "The bus write occurs at dot 322. The debugger stops four dots later, after "
+            "the instruction finishes. The white ring marks the stop.",
+        ),
+        (
+            "event-compact", "Compact chart",
+            "In a 320 × 240 tool window, switch between the chart and the event list. "
+            "Sources narrows the view to the registers you care about.",
+        ),
+    ],
+    "Profiler": [
+        (
+            "profiler", "A frame in detail",
+            "One complete frame lasts 70,224 display dots. Separate the work each routine "
+            "does itself from the time spent in the functions it calls.",
+        ),
+        (
+            "routine", "Inside Ripple",
+            "Each of the 25 calls that shape the water takes 80 dots, including the "
+            "return instruction. The listing shows where the time goes.",
+        ),
+        (
+            "timing", "Timing an interval",
+            "The timing table covers 27 trips from Scanline to ScrollLayer.done. The "
+            "shortest takes 344 dots and the longest takes 388.",
+        ),
+        (
+            "profiler-compact", "Compact profiler",
+            "Check hot routines beside the game. Open Options to adjust recording or "
+            "export a CSV.",
+        ),
+    ],
+    "Sound and video": [
+        (
+            "sound", "Playing Headwind",
+            "The two pulse channels play the melody and the arpeggio. Wave carries the "
+            "bass and Noise plays drums. All four traces share one clock.",
+        ),
+        (
+            "sound-frozen", "Solo and freeze",
+            "Solo Pulse 1 to hear the melody alone. Click a trace to freeze all four "
+            "waveforms and compare their levels at the same instant.",
+        ),
+        (
+            "sound-compact", "Compact sound",
+            "All four channels fit in a small, detached tool. Follow a channel’s register "
+            "writes into the Event Viewer from its context menu.",
+        ),
+        (
+            "video-map", "Background tiles",
+            "Select a tile on the coast to identify the map entry, tile data and palette "
+            "that draw it.",
+        ),
+        (
+            "video-sprites", "Sprite memory",
+            "Select a sprite in the grid to locate it on the screen. Inspect its tile, "
+            "position and attributes.",
+        ),
+    ],
+    "Settings and help": [
+        (
+            "settings", "Preferences",
+            "Search for a setting or browse by category. This is the light theme.",
+        ),
+        (
+            "help", "Offline guide",
+            "Press F1 on Windows and Linux or Command+Shift+/ on Mac to open the guide.",
+        ),
+        (
+            "help-search", "Search the guide",
+            "Find searches all topics. A search for 64 dots leads to the difference "
+            "between timing a routine up to its return and including that instruction.",
+        ),
+        (
+            "license-search", "License reader",
+            "Third-party notices ship inside the application. Search for a package and "
+            "jump directly to its license text.",
+        ),
+        (
+            "about", "About vibeEmu",
+            "The author’s note explains how vibeEmu was made and invites players to try "
+            "SameBoy and BGB, two emulators that inspired the project.",
+        ),
+    ],
+}
+
+
+def png(path: Path) -> tuple[int, int, str]:
+    data = path.read_bytes()
+    if not data.startswith(b"\x89PNG\r\n\x1a\n\0\0\0\rIHDR") or len(data) < 24:
+        raise ValueError(f"Expected a PNG screenshot at {path}")
+    width, height = struct.unpack_from(">II", data, 16)
+    return width, height, "data:image/png;base64," + base64.b64encode(data).decode("ascii")
+
+
+def render(directory: Path) -> str:
+    groups = []
+    for section, views in TOUR.items():
+        entries = [
+            (slug, title, description, *png(directory / f"{slug}.png"))
+            for slug, title, description in views
+        ]
+        groups.append((section, entries))
+
+    # No host paths, timestamps, external requests or JavaScript dependencies.
+    _, _, logo = png(ROOT / "gfx/vibeEmu_logo_no_text_407px.png")
+    data = json.dumps(groups, ensure_ascii=False, separators=(",", ":"))
+    template = TEMPLATE.read_text(encoding="utf-8")
+    return template.replace("__LOGO__", logo).replace("__DATA__", data.replace("<", r"\u003c"))
+
+
+def main() -> None:
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument(
+        "--screenshots", type=Path,
+        default=Path(os.environ.get("VIBE_UI_SCREENSHOTS") or ROOT / "target/ui-screenshots"),
+        help="directory produced by visual_tests::screenshots",
+    )
+    parser.add_argument("--output", type=Path, help="default: vibeEmu-gallery.html beside the PNGs")
+    args = parser.parse_args()
+    output = args.output or args.screenshots / "vibeEmu-gallery.html"
+    try:
+        contents = render(args.screenshots)
+        output.write_text(contents, encoding="utf-8", newline="\n")
+    except (OSError, ValueError) as error:
+        parser.exit(1, f"Could not build the desktop gallery. {error}\n")
+    print(f"Wrote {sum(map(len, TOUR.values()))} screenshots to {output}")
+
+
+if __name__ == "__main__":
+    main()

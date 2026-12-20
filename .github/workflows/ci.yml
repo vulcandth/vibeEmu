@@ -48,6 +48,9 @@ jobs:
       matrix:
         os: [ubuntu-latest, windows-latest]
         crate: [vibe-emu-core, vibe-emu-ui]
+        include:
+          - os: macos-latest
+            crate: vibe-emu-ui
     env:
       SCCACHE_VERSION: 0.10.0
       HAS_CODECOV_TOKEN: ${{ secrets.CODECOV_TOKEN != '' }}
@@ -59,7 +62,11 @@ jobs:
         if: runner.os == 'Linux'
         run: |
           sudo apt-get update
-          sudo apt-get install -y libasound2-dev libx11-dev libgtk-3-dev build-essential pkg-config libfontconfig1-dev libudev-dev
+          sudo apt-get install -y libasound2-dev libx11-dev libgtk-3-dev build-essential pkg-config libfontconfig1-dev libudev-dev desktop-file-utils
+
+      - name: Check desktop launcher
+        if: runner.os == 'Linux' && matrix.crate == 'vibe-emu-ui'
+        run: desktop-file-validate packaging/linux/com.vibeemu.vibeemu.desktop
 
       - name: Cache cargo registry and git
         uses: actions/cache@v4
@@ -229,6 +236,29 @@ jobs:
       - name: Test UI (debug)
         if: matrix.crate == 'vibe-emu-ui'
         run: cargo test --locked -p vibe-emu-ui
+
+      - name: Render desktop previews with Mesa
+        id: previews
+        if: runner.os == 'Linux' && matrix.crate == 'vibe-emu-ui'
+        run: |
+          sudo apt-get install -y libvulkan1 mesa-vulkan-drivers
+          export XDG_RUNTIME_DIR="$(mktemp -d)"
+          VIBE_UI_COMPARE=1 cargo test --locked -p vibe-emu-ui --bin vibe-emu-ui visual_tests::screenshots -- --ignored --exact --nocapture
+
+      - name: Pack the offline desktop gallery
+        if: always() && (steps.previews.outcome == 'success' || steps.previews.outcome == 'failure')
+        run: python3 scripts/build_desktop_gallery.py
+
+      - name: Upload desktop previews
+        if: always() && (steps.previews.outcome == 'success' || steps.previews.outcome == 'failure')
+        uses: actions/upload-artifact@v4
+        with:
+          name: desktop-previews
+          path: |
+            target/ui-screenshots/*.png
+            target/ui-screenshots/vibeEmu-gallery.html
+          if-no-files-found: error
+          retention-days: 14
 
       - name: Cache target (release)
         uses: actions/cache@v4
