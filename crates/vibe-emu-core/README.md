@@ -94,6 +94,11 @@ and noise order. Capture works without a sound device. Set a flag to
 true to mute that channel in the host mix. The captured values and
 game registers remain unchanged. Pass `None` to detach.
 
+When comparing recordings with 0.1.0, you may hear a difference during
+HALT on monochrome models. In 0.1.0, batched playback sometimes sampled
+a different channel level than single-stepping. The workspace core keeps
+the same sample timing with or without a passive debugger attached.
+
 ## Migrating from 0.0.2
 
 Version 0.1.0 raises the minimum Rust version from 1.85 to 1.88. `GameBoy`

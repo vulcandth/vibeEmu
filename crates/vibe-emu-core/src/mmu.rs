@@ -454,7 +454,7 @@ impl Mmu {
         // Preserve a sequence of single-M-cycle APU calls. One long CPU tick
         // (e.g. interrupt entry) has different output-pipeline/sample ordering.
         self.apu
-            .run_halt_steps(dots, cpu_div, dot_div, double_speed);
+            .run_cpu_mcycles(dots, cpu_div, dot_div, double_speed);
     }
 
     pub(crate) fn begin_peripheral_batch(&mut self) {

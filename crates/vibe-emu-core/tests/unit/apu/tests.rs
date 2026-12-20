@@ -524,9 +524,9 @@ fn projected_pipeline_tail_matches_each_machine_cycle() {
                             available.min([4, 5, 16, 31][iteration % 4] * m_dots) / m_dots * m_dots;
                         let dots = if dots >= 4 * m_dots {
                             if double_speed {
-                                actual.advance_unobserved::<true>(dots);
+                                actual.advance_unobserved::<2>(dots);
                             } else {
-                                actual.advance_unobserved::<false>(dots);
+                                actual.advance_unobserved::<4>(dots);
                             }
                             projections += 1;
                             dots
@@ -665,7 +665,7 @@ fn speed_switch_resumes_batching_after_the_short_first_tick() {
     // First repay the one-dot STOP adjustment, then cross sample, waveform,
     // delayed frame-sequencer and divider-wrap boundaries at the new phase.
     for calls in [1, 17, 3, 127, 32].into_iter().cycle().take(500) {
-        actual.run_halt_steps(calls * 2, cpu_div, dot_div, true);
+        actual.run_cpu_mcycles(calls * 2, cpu_div, dot_div, true);
         for _ in 0..calls {
             expected.step(2);
             expected.tick_frame_sequencer_steps(cpu_div, 4, true);
@@ -876,23 +876,36 @@ fn noise_fast_ticks_match_event_loop() {
     }
 }
 
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum Interval {
+    Single,
+    Quiet,
+    MachineCycles,
+    Halt,
+}
+
 #[test]
 fn quiet_intervals_match_full_stepping() {
-    compare_quiet_intervals(0);
+    compare_quiet_intervals(Interval::Single);
 }
 
 #[test]
 fn halt_batches_match_machine_cycle_stepping() {
-    compare_quiet_intervals(1);
+    compare_quiet_intervals(Interval::Quiet);
 }
 
 #[test]
-fn halt_scheduler_matches_machine_cycle_stepping() {
-    compare_quiet_intervals(2);
+fn cpu_scheduler_matches_machine_cycle_stepping() {
+    compare_quiet_intervals(Interval::MachineCycles);
 }
 
-fn compare_quiet_intervals(halt_mode: u8) {
-    let halt_batch = halt_mode != 0;
+#[test]
+fn halt_scheduler_matches_interrupt_sampling_boundaries() {
+    compare_quiet_intervals(Interval::Halt);
+}
+
+fn compare_quiet_intervals(mode: Interval) {
+    let scheduled = matches!(mode, Interval::MachineCycles | Interval::Halt);
     for model in [
         Model::Dmg(DmgRevision::Rev0),
         Model::Dmg(DmgRevision::RevA),
@@ -922,7 +935,7 @@ fn compare_quiet_intervals(halt_mode: u8) {
             let mut max_deferred = 0;
             let mut batched_calls = 0;
             let mut projected_calls = 0;
-            for iteration in 0..if halt_mode == 2 { 4_000 } else { 30_000 } {
+            for iteration in 0..if scheduled { 4_000 } else { 30_000 } {
                 let double_speed = model.is_cgb() && iteration / 997 % 2 != 0;
                 if iteration % 4096 == 0 {
                     for apu in [&mut actual, &mut expected] {
@@ -997,8 +1010,8 @@ fn compare_quiet_intervals(halt_mode: u8) {
                 }
                 let m_dots = if double_speed { 2 } else { 4 };
                 let idle = actual.halt_idle_dots(cpu_div, double_speed).min(1024) / m_dots * m_dots;
-                let batch = halt_mode == 2 || (halt_batch && idle >= 2 * m_dots);
-                let dots = if halt_mode == 2 {
+                let batch = scheduled || (mode == Interval::Quiet && idle >= 2 * m_dots);
+                let dots = if scheduled {
                     [2, 3, 16, 127, 256][iteration % 5] * m_dots
                 } else if batch {
                     idle
@@ -1021,23 +1034,35 @@ fn compare_quiet_intervals(halt_mode: u8) {
                 };
                 let before = actual.quiet_dots;
                 if batch {
-                    if halt_mode == 2 {
+                    let first = iteration % 3 == 0;
+                    if scheduled {
                         if actual.unobserved_dots(cpu_div, double_speed).min(dots) >= 4 * m_dots {
                             projected_calls += 1;
                         }
-                        actual.run_halt_steps(dots, cpu_div, dot_div, double_speed);
+                        if mode == Interval::Halt {
+                            actual.run_halt_steps(dots, cpu_div, dot_div, double_speed, first);
+                        } else {
+                            actual.run_cpu_mcycles(dots, cpu_div, dot_div, double_speed);
+                        }
                     } else {
-                        actual.advance_halt_idle(dots, double_speed);
+                        actual.advance_halt_idle(dots, m_dots);
                     }
-                    for elapsed in (0..dots).step_by(usize::from(m_dots)) {
-                        let cpu_elapsed = elapsed * if double_speed { 2 } else { 1 };
-                        expected.step(m_dots);
+                    let mut elapsed = 0;
+                    while elapsed < dots {
+                        // Mirror the CPU's interrupt polls without using
+                        // either of the APU's optimized stepping paths.
+                        let split =
+                            mode == Interval::Halt && !model.is_cgb() && !(first && elapsed == 0);
+                        let step = if split { 2 } else { m_dots };
+                        let cpu_elapsed = elapsed << u32::from(double_speed);
+                        expected.step(step);
                         expected.tick_frame_sequencer_steps(
                             cpu_div.wrapping_add(cpu_elapsed),
-                            4,
+                            step << u32::from(double_speed),
                             double_speed,
                         );
-                        expected.tick_steps(dot_div.wrapping_add(elapsed), m_dots, double_speed);
+                        expected.tick_steps(dot_div.wrapping_add(elapsed), step, double_speed);
+                        elapsed += step;
                     }
                     batched_calls += 1;
                 } else {
@@ -1073,13 +1098,13 @@ fn compare_quiet_intervals(halt_mode: u8) {
                     }
                 }
             }
-            if halt_batch {
+            if mode != Interval::Single {
                 assert!(
                     batched_calls > 100,
                     "HALT path not exercised: {model:?}, {rate}"
                 );
             }
-            if halt_mode == 2 {
+            if scheduled {
                 assert!(
                     projected_calls > 100,
                     "projection not exercised: {model:?}, {rate}"

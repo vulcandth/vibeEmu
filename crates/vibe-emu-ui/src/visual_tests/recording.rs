@@ -283,6 +283,9 @@ fn live_viewer_is_bounded_and_cloudrise_responds_on_both_models() {
     for mode in [EmulationMode::ForceCgb, EmulationMode::ForceDmg] {
         let (mut gb, _) = cloudrise(mode);
         let (mut reference, _) = cloudrise(mode);
+        let monitored = gb.enable_audio(44_100);
+        let playback = reference.enable_audio(44_100);
+        gb.set_audio_monitor(Some([false; 4]));
         let feed = Live::default();
         let mut recorder = Recorder::live(feed.clone());
         let mut run = execution::Execution::default();
@@ -297,6 +300,17 @@ fn live_viewer_is_bounded_and_cloudrise_responds_on_both_models() {
             assert!(!recorder.end_frame(&mut gb, true));
             run_headless_frame(&mut reference).unwrap();
             assert_eq!(gb.elapsed_dots(), reference.elapsed_dots());
+            // Cloudrise spends much of the frame in HALT. Live tracing
+            // and the unmuted Sound Viewer must leave the music intact.
+            assert!(playback.len() > 700);
+            for sample in 0..playback.len() {
+                assert_eq!(
+                    monitored.pop_stereo(),
+                    playback.pop_stereo(),
+                    "{mode:?} frame {i}, sample {sample}"
+                );
+            }
+            assert!(monitored.is_empty());
             assert_eq!(gb.inspect().peek(0xc0a3), x + i);
             if i >= 3 {
                 assert!(feed.drain(&mut live));

@@ -968,14 +968,14 @@ impl Cpu {
                 .min(mmu.timer.idle_cycles() >> u32::from(self.double_speed));
             let dots = dots / m_dots * m_dots;
             if dots >= m_dots * 2 {
-                self.first_halt_cycle = false;
+                let first = std::mem::take(&mut self.first_halt_cycle);
                 let cpu_cycles = dots << u32::from(self.double_speed);
                 self.cycles += u64::from(dots);
                 let prev_dot_div = mmu.dot_div;
                 mmu.dot_div = mmu.dot_div.wrapping_add(dots);
                 let prev_cpu_div = mmu.step_cpu_peripherals(cpu_cycles, dots);
                 mmu.apu
-                    .run_halt_steps(dots, prev_cpu_div, prev_dot_div, self.double_speed);
+                    .run_halt_steps(dots, prev_cpu_div, prev_dot_div, self.double_speed, first);
                 let hblank = mmu.ppu.step(dots, &mut mmu.if_reg);
                 debug_assert!(!hblank);
                 mmu.dma_step(dots);

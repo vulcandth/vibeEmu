@@ -3718,16 +3718,47 @@ impl Apu {
     }
 
     /// Advance a HALT interval certified by `halt_idle_dots`.
-    fn advance_halt_idle(&mut self, dots: u16, double_speed: bool) {
+    fn advance_halt_idle(&mut self, dots: u16, step_dots: u16) {
         self.advance_quiet(dots);
-        // tick_steps adds one bookkeeping cycle per original M-cycle call.
-        let calls = dots / if double_speed { 2 } else { 4 };
+        // tick_steps adds one bookkeeping cycle per original tick call.
+        let calls = dots / step_dots;
         self.cpu_cycles = self.cpu_cycles.wrapping_add(u64::from(calls - 1));
     }
 
-    /// Run an integral number of halted CPU M-cycles. Audio events need not
-    /// wake the CPU, so handle them locally instead of revisiting every device.
+    /// Match the interrupt sampling boundaries in CPU single-stepping. From
+    /// the second idle M-cycle on, DMG ticks in halves. Even with no IRQ,
+    /// those boundaries affect which pipeline value reaches a mixer sample.
     pub(crate) fn run_halt_steps(
+        &mut self,
+        dots: u16,
+        cpu_div: u16,
+        dot_div: u16,
+        double_speed: bool,
+        first: bool,
+    ) {
+        if self.cgb_mode() {
+            self.run_cpu_mcycles(dots, cpu_div, dot_div, double_speed);
+            return;
+        }
+        debug_assert!(!double_speed);
+        // Queued instruction ticks are full M-cycles, so finish them before
+        // changing the interval. A HALT batch always includes at least two.
+        self.flush_cpu_ticks();
+        let prefix = if first {
+            self.run_cpu_tick_steps_now(4, cpu_div, 4, dot_div, 4, false);
+            4
+        } else {
+            0
+        };
+        self.run_cpu_intervals::<false, 2>(
+            dots - prefix,
+            cpu_div.wrapping_add(prefix),
+            dot_div.wrapping_add(prefix),
+        );
+    }
+
+    /// Queue or run a sequence of full CPU M-cycles.
+    pub(crate) fn run_cpu_mcycles(
         &mut self,
         dots: u16,
         cpu_div: u16,
@@ -3745,43 +3776,50 @@ impl Apu {
         // Clock mode cannot change inside a queued interval. Specialize once
         // per batch so its inner deadline/replay loop uses fixed clock ratios.
         if double_speed {
-            self.run_machine_cycles_at_speed::<true>(dots, cpu_div, dot_div);
+            self.run_cpu_intervals::<true, 2>(dots, cpu_div, dot_div);
         } else {
-            self.run_machine_cycles_at_speed::<false>(dots, cpu_div, dot_div);
+            self.run_cpu_intervals::<false, 4>(dots, cpu_div, dot_div);
         }
     }
 
-    fn run_machine_cycles_at_speed<const DOUBLE_SPEED: bool>(
+    fn run_cpu_intervals<const DOUBLE_SPEED: bool, const STEP_DOTS: u16>(
         &mut self,
         mut dots: u16,
         mut cpu_div: u16,
         mut dot_div: u16,
     ) {
         let double_speed = DOUBLE_SPEED;
-        let m_dots = if double_speed { 2 } else { 4 };
-        debug_assert_eq!(dots % m_dots, 0);
+        let cpu_steps = STEP_DOTS << u32::from(double_speed);
+        debug_assert_eq!(dots % STEP_DOTS, 0);
         while dots != 0 {
-            let idle = self.halt_idle_dots(cpu_div, double_speed).min(dots) / m_dots * m_dots;
+            let idle = self.halt_idle_dots(cpu_div, double_speed).min(dots) / STEP_DOTS * STEP_DOTS;
             // Constant outputs may span audio samples, so retain that cheaper
             // path when it reaches farther than projection between samples.
             let unobserved = if idle == dots {
                 0
             } else {
-                self.unobserved_dots(cpu_div, double_speed).min(dots) / m_dots * m_dots
+                self.unobserved_dots(cpu_div, double_speed).min(dots) / STEP_DOTS * STEP_DOTS
             };
-            if unobserved >= 4 * m_dots && unobserved > idle {
-                self.advance_unobserved::<DOUBLE_SPEED>(unobserved);
+            if unobserved >= 4 * STEP_DOTS && unobserved > idle {
+                self.advance_unobserved::<STEP_DOTS>(unobserved);
                 dots -= unobserved;
                 cpu_div = cpu_div.wrapping_add(unobserved << u32::from(double_speed));
                 dot_div = dot_div.wrapping_add(unobserved);
                 continue;
             }
-            let consumed = if idle >= 2 * m_dots {
-                self.advance_halt_idle(idle, double_speed);
+            let consumed = if idle >= 2 * STEP_DOTS {
+                self.advance_halt_idle(idle, STEP_DOTS);
                 idle
             } else {
-                self.run_cpu_tick_steps_now(m_dots, cpu_div, 4, dot_div, m_dots, double_speed);
-                m_dots
+                self.run_cpu_tick_steps_now(
+                    STEP_DOTS,
+                    cpu_div,
+                    cpu_steps,
+                    dot_div,
+                    STEP_DOTS,
+                    double_speed,
+                );
+                STEP_DOTS
             };
             dots -= consumed;
             cpu_div = cpu_div.wrapping_add(consumed << u32::from(double_speed));
@@ -3890,17 +3928,15 @@ impl Apu {
         quotient + u32::from(numerator - quotient * self.sample_rate >= self.sample_rate)
     }
 
-    fn advance_unobserved<const DOUBLE_SPEED: bool>(&mut self, dots: u16) {
+    fn advance_unobserved<const STEP_DOTS: u16>(&mut self, dots: u16) {
         self.synchronize_waveforms();
         self.quiet_dots = 0;
-        let m_dots = if DOUBLE_SPEED { 2 } else { 4 };
-        // Only three pipeline latches survive. In double speed the oldest is
-        // the output one M-cycle before the end; the other two are the final
-        // output. Normal speed replaces all three with the final output.
-        // Project to that penultimate observation, then advance one last
-        // M-cycle to restore both output latches and per-call wave flags.
+        // Two-dot ticks (DMG HALT and CGB double speed) leave the previous
+        // output in the oldest of three pipeline latches. Four-dot ticks
+        // replace all three. Project to the penultimate observation, then
+        // restore both the output latches and per-call wave flags.
         // Samples, DIV edges, sweep and bus effects were excluded by the caller.
-        let prefix_ticks = i32::from((dots - m_dots) / 2);
+        let prefix_ticks = i32::from((dots - STEP_DOTS) / 2);
         if self.nr52 & 0x80 != 0 {
             self.lf_div ^= ((dots / 2) & 1) as u8;
             self.ch1.clock_2mhz(prefix_ticks);
@@ -3908,17 +3944,17 @@ impl Apu {
             self.ch3.step(prefix_ticks as u32, &self.wave_ram);
             self.clock_noise_channel_2mhz(prefix_ticks);
         }
-        if DOUBLE_SPEED {
+        if STEP_DOTS == 2 {
             self.tick_output_pipelines_fixed::<3>();
         }
         if self.nr52 & 0x80 != 0 {
-            self.ch1.clock_2mhz(i32::from(m_dots / 2));
-            self.ch2.clock_2mhz(i32::from(m_dots / 2));
-            self.ch3.step(u32::from(m_dots / 2), &self.wave_ram);
-            self.clock_noise_channel_2mhz(i32::from(m_dots / 2));
+            self.ch1.clock_2mhz(i32::from(STEP_DOTS / 2));
+            self.ch2.clock_2mhz(i32::from(STEP_DOTS / 2));
+            self.ch3.step(u32::from(STEP_DOTS / 2), &self.wave_ram);
+            self.clock_noise_channel_2mhz(i32::from(STEP_DOTS / 2));
         }
-        self.tick_output_pipelines(m_dots);
-        let calls = dots / m_dots;
+        self.tick_output_pipelines(STEP_DOTS);
+        let calls = dots / STEP_DOTS;
         self.cpu_cycles = self
             .cpu_cycles
             .wrapping_add(u64::from(dots) + u64::from(calls));
