@@ -128,16 +128,16 @@ fn access_the_menu_bar_and_a_submenu_entirely_from_the_keyboard() {
 
 #[test]
 fn native_fonts_keep_the_menu_and_its_neighboring_items_reachable() {
-    let mut screen = Desktop::new();
-    desktop::install(&screen.ctx);
-    screen.size = vec2(320.0, 192.0);
-    screen.settle();
-    screen.click("View");
-    screen.click("Window scale");
-    screen.check_cascade("Picture only", "1×");
-    screen.single_line("Status bar");
-    screen.click("Picture only");
-    assert!(screen.app.picture_only);
+    Desktop::each_native_font(|mut screen| {
+        screen.size = vec2(320.0, 192.0);
+        screen.settle();
+        screen.click("View");
+        screen.click("Window scale");
+        screen.check_cascade("Picture only", "1×");
+        screen.single_line("Status bar");
+        screen.click("Picture only");
+        assert!(screen.app.picture_only);
+    });
 }
 
 #[test]

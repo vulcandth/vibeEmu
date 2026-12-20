@@ -213,7 +213,7 @@ impl Viewer {
                     self.frozen = Some(live.clone());
                 }
             }
-            let width = desktop::button_width(ui, &["4096 samples"], 80.0) + 20.0;
+            let width = desktop::dropdown_width(ui, &WINDOWS, 100.0);
             if desktop::dropdown(ui, "samples", width, &mut self.window, &WINDOWS).changed() {
                 self.cursor = None;
             }

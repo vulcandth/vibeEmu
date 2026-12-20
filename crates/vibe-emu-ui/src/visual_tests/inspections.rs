@@ -597,11 +597,8 @@ fn check_compact_chart(screen: &Desktop) {
 
 #[test]
 fn native_fonts_keep_compact_recording_controls_on_one_line() {
-    let native = Desktop::new();
-    desktop::install(&native.ctx);
-    for s in [native, Desktop::on_platform(egui::os::OperatingSystem::Mac)] {
-        check_recording_durations(s);
-    }
+    Desktop::each_native_font(check_recording_durations);
+    check_recording_durations(Desktop::on_platform(egui::os::OperatingSystem::Mac));
 }
 
 fn check_recording_durations(mut s: Desktop) {
@@ -625,6 +622,35 @@ fn check_recording_durations(mut s: Desktop) {
     // standard button padding comes back.
     s.size = vec2(840.0, 520.0);
     s.settle();
+    s.single_line("Until stopped");
+
+    s.size = vec2(320.0, 240.0);
+    s.view = View::Tool(Panel::Profiler);
+    s.settle();
+    s.label_in_row("Options", Some(s.label("Record").y));
+    s.single_line("60 frames");
+    s.view = View::Tool(Panel::Sound);
+    s.sound_samples();
+    let row = s.label("Freeze").y;
+    s.label_in_row("Reset mix", Some(row));
+    s.single_line("1024 samples");
+    s.click("1024 samples");
+    s.click("4096 samples");
+    s.single_line("4096 samples");
+    s.label_in_row("Reset mix", Some(row));
+
+    // Even the validation state must fit alongside the longest duration.
+    s.view = View::Tool(Panel::Events);
+    s.settle();
+    let options = s.button_rect("Options");
+    s.click("Options");
+    s.click("ROM range");
+    s.pass(vec![Event::Text("C000".into())]);
+    s.settle();
+    s.label("Use 0000–7FFF");
+    s.key(egui::Key::Escape);
+    s.label_in_row("Options!", Some(s.label("Record").y));
+    assert_eq!(options.min, s.button_rect("Options!").min);
     s.single_line("Until stopped");
 }
 

@@ -118,6 +118,17 @@ pub fn button_width(ui: &Ui, labels: &[&str], minimum: f32) -> f32 {
         .fold(minimum, f32::max)
 }
 
+/// Include the trigger arrow when reserving a stable width for a selection.
+pub fn dropdown_width<T, S: AsRef<str>, const N: usize>(
+    ui: &Ui,
+    choices: &[(T, S); N],
+    minimum: f32,
+) -> f32 {
+    let labels = choices.each_ref().map(|(_, label)| label.as_ref());
+    let arrow = ui.spacing().icon_width + ui.spacing().icon_spacing;
+    (button_width(ui, &labels, 0.0) + arrow).max(minimum)
+}
+
 /// Insets owned by the emulator window. AppKit owns its own menu bar.
 #[derive(Clone, Copy)]
 pub struct Chrome {
@@ -182,28 +193,41 @@ pub fn fit(area: egui::Vec2, (width, height): (usize, usize), integer: bool) -> 
 }
 
 pub fn install(ctx: &egui::Context) {
-    // Read installed fonts in place. No OS fonts are copied into a build.
-    let mut fonts = egui::FontDefinitions::default();
-    let mut installed = false;
-    for (family, files) in font_candidates() {
-        if let Some(bytes) = files.iter().find_map(|path| std::fs::read(path).ok()) {
-            let id = format!("system-{family:?}");
-            fonts
-                .font_data
-                .insert(id.clone(), egui::FontData::from_owned(bytes).into());
-            fonts.families.entry(family).or_default().insert(0, id);
-            installed = true;
-        }
-    }
-    if installed {
-        ctx.set_fonts(fonts);
-    }
+    ctx.set_fonts(system_fonts().next().unwrap_or_default());
     let os = ctx.os();
     ctx.all_styles_mut(|s| style(s, os));
 }
 
-fn font_candidates() -> [(egui::FontFamily, Vec<std::path::PathBuf>); 2] {
+/// The app takes the first available face. Layout tests can exercise the
+/// same list through the last fallback, even on a fully provisioned host.
+/// Read installed fonts in place, without copying OS fonts into a build.
+pub(super) fn system_fonts() -> impl Iterator<Item = egui::FontDefinitions> {
     use egui::FontFamily::{Monospace, Proportional};
+    let (ui, code) = font_candidates();
+    let read = |path| {
+        std::fs::read(path)
+            .ok()
+            .map(|bytes| std::sync::Arc::new(egui::FontData::from_owned(bytes)))
+    };
+    let mono = code.into_iter().find_map(read);
+    ui.into_iter()
+        .filter_map(read)
+        .map(Some)
+        .chain([None])
+        .map(move |face| {
+            let mut fonts = egui::FontDefinitions::default();
+            for (family, data) in [(Proportional, face), (Monospace, mono.clone())] {
+                if let Some(data) = data {
+                    let id = format!("system-{family:?}");
+                    fonts.font_data.insert(id.clone(), data);
+                    fonts.families.entry(family).or_default().insert(0, id);
+                }
+            }
+            fonts
+        })
+}
+
+fn font_candidates() -> (Vec<std::path::PathBuf>, Vec<std::path::PathBuf>) {
     #[cfg(windows)]
     let (ui, code) = {
         let root = std::env::var_os("WINDIR").map(std::path::PathBuf::from);
@@ -250,7 +274,7 @@ fn font_candidates() -> [(egui::FontFamily, Vec<std::path::PathBuf>); 2] {
     };
     #[cfg(not(any(windows, target_os = "macos", target_os = "linux")))]
     let (ui, code) = (vec![], vec![]);
-    [(Proportional, ui), (Monospace, code)]
+    (ui, code)
 }
 
 pub(crate) fn typography(s: &mut Style, body: f32) {
@@ -402,10 +426,24 @@ pub enum Icon {
 }
 
 impl Icon {
+    const SIZE: f32 = 16.0;
+
     pub fn atom(self) -> Atom<'static> {
-        Atom::paint(vec2(16.0, 16.0), move |ui, args| {
+        Atom::paint(egui::Vec2::splat(Self::SIZE), move |ui, args| {
             self.paint(ui, args.rect, args.fallback_text_color);
         })
+    }
+
+    /// Prefer the caption to the decorative icon if a later control
+    /// would otherwise move to a new row with this font.
+    pub fn button_before<'a>(self, ui: &Ui, label: &'a str, reserve: f32) -> egui::Button<'a> {
+        let gap = ui.spacing().icon_spacing;
+        let full = button_width(ui, &[label], 0.0) + Self::SIZE + gap;
+        if full + reserve <= ui.available_rect_before_wrap().width() {
+            egui::Button::new((self.atom(), label)).gap(gap)
+        } else {
+            egui::Button::new(label)
+        }
     }
 
     fn paint(self, ui: &Ui, rect: Rect, fg: Color32) {

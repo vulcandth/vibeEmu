@@ -83,6 +83,14 @@ impl Desktop {
         screen
     }
 
+    fn each_native_font(mut test: impl FnMut(Self)) {
+        for fonts in desktop::system_fonts() {
+            let s = Self::new();
+            s.ctx.set_fonts(fonts);
+            test(s);
+        }
+    }
+
     fn with_model(mode: EmulationMode) -> Self {
         let ctx = egui::Context::default();
         let cc = eframe::CreationContext::_new_kittest(ctx.clone());
@@ -204,6 +212,7 @@ impl Desktop {
 
     fn label_in_row(&self, name: &str, y: Option<f32>) -> Pos2 {
         let screen = Rect::from_min_size(Pos2::ZERO, self.size);
+        let mut other_row = None;
         self.output
             .shapes
             .iter()
@@ -213,6 +222,7 @@ impl Desktop {
                 {
                     let rect = text.visual_bounding_rect();
                     if y.is_some_and(|row| (rect.center().y - row).abs() > 3.0) {
+                        other_row = Some(rect);
                         return None;
                     }
                     let clip = shape.clip_rect.intersect(screen);
@@ -224,7 +234,12 @@ impl Desktop {
                 }
                 None
             })
-            .unwrap_or_else(|| panic!("Missing control {name:?} at {:?}", self.size))
+            .unwrap_or_else(|| {
+                panic!(
+                    "Missing control {name:?} at {:?} on {:?} (expected row {y:?}, found {other_row:?})",
+                    self.size, self.ctx.os()
+                )
+            })
     }
 
     fn key(&mut self, key: egui::Key) {

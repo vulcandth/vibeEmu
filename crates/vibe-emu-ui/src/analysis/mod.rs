@@ -350,7 +350,18 @@ impl Analysis {
             let index = usize::from(!events);
             let watch = address_range(&self.watch).filter(|r| *r.end() < 0x8000);
             let valid = self.watch.trim().is_empty() || watch.is_some();
-            let rec = egui::Button::new((desktop::Icon::Breakpoint.atom(), "Record"));
+            let choices = [1, 10, 60, 300, 0].map(|n| (n, duration(n)));
+            let duration_width = desktop::dropdown_width(ui, &choices, 112.0);
+            // Reserve the widest state, including feedback on an invalid
+            // range, so changing a choice never moves the Options button.
+            let reserve = if compact {
+                duration_width
+                    + desktop::button_width(ui, &["Options!"], 0.0)
+                    + 2.0 * ui.spacing().item_spacing.x
+            } else {
+                0.0
+            };
+            let rec = desktop::Icon::Breakpoint.button_before(ui, "Record", reserve);
             let start = ui
                 .add_enabled(enabled && valid, rec)
                 .on_hover_text("Run and collect events and profile data. Breakpoints still apply.")
@@ -360,15 +371,12 @@ impl Analysis {
                     "Check the ROM range in recording options"
                 })
                 .clicked();
-            let duration_width = desktop::button_width(ui, &["Until stopped", "300 frames"], 0.0)
-                + ui.spacing().icon_width
-                + ui.spacing().icon_spacing;
             desktop::dropdown(
                 ui,
                 "duration",
-                duration_width.max(112.0),
+                duration_width,
                 &mut self.frames[index],
-                &[1, 10, 60, 300, 0].map(|n| (n, duration(n))),
+                &choices,
             )
             .on_hover_text("Duration of the next recording");
             let mut controls = |ui: &mut egui::Ui| {
