@@ -8,6 +8,7 @@ use crate::{GameBoy, debug::Region};
 ///
 /// These are development aids. A hit can be deliberate, including a source
 /// breakpoint or a register value that aliases a valid cartridge bank.
+/// See [`GameBoy::set_exception_watchpoints`] for a working example.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 #[non_exhaustive]
 pub enum Exception {
@@ -66,6 +67,30 @@ impl GameBoy {
     /// Configure [`Exception::UninitializedRam`] before execution or reset
     /// afterwards to begin tracking. Loading a state suspends that rule until
     /// reset because save states do not record the history of individual writes.
+    ///
+    /// # Examples
+    ///
+    /// Detect a read of unwritten work RAM, initialize that byte with the
+    /// debugger and repeat the instruction without another hit.
+    ///
+    /// ```
+    /// use vibe_emu_core::{GameBoy, debug::Region, watchpoints::Exception};
+    ///
+    /// let mut gb = GameBoy::default();
+    /// gb.set_exception_watchpoints([(Exception::UninitializedRam, 7)]);
+    /// assert!(gb.inspect().tracking_ram_writes());
+    /// // Run LD A,[$C000] from high RAM.
+    /// gb.edit().write_region(Region::HighRam, 0, &[0xfa, 0x00, 0xc0]).unwrap();
+    /// gb.edit().jump(0xff80);
+    /// let hit = gb.step().hit.unwrap();
+    /// assert_eq!((hit.id, hit.addr, hit.pc), (7, 0xc000, Some(0xff80)));
+    ///
+    /// gb.edit().write(0xc000, 42).unwrap();
+    /// gb.edit().jump(0xff80);
+    /// assert!(gb.step().hit.is_none());
+    /// assert_eq!(gb.inspect().cpu().a, 42);
+    /// gb.set_exception_watchpoints([]);
+    /// ```
     pub fn set_exception_watchpoints(&mut self, rules: impl IntoIterator<Item = (Exception, u32)>) {
         let fresh = self.elapsed_dots() == 0;
         let engine = &mut self.mmu.watchpoints;

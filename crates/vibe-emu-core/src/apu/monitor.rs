@@ -7,7 +7,8 @@ const HISTORY: usize = 4096;
 
 /// A view of the input to each DAC at the output sampling rate, before NR51,
 /// NR50, filtering or host muting. Channel order is pulse 1, pulse 2, wave, noise.
-/// The control values describe the current instant, not the entire history.
+/// Control fields describe the current instant. [`Self::samples`] borrows
+/// the recent history. See [`crate::GameBoy::set_audio_monitor`] for an example.
 #[derive(Clone, Copy, Debug)]
 pub struct AudioMonitor<'a> {
     /// Samples per emulated second. A rate of zero suspends capture.
@@ -27,7 +28,8 @@ pub struct AudioMonitor<'a> {
 }
 
 impl<'a> AudioMonitor<'a> {
-    /// The newest 4096 digital samples (0–15), in chronological order.
+    /// Up to 4,096 digital samples (0–15 per channel), oldest first.
+    /// Use `.next_back()` for the latest sample or `.len()` for the current count.
     /// A muted or unrouted channel remains visible. The history also advances
     /// without an audio device and when the stereo queue is full.
     pub fn samples(self) -> impl ExactSizeIterator<Item = [u8; 4]> + DoubleEndedIterator + 'a {

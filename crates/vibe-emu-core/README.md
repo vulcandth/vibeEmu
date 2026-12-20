@@ -54,6 +54,11 @@ The workspace core adds detailed tracing alongside the CPU observer.
 These additions require a build from this checkout. For a published
 crate, use its versioned API documentation.
 
+Run `cargo run -p vibe-emu-core --example trace` from the workspace to
+locate a scroll write and inspect the next available scanline. The
+[example](https://github.com/vulcandth/vibeEmu/blob/main/crates/vibe-emu-core/examples/trace.rs)
+uses a six-byte program and runs as a documentation test.
+
 - `gb.inspect().lcd_position()` returns the internal line and dot, or
   `None` while the LCD is off. The internal line can differ from LY.
 - During visible HBlank, `gb.inspect().line_timing()` reports the first

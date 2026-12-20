@@ -56,16 +56,17 @@ impl Watchpoint {
     }
 }
 
-/// Details of a watchpoint that fired during emulation.
+/// Details of an address watchpoint or [`Exception`] that fired during emulation.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct WatchpointHit {
-    /// ID of the watchpoint that fired.
+    /// Caller-assigned ID of the watchpoint or exception rule that fired.
     pub id: u32,
     /// The kind of access that triggered this hit.
     pub trigger: WatchpointTrigger,
     /// The memory address that caused the hit.
     pub addr: u16,
-    /// Byte read, written or decoded. Taken branches have no associated byte.
+    /// Byte read, written or decoded. Taken branches and instruction
+    /// checks outside a decoded instruction have no associated byte.
     pub value: Option<u8>,
     /// Address of the responsible instruction. Interrupt-entry bus cycles have no instruction PC.
     pub pc: Option<u16>,

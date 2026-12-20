@@ -32,7 +32,8 @@ pub enum RunStop {
     Serial,
     /// The CPU encountered an illegal opcode.
     Fault,
-    /// The first matching CPU event in the last step.
+    /// The first address watchpoint or [hardware exception](crate::watchpoints::Exception)
+    /// that matched in the last step.
     Watchpoint(WatchpointHit),
     /// Execution is about to begin at a requested address. Use a single step to resume past it.
     Breakpoint(Breakpoint),
@@ -88,7 +89,8 @@ pub struct StepResult {
     pub dots: u64,
     /// Number of new presentation frames during the step.
     pub frames: u64,
-    /// First watchpoint hit during this step, if any.
+    /// First address watchpoint or [hardware exception](crate::watchpoints::Exception)
+    /// that matched during this step, if any.
     pub hit: Option<WatchpointHit>,
 }
 
