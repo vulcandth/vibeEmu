@@ -1,0 +1,417 @@
+# Desktop debugger walkthrough
+
+This walkthrough uses [Cloudrise](../examples/cloudrise/), the included
+RGBDS demo. Keep `Cloudrise.sym` next to `Cloudrise.gb`. Start it from the
+workspace root and wait for the balloon to appear.
+
+```sh
+cargo run --release -p vibe-emu-ui -- examples/cloudrise/Cloudrise.gb --model cgb
+```
+
+Choose **View → Develop** to open the [docked workspace](screenshots/develop.png).
+**Tools → Event Viewer** and **Tools → Profiler** open those tools directly.
+Double-click a tab to give one panel the workspace. **Restore layout**
+brings back the other panels. **View → Develop panels** restores closed panels.
+
+To pause at the first instruction, append `--debug` to the command above.
+Press **F9** to run. For the examples below, let Cloudrise reach the
+coast before starting a recording.
+
+Drag a tab to a tab bar to reorder it, the center of another panel to
+group it, or an edge to split the workspace. The highlight previews
+the drop. Release over the toolbar to cancel. The tab’s right-click
+menu offers the same moves and **Open in separate window**.
+
+From Play, these commands open separate windows. Following a link to
+Memory or Disassembly leaves the player at its chosen scale. Close a
+window to put its tab back, or choose **Dock in Develop** to return to
+that tab immediately.
+
+**Tools → Detached debugger** keeps the instruction listing, registers,
+stack and memory together. Double-click a stack value while paused to
+see it as code. Right-click a memory byte and choose **Disassemble here**
+to follow it in the same window.
+
+The duration beside **Record** applies to the next recording. The two
+tools share the result, so the recorded time can differ from the selected
+duration. When space is tight, **Options** holds recording settings and CSV export.
+In the Event Viewer, **Sources** also holds the read, write, LCD and
+scaling switches. Use **Chart** and **Events** to switch views in a
+short pane.
+
+## Trace the water effect
+
+1. Open **Event Viewer**. In the live view, compare the sky
+   above the balloon with the rippling water below it. Turn **LCD** off
+   to see just the timing regions and event markers.
+2. With **1 frame** and **Pause at end** selected, press **Record**.
+   The frame stays available as you inspect the game. Use the filter
+   to find `SCX`, or choose **None** under Sources and enable **SCX**.
+3. Select the mark near line 123 or the corresponding row. **Line** and
+   **Dot** identify the write within the frame. **Old** and **Value** show
+   how the scroll register changed. Hover for the full address and symbol.
+4. Double-click the row to visit the instruction. In this build it’s in
+   `ScrollLayer.wait`, a few bytes after the label. With that instruction
+   selected, press **F2** and resume with **F9** to catch the next visit.
+   Press **F2** again to disable the breakpoint. The × beside its address
+   removes it from the list.
+
+![A selected horizontal scroll write](screenshots/event-scroll.png)
+
+Select the write on line 123 and choose **Set start**. Use **Down** to
+move to the next visible SCX write, on line 125. The elapsed time is
+**+912 dots**. **Up** moves back. Shift-click an event to set a different
+start. Use **Clear start** to remove the marker.
+
+You can measure across retained frames. The display uses the two event
+timestamps, even during periods when the LCD is off. To inspect an LCD
+point without a nearby event snapping the cursor to it, Alt-click
+(Option-click on Mac). A position on the screen alone has no recorded
+machine timestamp.
+
+The horizontal axis is time, measured in dots of the display clock. Each
+line lasts 456 dots. A normal frame has 154 lines, including the ten lines
+of vertical blanking. The picture takes different amounts of time to draw
+on different lines. Horizontal gaps can occur while the pixel fetcher
+services sprites. Hover over the plot for timing details. Scroll to zoom
+about the pointer and drag to pan.
+
+In **Live**, the viewer retains the latest two frames. Leave it visible while
+stepping to see new events accumulate in the current frame. Selecting an
+event freezes the view without pausing the game. Return to **Live** to follow it.
+A recording shares data with the Profiler. Choose 1, 10, 60 or 300 frames,
+or stop manually. At most eight event frames and 16,384 events per frame
+are retained. A breakpoint can leave a partial frame. The profile covers
+the recording even after earlier event frames have rolled off.
+
+**Include** adds a ROM range to the next recording. Try `0200-023F` and
+enable **Reads** to include instruction fetches there. The viewer’s text
+filter only searches what was captured. **Export CSV** offers the current
+selection of filtered events or all retained frames.
+
+## Stop on one scanline
+
+Select `00:0224` and press **Shift+F2** or choose **Breakpoint condition**
+from the context menu. For the Cloudrise frame shown here, try
+`LY = #123 && A & $03 = 1`. Enable the breakpoint if it was disabled,
+then press **F9**. The check happens before the instruction runs, so A
+holds the proposed value and SCX still contains the previous value.
+When comparing with an Event Viewer row, remember that the write takes
+place later in the instruction.
+
+![A conditional breakpoint at 00:0224 watching line 123 and register A](screenshots/condition.png)
+
+- **Sources** include 8-bit CPU registers, AF, BC, DE, HL, SP, PC, IME,
+  named I/O registers, and bytes at addresses like `[$C000]` or `[HL]`.
+- **Comparisons** accept `=`, `==`, `!=`, `<`, `<=`, `>` or `>=` and
+  a hex constant. Prefix decimal numbers with `#`. A single `&` masks
+  the source before comparison. All tests joined by `&&` must match.
+- **Editing** a rule preserves its enabled state. Use **if** in the
+  breakpoint list to change or remove its condition. A blank field makes
+  it unconditional. Removing the breakpoint deletes its condition.
+
+## Stop on a write
+
+Open **Tools → Watchpoints** and enter `FF43`, the SCX register. Leave
+**Value** empty to catch every write, or enter `01` as in the example to
+catch a ripple. Select **Write** and enter a message such as “Water
+scroll”. Press **Enter** to add the rule. Resume if paused.
+
+The debugger stops on the next matching write to SCX. Look for
+`!` beside the responsible instruction in Disassembly. The `>` marker
+tracks the current program counter, which may have advanced. During
+interrupt entry, a stack write can have no instruction to mark.
+
+Right-click the stop message and choose **Edit watchpoint…** to select
+the rule that fired. **Disable this watchpoint** leaves the editor and
+other rules alone. Right-click the same message to turn the rule back on.
+
+Double-click the rule to visit its address in Memory. Check or uncheck
+the row to enable or disable it. **Update** preserves that choice and
+**Add copy** creates a new enabled rule. Disable the rule before you
+start a new profile.
+
+![Watching a write and a read in Cloudrise](screenshots/watchpoints.png)
+
+## Break on a hardware exception
+
+Choose **Debug → Exceptions…** or open **Settings → Exceptions** in
+Play. Each checkbox is independent. Changes apply across games and
+take effect immediately, except when a check needs a fresh write history.
+
+![CPU, memory, sprite and display exception settings](screenshots/exceptions.png)
+
+| Group | When execution stops |
+| --- | --- |
+| CPU | The program executes `LD B,B` ($40), triggers the HALT bug or decodes an invalid opcode |
+| Memory | It reads an unwritten byte, accesses the echo area or locked cartridge RAM, or makes an unusual mapper write |
+| Sprite memory | The LCD blocks OAM access, sprite DMA owns the bus, or a 16-bit increment or decrement uses $FE00–$FEFF |
+| Display and Super Game Boy | The LCD blocks VRAM access, the game switches off the LCD outside VBlank, or the SGB receiver sees the first data bit of a packet |
+
+Try inserting `ld b,b` in your RGBDS source. Enable just **LD B,B ($40)**,
+reload the ROM and run. The marker leaves B unchanged. The debugger opens
+on the instruction that fired even when you started in Play. The status
+line identifies the check and the original PC. Click the message to
+review the rule in Settings. Right-click to disable just that check, copy
+the diagnostic or inspect the address in Memory. An attempted write can
+have a different value from the byte visible in memory afterward. The
+machine still enforces access restrictions and invalid opcodes still
+lock the CPU. Use reset or **Jump to cursor** to recover from a lockup.
+
+**Uninitialized RAM read** tracks work RAM by physical bank, high RAM
+and OAM. Enable it before loading the ROM or reset after enabling it.
+Loading a state suspends this check until reset. The state contains the
+bytes but cannot establish when they were first written.
+
+A break is a prompt to inspect the program. For example, some games use
+bank aliases on purpose. The 16-bit check includes stack and HL updates
+and can fire even on hardware without the original sprite corruption.
+SGB packet checks need an active Super Game Boy receiver.
+
+### Find a stop in the Event Viewer
+
+Leave Live enabled with the viewer visible, or start a recording. At a
+watchpoint or exception, right-click the stop message and choose **Show
+stop in Event Viewer**. This link appears only if the viewer captured
+the stop. A **Break** row marks the end of the CPU step, even with the
+LCD off. The diamond on the chart shows its position when the LCD was on.
+The original bus access has its own timestamp. To isolate stops, choose
+**None**, expand **CPU / interrupts** and check **Break**. The CSV records
+the exception key or watchpoint ID in `break_rule`.
+
+![The Water scroll watchpoint fired four dots after the SCX write](screenshots/event-break.png)
+
+## Follow a tile or sprite
+
+1. Choose **Tools → VRAM viewer**. In **BG map**, pick the lighthouse at
+   column 17, row 8. The cell at `$9911` refers to a tile at `0:$8B90`.
+2. Press **Enter** for **Tiles**. Click the reference to return to that
+   map cell. References cover both maps and all OAM entries.
+3. Open **OAM** and click the center of the basket in the small screen
+   preview. Sprite 17 uses palette 1. Its two tiles make up one 8×16
+   object. Click the color strip to inspect the palette.
+4. Choose **Palettes** to see the other background and sprite colors.
+   Try copying a color in hex or the Game Boy Color's RGB555 format.
+
+![The selected tile and map address](screenshots/video-map.png)
+
+![Sprite selection from the LCD preview](screenshots/video-sprites.png)
+
+## Listen to one sound channel
+
+Choose **Tools → Sound Viewer** while Cloudrise plays. **Solo** Wave
+to hear the bass line, then press **Solo** again to return to your mix.
+Pulse 2 is routed to the right speaker and Noise to the left. Each graph
+shows the channel before mixing, so you can still inspect muted channels.
+**Reset mix** or hiding the viewer restores all channels.
+
+![All four channels in Cloudrise](screenshots/sound.png)
+
+Click a graph to freeze all four at one time. Drag the cursor or move it
+with the arrow keys. The displayed offset is relative to the end of the
+sample buffer. Right-click a graph to inspect its registers in Memory,
+prepare a watchpoint, or follow register writes in the Event Viewer.
+Choose **Show wave RAM** on Wave to inspect the instrument data.
+
+## Measure a routine
+
+1. Open **Profiler**. Use the shared recording or capture another frame
+   once the game is running. Pick **Routines** and sort by **Self dots**.
+2. Find `Ripple`. In a complete frame after startup, it runs 25 times
+   at 80 dots per call. That’s 2,000 dots out of 70,224.
+3. Select `Ripple` and choose **Inspect routine**. The 11 instructions
+   include a return at `00:024A`. In **Callers**, the call from
+   `ScrollLayer.water+$5` accounts for all 25 entries. **Callees** is
+   empty because Ripple makes no calls. Select **Back**.
+4. Open **Call tree** to see where those calls came from. Use **Callers**
+   for individual call sites and **Instructions** for execution counts and
+   costs by address. A search in the tree keeps matching paths visible.
+5. Open **Timing**. Enter `Scanline` for both endpoints. Choose **Add interval**
+   and record several frames. Successive visits during the ripple effect
+   can be as close as 912 dots. The gap before the next frame is longer.
+
+![Cloudrise routine profile](screenshots/profiler.png)
+
+![Instructions charged to Ripple](screenshots/routine.png)
+
+**Inspect routine** groups all paths to the selected bank and entry
+point. Shared instructions only contribute the hits from that routine.
+**Export CSV** includes the selected routine and respects the filter and
+sort order. **Back** restores your selection, filter and tree expansion.
+
+### How to read the numbers
+
+- **Self** charges the instructions executed in that routine. **Total**
+  includes work done by its callees. Nested totals overlap.
+- Elapsed time includes idle dots. The processor can wait in HALT for
+  most of a frame. A double-speed CPU still shares the LCD’s dot clock.
+- An interval starts immediately before its first instruction and ends
+  immediately before the second. The ten instructions before the return
+  in `Ripple` cost 64 dots. The return itself costs another 16. An interval
+  that ends on the return and a full routine profile therefore differ.
+- **IRQ dots** measures time from the start of interrupt entry to dispatch.
+  The profiler counts it separately from instructions and idle time.
+  Hover over the instruction count to see the three totals. Interrupt
+  rows in the Event Viewer show the return address and entry duration.
+  Their timestamps mark the end of entry. The CSV includes `irq_entry_dots`.
+- An interrupt handler gets a separate root by default. Enable **Nest IRQs**
+  before recording to include the handler in the interrupted call path.
+- A capture can start or end in a routine. The profiler infers call paths
+  from taken calls, returns and interrupts. Like Step out, it recognizes
+  a POP HL followed by JP HL at the return slot. Stack switches, jumps into
+  functions and other hand-written returns can break that inference. Inspect
+  the instruction counts and interval timings alongside the tree.
+
+## Inspect or change the machine
+
+The address fields accept RGBDS symbols and hexadecimal addresses.
+After a rebuild, use **Debug → Reload symbols**. In **Memory**, select a
+byte, then **Watch** to prepare a write watchpoint. Adjust the range or
+access type in Watchpoints. To experiment with the byte itself, pause,
+double-click it and enter the new value. Enter applies it and Escape
+cancels. Consider making a [save state](SAVE_STATES.md) first.
+
+### Inspect a range
+
+Drag from one byte to another, Shift-click an endpoint, or hold Shift
+while moving with the keyboard. **Find** selects the matching bytes.
+**Copy bytes** gives a space-separated hex string in address order.
+**Copy as text** uses a period for each nonprinting byte. **Watch**
+prepares a rule covering the whole selection, including both endpoints.
+
+To separate a lookup table from the surrounding code, pause and select
+its bytes in a single mapped ROM bank. Right-click and choose **Mark as
+data**, then **Disassemble here**. The marked bytes appear as RGBDS
+`db` directives. A partial instruction just before the table also
+appears as data if decoding it would consume bytes from the table.
+Select the marked range and choose **Clear data mark** to undo the
+annotation. Marks stay with the physical ROM bank for this session.
+Reloading or replacing the ROM clears them. The ROM is never modified.
+
+| Shortcut | Action |
+| --- | --- |
+| F9 / Shift+F9 | Run or pause / run ignoring breaks |
+| F7 / F3 / F8 | Step into / over / out |
+| Shift+F7 | Advance a frame |
+| Up / Down, Page Up / Page Down | Navigate the selected list or memory grid |
+| Enter | Follow an operand, open the selected result, or edit a byte while paused |
+| Left / Right in Disassembly | Return to the previous address / follow the operand |
+| Shift+arrows, Shift+Home/End or Shift+Page Up/Down in Memory | Extend the selection |
+| Ctrl+C in Memory | Copy selected bytes |
+| Space in Watchpoints | Toggle the selected rule |
+| F2 / Shift+F2 | Toggle the cursor breakpoint / edit its condition |
+| F4 / Shift+F4 | Run to cursor / run to cursor ignoring other breaks |
+| F6 / Shift+F6 | Jump to cursor / call cursor |
+| Ctrl+F8 | Jump to the return address on the stack |
+| Ctrl+G / Ctrl+F | Pause and go to an address or symbol / search memory |
+| Ctrl+Shift+L | Reload symbols |
+
+Use Command in place of Ctrl on macOS. Enter `02:4005` to refer to
+one physical ROM bank or `*:4005` to accept any mapping. Pressing F2
+again disables a rule and keeps its condition. Resuming from a
+breakpoint lets that instruction execute once and stops on a later visit.
+
+The Pause and Screenshot bindings (P and F12 by default) work in the
+workspace and detached inspectors. Finish editing a field before using
+them. Lists keep their navigation keys even if you assign one to Pause.
+When you step over a call or run to the cursor, the listing regains
+keyboard focus at the stop unless you moved to another control.
+
+### What a step does
+
+- **Step into** completes one instruction, including any interrupt entry
+  it triggers. If already asleep, the debugger waits for wake-up for at
+  most 70,224 dots. It can stop at the interrupt vector before its first
+  instruction. **Next frame** runs to a display boundary.
+- **Step over** follows a taken CALL or RST to the return address at the
+  original stack depth. This avoids stopping on an inner recursive
+  return. Other instructions, including untaken calls, take a single step.
+- **Step out** follows stack releases and taken RET or RETI instructions.
+  It also recognizes an immediate POP HL followed by JP HL. An unusual
+  stack switch or a function that never returns may require **F9** to pause.
+- Both commands respect intermediate breakpoints and watchpoints.
+  **Shift+F4** and **Shift+F9** temporarily ignore saved breakpoints,
+  watchpoints and exceptions. A CPU lockup still stops the run.
+- **Run to cursor** executes the intervening code. **Jump to cursor**
+  immediately redirects the PC, releasing HALT, STOP or a CPU lockup.
+  **Call cursor** also pushes the current PC. It requires two bytes of
+  work or high RAM below SP. **Ctrl+F8** pops a return address. These
+  edits advance no device clocks.
+
+### Check the debugger against BGB
+
+The [BGB manual](https://bgb.bircd.org/manual.html) describes the
+forward stepping, run and breakpoint shortcuts that inspired these
+commands. Some shortcuts differ. For example, Shift+F7 advances a
+frame here. Reverse execution is unavailable.
+
+The [command fixture](../crates/vibe-emu-ui/tests/fixtures/commands.asm)
+is a small RGBDS program built for this check. With RGBDS 1.0 installed,
+`python scripts/check_desktop_roms.py` verifies both ROMs and the
+Cloudrise symbols against their sources. To use the checked-in builds,
+run this from the workspace root
+
+```sh
+cargo test -p vibe-emu-ui visual_tests::commands
+```
+
+The tests drive egui keyboard events and the emulation worker. They
+compare CPU registers, bank mapping, a work RAM byte and HALT state at
+known stops. To repeat the independent checks on Windows with a local
+copy of BGB 1.6.6, run
+
+```powershell
+python scripts/check_debugger_stops.py --bgb 'C:\path\to\bgb.exe'
+```
+
+The optional script runs BGB headlessly with a disposable configuration.
+It checks [53 stops](../crates/vibe-emu-ui/tests/fixtures/commands.txt)
+and [12 exception origins](../crates/vibe-emu-ui/tests/fixtures/exceptions.txt)
+without changing the expected results. It forces DMG except for the SGB
+packet case. It tests breakpoints and watchpoints at expected locations,
+without operating BGB’s GUI. BGB reports an access before the instruction
+completes. vibeEmu preserves its origin and displays the completed effects.
+BGB can also stop at a sleeping PC. Here a pre-execution breakpoint waits
+for a fetch, so the HALT case checks the state after stepping into HALT.
+
+### Compare the keys by hand
+
+Open [commands.gb](../crates/vibe-emu-ui/tests/fixtures/commands.gb) in
+DMG mode and break at `$0161`. Use **F7** for Step into (Trace in BGB),
+**F3** for Step over and **F8** for Step out. Try these in order in
+either debugger. PC and SP are hexadecimal.
+
+| Keys | PC after each key | Final SP | What to check |
+| --- | --- | --- | --- |
+| F7, F3 | 0180, 0181 | DFFA | The routine saved HL above its return address. |
+| F3, F8 | 0184, 0164 | DFFE | The inner call updated D and the outer call restored HL. |
+| F7, F3, F3 | 0165, 0168, 016B | DFFE | The first conditional call fell through. The second ran. |
+| F3, F7, F3, F3 | 016C, 016D, 0170, 0171 | DFFE | Both restart handlers returned. HL now contains 0171. |
+| F3, F7, F7, F7, F7 | 01A0, 01A2, 01B0, 01B1, 01B2 | DFFC | The routine is about to recurse. |
+| F3, F8 | 01B5, 01A5 | DFFE | At 01B5, SP must be DFFC and C must be 01. An earlier visit has SP DFFA. |
+
+Select `$0209` and press **F4** to run to the cursor. **F7** enters
+VBlank at `$0040` with `$020A` on the stack. **F8** returns to `$020A`.
+Run to `$0213` and step into HALT. The PC reads `$0214` while the CPU
+sleeps. In the 64-bit BGB build tested here, another F7 advances idle
+time at the same PC. **F3** while asleep reaches `$0040`. In vibeEmu
+either step waits for wake-up, up to the limit above.
+
+Finally, run to `$0245`. **F3** should stop at `$0248` with ROM bank 2
+selected and DE equal to `$0302`. Set a breakpoint at `$0280` and press
+**F9** twice. B goes from 01 to 02 on the second visit.
+
+#### SameBoy cross-check
+
+With the same fixture in the SameBoy 1.0.2 debugger, use `step`, `next`
+and `finish` for the three stepping commands. Two differences are useful
+when comparing traces.
+
+- At `$0170`, `next` reaches `$01A5`. Three individual steps show the
+  jump back to `$0171` via `$0010` and `$0011`. The handler uses POP HL
+  and JP HL. Both vibeEmu and BGB stop at `$0171` with **F3**.
+- At `$0209`, `step` exposes `$020A` before interrupt entry. The next
+  step reaches `$0040`. After `finish`, check C to distinguish the two
+  visits to `$020A`. The interrupt increments it from 02 to 03.
+
+The [in-app guide](HELP.md) is available in **Help → vibeEmu Help**.
