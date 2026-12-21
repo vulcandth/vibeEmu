@@ -187,6 +187,15 @@ pub extern "system" fn Java_com_example_vibeemua_NativeBridge_loadRomFile(
 }
 
 #[unsafe(no_mangle)]
+pub extern "system" fn Java_com_example_vibeemua_NativeBridge_advanceFrame(
+    _env: EnvUnowned,
+    _this: JObject,
+    handle: jlong,
+) {
+    with_handle(handle, EmulatorHandle::advance_frame);
+}
+
+#[unsafe(no_mangle)]
 pub extern "system" fn Java_com_example_vibeemua_NativeBridge_runFrame(
     env: EnvUnowned,
     _this: JObject,
@@ -206,6 +215,26 @@ pub extern "system" fn Java_com_example_vibeemua_NativeBridge_copyFrame(
     frame_to_java(env, handle, buffer, false)
 }
 
+#[unsafe(no_mangle)]
+pub extern "system" fn Java_com_example_vibeemua_NativeBridge_statePreview(
+    env: EnvUnowned,
+    _this: JObject,
+    handle: jlong,
+    slot: jint,
+    buffer: JIntArray,
+) -> jboolean {
+    with_env_handle(env, handle, |env, handle| {
+        let Some(preview) = handle.state_previews.get(slot.wrapping_sub(1) as usize) else {
+            return Ok(false);
+        };
+        if preview.len() != super::FB_PIXELS || buffer.len(env)? < preview.len() {
+            return Ok(false);
+        }
+        buffer.set_region(env, 0, preview)?;
+        Ok(true)
+    })
+}
+
 fn frame_to_java(env: EnvUnowned, handle: jlong, buffer: JIntArray, advance: bool) -> jint {
     with_env_handle(env, handle, |env, handle| {
         if advance {
@@ -219,7 +248,7 @@ fn frame_to_java(env: EnvUnowned, handle: jlong, buffer: JIntArray, advance: boo
             return Ok(0);
         }
         for (dst, src) in handle.argb.iter_mut().zip(handle.frame.iter().copied()) {
-            *dst = (0xFF00_0000u32 | src) as i32;
+            *dst = super::opaque_pixel(src);
         }
         buffer.set_region(env, 0, &handle.argb)?;
         let (width, height) = handle.dimensions();
@@ -342,5 +371,55 @@ pub extern "system" fn Java_com_example_vibeemua_NativeBridge_stateOperation(
         let path = PathBuf::from(path.mutf8_chars(env)?.to_str().into_owned());
         let reply = h.state_operation(&root, operation, slot, &path).to_string();
         Ok(env.new_string(reply)?.into_raw())
+    })
+}
+
+// The library and the mobile settings sheet can validate a selection before
+// a machine exists. All validation runs without replacing the current handle.
+fn text_reply<'local>(
+    mut env: EnvUnowned<'local>,
+    reply: impl FnOnce(&mut Env<'local>) -> Result<String>,
+) -> jstring {
+    match env
+        .with_env(|env| -> Result<jstring> {
+            let text = reply(env)?;
+            Ok(env.new_string(text)?.into_raw())
+        })
+        .into_outcome()
+    {
+        Outcome::Ok(value) => value,
+        _ => std::ptr::null_mut(),
+    }
+}
+
+#[unsafe(no_mangle)]
+pub extern "system" fn Java_com_example_vibeemua_NativeBridge_inspectCartridge(
+    env: EnvUnowned,
+    _this: JObject,
+    rom: JString,
+    save: JString,
+) -> jstring {
+    text_reply(env, |env| {
+        let rom = PathBuf::from(rom.mutf8_chars(env)?.to_str().into_owned());
+        let save = PathBuf::from(save.mutf8_chars(env)?.to_str().into_owned());
+        let path = (!save.as_os_str().is_empty()).then_some(save.as_path());
+        let reply = super::library::inspect(&rom, path)
+            .unwrap_or_else(|message| serde_json::json!({"error": message}));
+        Ok(reply.to_string())
+    })
+}
+
+#[unsafe(no_mangle)]
+pub extern "system" fn Java_com_example_vibeemua_NativeBridge_validateMobile(
+    env: EnvUnowned,
+    _this: JObject,
+    settings: JString,
+) -> jstring {
+    text_reply(env, |env| {
+        let json = settings.mutf8_chars(env)?;
+        let Ok(settings) = serde_json::from_str::<super::MobileSettings>(&json.to_str()) else {
+            return Ok("Invalid adapter settings".into());
+        };
+        Ok(settings.config().err().unwrap_or_default().to_owned())
     })
 }

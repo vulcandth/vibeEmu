@@ -3,6 +3,7 @@
 mod handles;
 #[allow(unsafe_code)] // Edition 2024 requires unsafe(no_mangle) on JNI exports.
 mod jni_bridge;
+mod library;
 
 mod save_states;
 
@@ -85,10 +86,15 @@ impl EmulationMode {
     }
 }
 
+fn opaque_pixel(pixel: u32) -> jint {
+    (0xFF00_0000u32 | pixel) as jint
+}
+
 struct EmulatorHandle {
     gb: GameBoy,
     frame: Vec<u32>,
     argb: Vec<i32>,
+    state_previews: [Vec<jint>; 12],
     mobile: Option<Arc<Mutex<MobileAdapter>>>,
     emulation_mode: EmulationMode,
     dmg_neutral_palette: bool,
@@ -106,6 +112,7 @@ impl EmulatorHandle {
             gb,
             frame: vec![0; FB_PIXELS],
             argb: vec![0; FB_PIXELS],
+            state_previews: std::array::from_fn(|_| Vec::new()),
             mobile: None,
             emulation_mode,
             dmg_neutral_palette: false,
@@ -266,14 +273,19 @@ impl EmulatorHandle {
     }
 
     fn run_frame(&mut self) -> bool {
+        if !self.advance_frame() {
+            return false;
+        }
+        self.copy_frame();
+        true
+    }
+
+    fn advance_frame(&mut self) -> bool {
         let mut remaining = 2 * 70_224;
         while remaining > 0 {
             let result = self.gb.run_until_frame(remaining);
             match result.stop {
-                RunStop::Frame => {
-                    self.copy_frame();
-                    return true;
-                }
+                RunStop::Frame => return true,
                 RunStop::Serial => remaining = remaining.saturating_sub(result.dots),
                 _ => return false,
             }

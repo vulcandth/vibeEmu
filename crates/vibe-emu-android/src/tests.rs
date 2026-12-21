@@ -189,6 +189,30 @@ fn initial_border_uses_separate_boots_and_survives_android_reset() {
 }
 
 #[test]
+fn skipping_display_copies_preserves_emulation() {
+    const CLOUDRISE: &[u8] = include_bytes!("../../../examples/cloudrise/Cloudrise.gb");
+    for mode in [EmulationMode::ForceCgb, EmulationMode::ForceSgb] {
+        let mut displayed = EmulatorHandle::new(mode);
+        let mut skipped = EmulatorHandle::new(mode);
+        for handle in [&mut displayed, &mut skipped] {
+            assert!(handle.load_rom(CLOUDRISE.to_vec()));
+            handle.set_input(0xfe);
+        }
+        for _ in 0..100 {
+            assert!(displayed.run_frame());
+            assert!(skipped.advance_frame());
+        }
+        assert_ne!(displayed.frame, skipped.frame);
+        skipped.copy_frame();
+        assert_eq!(displayed.frame, skipped.frame);
+        let time = std::time::UNIX_EPOCH;
+        assert!(
+            displayed.gb.save_state_at(time).unwrap() == skipped.gb.save_state_at(time).unwrap()
+        );
+    }
+}
+
+#[test]
 fn faulty_rom_returns_without_hanging_android_frame_loop() {
     let mut handle = EmulatorHandle::new(EmulationMode::ForceDmg);
     let mut rom = rom(false, false);
@@ -254,6 +278,15 @@ fn running_android_states_validate_each_slot_before_offering_resume() {
     assert_eq!(quick["slot"], 11);
     assert_eq!(quick["present"], true);
     assert_eq!(quick["available"], true);
+    assert_eq!(quick["description"], "Game Boy · 0:00:00");
+    assert_eq!(
+        handle.state_previews[10],
+        saved_frame
+            .iter()
+            .copied()
+            .map(opaque_pixel)
+            .collect::<Vec<_>>()
+    );
     assert!(quick["created_unix"].as_u64().unwrap() > 0);
     assert_eq!(saved["rows"][0]["present"], false);
     for _ in 0..4 {
@@ -275,6 +308,7 @@ fn running_android_states_validate_each_slot_before_offering_resume() {
     assert_eq!(incompatible["ok"], true);
     assert_eq!(incompatible["rows"][10]["present"], true);
     assert_eq!(incompatible["rows"][10]["available"], false);
+    assert!(different_model.state_previews.iter().all(Vec::is_empty));
     let store = StateStore::new(&root, &handle.gb).unwrap();
     std::fs::write(store.path(Slot::Number(1)).unwrap(), b"broken").unwrap();
     let damaged = handle.state_operation(&root, 0, 11, &root);
@@ -282,6 +316,7 @@ fn running_android_states_validate_each_slot_before_offering_resume() {
     assert_eq!(damaged["rows"][0]["available"], false);
     std::fs::remove_file(store.path(Slot::Quick).unwrap()).unwrap();
     assert_eq!(handle.state_operation(&root, 2, 11, &root)["ok"], false);
+    assert!(handle.state_previews[10].is_empty());
     assert_eq!(handle.gb.elapsed_dots(), saved_cycles);
     let blocked = root.join("blocked-store");
     std::fs::write(&blocked, b"not a directory").unwrap();
