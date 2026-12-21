@@ -132,10 +132,12 @@ class PlayerJourneyTest {
         // Use the real editor without committing the gallery's sunset colors.
         val hex = ui.onNodeWithTag("shade-hex")
         DmgPalette(PaletteChoice.Sunset).colors().forEachIndexed { index, color ->
-            ui.onNodeWithTag("shade-$index").performClick()
+            val swatch = ui.onNodeWithTag("shade-$index")
+            swatch.performScrollTo().performClick().assertIsSelected()
             hex.performTextReplacement(DmgPalette.hex(color))
+            swatch.assertContentDescriptionEquals("Shade ${index + 1}, #${DmgPalette.hex(color)}")
         }
-        ui.onNodeWithTag("shade-1").performClick()
+        ui.onNodeWithTag("shade-1").performScrollTo().performClick().assertIsSelected()
         hex.assertTextContains("F48B79")
         capture("palette")
         // Activity recreation must preserve both the draft and the selected

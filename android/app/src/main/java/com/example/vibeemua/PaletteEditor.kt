@@ -58,11 +58,16 @@ internal fun PaletteSettings(palette: DmgPalette, change: (DmgPalette) -> Unit) 
 private fun PaletteEditor(initial: IntArray, cancel: () -> Unit, apply: (IntArray) -> Unit) {
     var draft by rememberSaveable { mutableStateOf(initial) }
     var selected by rememberSaveable { mutableIntStateOf(0) }
-    var hex by rememberSaveable { mutableStateOf(DmgPalette.hex(initial[0])) }
+    // A keyboard can finish an edit after focus has moved to another
+    // swatch. Keep the input session and its text local to one shade.
+    val shade = selected
+    var hex by rememberSaveable(shade) { mutableStateOf(DmgPalette.hex(draft[shade])) }
     val valid = DmgPalette.parse(hex) != null
     fun setColor(rgb: Int) {
-        draft = draft.copyOf().also { it[selected] = rgb }
-        hex = DmgPalette.hex(rgb)
+        if (shade == selected) {
+            draft = draft.copyOf().also { it[shade] = rgb }
+            hex = DmgPalette.hex(rgb)
+        }
     }
 
     @Composable fun preview(height: Dp) {
@@ -80,7 +85,6 @@ private fun PaletteEditor(initial: IntArray, cancel: () -> Unit, apply: (IntArra
                         .selectable(active, role = Role.RadioButton) {
                             focus.clearFocus()
                             selected = index
-                            hex = DmgPalette.hex(draft[index])
                         }
                         .semantics { contentDescription = "Shade ${index + 1}, #${DmgPalette.hex(value)}" }
                         .border(if (active) 3.dp else 1.dp, edge, itemShape)
@@ -99,37 +103,38 @@ private fun PaletteEditor(initial: IntArray, cancel: () -> Unit, apply: (IntArra
         }
     }
 
-    @Composable fun channels() {
+    @Composable fun channels() = key(shade) {
         Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(12.dp)) {
             OutlinedTextField(hex, { input ->
-                hex = input.trim().removePrefix("#")
-                DmgPalette.parse(hex)?.let { rgb -> draft = draft.copyOf().also { it[selected] = rgb } }
-            }, label = { Text("Shade ${selected + 1} · Hex color") },
+                if (shade == selected) {
+                    hex = input.trim().removePrefix("#")
+                    DmgPalette.parse(hex)?.let { rgb -> draft = draft.copyOf().also { it[shade] = rgb } }
+                }
+            }, label = { Text("Shade ${shade + 1} · Hex color") },
                 prefix = { Text("#") }, singleLine = true, isError = !valid,
                 supportingText = if (valid) null else ({ Text("Enter six digits from 0–9 and A–F.") }),
                 keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.Characters,
                     keyboardType = KeyboardType.Ascii, autoCorrectEnabled = false),
                 modifier = Modifier.fillMaxWidth().testTag("shade-hex"))
             Panel {
-                key(selected) {
-                    listOf("Red" to 16, "Green" to 8, "Blue" to 0).forEach { (name, shift) ->
-                        val component = (draft[selected] ushr shift) and 255
-                        fun set(value: Int) = setColor((draft[selected] and (255 shl shift).inv()) or (value shl shift))
-                        RangeRow(name, component, 0..255, { it.toString() }, ::set, ::set)
-                    }
+                listOf("Red" to 16, "Green" to 8, "Blue" to 0).forEach { (name, shift) ->
+                    val component = (draft[shade] ushr shift) and 255
+                    fun set(value: Int) = setColor((draft[shade] and (255 shl shift).inv()) or (value shl shift))
+                    RangeRow(name, component, 0..255, { it.toString() }, ::set, ::set)
                 }
             }
         }
     }
 
     EditorWindow(cancel) {
-        Column(Modifier.widthIn(max = 840.dp).fillMaxSize()) {
+        Column(Modifier.widthIn(max = 960.dp).fillMaxSize()) {
             AppBar("Edit palette", cancel) {
                 TextButton(onClick = { apply(draft) }, enabled = valid) { Text("Apply") }
             }
             BoxWithConstraints(Modifier.fillMaxWidth().weight(1f)) {
                 val sideBySide = maxWidth >= 600.dp
-                val space = (maxHeight * if (sideBySide) .6f else .34f).coerceIn(108.dp, 288.dp)
+                val space = if (sideBySide) (maxHeight * .62f).coerceIn(108.dp, 400.dp)
+                    else (maxHeight * .34f).coerceIn(108.dp, 288.dp)
                 if (sideBySide) {
                     Row(Modifier.fillMaxSize()) {
                         Column(Modifier.weight(1f).verticalScroll(rememberScrollState()).padding(16.dp)) { preview(space) }

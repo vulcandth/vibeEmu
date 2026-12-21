@@ -31,6 +31,21 @@ class EditorRecreationTest {
         ui.onNodeWithText("Test layout").assertExists()
     }
 
+    @Test fun enteringFourColorsKeepsEachShadeSeparate() = edit("Video & Colors", "Edit colors") { scenario ->
+        val colors = listOf("FE9122", "83CEB2", "1F2233", "02000B")
+        for (index in colors.indices) {
+            val button = ui.onNodeWithTag("shade-$index")
+            button.performClick().assertIsSelected()
+            ui.onNodeWithTag("shade-hex").performTextReplacement("#" + colors[index])
+            button.assertContentDescriptionEquals("Shade ${index + 1}, #${colors[index]}")
+        }
+        scenario.recreate()
+        for (index in colors.indices.reversed()) {
+            ui.onNodeWithTag("shade-$index").performClick().assertIsSelected()
+            ui.onNodeWithTag("shade-hex").assertTextContains(colors[index])
+        }
+    }
+
     @Test fun unfinishedHexValueSurvivesRecreation() = edit("Video & Colors", "Edit colors") { scenario ->
         ui.onNodeWithTag("shade-2").performClick()
         ui.onNodeWithTag("shade-hex").performTextReplacement("AB0")
