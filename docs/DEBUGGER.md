@@ -32,6 +32,34 @@ stack and memory together. Double-click a stack value while paused to
 see it as code. Right-click a memory byte and choose **Disassemble here**
 to follow it in the same window.
 
+### Running and paused views
+
+Open a tool without interrupting play. The [instruction listing](screenshots/develop-running.png)
+keeps its place, including its ROM bank and instruction bytes, until you
+pause. If you open it during play, it starts with the first available
+sample. Global labels begin at the left edge and local labels are
+indented by one character. Use the gutter on an instruction to toggle
+its breakpoint.
+
+Choose [**Columns**](screenshots/debugger-columns.png) in the listing
+or **Settings → Developer**. Hide just the bank prefix, the entire address,
+the instruction bytes or the inline value hints. The remaining columns
+move left. Hover over a paused line to see hidden details. These choices
+apply to all listings and persist across restarts. **Show all** restores
+the default layout.
+
+Registers, the stack and memory keep updating. Video, including the tile
+map, VRAM and palettes, can follow every displayed frame. Sound Viewer
+and the live Event Viewer have their own freeze controls. Press **F9**
+to see the stopped CPU and its current instructions together.
+
+After a breakpoint, watchpoint, step or automatic recording stop, click
+the game picture in Play or **Game preview** to run again. This includes
+the undocked preview, which also accepts game keys when focused. Like
+**F9**, the click lets the stopped instruction execute once and breaks
+again on the next visit. Right-click opens the menu.
+Manual pauses, link pauses and CPU lockups stay in place when you click.
+
 The duration beside **Record** applies to the next recording. The two
 tools share the result, so the recorded time can differ from the selected
 duration. When space is tight, **Options** holds recording settings and CSV export.

@@ -59,9 +59,19 @@ TOUR = {
             "the view or double-click it to focus on a single tool.",
         ),
         (
+            "develop-running", "Inspect during play",
+            "Keep the code in place while the game, registers and memory update. "
+            "Press F9 to pause. After a breakpoint, click the picture to continue.",
+        ),
+        (
             "debugger", "Detached debugger",
             "Keep the player at its usual size. Double-click a return address on the "
             "stack to find the calling code.",
+        ),
+        (
+            "debugger-columns", "Disassembly columns",
+            "Hide the address or instruction bytes to give the assembly more room. "
+            "Hover over a paused line to see the hidden details.",
         ),
         (
             "condition", "Breakpoint condition",

@@ -11,9 +11,9 @@ Use the arrow keys to move. A and S press the Game Boy’s A and B buttons.
 Press Enter for Start and Tab for Select. Hold Space to fast-forward.
 Press P to pause or resume and F12 to save a picture.
 
-Press Escape to open or close the game menu. If you previously assigned
-Escape to Quit, that assignment still takes priority. Open Help > Controls
-to check your bindings, change a key or see the application shortcuts.
+In an ordinary window, Escape opens the game menu unless you assigned
+it to Quit. Escape closes an open menu first. Open Help > Controls to
+check your bindings, change a key or see the application shortcuts.
 Select a binding and press a new key. If it’s taken, you can swap the two
 keys. Choose Unbind to clear a binding or Escape to cancel. For Quit,
 choose Use Escape to quit if you want Escape to close the app.
@@ -30,13 +30,24 @@ menu bar.
 View > Window scale picks an integer multiple of the original picture.
 For a larger picture, try Fit to screen or Fullscreen. On Mac, use
 View > Enter Full Screen or Control+Command+F on the active window.
-In fullscreen, use Escape in the player to get back to the game menu.
+Press Escape to leave fullscreen, even if Escape is bound to Quit.
 Hide the status bar from View.
 
 For a window the size of the picture, choose View > Picture only or
 press Ctrl+3 (Command+3 on Mac). Right-click the picture or press Escape
 to bring the bars back. The player remembers your status bar preference.
-Use right-click if you assigned Escape to Quit.
+
+### Playback speed
+
+In Settings > General, set Normal speed and Fast-forward separately.
+Hold Space for fast-forward and release it to return to normal speed.
+The default is 200% (twice normal). Choose Unlimited to run as fast as
+your computer allows. Clear it to use your previous limit again.
+
+The status bar shows the target speed or Max. FPS counts emulated
+frames, including those between screen updates. Hover over FPS to see
+the measured speed. The screen shows the latest picture. Sound output
+is muted during fast-forward or when normal speed differs from 100%.
 
 ### Screenshots
 
@@ -117,6 +128,19 @@ to code or memory keeps the player at its current size. Dock in Develop
 switches to the workspace. Closing a floating tool returns it to its
 former group if the neighboring panels are still there.
 
+### Inspecting a running game
+
+Opening a tool leaves the game running. The disassembly holds the last
+stopped instruction, or the first sample if you opened it during play.
+Registers, stack, memory, video and sound keep updating. Event Viewer
+follows the game in Live mode. Press F9 to pause and refresh the listing.
+
+After a breakpoint, watchpoint, step or completed recording, click the
+picture in Play or Game preview to continue. An undocked Game preview
+also accepts game keys while it has focus. Right-click for the menu.
+If you paused the game yourself, use P or F9 to resume. A locked CPU
+needs a reset or jump.
+
 With automatic pause enabled, moving between vibeEmu windows keeps
 the game running. Switching to another app suspends a recording or
 run without losing its progress. A manual pause stays in effect.
@@ -135,10 +159,12 @@ F3 steps over CALL and RST, including recursive calls. F8 steps out of
 the current routine. Both honor breakpoints along the way. F9 pauses
 a run if the routine never returns.
 
-Select a row. F2 toggles its breakpoint. F4 runs to the cursor. Starting
-on a breakpoint allows that instruction to run once. Shift+F4 runs to
-the cursor ignoring other breaks. Shift+F9 ignores all breakpoints,
-watchpoints and exception checks for this run. A CPU lockup still stops.
+Global labels start at the left edge. A small indent marks local labels.
+Select an instruction below a label. F2 toggles its breakpoint.
+F4 runs to the cursor. Starting on a breakpoint allows that instruction
+to run once. Shift+F4 runs to the cursor ignoring other breaks.
+Shift+F9 ignores all breakpoints, watchpoints and exception checks
+for this run. A CPU lockup still stops.
 
 F6 jumps to the cursor without running the code in between. Shift+F6
 also pushes the current PC as a return address. Keep two bytes of work
@@ -188,6 +214,11 @@ Use 02:4005 for a particular ROM bank or *:4005 for any bank.
 Use Up and Down to select instructions. Enter or Right follows a code or
 data operand. Left returns to the previous address. Home and End jump
 to the ends of the listing. Escape releases the keyboard.
+
+Choose Columns above the listing or in Settings > Developer to hide the
+address, bank prefix, instruction bytes or value hints. The other columns
+move left to use the space. Hover over a paused instruction to check its
+address and bytes. Show all restores the defaults in every window.
 
 Keep a .sym file beside the ROM with the same base name. After rebuilding,
 use Debug > Reload symbols.

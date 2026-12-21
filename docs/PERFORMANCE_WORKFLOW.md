@@ -29,6 +29,44 @@ Do not infer that a process stopped because a polling request timed out. Poll
 its existing handle or inspect its authoritative status/log; restart only if
 it actually ended. Keep builds/tests out of wall-clock benchmark sessions.
 
+## Measure desktop playback
+
+Use the same display, power mode and release compiler for both builds.
+[Cloudrise](../examples/cloudrise/) is included in the checkout. Keep
+the ROM, model and audio settings the same across runs.
+
+```sh
+cargo run --locked --release -p vibe-emu-core --example profile_core -- examples/cloudrise/Cloudrise.gb 3600 300 audio
+cargo test --locked --release -p vibe-emu-ui --bin vibe-emu-ui visual_tests::render::playback_throughput -- --ignored --exact --nocapture --test-threads=1
+cargo run --locked --release -p vibe-emu-ui -- examples/cloudrise/Cloudrise.gb --model cgb
+```
+
+1. The core run warms up for 300 frames, then processes 3,600 frames
+   with audio. Compare the final PC, dots, video and audio hashes and
+   sample count before interpreting throughput.
+2. The ignored test drives the desktop worker with the usual game keys
+   and polls at 60 Hz. It warms up for 60 polls, then times 180. Compare
+   completed frames per second, polls that received a fresh picture per
+   second and the 95th percentile of CPU time for a UI pass. It exercises
+   Play at normal speed, 10× and Unlimited, then Develop at Unlimited
+   with Memory, an idle Profiler or the live Event Viewer. It excludes
+   platform input, audio devices, GPU execution and display sync. For just
+   texture preparation and layout, see the
+   [rendering test](screenshots/#measure-play-frame-preparation).
+3. In the window, set Fast-forward to 1,000% in **Settings → General**.
+   Hold Space, check the FPS counter, release Space and check that sound
+   returns. Repeat with **Unlimited**, then switch to **Develop**.
+   Watch the game and CPU values change while the listing stays in
+   place. Check the detached debugger and live Event Viewer separately.
+   Drag each window during play. Record the GPU, backend, refresh rate,
+   focus state and controller settings along with any visible hitches.
+
+Allow the FPS counter to settle after a speed change. A 10× CGB game
+processes about 597 frames per second even on a 60 Hz display. The UI
+can present just the latest picture and still count all ten frames
+between redraws. For comparisons, alternate which build goes first
+and keep the machine free of other builds and tests.
+
 ## Build comparable binaries
 
 Use Python 3.12+ and the same Rust compiler for both builds. Commands below

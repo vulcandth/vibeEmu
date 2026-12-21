@@ -28,11 +28,22 @@ at 1×. Right-click the game to bring them back.
 The [debugger walkthrough](../DEBUGGER.md) follows a change to the
 horizontal scroll register from a scanline to the instruction responsible.
 
+Press **F9** to run. The listing keeps the selected address and its bank
+while the game, registers and memory advance. After a breakpoint, click
+the picture to continue.
+
+![Running Cloudrise with the ScrollLayer routine and its local labels held in view](develop-running.png)
+
 **Tools → Detached debugger** combines Disassembly, Registers and Memory
 in a separate window. Follow a stack return address or inspect a byte
 without opening another window.
 
 ![The detached debugger at a VBlank interrupt](debugger.png)
+
+Use **Columns** to fit more assembly in a narrow panel. Hiding addresses
+and instruction bytes leaves the breakpoint gutter and stop marker intact.
+
+![Disassembly with addresses and instruction bytes hidden](debugger-columns.png)
 
 Select an instruction and press **Shift+F2** to add a condition. Here
 the debugger checks line 123 and the low two bits of A.
@@ -200,6 +211,78 @@ build went first. The byte counts cover only the game texture.
 | 6× | 5,537.3 µs | 95.5 µs | 3,317,760 | 92,160 |
 
 With unchanged settings and no new frame, a repaint uploads zero game
-texture bytes at every tested scale. Timings vary by system. Use the
-[core performance workflow](../PERFORMANCE_WORKFLOW.md) to measure the
-emulator itself.
+texture bytes at every tested scale. Timings vary by system. Follow the
+[playback workflow](../PERFORMANCE_WORKFLOW.md#measure-desktop-playback)
+to time the worker and UI together or measure the core on its own.
+
+### Measure desktop playback
+
+Follow the [playback workflow](../PERFORMANCE_WORKFLOW.md#measure-desktop-playback)
+to compare the core, desktop worker and actual window. A useful first
+check is to hold Space with a 1,000% limit. On the machine below,
+both builds ran Cloudrise at about 597 emulated frames per second. The
+old status bar reported **151 FPS** because it counted pictures admitted
+to a short queue. The new one reported **597 FPS**. Only the newest
+picture needs to reach the display.
+
+These are medians of [five paired runs](../benchmarks/2026-12-21-desktop.json)
+with CGB Cloudrise on Windows 11, Core i5-9600K, RTX 3060, Vulkan and
+Rust 1.98.1 release builds. We alternated which build ran first. Each
+case had one second of warm-up and four seconds of measurement.
+Controller polling stayed active when a different window had focus.
+Each pair shows `c9c143c` → revised player.
+
+| Workload | Emulated FPS | Fresh pictures/s | 95th percentile UI interval |
+| --- | ---: | ---: | ---: |
+| Play | 59.7 → 59.7 | 58.7 → 59.7 | 17.8 → 17.4 ms |
+| Play, 10× | 597.2 → 597.3 | 59.9 → 59.7 | 17.7 → 17.3 ms |
+| Play, uncapped | 2,588 → 2,650 | 42.1 → 59.7 | 68.1 → 17.2 ms |
+| Develop | 59.7 → 59.8 | 58.9 → 59.8 | 17.9 → 17.6 ms |
+| Develop, uncapped | 2,597 → 2,464 | 29.4 → 59.9 | 96.2 → 18.4 ms |
+| Play with debugger | 59.7 → 59.8 | 57.7 → 59.8 | 18.2 → 17.8 ms |
+| Play with live events, uncapped | 543.4 → 561.1 | 12.0 → 59.8 | 256.1 → 17.5 ms |
+
+Temporary timers counted completed worker frames and UI passes that
+picked up a fresh picture. The timers also measured time between UI
+passes. We set the worker speed directly to include an uncapped run
+on the old build. Its settings exposed only the percentage limit.
+
+In uncapped Play the 95th percentile of time in the input handler
+fell from 66.2 ms to 4 µs. Controller polling used to wait for the
+worker to release the machine. The player can now read the multiplayer
+mode it saved when loading the ROM. This measures the input handler
+alone. Display and device latency depend on the hardware.
+
+Uncapped Develop gave up about 5% of its peak emulation speed in these
+runs while picking up twice as many pictures per second. Live event
+capture still costs CPU time on every instruction. For maximum speed,
+freeze the viewer or close it. The separate core run with audio
+processed 2,626 FPS (median of seven runs) with identical final video,
+audio, dot counts and PC. Results will vary with the game and system.
+
+### Window presentation
+
+The comparison above used the same default display queue on both builds.
+We then tried a separate change to how wgpu presents windows. When a
+driver offers **Mailbox**, the app can replace a queued picture with a
+newer one before the display refreshes. Other wgpu surfaces keep the
+default **AutoVsync** mode. The OpenGL fallback is unchanged.
+
+The [same data file](../benchmarks/2026-12-21-desktop.json) includes
+three paired runs at normal speed on the Windows Vulkan device. Each
+used one second of warm-up and three seconds of measurement. The middle
+run tested Mailbox first. These are median 95th-percentile intervals
+between UI passes, with the windows at rest.
+
+| Open windows | AutoVsync | Mailbox |
+| --- | ---: | ---: |
+| Play | 17.3 ms | 17.2 ms |
+| Play and Settings | 31.2 ms | 17.4 ms |
+| Play and debugger | 33.5 ms | 17.3 ms |
+| Play and live Event Viewer | 33.6 ms | 17.4 ms |
+| Play, debugger, video, sound and live events | 21.2 ms | 17.6 ms |
+
+Dragging a window by its title bar is a separate case. During manual
+Windows checks, the worker kept running at about 59.7 FPS, but both
+presentation modes occasionally went more than 100 ms between UI
+passes while dragging.

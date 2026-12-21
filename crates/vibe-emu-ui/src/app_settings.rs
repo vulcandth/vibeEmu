@@ -432,7 +432,7 @@ impl VibeEmuApp {
         if self.keybinds.escape_quits() {
             ui.colored_label(
                 ui.visuals().warn_fg_color,
-                "Escape leaves full screen first, then quits in a window. Right-click for the menu.",
+                "Escape quits only in windowed mode. Right-click for the game menu.",
             );
         } else {
             ui.weak("Escape leaves full screen or opens the game menu in a window.");

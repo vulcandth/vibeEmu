@@ -3,6 +3,8 @@
 The [benchmark workflow](PERFORMANCE_WORKFLOW.md) describes the ROMs,
 gameplay inputs, build settings and signature checks. These measurements
 cover the core on Linux x86-64. **Console speed is unverified.**
+For the Windows player, frame counter and input measurements, see
+[desktop playback](screenshots/#measure-desktop-playback).
 
 ## December 2026 release preparation
 
