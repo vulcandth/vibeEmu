@@ -10,10 +10,16 @@ import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
+import androidx.compose.material.icons.filled.ArrowDropDown
 import androidx.compose.material3.*
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.rotate
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalDensity
@@ -198,6 +204,18 @@ internal fun PageLink(label: String, detail: String? = null, icon: ImageVector? 
     ItemRow(label, detail = detail, icon = icon, action = action) {
         Icon(Icons.AutoMirrored.Filled.KeyboardArrowRight, null, tint = MaterialTheme.colorScheme.onSurfaceVariant)
     }
+}
+
+/** Keep the whole row tappable and announce the state to TalkBack. */
+@Composable
+internal fun Disclosure(label: String, detail: String, content: @Composable () -> Unit) {
+    var open by rememberSaveable { mutableStateOf(false) }
+    val state = if (open) "Expanded" else "Collapsed"
+    ItemRow(label, Modifier.semantics { stateDescription = state }, detail,
+        action = { open = !open }) {
+        Icon(Icons.Default.ArrowDropDown, null, Modifier.rotate(if (open) 180f else 0f))
+    }
+    if (open) content()
 }
 
 @Composable

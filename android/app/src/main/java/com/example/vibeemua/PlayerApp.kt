@@ -42,12 +42,21 @@ internal fun PlayerApp(
     val game = vm.game
     val playing = page == Destination.Play && game != null
     val ready = !vm.busy && !states.busy && states.prepared == null && states.document == null
-    val active = playing && foregroundSession != null && ready && vm.error == null && states.error == null
+    val localActive = playing && foregroundSession != null && ready && vm.error == null && states.error == null
+    val link = vm.link
+    val active = localActive && !link.status.peerPaused
+    SideEffect { link.localPaused = !localActive }
     // Keep each notification on its originating screen. The transition after
     // a quick save can change page and post a notice in a single frame.
     var notice by remember { mutableStateOf<PlayerNotice?>(null) }
     val snackbar = remember(page) { SnackbarHostState() }
     fun notify(message: String) { notice = PlayerNotice(vm.page, message) }
+    LaunchedEffect(link.notice) {
+        link.notice?.let {
+            if (vm.page == Destination.Play || vm.page == Destination.Pause) notify(it)
+            link.notice = null
+        }
+    }
     LaunchedEffect(page, notice) {
         val current = notice ?: return@LaunchedEffect
         if (current.page == page) snackbar.showSnackbar(current.message, duration = SnackbarDuration.Short)
@@ -116,7 +125,13 @@ internal fun PlayerApp(
                     Destination.Play -> if (game != null) {
                         PlayerLayout(game.nickname, vm.display.dimensions, touch, options.touch, controls, active,
                             ::pause, boost, { vm.boost = it }, if (options.showSpeed || boost) vm.display.speed else null) {
-                            Lcd(vm.display, options, it)
+                            if (link.status.peerPaused) {
+                                Box(it, contentAlignment = Alignment.Center) {
+                                    Lcd(vm.display, options, Modifier.fillMaxSize())
+                                    Button(::pause, Modifier.padding(8.dp).heightIn(min = 48.dp),
+                                        enabled = ready, shape = itemShape) { Text("Partner paused · Menu") }
+                                }
+                            } else Lcd(vm.display, options, it)
                         }
                     }
                     Destination.Pause -> if (game != null) PauseScreen(vm, game, ::resume)
@@ -125,6 +140,7 @@ internal fun PlayerApp(
                     Destination.Settings -> {
                         OptionsScreen(options, vm::changeOptions, ::parent, controllers, game != null && ready,
                             onReload = { game?.let(vm::open) }, mobilePhoneNumber = vm.emulator::mobilePhoneNumber,
+                            link = LinkControls(link.status, game != null, ready, vm::startLink, vm::disconnectLink),
                             pendingMachineChanges = vm.machine.pending,
                             onDiscardMachineChanges = vm::discardSettings,
                             bootRomFiles = vm.machine.files,

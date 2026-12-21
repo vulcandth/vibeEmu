@@ -30,7 +30,7 @@ private enum class OptionsPage(
     Audio("Audio", "Volume and stereo output", PlayerIcons.Sound, "sound mono mute"),
     System("System & Boot", "Hardware model and startup ROMs", PlayerIcons.Hardware,
         "dmg mgb agb cgb gbc sgb bios boot revision hybrid reload"),
-    Serial("Peripherals", "Mobile Adapter GB", Icons.Default.Call, "serial phone relay dns link cable unmetered"),
+    Serial("Peripherals", "Link cable and Mobile Adapter GB", PlayerIcons.Cable, "serial phone relay dns network host port bgb listen connect unmetered"),
 }
 
 @Composable
@@ -43,6 +43,7 @@ internal fun OptionsScreen(
     onReload: () -> Unit,
     modifier: Modifier = Modifier,
     mobilePhoneNumber: () -> String = { "" },
+    link: LinkControls = LinkControls(),
     pendingMachineChanges: Boolean = false,
     onDiscardMachineChanges: () -> Unit = {},
     bootRomFiles: Map<BootRomMode, File> = emptyMap(),
@@ -60,7 +61,8 @@ internal fun OptionsScreen(
         }
     }
     BackHandler { back() }
-    if (reload) Prompt("Reload this game?", "Apply the pending hardware and startup settings. Save in the game first to keep your progress.",
+    if (reload) Prompt("Reload this game?", "Apply the pending hardware and startup settings. Save in the game first to keep your progress." +
+        if (link.status.active) " Reloading disconnects the cable." else "",
         "Reload", { reload = false }) { reload = false; onReload() }
 
     BoxWithConstraints(modifier.widthIn(max = 1060.dp).fillMaxSize()) {
@@ -105,7 +107,7 @@ internal fun OptionsScreen(
                             OptionsPage.Video -> VideoSettings(options, onOptionsChange)
                             OptionsPage.Audio -> AudioSettings(options, onOptionsChange)
                             OptionsPage.System -> SystemSettings(options, onOptionsChange, bootRomFiles, onImportBootRom)
-                            OptionsPage.Serial -> PeripheralSettings(options, onOptionsChange, mobilePhoneNumber)
+                            OptionsPage.Serial -> PeripheralSettings(options, onOptionsChange, mobilePhoneNumber, link)
                         }
                         Spacer(Modifier.height(10.dp))
                     }

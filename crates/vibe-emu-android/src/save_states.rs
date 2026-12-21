@@ -27,6 +27,11 @@ impl EmulatorHandle {
         // Never show an old image for a deleted, unreadable or incompatible slot.
         self.state_previews.iter_mut().for_each(Vec::clear);
         let result = (|| -> std::io::Result<_> {
+            if self.cable.status().in_use() {
+                return Err(std::io::Error::other(
+                    "Disconnect the link cable before using save states.",
+                ));
+            }
             if operation == 0 {
                 match std::fs::metadata(root) {
                     Ok(metadata) if !metadata.is_dir() => {

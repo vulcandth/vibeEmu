@@ -22,7 +22,8 @@ import kotlinx.coroutines.withContext
 internal fun PauseScreen(vm: EmulatorViewModel, game: GameInstance, resume: () -> Unit) {
     val states = vm.states
     val quick = states.rows.firstOrNull { it.id == 11 }
-    val linked = vm.options.serialPeripheral != SerialPeripheral.None
+    val cable = vm.link.status
+    val linked = vm.options.serialPeripheral != SerialPeripheral.None || cable.active
     var reset by rememberSaveable { mutableStateOf(false) }
     val preview by produceState<ImageBitmap?>(null, game.id, vm.options.showSgbBorder) {
         value = withContext(vm.emuDispatcher) { vm.emulator.snapshot()?.asImageBitmap() }
@@ -35,7 +36,13 @@ internal fun PauseScreen(vm: EmulatorViewModel, game: GameInstance, resume: () -
         onQuickLoad = { quick?.let { states.request(2, it) } },
         quickAvailable = quick?.available == true,
         enabled = !vm.busy && !states.busy,
-        stateMessage = if (linked) "Disconnect the serial device to use save states." else states.message,
+        stateMessage = when {
+            cable.active -> "Link cable · " + cable.label
+            linked -> "Disconnect the serial device to use save states."
+            else -> states.message
+        },
+        cable = cable,
+        disconnect = vm::disconnectLink,
         preview = preview,
         statesEnabled = !linked,
         canSave = quick != null,
@@ -44,7 +51,8 @@ internal fun PauseScreen(vm: EmulatorViewModel, game: GameInstance, resume: () -
         sound = vm.options.soundEnabled,
     )
     StateConfirmationDialog(states, quick = true)
-    if (reset) Prompt("Restart ${game.nickname}?", "Unsaved progress will be lost. Your battery save and save states stay on this device.",
+    if (reset) Prompt("Restart ${game.nickname}?", "Unsaved progress will be lost. Your battery save and save states stay on this device." +
+        if (cable.active) " Restarting disconnects the cable." else "",
         "Restart", { reset = false }, destructive = true) { reset = false; vm.reset() }
 }
 
@@ -68,6 +76,8 @@ internal fun GameplayMenu(
     screenshot: () -> Unit = {},
     mute: () -> Unit = {},
     sound: Boolean = true,
+    cable: LinkStatus = LinkStatus(),
+    disconnect: () -> Unit = {},
 ) {
     BoxWithConstraints(Modifier.widthIn(max = 900.dp).fillMaxSize()) {
         val height = maxHeight
@@ -105,6 +115,8 @@ internal fun GameplayMenu(
                 }
             }
             Panel {
+                if (cable.active) ItemRow(cable.stopLabel, icon = PlayerIcons.Cable,
+                    enabled = enabled, action = disconnect)
                 if (statesEnabled) ItemRow("Save states", icon = Icons.AutoMirrored.Filled.List, enabled = enabled, action = onStates)
                 ItemRow("Screenshot", icon = PlayerIcons.Screenshot, enabled = enabled, action = screenshot)
                 ItemRow("Settings", icon = Icons.Default.Settings, enabled = enabled, action = onSettings)

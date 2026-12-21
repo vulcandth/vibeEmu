@@ -17,6 +17,27 @@ internal object PlayerIcons {
                 strokeLineCap = StrokeCap.Round, strokeLineJoin = StrokeJoin.Round, pathBuilder = draw)
         }.build()
 
+    val Cable = lineIcon("Link cable") {
+        moveTo(8f, 3f)
+        lineTo(8f, 6f)
+        moveTo(4f, 6f)
+        lineTo(12f, 6f)
+        lineTo(12f, 9f)
+        curveTo(12f, 13f, 4f, 13f, 4f, 9f)
+        close()
+        moveTo(8f, 12f)
+        lineTo(8f, 17f)
+        curveTo(8f, 22f, 18f, 22f, 18f, 17f)
+        lineTo(18f, 12f)
+        moveTo(15f, 12f)
+        lineTo(21f, 12f)
+        lineTo(21f, 9f)
+        lineTo(15f, 9f)
+        close()
+        moveTo(18f, 9f)
+        lineTo(18f, 6f)
+    }
+
     val Controller = lineIcon("Gamepad") {
         moveTo(8f, 5.5f)
         lineTo(16f, 5.5f)

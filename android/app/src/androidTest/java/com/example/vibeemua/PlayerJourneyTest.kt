@@ -125,6 +125,84 @@ class PlayerJourneyTest {
         }
     }
 
+    private fun linkGame(scenario: ActivityScenario<MainActivity>, vm: EmulatorViewModel) {
+        val saved = vm.options.link
+        val bridge = NativeBridge()
+        val partner = bridge.create(0)
+        fun peer(paused: Boolean) = checkNotNull(bridge.pollLink(partner, paused))
+        fun field(name: String) = ui.onNode(hasText(name) and hasSetTextAction()).performScrollTo()
+        fun back() = ui.onNodeWithContentDescription("Back").performClick()
+        fun freePort() = java.net.ServerSocket(0).use { it.localPort }
+        try {
+            assertTrue(bridge.loadRom(partner, ByteArray(32768)))
+            tap("Peripherals")
+            await(hasText("Listen") and isEnabled())
+            if (saved.host.isNotEmpty()) field("Host or IP address").performTextReplacement("")
+            ui.onNodeWithText("Connect").assertIsNotEnabled()
+            capture("cable")
+            ui.onNodeWithText("P2P port").assertDoesNotExist()
+            tap("Adapter settings")
+            field("P2P port").performTextReplacement("70000")
+            ui.onNodeWithText("Apply adapter settings").assertIsNotEnabled()
+            tap("Adapter settings")
+            ui.onNodeWithText("P2P port").assertDoesNotExist()
+            // An invalid paste must never be truncated to a different valid port.
+            field("Port").performTextReplacement("655360")
+            ui.onNodeWithText("Listen").assertIsNotEnabled()
+            val port = freePort()
+            field("Port").performTextReplacement(port.toString())
+            tap("Listen")
+            await(hasText("Listening on port $port"))
+            ui.onNodeWithText("Use phone adapter").assertIsNotEnabled()
+            assertEquals(port, OptionsRepository(context).load().link.port)
+            scenario.recreate()
+            await(hasText("Listening on port $port"))
+            assertTrue(bridge.startLink(partner, false, "127.0.0.1", port))
+            ui.waitUntil(15_000) { peer(true).peerPaused && vm.link.status.peerPaused }
+            back()
+            back()
+            await(hasText("Disconnect"))
+            ui.onNodeWithText("Quick save").assertDoesNotExist()
+            tap("Resume")
+            await(hasText("Partner paused · Menu"))
+            ui.waitUntil(10_000) { !peer(true).peerPaused }
+            assertTrue(vm.emulator.isPaused())
+            peer(false)
+            ui.waitUntil(10_000) { !vm.emulator.isPaused() }
+            peer(true)
+            tap("Partner paused · Menu")
+            ui.waitUntil(10_000) { peer(false).peerPaused && !vm.link.status.peerPaused }
+            assertTrue(vm.emulator.isPaused())
+            tap("Disconnect")
+            await(hasText("Quick save") and isEnabled())
+            ui.waitUntil(10_000) { !peer(false).active }
+
+            // Swap roles and let the other device end this connection.
+            val hostPort = freePort()
+            assertTrue(bridge.startLink(partner, true, "", hostPort))
+            ui.waitUntil(10_000) { peer(false).listeningPort == hostPort }
+            tap("Settings")
+            tap("Peripherals")
+            field("Port").performTextReplacement(hostPort.toString())
+            field("Host or IP address").performTextReplacement("bad address")
+            ui.onNodeWithText("Connect").assertIsNotEnabled()
+            field("Host or IP address").performTextReplacement(" 127.0.0.1 ")
+            tap("Connect")
+            await(hasText("Connected"))
+            assertEquals(LinkEndpoint("127.0.0.1", hostPort), OptionsRepository(context).load().link)
+            ui.waitUntil(10_000) { peer(false).peerPaused }
+            bridge.disconnectLink(partner)
+            await(hasText("Connect") and isEnabled())
+            back()
+            back()
+            await(hasText("Quick save") and isEnabled())
+            assertTrue(vm.emulator.isPaused())
+        } finally {
+            bridge.discard(partner)
+            scenario.onActivity { vm.changeOptions(vm.options.copy(link = saved)) }
+        }
+    }
+
     private fun editPalette(scenario: ActivityScenario<MainActivity>) {
         tap("Video & Colors")
         tap("Edit colors")
@@ -242,6 +320,13 @@ class PlayerJourneyTest {
                     ui.waitUntil(10_000) { vm.emulator.speedPercent == vm.options.fastForward }
                     ui.onNodeWithContentDescription("Fast-forward").performTouchInput { click() }
                     ui.waitUntil(10_000) { vm.emulator.speedPercent == vm.options.speedPercent }
+                    // A retained window can already have focus on recreation.
+                    val oldLcd = vm.display.view
+                    scenario.recreate()
+                    ui.waitUntil(15_000) {
+                        vm.display.view != null && vm.display.view !== oldLcd &&
+                            vm.display.view?.hasWindowFocus() == true && !vm.emulator.isPaused()
+                    }
                     // A transient focus handoff can be shorter than a single Compose
                     // frame. Let the emulator observe the loss before the UI redraws.
                     scenario.onActivity {
@@ -276,7 +361,7 @@ class PlayerJourneyTest {
                     await(hasText("Hardware mode"))
                     capture("hardware")
                     ui.onNodeWithContentDescription("Back").performClick()
-                    ui.onNodeWithContentDescription("Back").performClick()
+                    linkGame(scenario, vm)
                     await(hasText("Resume") and isEnabled())
                     assertTrue(vm.emulator.isPaused())
                     tap("Screenshot")

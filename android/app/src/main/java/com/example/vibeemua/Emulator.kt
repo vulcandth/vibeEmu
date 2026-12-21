@@ -68,7 +68,8 @@ class NativeBridge {
     external fun loadRom(handle: Long, rom: ByteArray): Boolean
     external fun loadRomFile(handle: Long, path: String): Boolean
     external fun runFrame(handle: Long, buffer: IntArray): Int
-    external fun advanceFrame(handle: Long)
+    /** False when the frame did not finish, including a pending link reply. */
+    external fun advanceFrame(handle: Long): Boolean
     external fun copyFrame(handle: Long, buffer: IntArray): Int
     external fun setInput(handle: Long, state: Int)
     external fun setPlayerInput(handle: Long, player: Int, state: Int)
@@ -86,6 +87,10 @@ class NativeBridge {
     external fun setBuiltInBoot(handle: Long, enabled: Boolean)
     external fun setBootRom(handle: Long, mode: Int, data: ByteArray): Boolean
     external fun clearBootRom(handle: Long, mode: Int)
+
+    external fun startLink(handle: Long, listen: Boolean, host: String, port: Int): Boolean
+    external fun pollLink(handle: Long, paused: Boolean): LinkStatus?
+    external fun disconnectLink(handle: Long)
 
     external fun mobilePhoneNumber(handle: Long): String?
     external fun enableMobileAdapter(handle: Long, configPath: String, settings: String): Boolean
@@ -204,8 +209,8 @@ class Emulator(private val native: NativeBridge = NativeBridge()) {
     }
 
     /** Skip only the display copy while catching up or fast-forwarding. */
-    internal fun advanceFrame() = synchronized(nativeLock) {
-        if (isReady() && !isPaused()) native.advanceFrame(handle)
+    internal fun advanceFrame(): Boolean = synchronized(nativeLock) {
+        isReady() && !isPaused() && native.advanceFrame(handle)
     }
 
     fun updateInput(state: Int, player: Int = 0) {
@@ -276,6 +281,22 @@ class Emulator(private val native: NativeBridge = NativeBridge()) {
         if (!saveRam()) return false
         close(save = false)
         true
+    }
+
+    internal fun startLink(listen: Boolean, endpoint: LinkEndpoint): Boolean = synchronized(nativeLock) {
+        isReady() && native.startLink(handle, listen, endpoint.host, endpoint.port)
+    }
+
+    internal fun pollLink(paused: Boolean): LinkStatus = synchronized(nativeLock) {
+        if (!isReady()) return LinkStatus()
+        native.pollLink(handle, paused || !foreground) ?: run {
+            native.disconnectLink(handle)
+            LinkStatus(problem = "Lost contact with the link cable.")
+        }
+    }
+
+    internal fun disconnectLink() = synchronized(nativeLock) {
+        if (handle != 0L) native.disconnectLink(handle)
     }
 
     fun mobilePhoneNumber(): String = synchronized(nativeLock) {

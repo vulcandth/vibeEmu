@@ -171,7 +171,17 @@ class MainActivity : ComponentActivity(), InputManager.InputDeviceListener {
     override fun onResume() {
         super.onResume()
         activityResumed = true
+        // During recreation Android can keep the focused window attached
+        // without delivering another focus callback to the new Activity.
+        // Sample it now and once the replacement content is attached.
+        windowFocused = hasWindowFocus()
         updateForeground()
+        window.decorView.post {
+            if (activityResumed && !isDestroyed) {
+                windowFocused = hasWindowFocus()
+                updateForeground()
+            }
+        }
     }
 
     override fun onPause() {
