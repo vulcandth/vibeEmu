@@ -1,0 +1,215 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Playing on Android · vibeEmu</title>
+  <meta name="description" content="Try Cloudrise, add games to your library, adjust the touch controls and move your saves on Android.">
+  <meta name="theme-color" content="#fffaf5">
+  <meta property="og:title" content="Playing on Android · vibeEmu">
+  <meta property="og:description" content="Try Cloudrise, add games to your library, adjust the touch controls and move your saves on Android.">
+  <meta property="og:image" content="https://vulcandth.github.io/vibeEmu/screens/develop.png">
+  <link rel="canonical" href="https://vulcandth.github.io/vibeEmu/android/">
+  <link rel="icon" type="image/png" href="../assets/favicon.png">
+  <link rel="preload" as="font" href="../assets/dm-sans.woff2" type="font/woff2" crossorigin>
+  <link rel="stylesheet" href="../assets/site.css">
+  <script src="../assets/site.js" defer></script>
+
+</head>
+<body id="top">
+  <a class="skip" href="#main">Skip to content</a>
+  <header>
+    <div class="wrap bar">
+      <a class="brand" href="../" aria-label="vibeEmu home"><img src="../assets/mark.png" width="39" height="39" alt="">vibeEmu</a>
+      <nav id="navigation" aria-label="Main">
+        <a href="../guide/" aria-current="page">User guide</a><a href="../debugger/">Debugger</a><a href="../accuracy/">Accuracy</a><a href="../technical/">Technical</a><a href="../about/">About</a>
+      </nav>
+      <div class="community"><a class="social discord" href="https://discord.gg/nPUXg3PdcX" title="Discord" aria-label="Discord"><img src="../assets/discord.svg" width="20" height="20" alt=""><span>Discord</span></a><a class="social github" href="https://github.com/vulcandth/vibeEmu" title="GitHub" aria-label="GitHub"><img src="../assets/github.svg" width="20" height="20" alt=""><span>GitHub</span></a></div>
+      <a class="button small" href="../get/" aria-label="Get vibeEmu" title="Get vibeEmu"><svg class="icon" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3v12m-5-5 5 5 5-5M4 15v5h16v-5"/></svg> <span>Get vibeEmu</span></a>
+      <button class="menu" hidden aria-expanded="false" aria-controls="navigation" aria-label="Menu"><svg class="icon" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 6h18M3 12h18M3 18h18"/></svg><svg class="icon" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m5 5 14 14M5 19 19 5"/></svg></button>
+    </div>
+  </header>
+  <main id="main">
+    <div class="wrap manual">
+      <aside>
+        <details open>
+          <summary>On this page <svg class="icon" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg></summary>
+          <nav aria-label="Page sections">
+            <label class="filter" hidden><svg class="icon" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M10 3a7 7 0 1 0 0 14 7 7 0 1 0 0-14m5 12 6 6"/></svg><input type="search" aria-label="Filter topics" placeholder="Filter topics"></label>
+            <p class="empty" hidden>No matching topics</p>
+            <ul class="topics"><li class="level-2"><a href="#your-library">Your library</a></li>
+<li class="level-2"><a href="#play-and-pause">Play and pause</a></li>
+<li class="level-2"><a href="#set-up-your-controls">Set up your controls</a></li>
+<li class="level-2"><a href="#keep-or-move-your-progress">Keep or move your progress</a></li>
+<li class="level-2"><a href="#hardware-and-startup">Hardware and startup</a></li>
+<li class="level-2"><a href="#picture-sound-and-screenshots">Picture, sound and screenshots</a></li>
+<li class="level-2"><a href="#mobile-adapter-gb">Mobile Adapter GB</a></li>
+<li class="level-2"><a href="#help-and-credits">Help and credits</a></li>
+</ul>
+          </nav>
+          <nav aria-label="More guides"><ul><li><a href="../guide/">User guide</a></li><li><a href="../debugger/">Debugger</a></li><li><a href="../saves/">Save states</a></li><li><a href="../technical/">Technical reference</a></li></ul></nav>
+        </details>
+      </aside>
+      <article class="text">
+        <h1>Playing on Android</h1>
+        <p><a href="https://github.com/vulcandth/vibeEmu/blob/main/BUILD.md#android-app">Build the APK</a>, open vibeEmu and tap <strong>Play demo</strong>.
+<a href="../get/#cloudrise">Cloudrise</a> is a little game made for vibeEmu.
+Steer the balloon over the coast with the direction pad. The demo works
+offline, including on Super Game Boy.</p>
+<p><a class="photo" href="../screens/android-wide.png" aria-label="Enlarge image. Cloudrise in landscape with the controls beside the game"><img src="../screens/android-wide.png" alt="Cloudrise in landscape with the controls beside the game" width="2400" height="1080" loading="lazy"><span><svg class="icon" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 4H4v5M15 4h5v5M4 15v5h5M20 15v5h-5"/></svg></span></a></p>
+<h2 id="your-library">Your library</h2>
+<p>Choose <strong>Add game</strong> or <strong>Add</strong> and pick a <code>.gb</code> or <code>.gbc</code> file. Give the
+copy a name. Import the same game twice to keep separate playthroughs.
+Each copy has its own battery save, save states and last-played picture.</p>
+<p>Tap a game to play. Use the heart to mark favorites and the magnifying
+glass to search by name or original filename. Sort by name, last played
+or when you added the game.</p>
+<p>The <strong>⋮</strong> button opens <strong>Game details</strong>. Rename the entry, export a save
+or replace a ROM here. Replacing the ROM keeps the battery file. A changed
+ROM can make earlier save states incompatible. <strong>Remove game</strong> deletes
+that copy and its private files, including its saves. Export anything
+you want to keep first.</p>
+<div class="phone-shots"><figure><a class="photo" href="../screens/android-library.png" aria-label="Enlarge image. First launch"><img src="../screens/android-library.png" alt="First launch" width="1080" height="2400" loading="lazy"><span><svg class="icon" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 4H4v5M15 4h5v5M4 15v5h5M20 15v5h-5"/></svg></span></a><figcaption>First launch</figcaption></figure><figure><a class="photo" href="../screens/android-recent.png" aria-label="Enlarge image. Recently played"><img src="../screens/android-recent.png" alt="Recently played" width="1080" height="2400" loading="lazy"><span><svg class="icon" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 4H4v5M15 4h5v5M4 15v5h5M20 15v5h-5"/></svg></span></a><figcaption>Recently played</figcaption></figure><figure><a class="photo" href="../screens/android-details.png" aria-label="Enlarge image. Game details"><img src="../screens/android-details.png" alt="Game details" width="1080" height="2400" loading="lazy"><span><svg class="icon" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 4H4v5M15 4h5v5M4 15v5h5M20 15v5h-5"/></svg></span></a><figcaption>Game details</figcaption></figure></div>
+<h2 id="play-and-pause">Play and pause</h2>
+<p>In portrait, the controls sit under the screen. Rotate the phone to move
+them to either side. Slide your thumb around the direction pad for diagonals.
+Roll from B to A through the overlap to press both. You can also use
+separate fingers.</p>
+<div class="table" role="region" aria-label="Reference table" tabindex="0"><table>
+<thead>
+<tr>
+<th>Action</th>
+<th>Touch</th>
+<th>Keyboard</th>
+<th>Gamepad</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Move</td>
+<td>Direction pad</td>
+<td>Arrow keys</td>
+<td>D-pad or left stick</td>
+</tr>
+<tr>
+<td>A and B</td>
+<td>A and B</td>
+<td>X and Z</td>
+<td>A and B</td>
+</tr>
+<tr>
+<td>Start and Select</td>
+<td>Start and Select</td>
+<td>Enter and left Shift</td>
+<td>Start and Select</td>
+</tr>
+<tr>
+<td>Pause or resume</td>
+<td>Pause icon or Android Back</td>
+<td>Escape, Menu or Back</td>
+<td>Mode or Back</td>
+</tr>
+<tr>
+<td>Fast-forward</td>
+<td>Tap to toggle or hold for a burst</td>
+<td>Hold Tab</td>
+<td>Hold R2</td>
+</tr>
+</tbody>
+</table></div>
+<p>These are the defaults. Remapping Tab or R2 to a game button takes
+priority over fast-forward. In <strong>Settings → General</strong> set the normal
+speed, fast-forward multiplier, speed readout, immersive full screen and
+light or dark appearance. Away from the game or in a menu, playback pauses.</p>
+<p><strong>Pause → Resume</strong> continues where you stopped. <strong>Restart game</strong> resets
+the machine. <strong>Return to library</strong> saves the battery and closes the game.
+Make an in-game save or a save state before ending a session.</p>
+<div class="phone-shots"><figure><a class="photo" href="../screens/android-play.png" aria-label="Enlarge image. Portrait"><img src="../screens/android-play.png" alt="Portrait" width="1080" height="2400" loading="lazy"><span><svg class="icon" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 4H4v5M15 4h5v5M4 15v5h5M20 15v5h-5"/></svg></span></a><figcaption>Portrait</figcaption></figure><figure><a class="photo" href="../screens/android-held.png" aria-label="Enlarge image. Four buttons held"><img src="../screens/android-held.png" alt="Four buttons held" width="1080" height="2400" loading="lazy"><span><svg class="icon" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 4H4v5M15 4h5v5M4 15v5h5M20 15v5h-5"/></svg></span></a><figcaption>Four buttons held</figcaption></figure><figure><a class="photo" href="../screens/save-states-android-menu.png" aria-label="Enlarge image. Pause menu"><img src="../screens/save-states-android-menu.png" alt="Pause menu" width="1080" height="2400" loading="lazy"><span><svg class="icon" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 4H4v5M15 4h5v5M4 15v5h5M20 15v5h-5"/></svg></span></a><figcaption>Pause menu</figcaption></figure></div>
+<h2 id="set-up-your-controls">Set up your controls</h2>
+<p>Open <strong>Settings → Controls → Edit controls</strong>. Adjust size, height, opacity,
+handedness and vibration. Choose <strong>Test layout</strong> to try the buttons without
+running a game. <strong>Restore defaults</strong> resets the touch layout.</p>
+<p><strong>Keyboard keys</strong> and <strong>Gamepad buttons</strong> let you select an action and press
+a new key. Assigning one already in use offers to swap the two bindings.
+The touch controls can hide when a gamepad connects. Disable <strong>Hide with
+a gamepad</strong> to keep them visible. A keyboard and the touchscreen control
+player one. Super Game Boy games with multiplayer support can use up to
+four gamepads. In other modes the gamepads control the same player.</p>
+<p><a class="photo" href="../screens/android-tablet-controls.png" aria-label="Enlarge image. Touch controls and live preview side by side on a tablet"><img src="../screens/android-tablet-controls.png" alt="Touch controls and live preview side by side on a tablet" width="1920" height="1200" loading="lazy"><span><svg class="icon" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 4H4v5M15 4h5v5M4 15v5h5M20 15v5h-5"/></svg></span></a></p>
+<div class="phone-shots"><figure><a class="photo" href="../screens/android-controls.png" aria-label="Enlarge image. Phone touch editor"><img src="../screens/android-controls.png" alt="Phone touch editor" width="1080" height="2400" loading="lazy"><span><svg class="icon" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 4H4v5M15 4h5v5M4 15v5h5M20 15v5h-5"/></svg></span></a><figcaption>Phone touch editor</figcaption></figure><figure><a class="photo" href="../screens/android-settings.png" aria-label="Enlarge image. Settings"><img src="../screens/android-settings.png" alt="Settings" width="1080" height="2400" loading="lazy"><span><svg class="icon" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 4H4v5M15 4h5v5M4 15v5h5M20 15v5h-5"/></svg></span></a><figcaption>Settings</figcaption></figure></div>
+<h2 id="keep-or-move-your-progress">Keep or move your progress</h2>
+<p>For a <strong>battery save</strong>, use the game’s save command. vibeEmu writes this
+data periodically during play and when you leave. Open <strong>Game details →
+Export .sav</strong> to keep a copy outside the app. <strong>Import .sav</strong> checks the
+selected file against the cartridge before replacing your current save.
+<strong>Restore previous save</strong> recovers the copy kept before the last import.</p>
+<p>For an <strong>instant snapshot</strong>, pause and tap <strong>Quick save</strong>. <strong>Quick load</strong>
+restores it. Open <strong>Save states</strong> for ten more slots, previews, import,
+export and <strong>Undo load</strong>. A saved machine includes the battery data and
+clock from that moment. <strong>After importing a battery save, choose Start
+without loading</strong> if the game offers to resume an older state.</p>
+<p><a href="../saves/">Save states and compatibility</a> · <a class="inspect" href="../screens/save-states-android.png">Slot previews</a> · <a class="inspect" href="../screens/save-states-android-resume.png">Resume choices</a></p>
+<h2 id="hardware-and-startup">Hardware and startup</h2>
+<p><strong>Settings → System &amp; Boot</strong> selects the hardware. Automatic mode uses
+Game Boy Color for color games and Game Boy otherwise. To see Cloudrise
+in its Super Game Boy colors, select <strong>Force SGB</strong>. <strong>GBC + initial SGB
+border</strong> combines the color version with the frame from the game.
+<strong>SGB + GBC</strong> lets a color game send live adapter commands.</p>
+<p>The <a href="https://github.com/vulcandth/vibeEmu/tree/main/crates/vibe-emu-frontend/firmware/">built-in startup</a> runs by
+default on a new installation. Enabled custom files take priority for
+their models. To start immediately, turn off both the custom file and
+<strong>Built-in startup</strong>. Hardware changes wait for the next launch. To try
+them now, save in the game first and choose <strong>Apply and reload</strong>.
+<strong>Discard pending changes</strong> brings back the prior hardware settings.</p>
+<p>If Android can’t read the saved hardware settings, <strong>Recover</strong> keeps a
+backup and tries the last working settings. It falls back to automatic
+hardware with custom startup files disabled. Your saves and imported
+boot files stay in place.</p>
+<p><a class="inspect" href="../screens/android-sgb.png">Cloudrise with its Super Game Boy frame</a></p>
+<h2 id="picture-sound-and-screenshots">Picture, sound and screenshots</h2>
+<p>In <strong>Video &amp; Colors</strong>, choose sharp pixels, smoothing, scanlines or an LCD
+grid. Integer scaling uses whole pixels where space permits. Scanlines
+and the grid appear at 3× and larger. You can also hide the SGB border
+or choose a different monochrome palette.</p>
+<p><strong>Audio</strong> controls sound, volume and mono output. Audio is muted at
+speeds other than 100%.</p>
+<p><strong>Pause → Screenshot</strong> previews a PNG. Save the original 160 × 144
+pixels, include a 256 × 224 border when available, or apply the current
+display filter at 4×. <strong>Save image</strong> writes a file, <strong>Copy</strong> puts the
+image on the clipboard and <strong>Share</strong> opens Android’s chooser.</p>
+<p><a class="inspect" href="../screens/android-capture.png">Screenshot options</a></p>
+<h2 id="mobile-adapter-gb">Mobile Adapter GB</h2>
+<p>Open <strong>Settings → Peripherals</strong>. Set the device color, billing mode,
+DNS, relay or peer-to-peer port needed by your game and service.
+Choose <strong>Apply adapter settings</strong>, then turn on <strong>Mobile Adapter GB</strong>.
+The phone number appears when a compatible game initializes the adapter.
+Disconnect the adapter before using save states.</p>
+<h2 id="help-and-credits">Help and credits</h2>
+<p>Open <strong>Help and about</strong> for the author’s note, links to SameBoy and BGB,
+the community and bug tracker, and offline licenses. Search <strong>Licenses and
+credits</strong> by package or license name. <strong>Android libraries</strong> lists the app’s
+Android dependencies.</p>
+        <div class="source"><a class="arrow" href="https://github.com/vulcandth/vibeEmu/blob/main/docs/ANDROID.md">Read the source on GitHub <svg class="icon" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12h14m-6-6 6 6-6 6"/></svg></a><a href="#top">Back to top ↑</a></div>
+      </article>
+    </div>
+  </main>
+  <footer>
+    <div class="wrap">
+      <a class="brand" href="../"><img src="../assets/mark.png" width="32" height="32" alt="">vibeEmu</a>
+      <nav aria-label="Footer">
+        <a href="../about/">About</a>
+        <a href="https://github.com/vulcandth/vibeEmu/issues">Report a bug</a>
+        <a href="https://docs.rs/vibe-emu-core/">Rust API</a>
+        <a href="https://github.com/vulcandth/vibeEmu/blob/main/LICENSE">License</a>
+        <a class="social discord" href="https://discord.gg/nPUXg3PdcX" title="Discord" aria-label="Discord"><img src="../assets/discord.svg" width="20" height="20" alt=""><span>Discord</span></a><a class="social github" href="https://github.com/vulcandth/vibeEmu" title="GitHub" aria-label="GitHub"><img src="../assets/github.svg" width="20" height="20" alt=""><span>GitHub</span></a>
+      </nav>
+    </div>
+  </footer>
+  <dialog aria-labelledby="caption">
+    <div class="lightbox">
+      <div><p id="caption"></p><button aria-label="Previous screenshot" id="prev"><svg class="icon" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M19 12H5m6-6-6 6 6 6"/></svg></button><button aria-label="Next screenshot" id="next"><svg class="icon" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12h14m-6-6 6 6-6 6"/></svg></button><button aria-label="Close" id="close" autofocus><svg class="icon" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m5 5 14 14M5 19 19 5"/></svg></button></div>
+      <a id="full" title="Open original image"></a>
+    </div>
+  </dialog>
+</body>
+</html>

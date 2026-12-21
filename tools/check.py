@@ -8,7 +8,7 @@ import sys
 import struct
 
 import accuracy
-from pages import DISCORD, NOTES, REPO, TOUR
+from pages import DISCORD, NOTES, PAIRS, REPO, TOUR
 
 PUBLIC = Path(__file__).resolve().parents[1] / "docs"
 BASE = "https://vulcandth.github.io/vibeEmu/"
@@ -65,8 +65,18 @@ def check_tour(documents):
                 assert home.photos[src] == (320, 336), src
             if tab == "SGB":
                 assert home.photos[src] == (512, 496), src
-    players = [name for name, _, _ in TOUR["Play"]]
-    keys.update(f"{a}+{b}" for a, b in zip(players[::2], players[1::2]))
+            if tab == "Android":
+                width, height = home.photos[src]
+                assert height > width >= 320, src
+    for tab in PAIRS:
+        frames = [name for name, _, _ in TOUR[tab]]
+        assert len(frames) % 2 == 0, tab
+        keys.update(f"{a}+{b}" for a, b in zip(frames[::2], frames[1::2]))
+    guide = documents["android/index.html"]
+    assert "verify-the-player" not in guide.ids
+    assert {"your-library", "play-and-pause", "set-up-your-controls"} <= guide.ids
+    assert "../screens/android-tablet-controls.png" in guide.photos
+    assert all(f"../screens/{name}.png" in guide.photos for name, _, _ in TOUR["Android"])
     html = (PUBLIC / "index.html").read_text(encoding="utf-8")
     assert keys == NOTES.keys() and all(all(note) for note in NOTES.values())
     assert len({note[0] for note in NOTES.values()}) == len(keys)

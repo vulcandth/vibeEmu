@@ -137,6 +137,12 @@ footer .brand { font-size: 1.25rem }
 /* The SGB player is 512 × 496 at 2×. Give it full height while it fits. */
 .gallery.set-play-sgb .visual { min-height: min(532px, 100vw); padding: 18px 0 }
 .set-play-sgb img { image-rendering: pixelated }
+.gallery.set-android-play .visual {
+  min-height: min(548px, 75svh); padding: 18px;
+  background: radial-gradient(#69529623 1px,transparent 1.5px) 2px 2px / 12px 12px, linear-gradient(145deg,#ccf2ee,#e0e6ff);
+}
+.set-android-play:not([data-ready]) .photo img { max-height: 460px; width: auto }
+.gallery.set-android-play .photo { border-radius: 11px }
 .gallery.set-save-states .visual { min-height: min(376px, 75svh) }
 .set-save-states:not([data-ready]) .photo img { max-height: 410px; width: auto }
 .gallery.set-play .visual, .demo-play { min-height: 376px; padding: 18px 0; overflow-x: auto; justify-content: safe center }
@@ -206,6 +212,7 @@ dialog::backdrop { background: #1c132fdb }
 .obtain .actions { margin-top: 2rem }
 .obtain .peers, .narrow .peers { margin-top: 1.2rem }
 .example { background: #f1ebf6; padding: clamp(1.3rem,3vw,2.2rem); border-radius: 1rem }
+.example h3:not(:first-child) { margin-top: 2em }
 .example pre { white-space: pre-wrap; overflow-wrap: anywhere }
 .demo .photo { width: 320px }
 .narrow { max-width: 760px; font-size: 1.15rem }
@@ -240,6 +247,10 @@ aside nav a[aria-current] { background: var(--tint); color: #493675; font-weight
 .text strong { font-weight: 730; color: var(--ink) }
 .text .photo { margin: 1.8rem auto }
 .text .photo img { max-height: 650px; width: auto }
+.phone-shots { display: flex; gap: 1rem; overflow-x: auto; scroll-snap-type: x proximity; padding: 1rem 8px; scroll-padding-inline: 8px }
+.phone-shots figure { flex: 1 0 min(68%, 190px); max-width: 245px; margin: 0; scroll-snap-align: start }
+.phone-shots .photo { margin: 0 auto; box-shadow: 0 3px 12px -5px #36245455,0 0 0 1px #29233e24 }
+.phone-shots figcaption { font-size: .94rem; text-align: center; color: var(--body); margin-top: .45rem; font-weight: 620 }
 code { font: .87em/1.5 ui-monospace, "Cascadia Code", "SFMono-Regular", Consolas, monospace }
 :not(pre)>code { color: #493562; background: #f0eaf2; padding: .12em .3em; border-radius: 4px }
 pre { margin: 1.5rem 0; border-radius: .65rem; padding: 1.25rem; background: #252138; color: #fff5f6; line-height: 1.48; overflow-x: auto }

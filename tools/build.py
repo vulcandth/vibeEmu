@@ -14,6 +14,7 @@ from pages import BUILD, REPO, WEB, about, arrow, get, home, icon, rom_hacking, 
 OUT = Path(__file__).resolve().parents[1] / "docs"
 GUIDES = {
     "guide": ("User guide", "HELP", "Open a game, learn the controls, save your progress and use the desktop tools."),
+    "android": ("Playing on Android", "ANDROID", "Try Cloudrise, add games to your library, adjust the touch controls and move your saves on Android."),
     "debugger": ("Debugger", "DEBUGGER", "Trace a ripple in Cloudrise from the Event Viewer to the Game Boy instruction that moved it."),
     "saves": ("Save states", "SAVE_STATES", "Quick save, load and undo on desktop and Android. Learn how save states differ from battery saves."),
     "technical": ("Technical reference", "DESKTOP", "Look up hardware models, keyboard shortcuts, link cable settings, file locations and the Rust API."),
@@ -78,12 +79,15 @@ def article(repo, slug, name, source):
     if slug == "guide":
         raw = raw.replace("Use the topic list above to browse.", "Open Help → vibeEmu Help in the app to browse topics.")
         raw = re.sub(r"(?<=\w) > ", " → ", raw)
-        raw = ("New to vibeEmu? [Get the app and Cloudrise](../get/), then use the arrow keys to fly the balloon.\n\n"
+        raw = ("New to vibeEmu? [Get the app and Cloudrise](../get/), then use the arrow keys to fly the balloon. For touch controls and gamepads, see [Playing on Android](ANDROID.md).\n\n"
                + raw
                .replace("### Picture size", "[All keyboard shortcuts](DESKTOP.md#default-controls)\n\n### Picture size")
                .replace("### Quick save and undo", "[More about save states](SAVE_STATES.md)\n\n### Quick save and undo")
                .replace("### Connecting devices", "![System and boot settings for the built-in ROM](screenshots/system-boot.png)\n\n[Startup options and palettes](DESKTOP.md#hardware-and-boot-roms)\n\n### Connecting devices")
                .replace("## The debugger", "## The debugger\n\n[Try the Cloudrise walkthrough](DEBUGGER.md)"))
+    if slug == "android":
+        # The screenshot tooling belongs in the contributor guide on GitHub.
+        raw = raw.split("## Verify the player", 1)[0]
     if slug == "debugger":
         raw = raw.replace("### Running and paused views", "## Running and paused views")
         raw = raw.replace("## Trace the water effect", "![Cloudrise in the Develop workspace](screenshots/develop.png)\n\n## Trace the water effect")
@@ -113,6 +117,15 @@ See [how to run the tests]({BUILD}#running-tests) and [performance measurements]
                   lambda m: shot(m[2], unescape(m[1])), html)
     html = re.sub(r'<a href="screenshots/([\w-]+)\.png">',
                   lambda m: f'<a class="inspect" href="../screens/{m[1]}.png">', html)
+    if slug == "android":
+        # Turn a whole line of screenshot links into a strip of related
+        # pictures. Leave mixed links and ordinary guide prose untouched.
+        def strip(match):
+            cards = []
+            for filename, label in re.findall(r'<a class="inspect" href="../screens/([\w-]+)\.png">([^<]+)</a>', match[0]):
+                cards.append(f'<figure>{shot(filename, unescape(label))}<figcaption>{label}</figcaption></figure>')
+            return '<div class="phone-shots">' + "".join(cards) + '</div>'
+        html = re.sub(r'<p>(?:<a class="inspect" href="../screens/[\w-]+\.png">[^<]+</a>(?: · )?){2,}</p>', strip, html)
     for filename in re.findall(r'href="../screens/([\w-]+\.png)"', html):
         copy(repo / "docs/screenshots" / filename, "screens/" + filename)
     html = html.replace("<table>", '<div class="table" role="region" aria-label="Reference table" tabindex="0"><table>').replace("</table>", "</table></div>")
@@ -147,7 +160,7 @@ def page(slug, name, description, content):
     root = "/vibeEmu/" if error else ("../" if slug else "./")
     path = slug + "/" if slug else ""
     title = (name + " · vibeEmu") if name else "vibeEmu · Game Boy and Game Boy Color emulator"
-    current = "guide" if slug == "saves" else slug
+    current = "guide" if slug in ("android", "saves") else slug
     nav = []
     for destination, label in TOP:
         active = ' aria-current="page"' if destination == current else ""

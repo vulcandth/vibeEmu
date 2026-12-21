@@ -8,8 +8,9 @@ DISCORD = "https://discord.gg/nPUXg3PdcX"
 BUILD = REPO + "/blob/main/BUILD.md"
 COMMAND = "cargo run --release -p vibe-emu-ui -- examples/cloudrise/Cloudrise.gb --model cgb"
 
-# Each frame has a short navigation label and a description. Only Play
-# has a two-up layout. Its paired notes explain both visible images.
+# Paired galleries switch to individual frames and captions on narrow screens.
+# Minimum space includes the gap and the margins on each side.
+PAIRS = {"Play": 684, "Android": 510}
 TOUR = {
     "Play": [
         ("play", "Game Boy Color", "Cloudrise running in color"),
@@ -59,10 +60,63 @@ TOUR = {
     "Mobile Adapter": [
         ("mobile-adapter", "Peripherals", "Mobile Adapter settings including device color, DNS servers and relay"),
     ],
+    "Android": [
+        ("android-play", "Portrait", "Cloudrise above the direction pad and face buttons on Android"),
+        ("android-held", "Multitouch", "Up, right, A and B pressed together in Cloudrise"),
+        ("android-controls", "Layout", "Previewing the size and position of the Android controls"),
+        ("android-settings", "Settings", "The Android player’s searchable settings"),
+        ("android-library", "Library", "First launch with Add game and Play demo"),
+        ("android-recent", "Last played", "A Cloudrise snapshot on the library’s most recent game"),
+    ],
 }
 
 # Heading, explanation and guide link for each visible set of images.
 NOTES = {
+    "android-play": (
+        "A pocket-sized player",
+        "Play with the controls below the picture, or turn your phone sideways to move the buttons to either side.",
+        "Play on Android", "android/#play-and-pause",
+    ),
+    "android-held": (
+        "Hold a diagonal and both buttons",
+        "Slide into the upper-right corner of the D-pad to steer. Roll your other thumb between B and A to press both at once.",
+        "Learn the touch controls", "android/#play-and-pause",
+    ),
+    "android-play+android-held": (
+        "Take Cloudrise with you",
+        "The buttons move as you press them. Hold a diagonal with one thumb and roll the other between B and A to press both together.",
+        "Play on Android", "android/#play-and-pause",
+    ),
+    "android-controls": (
+        "Fit the buttons to your grip",
+        "Move the controls higher, make the buttons larger or swap sides. Try the layout before you return to your game.",
+        "Edit the layout", "android/#set-up-your-controls",
+    ),
+    "android-settings": (
+        "Find a setting by name",
+        "Search for “volume” or “border” to jump to the right section. The game stays paused while you make changes.",
+        "Explore the Android guide", "android/",
+    ),
+    "android-controls+android-settings": (
+        "Set up your controls",
+        "Try a new touch layout with the game safely paused. Prefer a gamepad? Remap its buttons and let the touch controls hide when it connects.",
+        "Adjust the controls", "android/#set-up-your-controls",
+    ),
+    "android-library": (
+        "Start with the included game",
+        "Play Cloudrise offline straight from the library, or choose a Game Boy or Game Boy Color file from your device.",
+        "Open a game", "android/#your-library",
+    ),
+    "android-recent": (
+        "Recognize where you left off",
+        "The most recent game has a picture from your last session. Tap Play to open it and choose a save state if one is available.",
+        "Manage your progress", "android/#keep-or-move-your-progress",
+    ),
+    "android-library+android-recent": (
+        "Keep playthroughs separate",
+        "Start with the included demo or add your own games. Each copy gets its own saves and a picture from your last session.",
+        "Organize your library", "android/#your-library",
+    ),
     "play": (
         "Fly over the lighthouse",
         "Use the arrow keys to steer the kitten’s balloon. The Color player shows the changing sky and the reflection of the sun on the water.",
@@ -284,7 +338,8 @@ def home(shot, report):
     choices, slides = [], []
     for i, (tab, shots) in enumerate(TOUR.items()):
         notes = [slide_note([name], visible=(j == 0)) for j, (name, _, _) in enumerate(shots)]
-        if tab == "Play":
+        pair = f' data-pair-width="{PAIRS[tab]}"' if tab in PAIRS else ""
+        if pair:
             for j in range(0, len(shots) - 1, 2):
                 notes.append(slide_note([shots[j][0], shots[j + 1][0]]))
         choices.append(f'<a href="#view-{i}" id="tab-{i}">{tab}</a>')
@@ -294,7 +349,7 @@ def home(shot, report):
         )
         slides.append(f"""
         <section class="slide" id="view-{i}">
-          <div class="gallery set-{shots[0][0]}" role="group" aria-label="{tab} screenshots">
+          <div class="gallery set-{shots[0][0]}" role="group" aria-label="{tab} screenshots"{pair}>
             <div class="visual">{images}</div>
             <div class="rail" hidden>
               <span class="frame-title"></span>
@@ -383,6 +438,9 @@ def get(shot):
           <p>Extract the ZIP and run this in the folder that contains <code>Cargo.toml</code>.</p>
           <pre><code>{escape(COMMAND)}</code></pre>
           {arrow("../guide/", "Learn the controls")}
+          <h3>Play on Android</h3>
+          <p>Open the library and choose <strong>Play demo</strong>. Cloudrise comes with the app.</p>
+          {arrow("../android/", "See the Android guide")}
         </div>
       </section>
       <section class="download demo" id="cloudrise">

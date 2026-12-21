@@ -31,6 +31,10 @@ The 404 page uses the production project prefix `/vibeEmu/`.
 - Edit guides, the author’s note, Cloudrise, icons and emulator screenshots
   on `main`. The builder reads these files from the path you supply. Run the
   builder again after changing them.
+- The [Android gallery](https://github.com/vulcandth/vibeEmu/blob/main/docs/ANDROID.md#verify-the-player)
+  uses Cloudrise on a disposable virtual device. Refresh the phone screenshots
+  with `--docs` and the landscape tablet preview with `--tablet-docs`.
+  Galleries in `PAIRS` need captions for each frame and each adjacent pair.
 - Edit the tour and site copy in `tools/pages.py`, the shared layout in
   `tools/build.py` and the pixel art in `tools/illustration.py`. CSS and
   JavaScript live directly in `docs/assets`. Remove unused images when

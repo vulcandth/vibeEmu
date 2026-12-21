@@ -42,7 +42,7 @@ function buildDeck(gallery) {
   const dots = rail.querySelector(".dots");
   const rotate = rail.querySelector(".rotate");
   const titles = frames.map(frame => frame.querySelector("figcaption").textContent);
-  const play = gallery.classList.contains("set-play");
+  const pairWidth = Number(gallery.dataset.pairWidth);
   let start = 0;
   let span = 1;
   let timer;
@@ -100,8 +100,7 @@ function buildDeck(gallery) {
 
   function layout() {
     if (panel.hidden) return;
-    // Allow 20px between windows and a minimum of 12px on each side.
-    const columns = play && tray.clientWidth >= 684 ? 2 : 1;
+    const columns = pairWidth && tray.clientWidth >= pairWidth ? 2 : 1;
     if (span !== columns || !dots.children.length) {
       span = columns;
       start -= start % span;

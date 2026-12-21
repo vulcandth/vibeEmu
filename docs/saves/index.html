@@ -44,7 +44,7 @@
 <li class="level-2"><a href="#screenshots">Screenshots</a></li>
 </ul>
           </nav>
-          <nav aria-label="More guides"><ul><li><a href="../guide/">User guide</a></li><li><a href="../debugger/">Debugger</a></li><li><a href="../technical/">Technical reference</a></li></ul></nav>
+          <nav aria-label="More guides"><ul><li><a href="../guide/">User guide</a></li><li><a href="../android/">Playing on Android</a></li><li><a href="../debugger/">Debugger</a></li><li><a href="../technical/">Technical reference</a></li></ul></nav>
         </details>
       </aside>
       <article class="text">
@@ -58,7 +58,7 @@ Back up the file first if you want to keep later in-game progress. Time
 spent on disk adds nothing to the clock in a save state.</p>
 <h2 id="save-load-and-undo">Save, load and undo</h2>
 <p>On desktop, open <strong>States → Save states</strong> in either workspace. On Android,
-open the pause menu. Disconnect external link cables and Mobile Adapter
+open <strong>Pause → Save states</strong>. Disconnect external link cables and Mobile Adapter
 sessions first. Disconnected and loopback transfers work with save states.</p>
 <div class="table" role="region" aria-label="Reference table" tabindex="0"><table>
 <thead>
@@ -87,7 +87,7 @@ sessions first. Disconnected and loopback transfers work with save states.</p>
 </tbody>
 </table></div>
 <p>Each game has ten numbered slots in addition to Quick and Recovery.
-On desktop, <strong>Export current state</strong> captures the running machine and
+<strong>Export current state</strong> captures the running machine and
 <strong>Import and load</strong> restores a file. Canceling a picker leaves the machine
 and slots alone.</p>
 <p>Before loading a slot or importing a file, the app validates the incoming
@@ -102,18 +102,26 @@ patch, changes the hash. Desktop stores slots under <code>states/</code> beside
 instance, even if two instances use the same ROM.</p>
 <p>A load requires the same ROM, hardware revision, boot image and SGB mode.
 States exclude ROM images, file paths, external devices, host audio queues
-and debugger settings. The browser shows the hardware, capture time and
-elapsed LCD dots. Reading that information alone cannot establish whether
-a state is compatible.</p>
+and debugger settings. Both apps show the hardware and capture time.
+Desktop gives the elapsed LCD dots. <a href="../android/">Android</a> converts them
+to elapsed emulation time and shows a preview for each compatible state.
+The loader checks the full state before restoring the game.</p>
 <h2 id="android-startup">Android startup</h2>
 <p><strong>Resume saved game</strong> suggests the newest compatible Quick or numbered
 save. Same-second ties favor Quick, then the lowest slot number. You can
-select Recovery explicitly. <strong>Start without loading</strong> uses the current
-battery save and keeps all slots. <strong>Cancel</strong> leaves the active game alone.</p>
-<p>The app checks the selected file again before loading it. An error leaves
-the chooser open. Rotation preserves a pending choice or document picker.
+select <strong>Before last load</strong> (Recovery) explicitly. <strong>Start without loading</strong>
+uses the current battery save and keeps all slots. <strong>Cancel</strong> leaves the
+active game alone.</p>
+<p>The app checks the selected file again before loading it. If the file is
+missing or incompatible, the chooser stays open. Rotation preserves a
+pending choice or document picker.
 If Android terminates the process, reopen the instance and choose a saved
 state. Exiting does not create a state automatically.</p>
+<p>When you return to the Android library, vibeEmu writes the battery save
+and closes the game before you can change its files. A failed write
+leaves the game paused so you can free up storage and try again.
+After importing a <code>.sav</code>, choose <strong>Start without loading</strong> if asked.
+Resuming an older state also restores its older battery data.</p>
 <h2 id="format-and-storage">Format and storage</h2>
 <p>Version 1 limits the <strong>whole file</strong> to 16 MiB. Its 44-byte header holds the
 eight bytes <code>VIBESTAT</code>, a little-endian 32-bit version and a 32-byte SHA-256
@@ -126,7 +134,8 @@ export. See <a href="https://github.com/vulcandth/vibeEmu/blob/main/crates/vibe-
 <a href="https://github.com/vulcandth/vibeEmu/blob/main/crates/vibe-emu-core/src/state_store.rs">slot storage</a> for the Rust API.</p>
 <h2 id="screenshots">Screenshots</h2>
 <p><a class="photo" href="../screens/save-states.png" aria-label="Enlarge image. Desktop slot browser with a Quick save and an empty Recovery slot"><img src="../screens/save-states.png" alt="Desktop slot browser with a Quick save and an empty Recovery slot" width="584" height="510" loading="lazy"><span><svg class="icon" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 4H4v5M15 4h5v5M4 15v5h5M20 15v5h-5"/></svg></span></a></p>
-<p><a class="photo" href="../screens/save-states-android-menu.png" aria-label="Enlarge image. Android pause menu with Quick actions"><img src="../screens/save-states-android-menu.png" alt="Android pause menu with Quick actions" width="1080" height="2400" loading="lazy"><span><svg class="icon" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 4H4v5M15 4h5v5M4 15v5h5M20 15v5h-5"/></svg></span></a></p>
+<p><a class="photo" href="../screens/save-states-android-menu.png" aria-label="Enlarge image. Android pause menu with quick actions"><img src="../screens/save-states-android-menu.png" alt="Android pause menu with quick actions" width="1080" height="2400" loading="lazy"><span><svg class="icon" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 4H4v5M15 4h5v5M4 15v5h5M20 15v5h-5"/></svg></span></a></p>
+<p><a class="photo" href="../screens/save-states-android.png" aria-label="Enlarge image. Android save slots showing a Cloudrise preview"><img src="../screens/save-states-android.png" alt="Android save slots showing a Cloudrise preview" width="1080" height="2400" loading="lazy"><span><svg class="icon" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 4H4v5M15 4h5v5M4 15v5h5M20 15v5h-5"/></svg></span></a></p>
 <p><a class="photo" href="../screens/save-states-android-resume.png" aria-label="Enlarge image. Android instance resume chooser"><img src="../screens/save-states-android-resume.png" alt="Android instance resume chooser" width="1080" height="2400" loading="lazy"><span><svg class="icon" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 4H4v5M15 4h5v5M4 15v5h5M20 15v5h-5"/></svg></span></a></p>
         <div class="source"><a class="arrow" href="https://github.com/vulcandth/vibeEmu/blob/main/docs/SAVE_STATES.md">Read the source on GitHub <svg class="icon" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12h14m-6-6 6 6-6 6"/></svg></a><a href="#top">Back to top ↑</a></div>
       </article>
