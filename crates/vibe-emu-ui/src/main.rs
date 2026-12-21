@@ -1523,6 +1523,9 @@ impl eframe::App for VibeEmuApp {
             log::error!("Battery save failed: {error}");
         }
         let _ = self.emu_tx.send(EmuCommand::Shutdown);
+        // The worker can outlive the window and still hold the machine.
+        // Remove its port here so the printer joins its writer before exit.
+        self.detach_serial_peripheral();
     }
 }
 

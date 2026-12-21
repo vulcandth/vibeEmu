@@ -478,7 +478,7 @@ impl Desktop {
         reason
     }
 
-    fn postcards(&mut self) {
+    fn send_postcards(&mut self, count: usize) -> vibe_emu_frontend::prints::Album {
         use vibe_emu_core::gameboy::Button;
         use vibe_emu_frontend::prints::Album;
 
@@ -499,12 +499,20 @@ impl Desktop {
                 }
             };
             let none = Buttons::default();
-            for (dir, n) in [(Button::Left, 43), (Button::Right, 80), (Button::Left, 37)] {
+            for (dir, n) in [(Button::Left, 43), (Button::Right, 80), (Button::Left, 37)]
+                .into_iter()
+                .take(count)
+            {
                 advance(none.with(dir, true), n);
                 advance(none.with(Button::A, true), 3);
                 advance(none, 740);
             }
         }
+        album
+    }
+
+    fn postcards(&mut self) {
+        let album = self.send_postcards(3);
         self.app.disconnect_serial_peripheral();
         self.app.serial_peripheral = SerialPeripheral::None;
         assert!(self.app.action_enabled(Action::QuickLoad));
