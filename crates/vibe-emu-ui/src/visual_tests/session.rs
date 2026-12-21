@@ -182,6 +182,85 @@ fn escape_restores_the_window_before_a_saved_quit_binding() {
 }
 
 #[test]
+fn floating_game_uses_the_play_scale_and_makes_manual_pause_visible() {
+    let mut s = Desktop::new();
+    s.view = View::Tool(Panel::Game);
+    for scale in 1..=6 {
+        s.size = desktop::Chrome::PREVIEW.play_size((160, 144), scale);
+        s.settle();
+        s.single_line("Dock in Develop");
+        s.single_line("Running");
+        let lcd = s.image_rect(|r| r.size() == vec2(160., 144.) * scale as f32);
+        assert_eq!(lcd.top(), desktop::BAR);
+        assert_eq!(lcd.bottom(), s.size.y);
+        s.click("Running");
+        s.single_line("Paused");
+        s.click_at(lcd.center());
+        assert_eq!(
+            s.app.debugger_state.pause_reason(),
+            Some(DebuggerPauseReason::Manual)
+        );
+        s.click("Paused");
+        assert!(!s.app.paused);
+    }
+}
+
+#[test]
+fn fullscreen_follows_the_active_tool_and_never_changes_the_player_scale() {
+    use egui::{Key, Modifiers, ViewportCommand::Fullscreen, ViewportId};
+    let mut s = Desktop::on_platform(egui::os::OperatingSystem::Windows);
+    s.ctx.set_embed_viewports(false);
+    let panel = Panel::Game;
+    let id = develop::panel_viewport(panel);
+    s.app.develop_layout.set_detached(panel, true);
+    s.size = vec2(1600., 900.);
+    for player in [WindowSize::X3, WindowSize::FullscreenStretched] {
+        s.app.ui_config.set_window_size(player);
+        for full in [false, true] {
+            let mut input = egui::RawInput {
+                viewport_id: id,
+                focused: true,
+                events: [true, false]
+                    .map(|pressed| Event::Key {
+                        key: Key::F11,
+                        physical_key: Some(Key::F11),
+                        pressed,
+                        repeat: false,
+                        modifiers: Modifiers::NONE,
+                    })
+                    .into(),
+                screen_rect: Some(Rect::from_min_size(Pos2::ZERO, s.size)),
+                ..Default::default()
+            };
+            let native = input.viewports.entry(id).or_default();
+            native.focused = Some(true);
+            native.fullscreen = Some(full);
+            s.output.textures_delta.clear();
+            s.output = s.ctx.run_ui(input, |ui| {
+                desktop::window::panel(ui, panel.window_inset(), |ui| {
+                    s.app.draw_detached_tool(ui, panel)
+                });
+            });
+            let output = &s.output.viewport_output;
+            assert!(output[&id].commands.contains(&Fullscreen(!full)));
+            assert!(
+                output
+                    .get(&ViewportId::ROOT)
+                    .is_none_or(|o| !o.commands.iter().any(|cmd| matches!(cmd, Fullscreen(_))))
+            );
+            assert_eq!(s.app.ui_config.window_size, player);
+            assert_eq!(s.app.ui_config.windowed_size(), WindowSize::X3);
+            if full {
+                let lcd = s.image_rect(|r| r.size() == vec2(960., 864.));
+                assert_eq!(lcd.center(), (s.size / 2.).to_pos2());
+            } else {
+                s.label("Dock in Develop");
+            }
+        }
+    }
+}
+
+#[test]
 fn clicking_the_game_continues_debug_stops_in_every_player() {
     use DebuggerPauseReason::*;
     for view in [View::Desktop, View::Tool(Panel::Game)] {

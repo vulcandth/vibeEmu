@@ -1530,11 +1530,6 @@ impl eframe::App for VibeEmuApp {
                 if self.current_rom_path.is_some() {
                     let response =
                         self.draw_picture(ui, self.ui_config.window_size.use_integer_scaling());
-                    if response.double_clicked()
-                        && self.ui_config.preferences.double_click_fullscreen
-                    {
-                        self.dispatch_action(&ctx, Action::ToggleFullscreen);
-                    }
                     if response.secondary_clicked() {
                         self.dispatch_action(&ctx, Action::ToggleMenu);
                     }

@@ -157,6 +157,13 @@ impl Chrome {
         }
     }
 
+    /// The detached preview has one bar for docking and playback.
+    pub const PREVIEW: Self = Self {
+        menu: false,
+        status: true,
+        min_width: MIN_WIDTH,
+    };
+
     /// In a picture-only window no in-window menus or status fields
     /// compete with the Game Boy for the available width.
     pub const PICTURE: Self = Self {

@@ -64,6 +64,12 @@ TOUR = {
             "Press F9 to pause. After a breakpoint, click the picture to continue.",
         ),
         (
+            "game-preview", "Floating game",
+            "Right-click the Game preview tab and choose Open in separate window. "
+            "Click the picture to continue after a breakpoint. For a manual pause, "
+            "click Paused or press F9.",
+        ),
+        (
             "debugger", "Detached debugger",
             "Keep the player at its usual size. Double-click a return address on the "
             "stack to find the calling code.",

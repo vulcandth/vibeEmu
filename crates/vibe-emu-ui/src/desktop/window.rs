@@ -67,9 +67,9 @@ impl Window {
         self
     }
 
-    pub fn tool(mut self) -> Self {
+    pub fn tool(mut self, inset: i8) -> Self {
         self.escape = false;
-        self.inset = 6;
+        self.inset = inset;
         self
     }
 

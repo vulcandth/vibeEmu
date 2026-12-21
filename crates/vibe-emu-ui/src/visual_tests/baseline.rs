@@ -11,6 +11,7 @@ const CURATED: &[&str] = &[
     "speed-menu",
     "develop",
     "develop-running",
+    "game-preview",
     "debugger",
     "debugger-columns",
     "condition",

@@ -136,10 +136,15 @@ Registers, stack, memory, video and sound keep updating. Event Viewer
 follows the game in Live mode. Press F9 to pause and refresh the listing.
 
 After a breakpoint, watchpoint, step or completed recording, click the
-picture in Play or Game preview to continue. An undocked Game preview
-also accepts game keys while it has focus. Right-click for the menu.
-If you paused the game yourself, use P or F9 to resume. A locked CPU
-needs a reset or jump.
+picture in Play or Game preview to continue. Right-click for the menu.
+If you paused the game yourself, click Paused or press P or F9 to resume.
+A locked CPU needs a reset or jump.
+
+Right-click the Game preview tab and choose Open in separate window.
+The preview starts at the player’s scale and accepts game keys when
+focused. Use F11 (Control+Command+F on Mac) or double-click the picture
+to fill the screen. Escape restores the preview. The main window keeps
+its size.
 
 With automatic pause enabled, moving between vibeEmu windows keeps
 the game running. Switching to another app suspends a recording or

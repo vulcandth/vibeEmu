@@ -34,6 +34,12 @@ the picture to continue.
 
 ![Running Cloudrise with the ScrollLayer routine and its local labels held in view](develop-running.png)
 
+Right-click the **Game preview** tab and choose **Open in separate window**.
+The preview opens at the player’s scale. After a manual pause, click
+**Paused** to resume.
+
+![Floating Game preview with a manual pause and a button to return to Develop](game-preview.png)
+
 **Tools → Detached debugger** combines Disassembly, Registers and Memory
 in a separate window. Follow a stack return address or inspect a byte
 without opening another window.

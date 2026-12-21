@@ -59,6 +59,30 @@ impl VibeEmuApp {
         }
     }
 
+    /// Only the main player remembers its scale across launches. Tool
+    /// windows, including the detached game, use their own native state.
+    pub(super) fn fullscreen(&self, ctx: &Context) -> bool {
+        if ctx.viewport_id() == ViewportId::ROOT {
+            self.ui_config.window_size.is_fullscreen()
+        } else {
+            ctx.input(|i| i.viewport().fullscreen == Some(true))
+        }
+    }
+
+    pub(super) fn toggle_fullscreen(&mut self, ctx: &Context) {
+        let enter = !self.fullscreen(ctx);
+        if ctx.viewport_id() == ViewportId::ROOT {
+            let size = if enter {
+                WindowSize::Fullscreen
+            } else {
+                self.ui_config.windowed_size()
+            };
+            self.set_window_size(ctx, size);
+        } else {
+            ctx.send_viewport_cmd(Command::Fullscreen(enter));
+        }
+    }
+
     pub(super) fn set_window_size(&mut self, ctx: &Context, size: WindowSize) {
         let fullscreen = size.is_fullscreen();
         if fullscreen != self.ui_config.window_size.is_fullscreen() {

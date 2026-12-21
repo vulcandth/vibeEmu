@@ -222,6 +222,15 @@ impl VibeEmuApp {
                 .on_hover_cursor(egui::CursorIcon::PointingHand)
                 .on_hover_text("Click to resume");
         }
+        // Play and the detached preview both fill a player window. A
+        // double click in the dock should not enlarge the entire debugger.
+        if response.double_clicked()
+            && self.ui_config.preferences.double_click_fullscreen
+            && (ui.ctx().viewport_id() != egui::ViewportId::ROOT
+                || self.ui_config.preferences.workspace == Workspace::Play)
+        {
+            self.dispatch_action(ui.ctx(), Action::ToggleFullscreen);
+        }
         response
     }
 }

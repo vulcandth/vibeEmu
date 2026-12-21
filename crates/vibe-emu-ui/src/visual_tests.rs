@@ -169,9 +169,9 @@ impl Desktop {
                 app.handle_input(ui.ctx());
                 app.ui(ui, &mut eframe::Frame::_new_kittest());
             }
-            View::Tool(panel) => {
-                desktop::window::panel(ui, 6, |ui| app.draw_detached_tool(ui, panel))
-            }
+            View::Tool(panel) => desktop::window::panel(ui, panel.window_inset(), |ui| {
+                app.draw_detached_tool(ui, panel)
+            }),
             View::Debugger => desktop::window::panel(ui, 6, |ui| app.draw_debugger_content(ui)),
             View::Settings => {
                 desktop::window::panel(ui, 12, |ui| app.draw_options_content(ui, &self.ctx));

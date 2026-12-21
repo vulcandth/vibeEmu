@@ -60,6 +60,12 @@ the undocked preview, which also accepts game keys when focused. Like
 again on the next visit. Right-click opens the menu.
 Manual pauses, link pauses and CPU lockups stay in place when you click.
 
+Right-click the **Game preview** tab and choose **Open in separate window**
+to put the game on a second monitor. The [floating preview](screenshots/game-preview.png)
+starts at your Play scale. Click **Paused** to resume a manual pause.
+Fullscreen applies to the focused window. Press **Escape** to return to
+the window without changing the player’s scale.
+
 The duration beside **Record** applies to the next recording. The two
 tools share the result, so the recorded time can differ from the selected
 duration. When space is tight, **Options** holds recording settings and CSV export.

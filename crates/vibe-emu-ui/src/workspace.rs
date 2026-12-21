@@ -94,12 +94,11 @@ impl VibeEmuApp {
         });
     }
 
-    pub(super) fn draw_status_bar(&mut self, ui: &mut egui::Ui) {
-        let width = ui.available_width();
+    /// Keep the playback button, pause reason and stop menu consistent
+    /// between the status bar and a floating Game preview.
+    pub(super) fn draw_playback_state(&mut self, ui: &mut egui::Ui, show_detail: bool) {
         let loaded = self.current_rom_path.is_some();
         let loading = self.loading.is_some();
-        let show_detail =
-            self.ui_config.preferences.workspace == Workspace::Develop && width > 600.0;
         let suspended = loaded && !loading && self.focus_paused && !self.paused;
         let state = if suspended {
             "Inactive"
@@ -123,6 +122,49 @@ impl VibeEmuApp {
         } else {
             "Running"
         };
+        if loaded && !loading {
+            let icon = if self.paused || suspended {
+                Icon::Pause
+            } else {
+                Icon::Play
+            };
+            let hint = if self.paused { "Resume" } else { "Pause" };
+            let response = ui
+                .add(egui::Button::new((icon.atom(), state)).frame_when_inactive(false))
+                .on_hover_ui(|ui| {
+                    if self.paused && !show_detail {
+                        let status = self.debugger_status();
+                        if !status.is_empty() {
+                            ui.label(status);
+                        }
+                    }
+                    ui.label(format!(
+                        "{hint} ({})",
+                        self.shortcut_text(ui.ctx(), Action::TogglePause)
+                    ));
+                });
+            if self.paused
+                && !show_detail
+                && let Some(DebuggerPauseReason::Watchpoint { id, addr, .. }) =
+                    self.debugger_state.pause_reason()
+            {
+                self.stop_menu(&response, id, addr);
+            }
+            if response.clicked() {
+                self.dispatch_action(ui.ctx(), Action::TogglePause);
+            }
+        } else {
+            ui.add_space(4.0);
+            ui.label(state);
+        }
+    }
+
+    pub(super) fn draw_status_bar(&mut self, ui: &mut egui::Ui) {
+        let width = ui.available_width();
+        let loaded = self.current_rom_path.is_some();
+        let loading = self.loading.is_some();
+        let show_detail =
+            self.ui_config.preferences.workspace == Workspace::Develop && width > 600.0;
         let speed_text = match self.target_speed() {
             Speed::Percent(percent) => format!("{percent}%"),
             Speed::Unlimited => "Max".to_owned(),
@@ -145,41 +187,7 @@ impl VibeEmuApp {
         ui.horizontal_centered(|ui| {
             ui.spacing_mut().item_spacing.x = 4.0;
             ui.add_space(3.0);
-            if loaded && !loading {
-                let icon = if self.paused || suspended {
-                    Icon::Pause
-                } else {
-                    Icon::Play
-                };
-                let hint = if self.paused { "Resume" } else { "Pause" };
-                let response = ui
-                    .add(egui::Button::new((icon.atom(), state)).frame_when_inactive(false))
-                    .on_hover_ui(|ui| {
-                        if self.paused && !show_detail {
-                            let status = self.debugger_status();
-                            if !status.is_empty() {
-                                ui.label(status);
-                            }
-                        }
-                        ui.label(format!(
-                            "{hint} ({})",
-                            self.shortcut_text(ui.ctx(), Action::TogglePause)
-                        ));
-                    });
-                if self.paused
-                    && !show_detail
-                    && let Some(DebuggerPauseReason::Watchpoint { id, addr, .. }) =
-                        self.debugger_state.pause_reason()
-                {
-                    self.stop_menu(&response, id, addr);
-                }
-                if response.clicked() {
-                    self.dispatch_action(ui.ctx(), Action::TogglePause);
-                }
-            } else {
-                ui.add_space(4.0);
-                ui.label(state);
-            }
+            self.draw_playback_state(ui, show_detail);
             if let Some(link) = link {
                 ui.separator();
                 ui.label(link);
@@ -296,7 +304,6 @@ impl VibeEmuApp {
                 Icon::Check
             }
             Action::PictureOnly if self.picture_only => Icon::Check,
-            Action::ToggleFullscreen if self.ui_config.window_size.is_fullscreen() => Icon::Check,
             _ => Icon::Blank,
         }
     }
@@ -348,14 +355,7 @@ impl VibeEmuApp {
                 self.sound_enabled.fetch_xor(true, Ordering::Relaxed);
                 self.persist_runtime_settings();
             }
-            Action::ToggleFullscreen => {
-                let size = if self.ui_config.window_size.is_fullscreen() {
-                    self.ui_config.windowed_size()
-                } else {
-                    WindowSize::Fullscreen
-                };
-                self.set_window_size(ctx, size);
-            }
+            Action::ToggleFullscreen => self.toggle_fullscreen(ctx),
             Action::Settings => {
                 desktop::window::focus(ctx, *VIEWPORT_OPTIONS);
                 self.show_options = true;
@@ -508,7 +508,7 @@ impl VibeEmuApp {
         self.dispatch_action(ctx, Action::Settings);
     }
 
-    fn game_actions(&self) -> [[(&'static str, Action); 2]; 4] {
+    fn game_actions(&self, ctx: &egui::Context) -> [[(&'static str, Action); 2]; 4] {
         let play = self.ui_config.preferences.workspace == Workspace::Play;
         let primary = if self.current_rom_path.is_none() {
             ("Open ROM…", Action::OpenRom)
@@ -522,7 +522,7 @@ impl VibeEmuApp {
         } else {
             "Unmute"
         };
-        let screen = if self.ui_config.window_size.is_fullscreen() {
+        let screen = if self.fullscreen(ctx) {
             "Exit fullscreen"
         } else {
             "Fullscreen"
@@ -547,13 +547,13 @@ impl VibeEmuApp {
     }
 
     pub(super) fn draw_game_actions(&mut self, ui: &mut egui::Ui) {
-        for (label, action) in self.game_actions().into_iter().flatten() {
+        for (label, action) in self.game_actions(ui.ctx()).into_iter().flatten() {
             self.action_button(ui, label, action);
         }
     }
 
     pub(super) fn game_menu(&mut self, ctx: &egui::Context) {
-        let actions = self.game_actions();
+        let actions = self.game_actions(ctx);
         let response = desktop::modal(ctx, egui::Id::unique("game_menu")).show(ctx, |ui| {
             // Keep all actions reachable at 1× even with the status bar hidden.
             egui::Grid::new("game_actions")

@@ -597,4 +597,13 @@ pub(super) fn compact_with(mut s: Desktop, mut take: impl FnMut(&mut Desktop, &s
     s.label("Sample 1   23.17 ms from end");
     s.click_at(point);
     take(&mut s, "sound-frozen");
+
+    s.view = View::Tool(Panel::Game);
+    s.size = desktop::Chrome::PREVIEW.play_size(s.app.frame_dimensions(), 2);
+    s.stop(DebuggerPauseReason::Manual);
+    s.settle();
+    s.single_line("Paused");
+    s.single_line("Dock in Develop");
+    s.image_rect(|r| r.size() == vec2(320.0, 288.0));
+    take(&mut s, "game-preview");
 }
