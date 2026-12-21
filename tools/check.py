@@ -8,7 +8,7 @@ import sys
 import struct
 
 import accuracy
-from pages import DISCORD, NOTES, PAIRS, REPO, TOUR
+from pages import DISCORD, NOTES, PAIRS, PREVIEW, REPO, TOUR
 
 PUBLIC = Path(__file__).resolve().parents[1] / "docs"
 BASE = "https://vulcandth.github.io/vibeEmu/"
@@ -106,6 +106,7 @@ def check_accuracy(repo):
     setup = (PUBLIC / "get/index.html").read_text(encoding="utf-8")
     app, sample = setup.split('id="cloudrise"', 1)
     assert "Open ROM" in app and "Add game" in app and "Cloudrise" not in app
+    assert PREVIEW.startswith(REPO + "/releases/tag/app-") and PREVIEW in app
     assert "Cloudrise.gb" in sample and "Cloudrise.sym" in sample
     # Attribution belongs next to the tools, even when their slides rotate.
     for tab, source in (("Debugger", "https://bgb.bircd.org/"),

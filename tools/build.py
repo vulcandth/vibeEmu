@@ -241,7 +241,7 @@ def build(repo):
     page("accuracy", "Emulation accuracy", "Explore Game Boy ROM test results by suite, see what they check and review the outstanding cases.", accuracy.page(report))
     page("rom-hacking", "ROM hacking", "Use RGBDS symbols and a memory watchpoint in the desktop debugger to find the code that moves a character.", rom_hacking())
     page("", "", "Game Boy and Game Boy Color emulation on Windows, macOS, Linux and Android. See ROM test results and explore the desktop debugger, Event Viewer and profiler.", home(photo(repo, ""), report))
-    page("get", "Get vibeEmu", "Build and run vibeEmu on Windows, macOS, Linux and Android. Download the source code or the optional demo ROM.", get())
+    page("get", "Get vibeEmu", "Download a test build for Windows, macOS, Linux or Android, or build vibeEmu from source.", get())
     page("about", "About the project", "A note from Vulcandth about vibe coding, learning Rust and the people who inspired vibeEmu.", about(md(note)))
     for slug, (title, source, description) in GUIDES.items():
         page(slug, title, description, article(repo, slug, title, source))

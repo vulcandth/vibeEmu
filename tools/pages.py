@@ -6,6 +6,7 @@ REPO = "https://github.com/vulcandth/vibeEmu"
 WEB = "https://vulcandth.github.io/vibeEmu/"
 DISCORD = "https://discord.gg/nPUXg3PdcX"
 BUILD = REPO + "/blob/main/BUILD.md"
+PREVIEW = REPO + "/releases/tag/app-v0.0.1-preview.1"
 COMMAND = "cargo run --release -p vibe-emu-ui"
 
 # Paired galleries switch to individual frames and captions on narrow screens.
@@ -459,7 +460,7 @@ def get():
     return f"""
     <div class="wrap obtain">
       <h1>Get vibeEmu</h1>
-      <p class="lead" id="availability">Build the desktop or Android app from source.</p>
+      <p class="lead" id="availability"><a href="{PREVIEW}">Download the preview</a> for macOS, Windows, Linux or Android.</p>
       <section hidden id="binaries" aria-labelledby="packages">
         <h2 id="packages">Desktop downloads</h2>
         <p></p><ul class="peers"></ul>
