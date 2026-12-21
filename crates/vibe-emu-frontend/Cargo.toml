@@ -8,8 +8,10 @@ description = "Platform-neutral frontend settings and commands for vibeEmu"
 
 [dependencies]
 log = "0.4"
+png = "0.18"
 vibe-emu-core.workspace = true
 serde = { version = "1", features = ["derive"] }
 
 [dev-dependencies]
+tempfile = "3"
 toml = "1.1.6"
