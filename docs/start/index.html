@@ -1,0 +1,131 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Getting started · vibeEmu</title>
+  <meta name="description" content="Open a ROM, use the default controls and save a game on desktop or Android.">
+  <meta name="theme-color" content="#fffaf5">
+  <meta property="og:title" content="Getting started · vibeEmu">
+  <meta property="og:description" content="Open a ROM, use the default controls and save a game on desktop or Android.">
+  <meta property="og:image" content="https://vulcandth.github.io/vibeEmu/screens/develop.png">
+  <link rel="canonical" href="https://vulcandth.github.io/vibeEmu/start/">
+  <link rel="icon" type="image/png" href="../assets/favicon.png">
+  <link rel="preload" as="font" href="../assets/dm-sans.woff2" type="font/woff2" crossorigin>
+  <link rel="stylesheet" href="../assets/site.css">
+  <script src="../assets/site.js" defer></script>
+
+</head>
+<body id="top">
+  <a class="skip" href="#main">Skip to content</a>
+  <header>
+    <div class="wrap bar">
+      <a class="brand" href="../" aria-label="vibeEmu home"><img src="../assets/mark.png" width="39" height="39" alt="">vibeEmu</a>
+      <nav id="navigation" aria-label="Main">
+        <a href="../start/" aria-current="page">Getting started</a><a href="../manual/">Manual</a><a href="../debugger/">Debugger</a><a href="../accuracy/">Accuracy</a><a href="../about/">About</a>
+      </nav>
+      <div class="community"><a class="social discord" href="https://discord.gg/nPUXg3PdcX" title="Discord" aria-label="Discord"><img src="../assets/discord.svg" width="20" height="20" alt=""><span>Discord</span></a><a class="social github" href="https://github.com/vulcandth/vibeEmu" title="GitHub" aria-label="GitHub"><img src="../assets/github.svg" width="20" height="20" alt=""><span>GitHub</span></a></div>
+      <a class="button small" href="../get/" aria-label="Get vibeEmu" title="Get vibeEmu"><svg class="icon" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3v12m-5-5 5 5 5-5M4 15v5h16v-5"/></svg> <span>Get vibeEmu</span></a>
+      <button class="menu" hidden aria-expanded="false" aria-controls="navigation" aria-label="Menu"><svg class="icon" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 6h18M3 12h18M3 18h18"/></svg><svg class="icon" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m5 5 14 14M5 19 19 5"/></svg></button>
+    </div>
+  </header>
+  <main id="main">
+    <div class="wrap manual">
+      <aside>
+        <details open>
+          <summary>On this page <svg class="icon" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg></summary>
+          <nav aria-label="Page sections">
+            <label class="filter" hidden><svg class="icon" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M10 3a7 7 0 1 0 0 14 7 7 0 1 0 0-14m5 12 6 6"/></svg><input type="search" aria-label="Search this page" placeholder="Search this page"></label>
+            <p class="empty" role="status" hidden>No matching topics</p>
+            <ul class="topics"><li class="level-2"><a href="#desktop">Desktop</a></li>
+<li class="level-2"><a href="#android">Android</a></li>
+<li class="level-2"><a href="#save-a-game">Save a game</a></li>
+</ul>
+          </nav>
+          <nav aria-label="Related documentation"><ul><li><a href="../manual/">Technical manual</a></li><li><a href="../guide/">Desktop help</a></li><li><a href="../android/">Playing on Android</a></li><li><a href="../debugger/">Debugger</a></li><li><a href="../saves/">Save states</a></li><li><a href="../technical/">Desktop reference</a></li></ul></nav>
+        </details>
+      </aside>
+      <article class="text article-start">
+        <h1>Getting started</h1>
+        <p><a href="../get/">Download vibeEmu</a> for Windows, macOS, Linux or Android.
+You need a Game Boy or Game Boy Color ROM file (<code>.gb</code> or <code>.gbc</code>).
+You can also use the <a href="../get/#cloudrise">demo ROM</a>.</p>
+<h2 id="desktop">Desktop<a class="permalink" href="#desktop" aria-label="Link to Desktop">#</a></h2>
+<ol>
+<li>Extract the archive for your computer.</li>
+<li>Open <strong>vibeEmu</strong>.</li>
+<li>Drag the ROM file into the window.</li>
+</ol>
+<p>You can also select <strong>File → Open ROM</strong>.
+The player selects the hardware from the cartridge header.</p>
+<div class="table" role="region" aria-label="Reference table" tabindex="0"><table>
+<thead>
+<tr>
+<th>Game Boy</th>
+<th>Keyboard</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Direction pad</td>
+<td>Arrow keys</td>
+</tr>
+<tr>
+<td>A and B</td>
+<td>A and S</td>
+</tr>
+<tr>
+<td>Start and Select</td>
+<td>Enter and Tab</td>
+</tr>
+</tbody>
+</table></div>
+<p>Press <strong>P</strong> to pause or resume. Press <strong>Escape</strong> to leave full screen.
+In a normal window, <strong>Escape</strong> opens the game menu.</p>
+<p><a href="../manual/#desktop-controls">Change the keys</a> · <a href="../manual/#develop">Open the debugger</a></p>
+<h2 id="android">Android<a class="permalink" href="#android" aria-label="Link to Android">#</a></h2>
+<ol>
+<li>Install the APK on your phone or tablet.</li>
+<li>Open the app.</li>
+<li>Tap <strong>Add game</strong>.</li>
+<li>Select the ROM file.</li>
+<li>Give the game a name.</li>
+</ol>
+<p>Tap a game in the library to play.
+Rotate the phone to put the buttons on the sides of the screen.
+Tap the pause button to open the game menu.</p>
+<p><a href="../manual/#touch-controls">Change the touch controls</a> · <a href="../manual/#android-library">Manage the library</a></p>
+<h2 id="save-a-game">Save a game<a class="permalink" href="#save-a-game" aria-label="Link to Save a game">#</a></h2>
+<p>Use the save command in the game.
+For games with a battery, vibeEmu keeps this data in a <code>.sav</code> file.</p>
+<p>A save state also records the exact point where you stopped.
+On desktop, press <strong>F5</strong> to create a quick save.
+On Android, tap <strong>Pause → Quick save</strong>.</p>
+<p><strong>Caution.</strong> A save state includes the cartridge memory.
+If you load an old state, you can lose later progress.</p>
+<p><a href="../manual/#save-states">Save states and recovery</a> · <a href="../manual/#transfer-a-battery-save">Transfer a save</a></p>
+        <div class="source"><a class="arrow" href="https://github.com/vulcandth/vibeEmu/tree/gh-pages/manual">Page source <svg class="icon" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12h14m-6-6 6 6-6 6"/></svg></a><a href="#top">Back to top ↑</a></div>
+      </article>
+    </div>
+  </main>
+  <footer>
+    <div class="wrap">
+      <a class="brand" href="../"><img src="../assets/mark.png" width="32" height="32" alt="">vibeEmu</a>
+      <nav aria-label="Footer">
+        <a href="../manual/">Technical manual</a>
+        <a href="../about/">About</a>
+        <a href="https://github.com/vulcandth/vibeEmu/issues">Report a bug</a>
+        <a href="https://docs.rs/vibe-emu-core/">Rust API</a>
+        <a href="https://github.com/vulcandth/vibeEmu/blob/main/LICENSE">License</a>
+        <a class="social discord" href="https://discord.gg/nPUXg3PdcX" title="Discord" aria-label="Discord"><img src="../assets/discord.svg" width="20" height="20" alt=""><span>Discord</span></a><a class="social github" href="https://github.com/vulcandth/vibeEmu" title="GitHub" aria-label="GitHub"><img src="../assets/github.svg" width="20" height="20" alt=""><span>GitHub</span></a>
+      </nav>
+    </div>
+  </footer>
+  <dialog aria-labelledby="caption">
+    <div class="lightbox">
+      <div><p id="caption"></p><button aria-label="Previous screenshot" id="prev"><svg class="icon" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M19 12H5m6-6-6 6 6 6"/></svg></button><button aria-label="Next screenshot" id="next"><svg class="icon" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12h14m-6-6 6 6-6 6"/></svg></button><button aria-label="Close" id="close" autofocus><svg class="icon" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m5 5 14 14M5 19 19 5"/></svg></button></div>
+      <a id="full" title="Open original image"></a>
+    </div>
+  </dialog>
+</body>
+</html>

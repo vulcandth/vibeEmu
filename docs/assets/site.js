@@ -273,20 +273,45 @@ if (dialog.showModal) screenshots(dialog);
 function contents(aside) {
   const tree = aside.querySelector("details");
   const links = [...aside.querySelectorAll(".topics a")];
-  const sections = links.map(link => document.querySelector(link.hash));
+  const sections = links.map(link => document.getElementById(decodeURIComponent(link.hash.slice(1))));
+  const normalize = value => value.toLowerCase().replace(/\s+/g, " ").trim();
+  // Index each paragraph and table under its own heading, once. A search for
+  // an option such as --sgb-bootrom can then go directly to its reference.
+  const entries = sections.map((heading, index) => {
+    const body = [];
+    for (let p = heading.nextElementSibling; p && !p.matches("h2, h3, .source"); p = p.nextElementSibling) {
+      body.push(p.textContent);
+    }
+    return { link: links[index], title: normalize(links[index].textContent), text: normalize(body.join(" ")) };
+  });
   const phone = matchMedia("(max-width: 760px)");
   const adapt = () => { tree.open = !phone.matches; };
   adapt();
   phone.addEventListener("change", adapt);
   const search = aside.querySelector("input");
   search.parentElement.hidden = false;
+  const topics = aside.querySelector(".topics");
+  let first = null;
   search.addEventListener("input", () => {
-    const key = search.value.trim().toLowerCase();
-    for (const link of links) link.parentElement.hidden = !link.textContent.toLowerCase().includes(key);
-    aside.querySelector(".empty").hidden = links.some(link => !link.parentElement.hidden);
+    const key = normalize(search.value);
+    const words = key.split(" ");
+    // Prefer exact headings to passing mentions. Keep document order for
+    // ties and restore the complete outline when the search is cleared.
+    const matches = entries.filter(({ title, text }) =>
+      words.every(word => title.includes(word) || text.includes(word)));
+    if (key) {
+      const rank = ({ title }) => title === key ? 0 : title.includes(key) ? 1 : 2;
+      matches.sort((a, b) => rank(a) - rank(b));
+    }
+    topics.replaceChildren(...matches.map(({ link }) => link.parentElement));
+    topics.classList.toggle("filtered", Boolean(key));
+    first = matches[0]?.link;
+    aside.querySelector(".empty").hidden = Boolean(first);
+    topics.scrollTop = 0;
+    if (!phone.matches) aside.scrollTop = 0;
   });
   search.addEventListener("keydown", event => {
-    if (event.key === "Enter") links.find(link => !link.parentElement.hidden)?.click();
+    if (event.key === "Enter" && !event.isComposing) first?.click();
   });
   for (const link of links) {
     link.addEventListener("click", () => {
@@ -306,7 +331,8 @@ function contents(aside) {
     if (current < 0 || phone.matches || !tree.open || search.value || aside.contains(document.activeElement)) return;
     const visible = aside.getBoundingClientRect();
     const position = links[current].getBoundingClientRect();
-    if (position.top < visible.top || position.bottom > visible.bottom) {
+    const top = Math.max(visible.top, search.parentElement.getBoundingClientRect().bottom);
+    if (position.top < top || position.bottom > visible.bottom) {
       aside.scrollTop += position.top - visible.top - visible.height / 2;
     }
   }

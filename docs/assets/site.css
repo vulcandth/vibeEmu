@@ -263,7 +263,7 @@ aside ul { padding: 0; list-style: none }
 aside nav + nav { padding-top: 1em; margin-top: 1em; border-top: 1px solid var(--line) }
 aside nav a { display: block; color: var(--body); font-size: .97rem; padding: .47rem .6rem; line-height: 1.35; text-decoration: none; border-radius: 6px }
 aside nav a:hover { background: #f5edf4 }
-aside .level-3 a { padding-left: 1.5rem; font-size: .92rem; font-weight: 495 }
+aside .topics:not(.filtered) .level-3 a { padding-left: 1.5rem; font-size: .92rem; font-weight: 495 }
 aside nav a[aria-current] { background: var(--tint); color: #493675; font-weight: 750 }
 .empty { font-size: .95rem; padding-block: .5rem }
 .text { font-size: 1.1rem; line-height: 1.7; overflow-wrap: anywhere }
@@ -484,4 +484,61 @@ tbody th { border-top: 1px solid var(--line); background: transparent }
   .hacking .code .prompt { padding-right: 1rem; padding-top: 3.75rem }
   .probe th, .probe td { font-size: .94rem; padding: .7rem .38rem }
   #exceptions code { display: table; margin: .15rem 0 .35rem; table-layout: fixed; max-width: 100% }
+}
+
+/* Reference pages */
+.text h1 { font-size: clamp(1.68rem, 4.3vw, 2.7rem); line-height: 1.16; margin-bottom: 1.1rem }
+.text dl { margin-block: 1.3rem; border-top: 1px solid var(--line) }
+.text dt { padding-top: .8rem; font-size: 1rem; font-weight: 650 }
+.text dd { color: var(--body); margin: .15em 0 0; padding-bottom: .85rem; border-bottom: 1px solid var(--line) }
+@media (min-width: 640px) {
+  .text dl { display: grid; grid-template-columns: minmax(12rem,36%) minmax(0,1fr); align-items: baseline }
+  .text dt, .text dd { padding: .7rem .7rem .7rem 0; font-size: 1rem; margin: 0; border-bottom: 0 }
+  .text dt:not(:first-child), .text dt:not(:first-child) + dd { border-top: 1px solid var(--line) }
+}
+.text .permalink {
+  display: inline-block; margin-left: .4em; color: var(--link); font-size: .8em;
+  text-decoration: none; opacity: .4;
+}
+.text :is(h2,h3):hover .permalink, .text :target .permalink,
+.text .permalink:focus { opacity: 1 }
+.text :target { text-decoration-line: underline; text-decoration-color: var(--accent); text-underline-offset: .18em }
+.text h2 { scroll-margin-top: -.65rem }
+.text h3 { scroll-margin-top: .45rem }
+.article-manual li, .article-start li { margin-top: .5rem }
+.article-manual p, .article-start p { max-width: 69ch }
+.article-manual table { min-width: 0 }
+.article-manual table td, .article-manual table th { overflow-wrap: normal; word-break: normal }
+.article-manual td code { overflow-wrap: anywhere }
+.article-manual :is(td,th):first-child { color: var(--ink); font-weight: 600 }
+.article-manual .table:focus-visible { outline-offset: 2px }
+@media (min-width: 761px) {
+  aside .filter { position: sticky; top: 0; background: var(--paper); padding-block: .3rem; z-index: 1 }
+}
+@media (max-width: 760px) {
+  aside .topics { max-height: min(50vh, 26rem); overflow: auto }
+  .article-manual table { font-size: .92rem }
+  .article-manual td, .article-manual th { padding: .5rem .42rem }
+  .article-manual table :is(td,th) { overflow-wrap: break-word }
+  .article-manual table:has(th:nth-child(3)) :is(th,td):first-child { min-width: 4.25rem }
+  .article-manual h2 { padding-top: 1.6rem; margin-top: 2.25rem; font-size: 1.5rem }
+  .article-manual h3 { font-size: 1.25rem }
+  .text h2 { scroll-margin-top: 0 }
+}
+@media print {
+  header, footer, aside, .source, .permalink, .code button, .skip, dialog { display: none !important }
+  :root, body, .manual.wrap, .manual .text { color: #000; background: white; font-size: 10.5pt; line-height: 1.35 }
+  body, .manual.wrap { display: block; max-width: none; width: 100%; padding: 0 }
+  .text :is(p, li, ul, ol) { margin-top: .45em; orphans: 3; widows: 3 }
+  .text :is(h1,h2,h3,h4) { break-after: avoid; border: 0; margin-top: 1em; padding: 0 }
+  .text :target { text-decoration: none }
+  a, .text :is(p,li), th, td { color: #000 }
+  .text .table { display: block; border: 0; margin-block: .8em; font-size: 9.5pt; overflow: visible }
+  .text table { min-width: 0 }
+  .text th, .text td { padding: .35rem .5rem; border: 1px solid #bbb }
+  pre, .code pre { color: #000; padding: .8em; white-space: pre-wrap; overflow-wrap: anywhere }
+  .text dl { display: block }
+  .text dt { break-after: avoid; padding-bottom: 0 }
+  .text dd { padding-top: .2rem; border-top: none !important }
+  .manual :is(tr, img, pre, li) { break-inside: avoid }
 }

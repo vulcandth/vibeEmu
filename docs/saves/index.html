@@ -22,7 +22,7 @@
     <div class="wrap bar">
       <a class="brand" href="../" aria-label="vibeEmu home"><img src="../assets/mark.png" width="39" height="39" alt="">vibeEmu</a>
       <nav id="navigation" aria-label="Main">
-        <a href="../guide/" aria-current="page">User guide</a><a href="../debugger/">Debugger</a><a href="../accuracy/">Accuracy</a><a href="../technical/">Technical</a><a href="../about/">About</a>
+        <a href="../start/">Getting started</a><a href="../manual/">Manual</a><a href="../debugger/">Debugger</a><a href="../accuracy/">Accuracy</a><a href="../about/">About</a>
       </nav>
       <div class="community"><a class="social discord" href="https://discord.gg/nPUXg3PdcX" title="Discord" aria-label="Discord"><img src="../assets/discord.svg" width="20" height="20" alt=""><span>Discord</span></a><a class="social github" href="https://github.com/vulcandth/vibeEmu" title="GitHub" aria-label="GitHub"><img src="../assets/github.svg" width="20" height="20" alt=""><span>GitHub</span></a></div>
       <a class="button small" href="../get/" aria-label="Get vibeEmu" title="Get vibeEmu"><svg class="icon" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3v12m-5-5 5 5 5-5M4 15v5h16v-5"/></svg> <span>Get vibeEmu</span></a>
@@ -35,8 +35,8 @@
         <details open>
           <summary>On this page <svg class="icon" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg></summary>
           <nav aria-label="Page sections">
-            <label class="filter" hidden><svg class="icon" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M10 3a7 7 0 1 0 0 14 7 7 0 1 0 0-14m5 12 6 6"/></svg><input type="search" aria-label="Filter topics" placeholder="Filter topics"></label>
-            <p class="empty" hidden>No matching topics</p>
+            <label class="filter" hidden><svg class="icon" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M10 3a7 7 0 1 0 0 14 7 7 0 1 0 0-14m5 12 6 6"/></svg><input type="search" aria-label="Search this page" placeholder="Search this page"></label>
+            <p class="empty" role="status" hidden>No matching topics</p>
             <ul class="topics"><li class="level-2"><a href="#save-load-and-undo">Save, load and undo</a></li>
 <li class="level-2"><a href="#finding-compatible-states">Finding compatible states</a></li>
 <li class="level-2"><a href="#android-startup">Android startup</a></li>
@@ -44,10 +44,10 @@
 <li class="level-2"><a href="#screenshots">Screenshots</a></li>
 </ul>
           </nav>
-          <nav aria-label="More guides"><ul><li><a href="../guide/">User guide</a></li><li><a href="../android/">Playing on Android</a></li><li><a href="../debugger/">Debugger</a></li><li><a href="../technical/">Technical reference</a></li></ul></nav>
+          <nav aria-label="Related documentation"><ul><li><a href="../start/">Getting started</a></li><li><a href="../manual/">Technical manual</a></li><li><a href="../guide/">Desktop help</a></li><li><a href="../android/">Playing on Android</a></li><li><a href="../debugger/">Debugger</a></li><li><a href="../technical/">Desktop reference</a></li></ul></nav>
         </details>
       </aside>
-      <article class="text">
+      <article class="text article-saves">
         <h1>Save states</h1>
         <p>A <code>.vstate</code> resumes the whole machine at the instant you saved it. A
 <code>.sav</code> holds the battery data a game reads when it boots. To move a game
@@ -56,7 +56,7 @@ between emulators, use the <a href="https://github.com/vulcandth/vibeEmu/blob/ma
 The next battery save writes that restored RAM to the current <code>.sav</code> path.
 Back up the file first if you want to keep later in-game progress. Time
 spent on disk adds nothing to the clock in a save state.</p>
-<h2 id="save-load-and-undo">Save, load and undo</h2>
+<h2 id="save-load-and-undo">Save, load and undo<a class="permalink" href="#save-load-and-undo" aria-label="Link to Save, load and undo">#</a></h2>
 <p>On desktop, open <strong>States → Save states</strong> in either workspace. On Android,
 open <strong>Pause → Save states</strong>. Disconnect any serial accessory first, including
 the printer. End any pending connection or listener. Each side of
@@ -96,7 +96,7 @@ and slots alone.</p>
 state and saves the current machine to Recovery. If either step fails, the
 game stays where it was. Recovery survives a restart and gets replaced on
 the next successful load. Export anything you want to keep longer.</p>
-<h2 id="finding-compatible-states">Finding compatible states</h2>
+<h2 id="finding-compatible-states">Finding compatible states<a class="permalink" href="#finding-compatible-states" aria-label="Link to Finding compatible states">#</a></h2>
 <p>Slots are grouped by a SHA-256 hash of the ROM bytes. Renaming a desktop
 ROM keeps its slots. Changing the contents, including through a debugger
 patch, changes the hash. Desktop stores slots under <code>states/</code> beside
@@ -112,7 +112,7 @@ differs, the slot names the hardware it needs. Switch to that revision
 and reload the game to try again. An unavailable slot is still occupied.
 Loading restores the saved frame. The next frames use your current
 monochrome palette.</p>
-<h2 id="android-startup">Android startup</h2>
+<h2 id="android-startup">Android startup<a class="permalink" href="#android-startup" aria-label="Link to Android startup">#</a></h2>
 <p><strong>Resume saved game</strong> suggests the newest compatible Quick or numbered
 save. Same-second ties favor Quick, then the lowest slot number. You can
 select <strong>Before last load</strong> (Recovery) explicitly. <strong>Start without loading</strong>
@@ -128,7 +128,7 @@ and closes the game before you can change its files. A failed write
 leaves the game paused so you can free up storage and try again.
 After importing a <code>.sav</code>, choose <strong>Start without loading</strong> if asked.
 Resuming an older state also restores its older battery data.</p>
-<h2 id="format-and-storage">Format and storage</h2>
+<h2 id="format-and-storage">Format and storage<a class="permalink" href="#format-and-storage" aria-label="Link to Format and storage">#</a></h2>
 <p>Version 1 limits the <strong>whole file</strong> to 16 MiB. Its 44-byte header holds the
 eight bytes <code>VIBESTAT</code>, a little-endian 32-bit version and a 32-byte SHA-256
 digest of the following JSON payload. The loader checks the header, checksum,
@@ -138,12 +138,12 @@ syncs the file and atomically replaces the destination. On Unix it also syncs
 the directory. An Android document provider controls the durability of an
 export. See <a href="https://github.com/vulcandth/vibeEmu/blob/main/crates/vibe-emu-core/src/save_state.rs">the codec</a> and
 <a href="https://github.com/vulcandth/vibeEmu/blob/main/crates/vibe-emu-core/src/state_store.rs">slot storage</a> for the Rust API.</p>
-<h2 id="screenshots">Screenshots</h2>
+<h2 id="screenshots">Screenshots<a class="permalink" href="#screenshots" aria-label="Link to Screenshots">#</a></h2>
 <p><a class="photo" href="../screens/save-states.png" aria-label="Enlarge image. Desktop slot browser with a Quick save and an empty Recovery slot"><img src="../screens/save-states.png" alt="Desktop slot browser with a Quick save and an empty Recovery slot" width="584" height="510" loading="lazy"><span><svg class="icon" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 4H4v5M15 4h5v5M4 15v5h5M20 15v5h-5"/></svg></span></a></p>
 <p><a class="photo" href="../screens/save-states-android-menu.png" aria-label="Enlarge image. Android pause menu with quick actions"><img src="../screens/save-states-android-menu.png" alt="Android pause menu with quick actions" width="1080" height="2400" loading="lazy"><span><svg class="icon" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 4H4v5M15 4h5v5M4 15v5h5M20 15v5h-5"/></svg></span></a></p>
 <p><a class="photo" href="../screens/save-states-android.png" aria-label="Enlarge image. Android save slots showing a Cloudrise preview"><img src="../screens/save-states-android.png" alt="Android save slots showing a Cloudrise preview" width="1080" height="2400" loading="lazy"><span><svg class="icon" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 4H4v5M15 4h5v5M4 15v5h5M20 15v5h-5"/></svg></span></a></p>
 <p><a class="photo" href="../screens/save-states-android-resume.png" aria-label="Enlarge image. Android instance resume chooser"><img src="../screens/save-states-android-resume.png" alt="Android instance resume chooser" width="1080" height="2400" loading="lazy"><span><svg class="icon" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 4H4v5M15 4h5v5M4 15v5h5M20 15v5h-5"/></svg></span></a></p>
-        <div class="source"><a class="arrow" href="https://github.com/vulcandth/vibeEmu/blob/main/docs/SAVE_STATES.md">Read the source on GitHub <svg class="icon" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12h14m-6-6 6 6-6 6"/></svg></a><a href="#top">Back to top ↑</a></div>
+        <div class="source"><a class="arrow" href="https://github.com/vulcandth/vibeEmu/blob/main/docs/SAVE_STATES.md">Page source <svg class="icon" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12h14m-6-6 6 6-6 6"/></svg></a><a href="#top">Back to top ↑</a></div>
       </article>
     </div>
   </main>
@@ -151,6 +151,7 @@ export. See <a href="https://github.com/vulcandth/vibeEmu/blob/main/crates/vibe-
     <div class="wrap">
       <a class="brand" href="../"><img src="../assets/mark.png" width="32" height="32" alt="">vibeEmu</a>
       <nav aria-label="Footer">
+        <a href="../manual/">Technical manual</a>
         <a href="../about/">About</a>
         <a href="https://github.com/vulcandth/vibeEmu/issues">Report a bug</a>
         <a href="https://docs.rs/vibe-emu-core/">Rust API</a>

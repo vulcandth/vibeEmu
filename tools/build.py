@@ -9,25 +9,29 @@ import struct
 import markdown
 import accuracy
 import illustration
+import manual
 from pages import BUILD, HARDWARE, PHOTO_CREDIT, REPO, WEB, about, arrow, get, home, icon, rom_hacking, social
 
 OUT = Path(__file__).resolve().parents[1] / "docs"
 GUIDES = {
-    "guide": ("User guide", "HELP", "Open a game, learn the controls, save your progress and use the desktop tools."),
+    **manual.PAGES,
+    "guide": ("Desktop help", "HELP", "Open a game, learn the controls, save your progress and use the desktop tools."),
     "android": ("Playing on Android", "ANDROID", "Add games to your Android library, customize touch controls and move saves between devices."),
     "debugger": ("Debugger", "DEBUGGER", "Debug Game Boy code with breakpoints, watchpoints, the Event Viewer, the profiler and graphics and sound inspectors."),
     "saves": ("Save states", "SAVE_STATES", "Quick save, load and undo on desktop and Android. Learn how save states differ from battery saves."),
-    "technical": ("Technical reference", "DESKTOP", "Look up hardware models, keyboard shortcuts, link cable settings, file locations and the Rust API."),
+    "technical": ("Desktop reference", "DESKTOP", "Look up hardware models, keyboard shortcuts, link cable settings, file locations and the Rust API."),
 }
-TOP = [("guide", "User guide"), ("debugger", "Debugger"),
-       ("accuracy", "Accuracy"), ("technical", "Technical"), ("about", "About")]
+TOP = [("start", "Getting started"), ("manual", "Manual"), ("debugger", "Debugger"),
+       ("accuracy", "Accuracy"), ("about", "About")]
 
 
 def link(url):
     """Keep guides local. Source links resolve against the docs folder on main."""
     path, sep, anchor = url.partition("#")
     for slug, (_, source, _) in GUIDES.items():
-        if path == f"{source}.md":
+        if path == f"../{slug}/":
+            return url
+        if source and path == f"{source}.md":
             return f"../{slug}/" + sep + anchor
     if path in ("../get/", "../rom-hacking/", "../accuracy/"):
         return url
@@ -42,7 +46,7 @@ def link(url):
 
 def md(source):
     # Only parse Markdown from a reviewed checkout.
-    return markdown.markdown(source, extensions=["tables", "toc", "fenced_code", "sane_lists"])
+    return markdown.markdown(source, extensions=["tables", "toc", "fenced_code", "sane_lists", "def_list"])
 
 
 def write(name, data):
@@ -117,12 +121,17 @@ show the hardware and how the games used it.
 
 def article(repo, slug, name, source):
     shot = photo(repo, "../")
-    raw = (repo / f"docs/{source}.md").read_text(encoding="utf-8").split("\n", 1)[1]
+    if source:
+        raw = (repo / f"docs/{source}.md").read_text(encoding="utf-8").split("\n", 1)[1]
+        source_url = f"{REPO}/blob/main/docs/{source}.md"
+    else:
+        raw = manual.source(slug)
+        source_url = f"{REPO}/tree/gh-pages/manual"
     if slug == "guide":
         raw = raw.replace("Select Mobile Adapter instead for games that use it.", "See [Mobile Adapter GB and REON projects](DESKTOP.md#mobile-adapter-gb) for games that use a phone.")
         raw = raw.replace("Use the topic list above to browse.", "Open Help → vibeEmu Help in the app to browse topics.")
         raw = re.sub(r"(?<=\w) >[ \n]+", " → ", raw)
-        raw = ("[Desktop setup](../get/) · [Playing on Android](ANDROID.md)\n\n"
+        raw = ("[Getting started](../start/) · [Technical manual](../manual/) · [Android](ANDROID.md)\n\n"
                + raw
                .replace("### Picture size", "[All keyboard shortcuts](DESKTOP.md#default-controls)\n\n### Picture size")
                .replace("### Quick save and undo", "[More about save states](SAVE_STATES.md)\n\n### Quick save and undo")
@@ -158,6 +167,10 @@ and where it still falls short. Even a passing test can miss hardware behavior.
 See [how to run the tests]({BUILD}#running-tests) and [performance measurements](../docs/PERFORMANCE.md).
 """
     html = md(raw)
+    if slug == "debugger":
+        # Keep the existing fragment in links to the worked example.
+        html = html.replace('id="trace-the-water-effect">Trace the water effect',
+                            'id="trace-the-water-effect">Find a scroll register write')
     html = re.sub(r'href="([^"]+)"', lambda m: f'href="{link(m[1])}"', html)
     html = re.sub(r'<img alt="([^"]+)" src="screenshots/([\w-]+)\.png" />',
                   lambda m: shot(m[2], unescape(m[1])), html)
@@ -183,6 +196,13 @@ See [how to run the tests]({BUILD}#running-tests) and [performance measurements]
     headings = re.findall(r'<h([23]) id="([^"]+)">(.+?)</h\1>', html)
     topics = "".join(f'<li class="level-{level}"><a href="#{id_}">{title}</a></li>\n'
                      for level, id_, title in headings)
+    def permalink(match):
+        level, anchor, title = match.groups()
+        name = escape(unescape(re.sub(r"<[^>]*>", "", title)))
+        return (f'<h{level} id="{anchor}">{title}'
+                f'<a class="permalink" href="#{anchor}" aria-label="Link to {name}">#</a></h{level}>')
+
+    html = re.sub(r'<h([23]) id="([^"]+)">(.+?)</h\1>', permalink, html)
     links = "".join(f'<li><a href="../{path}/">{title}</a></li>'
                     for path, (title, _, _) in GUIDES.items() if path != slug)
     return f"""
@@ -191,17 +211,17 @@ See [how to run the tests]({BUILD}#running-tests) and [performance measurements]
         <details open>
           <summary>On this page {icon("down")}</summary>
           <nav aria-label="Page sections">
-            <label class="filter" hidden>{icon("search")}<input type="search" aria-label="Filter topics" placeholder="Filter topics"></label>
-            <p class="empty" hidden>No matching topics</p>
+            <label class="filter" hidden>{icon("search")}<input type="search" aria-label="Search this page" placeholder="Search this page"></label>
+            <p class="empty" role="status" hidden>No matching topics</p>
             <ul class="topics">{topics}</ul>
           </nav>
-          <nav aria-label="More guides"><ul>{links}</ul></nav>
+          <nav aria-label="Related documentation"><ul>{links}</ul></nav>
         </details>
       </aside>
-      <article class="text">
+      <article class="text article-{slug}">
         <h1>{name}</h1>
         {html}
-        <div class="source">{arrow(f"{REPO}/blob/main/docs/{source}.md", "Read the source on GitHub")}<a href="#top">Back to top ↑</a></div>
+        <div class="source">{arrow(source_url, "Page source")}<a href="#top">Back to top ↑</a></div>
       </article>
     </div>"""
 
@@ -211,7 +231,7 @@ def page(slug, name, description, content):
     root = "/vibeEmu/" if error else ("../" if slug else "./")
     path = slug + "/" if slug else ""
     title = (name + " · vibeEmu") if name else "vibeEmu · Game Boy and Game Boy Color emulator"
-    current = "guide" if slug in ("android", "saves") else slug
+    current = slug
     nav = []
     for destination, label in TOP:
         active = ' aria-current="page"' if destination == current else ""
@@ -256,6 +276,7 @@ def page(slug, name, description, content):
     <div class="wrap">
       <a class="brand" href="{root}"><img src="{root}assets/mark.png" width="32" height="32" alt="">vibeEmu</a>
       <nav aria-label="Footer">
+        <a href="{root}manual/">Technical manual</a>
         <a href="{root}about/">About</a>
         <a href="{REPO}/issues">Report a bug</a>
         <a href="https://docs.rs/vibe-emu-core/">Rust API</a>
@@ -287,9 +308,9 @@ def build(repo):
     note = source.split("## About the project\n", 1)[1].split("<!-- about-page-excerpt:end -->", 1)[0]
     note = re.sub(r"^> ?", "", note, flags=re.M).replace("<!-- about-page-excerpt:start -->", "")
     report = accuracy.load(repo)
-    page("accuracy", "Emulation accuracy", "Explore Game Boy ROM test results by suite, see what they check and review the outstanding cases.", accuracy.page(report))
+    page("accuracy", "Emulation accuracy", "Game Boy test ROM results by suite, with source links and remaining failures.", accuracy.page(report))
     page("rom-hacking", "ROM hacking", "Use RGBDS symbols and a memory watchpoint in the desktop debugger to find the code that moves a character.", rom_hacking())
-    page("", "", "Game Boy and Game Boy Color emulation on Windows, macOS, Linux and Android. See ROM test results and explore the desktop debugger, Event Viewer and profiler.", home(photo(repo, ""), report))
+    page("", "", "Game Boy and Game Boy Color emulator for Windows, macOS, Linux and Android. Includes a desktop debugger, Event Viewer and profiler.", home(photo(repo, ""), report))
     page("get", "Get vibeEmu", "Download a test build for Windows, macOS, Linux or Android, or build vibeEmu from source.", get())
     page("about", "About the project", "A note from Vulcandth about vibe coding, learning Rust and the people who inspired vibeEmu.", about(md(note)))
     for slug, (title, source, description) in GUIDES.items():

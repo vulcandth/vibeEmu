@@ -28,7 +28,17 @@ Visit [the local preview](http://127.0.0.1:8000/). Inspect the changes with
 reviewed sources and generated output there and push `gh-pages` to publish.
 The 404 page uses the production project prefix `/vibeEmu/`.
 
-- Edit guides, the author’s note, Cloudrise, icons and emulator screenshots
+- Edit Getting started and the Technical manual in `manual/` on this
+  branch. Keep chapters in reading order in `tools/manual.py`. Use stable
+  section names for deep links. Search uses the rendered headings and text.
+- Write a single action per numbered step and put cautions before the
+  applicable procedure. Use the same names as the app. The editorial
+  checks use the sentence and paragraph limits in
+  [ASD-STE100 Issue 9](https://www.asd-ste100.org/assets/files/ASD-STE100_ISSUE9.pdf)
+  as review aids. Check technical terms, grammar and meaning by hand.
+  The checks also compare CLI flags and model names with the desktop
+  argument parser and condition examples with the app's offline help.
+- Edit the in-app help, walkthroughs, the author’s note, Cloudrise, icons and emulator screenshots
   on `main`. The builder reads these files from the path you supply. Run the
   builder again after changing them.
 - The [Android gallery](https://github.com/vulcandth/vibeEmu/blob/main/docs/ANDROID.md#verify-the-player)

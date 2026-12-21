@@ -22,7 +22,7 @@
     <div class="wrap bar">
       <a class="brand" href="../" aria-label="vibeEmu home"><img src="../assets/mark.png" width="39" height="39" alt="">vibeEmu</a>
       <nav id="navigation" aria-label="Main">
-        <a href="../guide/">User guide</a><a href="../debugger/">Debugger</a><a href="../accuracy/">Accuracy</a><a href="../technical/">Technical</a><a href="../about/">About</a>
+        <a href="../start/">Getting started</a><a href="../manual/">Manual</a><a href="../debugger/">Debugger</a><a href="../accuracy/">Accuracy</a><a href="../about/">About</a>
       </nav>
       <div class="community"><a class="social discord" href="https://discord.gg/nPUXg3PdcX" title="Discord" aria-label="Discord"><img src="../assets/discord.svg" width="20" height="20" alt=""><span>Discord</span></a><a class="social github" href="https://github.com/vulcandth/vibeEmu" title="GitHub" aria-label="GitHub"><img src="../assets/github.svg" width="20" height="20" alt=""><span>GitHub</span></a></div>
       <a class="button small" href="../get/" aria-current="page" aria-label="Get vibeEmu" title="Get vibeEmu"><svg class="icon" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3v12m-5-5 5 5 5-5M4 15v5h16v-5"/></svg> <span>Get vibeEmu</span></a>
@@ -57,10 +57,10 @@
           <p>Run this command in the project folder.</p>
           <pre><code>cargo run --release -p vibe-emu-ui</code></pre>
           <p>Choose <strong>File → Open ROM</strong> or drop a <code>.gb</code> or <code>.gbc</code> file onto the window.</p>
-          <a class="arrow" href="../guide/">Desktop controls <svg class="icon" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12h14m-6-6 6 6-6 6"/></svg></a>
+          <a class="arrow" href="../manual/#desktop-controls">Desktop controls <svg class="icon" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12h14m-6-6 6 6-6 6"/></svg></a>
           <h3>Play on Android</h3>
           <p>In the library, tap <strong>Add game</strong> and select a ROM.</p>
-          <a class="arrow" href="../android/">Android controls <svg class="icon" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12h14m-6-6 6 6-6 6"/></svg></a>
+          <a class="arrow" href="../manual/#touch-controls">Android controls <svg class="icon" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12h14m-6-6 6 6-6 6"/></svg></a>
         </div>
       </section>
       <section class="library" id="cloudrise">
@@ -74,7 +74,7 @@
       </section>
       <section class="library">
         <h2>Rust library</h2>
-        <p>Install <a href="https://crates.io/crates/vibe-emu-core">vibe-emu-core</a> to add emulation to your own project. See the <a href="../technical/#rust-library">library example</a> or browse <a href="https://github.com/vulcandth/vibeEmu/releases">all GitHub releases</a>.</p>
+        <p><a href="https://crates.io/crates/vibe-emu-core">vibe-emu-core</a> runs without a window or sound device. <a href="../technical/#rust-library">Run a frame in Rust</a> · <a href="https://github.com/vulcandth/vibeEmu/releases">All releases</a></p>
       </section>
     </div>
   </main>
@@ -82,6 +82,7 @@
     <div class="wrap">
       <a class="brand" href="../"><img src="../assets/mark.png" width="32" height="32" alt="">vibeEmu</a>
       <nav aria-label="Footer">
+        <a href="../manual/">Technical manual</a>
         <a href="../about/">About</a>
         <a href="https://github.com/vulcandth/vibeEmu/issues">Report a bug</a>
         <a href="https://docs.rs/vibe-emu-core/">Rust API</a>

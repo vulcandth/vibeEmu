@@ -8,7 +8,8 @@ import sys
 import struct
 
 import accuracy
-from pages import DISCORD, HARDWARE, NOTES, PAIRS, PHOTO_CREDIT, PREVIEW, REON, REPO, TOUR
+import manual
+from pages import ARTIFACTS, DISCORD, HARDWARE, NOTES, PACKAGES, PAIRS, PHOTO_CREDIT, PREVIEW, REON, REPO, TOUR
 
 PUBLIC = Path(__file__).resolve().parents[1] / "docs"
 BASE = "https://vulcandth.github.io/vibeEmu/"
@@ -146,7 +147,7 @@ def main(repo):
     files = {file.relative_to(PUBLIC).as_posix() for file in PUBLIC.rglob("*") if file.is_file()}
     documents = {name: Document(PUBLIC / name) for name in files if name.endswith(".html")}
     check_tour(documents)
-    from pages import ARTIFACTS, PACKAGES
+    manual.check(repo, documents)
     apps = {ARTIFACTS + filename for _, packages, _ in PACKAGES for _, filename in packages}
     assert len(apps) == 6
     assert apps | {ARTIFACTS + "SHA256SUMS.txt"} <= set(documents["get/index.html"].links)

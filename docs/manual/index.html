@@ -1,0 +1,1667 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Technical manual · vibeEmu</title>
+  <meta name="description" content="Reference for the vibeEmu players, hardware, save files, serial devices, debugger and command line.">
+  <meta name="theme-color" content="#fffaf5">
+  <meta property="og:title" content="Technical manual · vibeEmu">
+  <meta property="og:description" content="Reference for the vibeEmu players, hardware, save files, serial devices, debugger and command line.">
+  <meta property="og:image" content="https://vulcandth.github.io/vibeEmu/screens/develop.png">
+  <link rel="canonical" href="https://vulcandth.github.io/vibeEmu/manual/">
+  <link rel="icon" type="image/png" href="../assets/favicon.png">
+  <link rel="preload" as="font" href="../assets/dm-sans.woff2" type="font/woff2" crossorigin>
+  <link rel="stylesheet" href="../assets/site.css">
+  <script src="../assets/site.js" defer></script>
+
+</head>
+<body id="top">
+  <a class="skip" href="#main">Skip to content</a>
+  <header>
+    <div class="wrap bar">
+      <a class="brand" href="../" aria-label="vibeEmu home"><img src="../assets/mark.png" width="39" height="39" alt="">vibeEmu</a>
+      <nav id="navigation" aria-label="Main">
+        <a href="../start/">Getting started</a><a href="../manual/" aria-current="page">Manual</a><a href="../debugger/">Debugger</a><a href="../accuracy/">Accuracy</a><a href="../about/">About</a>
+      </nav>
+      <div class="community"><a class="social discord" href="https://discord.gg/nPUXg3PdcX" title="Discord" aria-label="Discord"><img src="../assets/discord.svg" width="20" height="20" alt=""><span>Discord</span></a><a class="social github" href="https://github.com/vulcandth/vibeEmu" title="GitHub" aria-label="GitHub"><img src="../assets/github.svg" width="20" height="20" alt=""><span>GitHub</span></a></div>
+      <a class="button small" href="../get/" aria-label="Get vibeEmu" title="Get vibeEmu"><svg class="icon" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3v12m-5-5 5 5 5-5M4 15v5h16v-5"/></svg> <span>Get vibeEmu</span></a>
+      <button class="menu" hidden aria-expanded="false" aria-controls="navigation" aria-label="Menu"><svg class="icon" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 6h18M3 12h18M3 18h18"/></svg><svg class="icon" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m5 5 14 14M5 19 19 5"/></svg></button>
+    </div>
+  </header>
+  <main id="main">
+    <div class="wrap manual">
+      <aside>
+        <details open>
+          <summary>On this page <svg class="icon" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg></summary>
+          <nav aria-label="Page sections">
+            <label class="filter" hidden><svg class="icon" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M10 3a7 7 0 1 0 0 14 7 7 0 1 0 0-14m5 12 6 6"/></svg><input type="search" aria-label="Search this page" placeholder="Search this page"></label>
+            <p class="empty" role="status" hidden>No matching topics</p>
+            <ul class="topics"><li class="level-2"><a href="#games-and-controls">Games and controls</a></li>
+<li class="level-3"><a href="#open-a-rom">Open a ROM</a></li>
+<li class="level-3"><a href="#android-library">Android library</a></li>
+<li class="level-3"><a href="#desktop-controls">Desktop controls</a></li>
+<li class="level-3"><a href="#touch-controls">Touch controls</a></li>
+<li class="level-3"><a href="#android-keyboard-and-gamepad">Android keyboard and gamepad</a></li>
+<li class="level-3"><a href="#pause-and-speed">Pause and speed</a></li>
+<li class="level-2"><a href="#hardware-and-startup">Hardware and startup</a></li>
+<li class="level-3"><a href="#models">Models</a></li>
+<li class="level-3"><a href="#boot-roms">Boot ROMs</a></li>
+<li class="level-3"><a href="#super-game-boy-borders">Super Game Boy borders</a></li>
+<li class="level-3"><a href="#reset">Reset</a></li>
+<li class="level-2"><a href="#picture-and-sound">Picture and sound</a></li>
+<li class="level-3"><a href="#window-size">Window size</a></li>
+<li class="level-3"><a href="#colors-and-filters">Colors and filters</a></li>
+<li class="level-3"><a href="#audio">Audio</a></li>
+<li class="level-3"><a href="#screenshots">Screenshots</a></li>
+<li class="level-2"><a href="#save-files">Save files</a></li>
+<li class="level-3"><a href="#transfer-a-battery-save">Transfer a battery save</a></li>
+<li class="level-3"><a href="#cartridge-clocks">Cartridge clocks</a></li>
+<li class="level-3"><a href="#save-states">Save states</a></li>
+<li class="level-3"><a href="#state-selection">State selection</a></li>
+<li class="level-3"><a href="#state-file-format">State file format</a></li>
+<li class="level-2"><a href="#serial-devices">Serial devices</a></li>
+<li class="level-3"><a href="#network-link-cable">Network link cable</a></li>
+<li class="level-3"><a href="#game-boy-printer">Game Boy Printer</a></li>
+<li class="level-3"><a href="#print-gallery">Print gallery</a></li>
+<li class="level-3"><a href="#mobile-adapter-gb">Mobile Adapter GB</a></li>
+<li class="level-2"><a href="#desktop-debugger">Desktop debugger</a></li>
+<li class="level-3"><a href="#develop">Develop</a></li>
+<li class="level-3"><a href="#execution-commands">Execution commands</a></li>
+<li class="level-3"><a href="#change-execution">Change execution</a></li>
+<li class="level-3"><a href="#addresses-and-symbols">Addresses and symbols</a></li>
+<li class="level-3"><a href="#disassembly">Disassembly</a></li>
+<li class="level-2"><a href="#breakpoint-conditions">Breakpoint conditions</a></li>
+<li class="level-3"><a href="#syntax">Syntax</a></li>
+<li class="level-3"><a href="#integer-literals">Integer literals</a></li>
+<li class="level-3"><a href="#sources">Sources</a></li>
+<li class="level-3"><a href="#operators">Operators</a></li>
+<li class="level-3"><a href="#examples">Examples</a></li>
+<li class="level-2"><a href="#memory-and-watchpoints">Memory and watchpoints</a></li>
+<li class="level-3"><a href="#memory-editor">Memory editor</a></li>
+<li class="level-3"><a href="#code-and-data">Code and data</a></li>
+<li class="level-3"><a href="#watchpoints">Watchpoints</a></li>
+<li class="level-3"><a href="#hardware-exceptions">Hardware exceptions</a></li>
+<li class="level-2"><a href="#event-viewer">Event Viewer</a></li>
+<li class="level-3"><a href="#read-the-chart">Read the chart</a></li>
+<li class="level-3"><a href="#trace-a-register-write">Trace a register write</a></li>
+<li class="level-3"><a href="#measure-an-interval">Measure an interval</a></li>
+<li class="level-3"><a href="#record-and-export">Record and export</a></li>
+<li class="level-2"><a href="#profiler">Profiler</a></li>
+<li class="level-3"><a href="#read-a-profile">Read a profile</a></li>
+<li class="level-3"><a href="#timing-intervals">Timing intervals</a></li>
+<li class="level-2"><a href="#graphics-and-sound-inspectors">Graphics and sound inspectors</a></li>
+<li class="level-3"><a href="#video-memory">Video memory</a></li>
+<li class="level-3"><a href="#sound-viewer">Sound Viewer</a></li>
+<li class="level-2"><a href="#command-line">Command line</a></li>
+<li class="level-3"><a href="#startup-options">Startup options</a></li>
+<li class="level-3"><a href="#headless-execution">Headless execution</a></li>
+<li class="level-3"><a href="#mobile-adapter-options">Mobile Adapter options</a></li>
+<li class="level-2"><a href="#files-and-diagnostics">Files and diagnostics</a></li>
+<li class="level-3"><a href="#desktop-profile">Desktop profile</a></li>
+<li class="level-3"><a href="#logs-and-crash-reports">Logs and crash reports</a></li>
+<li class="level-3"><a href="#troubleshooting">Troubleshooting</a></li>
+<li class="level-3"><a href="#offline-help">Offline help</a></li>
+<li class="level-2"><a href="#technical-terms">Technical terms</a></li>
+</ul>
+          </nav>
+          <nav aria-label="Related documentation"><ul><li><a href="../start/">Getting started</a></li><li><a href="../guide/">Desktop help</a></li><li><a href="../android/">Playing on Android</a></li><li><a href="../debugger/">Debugger</a></li><li><a href="../saves/">Save states</a></li><li><a href="../technical/">Desktop reference</a></li></ul></nav>
+        </details>
+      </aside>
+      <article class="text article-manual">
+        <h1>Technical manual</h1>
+        <p><a href="../start/">Getting started</a> · <a href="../debugger/">Debugger walkthrough</a> · <a href="https://github.com/vulcandth/vibeEmu/tree/main">Source code</a></p>
+<h2 id="games-and-controls">Games and controls<a class="permalink" href="#games-and-controls" aria-label="Link to Games and controls">#</a></h2>
+<p>A ROM file contains the program and data from one cartridge.
+Use a <code>.gb</code> or <code>.gbc</code> file.
+The player reads the cartridge header to select a memory controller, battery type and hardware model.</p>
+<h3 id="open-a-rom">Open a ROM<a class="permalink" href="#open-a-rom" aria-label="Link to Open a ROM">#</a></h3>
+<p><strong>Desktop.</strong> Select <strong>File → Open ROM</strong> or drag the file into the player.
+To keep a game in the recent list, select <strong>File → Recent ROMs → Pin ROM</strong>.
+Use <strong>File → Reload ROM</strong> after you rebuild a game.</p>
+<p><strong>Android.</strong> Tap <strong>Add game</strong> in the library.
+Select a file and enter a name.
+The app keeps a private copy for this library entry.</p>
+<h3 id="android-library">Android library<a class="permalink" href="#android-library" aria-label="Link to Android library">#</a></h3>
+<p>Each library entry has its own name, battery save, save states and last picture.
+You can add the same file twice for two separate games.</p>
+<div class="table" role="region" aria-label="Reference table" tabindex="0"><table>
+<thead>
+<tr>
+<th>Control</th>
+<th>Result</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Heart</td>
+<td>Adds the game to Favorites or removes it from Favorites.</td>
+</tr>
+<tr>
+<td>Search</td>
+<td>Matches the game name or the original filename.</td>
+</tr>
+<tr>
+<td>Sort</td>
+<td>Changes the order by name, play date or import date.</td>
+</tr>
+<tr>
+<td><strong>⋮ → Game details</strong></td>
+<td>Opens the file and save controls for this copy.</td>
+</tr>
+</tbody>
+</table></div>
+<p><strong>Caution.</strong> <strong>Remove game</strong> deletes this copy and its saves.
+<a href="#transfer-a-battery-save">Export your progress</a> first.</p>
+<p>To install a new build of a game, use <strong>Replace ROM</strong> in <strong>Game details</strong>.
+The battery save stays with the entry.
+If the ROM bytes change, the old save states cannot load.</p>
+<h3 id="desktop-controls">Desktop controls<a class="permalink" href="#desktop-controls" aria-label="Link to Desktop controls">#</a></h3>
+<p>Use <strong>Command</strong> in place of <strong>Ctrl</strong> on macOS unless the table gives a separate shortcut.</p>
+<div class="table" role="region" aria-label="Reference table" tabindex="0"><table>
+<thead>
+<tr>
+<th>Action</th>
+<th>Default keys</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Move</td>
+<td>Arrow keys</td>
+</tr>
+<tr>
+<td>A / B</td>
+<td>A / S</td>
+</tr>
+<tr>
+<td>Start / Select</td>
+<td>Enter (Return on Mac) / Tab</td>
+</tr>
+<tr>
+<td>Pause or resume</td>
+<td>P</td>
+</tr>
+<tr>
+<td>Fast-forward</td>
+<td>Hold Space</td>
+</tr>
+<tr>
+<td>Game menu</td>
+<td>Escape</td>
+</tr>
+<tr>
+<td>Open a ROM</td>
+<td>Ctrl+O</td>
+</tr>
+<tr>
+<td>Reload the ROM</td>
+<td>Ctrl+Shift+R</td>
+</tr>
+<tr>
+<td>Play / Develop</td>
+<td>Ctrl+1 / Ctrl+2</td>
+</tr>
+<tr>
+<td>Picture only</td>
+<td>Ctrl+3</td>
+</tr>
+<tr>
+<td>Full screen</td>
+<td>F11 or Control+Command+F on Mac</td>
+</tr>
+<tr>
+<td>Settings</td>
+<td>Ctrl+,</td>
+</tr>
+<tr>
+<td>Help</td>
+<td>F1 or Command+Shift+/ on Mac</td>
+</tr>
+<tr>
+<td>Screenshot</td>
+<td>F12</td>
+</tr>
+</tbody>
+</table></div>
+<p>Select <strong>Settings → Controls</strong> to change a game key.
+Select the action and press the new key.
+If the key has another action, you can swap the two assignments.
+Select <strong>Unbind</strong> to remove an assignment.</p>
+<p><strong>Escape</strong> closes an open menu first.
+It also exits full screen or <strong>Picture only</strong> before the configured quit action can run.
+In a normal window, it opens the game menu by default.</p>
+<p>On Windows and Linux, <strong>F10</strong> opens <strong>File</strong>. <strong>Alt</strong> with the first letter opens a menu by name.
+Use the arrow keys to move between items and submenus. Press <strong>Enter</strong> to select an item.
+On macOS, use the system menu bar.</p>
+<p><a href="#save-states">Save shortcuts</a> · <a href="#execution-commands">Debugger commands</a></p>
+<h3 id="touch-controls">Touch controls<a class="permalink" href="#touch-controls" aria-label="Link to Touch controls">#</a></h3>
+<p>In portrait orientation, the controls sit below the picture.
+In landscape orientation, they sit on each side.
+Slide across the direction pad to move diagonally.
+To press A and B together, use two fingers or slide between the buttons.</p>
+<ol>
+<li>Tap <strong>Settings → Controls → Edit controls</strong>.</li>
+<li>Adjust the size, position, opacity, handedness or vibration.</li>
+<li>Tap <strong>Test layout</strong> to try the controls without a game.</li>
+</ol>
+<p><strong>Restore defaults</strong> resets the layout.
+If you use a controller, clear <strong>Hide with a gamepad</strong> to keep the touch controls visible.</p>
+<h3 id="android-keyboard-and-gamepad">Android keyboard and gamepad<a class="permalink" href="#android-keyboard-and-gamepad" aria-label="Link to Android keyboard and gamepad">#</a></h3>
+<div class="table" role="region" aria-label="Reference table" tabindex="0"><table>
+<thead>
+<tr>
+<th>Action</th>
+<th>Keyboard</th>
+<th>Gamepad</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Move</td>
+<td>Arrow keys</td>
+<td>D-pad or left stick</td>
+</tr>
+<tr>
+<td>A / B</td>
+<td>X / Z</td>
+<td>A / B</td>
+</tr>
+<tr>
+<td>Start / Select</td>
+<td>Enter / Left Shift</td>
+<td>Start / Select</td>
+</tr>
+<tr>
+<td>Pause or resume</td>
+<td>Escape, Menu or Back</td>
+<td>Mode or Back</td>
+</tr>
+<tr>
+<td>Fast-forward</td>
+<td>Hold Tab</td>
+<td>Hold R2</td>
+</tr>
+</tbody>
+</table></div>
+<p>Use <strong>Keyboard keys</strong> or <strong>Gamepad buttons</strong> in <strong>Settings → Controls</strong> to change an assignment.
+A game button on Tab or R2 takes priority over fast-forward.
+The touchscreen and keyboard control player one.
+Compatible Super Game Boy games can use up to four local controllers.</p>
+<h3 id="pause-and-speed">Pause and speed<a class="permalink" href="#pause-and-speed" aria-label="Link to Pause and speed">#</a></h3>
+<p>Desktop <strong>P</strong> and Android <strong>Pause</strong> stop the game.
+On Android, opening a menu or switching apps also pauses the game.
+Use <strong>Resume</strong> to continue. <strong>Return to library</strong> writes the battery save and closes the game.</p>
+<p>Use <strong>Settings → General</strong> to set normal speed and fast-forward speed separately.
+On desktop, fast-forward starts at twice normal speed.
+You can set a limit up to 10× or select <strong>Unlimited</strong>.
+On Android, tap the fast-forward button to switch speeds or hold it for a short interval.</p>
+<p>The desktop status bar shows the target speed.
+Point to <strong>FPS</strong> to see the measured speed.
+The count includes emulated frames between screen updates.
+At altered speeds, the player mutes output while the sound hardware continues to run.</p>
+<h2 id="hardware-and-startup">Hardware and startup<a class="permalink" href="#hardware-and-startup" aria-label="Link to Hardware and startup">#</a></h2>
+<p>The model selects the emulated hardware.
+The boot ROM initializes it before the game starts.
+These settings also determine which save states the player can load.</p>
+<p><strong>Caution.</strong> A reload ends the current session. Save in the game before you apply a change.</p>
+<ol>
+<li>On desktop, select <strong>Emulation → System &amp; Boot</strong>. On Android, open <strong>Settings → System &amp; Boot</strong>.</li>
+<li>Select a model and a boot option.</li>
+<li>To use them now, select <strong>Apply and reload ROM</strong> on desktop or <strong>Apply and reload</strong> on Android.</li>
+</ol>
+<h3 id="models">Models<a class="permalink" href="#models" aria-label="Link to Models">#</a></h3>
+<div class="table" role="region" aria-label="Reference table" tabindex="0"><table>
+<thead>
+<tr>
+<th><code>--model</code></th>
+<th>Hardware</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>dmg</code></td>
+<td>Original Game Boy.</td>
+</tr>
+<tr>
+<td><code>mgb</code></td>
+<td>Game Boy Pocket or Light.</td>
+</tr>
+<tr>
+<td><code>cgb</code></td>
+<td>Game Boy Color. A monochrome game can use a color palette.</td>
+</tr>
+<tr>
+<td><code>agb0</code>, <code>agb</code></td>
+<td>Game Boy and Color modes of the Game Boy Advance. Each option selects a different startup revision.</td>
+</tr>
+<tr>
+<td><code>sgb</code>, <code>sgb2</code></td>
+<td>Super Game Boy or Super Game Boy 2. The game can supply palettes, a border and local multiplayer commands.</td>
+</tr>
+<tr>
+<td><code>auto-cgb</code>, <code>auto-sgb</code></td>
+<td>Use the cartridge header. Give priority to Color or Super Game Boy respectively when the game supports both.</td>
+</tr>
+<tr>
+<td><code>sgb-cgb</code>, <code>cgb-sgb</code></td>
+<td>Run in Color mode and accept live Super Game Boy commands.</td>
+</tr>
+<tr>
+<td><code>cgb-sgb-border</code></td>
+<td>Start a separate Super Game Boy session to obtain the first border. Run the game in Color mode with that border.</td>
+</tr>
+</tbody>
+</table></div>
+<p><strong>Advance</strong> selects the hardware behavior for older cartridges. The player cannot load <code>.gba</code> games.</p>
+<p>The default revision for the original Game Boy is DMG-B on desktop and DMG-C on Android.
+Both use CGB-E for Color.
+If you transfer a state, select the revision that the state specifies.</p>
+<h3 id="boot-roms">Boot ROMs<a class="permalink" href="#boot-roms" aria-label="Link to Boot ROMs">#</a></h3>
+<p>New installations use the built-in vibeEmu boot ROMs.
+A custom file for a model takes priority over the built-in image.
+On desktop, <strong>Empty slots</strong> selects the fallback for models without a file.
+Select <strong>Skip boot</strong> to start those games at the cartridge entry point.</p>
+<p>On Android, a custom file must also be enabled.
+To skip startup, turn off the custom file and <strong>Built-in startup</strong>.
+To cancel a change, tap <strong>Discard pending changes</strong>.</p>
+<p>For a monochrome game on Color or Advance, hold a direction during the built-in startup.
+Hold A or B with the direction for another palette.
+Release the buttons before the game starts.
+With no input, the boot ROM selects colors from the cartridge header.</p>
+<h3 id="super-game-boy-borders">Super Game Boy borders<a class="permalink" href="#super-game-boy-borders" aria-label="Link to Super Game Boy borders">#</a></h3>
+<p>A compatible game sends its border to the adapter.
+Some games send it only during a Super Game Boy startup.
+Use <strong>CGB + initial SGB border</strong> on desktop to keep that border in Color mode.
+The separate startup does not supply later changes to the border.</p>
+<p>The visible game area measures 160 × 144 pixels.
+The full picture with the border measures 256 × 224 pixels.</p>
+<h3 id="reset">Reset<a class="permalink" href="#reset" aria-label="Link to Reset">#</a></h3>
+<p>A soft reset keeps the cartridge controller settings.
+A power-on reset restores the initial memory banks and controller settings.
+Both keep battery RAM and the cartridge clock.
+A reset ends a link session and starts a new printer roll.</p>
+<h2 id="picture-and-sound">Picture and sound<a class="permalink" href="#picture-and-sound" aria-label="Link to Picture and sound">#</a></h2>
+<h3 id="window-size">Window size<a class="permalink" href="#window-size" aria-label="Link to Window size">#</a></h3>
+<p>Use <strong>View → Window scale</strong> for a whole-number multiple of the original size.
+Use <strong>Fit to screen</strong> to fill the available space.
+<strong>Picture only</strong> removes the bars from a desktop Play window.
+Right-click the picture or press <strong>Escape</strong> to restore them.</p>
+<h3 id="colors-and-filters">Colors and filters<a class="permalink" href="#colors-and-filters" aria-label="Link to Colors and filters">#</a></h3>
+<p><strong>Settings → Video &amp; Colors</strong> controls the picture and the Super Game Boy border.
+For monochrome games, select <strong>Classic</strong>, <strong>LCD green</strong>, <strong>Greyscale</strong> or <strong>Sunset</strong>.
+You can also change the four shades individually.</p>
+<p>On Android, tap <strong>Edit colors</strong> and select a swatch.
+Enter a six-digit hexadecimal color or adjust red, green and blue.
+<strong>Blend middle shades</strong> calculates the two intermediate colors from the first and last shades.
+<strong>Apply</strong> stores the result under <strong>Custom</strong>.</p>
+<p>Android displays scanlines and the LCD grid at 3× or larger.
+Integer scaling uses whole pixels when there is sufficient space.
+Color games and Super Game Boy games retain their own palettes.</p>
+<h3 id="audio">Audio<a class="permalink" href="#audio" aria-label="Link to Audio">#</a></h3>
+<p>Use <strong>Settings → Audio</strong> to control output.
+For normal sound, set the speed to 100% and release fast-forward.
+To isolate one hardware channel on desktop, use the <a href="#sound-viewer">Sound Viewer</a>.</p>
+<h3 id="screenshots">Screenshots<a class="permalink" href="#screenshots" aria-label="Link to Screenshots">#</a></h3>
+<div class="table" role="region" aria-label="Reference table" tabindex="0"><table>
+<thead>
+<tr>
+<th>Platform</th>
+<th>Command</th>
+<th>Output</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Desktop</td>
+<td><strong>Tools → Capture screenshot</strong> or <strong>F12</strong></td>
+<td>A PNG at the original size. A visible border stays in the picture.</td>
+</tr>
+<tr>
+<td>Android</td>
+<td><strong>Pause → Screenshot</strong></td>
+<td>Original pixels, a picture with the border, or a 4× picture with the display filter.</td>
+</tr>
+</tbody>
+</table></div>
+<p>Desktop saves the PNG in <code>screenshots/</code> beside the ROM by default.
+Use <strong>Settings → Capture</strong> to change the folder.
+Click <strong>Screenshot saved</strong> in the status bar to copy the path.
+Window scaling, filters and menus do not appear in the desktop PNG.</p>
+<p>On Android, <strong>Save image</strong> writes a file.
+<strong>Copy</strong> sends the picture to the clipboard.
+<strong>Share</strong> opens the Android app chooser.</p>
+<h2 id="save-files">Save files<a class="permalink" href="#save-files" aria-label="Link to Save files">#</a></h2>
+<p>A <strong>battery save</strong> contains the data the cartridge retains when you switch off the console.
+A <strong>save state</strong> also captures the CPU, memory, display, sound and other devices at one instant.</p>
+<div class="table" role="region" aria-label="Reference table" tabindex="0"><table>
+<thead>
+<tr>
+<th>File</th>
+<th>Use</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>.sav</code></td>
+<td>Continue from the game's save command or transfer progress to another emulator.</td>
+</tr>
+<tr>
+<td><code>.vstate</code></td>
+<td>Resume the same machine in vibeEmu or transfer a state between the two players.</td>
+</tr>
+<tr>
+<td><code>.rtc</code></td>
+<td>Import clock data from a separate clock file when the battery save has no clock data.</td>
+</tr>
+</tbody>
+</table></div>
+<h3 id="transfer-a-battery-save">Transfer a battery save<a class="permalink" href="#transfer-a-battery-save" aria-label="Link to Transfer a battery save">#</a></h3>
+<p><strong>Caution.</strong> Replacing a battery save removes the current progress from that file.
+Keep a copy of the destination save before you replace it.</p>
+<p><strong>Desktop</strong></p>
+<ol>
+<li>Save in the game.</li>
+<li>Close the game on both devices.</li>
+<li>Copy the <code>.sav</code> file to the folder of the destination ROM.</li>
+<li>Give the file the same base name as the ROM.</li>
+<li>Start the game.</li>
+</ol>
+<p>For <code>adventure.gbc</code>, use <code>adventure.sav</code>.
+A separate clock file uses <code>adventure.rtc</code>.</p>
+<p><strong>Android</strong></p>
+<ol>
+<li>Save in the game.</li>
+<li>Tap <strong>Pause → Return to library</strong>.</li>
+<li>Open <strong>⋮ → Game details</strong>.</li>
+<li>To send a save to another device, tap <strong>Export .sav</strong>.</li>
+<li>To receive a save, tap <strong>Import .sav</strong>.</li>
+<li>Select the file.</li>
+<li>If the app offers a saved state, tap <strong>Start without loading</strong>.</li>
+</ol>
+<p><strong>Restore previous save</strong> recovers the battery file from before the last import.
+If a game has no battery data or backup, the save controls can be absent.</p>
+<h3 id="cartridge-clocks">Cartridge clocks<a class="permalink" href="#cartridge-clocks" aria-label="Link to Cartridge clocks">#</a></h3>
+<p>MBC3 and MBC30 cartridges of types <code>$0F</code> and <code>$10</code> use a clock.
+vibeEmu stores the clock in the <a href="https://bgb.bircd.org/rtcsave.html">48-byte footer</a> of the battery file.
+Type <code>$13</code> stores RAM only.
+If the save has a clock footer, the player uses it before a separate <code>.rtc</code> file.
+The desktop player leaves the separate file intact.</p>
+<h3 id="save-states">Save states<a class="permalink" href="#save-states" aria-label="Link to Save states">#</a></h3>
+<p><strong>Caution.</strong> Loading a state restores the battery data and clock in that state.
+The next battery write can replace later progress.
+<a href="#transfer-a-battery-save">Copy the battery save</a> first.</p>
+<p>Disconnect serial accessories and stop pending connections.
+On desktop, select <strong>States → Save states</strong>.
+On Android, tap <strong>Pause → Save states</strong>.</p>
+<dl>
+<dt><strong>Quick save</strong> (F5)</dt>
+<dd>Writes the current machine to Quick.</dd>
+<dt><strong>Quick load</strong> (Shift+F5)</dt>
+<dd>Loads Quick and keeps the previous machine in Recovery.</dd>
+<dt><strong>Undo load</strong> (Ctrl+F5 or Command+F5)</dt>
+<dd>Exchanges the current machine and Recovery. Repeat to switch back.</dd>
+<dt><strong>Save / Load</strong></dt>
+<dd>Writes or reads one of ten numbered slots.</dd>
+<dt><strong>Export current state</strong></dt>
+<dd>Writes the current machine to a <code>.vstate</code> file.</dd>
+<dt><strong>Import and load</strong></dt>
+<dd>Loads a <code>.vstate</code> file and keeps the previous machine in Recovery.</dd>
+</dl>
+<p>Before a load, the player checks the file and saves the current machine to Recovery.
+If either operation fails, the game stays in its current state.
+Recovery survives a restart. The next successful load replaces it.</p>
+<p>Time in storage does not advance the clock in a state.
+The state does not contain the ROM, host paths, external devices or debugger settings.</p>
+<h3 id="state-selection">State selection<a class="permalink" href="#state-selection" aria-label="Link to State selection">#</a></h3>
+<p>The ROM bytes, hardware revision, boot image and Super Game Boy mode must match.
+A different filename alone does not change the desktop slots.
+Changing the ROM bytes changes the game identifier.
+A slot for another revision still contains a state.</p>
+<p>On Android, each library entry has independent slots.
+<strong>Resume saved game</strong> proposes the newest compatible Quick or numbered slot.
+For equal timestamps, Quick has priority, then the lowest slot number.
+<strong>Before last load</strong> selects Recovery. <strong>Start without loading</strong> uses the current battery save.</p>
+<h3 id="state-file-format">State file format<a class="permalink" href="#state-file-format" aria-label="Link to State file format">#</a></h3>
+<p>Version 1 has a 44-byte header followed by a JSON payload.
+The entire file can contain up to 16 MiB.</p>
+<div class="table" role="region" aria-label="Reference table" tabindex="0"><table>
+<thead>
+<tr>
+<th>Offset in bytes</th>
+<th>Length</th>
+<th>Contents</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>0</td>
+<td>8</td>
+<td>ASCII signature <code>VIBESTAT</code></td>
+</tr>
+<tr>
+<td>8</td>
+<td>4</td>
+<td>Unsigned version number, least significant byte first</td>
+</tr>
+<tr>
+<td>12</td>
+<td>32</td>
+<td>SHA-256 digest of the payload</td>
+</tr>
+<tr>
+<td>44</td>
+<td>Variable</td>
+<td>Machine state and identity data</td>
+</tr>
+</tbody>
+</table></div>
+<p>The loader checks the checksum, sizes, game identity and device state before it replaces the machine.
+See the <a href="https://github.com/vulcandth/vibeEmu/blob/main/crates/vibe-emu-core/src/save_state.rs">state codec</a> and <a href="https://github.com/vulcandth/vibeEmu/blob/main/crates/vibe-emu-core/src/state_store.rs">slot storage</a>.</p>
+<h2 id="serial-devices">Serial devices<a class="permalink" href="#serial-devices" aria-label="Link to Serial devices">#</a></h2>
+<p>The emulated console has one serial port.
+The link cable, printer and Mobile Adapter GB use that port.
+Select one device at a time.</p>
+<p>On desktop, open <strong>Tools → Peripherals</strong>.
+On Android, open <strong>Settings → Peripherals → Serial device</strong>.
+To use save states, disconnect the accessory and cancel pending connections.
+You can still save in the game while an accessory is connected.</p>
+<h3 id="network-link-cable">Network link cable<a class="permalink" href="#network-link-cable" aria-label="Link to Network link cable">#</a></h3>
+<p>The two-player cable connects two instances on desktop or Android.
+It uses the <a href="https://bgb.bircd.org/bgblink.html">BGB 1.4 protocol</a>.
+Either game can supply the serial clock.</p>
+<p><strong>Caution.</strong> Use a trusted network. The connection has no encryption or password.
+The first client to connect takes the available place.</p>
+<ol>
+<li>Open a compatible game on each device.</li>
+<li>Select <strong>Link Cable (Network)</strong> on desktop or <strong>Link cable</strong> on Android.</li>
+<li>On one device, select <strong>Listen</strong>.</li>
+<li>On the other device, enter the listener's local IP address and TCP port.</li>
+<li>Select <strong>Connect</strong>.</li>
+<li>Resume both games.</li>
+<li>Select the multiplayer mode in each game.</li>
+</ol>
+<p>The default TCP port is 5000.
+For two players on the same computer, use <code>127.0.0.1</code> and separate battery files.
+For different devices, use the network address of the listener.</p>
+<p><strong>Partner paused</strong> means the other player must resume.
+To keep your game paused independently on desktop, press <strong>P</strong>.
+A delayed reply can stop the picture temporarily. The menus remain available.</p>
+<p><strong>Disconnect</strong> ends the session.
+<strong>Stop listening</strong> and <strong>Cancel connection</strong> stop pending requests.
+Closing, replacing or restarting the game also disconnects the cable.</p>
+<h3 id="game-boy-printer">Game Boy Printer<a class="permalink" href="#game-boy-printer" aria-label="Link to Game Boy Printer">#</a></h3>
+<p>On desktop, select <strong>Game Boy Printer</strong> in <strong>Peripherals</strong>.
+On Android, open <strong>Print gallery</strong> and turn on <strong>Game Boy Printer</strong>.</p>
+<ol>
+<li>Use the print command in the game.</li>
+<li>Wait until the game finishes printing.</li>
+<li>Open <strong>Print gallery</strong> to view the picture.</li>
+</ol>
+<p>In the <a href="../get/#cloudrise">demo ROM</a>, press <strong>A</strong> to print a postcard.</p>
+<p>The printer produces a 160-pixel-wide image.
+It joins adjoining parts if the game leaves no gap.
+The image excludes blank paper feeds. Density affects the gray levels.
+The motor timing is approximate.</p>
+<p>A roll holds up to 4,608 rows.
+A reset, game change or disconnection starts another roll.
+A print can grow as the game sends more data.</p>
+<h3 id="print-gallery">Print gallery<a class="permalink" href="#print-gallery" aria-label="Link to Print gallery">#</a></h3>
+<p>On desktop, select <strong>Tools → Print gallery</strong> or click <strong>Printer</strong> in the status bar.
+On Android, open the gallery from the library or the pause menu.
+The gallery stays available without a game.</p>
+<div class="table" role="region" aria-label="Reference table" tabindex="0"><table>
+<thead>
+<tr>
+<th>Action</th>
+<th>Desktop</th>
+<th>Android</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Browse</td>
+<td>Arrow keys</td>
+<td>Tap a thumbnail</td>
+</tr>
+<tr>
+<td>Mark a favorite</td>
+<td><strong>Favorite</strong></td>
+<td>Heart</td>
+</tr>
+<tr>
+<td>Save a PNG</td>
+<td><strong>Export PNG</strong></td>
+<td><strong>Save image</strong></td>
+</tr>
+<tr>
+<td>Copy a picture</td>
+<td><strong>Copy image</strong></td>
+<td><strong>Copy</strong></td>
+</tr>
+<tr>
+<td>Send a picture</td>
+<td>Export a file</td>
+<td><strong>Share</strong></td>
+</tr>
+</tbody>
+</table></div>
+<p><strong>Caution.</strong> Deleting a print also deletes its PNG from the gallery.
+Export a copy first if you need it elsewhere.</p>
+<p>The desktop gallery uses the <strong>Print folder</strong> in <strong>Peripherals</strong>.
+Removing a game from the Android library keeps the prints.
+Export the pictures before you uninstall the Android app or clear its data.</p>
+<h3 id="mobile-adapter-gb">Mobile Adapter GB<a class="permalink" href="#mobile-adapter-gb" aria-label="Link to Mobile Adapter GB">#</a></h3>
+<p>This accessory connected a Game Boy to a mobile phone in Japan.
+Some games used a direct call. Others used Nintendo's Mobile System GB service.
+See <a href="../technical/#mobile-adapter-gb">the hardware photo, cable types and REON projects</a>.</p>
+<p>vibeEmu uses <a href="https://github.com/REONTeam/libmobile">libmobile</a> and the device's internet connection.
+You need a compatible game and a service for the selected function.
+For ordinary link cable play, use <a href="#network-link-cable">Network link cable</a>.</p>
+<ol>
+<li>Select <strong>Mobile Adapter</strong> on desktop or <strong>Mobile Adapter GB</strong> on Android.</li>
+<li>Enter the settings from the service operator.</li>
+<li>Select <strong>Apply and reconnect</strong> on desktop or <strong>Apply adapter settings</strong> on Android.</li>
+<li>Start the mobile function in the game.</li>
+</ol>
+<div class="table" role="region" aria-label="Reference table" tabindex="0"><table>
+<thead>
+<tr>
+<th>Setting</th>
+<th>Meaning</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Device color</td>
+<td>Adapter model that the game detects.</td>
+</tr>
+<tr>
+<td>Metering</td>
+<td>Billing mode that the adapter reports to the game.</td>
+</tr>
+<tr>
+<td>Primary and secondary DNS</td>
+<td>Numeric address of a name server. The default port is 53.</td>
+</tr>
+<tr>
+<td>P2P port</td>
+<td>Listening port for a direct call. The default is 1027.</td>
+</tr>
+<tr>
+<td>Relay</td>
+<td>Address of a relay for calls. The default port is 31227.</td>
+</tr>
+</tbody>
+</table></div>
+<p>For a custom port, use <code>192.0.2.1:31227</code> for IPv4 or <code>[2001:db8::1]:31227</code> for IPv6.
+These addresses illustrate the format.
+Clear the field to remove an override.</p>
+<p>The game initializes the adapter before a phone number appears.
+The adapter pauses with the console and remains connected through a reset.
+It supports TCP, DNS over UDP, direct calls and relays.
+It cannot open a general UDP connection.</p>
+<h2 id="desktop-debugger">Desktop debugger<a class="permalink" href="#desktop-debugger" aria-label="Link to Desktop debugger">#</a></h2>
+<p>The desktop debugger takes its main commands from <a href="https://bgb.bircd.org/">BGB</a>.
+Use the <a href="../debugger/">debugger walkthrough</a> to try the commands with the demo ROM.</p>
+<h3 id="develop">Develop<a class="permalink" href="#develop" aria-label="Link to Develop">#</a></h3>
+<p>Select <strong>View → Develop</strong> for the full workspace.
+In Play, use <strong>Tools</strong> to open one inspector in a separate window.
+Opening an inspector lets the game continue.</p>
+<p>Drag a tab to an edge to split the workspace.
+Drag it onto a tab bar to change groups.
+Double-click a tab to maximize its panel.
+Right-click for layout commands, including <strong>Open in separate window</strong>.
+Use <strong>View → Develop panels</strong> to reopen a panel.</p>
+<div class="table" role="region" aria-label="Reference table" tabindex="0"><table>
+<thead>
+<tr>
+<th>While the game runs</th>
+<th>Display</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Disassembly</td>
+<td>Last stopped instruction, or the first sample if you opened the panel during play.</td>
+</tr>
+<tr>
+<td>Registers, stack and memory</td>
+<td>Current values.</td>
+</tr>
+<tr>
+<td>Video and Sound Viewer</td>
+<td>Current picture data and audio samples.</td>
+</tr>
+<tr>
+<td>Event Viewer</td>
+<td>Recent frames when <strong>Live</strong> is on.</td>
+</tr>
+</tbody>
+</table></div>
+<p>Press <strong>F9</strong> to pause and update the instruction list.
+After a step, breakpoint, watchpoint or recording, click the game picture to resume.
+This also works in a separate <strong>Game preview</strong> window.
+After a manual pause, press <strong>P</strong> or <strong>F9</strong>.
+A locked CPU needs a reset or a jump.</p>
+<h3 id="execution-commands">Execution commands<a class="permalink" href="#execution-commands" aria-label="Link to Execution commands">#</a></h3>
+<p>Select an instruction in Disassembly first for commands that use the cursor.
+Use <strong>Command</strong> in place of <strong>Ctrl</strong> on macOS.</p>
+<dl>
+<dt><strong>Run or pause</strong> (F9)</dt>
+<dd>Continues from the current PC or stops a run.</dd>
+<dt><strong>Run ignoring breaks</strong> (Shift+F9)</dt>
+<dd>Skips breakpoints, watchpoints and exceptions for this run.</dd>
+<dt><strong>Step into</strong> (F7)</dt>
+<dd>Completes one instruction and any interrupt entry it triggers.</dd>
+<dt><strong>Step over</strong> (F3)</dt>
+<dd>Runs a taken <code>CALL</code> or <code>RST</code> through its return at the original stack depth. Otherwise it steps once.</dd>
+<dt><strong>Step out</strong> (F8)</dt>
+<dd>Runs until the current routine returns.</dd>
+<dt><strong>Next frame</strong> (Shift+F7)</dt>
+<dd>Runs to the next display frame boundary.</dd>
+<dt><strong>Run to cursor</strong> (F4)</dt>
+<dd>Executes the intervening code until the selected address or an earlier stop.</dd>
+<dt><strong>Run to cursor ignoring breaks</strong> (Shift+F4)</dt>
+<dd>Skips other break conditions until the target. A CPU lockup still stops execution.</dd>
+<dt><strong>Breakpoint</strong> (F2)</dt>
+<dd>Adds a breakpoint or switches its enabled state.</dd>
+<dt><strong>Breakpoint condition</strong> (Shift+F2)</dt>
+<dd>Opens the <a href="#breakpoint-conditions">condition editor</a>.</dd>
+<dt><strong>Go to</strong> (Ctrl+G)</dt>
+<dd>Pauses and selects an address or symbol.</dd>
+<dt><strong>Find</strong> (Ctrl+F)</dt>
+<dd>Opens memory search.</dd>
+<dt><strong>Reload symbols</strong> (Ctrl+Shift+L)</dt>
+<dd>Reads the symbol file again.</dd>
+</dl>
+<p>If the CPU sleeps, <strong>Step into</strong> waits up to 70,224 display dots for it to wake.
+It can stop at an interrupt vector before the first instruction there.
+<strong>Step over</strong> and <strong>Step out</strong> honor intermediate breakpoints and watchpoints.</p>
+<p><strong>Step out</strong> follows stack releases, <code>RET</code>, <code>RETI</code> and an immediate <code>POP HL</code> followed by <code>JP HL</code>.
+A stack change or a routine without a return can prevent a stop.
+Press <strong>F9</strong> to interrupt the run.</p>
+<h3 id="change-execution">Change execution<a class="permalink" href="#change-execution" aria-label="Link to Change execution">#</a></h3>
+<p><strong>Caution.</strong> These commands change the running machine without executing the intervening code.
+<a href="#save-states">Save a state</a> before you edit the machine.</p>
+<dl>
+<dt><strong>Jump to cursor</strong> (F6)</dt>
+<dd>Sets PC to the cursor address. Releases HALT, STOP or a CPU lockup.</dd>
+<dt><strong>Call cursor</strong> (Shift+F6)</dt>
+<dd>Pushes PC as a return address and jumps to the cursor. Requires two bytes of work or high RAM below SP.</dd>
+<dt><strong>Return</strong> (Ctrl+F8)</dt>
+<dd>Takes a return address from the stack and jumps there.</dd>
+</dl>
+<p>These commands do not advance the device clocks.</p>
+<h3 id="addresses-and-symbols">Addresses and symbols<a class="permalink" href="#addresses-and-symbols" aria-label="Link to Addresses and symbols">#</a></h3>
+<p>Address fields use hexadecimal.
+The part before the colon selects the mapping.</p>
+<div class="table" role="region" aria-label="Reference table" tabindex="0"><table>
+<thead>
+<tr>
+<th>Input</th>
+<th>Meaning</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>0224</code></td>
+<td>Address <code>$0224</code> in the current mapping.</td>
+</tr>
+<tr>
+<td><code>02:4005</code></td>
+<td>Address <code>$4005</code> in ROM bank <code>$02</code>.</td>
+</tr>
+<tr>
+<td><code>*:4005</code></td>
+<td>Address <code>$4005</code> in any mapping.</td>
+</tr>
+<tr>
+<td><code>BOOT:0000</code></td>
+<td>Address zero in the boot ROM.</td>
+</tr>
+<tr>
+<td><code>rSCX</code> or <code>SCX</code></td>
+<td>Horizontal scroll register at <code>$FF43</code>.</td>
+</tr>
+</tbody>
+</table></div>
+<p>Put an <a href="https://rgbds.gbdev.io/docs/v1.0.4">RGBDS</a> symbol file next to the ROM.
+Use the same base name, such as <code>game.sym</code> and <code>game.gb</code>.
+The following linker command creates both files from <code>game.o</code>.</p>
+<pre><code class="language-sh">rgblink -n game.sym -o game.gb game.o
+</code></pre>
+<p>After a rebuild, select <strong>Debug → Reload symbols</strong>.
+The debugger can set a breakpoint in an inactive ROM bank.
+Memory and Disassembly show only the active mapping.</p>
+<p><a href="https://rgbds.gbdev.io/docs/v1.0.4/rgblink.1">RGBLINK with <code>-w</code></a> places all 8 KiB of work RAM in WRAM0.
+For addresses <code>$D000</code> through <code>$DFFF</code>, vibeEmu accepts bank <code>00</code> symbols when physical bank <code>01</code> is active.
+A matching symbol for bank <code>01</code> has priority.</p>
+<h3 id="disassembly">Disassembly<a class="permalink" href="#disassembly" aria-label="Link to Disassembly">#</a></h3>
+<p>Global labels start at the left edge.
+Local labels have a small indent. Select the instruction below a label to set a breakpoint.
+The <code>&gt;</code> marker shows the program counter.
+After an access, <code>!</code> marks the instruction that caused it when that instruction is known.</p>
+<div class="table" role="region" aria-label="Reference table" tabindex="0"><table>
+<thead>
+<tr>
+<th>Keys</th>
+<th>Action</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Up / Down</td>
+<td>Select an instruction.</td>
+</tr>
+<tr>
+<td>Enter / Right</td>
+<td>Follow a code or data operand.</td>
+</tr>
+<tr>
+<td>Left</td>
+<td>Return to the previous address.</td>
+</tr>
+<tr>
+<td>Home / End</td>
+<td>Select the first or last row.</td>
+</tr>
+<tr>
+<td>Escape</td>
+<td>Release keyboard focus.</td>
+</tr>
+</tbody>
+</table></div>
+<p><strong>Columns</strong> controls the address, bank prefix, instruction bytes and value hints.
+Hidden columns release space for the remaining text.
+Point to an instruction while paused to see its address and bytes.
+<strong>Show all</strong> restores the defaults.</p>
+<h2 id="breakpoint-conditions">Breakpoint conditions<a class="permalink" href="#breakpoint-conditions" aria-label="Link to Breakpoint conditions">#</a></h2>
+<p>A breakpoint tests the machine before the CPU executes the instruction.
+An empty condition stops on every visit.</p>
+<ol>
+<li>Select an instruction.</li>
+<li>Press <strong>Shift+F2</strong>.</li>
+<li>Enter a comparison in <strong>Break if</strong>.</li>
+<li>Select <strong>Apply</strong>.</li>
+</ol>
+<p>Use <strong>Condition syntax</strong> to view the reference in the editor.
+If a label starts at the exact address and the bank is unambiguous, the title includes its name.
+To edit a rule in the list, select <strong>if</strong>. Editing a disabled rule leaves it disabled.</p>
+<p><strong>F2</strong> switches a breakpoint on or off without deleting its condition.
+After a breakpoint, <strong>Run</strong> lets the CPU execute the instruction once.
+The rule can stop the CPU again on its next visit.</p>
+<h3 id="syntax">Syntax<a class="permalink" href="#syntax" aria-label="Link to Syntax">#</a></h3>
+<pre><code class="language-text">source comparison number
+source &amp; mask comparison number
+</code></pre>
+<p>The mask is optional.
+Use <code>&amp;&amp;</code> between comparisons when all of them must match.
+A condition can have up to 256 characters.</p>
+<pre><code class="language-text">LY = 123 &amp;&amp; A &amp; %11 = 1
+</code></pre>
+<p>The first comparison selects scanline 123.
+The second selects the low two bits of A and compares them with binary <code>01</code>.
+For example, <code>A = $05</code> satisfies the second comparison. <code>A = $06</code> does not.</p>
+<h3 id="integer-literals">Integer literals<a class="permalink" href="#integer-literals" aria-label="Link to Integer literals">#</a></h3>
+<p>A bare number is decimal. These forms follow the <a href="https://rgbds.gbdev.io/docs/v1.0.4/rgbasm.5#Numeric_literals">RGBASM integer prefixes</a>.</p>
+<div class="table" role="region" aria-label="Reference table" tabindex="0"><table>
+<thead>
+<tr>
+<th>Base</th>
+<th>Prefix</th>
+<th>Examples for the value 13</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Decimal</td>
+<td>None</td>
+<td><code>13</code></td>
+</tr>
+<tr>
+<td>Hexadecimal</td>
+<td><code>$</code> or <code>0x</code></td>
+<td><code>$0D</code>, <code>0x0d</code></td>
+</tr>
+<tr>
+<td>Binary</td>
+<td><code>%</code> or <code>0b</code></td>
+<td><code>%0000_1101</code>, <code>0b1101</code></td>
+</tr>
+<tr>
+<td>Octal</td>
+<td><code>&amp;</code> or <code>0o</code></td>
+<td><code>&amp;15</code>, <code>0o15</code></td>
+</tr>
+</tbody>
+</table></div>
+<p>Letter case does not affect the result.
+Use underscores to separate groups of digits.
+The first character after a prefix must be a digit for that base.</p>
+<p>These rules apply to comparisons, masks and addresses inside conditions.
+<code>[1234]</code> reads address 1234 in decimal. <code>[$1234]</code> reads address 4660 in decimal.
+The separate <a href="#addresses-and-symbols">address field</a> always uses hexadecimal, including <code>00:0224</code>.</p>
+<h3 id="sources">Sources<a class="permalink" href="#sources" aria-label="Link to Sources">#</a></h3>
+<div class="table" role="region" aria-label="Reference table" tabindex="0"><table>
+<thead>
+<tr>
+<th>Input</th>
+<th>Value</th>
+<th>Maximum</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>A</code>, <code>F</code>, <code>B</code>, <code>C</code>, <code>D</code>, <code>E</code>, <code>H</code>, <code>L</code></td>
+<td>CPU register</td>
+<td>255</td>
+</tr>
+<tr>
+<td><code>AF</code>, <code>BC</code>, <code>DE</code>, <code>HL</code>, <code>SP</code>, <code>PC</code></td>
+<td>Pair, stack pointer or program counter</td>
+<td>65535</td>
+</tr>
+<tr>
+<td><code>IME</code></td>
+<td>Interrupt master enable</td>
+<td>1</td>
+</tr>
+<tr>
+<td><code>LY</code>, <code>rLY</code>, <code>[LY]</code></td>
+<td>Byte in the named I/O register</td>
+<td>255</td>
+</tr>
+<tr>
+<td><code>[$FF44]</code></td>
+<td>Byte at a fixed address</td>
+<td>255</td>
+</tr>
+<tr>
+<td><code>[HL]</code>, <code>[SP]</code></td>
+<td>Byte at the address in a 16-bit register</td>
+<td>255</td>
+</tr>
+</tbody>
+</table></div>
+<p>The comparison value and mask must fit the source.
+Bracketed reads do not change the machine or trigger watchpoints.
+<code>LY</code>, <code>rLY</code>, <code>[LY]</code> and <code>[$FF44]</code> all read the current scanline.</p>
+<h3 id="operators">Operators<a class="permalink" href="#operators" aria-label="Link to Operators">#</a></h3>
+<div class="table" role="region" aria-label="Reference table" tabindex="0"><table>
+<thead>
+<tr>
+<th>Operator</th>
+<th>Meaning</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>=</code> or <code>==</code></td>
+<td>Equal</td>
+</tr>
+<tr>
+<td><code>!=</code></td>
+<td>Unequal</td>
+</tr>
+<tr>
+<td><code>&lt;</code> or <code>&lt;=</code></td>
+<td>Less than, or less than or equal to</td>
+</tr>
+<tr>
+<td><code>&gt;</code> or <code>&gt;=</code></td>
+<td>Greater than, or greater than or equal to</td>
+</tr>
+<tr>
+<td><code>&amp;</code></td>
+<td>Bitwise AND of the source and an unsigned mask before comparison</td>
+</tr>
+<tr>
+<td><code>&amp;&amp;</code></td>
+<td>Logical AND of complete comparisons</td>
+</tr>
+</tbody>
+</table></div>
+<p>In <code>A &amp; &amp;17 = 1</code>, the first ampersand applies the mask. The second begins an octal number.
+The space between them is necessary.
+The editor does not accept OR, arithmetic, parentheses or a register on the right.</p>
+<h3 id="examples">Examples<a class="permalink" href="#examples" aria-label="Link to Examples">#</a></h3>
+<div class="table" role="region" aria-label="Reference table" tabindex="0"><table>
+<thead>
+<tr>
+<th>Condition</th>
+<th>Stop when</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>F &amp; $80 != 0</code></td>
+<td>The zero flag is set.</td>
+</tr>
+<tr>
+<td><code>SP &lt; $D000</code></td>
+<td>The stack pointer is below <code>$D000</code>.</td>
+</tr>
+<tr>
+<td><code>[HL] != 0 &amp;&amp; [$C000] = 42</code></td>
+<td>The byte at HL is nonzero and the byte at <code>$C000</code> equals 42.</td>
+</tr>
+<tr>
+<td><code>LY = 123 &amp;&amp; A &amp; %11 = 1</code></td>
+<td>The scanline is 123 and the low two bits of A are 01.</td>
+</tr>
+</tbody>
+</table></div>
+<p><a class="inspect" href="../screens/condition-syntax.png">Open the condition editor screenshot</a> · <a href="../debugger/#stop-on-one-scanline">Follow a write in the debugger</a></p>
+<h2 id="memory-and-watchpoints">Memory and watchpoints<a class="permalink" href="#memory-and-watchpoints" aria-label="Link to Memory and watchpoints">#</a></h2>
+<h3 id="memory-editor">Memory editor<a class="permalink" href="#memory-editor" aria-label="Link to Memory editor">#</a></h3>
+<p>The Memory panel shows bytes in the current CPU mapping.
+Use <strong>Ctrl+F</strong> on Windows and Linux or <strong>Command+F</strong> on macOS to search.
+<strong>Find</strong> selects the matching bytes.</p>
+<div class="table" role="region" aria-label="Reference table" tabindex="0"><table>
+<thead>
+<tr>
+<th>Control</th>
+<th>Action</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Arrow keys</td>
+<td>Move by a byte or a row.</td>
+</tr>
+<tr>
+<td>Home / End</td>
+<td>Go to the first or last byte in the row.</td>
+</tr>
+<tr>
+<td>Page Up / Page Down</td>
+<td>Move one page in the current column.</td>
+</tr>
+<tr>
+<td>Shift with navigation or a click</td>
+<td>Extend the selection.</td>
+</tr>
+<tr>
+<td>Ctrl+C or Command+C</td>
+<td>Copy the bytes in address order.</td>
+</tr>
+<tr>
+<td><strong>Copy as text</strong></td>
+<td>Copy printable ASCII. A period replaces each nonprinting byte.</td>
+</tr>
+<tr>
+<td><strong>Watch</strong></td>
+<td>Prepare a watchpoint for the selected bytes.</td>
+</tr>
+</tbody>
+</table></div>
+<p><strong>Caution.</strong> An edit changes the running machine.
+Save a state before you change memory or registers.</p>
+<ol>
+<li>Pause the game.</li>
+<li>Double-click the byte or register.</li>
+<li>Enter a hexadecimal value.</li>
+<li>Press <strong>Enter</strong> to apply the value or <strong>Escape</strong> to cancel.</li>
+</ol>
+<h3 id="code-and-data">Code and data<a class="permalink" href="#code-and-data" aria-label="Link to Code and data">#</a></h3>
+<p>To display a table in a bank of ROM, pause the game.
+Select the bytes in Memory.
+Right-click and select <strong>Mark as data</strong>.</p>
+<p>Disassembly shows <code>db</code> directives for those bytes.
+An instruction that would extend into the marked range also appears as data.
+The mark stays with the physical bank and does not modify the ROM.
+<strong>Clear data mark</strong> removes the annotation. A reload clears all marks.</p>
+<h3 id="watchpoints">Watchpoints<a class="permalink" href="#watchpoints" aria-label="Link to Watchpoints">#</a></h3>
+<p>A watchpoint stops execution after a matching access.
+Unlike a code breakpoint, it can cover a range of addresses.</p>
+<ol>
+<li>Select <strong>Tools → Watchpoints</strong>.</li>
+<li>Enter a hexadecimal address, a range such as <code>C000-C01F</code> or a symbol.</li>
+<li>Select <strong>Read</strong>, <strong>Write</strong>, <strong>Execute</strong> or <strong>Jump</strong>.</li>
+<li>For a specific byte, enter a hexadecimal <strong>Value</strong>. For <strong>Jump</strong>, leave <strong>Value</strong> empty.</li>
+<li>Select <strong>Add</strong>.</li>
+</ol>
+<p>Both endpoints count. The range applies to every bank.
+For <strong>Execute</strong>, <strong>Value</strong> matches the opcode.
+For example, address <code>FF43</code>, <strong>Write</strong> and value <code>01</code> catch a write of 1 to the scroll register.</p>
+<p>Select a row and press <strong>Space</strong> to switch the rule on or off.
+Press <strong>Enter</strong> to open its address in Memory.
+<strong>Update</strong> keeps the enabled state. <strong>Add copy</strong> makes a separate enabled rule.
+<strong>New</strong> clears the input fields. <strong>Delete</strong> removes the selected rule.</p>
+<h3 id="hardware-exceptions">Hardware exceptions<a class="permalink" href="#hardware-exceptions" aria-label="Link to Hardware exceptions">#</a></h3>
+<p>Open <strong>Debug → Exceptions</strong> or <strong>Settings → Exceptions</strong>.
+Each switch applies across games.</p>
+<div class="table" role="region" aria-label="Reference table" tabindex="0"><table>
+<thead>
+<tr>
+<th>Group</th>
+<th>Checks</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>CPU</td>
+<td><code>LD B,B</code> (<code>$40</code>), a HALT bug or an invalid opcode.</td>
+</tr>
+<tr>
+<td>Memory</td>
+<td>Unwritten RAM, echo RAM, locked cartridge RAM or an unusual cartridge controller write.</td>
+</tr>
+<tr>
+<td>Sprite memory</td>
+<td>Blocked OAM access, a bus conflict during sprite DMA, or a 16-bit increment or decrement in <code>$FE00–$FEFF</code>.</td>
+</tr>
+<tr>
+<td>Display</td>
+<td>Blocked video RAM access or LCD shutdown outside vertical blanking.</td>
+</tr>
+<tr>
+<td>Super Game Boy</td>
+<td>Start of a packet while the Super Game Boy receiver is active.</td>
+</tr>
+</tbody>
+</table></div>
+<p>For a source marker, insert <code>ld b,b</code> in the assembly code.
+Enable <strong>LD B,B ($40)</strong> and run the rebuilt ROM.
+The instruction leaves B unchanged.
+Click a stop message to review the check or right-click to disable it.</p>
+<p><strong>Uninitialized RAM read</strong> tracks individual bytes of work RAM, high RAM and OAM.
+Enable it before the game starts, or reset the game after you enable it.
+Loading a state suspends this check until the next reset.</p>
+<p>A blocked write can leave the byte unchanged. The message reports the value on the bus.
+Invalid opcodes lock the CPU even when their check is off.
+See <a href="#change-execution">Change execution</a> to recover after you correct the instruction.</p>
+<h2 id="event-viewer">Event Viewer<a class="permalink" href="#event-viewer" aria-label="Link to Event Viewer">#</a></h2>
+<p>The <a href="https://emulicious.net/">Emulicious</a> Event Viewer inspired this tool.
+Select <strong>Tools → Event Viewer</strong> on desktop.
+Use <strong>Chart</strong> and <strong>Events</strong> to change views in a narrow window.</p>
+<h3 id="read-the-chart">Read the chart<a class="permalink" href="#read-the-chart" aria-label="Link to Read the chart">#</a></h3>
+<p>One dot is one tick of the display clock.
+A frame contains 154 scanlines of 456 dots each.
+A double-speed CPU does not change the duration of a dot.</p>
+<p>The horizontal axis gives the dot in the scanline.
+The vertical axis gives the scanline.
+The picture shows when pixels appeared.
+An interruption in a row can indicate a delay in fetching a pixel.</p>
+<p>The chart uses the LCD position at the time of each bus access.
+Some pixel times come from calculations for scrolling, window and sprite delays.
+Point to a pixel to check the timing source.</p>
+<div class="table" role="region" aria-label="Reference table" tabindex="0"><table>
+<thead>
+<tr>
+<th>Control</th>
+<th>Effect</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Wheel / drag</td>
+<td>Zoom / move the chart.</td>
+</tr>
+<tr>
+<td>Click a mark or a row</td>
+<td>Select the event and hold the live view.</td>
+</tr>
+<tr>
+<td>Alt+click or Option+click</td>
+<td>Select a dot even when an event is nearby.</td>
+</tr>
+<tr>
+<td>Double-click / Enter</td>
+<td>Open the instruction if the event has a PC.</td>
+</tr>
+<tr>
+<td>Up / Down</td>
+<td>Select the previous or next visible event.</td>
+</tr>
+<tr>
+<td>Home / End</td>
+<td>Select the first or last visible event.</td>
+</tr>
+<tr>
+<td><strong>Live</strong></td>
+<td>Return to current events.</td>
+</tr>
+</tbody>
+</table></div>
+<h3 id="trace-a-register-write">Trace a register write<a class="permalink" href="#trace-a-register-write" aria-label="Link to Trace a register write">#</a></h3>
+<ol>
+<li>Select <strong>Live</strong>.</li>
+<li>Select <strong>Writes</strong>.</li>
+<li>Enter <code>SCX</code> in the register filter.</li>
+<li>Select a row.</li>
+<li>Compare the old and new values.</li>
+<li>Double-click the row to open the instruction.</li>
+</ol>
+<p>The stop for a watchpoint or exception occurs at the end of the CPU step.
+Right-click its message and select <strong>Show stop in Event Viewer</strong>.
+A diamond marks the <strong>Break</strong> row when the LCD is on.
+Look before this row for the bus access.
+With the LCD off, the row has a time but no chart position.</p>
+<h3 id="measure-an-interval">Measure an interval<a class="permalink" href="#measure-an-interval" aria-label="Link to Measure an interval">#</a></h3>
+<ol>
+<li>Select the first event.</li>
+<li>Select <strong>Set start</strong> or use <strong>Shift+click</strong> on the event.</li>
+<li>Select another event.</li>
+</ol>
+<p>The signed difference uses display dots and includes time with the LCD off.
+<strong>Clear start</strong> removes the reference point.</p>
+<h3 id="record-and-export">Record and export<a class="permalink" href="#record-and-export" aria-label="Link to Record and export">#</a></h3>
+<p>The Event Viewer and Profiler share one recording.
+Starting a new recording replaces the previous one.
+Export any results that you need first.</p>
+<ol>
+<li>Select a duration.</li>
+<li>For ROM reads, enter a hexadecimal range such as <code>0200-023F</code> in <strong>Include</strong>.</li>
+<li>To stop execution at the end, select <strong>Pause at end</strong>.</li>
+<li>Select <strong>Record</strong>.</li>
+</ol>
+<p>A breakpoint can end the recording early.
+<strong>Live</strong> retains two frames. A recording retains up to eight recent event frames.
+The profile covers the entire recording.</p>
+<p>Enable <strong>Reads</strong> to see the recorded ROM accesses.
+A filter cannot recover an event outside the capture range.
+<strong>Export CSV</strong> writes the filtered selection or all retained event frames.
+The <code>break_rule</code> field gives the exception key or watchpoint ID.
+The <code>irq_entry_dots</code> field gives the duration of interrupt entry.</p>
+<h2 id="profiler">Profiler<a class="permalink" href="#profiler" aria-label="Link to Profiler">#</a></h2>
+<p>Select <strong>Tools → Profiler</strong>.
+Select the recording length and press <strong>Record</strong>.
+Use <strong>Options</strong> in a narrow panel for the recording settings and CSV export.</p>
+<h3 id="read-a-profile">Read a profile<a class="permalink" href="#read-a-profile" aria-label="Link to Read a profile">#</a></h3>
+<div class="table" role="region" aria-label="Reference table" tabindex="0"><table>
+<thead>
+<tr>
+<th>View or column</th>
+<th>Meaning</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><strong>Routines</strong></td>
+<td>Execution grouped by entry point.</td>
+</tr>
+<tr>
+<td><strong>Self</strong></td>
+<td>Time spent in instructions of the selected routine.</td>
+</tr>
+<tr>
+<td><strong>Total</strong></td>
+<td>Time in the routine and the routines it called. Nested totals overlap.</td>
+</tr>
+<tr>
+<td><strong>Call tree</strong></td>
+<td>Individual paths from each root through the calls.</td>
+</tr>
+<tr>
+<td><strong>Callers</strong></td>
+<td>Call sites and their targets.</td>
+</tr>
+<tr>
+<td><strong>IRQ dots</strong></td>
+<td>Interrupt entry time, separate from instruction and idle time.</td>
+</tr>
+</tbody>
+</table></div>
+<p>Point to the instruction count for the time breakdown.
+Time in HALT contributes to elapsed time.
+An interrupt handler starts a separate path by default.
+Select <strong>Nest IRQs</strong> before recording to include handlers under the interrupted routine.</p>
+<p>Select a row and press <strong>Enter</strong> to open the code.
+In an unfiltered call tree, use <strong>Right</strong> to expand a branch and <strong>Left</strong> to collapse it.
+<strong>Inspect routine</strong> shows instructions, callers and direct callees.
+<strong>Back</strong> restores the previous selection and filter.</p>
+<p>The profiler infers calls from executed instructions.
+A stack switch, a jump between routines or a nonstandard return can change the inferred path.
+Use the instruction counts and timing intervals to check it.</p>
+<h3 id="timing-intervals">Timing intervals<a class="permalink" href="#timing-intervals" aria-label="Link to Timing intervals">#</a></h3>
+<ol>
+<li>Open <strong>Profiler → Timing</strong>.</li>
+<li>Enter the start and end addresses or symbols.</li>
+<li>Select <strong>Add interval</strong>.</li>
+<li>Select <strong>Record</strong>.</li>
+</ol>
+<p>The interval includes the start instruction. It ends before the end instruction.
+An interval that ends at a return therefore excludes the return itself.
+Use the same address twice to time successive visits to a loop.
+A start without a matching end gives no sample.</p>
+<p>Compare the minimum, mean and maximum times.
+Interrupts and waits can increase the elapsed time.
+<a href="../debugger/#measure-a-routine">Follow a routine in the example recording</a>.</p>
+<h2 id="graphics-and-sound-inspectors">Graphics and sound inspectors<a class="permalink" href="#graphics-and-sound-inspectors" aria-label="Link to Graphics and sound inspectors">#</a></h2>
+<h3 id="video-memory">Video memory<a class="permalink" href="#video-memory" aria-label="Link to Video memory">#</a></h3>
+<p>Open <strong>Tools → VRAM viewer</strong> or the <strong>Video</strong> tab.
+Use the arrow keys to select a cell.
+<strong>Home</strong> and <strong>End</strong> select the first and last cells.
+<strong>Details</strong> opens the selected item when the panel cannot show both the grid and preview.</p>
+<div class="table" role="region" aria-label="Reference table" tabindex="0"><table>
+<thead>
+<tr>
+<th>Tab</th>
+<th>Data and controls</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><strong>BG map</strong></td>
+<td>Background, window or fixed tile map. <strong>Auto</strong> follows the LCDC addressing mode.</td>
+</tr>
+<tr>
+<td><strong>Tiles</strong></td>
+<td>Pattern data in both video banks on Color hardware. Select a reference to return to a map or sprite.</td>
+</tr>
+<tr>
+<td><strong>OAM</strong></td>
+<td>All 40 sprite entries. Click the same point again to select another overlapping sprite.</td>
+</tr>
+<tr>
+<td><strong>Palettes</strong></td>
+<td>Color strips. <strong>Copy hex</strong> copies the displayed color. <strong>Copy RGB555</strong> copies the 15-bit Color value.</td>
+</tr>
+</tbody>
+</table></div>
+<p><strong>Viewport</strong> outlines the area at SCX and SCY, including wraparound.
+If the game changes scrolling within a frame, the map can differ from the final picture.
+Double-click a map cell or press <strong>Enter</strong> to select its tile.</p>
+<p>The inspector does not switch hardware banks.
+<strong>Show in memory</strong> requires a mapped bank.
+An OAM entry can exist even when sprite priority, transparency or the scanline limit hides its pixels.
+Sprite color zero is transparent.</p>
+<h3 id="sound-viewer">Sound Viewer<a class="permalink" href="#sound-viewer" aria-label="Link to Sound Viewer">#</a></h3>
+<p>Open <strong>Tools → Sound Viewer</strong>.
+The four graphs show Pulse 1, Pulse 2, Wave and Noise before stereo routing and volume.
+A muted channel can still have a waveform.</p>
+<p>Select <strong>Solo</strong> to hear one channel. Select it again to restore the mix.
+<strong>Mute</strong> changes only the output.
+<strong>Reset mix</strong> or closing the viewer clears the listening controls.</p>
+<div class="table" role="region" aria-label="Reference table" tabindex="0"><table>
+<thead>
+<tr>
+<th>Control</th>
+<th>Effect</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Sample count</td>
+<td>Selects a window of 128 to 4096 samples.</td>
+</tr>
+<tr>
+<td>Click or drag on a graph</td>
+<td>Freezes all channels at the same time.</td>
+</tr>
+<tr>
+<td>Left / Right</td>
+<td>Moves by one sample.</td>
+</tr>
+<tr>
+<td>Page Up / Page Down</td>
+<td>Moves by 64 samples.</td>
+</tr>
+<tr>
+<td>Home / End</td>
+<td>Selects the oldest or newest sample.</td>
+</tr>
+<tr>
+<td>Clear <strong>Freeze</strong></td>
+<td>Resumes the live display.</td>
+</tr>
+</tbody>
+</table></div>
+<p>Right-click a graph to inspect the channel registers, watch writes or filter the Event Viewer.
+For Wave, <strong>Show wave RAM</strong> opens the 16 bytes that contain 32 four-bit samples.</p>
+<h2 id="command-line">Command line<a class="permalink" href="#command-line" aria-label="Link to Command line">#</a></h2>
+<p>Use the desktop executable or run the package with Cargo.
+Put emulator options after the second <code>--</code> in a Cargo command.</p>
+<pre><code class="language-sh">cargo run --release -p vibe-emu-ui -- game.gbc --model cgb --debug
+</code></pre>
+<p>The examples use <code>vibeEmu</code> for the packaged executable.
+On Linux, use <code>./vibeEmu</code> from its directory.
+A local Cargo build produces <code>vibe-emu-ui</code>.</p>
+<h3 id="startup-options">Startup options<a class="permalink" href="#startup-options" aria-label="Link to Startup options">#</a></h3>
+<dl>
+<dt><code>--help</code> or <code>-h</code></dt>
+<dd>Lists the command options.</dd>
+<dt><code>--model NAME</code></dt>
+<dd>Selects a <a href="#models">hardware model</a>.</dd>
+<dt><code>--dmg</code></dt>
+<dd>Forces the original Game Boy.</dd>
+<dt><code>--cgb</code></dt>
+<dd>Forces Game Boy Color.</dd>
+<dt><code>--dmg-neutral</code></dt>
+<dd>Uses a neutral grayscale palette for monochrome games.</dd>
+<dt><code>--bootrom PATH</code></dt>
+<dd>Selects a boot ROM for the game hardware.</dd>
+<dt><code>--sgb-bootrom PATH</code></dt>
+<dd>Selects the boot ROM for a separate initial Super Game Boy border.</dd>
+<dt><code>--skip-boot</code></dt>
+<dd>Skips all boot ROMs for this run, including the separate border startup.</dd>
+<dt><code>--debug</code></dt>
+<dd>Opens Develop and pauses before the first instruction.</dd>
+<dt><code>--keybinds PATH</code></dt>
+<dd>Reads desktop key assignments from the specified file.</dd>
+<dt><code>--log-level LEVEL</code></dt>
+<dd>Selects <code>off</code>, <code>error</code>, <code>warn</code>, <code>info</code>, <code>debug</code> or <code>trace</code>.</dd>
+</dl>
+<p>Use only one of <code>--model</code>, <code>--dmg</code> and <code>--cgb</code>.
+The <code>--skip-boot</code> option excludes both boot ROM file options.</p>
+<h3 id="headless-execution">Headless execution<a class="permalink" href="#headless-execution" aria-label="Link to Headless execution">#</a></h3>
+<pre><code class="language-sh">vibeEmu game.gb --headless --frames 120
+</code></pre>
+<dl>
+<dt><code>--headless</code></dt>
+<dd>Runs the ROM without a window or audio output. Requires a ROM path.</dd>
+<dt><code>--frames COUNT</code></dt>
+<dd>Sets the frame count. The default is 600.</dd>
+<dt><code>--seconds COUNT</code></dt>
+<dd>Sets the emulated duration in whole seconds. Takes priority over the frame count.</dd>
+<dt><code>--cycles COUNT</code></dt>
+<dd>Has no effect. Use <code>--frames</code> or <code>--seconds</code>.</dd>
+</dl>
+<p>The player rounds the duration up to a whole frame at the selected model's clock rate.
+A headless run skips the built-in startup animation.
+It still uses configured boot files unless you select <code>--skip-boot</code>.</p>
+<h3 id="mobile-adapter-options">Mobile Adapter options<a class="permalink" href="#mobile-adapter-options" aria-label="Link to Mobile Adapter options">#</a></h3>
+<pre><code class="language-sh">vibeEmu game.gbc --headless --mobile --mobile-relay 127.0.0.1:31227
+</code></pre>
+<p>This example assumes a relay on the same computer.
+Use the <a href="#mobile-adapter-gb">service operator's settings</a> for a remote relay.</p>
+<dl>
+<dt><code>--mobile</code></dt>
+<dd>Attaches the adapter. A headless run prints the assigned number when available.</dd>
+<dt><code>--mobile-config PATH</code></dt>
+<dd>Selects the adapter profile. The default filename is <code>mobile.config</code>.</dd>
+<dt><code>--mobile-device NAME</code></dt>
+<dd>Selects <code>blue</code>, <code>red</code>, <code>yellow</code> or <code>green</code>.</dd>
+<dt><code>--mobile-unmetered</code></dt>
+<dd>Selects unmetered service. Use <code>--mobile-unmetered=false</code> for metered service.</dd>
+<dt><code>--mobile-dns1 ADDRESS</code></dt>
+<dd>Sets the primary DNS server.</dd>
+<dt><code>--mobile-dns2 ADDRESS</code></dt>
+<dd>Sets the secondary DNS server.</dd>
+<dt><code>--mobile-relay ADDRESS</code></dt>
+<dd>Sets the relay address.</dd>
+<dt><code>--mobile-p2p-port PORT</code></dt>
+<dd>Sets the listening port for direct calls.</dd>
+<dt><code>--mobile-diag</code></dt>
+<dd>Has no effect. Use <code>--log-level</code>.</dd>
+</dl>
+<h2 id="files-and-diagnostics">Files and diagnostics<a class="permalink" href="#files-and-diagnostics" aria-label="Link to Files and diagnostics">#</a></h2>
+<h3 id="desktop-profile">Desktop profile<a class="permalink" href="#desktop-profile" aria-label="Link to Desktop profile">#</a></h3>
+<div class="table" role="region" aria-label="Reference table" tabindex="0"><table>
+<thead>
+<tr>
+<th>Platform</th>
+<th>Default folder</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Windows</td>
+<td><code>%APPDATA%\vibeemu</code></td>
+</tr>
+<tr>
+<td>macOS</td>
+<td><code>~/Library/Application Support/vibeEmu</code></td>
+</tr>
+<tr>
+<td>Linux</td>
+<td><code>~/.config/vibeemu</code></td>
+</tr>
+</tbody>
+</table></div>
+<p>The profile contains <code>ui.toml</code>, <code>keybinds.toml</code>, <code>states/</code> and <code>crashes/</code>.
+The game folder normally contains the battery save, the symbol file and <code>screenshots/</code>.</p>
+<p>On Linux, <code>XDG_CONFIG_HOME</code> selects the configuration root.
+<code>XDG_DATA_HOME</code> selects the data root for <code>mobile.config</code>.
+The default data folder is <code>~/.local/share/vibeemu</code>.
+On macOS, an existing profile in the Unix configuration folder stays in use.</p>
+<h3 id="logs-and-crash-reports">Logs and crash reports<a class="permalink" href="#logs-and-crash-reports" aria-label="Link to Logs and crash reports">#</a></h3>
+<p>Release builds start with logging off. Debug builds start at <code>info</code>.
+The <code>RUST_LOG</code> environment variable takes priority over <code>--log-level</code>.</p>
+<pre><code class="language-sh">vibeEmu game.gb --headless --frames 60 --log-level info
+</code></pre>
+<p>After a desktop crash, check <code>crashes/</code> for a text report.
+If the app cannot write there, check <code>vibeemu-crashes</code> in the system temporary directory.
+Review paths and personal information before you share a report.</p>
+<h3 id="troubleshooting">Troubleshooting<a class="permalink" href="#troubleshooting" aria-label="Link to Troubleshooting">#</a></h3>
+<div class="table" role="region" aria-label="Reference table" tabindex="0"><table>
+<thead>
+<tr>
+<th>Symptom</th>
+<th>Check</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Game starts with different colors</td>
+<td>Check the model and the selected palette. A Color startup can set colors for a monochrome game.</td>
+</tr>
+<tr>
+<td>No sound</td>
+<td>Set the speed to 100%. Check volume and the Sound Viewer mix.</td>
+</tr>
+<tr>
+<td>Missing Super Game Boy border</td>
+<td>Check cartridge support, the model and border visibility. Try <a href="#super-game-boy-borders">initial border mode</a>.</td>
+</tr>
+<tr>
+<td>Save state unavailable</td>
+<td>Disconnect serial devices. Check the ROM, hardware revision, boot image and Super Game Boy mode.</td>
+</tr>
+<tr>
+<td>Imported battery save appears unchanged</td>
+<td>Start without loading a state. Check the filename or Android library entry.</td>
+</tr>
+<tr>
+<td>Link cannot connect</td>
+<td>Compare the port numbers. Use the listener's local address on a network that allows communication between devices.</td>
+</tr>
+<tr>
+<td>Instruction list stays still</td>
+<td>Press F9 to pause and refresh it.</td>
+</tr>
+<tr>
+<td>Missing symbol</td>
+<td>Check the <code>.sym</code> filename and the mapped bank. Reload the symbols after a rebuild.</td>
+</tr>
+<tr>
+<td>Android cannot read hardware settings</td>
+<td>Tap <strong>Recover</strong>. The app keeps a backup and tries the last working settings.</td>
+</tr>
+</tbody>
+</table></div>
+<p>To <a href="https://github.com/vulcandth/vibeEmu/issues">report a problem</a>, include the app version, platform, game revision and hardware model.
+List the steps, expected result and actual result.</p>
+<h3 id="offline-help">Offline help<a class="permalink" href="#offline-help" aria-label="Link to Offline help">#</a></h3>
+<p>On desktop, select <strong>Help → vibeEmu Help</strong>.
+Press <strong>Ctrl+F</strong> or <strong>Command+F</strong> to search across topics.
+<strong>Enter</strong> selects the next result. <strong>Shift+Enter</strong> selects the previous result.
+<strong>Help → Third-party licenses</strong> opens the bundled notices.</p>
+<p>On Android, open <strong>Help and about</strong> for the project links and license texts.</p>
+<h2 id="technical-terms">Technical terms<a class="permalink" href="#technical-terms" aria-label="Link to Technical terms">#</a></h2>
+<div class="table" role="region" aria-label="Reference table" tabindex="0"><table>
+<thead>
+<tr>
+<th>Term</th>
+<th>Meaning</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Bank</td>
+<td>Block of cartridge or system memory that hardware can map into the CPU address space.</td>
+</tr>
+<tr>
+<td>Dot</td>
+<td>One tick of the display clock. A frame uses 70,224 dots.</td>
+</tr>
+<tr>
+<td>DMA</td>
+<td>Direct memory access. Hardware transfers data without a CPU instruction for each byte.</td>
+</tr>
+<tr>
+<td>I/O</td>
+<td>Input and output. Devices expose control and status registers at CPU addresses.</td>
+</tr>
+<tr>
+<td>IRQ</td>
+<td>Interrupt request. Interrupt entry transfers control to a handler.</td>
+</tr>
+<tr>
+<td>LCD</td>
+<td>Liquid crystal display. The controller generates the image one scanline at a time.</td>
+</tr>
+<tr>
+<td>OAM</td>
+<td>Object attribute memory. Each entry describes one sprite.</td>
+</tr>
+<tr>
+<td>PC / SP</td>
+<td>Program counter and stack pointer.</td>
+</tr>
+<tr>
+<td>ROM</td>
+<td>Read-only memory. A ROM file contains a copy of cartridge data.</td>
+</tr>
+<tr>
+<td>SGB</td>
+<td>Super Game Boy. The adapter accepts commands from supported games.</td>
+</tr>
+<tr>
+<td>VRAM</td>
+<td>Video RAM. It holds tile patterns and maps.</td>
+</tr>
+<tr>
+<td>WRAM</td>
+<td>Work RAM. The CPU uses it for variables, code and other working data.</td>
+</tr>
+</tbody>
+</table></div>
+<p><a href="../accuracy/">ROM test results</a> · <a href="../rom-hacking/">ROM hacking example</a> · <a href="https://docs.rs/vibe-emu-core/">Rust API</a></p>
+        <div class="source"><a class="arrow" href="https://github.com/vulcandth/vibeEmu/tree/gh-pages/manual">Page source <svg class="icon" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12h14m-6-6 6 6-6 6"/></svg></a><a href="#top">Back to top ↑</a></div>
+      </article>
+    </div>
+  </main>
+  <footer>
+    <div class="wrap">
+      <a class="brand" href="../"><img src="../assets/mark.png" width="32" height="32" alt="">vibeEmu</a>
+      <nav aria-label="Footer">
+        <a href="../manual/">Technical manual</a>
+        <a href="../about/">About</a>
+        <a href="https://github.com/vulcandth/vibeEmu/issues">Report a bug</a>
+        <a href="https://docs.rs/vibe-emu-core/">Rust API</a>
+        <a href="https://github.com/vulcandth/vibeEmu/blob/main/LICENSE">License</a>
+        <a class="social discord" href="https://discord.gg/nPUXg3PdcX" title="Discord" aria-label="Discord"><img src="../assets/discord.svg" width="20" height="20" alt=""><span>Discord</span></a><a class="social github" href="https://github.com/vulcandth/vibeEmu" title="GitHub" aria-label="GitHub"><img src="../assets/github.svg" width="20" height="20" alt=""><span>GitHub</span></a>
+      </nav>
+    </div>
+  </footer>
+  <dialog aria-labelledby="caption">
+    <div class="lightbox">
+      <div><p id="caption"></p><button aria-label="Previous screenshot" id="prev"><svg class="icon" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M19 12H5m6-6-6 6 6 6"/></svg></button><button aria-label="Next screenshot" id="next"><svg class="icon" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12h14m-6-6 6 6-6 6"/></svg></button><button aria-label="Close" id="close" autofocus><svg class="icon" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m5 5 14 14M5 19 19 5"/></svg></button></div>
+      <a id="full" title="Open original image"></a>
+    </div>
+  </dialog>
+</body>
+</html>

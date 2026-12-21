@@ -55,6 +55,7 @@ TOUR = {
         ("develop-running", "Running", "Live registers beside the frozen instruction listing"),
         ("debugger-columns", "Columns", "A compact instruction listing with optional columns hidden"),
         ("condition", "Conditions", "A breakpoint checking the current scanline and register A"),
+        ("condition-syntax", "Syntax", "Condition editor at an RGBDS symbol with its syntax reference open"),
         ("watchpoints", "Watchpoints", "Read and write watchpoints in Cloudrise"),
         ("exceptions", "Exceptions", "Stops for CPU, memory, sprite and display events"),
     ],
@@ -176,12 +177,12 @@ NOTES = {
     "play": (
         "Game Boy Color",
         "Open a .gb or .gbc file and play with a keyboard or controller. Whole-number scaling keeps the pixels sharp.",
-        "Desktop controls", "guide/#default-controls",
+        "Desktop controls", "manual/#desktop-controls",
     ),
     "play-dmg": (
         "Original Game Boy",
         "Pick four shades for monochrome games or try the palettes built into the Game Boy Color boot ROM.",
-        "Choose a model", "guide/#choosing-hardware",
+        "Choose a model", "manual/#models",
     ),
     "play-sgb": (
         "Super Game Boy",
@@ -221,7 +222,12 @@ NOTES = {
     "condition": (
         "Conditional breakpoints",
         "Stop before an instruction when a register or a byte in memory matches a condition.",
-        "Set a condition", "debugger/#stop-on-one-scanline",
+        "Set a condition", "manual/#breakpoint-conditions",
+    ),
+    "condition-syntax": (
+        "Condition syntax",
+        "Shift+F2 opens the condition editor. The title shows the exact label at the selected address.",
+        "Number formats and operators", "manual/#integer-literals",
     ),
     "watchpoints": (
         "Memory watchpoints",
@@ -236,12 +242,12 @@ NOTES = {
     "event-scroll": (
         "Event Viewer",
         "Plot register writes and hardware events by scanline and dot. Double-click a write to find the instruction that made it.",
-        "Trace a register write", "debugger/#trace-the-water-effect",
+        "Trace a register write", "manual/#trace-a-register-write",
     ),
     "event-interval": (
         "Timing between events",
         "Measure the gap between two events in display dots, even across scanlines.",
-        "Measure an interval", "guide/#measuring-time-between-events",
+        "Measure an interval", "manual/#measure-an-interval",
     ),
     "event-break": (
         "Watchpoint stops",
@@ -266,12 +272,12 @@ NOTES = {
     "timing": (
         "Timing a loop",
         "Measure the shortest and longest times between two addresses or labels.",
-        "Set timing points", "guide/#measuring-a-loop",
+        "Set timing points", "manual/#timing-intervals",
     ),
     "video-map": (
         "Background map",
         "Select a cell to see its address, tile and palette. Follow the tile into video memory.",
-        "Inspect the map", "debugger/#follow-a-tile-or-sprite",
+        "Inspect the map", "manual/#video-memory",
     ),
     "video-tiles": (
         "Tile viewer",
@@ -291,7 +297,7 @@ NOTES = {
     "sound": (
         "Sound Viewer",
         "Compare the two pulse channels, wave and noise on one time scale. Mute each channel separately.",
-        "Inspect sound", "guide/#sound-viewer",
+        "Inspect sound", "manual/#sound-viewer",
     ),
     "sound-frozen": (
         "Channel isolation",
@@ -321,7 +327,7 @@ NOTES = {
     "print-gallery": (
         "Game Boy Printer",
         "Print from a compatible game, save favorites and export full-size PNGs.",
-        "Set up the printer", "technical/#game-boy-printer",
+        "Set up the printer", "manual/#game-boy-printer",
     ),
     "android-prints": (
         "Print gallery on Android",
@@ -361,7 +367,7 @@ NOTES = {
     "play+play-dmg": (
         "Game Boy and Game Boy Color",
         "Choose Game Boy Color (left) or Game Boy (right) for a dual-mode cartridge. Auto mode reads the cartridge header.",
-        "Choose a model", "guide/#choosing-hardware",
+        "Choose a model", "manual/#models",
     ),
     "speed-menu+game-menu": (
         "Playback controls",
@@ -475,7 +481,7 @@ def home(shot, report):
         <p>A <span>Game Boy</span> and <span>Game Boy Color</span> emulator for Windows, macOS, Linux and Android.</p>
         <div class="actions">
           <a class="button" href="get/">{icon("save")} Get vibeEmu</a>
-          <a class="button secondary" href="guide/">{icon("book")} User guide</a>
+          <a class="button secondary" href="start/">{icon("book")} Getting started</a>
         </div>
       </div>
     </section>
@@ -555,10 +561,10 @@ def get():
           <p>Run this command in the project folder.</p>
           <pre><code>{escape(COMMAND)}</code></pre>
           <p>Choose <strong>File → Open ROM</strong> or drop a <code>.gb</code> or <code>.gbc</code> file onto the window.</p>
-          {arrow("../guide/", "Desktop controls")}
+          {arrow("../manual/#desktop-controls", "Desktop controls")}
           <h3>Play on Android</h3>
           <p>In the library, tap <strong>Add game</strong> and select a ROM.</p>
-          {arrow("../android/", "Android controls")}
+          {arrow("../manual/#touch-controls", "Android controls")}
         </div>
       </section>
       <section class="library" id="cloudrise">
@@ -572,7 +578,7 @@ def get():
       </section>
       <section class="library">
         <h2>Rust library</h2>
-        <p>Install <a href="https://crates.io/crates/vibe-emu-core">vibe-emu-core</a> to add emulation to your own project. See the <a href="../technical/#rust-library">library example</a> or browse <a href="{REPO}/releases">all GitHub releases</a>.</p>
+        <p><a href="https://crates.io/crates/vibe-emu-core">vibe-emu-core</a> runs without a window or sound device. <a href="../technical/#rust-library">Run a frame in Rust</a> · <a href="{REPO}/releases">All releases</a></p>
       </section>
     </div>"""
 

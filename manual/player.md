@@ -1,0 +1,117 @@
+[Getting started](../start/) · [Debugger walkthrough](../debugger/) · [Source code](https://github.com/vulcandth/vibeEmu/tree/main)
+
+## Games and controls
+
+A ROM file contains the program and data from one cartridge.
+Use a `.gb` or `.gbc` file.
+The player reads the cartridge header to select a memory controller, battery type and hardware model.
+
+### Open a ROM
+
+**Desktop.** Select **File → Open ROM** or drag the file into the player.
+To keep a game in the recent list, select **File → Recent ROMs → Pin ROM**.
+Use **File → Reload ROM** after you rebuild a game.
+
+**Android.** Tap **Add game** in the library.
+Select a file and enter a name.
+The app keeps a private copy for this library entry.
+
+### Android library
+
+Each library entry has its own name, battery save, save states and last picture.
+You can add the same file twice for two separate games.
+
+| Control | Result |
+| --- | --- |
+| Heart | Adds the game to Favorites or removes it from Favorites. |
+| Search | Matches the game name or the original filename. |
+| Sort | Changes the order by name, play date or import date. |
+| **⋮ → Game details** | Opens the file and save controls for this copy. |
+
+**Caution.** **Remove game** deletes this copy and its saves.
+[Export your progress](#transfer-a-battery-save) first.
+
+To install a new build of a game, use **Replace ROM** in **Game details**.
+The battery save stays with the entry.
+If the ROM bytes change, the old save states cannot load.
+
+### Desktop controls
+
+Use **Command** in place of **Ctrl** on macOS unless the table gives a separate shortcut.
+
+| Action | Default keys |
+| --- | --- |
+| Move | Arrow keys |
+| A / B | A / S |
+| Start / Select | Enter (Return on Mac) / Tab |
+| Pause or resume | P |
+| Fast-forward | Hold Space |
+| Game menu | Escape |
+| Open a ROM | Ctrl+O |
+| Reload the ROM | Ctrl+Shift+R |
+| Play / Develop | Ctrl+1 / Ctrl+2 |
+| Picture only | Ctrl+3 |
+| Full screen | F11 or Control+Command+F on Mac |
+| Settings | Ctrl+, |
+| Help | F1 or Command+Shift+/ on Mac |
+| Screenshot | F12 |
+
+Select **Settings → Controls** to change a game key.
+Select the action and press the new key.
+If the key has another action, you can swap the two assignments.
+Select **Unbind** to remove an assignment.
+
+**Escape** closes an open menu first.
+It also exits full screen or **Picture only** before the configured quit action can run.
+In a normal window, it opens the game menu by default.
+
+On Windows and Linux, **F10** opens **File**. **Alt** with the first letter opens a menu by name.
+Use the arrow keys to move between items and submenus. Press **Enter** to select an item.
+On macOS, use the system menu bar.
+
+[Save shortcuts](#save-states) · [Debugger commands](#execution-commands)
+
+### Touch controls
+
+In portrait orientation, the controls sit below the picture.
+In landscape orientation, they sit on each side.
+Slide across the direction pad to move diagonally.
+To press A and B together, use two fingers or slide between the buttons.
+
+1. Tap **Settings → Controls → Edit controls**.
+2. Adjust the size, position, opacity, handedness or vibration.
+3. Tap **Test layout** to try the controls without a game.
+
+**Restore defaults** resets the layout.
+If you use a controller, clear **Hide with a gamepad** to keep the touch controls visible.
+
+### Android keyboard and gamepad
+
+| Action | Keyboard | Gamepad |
+| --- | --- | --- |
+| Move | Arrow keys | D-pad or left stick |
+| A / B | X / Z | A / B |
+| Start / Select | Enter / Left Shift | Start / Select |
+| Pause or resume | Escape, Menu or Back | Mode or Back |
+| Fast-forward | Hold Tab | Hold R2 |
+
+Use **Keyboard keys** or **Gamepad buttons** in **Settings → Controls** to change an assignment.
+A game button on Tab or R2 takes priority over fast-forward.
+The touchscreen and keyboard control player one.
+Compatible Super Game Boy games can use up to four local controllers.
+
+### Pause and speed
+
+Desktop **P** and Android **Pause** stop the game.
+On Android, opening a menu or switching apps also pauses the game.
+Use **Resume** to continue. **Return to library** writes the battery save and closes the game.
+
+Use **Settings → General** to set normal speed and fast-forward speed separately.
+On desktop, fast-forward starts at twice normal speed.
+You can set a limit up to 10× or select **Unlimited**.
+On Android, tap the fast-forward button to switch speeds or hold it for a short interval.
+
+The desktop status bar shows the target speed.
+Point to **FPS** to see the measured speed.
+The count includes emulated frames between screen updates.
+At altered speeds, the player mutes output while the sound hardware continues to run.
