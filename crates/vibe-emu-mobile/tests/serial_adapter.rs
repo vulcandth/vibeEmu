@@ -51,10 +51,9 @@ impl Console {
         }
     }
 
-    // The adapter progresses in emulated time, but even a loopback TCP
-    // handshake is scheduled by the host. Keep both sides moving until
-    // the expected event, rather than assuming a fixed number of frames.
-    fn wait_for<T>(&mut self, event: &str, mut probe: impl FnMut(&Self) -> Option<T>) -> T {
+    // The adapter runs on emulated time. TCP handshakes and the local DNS
+    // server also need host time, even when the console runs uncapped.
+    fn wait_for<T>(&mut self, event: &str, mut probe: impl FnMut(&mut Self) -> Option<T>) -> T {
         let deadline = Instant::now() + TIMEOUT;
         loop {
             if let Some(result) = probe(self) {
@@ -114,29 +113,28 @@ impl Console {
         }
         assert!((0x88..=0x8b).contains(&self.byte(0x80)));
         assert_eq!(self.byte(0), cmd ^ 0x80);
-        for _ in 0..512 {
-            if self.byte(0x4b) == 0x99 {
-                assert_eq!(self.byte(0x4b), 0x66);
-                let header = std::array::from_fn::<_, 4, _>(|_| self.byte(0x4b));
-                let response: Vec<_> = (0..header[3]).map(|_| self.byte(0x4b)).collect();
-                let checksum = u16::from_be_bytes([self.byte(0x4b), self.byte(0x4b)]);
-                assert_eq!(
-                    header
-                        .iter()
-                        .chain(&response)
-                        .map(|&b| u16::from(b))
-                        .sum::<u16>(),
-                    checksum
-                );
-                self.byte(0x80);
-                self.byte(header[0] ^ 0x80);
-                assert_eq!(header[0], cmd ^ 0x80, "command {cmd:x}, reply {response:?}");
-                return response;
-            }
-            self.advance(4196);
-            std::thread::yield_now();
-        }
-        panic!("command {cmd:x} timed out");
+
+        // A reply can depend on a host socket. Wait only for its first
+        // sync byte, then clock out and validate the entire packet once.
+        self.wait_for(&format!("reply to command {cmd:#04x}"), |console| {
+            (console.byte(0x4b) == 0x99).then_some(())
+        });
+        assert_eq!(self.byte(0x4b), 0x66);
+        let header = std::array::from_fn::<_, 4, _>(|_| self.byte(0x4b));
+        let response: Vec<_> = (0..header[3]).map(|_| self.byte(0x4b)).collect();
+        let checksum = u16::from_be_bytes([self.byte(0x4b), self.byte(0x4b)]);
+        assert_eq!(
+            header
+                .iter()
+                .chain(&response)
+                .map(|&b| u16::from(b))
+                .sum::<u16>(),
+            checksum
+        );
+        self.byte(0x80);
+        self.byte(header[0] ^ 0x80);
+        assert_eq!(header[0], cmd ^ 0x80, "command {cmd:x}, reply {response:?}");
+        response
     }
 
     fn begin(&mut self) {
