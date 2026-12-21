@@ -97,9 +97,12 @@ footer .brand { font-size: 1.25rem }
 .hero h1 img { width: 100%; image-rendering: pixelated }
 .hero p { font-size: clamp(1.28rem,1.75vw,1.61rem); color: var(--ink); max-width: min(40vw,20em);
   line-height: 1.35; font-weight: 565; margin: 1.05em 0 1.24em; letter-spacing: -.022em; text-wrap: balance }
+.hero p span { white-space: nowrap }
 .hero .actions { gap: 16px }
 .hero .button .icon { width: 21px; height: 21px }
-.showcase { padding-block: clamp(3rem,4.4vw,4rem) 5rem }
+.showcase { padding-block: clamp(2rem,3.8vw,3.5rem) 5rem }
+.gallery-heading { display: flex; flex-wrap: wrap; align-items: baseline; gap: .65rem 1.65rem }
+.references { display: flex; flex-wrap: wrap; gap: .5rem 1.55rem }
 .section-head { justify-content: space-between; gap: 1.1rem 2rem; margin-bottom: 2rem }
 .choices { display: flex; gap: .25rem; flex-wrap: wrap }
 .choices a { padding: .55em .74em; border-radius: 2em; text-decoration: none; font-weight: 640; color: var(--body); font-size: .99rem }
@@ -180,6 +183,7 @@ footer .brand { font-size: 1.25rem }
 
 .description h3 { font-size: clamp(1.8rem, 2.55vw, 2.37rem); letter-spacing: -.04em }
 .description p { font-size: 1.14rem; margin: .87em 0 1.25em }
+.description .inspiration { margin: 1.5rem 0 0; color: var(--muted); font-size: .99rem }
 .story { background: #f4eff6; padding: 4.5rem 0 }
 .story .wrap, .discover { grid-template-columns: 1fr 1fr; align-items: baseline; gap: 10% }
 .story p, .discover p { margin: 1rem 0 1.35rem }
@@ -383,8 +387,11 @@ td { border-top: 1px solid var(--line); color: var(--body) }
   .bar { gap: .16rem }
 }
 
-/* From the screenshot tour to the reports and hands-on example. */
-.discover { border-top: 1px solid var(--line); padding-block: 4rem 4.5rem }
+/* Highlight measured behavior and desktop tools before the screenshots. */
+.discover { border-bottom: 1px solid var(--line); padding-block: clamp(2rem,3vw,3rem) }
+.discover h2 { font-size: clamp(1.5rem,2.35vw,2rem) }
+.discover p { margin: .72rem 0 .8rem; max-width: 48ch }
+.discover .arrow { line-height: 1.4 }
 .discover strong { color: var(--ink); white-space: nowrap }
 .results { max-width: 960px; padding-block: clamp(2.5rem,5vw,5rem) 6rem }
 .report-heading { display: grid; grid-template-columns: 1fr minmax(250px, 31%); gap: 6%; align-items: center }
@@ -430,7 +437,10 @@ tbody th { border-top: 1px solid var(--line); background: transparent }
   .report-heading { display: block }
   .score { border: 0; padding: 0; margin-top: 1.5rem }
   .score p { margin-top: .25rem }
-  .discover { padding-block: 2.75rem }
+  .discover { padding-block: 1.8rem; gap: 1.6rem }
+  .discover p, .gallery-heading p { font-size: 1rem; line-height: 1.5 }
+  .discover .arrow { font-size: 1rem }
+  .references { column-gap: 1.1rem }
   .results section { margin-top: 2.6rem }
 }
 @media (max-width: 655px) {

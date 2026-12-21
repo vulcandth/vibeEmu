@@ -4,10 +4,10 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>Debugger · vibeEmu</title>
-  <meta name="description" content="Trace a ripple in Cloudrise from the Event Viewer to the Game Boy instruction that moved it.">
+  <meta name="description" content="Debug Game Boy code with breakpoints, watchpoints, the Event Viewer, the profiler and graphics and sound inspectors.">
   <meta name="theme-color" content="#fffaf5">
   <meta property="og:title" content="Debugger · vibeEmu">
-  <meta property="og:description" content="Trace a ripple in Cloudrise from the Event Viewer to the Game Boy instruction that moved it.">
+  <meta property="og:description" content="Debug Game Boy code with breakpoints, watchpoints, the Event Viewer, the profiler and graphics and sound inspectors.">
   <meta property="og:image" content="https://vulcandth.github.io/vibeEmu/screens/develop.png">
   <link rel="canonical" href="https://vulcandth.github.io/vibeEmu/debugger/">
   <link rel="icon" type="image/png" href="../assets/favicon.png">
@@ -59,7 +59,8 @@
       </aside>
       <article class="text">
         <h1>Debugger</h1>
-        <p>This walkthrough uses <a href="../get/#cloudrise">Cloudrise</a>, the included
+        <p>The desktop debugger takes inspiration from <a href="https://bgb.bircd.org/">BGB</a>. The <a href="https://emulicious.net/">Emulicious</a> Event Viewer inspired the timeline of hardware events.</p>
+<p>This walkthrough uses <a href="../get/#cloudrise">Cloudrise</a>, the included
 RGBDS demo. Keep <code>Cloudrise.sym</code> next to <code>Cloudrise.gb</code>. Start it from the
 workspace root and wait for the balloon to appear.</p>
 <pre><code class="language-sh">cargo run --release -p vibe-emu-ui -- examples/cloudrise/Cloudrise.gb --model cgb

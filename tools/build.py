@@ -14,8 +14,8 @@ from pages import BUILD, REPO, WEB, about, arrow, get, home, icon, rom_hacking, 
 OUT = Path(__file__).resolve().parents[1] / "docs"
 GUIDES = {
     "guide": ("User guide", "HELP", "Open a game, learn the controls, save your progress and use the desktop tools."),
-    "android": ("Playing on Android", "ANDROID", "Try Cloudrise, add games to your library, adjust the touch controls and move your saves on Android."),
-    "debugger": ("Debugger", "DEBUGGER", "Trace a ripple in Cloudrise from the Event Viewer to the Game Boy instruction that moved it."),
+    "android": ("Playing on Android", "ANDROID", "Add games to your Android library, customize touch controls and move saves between devices."),
+    "debugger": ("Debugger", "DEBUGGER", "Debug Game Boy code with breakpoints, watchpoints, the Event Viewer, the profiler and graphics and sound inspectors."),
     "saves": ("Save states", "SAVE_STATES", "Quick save, load and undo on desktop and Android. Learn how save states differ from battery saves."),
     "technical": ("Technical reference", "DESKTOP", "Look up hardware models, keyboard shortcuts, link cable settings, file locations and the Rust API."),
 }
@@ -79,7 +79,7 @@ def article(repo, slug, name, source):
     if slug == "guide":
         raw = raw.replace("Use the topic list above to browse.", "Open Help → vibeEmu Help in the app to browse topics.")
         raw = re.sub(r"(?<=\w) >[ \n]+", " → ", raw)
-        raw = ("New to vibeEmu? [Get the app and Cloudrise](../get/), then use the arrow keys to fly the balloon. For touch controls and gamepads, see [Playing on Android](ANDROID.md).\n\n"
+        raw = ("[Build the app](../get/) for Windows, macOS or Linux. For the mobile player, see [Playing on Android](ANDROID.md).\n\n"
                + raw
                .replace("### Picture size", "[All keyboard shortcuts](DESKTOP.md#default-controls)\n\n### Picture size")
                .replace("### Quick save and undo", "[More about save states](SAVE_STATES.md)\n\n### Quick save and undo")
@@ -89,6 +89,8 @@ def article(repo, slug, name, source):
         # The screenshot tooling belongs in the contributor guide on GitHub.
         raw = raw.split("## Verify the player", 1)[0]
     if slug == "debugger":
+        raw = ("The desktop debugger takes inspiration from [BGB](https://bgb.bircd.org/). "
+               "The [Emulicious](https://emulicious.net/) Event Viewer inspired the timeline of hardware events.\n\n" + raw)
         raw = raw.replace("### Running and paused views", "## Running and paused views")
         raw = raw.replace("## Trace the water effect", "![Cloudrise in the Develop workspace](screenshots/develop.png)\n\n## Trace the water effect")
     if slug == "technical":
@@ -237,8 +239,8 @@ def build(repo):
     note = re.sub(r"^> ?", "", note, flags=re.M).replace("<!-- about-page-excerpt:start -->", "")
     report = accuracy.load(repo)
     page("accuracy", "Emulation accuracy", "Explore Game Boy ROM test results by suite, see what they check and review the outstanding cases.", accuracy.page(report))
-    page("rom-hacking", "ROM hacking", "Find the instruction that moves the balloon in Cloudrise using RGBDS symbols and a write watchpoint in the desktop debugger.", rom_hacking())
-    page("", "", "A Game Boy and Game Boy Color emulator for desktop and Android with a debugger, Event Viewer, profiler and original demo.", home(photo(repo, ""), report))
+    page("rom-hacking", "ROM hacking", "Use RGBDS symbols and a memory watchpoint in the desktop debugger to find the code that moves a character.", rom_hacking())
+    page("", "", "Game Boy and Game Boy Color emulation on Windows, macOS, Linux and Android. See ROM test results and explore the desktop debugger, Event Viewer and profiler.", home(photo(repo, ""), report))
     page("get", "Get vibeEmu", "Build vibeEmu for your platform and download Cloudrise, an original Game Boy demo with RGBDS symbols.", get(photo(repo, "../")))
     page("about", "About the project", "A note from Vulcandth about vibe coding, learning Rust and the people who inspired vibeEmu.", about(md(note)))
     for slug, (title, source, description) in GUIDES.items():

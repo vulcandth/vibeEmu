@@ -4,10 +4,10 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>ROM hacking · vibeEmu</title>
-  <meta name="description" content="Find the instruction that moves the balloon in Cloudrise using RGBDS symbols and a write watchpoint in the desktop debugger.">
+  <meta name="description" content="Use RGBDS symbols and a memory watchpoint in the desktop debugger to find the code that moves a character.">
   <meta name="theme-color" content="#fffaf5">
   <meta property="og:title" content="ROM hacking · vibeEmu">
-  <meta property="og:description" content="Find the instruction that moves the balloon in Cloudrise using RGBDS symbols and a write watchpoint in the desktop debugger.">
+  <meta property="og:description" content="Use RGBDS symbols and a memory watchpoint in the desktop debugger to find the code that moves a character.">
   <meta property="og:image" content="https://vulcandth.github.io/vibeEmu/screens/develop.png">
   <link rel="canonical" href="https://vulcandth.github.io/vibeEmu/rom-hacking/">
   <link rel="icon" type="image/png" href="../assets/favicon.png">
@@ -32,7 +32,7 @@
   <main id="main">
     <article class="wrap narrow hacking">
       <h1>ROM hacking</h1>
-      <p class="lead">Start with something you can see in the game. In Cloudrise, pressing Right nudges the balloon across the sky. Let’s find the instruction that moves it.</p>
+      <p class="lead">Use a watchpoint and RGBDS symbols to find the code that changes a character’s position. This example uses Cloudrise, the demo ROM included with vibeEmu.</p>
       <h2>Trace a button press</h2>
       <ol>
         <li>Save <a href="../cloudrise/Cloudrise.gb" download>Cloudrise.gb</a> and <a href="../cloudrise/Cloudrise.sym" download>Cloudrise.sym</a> in the same folder. Open the ROM in vibeEmu. The debugger uses the symbols to show the names from the <a href="https://github.com/vulcandth/vibeEmu/tree/main/examples/cloudrise">RGBDS source</a>.</li>

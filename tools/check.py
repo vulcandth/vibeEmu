@@ -97,7 +97,16 @@ def check_tour(documents):
 def check_accuracy(repo):
     report = accuracy.load(repo)
     summary = f"{report.passed:,} of {report.total:,}"
-    assert summary in (PUBLIC / "index.html").read_text(encoding="utf-8")
+    home = (PUBLIC / "index.html").read_text(encoding="utf-8")
+    intro, gallery = home.split('id="screenshots"', 1)
+    assert summary in intro and "Desktop debugger" in intro
+    assert all(os in intro for os in ("Windows", "macOS", "Linux", "Android"))
+    assert "demo ROM" in gallery.split('class="choices"', 1)[0]
+    # Attribution belongs next to the tools, even when their slides rotate.
+    for tab, source in (("Debugger", "https://bgb.bircd.org/"),
+                        ("Event Viewer", "https://emulicious.net/")):
+        panel = gallery.split(f'aria-label="{tab} screenshots"', 1)[1].split("</section>", 1)[0]
+        assert source in panel, tab
     content = (PUBLIC / "accuracy/index.html").read_text(encoding="utf-8")
     assert accuracy.page(report).strip() in content
     assert content.count('<th scope="row">') == len(report.suites)
