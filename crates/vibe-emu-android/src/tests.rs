@@ -295,6 +295,34 @@ fn running_android_states_validate_each_slot_before_offering_resume() {
 }
 
 #[test]
+fn failed_battery_flush_keeps_the_old_machine_available_for_retry() {
+    let root = std::env::temp_dir().join(format!("vibe-save-retry-{}", std::process::id()));
+    std::fs::create_dir_all(&root).unwrap();
+    let path = root.join("game.gb");
+    let save = path.with_extension("sav");
+    let mut data = rom(false, false);
+    data[0x147] = 3;
+    data[0x149] = 3;
+    std::fs::write(&path, &data).unwrap();
+    let id = handles::create(EmulationMode::ForceDmg).unwrap();
+    handles::with(id, |handle| {
+        assert!(handle.load_rom_from_file(path.clone()));
+        fill_sram(&mut handle.gb, 0x55);
+        std::fs::create_dir(&save).unwrap();
+        assert!(!handle.save());
+        assert!(!handle.load_rom_from_file(path));
+        assert!(!handle.load_rom(data));
+        assert_eq!(handle.gb.cartridge().unwrap().ram()[0], 0x55);
+        std::fs::remove_dir(&save).unwrap();
+        assert!(handle.save());
+        assert_eq!(std::fs::read(&save).unwrap()[0], 0x55);
+    })
+    .unwrap();
+    handles::discard(id);
+    std::fs::remove_dir_all(root).unwrap();
+}
+
+#[test]
 fn repeated_handle_lifecycle_preserves_saved_ram_and_rejects_retired_ids() {
     let root = std::env::temp_dir().join(format!("vibe-handle-lifecycle-{}", std::process::id()));
     std::fs::create_dir_all(&root).unwrap();

@@ -46,8 +46,11 @@ pub(super) fn destroy(id: i64) {
 }
 
 pub(super) fn discard(id: i64) {
-    // A canceled launch must never write the candidate's battery RAM.
-    drop(remove(id));
+    // A canceled or already flushed machine must not write to the cartridge
+    // file again. A live connection still needs its normal shutdown.
+    if let Some(mut emulator) = remove(id) {
+        emulator.disable_mobile_adapter();
+    }
 }
 
 #[cfg(test)]

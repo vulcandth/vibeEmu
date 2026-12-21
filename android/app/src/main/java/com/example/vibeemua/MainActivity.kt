@@ -246,6 +246,10 @@ class MainActivity : ComponentActivity(), InputManager.InputDeviceListener {
                             publishControllers()
                         }
                     },
+                    onOpenInstances = {
+                        audioPlayer.stop()
+                        window.clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
+                    },
                     onRomLoaded = {
                         audioPlayer.start()
                         window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
@@ -407,7 +411,7 @@ fun EmulatorScreen(
 
     val scope = rememberCoroutineScope()
     val loading = states.preparing || states.prepared != null
-    var currentInstanceId by rememberSaveable { mutableStateOf<String?>(null) }
+    val currentInstanceId = states.instanceId
 
     var appliedSerial by remember { mutableStateOf<SerialPeripheral?>(null) }
 
@@ -453,13 +457,14 @@ fun EmulatorScreen(
     LaunchedEffect(menuRequest) {
         if (menuRequest > 0 && screen == UiScreen.Emulator && !loading && !statesOpen && !states.busy) menuExpanded = !menuExpanded
     }
-    LaunchedEffect(Unit) {
-        // Saved navigation may outlive the process; a machine cannot be restored
-        // automatically; users can load a slot after reopening the instance. Rotation retains the machine.
-        if (!emulator.isReady()) {
-            currentInstanceId = null
+    LaunchedEffect(currentInstanceId) {
+        // The ViewModel retains the game on rotation. A cold start may only
+        // retain navigation, so return to the library without loading a slot.
+        if (currentInstanceId == null && screen == UiScreen.Emulator) {
             statesOpen = false
-            if (screen == UiScreen.Emulator) screen = UiScreen.Instances
+            menuExpanded = false
+            screen = UiScreen.Instances
+            onOpenInstances()
         }
     }
 
@@ -521,13 +526,9 @@ fun EmulatorScreen(
             snackbar.showSnackbar(states.message)
         }
     }
-    LaunchedEffect(currentInstanceId) {
-        currentInstanceId?.let { states.bind(it, File(GameInstancesRepository(context).instanceDir(it), "states")) }
-    }
     LaunchedEffect(states.launched) {
         states.launched?.let { loaded ->
             machineRevision++
-            currentInstanceId = loaded.instance.id
             romLabel = loaded.instance.nickname
             status = "Running ${loaded.instance.nickname} (${loaded.options.emulationMode.label})"
             inputState = 0xFF
@@ -670,7 +671,7 @@ fun EmulatorScreen(
             onSettings = { menuExpanded = false; screen = UiScreen.Options },
             onStates = { statesOpen = true },
             onReset = { emulator.reset(); menuExpanded = false },
-            onInstances = { menuExpanded = false; emulator.saveRam(); screen = UiScreen.Instances; onOpenInstances() },
+            onInstances = states::returnToLibrary,
             onAbout = { menuExpanded = false; screen = UiScreen.About },
         )
         StateConfirmationDialog(states, quick = true)
@@ -766,7 +767,7 @@ fun EmulatorScreen(
 
         if (screen == UiScreen.About) {
             AboutMenuScreen(
-                onBack = { screen = UiScreen.Emulator },
+                onBack = { screen = if (currentInstanceId == null) UiScreen.Instances else UiScreen.Emulator },
                 onOpenOpenSourceLicenses = {
                     screen = UiScreen.AndroidLicenses
                 },

@@ -150,7 +150,6 @@ impl EmulatorHandle {
     }
 
     fn load_cart(&mut self, cart: Cartridge) -> bool {
-        self.save();
         let model = self.emulation_mode.model(cart.rom());
         let Ok(boot) = self.boot_image(model) else {
             return false;
@@ -178,12 +177,14 @@ impl EmulatorHandle {
     }
 
     fn load_rom(&mut self, rom: Vec<u8>) -> bool {
-        Cartridge::try_from_bytes(rom).is_ok_and(|cart| self.load_cart(cart))
+        Cartridge::try_from_bytes(rom).is_ok_and(|cart| self.save() && self.load_cart(cart))
     }
 
     fn load_rom_from_file(&mut self, path: PathBuf) -> bool {
         // Flush before reading when reloading the same save path.
-        self.save();
+        if !self.save() {
+            return false;
+        }
         match Cartridge::from_file(&path) {
             Ok(cart) => self.load_cart(cart),
             Err(_) => false,
@@ -280,10 +281,11 @@ impl EmulatorHandle {
         false
     }
 
-    fn save(&mut self) {
-        if let Err(error) = self.gb.flush_battery() {
-            eprintln!("Battery flush failed: {error}");
-        }
+    fn save(&mut self) -> bool {
+        self.gb
+            .flush_battery()
+            .inspect_err(|error| eprintln!("Battery flush failed: {error}"))
+            .is_ok()
     }
 }
 
