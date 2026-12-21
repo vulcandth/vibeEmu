@@ -18,7 +18,7 @@ GUIDES = {
     "saves": ("Save states", "SAVE_STATES", "Quick save, load and undo on desktop and Android. Learn how save states differ from battery saves."),
     "technical": ("Technical reference", "DESKTOP", "Look up hardware models, keyboard shortcuts, link cable settings, file locations and the Rust API."),
 }
-TOP = [("guide", "User guide"), ("debugger", "Debugger"), ("rom-hacking", "ROM hacking"),
+TOP = [("guide", "User guide"), ("debugger", "Debugger"),
        ("accuracy", "Accuracy"), ("technical", "Technical"), ("about", "About")]
 
 
@@ -95,7 +95,7 @@ def article(repo, slug, name, source):
 ## Rust library
 
 [vibe-emu-core](https://crates.io/crates/vibe-emu-core) runs with the Rust standard library alone.
-The host application provides input, display, audio output and real-time pacing.\n[Try ROM hacking with an AI agent](../rom-hacking/) or follow the example below.
+The host application provides input, display, audio output and real-time pacing.\n[Trace a button press in Cloudrise](../rom-hacking/) or follow the example below.
 See the [API documentation](https://docs.rs/vibe-emu-core/) and [core guide](../crates/vibe-emu-core/README.md).
 
 {example}
@@ -223,7 +223,7 @@ def build(repo):
     note = re.sub(r"^> ?", "", note, flags=re.M).replace("<!-- about-page-excerpt:start -->", "")
     report = accuracy.load(repo)
     page("accuracy", "Emulation accuracy", "Explore Game Boy ROM test results by suite, see what they check and review the outstanding cases.", accuracy.page(report))
-    page("rom-hacking", "ROM hacking with an AI agent", "A sample prompt and a Rust program that uses vibe-emu-core to follow an input to a memory write in Cloudrise.", rom_hacking())
+    page("rom-hacking", "ROM hacking", "Find the instruction that moves the balloon in Cloudrise using RGBDS symbols and a write watchpoint in the desktop debugger.", rom_hacking())
     page("", "", "A Game Boy and Game Boy Color emulator for desktop and Android with a debugger, Event Viewer, profiler and original demo.", home(photo(repo, ""), report))
     page("get", "Get vibeEmu", "Build vibeEmu for your platform and download Cloudrise, an original Game Boy demo with RGBDS symbols.", get(photo(repo, "../")))
     page("about", "About the project", "A note from Vulcandth about vibe coding, learning Rust and the people who inspired vibeEmu.", about(md(note)))

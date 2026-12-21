@@ -387,6 +387,9 @@ tbody th { border-top: 1px solid var(--line); background: transparent }
 #exceptions li p { margin-top: .25rem }
 .hacking li + li { margin-top: .9rem }
 .hacking ol { padding-left: 1.4rem; color: var(--body) }
+.agent-tip { margin-top: 1.7rem }
+.agent-tip summary { cursor: pointer; color: var(--link); font-weight: 660; font-size: 1rem }
+.agent-tip summary:hover { text-decoration: underline }
 .hacking .prompt {
   font: inherit; font-size: 1.03rem; line-height: 1.6; white-space: pre-wrap;
   padding: 1.6rem; overflow-wrap: anywhere;

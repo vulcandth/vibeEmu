@@ -164,9 +164,9 @@ def home(shot, report):
         {arrow("accuracy/", "Explore the test results")}
       </div>
       <div>
-        <h2>ROM hacking with AI</h2>
-        <p>Ask a coding agent to replay a tricky input, watch memory and find the instruction that moved your character. It can use the Rust library directly.</p>
-        {arrow("rom-hacking/", "Try a sample prompt")}
+        <h2>ROM hacking</h2>
+        <p>Which instruction moves the balloon? Follow a button press from the D-pad to a byte in memory using the debugger and Cloudrise’s RGBDS symbols.</p>
+        {arrow("rom-hacking/", "Trace a button press")}
       </div>
     </section>
     <section class="story">
@@ -250,20 +250,18 @@ def about(author):
 
 
 def rom_hacking():
-    prompt = """Help me debug movement in my Game Boy ROM hack. Use the ROM and matching RGBDS .sym file in this project. Work locally and leave my ROM, source and saves untouched.
-
-Build a small Rust program with vibe-emu-core 0.1.0. Load the ROM with Cartridge::try_from_bytes, choose the target hardware and find the input routine and player X coordinate in the symbols. If a label is unclear, ask me.
-
-Save a checkpoint before the first controllable input poll. Replay it twice, once with no buttons and once holding Right. Watch writes to X and bound each run to 60 frames. Report the ROM bank and instruction address of the first differing write, the old and new values, and the matching source line if available. Give me the program and a command to repeat it. If you can’t reproduce the issue, show me where each run stopped."""
     return f"""
     <article class="wrap narrow hacking">
-      <h1>ROM hacking with an AI agent</h1>
-      <p class="lead">Which instruction moved your character one pixel too far? An AI coding agent can use <a href="https://crates.io/crates/vibe-emu-core/0.1.0">vibe-emu-core</a> directly from Rust to replay an input, watch memory and find the write.</p>
-      <h2>A prompt to try</h2>
-      <p>Give your agent access to the project and a matching ROM and symbol file. Add the model, the names of any routines you know and the steps that trigger the bug.</p>
-      <pre data-copy="Copy prompt" class="prompt">{escape(prompt)}</pre>
-      <h2>Try it on Cloudrise</h2>
-      <p>The demo’s <code>Steer</code> routine reads the D-pad. The <a href="../examples/steering.rs" download="main.rs">Rust example</a> uses the symbols to stop just before that read on a Game Boy Color. It saves the machine, runs to <code>DrawBalloon</code> and then replays the same moment with Right held.</p>
+      <h1>ROM hacking</h1>
+      <p class="lead">Start with something you can see in the game. In Cloudrise, pressing Right nudges the balloon across the sky. Let’s find the instruction that moves it.</p>
+      <h2>Trace a button press</h2>
+      <ol>
+        <li>Save <a href="../cloudrise/Cloudrise.gb" download>Cloudrise.gb</a> and <a href="../cloudrise/Cloudrise.sym" download>Cloudrise.sym</a> in the same folder. Open the ROM in vibeEmu. The debugger uses the symbols to show the names from the <a href="{REPO}/tree/main/examples/cloudrise">RGBDS source</a>.</li>
+        <li>Wait for the balloon to appear. Leave the controls alone for now. Choose <strong>View → Develop</strong>, then <strong>Tools → Watchpoints</strong>.</li>
+        <li>Enter <code>wX</code> or <code>C0A3</code>, select <strong>Write</strong> and leave <strong>Value</strong> empty. Press <strong>Enter</strong> to add the rule.</li>
+        <li>Return to the game preview. If the game is paused, press <strong>F9</strong> to run. Press <strong>Right</strong> once. The debugger stops at the first write to the balloon’s X coordinate.</li>
+      </ol>
+      <p>In the instruction listing, look for <code>!</code> beside <code>inc [hl]</code> at <code>00:0267</code>. This is the instruction that wrote to <code>wX</code>. The <code>&gt;</code> marker shows where execution will continue.</p>
       <div class="probe" aria-label="Cloudrise balloon position">
         <table>
           <thead><tr><th scope="col">Input</th><th scope="col">Balloon X</th><th scope="col">First write</th></tr></thead>
@@ -273,8 +271,10 @@ Save a checkpoint before the first controllable input poll. Replay it twice, onc
           </tbody>
         </table>
       </div>
-      <p><a href="{REPO}/blob/main/examples/cloudrise/cloudrise.asm#L197-L218">In the source</a>, <code>inc [hl]</code> adds one to <code>wX</code> at <code>$C0A3</code>. You can open the same ROM in the <a href="../debugger/">desktop debugger</a> and set a write watchpoint there to see it happen.</p>
-      <h2>Run it yourself</h2>
+      <p>Compare the stop with <a href="{REPO}/blob/main/examples/cloudrise/cloudrise.asm#L197-L218"><code>Steer</code> in the source</a>. It checks the right edge before adding one to the position. On your own project, start with a variable you recognize, watch it change and follow the write back to your code.</p>
+      <p>{arrow("../debugger/#stop-on-a-write", "More ways to use watchpoints")}</p>
+      <h2>Repeat the check in Rust</h2>
+      <p>To check a change after each rebuild, you can script the same experiment. The <a href="../examples/steering.rs" download="main.rs">Rust example</a> saves a checkpoint at <code>Steer</code>, runs with no input and then replays the same moment with Right held.</p>
       <ol>
         <li>Use Rust 1.88 or newer. Run <code>cargo new cloudrise-check</code> and enter that directory.</li>
         <li>Save <a href="../cloudrise/Cloudrise.gb" download>Cloudrise.gb</a> and <a href="../cloudrise/Cloudrise.sym" download>Cloudrise.sym</a> alongside <code>Cargo.toml</code>. Replace <code>src/main.rs</code> with the <a href="../examples/steering.rs" download="main.rs">example program</a>.</li>
@@ -283,5 +283,9 @@ Save a checkpoint before the first controllable input poll. Replay it twice, onc
       <pre><code>cargo add vibe-emu-core@=0.1.0
 cargo run</code></pre>
       <p>The program reads the ROM and symbols into memory. It uses no window, audio device or battery save. If you adapt it for a different game, update the bank numbers and symbols together.</p>
+      <details class="agent-tip">
+        <summary>Optional prompt for an AI coding agent</summary>
+        <pre data-copy="Copy prompt" class="prompt">Use the vibe-emu-core Rust crate to diagnose why my character moves twice when I press Right once.</pre>
+      </details>
       <div class="source">{arrow("https://docs.rs/vibe-emu-core/0.1.0/vibe_emu_core/", "Explore the Rust API")}{arrow("../technical/#rust-library", "Run a frame")}</div>
     </article>"""
