@@ -949,8 +949,8 @@ Public License instead of this License.  But first, please read
 Each entry lists the packages that share a license text. Test-only dependencies
 are excluded.
 
-- [Apache License 2.0](#Apache-2.0) (293)
-- [MIT License](#MIT) (95)
+- [Apache License 2.0](#Apache-2.0) (294)
+- [MIT License](#MIT) (90)
 - [Unicode License v3](#Unicode-3.0) (20)
 - [ISC License](#ISC) (3)
 - [zlib License](#Zlib) (3)
@@ -2043,6 +2043,7 @@ Software.
 - [windows-future 0.3.2](https://github.com/microsoft/windows-rs)
 - [windows-implement 0.60.2](https://github.com/microsoft/windows-rs)
 - [windows-interface 0.59.3](https://github.com/microsoft/windows-rs)
+- [windows-link 0.100.0](https://github.com/microsoft/windows-rs)
 - [windows-link 0.2.1](https://github.com/microsoft/windows-rs)
 - [windows-numerics 0.3.1](https://github.com/microsoft/windows-rs)
 - [windows-result 0.4.1](https://github.com/microsoft/windows-rs)
@@ -4819,7 +4820,7 @@ limitations under the License.
 - [bitflags 1.3.2](https://github.com/bitflags/bitflags)
 - [bitflags 2.13.2](https://github.com/bitflags/bitflags)
 - [bumpalo 3.20.4](https://github.com/fitzgen/bumpalo)
-- [cc 1.13.0](https://github.com/rust-lang/cc-rs)
+- [cc 1.14.0](https://github.com/rust-lang/cc-rs)
 - [cfg-if 1.0.5](https://github.com/rust-lang/cfg-if)
 - [cgl 0.3.2](https://github.com/servo/cgl-rs)
 - [concurrent-queue 2.5.0](https://github.com/smol-rs/concurrent-queue)
@@ -4883,7 +4884,7 @@ limitations under the License.
 - [simd_cesu8 1.2.0](https://github.com/seancroach/simd_cesu8)
 - [smallvec 1.16.6](https://github.com/smallvec/smallvec)
 - [smol_str 0.2.2](https://github.com/rust-analyzer/smol_str)
-- [socket2 0.6.5](https://github.com/rust-lang/socket2)
+- [socket2 0.6.7](https://github.com/rust-lang/socket2)
 - [stable_deref_trait 1.2.1](https://github.com/storyyeller/stable_deref_trait)
 - [system-deps 9.0.1](https://github.com/gdesmott/system-deps)
 - [toml 0.5.11](https://github.com/toml-rs/toml)
@@ -6800,15 +6801,15 @@ limitations under the License.
 - [dasp_sample 0.11.0](https://github.com/rustaudio/sample.git)
 - [dispatch2 0.3.1](https://github.com/madsmtm/objc2)
 - [document-features 0.2.12](https://github.com/slint-ui/document-features)
-- [ecolor 0.38.0](https://github.com/emilk/egui)
-- [eframe 0.38.0](https://github.com/emilk/egui/tree/main/crates/eframe)
-- [egui-wgpu 0.38.0](https://github.com/emilk/egui/tree/main/crates/egui-wgpu)
-- [egui-winit 0.38.0](https://github.com/emilk/egui/tree/main/crates/egui-winit)
-- [egui 0.38.0](https://github.com/emilk/egui)
-- [egui_glow 0.38.0](https://github.com/emilk/egui/tree/main/crates/egui_glow)
-- [emath 0.38.0](https://github.com/emilk/egui/tree/main/crates/emath)
-- [epaint 0.38.0](https://github.com/emilk/egui/tree/main/crates/epaint)
-- [epaint_default_fonts 0.38.0](https://github.com/emilk/egui/tree/main/crates/epaint_default_fonts)
+- [ecolor 0.38.1](https://github.com/emilk/egui)
+- [eframe 0.38.1](https://github.com/emilk/egui/tree/main/crates/eframe)
+- [egui-wgpu 0.38.1](https://github.com/emilk/egui/tree/main/crates/egui-wgpu)
+- [egui-winit 0.38.1](https://github.com/emilk/egui/tree/main/crates/egui-winit)
+- [egui 0.38.1](https://github.com/emilk/egui)
+- [egui_glow 0.38.1](https://github.com/emilk/egui/tree/main/crates/egui_glow)
+- [emath 0.38.1](https://github.com/emilk/egui/tree/main/crates/emath)
+- [epaint 0.38.1](https://github.com/emilk/egui/tree/main/crates/epaint)
+- [epaint_default_fonts 0.38.1](https://github.com/emilk/egui/tree/main/crates/epaint_default_fonts)
 - [fdeflate 0.3.7](https://github.com/image-rs/fdeflate)
 - [fearless_simd 1.3.0](https://github.com/linebender/fearless_simd)
 - [fearless_simd_macros 0.1.0](https://github.com/linebender/fearless_simd)
@@ -6819,9 +6820,9 @@ limitations under the License.
 - [half 2.7.1](https://github.com/VoidStarKat/half-rs)
 - [image 0.25.10](https://github.com/image-rs/image)
 - [itoa 1.0.19](https://github.com/dtolnay/itoa)
-- [jni-macros 0.22.4](https://github.com/jni-rs/jni-rs)
+- [jni-macros 0.22.5](https://github.com/jni-rs/jni-rs)
 - [jni-sys-macros 0.4.1](https://github.com/jni-rs/jni-sys)
-- [jni 0.22.4](https://github.com/jni-rs/jni-rs)
+- [jni 0.22.5](https://github.com/jni-rs/jni-rs)
 - [khronos_api 3.1.0](https://github.com/brendanzab/gl-rs/)
 - [libc 0.2.191](https://github.com/rust-lang/libc)
 - [linebender_resource_handle 0.1.1](https://github.com/linebender/raw_resource_handle)
@@ -7297,39 +7298,6 @@ SOFTWARE.
 
 ### MIT License
 
-- [bytes 1.12.2](https://github.com/tokio-rs/bytes)
-
-```text
-Copyright (c) 2018 Carl Lerche
-
-Permission is hereby granted, free of charge, to any
-person obtaining a copy of this software and associated
-documentation files (the "Software"), to deal in the
-Software without restriction, including without
-limitation the rights to use, copy, modify, merge,
-publish, distribute, sublicense, and/or sell copies of
-the Software, and to permit persons to whom the Software
-is furnished to do so, subject to the following
-conditions:
-
-The above copyright notice and this permission notice
-shall be included in all copies or substantial portions
-of the Software.
-
-THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF
-ANY KIND, EXPRESS OR IMPLIED, INCLUDING BUT NOT LIMITED
-TO THE WARRANTIES OF MERCHANTABILITY, FITNESS FOR A
-PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT
-SHALL THE AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY
-CLAIM, DAMAGES OR OTHER LIABILITY, WHETHER IN AN ACTION
-OF CONTRACT, TORT OR OTHERWISE, ARISING FROM, OUT OF OR
-IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER
-DEALINGS IN THE SOFTWARE.
-
-```
-
-### MIT License
-
 - [smithay-clipboard 0.7.3](https://github.com/smithay/smithay-clipboard)
 
 ```text
@@ -7623,7 +7591,7 @@ SOFTWARE.
 
 ### MIT License
 
-- [epaint_default_fonts 0.38.0](https://github.com/emilk/egui/tree/main/crates/epaint_default_fonts)
+- [epaint_default_fonts 0.38.1](https://github.com/emilk/egui/tree/main/crates/epaint_default_fonts)
 
 ```text
 MIT License
@@ -8173,7 +8141,6 @@ SOFTWARE.
 - [jiff-core 1.1.0](https://github.com/BurntSushi/jiff)
 - [jiff 1.1.0](https://github.com/BurntSushi/jiff)
 - [memchr 2.8.4](https://github.com/BurntSushi/memchr)
-- [walkdir 2.5.1](https://github.com/BurntSushi/walkdir)
 
 ```text
 The MIT License (MIT)
@@ -8262,36 +8229,6 @@ SOFTWARE.
 
 ### MIT License
 
-- [combine 4.6.9](https://github.com/Marwes/combine)
-
-```text
-The MIT License (MIT)
-
-Copyright (c) 2015 Markus Westerlind
-
-Permission is hereby granted, free of charge, to any person obtaining a copy
-of this software and associated documentation files (the "Software"), to deal
-in the Software without restriction, including without limitation the rights
-to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
-copies of the Software, and to permit persons to whom the Software is
-furnished to do so, subject to the following conditions:
-
-The above copyright notice and this permission notice shall be included in
-all copies or substantial portions of the Software.
-
-THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
-IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
-FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
-AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
-LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
-OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN
-THE SOFTWARE.
-
-
-```
-
-### MIT License
-
 - [orbclient 0.3.55](https://gitlab.redox-os.org/redox-os/orbclient)
 
 ```text
@@ -8316,36 +8253,6 @@ AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
 LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
 OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
-
-```
-
-### MIT License
-
-- [same-file 1.0.6](https://github.com/BurntSushi/same-file)
-- [winapi-util 0.1.11](https://github.com/BurntSushi/winapi-util)
-
-```text
-The MIT License (MIT)
-
-Copyright (c) 2017 Andrew Gallant
-
-Permission is hereby granted, free of charge, to any person obtaining a copy
-of this software and associated documentation files (the "Software"), to deal
-in the Software without restriction, including without limitation the rights
-to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
-copies of the Software, and to permit persons to whom the Software is
-furnished to do so, subject to the following conditions:
-
-The above copyright notice and this permission notice shall be included in
-all copies or substantial portions of the Software.
-
-THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
-IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
-FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
-AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
-LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
-OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN
-THE SOFTWARE.
 
 ```
 
@@ -8497,7 +8404,7 @@ THE SOFTWARE.
 
 ### MIT License
 
-- [epaint_default_fonts 0.38.0](https://github.com/emilk/egui/tree/main/crates/epaint_default_fonts)
+- [epaint_default_fonts 0.38.1](https://github.com/emilk/egui/tree/main/crates/epaint_default_fonts)
 
 ```text
 The work in the Hack project is Copyright 2018 Source Foundry Authors and licensed under the MIT License
@@ -8862,7 +8769,7 @@ have been licensed under extremely permissive terms.
 <a id="OFL-1.1"></a>
 ### SIL Open Font License 1.1
 
-- [epaint_default_fonts 0.38.0](https://github.com/emilk/egui/tree/main/crates/epaint_default_fonts)
+- [epaint_default_fonts 0.38.1](https://github.com/emilk/egui/tree/main/crates/epaint_default_fonts)
 
 ```text
 This Font Software is licensed under the SIL Open Font License,
@@ -8963,7 +8870,7 @@ OTHER DEALINGS IN THE FONT SOFTWARE.
 <a id="Ubuntu-font-1.0"></a>
 ### Ubuntu Font Licence v1.0
 
-- [epaint_default_fonts 0.38.0](https://github.com/emilk/egui/tree/main/crates/epaint_default_fonts)
+- [epaint_default_fonts 0.38.1](https://github.com/emilk/egui/tree/main/crates/epaint_default_fonts)
 
 ```text
 -------------------------------
