@@ -15,8 +15,8 @@ from pathlib import Path
 FIXTURES = Path(__file__).resolve().parents[1] / "crates/vibe-emu-ui/tests/fixtures"
 
 
-def registers(state: Path) -> str:
-    """Read only the named CPU fields and the initialized WRAM byte."""
+def state_fields(state: Path) -> dict[str, bytes]:
+    """Read the named fields of a local BGB state for the optional checks."""
     data = state.read_bytes()
     if data[:7] != b"BGB1.0\0":
         raise ValueError("Expected a BGB 1.0 state container")
@@ -31,6 +31,12 @@ def registers(state: Path) -> str:
         pos += size
     if pos != len(data):
         raise ValueError("Incomplete BGB state")
+    return fields
+
+
+def registers(state: Path) -> str:
+    """Read only the named CPU fields and the initialized WRAM byte."""
+    fields = state_fields(state)
     pairs = [int.from_bytes(fields[k], "little") for k in ("PC", "SP", "AF", "BC", "DE", "HL")]
     bank = int.from_bytes(fields["irombank"], "little")
     return " ".join(f"{v:04X}" for v in pairs) + (

@@ -244,9 +244,11 @@ jobs:
           CARGO_PROFILE_TEST_OPT_LEVEL: '0'
         run: cargo test --locked -p vibe-emu-core --all-features --test public_api
 
-      - name: Test UI (debug)
+      # Cargo does not run a dependency's tests. The link transport lives in
+      # the shared frontend, with separate desktop and JNI integration tests.
+      - name: Test desktop, shared frontend and Android bridge (debug)
         if: matrix.crate == 'vibe-emu-ui'
-        run: cargo test --locked -p vibe-emu-ui
+        run: cargo test --locked -p vibe-emu-ui -p vibe-emu-frontend -p vibe-emu-android
 
       - name: Render desktop previews with Mesa
         id: previews
@@ -286,9 +288,9 @@ jobs:
         if: runner.os == 'Windows' && matrix.crate == 'vibe-emu-core' && needs.changes.outputs.core == 'true'
         run: cargo test --locked --release -p vibe-emu-core --test public_api
 
-      - name: Test UI (release)
+      - name: Test desktop and shared frontend (release)
         if: matrix.crate == 'vibe-emu-ui'
-        run: cargo test --locked --release -p vibe-emu-ui
+        run: cargo test --locked --release -p vibe-emu-ui -p vibe-emu-frontend
 
       - name: Check public API documentation and runnable examples
         if: needs.changes.outputs.core == 'true' && matrix.crate == 'vibe-emu-core' && runner.os == 'Linux'

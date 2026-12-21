@@ -13,7 +13,7 @@ FIXTURES = ROOT / "crates/vibe-emu-ui/tests/fixtures"
 
 
 def build(
-    work: Path, source: Path, rom: str, *flags: str, symbols: bool = False
+    work: Path, source: Path, rom: str, *flags: str, symbols: bool = False, defines: tuple[str, ...] = ()
 ) -> dict[Path, bytes]:
     def run(*args: str | Path) -> None:
         subprocess.run(args, cwd=source.parent, check=True)
@@ -21,7 +21,8 @@ def build(
     obj = work / source.with_suffix(".o").name
     image = work / rom
     sym = image.with_suffix(".sym")
-    run("rgbasm", "-Wall", "-Werror", "-o", obj, source.name)
+    definitions = [arg for name in defines for arg in ("-D", name)]
+    run("rgbasm", "-Wall", "-Werror", *definitions, "-o", obj, source.name)
     run("rgblink", "-n", sym, "-o", image, obj)
     run("rgbfix", "-v", "-p", "0", *flags, image)
     files = {source.parent / image.name: image.read_bytes()}
