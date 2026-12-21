@@ -144,6 +144,9 @@ now owns the CPU and memory bus privately. Import `Cartridge`, `GameBoy` and
   The callback receives 160-pixel-wide, palette-mapped sheets as the paper
   advances in emulated time. Keep the callback short and encode images on
   the host. See the [printer example](https://github.com/vulcandth/vibeEmu/blob/main/crates/vibe-emu-core/examples/printer.rs).
+- Use one `four_player::Adapter` for the Game Boy Four Player Adapter (DMG-07).
+  Attach a `four_player::Port` to each of up to four separate consoles.
+  Advance each port after every step. See the [packet and timing reference](https://github.com/vulcandth/vibeEmu/blob/main/docs/DMG07.md).
 - `inspect()` reads without changing the machine. Use `region` for physical
   banks and `peek` for the current mapping. `edit().write` applies I/O
   effects, while `write_region` targets physical storage. Neither advances
