@@ -43,103 +43,104 @@
       </div>
       <section id="suites">
         <h2>Results by test suite</h2>
-        <p>These 19 suites include runs of the same ROM on different Game Boy models. Each listed case counts once. The pass rate describes the checks below. It can’t predict how many games will play perfectly.</p>
+        <p>Across 19 suites, a ROM tested on multiple Game Boy models can count more than once. The pass rate covers these checks. It can’t predict how many games will play perfectly.</p>
+        <p>Follow a suite or project name to its source code. Shootout links to the test runner and lists individual projects below it.</p>
         <div class="suite-table">
           <table aria-label="ROM tests by suite">
           <thead><tr><th scope="col">Suite</th><th scope="col">Passed / total</th><th scope="col">What it checks</th></tr></thead>
           <tbody>
           <tr>
-            <th scope="row">Gambatte</th>
+            <th scope="row"><a class="upstream" href="https://github.com/pokemon-speedrunning/gambatte-core/tree/master/test/hwtests">Gambatte<span aria-hidden="true"> ↗</span></a></th>
             <td>3,429 / 3,429</td>
             <td>Overlapping sprites, interrupt timing and sound channels</td>
           </tr>
           <tr>
-            <th scope="row">Mooneye</th>
+            <th scope="row"><a class="upstream" href="https://github.com/Gekkio/mooneye-test-suite">Mooneye<span aria-hidden="true"> ↗</span></a></th>
             <td>1,420 / 1,420</td>
             <td>Startup, timers, interrupts and cartridge bank switching</td>
           </tr>
           <tr>
-            <th scope="row">Wilbert Pol</th>
+            <th scope="row"><a class="upstream" href="https://github.com/wilbertpol/mooneye-gb/tree/master/tests">Wilbert Pol<span aria-hidden="true"> ↗</span></a></th>
             <td>1,387 / 1,387</td>
             <td>Startup and instruction timing across hardware revisions</td>
           </tr>
           <tr>
-            <th scope="row">GB Microtest</th>
+            <th scope="row"><a class="upstream" href="https://github.com/aappleby/gbmicrotest/tree/main/tests">GB Microtest<span aria-hidden="true"> ↗</span></a></th>
             <td><a href="#exceptions" aria-label="GB Microtest, 510 / 513 passed. See exceptions">510 / 513</a></td>
             <td>Small programs that isolate individual hardware quirks</td>
           </tr>
           <tr>
-            <th scope="row">AGE</th>
+            <th scope="row"><a class="upstream" href="https://github.com/c-sp/age-test-roms/tree/master/src">AGE<span aria-hidden="true"> ↗</span></a></th>
             <td>119 / 119</td>
             <td>When a scanline changes and how the CPU wakes from a halt</td>
           </tr>
           <tr>
-            <th scope="row">SameSuite</th>
+            <th scope="row"><a class="upstream" href="https://github.com/LIJI32/SameSuite">SameSuite<span aria-hidden="true"> ↗</span></a></th>
             <td>78 / 78</td>
             <td>The four sound channels and their timing</td>
           </tr>
           <tr>
-            <th scope="row">Mealybug Tearoom</th>
+            <th scope="row"><a class="upstream" href="https://github.com/mattcurrie/mealybug-tearoom-tests">Mealybug Tearoom<span aria-hidden="true"> ↗</span></a></th>
             <td>77 / 77</td>
             <td>Graphics changes during a scanline, memory transfers and the clock</td>
           </tr>
           <tr>
-            <th scope="row">Blargg</th>
+            <th scope="row"><a class="upstream" href="https://github.com/retrio/gb-test-roms">Blargg<span aria-hidden="true"> ↗</span></a></th>
             <td><a href="#exceptions" aria-label="Blargg, 58 / 59 passed. See exceptions">58 / 59</a></td>
             <td>CPU instructions, memory timing, sound and sprite memory</td>
           </tr>
           <tr>
-            <th scope="row">vibe-gb-tests</th>
+            <th scope="row"><a class="upstream" href="https://github.com/vulcandth/vibe-gb-tests/tree/main/tests/ppu">vibe-gb-tests<span aria-hidden="true"> ↗</span></a></th>
             <td>26 / 26</td>
             <td>How sprite data transfers affect the pixels the player sees</td>
           </tr>
           <tr>
-            <th scope="row">Shootout</th>
+            <th scope="row"><a class="upstream" href="https://github.com/gbdev/GBEmulatorShootout">Shootout<span aria-hidden="true"> ↗</span></a></th>
             <td>20 / 20</td>
-            <td>Cartridge features, interrupt priority and Super Game Boy borders</td>
+            <td>Cartridge features, interrupt priority and Super Game Boy borders<details><summary>Individual projects</summary><div class="upstreams"><a class="upstream" href="https://github.com/Ashiepaws/sketchtests">Sketchtests<span aria-hidden="true"> ↗</span></a><a class="upstream" href="https://github.com/CasualPokePlayer/test-roms/tree/ramg-mbc3-test">RAM gate<span aria-hidden="true"> ↗</span></a><a class="upstream" href="https://github.com/CasualPokePlayer/test-roms/tree/sgb-ext-test">SGB extensions<span aria-hidden="true"> ↗</span></a><a class="upstream" href="https://github.com/pinobatch/little-things-gb">Little Things GB<span aria-hidden="true"> ↗</span></a><a class="upstream" href="https://github.com/nitro2k01/whichboot.gb">Whichboot<span aria-hidden="true"> ↗</span></a><a class="upstream" href="https://github.com/ZoomTen/mbc30test">MBC30<span aria-hidden="true"> ↗</span></a><a class="upstream" href="https://github.com/evie-calico/sram128">SRAM128<span aria-hidden="true"> ↗</span></a><a class="upstream" href="https://github.com/aaaaaa123456789/tpp1">TPP1<span aria-hidden="true"> ↗</span></a><a class="upstream" href="https://github.com/LIJI32/GBVideoPlayer">GB Video Player<span aria-hidden="true"> ↗</span></a></div></details></td>
           </tr>
           <tr>
-            <th scope="row">Scribbltests</th>
+            <th scope="row"><a class="upstream" href="https://github.com/Ashiepaws/scribbltests">Scribbltests<span aria-hidden="true"> ↗</span></a></th>
             <td>16 / 16</td>
             <td>Scrolling, palette changes and the position of the window layer</td>
           </tr>
           <tr>
-            <th scope="row">Daid</th>
+            <th scope="row"><a class="upstream" href="https://github.com/gbdev/GBEmulatorShootout/tree/main/testroms/daid">Daid<span aria-hidden="true"> ↗</span></a></th>
             <td>8 / 8</td>
             <td>Color speed changes, the STOP instruction and palette changes</td>
           </tr>
           <tr>
-            <th scope="row">RTC3test</th>
+            <th scope="row"><a class="upstream" href="https://github.com/aaaaaa123456789/rtc3test">RTC3test<span aria-hidden="true"> ↗</span></a></th>
             <td>6 / 6</td>
             <td>How the cartridge clock keeps time</td>
           </tr>
           <tr>
             <th scope="row">Ashiepaws</th>
             <td>5 / 5</td>
-            <td>Memory reads and display behavior in Bully and Strikethrough</td>
+            <td>Memory reads and display behavior in Bully and Strikethrough<div class="upstreams"><a class="upstream" href="https://github.com/Ashiepaws/BullyGB">BullyGB<span aria-hidden="true"> ↗</span></a><a class="upstream" href="https://github.com/Ashiepaws/strikethrough.gb">Strikethrough<span aria-hidden="true"> ↗</span></a></div></td>
           </tr>
           <tr>
-            <th scope="row">Pinobatch</th>
+            <th scope="row"><a class="upstream" href="https://github.com/pinobatch/little-things-gb">Pinobatch<span aria-hidden="true"> ↗</span></a></th>
             <td>5 / 5</td>
             <td>Screen synchronization and waking from HALT</td>
           </tr>
           <tr>
-            <th scope="row">TurtleTests</th>
+            <th scope="row"><a class="upstream" href="https://github.com/Powerlated/TurtleTests/tree/master/src">TurtleTests<span aria-hidden="true"> ↗</span></a></th>
             <td>4 / 4</td>
             <td>When the window layer first appears on screen</td>
           </tr>
           <tr>
             <th scope="row">Matt Currie</th>
             <td>3 / 3</td>
-            <td>The pictures drawn by DMG Acid2, CGB Acid2 and CGB Acid Hell</td>
+            <td>The pictures drawn by DMG Acid2, CGB Acid2 and CGB Acid Hell<div class="upstreams"><a class="upstream" href="https://github.com/mattcurrie/dmg-acid2">DMG Acid2<span aria-hidden="true"> ↗</span></a><a class="upstream" href="https://github.com/mattcurrie/cgb-acid2">CGB Acid2<span aria-hidden="true"> ↗</span></a><a class="upstream" href="https://github.com/mattcurrie/cgb-acid-hell">CGB Acid Hell<span aria-hidden="true"> ↗</span></a></div></td>
           </tr>
           <tr>
             <th scope="row">CPP</th>
             <td>2 / 2</td>
-            <td>Reading cartridge clocks and selecting invalid memory banks</td>
+            <td>Reading cartridge clocks and selecting invalid memory banks<div class="upstreams"><a class="upstream" href="https://github.com/CasualPokePlayer/test-roms/tree/latch-rtc-test">Latch RTC<span aria-hidden="true"> ↗</span></a><a class="upstream" href="https://github.com/CasualPokePlayer/test-roms/tree/rtc-invalid-banks-test">Invalid banks<span aria-hidden="true"> ↗</span></a></div></td>
           </tr>
           <tr>
-            <th scope="row">MBC3 Bank Tester</th>
+            <th scope="row"><a class="upstream" href="https://github.com/EricKirschenmann/MBC3-Tester-gb/tree/master/disassembly">MBC3 Bank Tester<span aria-hidden="true"> ↗</span></a></th>
             <td>2 / 2</td>
             <td>Which part of a cartridge becomes visible after switching banks</td>
           </tr>

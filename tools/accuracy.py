@@ -30,6 +30,70 @@ SUITES = {
     "wilbertpol": ("Wilbert Pol", "Startup and instruction timing across hardware revisions"),
 }
 
+# Directories of assembly sources where possible. Three of our report
+# headings group distinct projects, and Shootout also covers proposals.
+SOURCE = {
+    "age": "c-sp/age-test-roms/tree/master/src",
+    "blargg": "retrio/gb-test-roms",
+    "daid": "gbdev/GBEmulatorShootout/tree/main/testroms/daid",
+    "gambatte": "pokemon-speedrunning/gambatte-core/tree/master/test/hwtests",
+    "gbmicrotest": "aappleby/gbmicrotest/tree/main/tests",
+    "mbc3-tester": "EricKirschenmann/MBC3-Tester-gb/tree/master/disassembly",
+    "mealybug": "mattcurrie/mealybug-tearoom-tests",
+    "mooneye": "Gekkio/mooneye-test-suite",
+    "pinobatch": "pinobatch/little-things-gb",
+    "rtc3test": "aaaaaa123456789/rtc3test",
+    "same_suite": "LIJI32/SameSuite",
+    "scribbltests": "Ashiepaws/scribbltests",
+    "shootout": "gbdev/GBEmulatorShootout",
+    "turtle-tests": "Powerlated/TurtleTests/tree/master/src",
+    "vibe_gb_tests": "vulcandth/vibe-gb-tests/tree/main/tests/ppu",
+    "wilbertpol": "wilbertpol/mooneye-gb/tree/master/tests",
+}
+
+PROJECTS = {
+    "ashiepaws": {
+        "BullyGB": "Ashiepaws/BullyGB",
+        "Strikethrough": "Ashiepaws/strikethrough.gb",
+    },
+    "cpp": {
+        "Latch RTC": "CasualPokePlayer/test-roms/tree/latch-rtc-test",
+        "Invalid banks": "CasualPokePlayer/test-roms/tree/rtc-invalid-banks-test",
+    },
+    "mattcurrie": {
+        "DMG Acid2": "mattcurrie/dmg-acid2",
+        "CGB Acid2": "mattcurrie/cgb-acid2",
+        "CGB Acid Hell": "mattcurrie/cgb-acid-hell",
+    },
+    "shootout": {
+        "Sketchtests": "Ashiepaws/sketchtests",
+        "RAM gate": "CasualPokePlayer/test-roms/tree/ramg-mbc3-test",
+        "SGB extensions": "CasualPokePlayer/test-roms/tree/sgb-ext-test",
+        "Little Things GB": "pinobatch/little-things-gb",
+        "Whichboot": "nitro2k01/whichboot.gb",
+        "MBC30": "ZoomTen/mbc30test",
+        "SRAM128": "evie-calico/sram128",
+        "TPP1": "aaaaaa123456789/tpp1",
+        "GB Video Player": "LIJI32/GBVideoPlayer",
+    },
+}
+
+
+def project_link(label, path):
+    return (f'<a class="upstream" href="https://github.com/{path}">'
+            f'{escape(label)}<span aria-hidden="true"> ↗</span></a>')
+
+
+def project_list(key):
+    if key not in PROJECTS:
+        return ""
+    links = "".join(project_link(label, path) for label, path in PROJECTS[key].items())
+    group = f'<div class="upstreams">{links}</div>'
+    if key == "shootout":
+        return f"<details><summary>Individual projects</summary>{group}</details>"
+    return group
+
+
 # Each explanation belongs to one specific result. Require a review before
 # publishing a new exception instead of silently dropping it from the list.
 EXCEPTIONS = {
@@ -73,7 +137,8 @@ def parse(source):
     suites, exceptions, cases = [], [], set()
     for block in section.split("\n#### ")[1:]:
         title = re.match(r"([\w-]+) \((\d+)/(\d+) passing,", block)
-        if not title or title[1] not in SUITES or any(s.key == title[1] for s in suites):
+        if (not title or title[1] not in SUITES or title[1] not in SOURCE.keys() | PROJECTS.keys()
+                or any(s.key == title[1] for s in suites)):
             raise ValueError(f"Review the ROM suite {block.splitlines()[0]}")
         key = title[1]
         rows = re.findall(r"^\| `([^`]+)` \| (✅ Pass|❌ Fail) \|", block, re.M)
@@ -100,13 +165,14 @@ def load(repo: Path):
 
 def table_row(suite):
     name, description = SUITES[suite.key]
+    heading = project_link(name, SOURCE[suite.key]) if suite.key in SOURCE else escape(name)
     score = f"{suite.passed:,} / {suite.total:,}"
     if suite.passed != suite.total:
         score = f'<a href="#exceptions" aria-label="{name}, {score} passed. See exceptions">{score}</a>'
     return f"""<tr>
-            <th scope="row">{escape(name)}</th>
+            <th scope="row">{heading}</th>
             <td>{score}</td>
-            <td>{escape(description)}</td>
+            <td>{escape(description)}{project_list(suite.key)}</td>
           </tr>"""
 
 
@@ -139,7 +205,8 @@ def page(report):
       </div>
       <section id="suites">
         <h2>Results by test suite</h2>
-        <p>These {len(report.suites)} suites include runs of the same ROM on different Game Boy models. Each listed case counts once. The pass rate describes the checks below. It can’t predict how many games will play perfectly.</p>
+        <p>Across {len(report.suites)} suites, a ROM tested on multiple Game Boy models can count more than once. The pass rate covers these checks. It can’t predict how many games will play perfectly.</p>
+        <p>Follow a suite or project name to its source code. Shootout links to the test runner and lists individual projects below it.</p>
         <div class="suite-table">
           <table aria-label="ROM tests by suite">
           <thead><tr><th scope="col">Suite</th><th scope="col">Passed / total</th><th scope="col">What it checks</th></tr></thead>

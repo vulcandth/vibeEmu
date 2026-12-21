@@ -213,9 +213,9 @@ dialog::backdrop { background: #1c132fdb }
 /* Guides */
 .manual { display: grid; grid-template-columns: minmax(220px,26%) minmax(0,780px); gap: 6%; align-items: start }
 aside { position: sticky; top: 24px; max-height: calc(100vh - 48px); overflow-y: auto; overscroll-behavior: contain; scrollbar-width: thin; padding: 0 10px 10px 6px; margin-left: -6px }
-summary { font-size: 1.12rem; padding: .45em 0; font-weight: 760; display: flex; align-items: center; justify-content: space-between; cursor: pointer }
-summary::-webkit-details-marker { display: none }
-details[open] summary svg { transform: rotate(180deg) }
+aside summary { font-size: 1.12rem; padding: .45em 0; font-weight: 760; display: flex; align-items: center; justify-content: space-between; cursor: pointer }
+aside summary::-webkit-details-marker { display: none }
+aside details[open] summary svg { transform: rotate(180deg) }
 .filter { display: flex; align-items: center; position: relative; margin: .7rem 0 1rem }
 .filter svg { position: absolute; left: .8em; color: var(--muted) }
 .filter input { width: 100%; border: 1px solid #cbc4d7; background: white; padding: .6rem 1em .6rem 2.5em; font-size: 1rem; border-radius: 9px }
@@ -379,7 +379,12 @@ td { border-top: 1px solid var(--line); color: var(--body) }
 .suite-table th:first-child { width: 24% }
 .suite-table td:nth-child(2), .suite-table th:nth-child(2) { width: 10em; text-align: right; white-space: nowrap; padding-right: 1.6rem }
 .suite-table td:nth-child(2) { font-weight: 680; color: #17604d }
-.suite-table td a { font-weight: 690; color: #9e344a }
+.suite-table td:nth-child(2) a { font-weight: 690; color: #9e344a }
+.upstream { font-weight: 695; text-decoration-thickness: 1px }
+.upstream span { display: inline-block; font-size: .88em; text-decoration: none }
+.upstreams { display: flex; flex-wrap: wrap; gap: .35rem 1.15rem; margin-top: .45rem; font-size: .93rem }
+.suite-table summary { display: list-item; margin-top: .45rem; cursor: pointer; font-weight: 650; color: var(--link); font-size: .93rem }
+.suite-table summary:hover { text-decoration: underline }
 tbody th { border-top: 1px solid var(--line); background: transparent }
 #exceptions ul { list-style: none; padding: .25rem 0 0 }
 #exceptions li { margin-top: 1.3rem }
