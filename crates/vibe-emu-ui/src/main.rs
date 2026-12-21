@@ -622,13 +622,14 @@ fn run_emulator_thread(
     let mut paused = initial_paused;
     let mut suspended = false;
     let mut schedule: Option<InputFrame> = None;
+    let mut interrupted = None;
     let mut execution = execution::Execution::default();
     let mut capture: Option<recorder::Recorder> = None;
     let mut live: Option<recorder::Recorder> = None;
     let mut input_queue = input_timing::InputQueue::default();
     let mut deferred_commands = std::collections::VecDeque::new();
 
-    loop {
+    'worker: loop {
         let mut inspector_changed = false;
         while let Some(cmd) = deferred_commands.pop_front().or_else(|| rx.try_recv().ok()) {
             match cmd {
@@ -770,6 +771,9 @@ fn run_emulator_thread(
         // A loaded machine's clock is fixed until a resume or speed change.
         // Keep the same deadline across inspector commands and timestamped
         // input. A single debugger frame never needs to wait on playback.
+        if schedule.is_none() {
+            interrupted = None;
+        }
         let input_frame = *schedule.get_or_insert_with(|| {
             let hz = gb
                 .lock()
@@ -817,7 +821,7 @@ fn run_emulator_thread(
             }
             crash_report::record(&mut gb, "frame begin");
             let frame_count_before = gb.frame(FrameSource::Display).number();
-            let frame_start_dots = gb.elapsed_dots();
+            let frame_start_dots = interrupted.take().unwrap_or_else(|| gb.elapsed_dots());
             if live.as_ref().is_some_and(recorder::Recorder::disconnected) {
                 live = None;
             }
@@ -826,6 +830,22 @@ fn run_emulator_thread(
             }
 
             while gb.frame(FrameSource::Display).number() == frame_count_before {
+                if let Some(link) = clock.as_mut()
+                    && !link.ready(Duration::from_millis(2))
+                {
+                    // No more emulated time until the adapter supplies the
+                    // next packet. Release both locks to service the UI. A
+                    // retry keeps this frame's input clock and trace intact.
+                    if let Some(session) = capture.as_mut().or(live.as_mut()) {
+                        session.wait_for_link(&mut gb);
+                    }
+                    interrupted = Some(frame_start_dots);
+                    schedule = Some(input_frame);
+                    drop(clock);
+                    drop(gb);
+                    thread::sleep(Duration::from_millis(1));
+                    continue 'worker;
+                }
                 poll_frame_commands(&rx, &mut deferred_commands, &mut input_queue);
                 let elapsed = gb.elapsed_dots() - frame_start_dots;
                 input_queue.apply_due(&mut gb, elapsed, input_frame);
@@ -961,8 +981,6 @@ struct VibeEmuApp {
     serial_peripheral: SerialPeripheral,
     link: network_link::Cable,
     link_clock: LinkClock,
-    link_host: String,
-    link_port: String,
 
     // Status bar state
     last_screenshot: Option<desktop::paths::SavedFile>,
@@ -1122,8 +1140,6 @@ impl VibeEmuApp {
             serial_peripheral: SerialPeripheral::None,
             link: Default::default(),
             link_clock,
-            link_host: "127.0.0.1".to_string(),
-            link_port: "5000".to_string(),
             last_screenshot: None,
             last_fps_update: std::time::Instant::now(),
             frame_count_since_update: 0,
@@ -1180,27 +1196,23 @@ impl VibeEmuApp {
     }
 
     fn apply_persisted_serial_settings(&mut self) {
-        self.link_host = self.ui_config.serial.link_host.clone();
-        self.link_port = self.ui_config.serial.link_port.clone();
-
         self.serial_peripheral = self.ui_config.serial.peripheral;
 
         self.activate_serial_peripheral();
     }
 
     fn activate_serial_peripheral(&mut self) {
-        // Network access always requires an explicit Listen or Connect.
+        // Remembering a network device never opens a socket.
         match self.serial_peripheral {
             SerialPeripheral::Printer => self.connect_printer(),
             SerialPeripheral::MobileAdapter => self.connect_mobile_adapter(),
-            SerialPeripheral::None | SerialPeripheral::LinkCable => {}
+            SerialPeripheral::None | SerialPeripheral::LinkCable | SerialPeripheral::FourPlayer => {
+            }
         }
     }
 
     fn persist_serial_settings(&mut self) {
         self.ui_config.serial.peripheral = self.serial_peripheral;
-        self.ui_config.serial.link_host = self.link_host.clone();
-        self.ui_config.serial.link_port = self.link_port.clone();
         self.save_ui_config();
     }
 
@@ -1273,12 +1285,19 @@ impl VibeEmuApp {
 
     fn link_label(&self) -> &'static str {
         match self.link.status() {
+            LinkStatus::Disconnected if self.serial_peripheral == SerialPeripheral::FourPlayer => {
+                "Room off"
+            }
             LinkStatus::Disconnected => "Link off",
             LinkStatus::Error(_) => "Link error",
             LinkStatus::Listening { .. } => "Listening",
             LinkStatus::Connecting => "Connecting",
             LinkStatus::Connected { peer_paused: true } => "Partner paused",
             LinkStatus::Connected { .. } => "Connected",
+            LinkStatus::Room(_) if self.link.status().peer_paused() => "Room paused",
+            LinkStatus::Room(room) => {
+                ["Player 1", "Player 2", "Player 3", "Player 4"][room.player as usize]
+            }
         }
     }
 

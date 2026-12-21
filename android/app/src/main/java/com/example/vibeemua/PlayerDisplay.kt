@@ -54,7 +54,7 @@ internal class PlayerDisplay {
         result
     }
 
-    suspend fun play(emulator: Emulator) = coroutineScope {
+    suspend fun play(emulator: Emulator, room: Boolean = false) = coroutineScope {
         val pixels = IntArray(FrameSize.MAX_PIXELS)
         emulator.copyFrame(pixels)?.let { present(pixels, it) }
         var deadline = System.nanoTime()
@@ -92,10 +92,10 @@ internal class PlayerDisplay {
             } else {
                 emulator.advanceFrame()
             }
-            // Waiting for a link reply leaves the previous picture on screen.
-            // Count only new frames and avoid spinning at unlimited speed.
-            if (completed) frames++ else if (interval == 0L) delay(1)
-            deadline += interval
+            // A DMG-07 packet can be late in the middle of a frame.
+            // Retry that frame without charging a second display interval.
+            if (completed) frames++ else if (room || interval == 0L) delay(1)
+            if (completed || !room) deadline += interval
             if (now - deadline > interval * 3L) deadline = now
             val elapsed = now - sampleStart
             if (elapsed >= 750_000_000L) {

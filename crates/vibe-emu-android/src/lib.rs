@@ -82,7 +82,7 @@ impl EmulatorHandle {
         }
     }
 
-    fn start_link(&mut self, listen: bool, host: &str, port: u16) -> bool {
+    fn start_link(&mut self, listen: bool, host: &str, port: u16, four: bool) -> bool {
         if self.gb.cartridge().is_none()
             || self.peripheral_attached()
             || self.cable.status().in_use()
@@ -94,7 +94,11 @@ impl EmulatorHandle {
         };
         // Connecting is a menu action. The player will publish its actual
         // foreground and playback state on the first poll.
-        self.cable.start(request, true);
+        if four {
+            self.cable.start_room(request, true);
+        } else {
+            self.cable.start(request, true);
+        }
         self.cable.status().in_use()
     }
 
@@ -275,6 +279,11 @@ impl EmulatorHandle {
         }
         let mut remaining = 2 * 70_224;
         while remaining > 0 {
+            if let Some(clock) = self.link_clock.as_mut()
+                && !clock.ready(std::time::Duration::from_millis(2))
+            {
+                return false;
+            }
             let result = self.gb.run_until_frame(remaining);
             if let Some(clock) = self.link_clock.as_mut() {
                 clock.advance(&mut self.gb, result.dots);

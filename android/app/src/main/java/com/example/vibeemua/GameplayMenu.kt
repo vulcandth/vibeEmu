@@ -37,7 +37,7 @@ internal fun PauseScreen(vm: EmulatorViewModel, game: GameInstance, resume: () -
         quickAvailable = quick?.available == true,
         enabled = !vm.busy && !states.busy,
         stateMessage = when {
-            cable.active -> "Link cable · " + cable.label
+            cable.active -> vm.options.serialPeripheral.label + " · " + cable.label
             linked -> "${vm.options.serialPeripheral.label} · Save states unavailable"
             else -> states.message
         },

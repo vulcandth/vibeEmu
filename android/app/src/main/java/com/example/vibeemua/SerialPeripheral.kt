@@ -6,9 +6,10 @@ enum class SerialPeripheral(val label: String) {
     MobileAdapterGb("Mobile Adapter GB"),
     Printer("Game Boy Printer"),
     LinkCable("Link cable"),
+    FourPlayer("Four Player Adapter"),
 }
 
-/** Selecting Link cable only opens its controls. The port stays free until Listen or Connect. */
+/** Selecting either network device only opens its controls. */
 internal sealed interface Attachment {
     data object Printer : Attachment
     data class Mobile(val settings: MobileSettings) : Attachment
@@ -18,5 +19,5 @@ internal val AppOptions.attachment: Attachment?
     get() = when (serialPeripheral) {
         SerialPeripheral.MobileAdapterGb -> Attachment.Mobile(mobile)
         SerialPeripheral.Printer -> Attachment.Printer
-        SerialPeripheral.LinkCable, SerialPeripheral.None -> null
+        SerialPeripheral.LinkCable, SerialPeripheral.FourPlayer, SerialPeripheral.None -> null
     }

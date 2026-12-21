@@ -142,6 +142,20 @@ Partner paused, the other player needs to resume. Press P to keep your
 own game paused when they resume. Choose Disconnect to end the session.
 Select Mobile Adapter instead for games that use it.
 
+### Four Player Adapter
+
+Open a game with Four Player Adapter support on each device. Choose
+Four Player Adapter in Peripherals. Use a trusted network.
+
+Choose Host room on one device. Give the other players your local IP
+address and TCP port (5001 by default). Use Copy IP address on desktop.
+Each guest enters that address and port and chooses Join room.
+
+Resume all games and select multiplayer in each. Ready means the game
+has answered the adapter. Start the match after everyone joins. If play
+stops, check the lobby for paused players. Use Leave room to disconnect.
+Only the host can close the room.
+
 ## The debugger
 
 Choose View > Develop for a docked workspace. Drag a tab onto a tab

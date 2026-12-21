@@ -3,6 +3,8 @@ use super::*;
 use std::sync::mpsc;
 use vibe_emu_core::{Cartridge, gameboy::RunStop};
 
+mod rooms;
+
 fn pop_packet(tx_queue: &mut VecDeque<u8>) -> BgbPacket {
     let mut bytes = [0u8; RX_PACKET_SIZE];
     for byte in &mut bytes {
@@ -251,7 +253,7 @@ fn machine(code: &[u8]) -> Box<GameBoy> {
     gb
 }
 
-fn clocked_machine() -> (Box<GameBoy>, Clock) {
+fn clocked_machine() -> (Box<GameBoy>, BgbClock) {
     let mut gb = machine(&[]);
     let state = Arc::new(Mutex::new(LinkState {
         status: Status::Connected { peer_paused: false },
@@ -262,7 +264,7 @@ fn clocked_machine() -> (Box<GameBoy>, Clock) {
         dots: 0,
         clock_hz: 4_194_304,
     }));
-    (gb, Clock { state })
+    (gb, BgbClock { state })
 }
 
 #[test]
@@ -291,7 +293,7 @@ fn frame_pacing_waits_only_for_a_live_outgoing_request() {
     assert!(!clock.waiting_for_reply());
 }
 
-fn arm_external(gb: &mut GameBoy, clock: &mut Clock, data: u8, control: u8) {
+fn arm_external(gb: &mut GameBoy, clock: &mut BgbClock, data: u8, control: u8) {
     gb.edit().write(0xff01, 0x39).unwrap();
     gb.edit().write(0xff02, 0x80).unwrap();
     clock.advance(gb, 0);

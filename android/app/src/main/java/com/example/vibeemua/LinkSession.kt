@@ -20,16 +20,23 @@ data class LinkStatus(
     val connected: Boolean = false,
     val peerPaused: Boolean = false,
     val problem: String = "",
+    val player: Int = 0,
+    val playing: Boolean = false,
+    val seats: String = "",
 ) {
+    val room get() = player != 0
+    val pausedLabel get() = if (room) "Room paused" else "Partner paused"
     val label: String get() = when {
         problem.isNotEmpty() -> "Link failed"
-        peerPaused -> "Partner paused"
+        peerPaused -> pausedLabel
+        room -> "Player $player · " + if (playing) "In game" else "Lobby"
         connected -> "Connected"
         listeningPort != 0 -> "Listening on port $listeningPort"
         active -> "Connecting…"
         else -> "Disconnected"
     }
     val stopLabel: String get() = when {
+        room -> if (player == 1) "Close room" else "Leave room"
         connected -> "Disconnect"
         listeningPort != 0 -> "Stop listening"
         else -> "Cancel connection"
@@ -50,12 +57,12 @@ internal class LinkSession(
     var localPaused = true
     private var monitor: Job? = null
 
-    suspend fun start(listen: Boolean, endpoint: LinkEndpoint) {
+    suspend fun start(listen: Boolean, endpoint: LinkEndpoint, four: Boolean) {
         if (status.active) return
         forget()
-        val started = withContext(dispatcher) { emulator.startLink(listen, endpoint) }
+        val started = withContext(dispatcher) { emulator.startLink(listen, endpoint, four) }
         if (!started) {
-            status = LinkStatus(problem = "Could not start the link cable. Check the game, host and port.")
+            status = LinkStatus(problem = "Could not connect. Check the game, host and port.")
             return
         }
         status = LinkStatus(active = true)
@@ -69,7 +76,9 @@ internal class LinkSession(
                     notice = if (next.problem.isEmpty()) "Link disconnected" else next.problem
                     break
                 }
-                if (next.connected && !wasConnected) notice = "Link connected"
+                if (next.connected && !wasConnected) {
+                    notice = if (next.room) "Joined as player ${next.player}" else "Link connected"
+                }
                 delay(75)
             }
         }

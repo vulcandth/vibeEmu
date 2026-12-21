@@ -4,11 +4,11 @@ use super::*;
 /// Preserve partial packets across receive timeouts. In particular,
 /// shutdown on another thread does not reliably interrupt a pending
 /// Winsock read. Check that the consumer still exists on each timeout.
-pub(super) fn read_packet(
+pub(super) fn read_frame<const N: usize>(
     stream: &mut impl Read,
     mut keep_waiting: impl FnMut() -> bool,
-) -> io::Result<BgbPacket> {
-    let mut buf = [0; RX_PACKET_SIZE];
+) -> io::Result<[u8; N]> {
+    let mut buf = [0; N];
     let mut filled = 0;
     while filled < buf.len() {
         match stream.read(&mut buf[filled..]) {
@@ -26,7 +26,14 @@ pub(super) fn read_packet(
             Err(e) => return Err(e),
         }
     }
-    Ok(BgbPacket::from_bytes(&buf))
+    Ok(buf)
+}
+
+pub(super) fn read_packet(
+    stream: &mut impl Read,
+    keep_waiting: impl FnMut() -> bool,
+) -> io::Result<BgbPacket> {
+    Ok(BgbPacket::from_bytes(&read_frame(stream, keep_waiting)?))
 }
 
 pub(super) fn resolve_socket_addr(host: &str, port: u16) -> io::Result<SocketAddr> {
@@ -144,18 +151,27 @@ fn connect(line: &Shared, request: Request) -> Result<TcpStream, String> {
             }
         }
         Request::Connect { host, port } => {
-            let addr = resolve_socket_addr(&host, port)
-                .map_err(|e| format!("Could not find {host}. {e}"))?;
-            let until = Instant::now() + CONNECT_RETRY_WINDOW;
-            while !line.lock().unwrap().stopped {
-                match TcpStream::connect_timeout(&addr, CONNECT_ATTEMPT_TIMEOUT) {
-                    Ok(stream) => return Ok(stream),
-                    Err(e) if Instant::now() >= until => {
-                        return Err(format!("Could not connect to {addr}. {e}"));
-                    }
-                    Err(_) => thread::park_timeout(CONNECT_RETRY_INTERVAL),
-                }
+            return connect_peer(&host, port, || line.lock().unwrap().stopped);
+        }
+    }
+    Err("Cancelled".into())
+}
+
+pub(super) fn connect_peer(
+    host: &str,
+    port: u16,
+    stopped: impl Fn() -> bool,
+) -> Result<TcpStream, String> {
+    let addr =
+        resolve_socket_addr(host, port).map_err(|e| format!("Could not find {host}. {e}"))?;
+    let until = Instant::now() + CONNECT_RETRY_WINDOW;
+    while !stopped() {
+        match TcpStream::connect_timeout(&addr, CONNECT_ATTEMPT_TIMEOUT) {
+            Ok(stream) => return Ok(stream),
+            Err(e) if Instant::now() >= until => {
+                return Err(format!("Could not connect to {addr}. {e}"));
             }
+            Err(_) => thread::park_timeout(CONNECT_RETRY_INTERVAL),
         }
     }
     Err("Cancelled".into())

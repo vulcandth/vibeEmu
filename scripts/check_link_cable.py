@@ -1,10 +1,11 @@
-"""Check the shared desktop/Android cable using two original RGBDS cartridges.
+"""Check BGB cables and DMG-07 rooms with original RGBDS cartridges.
 
-By default run two instances of vibeEmu. With --bgb, also compare BGB 1.6.6
-on Windows in each host and clock role, including a BGB-only control.
+Run on the local computer and optionally on an Android emulator.
+With --bgb, also compare BGB 1.6.6 on Windows in each host and clock role,
+including a BGB-only control.
 Pass --android emulator-5554 to pair the desktop player with a local Android
-Studio emulator that has both debug APKs installed. Every check expects the
-bytes in the two cartridges, regardless of emulator.
+Studio emulator that has both debug APKs installed. Verify the bytes each
+cartridge received, regardless of emulator.
 """
 
 from __future__ import annotations
@@ -25,6 +26,9 @@ from check_debugger_stops import state_fields
 from check_desktop_roms import ROOT, build
 
 SOURCE = ROOT / "crates/vibe-emu-frontend/tests/fixtures/link.asm"
+ROOM = SOURCE.with_name("room.asm")
+# Port numbers $A1 through $A4, each followed by its complement.
+ROOM_RESULT = "08a15ea25da35ca45b"
 # Index by the receiving player's clock role. The leading 08 is the byte count.
 EXPECTED = ("083dff009172b10766", "084c00ff1324a9547c")
 # Flags for CGB fast serial, a frame gap, groups of 64 delay iterations
@@ -82,28 +86,66 @@ def local_port() -> int:
         return address.getsockname()[1]
 
 
-def check_android(work: Path, vibe: Path, run: Callable[..., bytes], clock: int) -> bool:
-    # Send only the fixture's non-padding bytes. The test saves its result
-    # through the app's cartridge API. No library games or private files.
-    rom = (work / f"guest{1 - clock}.gb").read_bytes().rstrip(b"\0")
-    payload = base64.urlsafe_b64encode(rom).decode("ascii").rstrip("=")
-    port = local_port()
-    job = player(work, vibe, False, True, port, clock)
-    try:
-        log = run("shell", "am", "instrument", "--user", "0", "-w", "-r",
-                  "-e", "class", f"{APP}.LinkSessionTest#pairedDesktopCartridge",
-                  "-e", "linkPort", str(port), "-e", "linkRom", payload,
-                  "-e", "linkExpected", EXPECTED[1 - clock],
-                  f"{APP}.test/androidx.test.runner.AndroidJUnitRunner", timeout=30).decode(errors="replace")
-        stdout, stderr = job.communicate(timeout=15)
-    finally:
+def android_result(run: Callable[..., bytes], rom: Path, port: int, expected: str,
+                   room: bool = False) -> tuple[bool, str]:
+    # Send only the fixture's non-padding bytes. Read through the app's
+    # cartridge save path. No library games or private files are involved.
+    payload = base64.urlsafe_b64encode(rom.read_bytes().rstrip(b"\0")).decode("ascii").rstrip("=")
+    log = run("shell", "am", "instrument", "--user", "0", "-w", "-r",
+              "-e", "class", f"{APP}.LinkSessionTest#pairedDesktopCartridge",
+              "-e", "linkPort", str(port), "-e", "linkRom", payload,
+              "-e", "linkRoom", "yes" if room else "no",
+              "-e", "linkExpected", expected,
+              f"{APP}.test/androidx.test.runner.AndroidJUnitRunner", timeout=35).decode(errors="replace")
+    guest = re.search(r"INSTRUMENTATION_STATUS: linkResult=([0-9a-f]+)", log)
+    return (guest is not None and guest[1] == expected and "OK (1 test)" in log), log
+
+
+def cleanup(jobs: list[subprocess.Popen[bytes]]) -> None:
+    for job in jobs:
         if job.poll() is None:
             job.kill()
             job.communicate()
+
+
+def check_room(work: Path, vibe: Path, android: Callable[..., bytes] | None) -> bool:
+    rom = work / "room.gb"
+    port = local_port()
+    jobs = []
+    try:
+        for i in range(3 if android else 4):
+            jobs.append(subprocess.Popen(
+                [vibe, "join" if i else "host", str(port), rom], cwd=work,
+                stdin=subprocess.DEVNULL, stdout=subprocess.PIPE, stderr=subprocess.PIPE,
+                creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0),
+            ))
+            if i == 0:
+                time.sleep(0.1)
+        ok, log = android_result(android, rom, port, ROOM_RESULT, room=True) if android else (True, "")
+        outputs = [job.communicate(timeout=32) for job in jobs]
+        for job, (out, err) in zip(jobs, outputs):
+            if job.returncode != 0 or out.strip() != ROOM_RESULT.encode("ascii"):
+                print("Room result:", out, err.decode(errors="replace"))
+                ok = False
+        if not ok:
+            print(log[-2200:])
+    finally:
+        cleanup(jobs)
+    peers = "3 desktop + Android" if android else "4 desktop"
+    print(f"  DMG-07, {peers}   {'OK' if ok else 'FAILED'}", flush=True)
+    return ok
+
+
+def check_android(work: Path, vibe: Path, run: Callable[..., bytes], clock: int) -> bool:
+    port = local_port()
+    job = player(work, vibe, False, True, port, clock)
+    try:
+        ok, log = android_result(run, work / f"guest{1 - clock}.gb", port, EXPECTED[1 - clock])
+        stdout, stderr = job.communicate(timeout=15)
+    finally:
+        cleanup([job])
     host = stdout.decode("ascii", errors="replace").strip()
-    guest = re.search(r"INSTRUMENTATION_STATUS: linkResult=([0-9a-f]+)", log)
-    ok = (job.returncode == 0 and host == EXPECTED[clock] and guest is not None
-          and guest[1] == EXPECTED[1 - clock] and "OK (1 test)" in log)
+    ok = ok and job.returncode == 0 and host == EXPECTED[clock]
     source = "desktop" if clock else "Android"
     print(f"  vibeEmu / Android, {source} clocks the transfer   {'OK' if ok else 'FAILED'}", flush=True)
     if not ok:
@@ -135,10 +177,7 @@ def check_pair(work: Path, pair: tuple[Path, Path], bgb: Path | None, clock: int
             except subprocess.TimeoutExpired:
                 actual.append("timeout")
     finally:
-        for job in jobs:
-            if job.poll() is None:
-                job.kill()
-                job.communicate()
+        cleanup(jobs)
     label = " / ".join("BGB" if path == bgb else "vibeEmu" for path in pair)
     result = "OK" if actual == expected else f"expected {expected}, received {actual}"
     source = "listener" if clock else "client"
@@ -151,6 +190,7 @@ def main() -> int:
     parser.add_argument("--bgb", type=Path, help="Path to a local bgb.exe")
     parser.add_argument("--android", metavar="SERIAL", help="Pair with an Android Studio virtual device")
     parser.add_argument("--repeat", type=int, default=1)
+    parser.add_argument("--rooms-only", action="store_true", help="Check only the four-player adapter")
     parser.add_argument("--stress", action="store_true",
                         help="Also run fast transfers with short or no receiver turnaround")
     args = parser.parse_args()
@@ -169,6 +209,14 @@ def main() -> int:
         pairs.extend([(bgb, bgb), (vibe, bgb), (bgb, vibe)])
     failures = total = 0
     with tempfile.TemporaryDirectory(prefix="vibeemu-cable-") as temp:
+        room = Path(temp)
+        build(room, ROOM, "room.gb", "-t", "DMG07PROBE", "-m", "3", "-r", "2")
+        for _ in range(args.repeat):
+            for guest in ([None, android] if android else [None]):
+                total += 1
+                failures += not check_room(room, vibe, guest)
+        if args.rooms_only:
+            return int(bool(failures))
         for name, flags in modes.items():
             folder = Path(temp) / name
             folder.mkdir()
@@ -186,7 +234,7 @@ def main() -> int:
                     for clock in (0, 1):
                         total += 1
                         failures += not check_android(folder, vibe, android, clock)
-    print(f"{total - failures}/{total} link pairs exchanged both payloads")
+    print(f"{total - failures}/{total} cables and rooms exchanged all payloads")
     return int(bool(failures))
 
 

@@ -1,5 +1,58 @@
 //! Serial device selection, validation and connection controls.
 use super::*;
+use std::net::{IpAddr, Ipv4Addr};
+
+// Match Android's address picker. Local enumeration needs neither a route
+// to the internet nor a network probe. Never auto-select a VPN or VM.
+fn private_addresses(ips: impl Iterator<Item = IpAddr>) -> Vec<Ipv4Addr> {
+    let mut addresses: Vec<_> = ips
+        .filter_map(|ip| match ip {
+            IpAddr::V4(addr) if addr.is_private() => Some(addr),
+            _ => None,
+        })
+        .collect();
+    addresses.sort_unstable();
+    addresses.dedup();
+    addresses
+}
+
+fn address_menu(ui: &mut egui::Ui) {
+    // Only query on demand. Keep the list stable while the menu is open.
+    let id = ui.make_persistent_id("host_addresses");
+    let mut open = false;
+    desktop::menu::menu_button(ui, "Copy IP address", |ui| {
+        open = true;
+        let addresses = ui.data_mut(|d| {
+            d.get_temp_mut_or_insert_with(id, || {
+                if_addrs::get_if_addrs()
+                    .map(|list| {
+                        private_addresses(list.iter().filter(|i| i.is_oper_up()).map(|i| i.ip()))
+                    })
+                    .ok()
+            })
+            .clone()
+        });
+        match addresses {
+            None => {
+                ui.weak("Could not read network addresses");
+            }
+            Some(list) if list.is_empty() => {
+                ui.weak("No private IPv4 address");
+            }
+            Some(list) => {
+                for addr in list {
+                    if ui.button(addr.to_string()).clicked() {
+                        ui.ctx().copy_text(addr.to_string());
+                        ui.close();
+                    }
+                }
+            }
+        }
+    });
+    if !open {
+        ui.data_mut(|d| d.remove::<Option<Vec<Ipv4Addr>>>(id));
+    }
+}
 
 fn port(text: &str) -> Option<u16> {
     let digits = text.trim();
@@ -36,6 +89,7 @@ impl VibeEmuApp {
                     (SerialPeripheral::Printer, "Game Boy Printer"),
                     (SerialPeripheral::MobileAdapter, "Mobile Adapter"),
                     (SerialPeripheral::LinkCable, "Link Cable (Network)"),
+                    (SerialPeripheral::FourPlayer, "Four Player Adapter"),
                 ],
             );
         });
@@ -45,7 +99,9 @@ impl VibeEmuApp {
             self.persist_serial_settings();
         }
         match self.serial_peripheral {
-            SerialPeripheral::LinkCable => self.network_settings(ui, columns),
+            SerialPeripheral::LinkCable | SerialPeripheral::FourPlayer => {
+                self.network_settings(ui, columns)
+            }
             SerialPeripheral::Printer => self.printer_settings(ui),
             SerialPeripheral::MobileAdapter => self.adapter_settings(ui, columns),
             SerialPeripheral::None => {}
@@ -57,9 +113,46 @@ impl VibeEmuApp {
         let disconnected = !self.link.status().in_use();
         let status = self.link.status();
         let label = self.link_label();
+        let four = self.serial_peripheral == SerialPeripheral::FourPlayer;
+        let fields = &mut self.ui_config.serial;
+        let (host, number) = if four {
+            (&mut fields.room_host, &mut fields.room_port)
+        } else {
+            (&mut fields.link_host, &mut fields.link_port)
+        };
         let mut changed = false;
         columns.grid("cable_fields").show(ui, |ui| {
             ui.label("Status");
+            if let LinkStatus::Room(room) = status {
+                ui.strong(if room.playing { "In game" } else { "Lobby" });
+                ui.end_row();
+                if room.number() == 1 {
+                    ui.label("Port");
+                    ui.label(room.port.to_string());
+                    ui.end_row();
+                }
+                for (i, state) in room.seats().into_iter().enumerate() {
+                    let you = usize::from(room.number()) == i + 1;
+                    let title = format!("Player {}", i + 1);
+                    if you {
+                        ui.strong(format!("{title} (you)"));
+                    } else {
+                        ui.label(title);
+                    }
+                    let response = ui.label(state);
+                    match state {
+                        "Connected" => {
+                            response.on_hover_text("The game has not answered the adapter yet.");
+                        }
+                        "Ready" => {
+                            response.on_hover_text("The game has answered the adapter.");
+                        }
+                        _ => {}
+                    }
+                    ui.end_row();
+                }
+                return;
+            }
             if let LinkStatus::Listening { port } = status {
                 ui.strong(format!("Listening on port {port}"));
             } else {
@@ -69,17 +162,15 @@ impl VibeEmuApp {
             if status.connected() || matches!(status, LinkStatus::Listening { .. }) {
                 return;
             }
-            for (name, field, width) in [
-                ("Host", &mut self.link_host, 185.0),
-                ("Port", &mut self.link_port, 80.0),
-            ] {
+            for (name, field, width) in [("Host", &mut *host, 185.0), ("Port", &mut *number, 80.0)]
+            {
                 ui.label(name);
                 changed |= ui
                     .add_enabled(disconnected, desktop::entry(field).desired_width(width))
                     .on_hover_text(if name == "Host" {
                         "Address of the other player. Use 127.0.0.1 on the same computer."
                     } else {
-                        "Use the same port on both devices."
+                        "Use the same port on all devices."
                     })
                     .changed();
                 ui.end_row();
@@ -89,20 +180,28 @@ impl VibeEmuApp {
             let stop = match status {
                 LinkStatus::Listening { .. } => "Stop listening",
                 LinkStatus::Connecting => "Cancel connection",
+                LinkStatus::Room(room) if room.number() == 1 => "Close room",
+                LinkStatus::Room(_) => "Leave room",
                 _ => "Disconnect",
             };
-            if ui.button(stop).clicked() {
-                self.disconnect_serial_peripheral();
-            }
+            let hosting = match status {
+                LinkStatus::Listening { .. } => true,
+                LinkStatus::Room(room) => room.number() == 1,
+                _ => false,
+            };
+            ui.horizontal_wrapped(|ui| {
+                if ui.button(stop).clicked() {
+                    self.disconnect_serial_peripheral();
+                }
+                if hosting {
+                    address_menu(ui);
+                }
+            });
             return;
         }
-        if changed {
-            self.persist_serial_settings();
-        }
-        let number = port(&self.link_port);
-        let request = |listen| {
-            number.and_then(|port| network_link::Request::network(listen, &self.link_host, port))
-        };
+        let number = port(number);
+        let request =
+            |listen| number.and_then(|port| network_link::Request::network(listen, host, port));
         let listen_request = request(true);
         let connect_request = request(false);
         if number.is_none() {
@@ -111,11 +210,14 @@ impl VibeEmuApp {
                 "Enter a port between 1 and 65535.",
             );
         }
-        if !self.link_host.trim().is_empty() && number.is_some() && connect_request.is_none() {
+        if !host.trim().is_empty() && number.is_some() && connect_request.is_none() {
             ui.colored_label(
                 ui.visuals().error_fg_color,
                 "Enter a host name or IP address without spaces.",
             );
+        }
+        if changed {
+            self.persist_serial_settings();
         }
         if let LinkStatus::Error(message) = self.link.status() {
             ui.colored_label(ui.visuals().error_fg_color, message);
@@ -130,13 +232,20 @@ impl VibeEmuApp {
                 && self.states.pending.is_none()
                 && number.is_some();
             let listen = ui
-                .add_enabled(enabled, egui::Button::new("Listen"))
-                .on_hover_text("Wait for another player on this port.")
+                .add_enabled(
+                    enabled,
+                    egui::Button::new(if four { "Host room" } else { "Listen" }),
+                )
+                .on_hover_text(if four {
+                    "Host up to three other players on this port."
+                } else {
+                    "Wait for another player on this port."
+                })
                 .clicked();
             let connect = ui
                 .add_enabled(
                     enabled && connect_request.is_some(),
-                    egui::Button::new("Connect"),
+                    egui::Button::new(if four { "Join room" } else { "Connect" }),
                 )
                 .on_hover_text("Join the player listening at this address.")
                 .clicked();
@@ -148,7 +257,11 @@ impl VibeEmuApp {
                 None
             } {
                 let paused = self.local_pause();
-                self.link.start(request, paused);
+                if four {
+                    self.link.start_room(request, paused);
+                } else {
+                    self.link.start(request, paused);
+                }
             }
         });
         ui.weak("Unencrypted connection. Use a trusted network.");
@@ -209,6 +322,30 @@ impl VibeEmuApp {
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn hosts_only_offer_distinct_private_ipv4_addresses() {
+        let ips = [
+            "127.0.0.1",
+            "::1",
+            "10.0.2.2",
+            "192.0.2.1",
+            "169.254.0.8",
+            "192.168.1.80",
+            "172.16.1.8",
+            "10.0.2.2",
+            "fd00::1",
+        ];
+        let list = private_addresses(ips.iter().map(|value| value.parse().unwrap()));
+        assert_eq!(
+            list,
+            [
+                Ipv4Addr::new(10, 0, 2, 2),
+                Ipv4Addr::new(172, 16, 1, 8),
+                Ipv4Addr::new(192, 168, 1, 80)
+            ]
+        );
+    }
+
     #[test]
     fn cable_port_is_validated_before_connecting() {
         for text in ["", "0", "65536", "3.2", "host:10", "+1"] {

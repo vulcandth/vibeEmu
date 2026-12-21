@@ -33,6 +33,7 @@ data class AppOptions(
     val revisions: HardwareRevisions = HardwareRevisions(),
     val dmgPalette: DmgPalette = DmgPalette(),
     val link: LinkEndpoint = LinkEndpoint(),
+    val room: LinkEndpoint = LinkEndpoint(port = 5001),
     val mobile: MobileSettings = MobileSettings(),
     val serialPeripheral: SerialPeripheral = SerialPeripheral.None,
     val builtInBoot: Boolean = true,
@@ -60,6 +61,11 @@ class OptionsRepository(context: Context) {
         }
     }
 
+    private fun endpoint(key: String, defaultPort: Int) = LinkEndpoint(
+        prefs.getString("${key}_host", "").orEmpty(),
+        prefs.getInt("${key}_port", defaultPort).takeIf { it in 1..65535 } ?: defaultPort,
+    )
+
     fun load(): AppOptions {
         val modeId = prefs.getInt("emulation_mode", EmulationMode.Auto.nativeId)
         val serialOrdinal = prefs.getInt("serial_peripheral", SerialPeripheral.None.ordinal)
@@ -79,8 +85,8 @@ class OptionsRepository(context: Context) {
                     PaletteChoice.LcdGreen else PaletteChoice.Classic),
                 prefs.getString("dmg_custom_colors", null),
             ),
-            link = LinkEndpoint(prefs.getString("link_host", "").orEmpty(),
-                prefs.getInt("link_port", 5000).takeIf { it in 1..65535 } ?: 5000),
+            link = endpoint("link", 5000),
+            room = endpoint("room", 5001),
             mobile = MobileSettings(
                 device = prefs.getString("mobile_device", "blue") ?: "blue",
                 unmetered = prefs.getBoolean("mobile_unmetered", false),
@@ -131,8 +137,10 @@ class OptionsRepository(context: Context) {
             putString("mobile_dns1", options.mobile.dns1)
             putString("mobile_dns2", options.mobile.dns2)
             putString("mobile_relay", options.mobile.relay)
-            putString("link_host", options.link.host)
-            putInt("link_port", options.link.port)
+            for ((key, value) in listOf("link" to options.link, "room" to options.room)) {
+                putString("${key}_host", value.host)
+                putInt("${key}_port", value.port)
+            }
             putInt("mobile_p2p_port", options.mobile.port)
             putInt("serial_peripheral", options.serialPeripheral.ordinal)
             putBoolean("built_in_boot", options.builtInBoot)

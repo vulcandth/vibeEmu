@@ -234,6 +234,13 @@ release player for the shared cable, swaps the clock roles, and compares
 both results with the cartridge data. It covers frame-spaced transfers,
 consecutive bytes and fast CGB transfers at both CPU speeds.
 
+The [DMG-07 cartridge](crates/vibe-emu-frontend/tests/fixtures/room.asm)
+also runs on four separate players. Player 4 starts the exchange. Each
+console sends its port ID and its complement. The checker reads the eight
+bytes in port order from each console. Player 2 ends the exchange.
+
+- Add `--rooms-only` to test only four-player rooms. With `--android`,
+  the checker runs a second room with three desktop players and the AVD.
 - Add `--bgb path/to/bgb.exe` on Windows to include a local copy of
   BGB 1.6.6 in both roles and a BGB-to-BGB comparison.
 - Add `--android emulator-5554` to run the same exchanges against a

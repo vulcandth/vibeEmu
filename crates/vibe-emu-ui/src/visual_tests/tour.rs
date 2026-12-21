@@ -419,6 +419,28 @@ pub(super) fn tour_with(mut screen: Desktop, mut take: impl FnMut(&mut Desktop, 
     }
     screen.single_line("Unencrypted connection. Use a trusted network.");
     take(&mut screen, "link-cable");
+    screen.app.serial_peripheral = SerialPeripheral::FourPlayer;
+    screen.settle();
+    for name in ["Four Player Adapter", "Host room", "Join room", "5001"] {
+        screen.single_line(name);
+    }
+    assert_eq!(screen.app.link.status(), &LinkStatus::Disconnected);
+    let host = screen.join_room();
+    screen.settle();
+    for name in [
+        "Player 1",
+        "Player 2 (you)",
+        "Player 3",
+        "Player 4",
+        "Lobby",
+        "Leave room",
+    ] {
+        screen.single_line(name);
+    }
+    take(&mut screen, "four-player");
+    screen.click("Leave room");
+    assert_eq!(screen.app.link.status(), &LinkStatus::Disconnected);
+    drop(host);
     screen.app.serial_peripheral = SerialPeripheral::MobileAdapter;
     screen.settle();
     assert!(screen.app.mobile_adapter.is_none());

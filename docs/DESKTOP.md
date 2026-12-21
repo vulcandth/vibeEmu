@@ -142,6 +142,7 @@ player without a password.
 1. Open a compatible game on each device. On desktop choose **Tools →
    Peripherals → Link Cable (Network)**.
 2. Choose **Listen** on one device. The default TCP port is 5000.
+   Choose **Copy IP address** to copy its private IPv4 address.
 3. On the other device enter the listener’s local IP address and the same
    port, then choose **Connect**. Use `127.0.0.1` for two copies on the
    same computer. Give each copy its own battery save.
@@ -161,6 +162,37 @@ Use **Disconnect**, **Stop listening** or **Cancel connection** before using
 [save states](SAVE_STATES.md). In-game saves still work. Restarting,
 closing or replacing the game ends the connection. Stored host and port
 settings never start a session automatically.
+
+## Four Player Adapter
+
+Use a game that supports the [Four Player Adapter (DMG-07)](DMG07.md).
+Each player runs a separate copy on desktop or [Android](ANDROID.md#four-player-adapter).
+Use a trusted network. Anyone who can reach the port can join an open
+room. The connection is unencrypted.
+
+1. Open the game on each device. Choose **Tools → Peripherals →
+   Four Player Adapter**.
+2. On one device, choose **Host room**. The host is Player 1.
+   Choose **Copy IP address** and select the address on your shared
+   network. Give the other players that address and the TCP port
+   (5001 by default).
+3. On each other device, enter the host address and port. Choose
+   **Join room**. Check your player number in the lobby.
+4. Resume all copies. Select the game's multiplayer mode. Wait for the
+   other games to join before you start the match.
+
+![A guest in the four-player lobby](screenshots/four-player.png)
+
+**Connected** means the player has joined the room. **Ready** means
+their game has answered the adapter. The game controls the minimum
+number of players and when play starts. To add players during a match,
+return to the game's lobby first.
+
+A pause stops all players. The lobby shows who must resume.
+Use in-game saves. **Leave room** frees your port on the adapter.
+**Close room** disconnects everyone. Restarting or replacing the game
+also disconnects that player. The cable and adapter remember their host
+and port settings separately.
 
 ## Mobile Adapter GB
 

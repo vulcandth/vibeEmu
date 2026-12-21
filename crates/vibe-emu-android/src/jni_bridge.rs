@@ -190,13 +190,14 @@ pub extern "system" fn Java_com_example_vibeemua_NativeBridge_startLink(
     listen: jboolean,
     host: JString,
     port: jint,
+    four: jboolean,
 ) -> jboolean {
     with_env_handle(env, handle, |env, h| {
         let host = host.mutf8_chars(env)?;
         let Ok(port) = u16::try_from(port) else {
             return Ok(false);
         };
-        Ok(h.start_link(listen, &host.to_str(), port))
+        Ok(h.start_link(listen, &host.to_str(), port, four))
     })
 }
 
@@ -214,8 +215,20 @@ pub extern "system" fn Java_com_example_vibeemua_NativeBridge_pollLink(
         let status = h.poll_link(paused);
         let port = match status {
             Status::Listening { port } => i32::from(*port),
+            Status::Room(room) if room.number() == 1 => i32::from(room.port),
             _ => 0,
         };
+        // A single immutable string keeps Compose equality cheap between
+        // polls. Seat labels are shared with the desktop player.
+        let (player, playing, seats) = match status {
+            Status::Room(room) => (
+                i32::from(room.number()),
+                room.playing,
+                room.seats().join("\n"),
+            ),
+            _ => (0, false, String::new()),
+        };
+        let seats = env.new_string(seats)?;
         let problem = env.new_string(match status {
             Status::Error(message) => message.as_str(),
             _ => "",
@@ -223,13 +236,16 @@ pub extern "system" fn Java_com_example_vibeemua_NativeBridge_pollLink(
         Ok(env
             .new_object(
                 jni::jni_str!("com/example/vibeemua/LinkStatus"),
-                jni::jni_sig!("(ZIZZLjava/lang/String;)V"),
+                jni::jni_sig!("(ZIZZLjava/lang/String;IZLjava/lang/String;)V"),
                 &[
                     JValue::Bool(status.in_use()),
                     JValue::Int(port),
                     JValue::Bool(status.connected()),
                     JValue::Bool(status.peer_paused()),
                     JValue::Object(&problem),
+                    JValue::Int(player),
+                    JValue::Bool(playing),
+                    JValue::Object(&seats),
                 ],
             )?
             .into_raw())

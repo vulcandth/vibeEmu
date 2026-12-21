@@ -157,6 +157,11 @@ start at the cartridge so startup timing never changes the frames they compare.
 The [network link cable](../DESKTOP.md#network-link-cable) can pair the
 desktop app with [another player on Android](android-cable.png).
 
+![Four Player Adapter lobby with player numbers and status](four-player.png)
+
+[Host a room](../DESKTOP.md#four-player-adapter) on either platform.
+[Android players](android-room.png) can also join a desktop host.
+
 ![Mobile Adapter GB device and connection settings](mobile-adapter.png)
 
 In **Settings → Peripherals**, select **Mobile Adapter** as the serial

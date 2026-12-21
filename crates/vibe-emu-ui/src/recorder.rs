@@ -284,6 +284,7 @@ pub struct Recorder {
     report: Report,
     profile: Profiler,
     trace: Trace,
+    waiting_at: Option<u64>,
     buffer: Arc<Observations>,
 }
 
@@ -353,12 +354,26 @@ impl Recorder {
             report: Report::default(),
             profile: Profiler::default(),
             trace: Trace::default(),
+            waiting_at: None,
             buffer: Arc::default(),
         }
     }
 
+    /// Keep a partial frame private while a room waits for a packet.
+    /// Debugger steps made during a pause can invalidate the continuation.
+    pub fn wait_for_link(&mut self, gb: &mut GameBoy) {
+        gb.set_trace_observer(None);
+        self.waiting_at = Some(gb.elapsed_dots());
+    }
+
     pub fn begin_frame(&mut self, gb: &mut GameBoy) {
-        self.trace.start = gb.elapsed_dots();
+        let now = gb.elapsed_dots();
+        if self.waiting_at.take() != Some(now) {
+            self.trace = Trace {
+                start: now,
+                ..Trace::default()
+            };
+        }
         let buffer = self.buffer.clone();
         let watch = match &self.destination {
             Destination::Recording(plan) => plan.watch.clone(),
@@ -659,6 +674,34 @@ mod tests {
             reply,
         };
         (Recorder::new(plan), rx)
+    }
+
+    #[test]
+    fn a_room_wait_keeps_the_current_trace_and_frame_counter() {
+        let (mut session, rx) = recorder(1);
+        let mut gb = machine();
+        let mut execution = Execution::default();
+        let start = gb.elapsed_dots();
+        session.begin_frame(&mut gb);
+        assert!(session.slice(&mut gb, &mut execution, 4_096).is_none());
+        assert!(!session.trace.events.is_empty());
+        let count = session.trace.events.len();
+        session.wait_for_link(&mut gb);
+        assert!(rx.try_recv().is_err());
+        session.begin_frame(&mut gb);
+        assert_eq!(session.trace.start, start);
+        assert_eq!(session.trace.events.len(), count);
+        let frame = gb.frame(FrameSource::Display).number();
+        while gb.frame(FrameSource::Display).number() == frame {
+            assert!(session.slice(&mut gb, &mut execution, 4_096).is_none());
+        }
+        assert!(session.end_frame(&mut gb, true));
+        assert!(session.finish());
+        let report = rx.recv().unwrap();
+        assert_eq!(report.frames, 1);
+        assert_eq!(report.traces.len(), 1);
+        assert_eq!(report.traces[0].start, start);
+        assert_eq!(report.traces[0].end, gb.elapsed_dots());
     }
 
     #[test]

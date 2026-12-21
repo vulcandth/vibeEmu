@@ -177,7 +177,7 @@ impl SettingsCategory {
             }
             Self::Capture => "screenshot png capture directory folder",
             Self::Peripherals => {
-                "serial printer gallery link cable mobile adapter network dns relay"
+                "serial printer gallery link cable four player room dmg-07 dmg07 mobile adapter network dns relay"
             }
             Self::Files => {
                 "recent pinned rom files directory settings configuration save states path folders"
@@ -310,6 +310,8 @@ mod tests {
         assert!(SettingsCategory::System.matches("boot model"));
         assert!(SettingsCategory::General.matches("FAST-forward speed"));
         assert!(SettingsCategory::Video.matches("blur"));
+        assert!(SettingsCategory::Peripherals.matches("four player"));
+        assert!(SettingsCategory::Peripherals.matches("DMG-07 room"));
         assert!(SettingsCategory::Developer.matches("syntax color"));
         assert!(SettingsCategory::Exceptions.matches("break on VRAM"));
         assert!(SettingsCategory::Files.matches("save states"));

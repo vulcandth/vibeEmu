@@ -41,6 +41,15 @@ class PlayerOptionsTest {
         assertEquals("Partner paused", waiting.label)
         assertEquals("Disconnect", waiting.stopLabel)
         assertEquals("Link failed", LinkStatus(problem = "Busy").label)
+        val host = attempt.copy(connected = true, listeningPort = 5001, player = 1)
+        assertEquals("Player 1 · Lobby", host.label)
+        assertEquals("Close room", host.stopLabel)
+        val guest = host.copy(player = 4, listeningPort = 0, playing = true)
+        assertEquals("Player 4 · In game", guest.label)
+        assertEquals("Leave room", guest.stopLabel)
+        assertEquals("Room paused", guest.copy(peerPaused = true).label)
+        assertEquals(5001, AppOptions().room.port)
+        assertNull(AppOptions(serialPeripheral = SerialPeripheral.FourPlayer).attachment)
     }
 
     @Test fun fittingPreservesTheScreenAndLetterboxesAtWholePixels() {
