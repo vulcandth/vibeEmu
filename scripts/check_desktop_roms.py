@@ -39,7 +39,8 @@ def main() -> int:
         work = Path(directory)
         try:
             expected = build(
-                work, DEMO / "cloudrise.asm", "Cloudrise.gb", "-t", "CLOUDRISE", "-c", symbols=True
+                work, DEMO / "cloudrise.asm", "Cloudrise.gb", "-t", "CLOUDRISE",
+                "-c", "-s", "-l", "0x33", "-k", "00", symbols=True
             )
             commands = build(
                 work, FIXTURES / "commands.asm", "commands.gb",

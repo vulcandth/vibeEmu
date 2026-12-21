@@ -27,6 +27,16 @@ TOUR = {
             "System & Boot, then reload the game.",
         ),
         (
+            "play-sgb", "Super Game Boy",
+            "Cloudrise sends the coastal border and four palettes to the adapter. "
+            "Steer through the bands of sunrise to see the balloon change color.",
+        ),
+        (
+            "play-sgb-color", "Color with a Super Game Boy border",
+            "Choose CGB + initial SGB border in System & Boot. Keep the seaside "
+            "frame and play with the full Game Boy Color picture.",
+        ),
+        (
             "picture-only", "Picture only",
             "Choose Picture only to hide both bars. At 1× the game occupies exactly 160 × "
             "144 pixels. Right-click the picture to restore the menus.",

@@ -1,24 +1,46 @@
 # Cloudrise
 
 Fly the kitten’s balloon over a lighthouse at sunrise. Use the D-pad to
-steer. The ROM works on both the original Game Boy and Game Boy Color.
+steer. The same ROM runs on Game Boy, Game Boy Color and Super Game Boy.
 The code, tile art, sprites and music are original and shared under the
 [project’s MIT license](../../LICENSE).
 
 ![Cloudrise in the Game Boy Color player](../../docs/screenshots/play.png)
 ![The same scene on the original Game Boy](../../docs/screenshots/play-dmg.png)
 
-Run either command from the workspace root to try the color or
-four-shade version.
+![Super Game Boy with a seaside frame and four palettes](../../docs/screenshots/play-sgb.png)
+
+From the workspace root, pick a version of the flight.
 
 ```sh
 cargo run --release -p vibe-emu-ui -- examples/cloudrise/Cloudrise.gb --model cgb
 cargo run --release -p vibe-emu-ui -- examples/cloudrise/Cloudrise.gb --model dmg
+cargo run --release -p vibe-emu-ui -- examples/cloudrise/Cloudrise.gb --model sgb
 ```
 
 Keep `Cloudrise.sym` beside the ROM to see routine and data names in the
 debugger. The [walkthrough](../../docs/DEBUGGER.md) follows a ripple
 from the Event Viewer to the instruction that moved it.
+
+## Super Game Boy
+
+In **Emulation → System & Boot**, choose **Super Game Boy** or **Super Game Boy 2**
+and reload Cloudrise. Watch the silk change color as you steer through the
+sky. The adapter assigns palettes to regions of the screen, so a balloon
+crossing a boundary can wear two colors at once.
+
+The [adapter code](adapter.asm) briefly requests two controllers with
+`MLT_REQ` to detect the host. It returns to one player, freezes the picture
+and uploads the [coastal border](border.asm) through `CHR_TRN` and `PCT_TRN`.
+In the debugger, set a breakpoint at `SendPacket` and inspect the bytes
+at HL. The final `ATTR_LIN` packet chooses the color bands before
+`MASK_EN` reveals the game.
+
+For full Game Boy Color graphics inside the same frame, try **SGB + CGB**
+(`--model cgb-sgb`) to run the commands live or **CGB + initial SGB border**
+(`--model cgb-sgb-border`) to import just the border at startup.
+
+![Game Boy Color playing with the imported border](../../docs/screenshots/play-sgb-color.png)
 
 ## Rebuild
 
@@ -35,7 +57,7 @@ To rebuild only Cloudrise, run these commands in this directory.
 ```sh
 rgbasm -Wall -Werror -o ../../target/cloudrise.o cloudrise.asm
 rgblink -n Cloudrise.sym -o Cloudrise.gb ../../target/cloudrise.o
-rgbfix -v -p 0 -t CLOUDRISE -c Cloudrise.gb
+rgbfix -v -p 0 -t CLOUDRISE -c -s -l 0x33 -k 00 Cloudrise.gb
 ```
 
 Create `../../target` first if you have never built the workspace. Use

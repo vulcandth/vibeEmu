@@ -7,6 +7,8 @@ const CURATED: &[&str] = &[
     "welcome",
     "play",
     "play-dmg",
+    "play-sgb",
+    "play-sgb-color",
     "picture-only",
     "speed-menu",
     "game-menu",
