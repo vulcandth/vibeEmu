@@ -115,7 +115,12 @@ class SaveStateWorkflowTest {
                 compose.waitUntil(20_000) { !vm.states.busy && vm.states.rows.isNotEmpty() }
             }
             fun menuItem(label: String) { compose.onNodeWithText(label).performScrollTo().performClick() }
-            fun instances() { menu(); menuItem("Return to instances") }
+            fun instances() {
+                menu()
+                menuItem("Return to instances")
+                compose.waitUntil(20_000) { !vm.emulator.isReady() && vm.states.instanceId == null }
+                compose.onNodeWithText("State workflow test").assertIsDisplayed()
+            }
             val quickFile = states.walkTopDown().first { it.name == "quick.vstate" }
             var quickBytes = quickFile.readBytes()
             menu()

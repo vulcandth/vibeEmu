@@ -57,6 +57,12 @@ the chooser open. Rotation preserves a pending choice or document picker.
 If Android terminates the process, reopen the instance and choose a saved
 state. Exiting does not create a state automatically.
 
+When you return to the Android library, vibeEmu writes the battery save
+and closes the game before you can change its files. A failed write
+leaves the game paused so you can free up storage and try again.
+After importing a `.sav`, choose **Start without loading** if asked.
+Resuming an older state also restores its older battery data.
+
 ## Format and storage
 
 Version 1 limits the **whole file** to 16 MiB. Its 44-byte header holds the

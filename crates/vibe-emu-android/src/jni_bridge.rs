@@ -270,8 +270,8 @@ pub extern "system" fn Java_com_example_vibeemua_NativeBridge_saveRam(
     _env: EnvUnowned,
     _this: JObject,
     handle: jlong,
-) {
-    with_handle(handle, EmulatorHandle::save);
+) -> jboolean {
+    with_handle(handle, EmulatorHandle::save)
 }
 
 #[unsafe(no_mangle)]

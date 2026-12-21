@@ -59,7 +59,7 @@ class NativeBridge {
     external fun sgbHost(handle: Long): Boolean
     external fun reset(handle: Long)
     external fun drainAudio(handle: Long, buffer: ShortArray): Int
-    external fun saveRam(handle: Long)
+    external fun saveRam(handle: Long): Boolean
 
     external fun setDmgNeutralPalette(handle: Long, enabled: Boolean)
 
@@ -116,7 +116,7 @@ class Emulator(private val native: NativeBridge = NativeBridge()) {
     ): Boolean {
         synchronized(nativeLock) {
             // Flush before the candidate reads the same cartridge's battery save.
-            if (handle != 0L) native.saveRam(handle)
+            if (!saveRam()) return false
             val candidate = native.create(emulationMode.nativeId)
             if (candidate == 0L) return false
             var installed = false
@@ -129,7 +129,7 @@ class Emulator(private val native: NativeBridge = NativeBridge()) {
                 val nextHost = native.sgbHost(candidate)
                 val nextDuration = 70_224_000_000_000L / native.clockHz(candidate)
                 beforeSwap()
-                if (handle != 0L) native.destroy(handle)
+                if (handle != 0L) native.discard(handle)
                 handle = candidate
                 installed = true
                 romLoaded = true
@@ -202,11 +202,12 @@ class Emulator(private val native: NativeBridge = NativeBridge()) {
         }
     }
 
-    /** Adopt a prepared machine only after the launch choice succeeds. */
+    /** The previous machine was flushed before preparing the candidate.
+     * Another write here could overwrite the selected save state's battery. */
     fun adoptPrepared(candidate: Emulator) = synchronized(nativeLock) {
         synchronized(candidate.nativeLock) {
             check(candidate.isReady()) { "Prepared game is no longer available" }
-            if (handle != 0L) native.destroy(handle)
+            if (handle != 0L) native.discard(handle)
             handle = candidate.handle
             romLoaded = true
             isSgbHost = candidate.isSgbHost
@@ -234,13 +235,17 @@ class Emulator(private val native: NativeBridge = NativeBridge()) {
         }
     }
 
-    fun saveRam() {
-        if (!isReady()) return
-        synchronized(nativeLock) {
-            if (handle != 0L) {
-                native.saveRam(handle)
-            }
-        }
+    fun saveRam(): Boolean = synchronized(nativeLock) {
+        !isReady() || native.saveRam(handle)
+    }
+
+    /** Close under the same lock as periodic and lifecycle saves. When the
+     * library becomes visible, no background work can rewrite an imported save. */
+    fun returnToLibrary(): Boolean = synchronized(nativeLock) {
+        setPaused(true)
+        if (!saveRam()) return false
+        close(save = false)
+        true
     }
 
     fun mobilePhoneNumber(): String = synchronized(nativeLock) {

@@ -23,10 +23,7 @@ class EmulatorViewModel : ViewModel() {
         sessionScope.cancel()
         states.close()
         try {
-            emulator.saveRam()
-        } catch (_: Throwable) {
-        }
-        try {
+            // Closing a live handle already flushes its battery once.
             emulator.close()
         } catch (_: Throwable) {
         }

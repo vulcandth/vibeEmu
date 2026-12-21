@@ -48,7 +48,7 @@ class SaveStateSession(private val emulator: Emulator, private val dispatcher: C
     var completedLoad by mutableIntStateOf(0); private set
     var completedQuickSave by mutableIntStateOf(0); private set
     private var root: File? = null
-    private var instanceId: String? = null
+    var instanceId by mutableStateOf<String?>(null); private set
     private var generation = 0L
 
     private fun parse(reply: String): JSONObject = JSONObject(reply).also {
@@ -77,7 +77,7 @@ class SaveStateSession(private val emulator: Emulator, private val dispatcher: C
             var startImmediately = false
             try {
                 val next = withContext(dispatcher) {
-                    emulator.saveRam()
+                    check(emulator.saveRam()) { SAVE_FAILED }
                     val repository = GameInstancesRepository(app)
                     check(candidate.loadRomFromFile(repository.romFile(instance.id).absolutePath,
                         options.emulationMode, settings.readBootRoms(options), options.builtInBoot)) { "Failed to load instance or boot ROM" }
@@ -134,6 +134,35 @@ class SaveStateSession(private val emulator: Emulator, private val dispatcher: C
     }
 
     fun consumeLaunch() { launched = null }
+
+    /** Finish the machine before showing file operations. The ViewModel
+     * owns this transition so rotating mid-save cannot leave a half-open game. */
+    fun returnToLibrary() {
+        if (busy || prepared != null || document != null || instanceId == null) return
+        busy = true
+        message = "Saving game…"
+        scope.launch {
+            try {
+                if (!withContext(dispatcher) { emulator.returnToLibrary() }) {
+                    message = SAVE_FAILED
+                    return@launch
+                }
+                generation++
+                root = null
+                rows = emptyList()
+                confirmation = null
+                launched = null
+                message = ""
+                instanceId = null
+            } finally {
+                busy = false
+            }
+        }
+    }
+
+    private companion object {
+        const val SAVE_FAILED = "Could not write the battery save. Check storage and try again. Your game is still open."
+    }
 
     fun refresh() = operate(0)
 
