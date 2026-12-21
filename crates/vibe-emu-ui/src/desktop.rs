@@ -13,6 +13,7 @@ pub use controls::{
 pub use grid::{GridCursor, move_row};
 pub mod menu;
 pub mod paths;
+pub mod renderer;
 pub mod table;
 pub mod window;
 pub use window::{Window, footer};

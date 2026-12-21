@@ -1,6 +1,7 @@
 //! Render into an offscreen wgpu attachment. No window server or desktop
 //! capture permissions are needed. Only the application content is exported.
 use super::*;
+use eframe::{egui_wgpu, wgpu};
 
 #[test]
 fn eframe_includes_the_desktop_graphics_backends() {
