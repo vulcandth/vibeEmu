@@ -27,8 +27,8 @@ fn cloudrise(mode: EmulationMode) -> (Box<GameBoy>, LoadConfig) {
         cgb_revision: 5,
         emulation_mode: mode,
         dmg_neutral: false,
-        bootrom_override: None,
-        sgb_bootrom_override: None,
+        boot: BootOverrides::default(),
+        boot_fallback: BootFallback::Skip,
         bootrom_paths: Default::default(),
     };
     let bytes = include_bytes!("../../../examples/cloudrise/Cloudrise.gb");
@@ -111,6 +111,7 @@ impl Desktop {
             profile.path().join("mobile.config"),
             Default::default(),
         );
+        app.ui_config.boot_fallback = BootFallback::Skip;
         app.develop_layout.reset();
         // Keep glyph metrics independent of what is installed on the runner.
         ctx.set_fonts(egui::FontDefinitions::default());

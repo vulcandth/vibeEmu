@@ -316,15 +316,26 @@ fun OptionsScreen(
                                     .padding(16.dp),
                                 verticalArrangement = Arrangement.spacedBy(12.dp),
                             ) {
+                                Row(verticalAlignment = Alignment.CenterVertically) {
+                                    Text("Use built-in startup when no file is enabled", modifier = Modifier.weight(1f))
+                                    Switch(checked = options.builtInBoot,
+                                        onCheckedChange = { onOptionsChange(options.copy(builtInBoot = it)) })
+                                }
                                 Text("Initial-border mode uses the SGB boot ROM for capture and the CGB boot ROM for gameplay.")
-                                Text("Boot ROMs are optional. Changes take effect on the next game load.", style = MaterialTheme.typography.bodySmall)
+                                Text("An enabled file takes priority. Changes apply on the next game load.", style = MaterialTheme.typography.bodySmall)
                                 bootError?.let { Text(it, color = MaterialTheme.colorScheme.error) }
                                 BootRomMode.entries.forEach { mode ->
                                     val file = bootRomFiles[mode]
                                     Text("${mode.label} boot ROM", style = MaterialTheme.typography.titleMedium)
                                     Row(verticalAlignment = Alignment.CenterVertically) {
-                                        Text(if (file != null) "Imported" else "Not set", modifier = Modifier.weight(1f))
-                                        Switch(enabled = file != null, checked = mode in options.enabledBootRoms,
+                                        val source = when {
+                                            file == null && mode in options.enabledBootRoms -> "File missing"
+                                            mode in options.enabledBootRoms -> "Imported"
+                                            options.builtInBoot -> "Built-in"
+                                            else -> "Skip boot"
+                                        }
+                                        Text(source, modifier = Modifier.weight(1f))
+                                        Switch(enabled = file != null || mode in options.enabledBootRoms, checked = mode in options.enabledBootRoms,
                                             onCheckedChange = { enabled -> onOptionsChange(options.copy(enabledBootRoms =
                                                 if (enabled) options.enabledBootRoms + mode else options.enabledBootRoms - mode)) })
                                     }

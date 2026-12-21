@@ -23,6 +23,8 @@
 - [x] [Measure Play frame preparation](screenshots/README.md#measure-play-frame-preparation)
   using the same Cloudrise frames and settings before and after the
   rendering change.
+- [x] Ship [original startup ROMs](../crates/vibe-emu-frontend/firmware/)
+  on desktop and Android with per-model file overrides and a skip option.
 
 ## Implementation follow-ups
 
@@ -84,5 +86,5 @@
   cheats, and cheat search.
 - [ ] Add advanced display/color/audio effects, WAV/stem and PNG-sequence recording.
 - [ ] Add paired local machines, printer, camera, MBC7 motion/rumble, infrared,
-  SGB PAL and replacement boot ROMs. Desktop already supports the
+  and SGB PAL. Desktop already supports the
   [network link cable](DESKTOP.md#network-link-cable).

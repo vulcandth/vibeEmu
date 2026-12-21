@@ -33,6 +33,7 @@ class MachineSettingsStore(private val directory: File) {
     private fun properties(options: AppOptions) = Properties().apply {
         setProperty("version", "1")
         setProperty("model", options.emulationMode.nativeId.toString())
+        setProperty("builtInBoot", options.builtInBoot.toString())
         setProperty("enabled", options.enabledBootRoms.sortedBy { it.nativeId }.joinToString(",") { it.nativeId.toString() })
     }
 
@@ -45,7 +46,8 @@ class MachineSettingsStore(private val directory: File) {
         val enabled = properties.getProperty("enabled", "").split(",").filter { it.isNotEmpty() }.map { id ->
             BootRomMode.entries.firstOrNull { it.nativeId.toString() == id } ?: error("Invalid boot ROM slot")
         }.toSet()
-        return options.copy(emulationMode = model, enabledBootRoms = enabled)
+        val builtIn = properties.getProperty("builtInBoot", "false").toBooleanStrict()
+        return options.copy(emulationMode = model, enabledBootRoms = enabled, builtInBoot = builtIn)
     }
 
     fun load(options: AppOptions): AppOptions = apply(read(draft) ?: read(committed), options)
@@ -56,7 +58,9 @@ class MachineSettingsStore(private val directory: File) {
     }
 
     fun stage(before: AppOptions, after: AppOptions) {
-        if (before.emulationMode == after.emulationMode && before.enabledBootRoms == after.enabledBootRoms) return
+        if (before.emulationMode == after.emulationMode &&
+            before.enabledBootRoms == after.enabledBootRoms && before.builtInBoot == after.builtInBoot
+        ) return
         preserveCommitted(before)
         val next = selected(before)
         next.putAll(properties(after))

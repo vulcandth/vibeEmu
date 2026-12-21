@@ -348,6 +348,17 @@ pub(super) fn tour_with(mut screen: Desktop, mut take: impl FnMut(&mut Desktop, 
     screen.key(egui::Key::Escape);
     assert_eq!(screen.app.ui_config.preferences.theme, Theme::Light);
     screen.app.show_options = true;
+    screen.click("System & Boot");
+    screen.single_line("Empty slots");
+    screen.click("Skip boot");
+    screen.click("Built-in vibeEmu ROM");
+    assert_eq!(screen.app.ui_config.boot_fallback, BootFallback::BuiltIn);
+    screen.single_line("Apply and reload ROM");
+    screen.single_line("Discard changes");
+    take(&mut screen, "system-boot");
+    screen.click("Discard changes");
+    assert_eq!(screen.app.ui_config.boot_fallback, BootFallback::Skip);
+    assert!(screen.app.load_config() == screen.app.active_load_config);
     screen.click("Controls");
     screen.label("Pause / resume");
     screen.label("Up arrow");

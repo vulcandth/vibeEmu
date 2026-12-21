@@ -61,6 +61,23 @@ pub extern "system" fn Java_com_example_vibeemua_NativeBridge_setDmgNeutralPalet
 }
 
 #[unsafe(no_mangle)]
+pub extern "system" fn Java_com_example_vibeemua_NativeBridge_setBuiltInBoot(
+    _env: EnvUnowned,
+    _this: JObject,
+    handle: jlong,
+    enabled: jboolean,
+) {
+    use vibe_emu_frontend::firmware::BootFallback;
+    with_handle(handle, |h| {
+        h.boot_fallback = if enabled {
+            BootFallback::BuiltIn
+        } else {
+            BootFallback::Skip
+        };
+    });
+}
+
+#[unsafe(no_mangle)]
 pub extern "system" fn Java_com_example_vibeemua_NativeBridge_setBootRom(
     env: EnvUnowned,
     _this: JObject,

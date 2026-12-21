@@ -308,6 +308,31 @@ fn exception_search_includes_group_titles_and_the_actual_option_labels() {
 }
 
 #[test]
+fn boot_slots_align_with_the_system_and_keep_both_actions_visible() {
+    Desktop::each_native_font(|mut s| {
+        s.view = View::Settings;
+        s.app.options_tab = OptionsTab::System;
+        s.app.ui_config.boot_fallback = BootFallback::BuiltIn;
+        for width in [700.0, 320.0] {
+            s.size = vec2(width, 600.0);
+            s.settle();
+            let model = s.button_rect("Game Boy Color (CGB)");
+            let fallback = s.button_rect("Built-in vibeEmu ROM");
+            assert_eq!(model.x_range(), fallback.x_range());
+            let slot = s.button_rect("Built-in");
+            let browse = s.button_rect("Browse…");
+            let clear = s.label_in_row("Clear", Some(browse.center().y));
+            assert!(clear.x > browse.right());
+            assert!((slot.center().y - browse.center().y).abs() <= 1.0);
+            assert!(slot.right() < browse.left());
+            if width > 600.0 {
+                assert!((model.left() - slot.left()).abs() <= 1.0);
+            }
+        }
+    });
+}
+
+#[test]
 fn dropdown_hit_targets_and_keyboard_preview_work_in_wide_and_narrow_settings() {
     let mut s = Desktop::new();
     s.view = View::Settings;

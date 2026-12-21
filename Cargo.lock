@@ -3582,6 +3582,7 @@ dependencies = [
  "jni",
  "serde_json",
  "vibe-emu-core",
+ "vibe-emu-frontend",
  "vibe-emu-mobile",
 ]
 
@@ -3603,6 +3604,7 @@ version = "0.0.1"
 dependencies = [
  "serde",
  "toml 1.2.3+spec-1.1.0",
+ "vibe-emu-core",
 ]
 
 [[package]]

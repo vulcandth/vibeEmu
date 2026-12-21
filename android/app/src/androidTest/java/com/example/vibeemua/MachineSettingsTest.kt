@@ -34,6 +34,20 @@ class MachineSettingsTest {
         assertFalse(store.hasPendingChanges())
     }
 
+    @Test fun oldMachineProfilesKeepTheirStartupAndNewChoicesSurviveRecreation() = inDirectory { directory ->
+        File(directory, "machine-settings.properties").writeText("version=1\nmodel=0\nenabled=\n")
+        val store = MachineSettingsStore(directory)
+        val original = store.load(AppOptions())
+        assertFalse(original.builtInBoot)
+        val changed = original.copy(builtInBoot = true)
+        store.stage(original, changed)
+        assertTrue(MachineSettingsStore(directory).load(original).builtInBoot)
+        assertFalse(store.discard(changed).builtInBoot)
+        store.stage(original, changed)
+        store.commit()
+        assertTrue(MachineSettingsStore(directory).load(original).builtInBoot)
+    }
+
     @Test fun committedImportsAndClearsSurviveRestartAndDiscard() = inDirectory { directory ->
         var store = MachineSettingsStore(directory)
         val imported = store.stageBoot(AppOptions(), BootRomMode.Cgb, ByteArray(2048) { 3 })
@@ -74,7 +88,7 @@ class MachineSettingsTest {
             assertTrue(emulator.isReady())
             assertNotNull(emulator.renderFrame(IntArray(FrameSize.MAX_PIXELS)))
             emulator.setPaused(true)
-            assertTrue(emulator.loadRomFromFile(romFile.path, EmulationMode.ForceCgb, emptyMap(), store::commit))
+            assertTrue(emulator.loadRomFromFile(romFile.path, EmulationMode.ForceCgb, emptyMap(), beforeSwap = store::commit))
             assertTrue(emulator.isPaused())
             assertFalse(store.hasPendingChanges())
         } finally { emulator.close() }

@@ -38,6 +38,9 @@ with `vibe_emu_core::hardware::CgbRevision` for a Color. The last argument
 to `with_cartridge` selects the boot sequence. `None` starts after boot.
 Pass `Some(bytes)` to run a matching boot ROM. Monochrome models take 256
 bytes and color models take 2,048 compact or 2,304 mapped bytes.
+The core does not bundle firmware. With `None`, VRAM reflects the selected
+revision. For example, DMG0 omits the registered symbol at `$8190` and
+its tile-map entry at `$9910`.
 
 The [play](https://github.com/vulcandth/vibeEmu/blob/main/crates/vibe-emu-core/examples/play.rs)
 example adds input and audio. The [debug](https://github.com/vulcandth/vibeEmu/blob/main/crates/vibe-emu-core/examples/debug.rs)

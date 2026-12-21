@@ -93,6 +93,25 @@ fn every_model_uses_its_own_validated_boot_slot() {
 }
 
 #[test]
+fn android_resolves_the_game_and_border_images_independently() {
+    let mut handle = EmulatorHandle::new(EmulationMode::CgbInitialBorder);
+    let color = Model::from_cgb_flag(true);
+    assert_eq!(handle.boot_image(color).unwrap(), None);
+    handle.boot_fallback = BootFallback::BuiltIn;
+    assert!(handle.set_boot_rom(3, vec![42; 256]));
+    assert_eq!(handle.boot_image(Model::Sgb).unwrap().unwrap(), &[42; 256]);
+    assert_eq!(
+        handle.boot_image(color).unwrap().unwrap(),
+        vibe_emu_frontend::firmware::built_in(color)
+    );
+    handle.clear_boot_rom(3);
+    assert_eq!(
+        handle.boot_image(Model::Sgb).unwrap().unwrap(),
+        vibe_emu_frontend::firmware::built_in(Model::Sgb)
+    );
+}
+
+#[test]
 fn native_frames_preserve_sgb_viewport_when_border_hidden() {
     for mode in [
         EmulationMode::ForceSgb,

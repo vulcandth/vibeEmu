@@ -278,5 +278,14 @@ fn skipped_boot_starts_at_the_running_lcd_phase_on_early_and_compatibility_model
         let (boot, skipped) = handoff_snapshots(model, false);
         assert_timing_handoff(&boot, &skipped);
         assert_eq!(boot.apu.wave_ram, skipped.apu.wave_ram);
+        // Compare the complete boot tile data and map to the verified image.
+        // DMG0 in particular leaves the registered symbol and its cell blank.
+        for bank in 0..2 {
+            let differences = first_diff_details(&boot.ppu_vram[bank], &skipped.ppu_vram[bank], 12);
+            assert!(
+                differences.is_empty(),
+                "{model:?} VRAM bank {bank} (offset, boot, skipped): {differences:02x?}"
+            );
+        }
     }
 }

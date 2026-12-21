@@ -182,8 +182,14 @@ cargo run --locked --release -p vibe-emu-ui -- examples/cloudrise/Cloudrise.gb -
 
 The [demo](examples/cloudrise/) and [debugger fixture](crates/vibe-emu-ui/tests/fixtures/commands.asm)
 are ready to use. RGBDS 1.0.0 is only needed to rebuild or verify them
-with `python3 scripts/check_desktop_roms.py`. Append `--debug` to the
-launch command to open the debugger paused at startup.
+with `python3 scripts/check_desktop_roms.py`. Append `--debug` to pause at
+startup, or `--debug --skip-boot` to pause at the cartridge entry point.
+
+The desktop and Android players embed [vibeEmu startup ROMs](crates/vibe-emu-frontend/firmware/).
+Verify their RGBDS builds with `python3 scripts/check_boot_roms.py`. The
+separate `cargo run --release -p vibe-emu-frontend --example check_firmware`
+command checks startup with Cloudrise. The core ROM suites retain their
+own verified images and skip-boot settings.
 
 ## Troubleshooting
 

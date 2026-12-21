@@ -2294,8 +2294,13 @@ impl Ppu {
             }
         }
 
-        for (i, &b) in DMG_BOOT_TRADEMARK_BYTES.iter().enumerate() {
-            self.vram[0][DMG_BOOT_TRADEMARK_VRAM_BASE + i * 2] = b;
+        // The first DMG firmware writes the 24 logo tiles but omits both
+        // the registered symbol at $8190 and its tile-map cell at $9910.
+        let has_trademark = self.model != Model::Dmg(DmgRevision::Rev0);
+        if has_trademark {
+            for (i, &b) in DMG_BOOT_TRADEMARK_BYTES.iter().enumerate() {
+                self.vram[0][DMG_BOOT_TRADEMARK_VRAM_BASE + i * 2] = b;
+            }
         }
 
         // CGB compatibility firmware uses this same map for selected titles.
@@ -2304,7 +2309,9 @@ impl Ppu {
         }
 
         // Match the DMG boot ROM tile-map setup around $9900/$9920.
-        self.vram[0][DMG_BOOT_LOGO_MAP_9910] = 0x19;
+        if has_trademark {
+            self.vram[0][DMG_BOOT_LOGO_MAP_9910] = 0x19;
+        }
         let mut a: u8 = 0x19;
         let mut map_addr = DMG_BOOT_LOGO_MAP_992F;
         let mut c: u8 = 0x0C;

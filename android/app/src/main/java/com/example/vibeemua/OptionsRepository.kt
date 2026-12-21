@@ -26,12 +26,22 @@ data class AppOptions(
     val dmgNeutralPalette: Boolean = false,
     val mobile: MobileSettings = MobileSettings(),
     val serialPeripheral: SerialPeripheral = SerialPeripheral.None,
+    val builtInBoot: Boolean = true,
     val enabledBootRoms: Set<BootRomMode> = emptySet(),
     val showSgbBorder: Boolean = true,
 )
 
 class OptionsRepository(context: Context) {
     private val prefs = context.getSharedPreferences("vibeEmuA_options", Context.MODE_PRIVATE)
+
+    init {
+        // Decide once, before the first imported game creates a library.
+        // Older save states depend on their original boot image or lack of one.
+        if (!prefs.contains("built_in_boot")) {
+            val fresh = prefs.all.isEmpty() && !java.io.File(context.filesDir, "instances/instances.json").exists()
+            prefs.edit().putBoolean("built_in_boot", fresh).apply()
+        }
+    }
 
     fun load(): AppOptions {
         val modeId = prefs.getInt("emulation_mode", EmulationMode.Auto.nativeId)
@@ -53,6 +63,7 @@ class OptionsRepository(context: Context) {
                 port = prefs.getInt("mobile_p2p_port", 1027),
             ),
             serialPeripheral = SerialPeripheral.entries.getOrNull(serialOrdinal) ?: SerialPeripheral.None,
+            builtInBoot = prefs.getBoolean("built_in_boot", true),
             // DMG/CGB keys and filenames remain compatible with existing installs.
             enabledBootRoms = BootRomMode.entries.filterTo(mutableSetOf()) {
                 prefs.getBoolean(it.preferenceKey, false)
@@ -77,6 +88,7 @@ class OptionsRepository(context: Context) {
             .putString("mobile_relay", options.mobile.relay)
             .putInt("mobile_p2p_port", options.mobile.port)
             .putInt("serial_peripheral", options.serialPeripheral.ordinal)
+            .putBoolean("built_in_boot", options.builtInBoot)
             .putBoolean("show_sgb_border", options.showSgbBorder)
         BootRomMode.entries.forEach { editor.putBoolean(it.preferenceKey, it in options.enabledBootRoms) }
         editor.apply()

@@ -4,7 +4,8 @@
 /// Used to model revision-specific quirks that affect timing and observable
 /// behavior.
 pub enum DmgRevision {
-    /// Original DMG revision 0.
+    /// Original DMG revision 0. Its boot sequence omits the registered
+    /// symbol tile and map entry written by later revisions.
     Rev0,
     /// DMG revision A.
     RevA,

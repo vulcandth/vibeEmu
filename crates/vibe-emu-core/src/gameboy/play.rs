@@ -211,6 +211,21 @@ impl GameBoy {
     ///
     /// # Errors
     /// Returns a size error for a boot image incompatible with the model.
+    ///
+    /// # Examples
+    ///
+    /// Skipping startup preserves revision-specific differences. The first
+    /// Game Boy leaves the registered symbol's tile-map cell blank.
+    ///
+    /// ```
+    /// use vibe_emu_core::{Cartridge, GameBoy, Model, hardware::DmgRevision};
+    ///
+    /// let cart = Cartridge::from_bytes(vec![0; 32 * 1024]);
+    /// let gb = GameBoy::with_cartridge(Model::Dmg(DmgRevision::Rev0), cart, None)?;
+    /// assert_eq!(gb.inspect().cpu().pc, 0x0100);
+    /// assert_eq!(gb.inspect().peek(0x9910), 0);
+    /// # Ok::<(), vibe_emu_core::gameboy::BootRomError>(())
+    /// ```
     pub fn with_cartridge(
         model: Model,
         cart: Cartridge,

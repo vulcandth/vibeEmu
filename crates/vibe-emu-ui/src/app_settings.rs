@@ -467,39 +467,45 @@ impl VibeEmuApp {
             self.ui_config.dmg_revision,
             self.ui_config.cgb_revision,
         );
-        properties("machine_settings").show(ui, |ui| {
-            choice(
-                ui,
-                "System",
-                &mut self.emulation_mode,
-                &[
-                    (Auto, "Automatic (DMG / CGB)"),
-                    (AutoPreferCgb, "Automatic, prefer CGB"),
-                    (AutoPreferSgb, "Automatic, prefer SGB"),
-                    (ForceDmg, "Game Boy (DMG)"),
-                    (ForceMgb, "Game Boy Pocket (MGB)"),
-                    (ForceCgb, "Game Boy Color (CGB)"),
-                    (ForceSgb, "Super Game Boy"),
-                    (ForceSgb2, "Super Game Boy 2"),
-                    (ForceCgbSgb, "SGB + CGB"),
-                    (CgbInitialSgbBorder, "CGB + initial SGB border"),
-                    (ForceAgb0, "Game Boy Advance (AGB0)"),
-                    (ForceAgb, "Game Boy Advance (AGB)"),
-                ],
-            );
-            choice(
-                ui,
-                "DMG revision",
-                &mut self.ui_config.dmg_revision,
-                &[(0, "0"), (1, "A"), (2, "B"), (3, "C")],
-            );
-            choice(
-                ui,
-                "CGB revision",
-                &mut self.ui_config.cgb_revision,
-                &[(0, "0"), (1, "A"), (2, "B"), (3, "C"), (4, "D"), (5, "E")],
-            );
-        });
+        let labels = desktop::label_width(
+            ui,
+            &["System", "DMG revision", "CGB revision", "Empty slots"],
+        );
+        properties("machine_settings")
+            .min_col_width(labels)
+            .show(ui, |ui| {
+                choice(
+                    ui,
+                    "System",
+                    &mut self.emulation_mode,
+                    &[
+                        (Auto, "Automatic (DMG / CGB)"),
+                        (AutoPreferCgb, "Automatic, prefer CGB"),
+                        (AutoPreferSgb, "Automatic, prefer SGB"),
+                        (ForceDmg, "Game Boy (DMG)"),
+                        (ForceMgb, "Game Boy Pocket (MGB)"),
+                        (ForceCgb, "Game Boy Color (CGB)"),
+                        (ForceSgb, "Super Game Boy"),
+                        (ForceSgb2, "Super Game Boy 2"),
+                        (ForceCgbSgb, "SGB + CGB"),
+                        (CgbInitialSgbBorder, "CGB + initial SGB border"),
+                        (ForceAgb0, "Game Boy Advance (AGB0)"),
+                        (ForceAgb, "Game Boy Advance (AGB)"),
+                    ],
+                );
+                choice(
+                    ui,
+                    "DMG revision",
+                    &mut self.ui_config.dmg_revision,
+                    &[(0, "0"), (1, "A"), (2, "B"), (3, "C")],
+                );
+                choice(
+                    ui,
+                    "CGB revision",
+                    &mut self.ui_config.cgb_revision,
+                    &[(0, "0"), (1, "A"), (2, "B"), (3, "C"), (4, "D"), (5, "E")],
+                );
+            });
         if before
             != (
                 self.emulation_mode,
@@ -515,73 +521,107 @@ impl VibeEmuApp {
             ui.weak("Both command sets stay active. SGB audio commands and uploaded SNES programs are unsupported.");
         }
         ui.separator();
-        ui.horizontal_wrapped(|ui| {
-            ui.strong("Boot ROMs");
-            ui.weak("Leave a path empty to skip boot.");
-        });
-        if self.bootrom_override.is_some() || self.sgb_bootrom_override.is_some() {
-            ui.label("Command-line boot ROM overrides are active.");
-            if ui.button("Use saved boot ROM settings instead").clicked() {
-                self.bootrom_override = None;
-                self.sgb_bootrom_override = None;
-            }
-        }
-        let field_width = (ui.available_width() - 206.0).max(110.0);
-        let mut errors = Vec::new();
-        egui::Grid::new("boot_roms")
-            .num_columns(4)
-            .spacing([8.0, 4.0])
+        ui.strong("Boot ROMs");
+        let before = self.ui_config.boot_fallback;
+        properties("boot_default")
+            .min_col_width(labels)
             .show(ui, |ui| {
-                for (index, (label, model)) in ui_config::BOOT_MODELS.into_iter().enumerate() {
-                    ui.label(label);
-                    let input = &mut self.bootrom_paths[index];
-                    let mut changed = ui
-                        .add_sized(
-                            [field_width, 22.0],
-                            crate::desktop::entry(input)
-                                .hint_text("Skip boot")
-                                .desired_width(field_width),
-                        )
-                        .changed();
-                    if ui.button("Browse…").clicked()
-                        && let Some(path) = FileDialog::new().pick_file()
-                    {
-                        *input = path.to_string_lossy().into_owned();
-                        changed = true;
-                    }
-                    if ui
-                        .add_enabled(!input.is_empty(), egui::Button::new("Clear"))
-                        .clicked()
-                    {
-                        input.clear();
-                        changed = true;
-                    }
-                    if let Some(path) = Self::optional_path_from_input(input) {
-                        let validation = std::fs::metadata(&path)
-                            .map_err(|e| e.to_string())
-                            .and_then(|meta| {
-                                let size = meta.len();
-                                if (model.is_cgb() && matches!(size, 0x800 | 0x900))
-                                    || (!model.is_cgb() && size == 0x100)
-                                {
-                                    Ok(())
-                                } else {
-                                    Err(format!(
-                                        "Unexpected boot ROM size ({})",
-                                        desktop::count(size, "byte", "bytes")
-                                    ))
-                                }
-                            });
-                        if let Err(e) = validation {
-                            errors.push(format!("{label} — {e}"));
-                        }
-                    }
-                    if changed {
-                        self.persist_bootrom_paths();
-                    }
-                    ui.end_row();
+                choice(
+                    ui,
+                    "Empty slots",
+                    &mut self.ui_config.boot_fallback,
+                    &[
+                        (BootFallback::BuiltIn, "Built-in vibeEmu ROM"),
+                        (BootFallback::Skip, "Skip boot"),
+                    ],
+                );
+            });
+        if self.ui_config.boot_fallback != before {
+            self.save_ui_config();
+        }
+        let empty_slot = match self.ui_config.boot_fallback {
+            BootFallback::BuiltIn => "Built-in",
+            BootFallback::Skip => "Skip boot",
+        };
+        if self.boot != BootOverrides::default() {
+            ui.horizontal_wrapped(|ui| {
+                ui.label(if self.boot.skip {
+                    "Skipping boot for this session."
+                } else {
+                    "Command-line boot ROM overrides are active."
+                });
+                if ui.button("Use saved settings").clicked() {
+                    self.boot = BootOverrides::default();
                 }
             });
+        }
+        // Keep file pickers on the same axis as the dropdowns. On a phone-sized
+        // window shorten only the slot column so the actions stay in view.
+        let room = desktop::room_before_buttons(ui, &["Browse…", "Clear"]);
+        let short = desktop::label_width(ui, &ui_config::BOOT_MODELS.map(|m| m.0));
+        let column = (labels + desktop::PROPERTY_GAP)
+            .min(room - 94.0)
+            .max(short + ui.spacing().item_spacing.x);
+        let field_width = (room - column).max(32.0);
+        let mut errors = Vec::new();
+        ui.scope(|ui| {
+            ui.spacing_mut().item_spacing.y = 4.0;
+            for (index, (label, model)) in ui_config::BOOT_MODELS.into_iter().enumerate() {
+                desktop::labeled_column(
+                    ui,
+                    label,
+                    column - ui.spacing().item_spacing.x,
+                    ui.available_width() - column,
+                    |ui| {
+                        let input = &mut self.bootrom_paths[index];
+                        let mut changed = ui
+                            .add_sized(
+                                [field_width, 22.0],
+                                crate::desktop::entry(input)
+                                    .hint_text(empty_slot)
+                                    .desired_width(field_width),
+                            )
+                            .changed();
+                        if ui.button("Browse…").clicked()
+                            && let Some(path) = FileDialog::new().pick_file()
+                        {
+                            *input = path.to_string_lossy().into_owned();
+                            changed = true;
+                        }
+                        if ui
+                            .add_enabled(!input.is_empty(), egui::Button::new("Clear"))
+                            .clicked()
+                        {
+                            input.clear();
+                            changed = true;
+                        }
+                        if let Some(path) = Self::optional_path_from_input(input) {
+                            let validation = std::fs::metadata(&path)
+                                .map_err(|e| e.to_string())
+                                .and_then(|meta| {
+                                    let size = meta.len();
+                                    if (model.is_cgb() && matches!(size, 0x800 | 0x900))
+                                        || (!model.is_cgb() && size == 0x100)
+                                    {
+                                        Ok(())
+                                    } else {
+                                        Err(format!(
+                                            "Unexpected boot ROM size ({})",
+                                            desktop::count(size, "byte", "bytes")
+                                        ))
+                                    }
+                                });
+                            if let Err(e) = validation {
+                                errors.push(format!("{label} — {e}"));
+                            }
+                        }
+                        if changed {
+                            self.persist_bootrom_paths();
+                        }
+                    },
+                );
+            }
+        });
         for error in errors {
             ui.colored_label(ui.visuals().error_fg_color, error);
         }
@@ -601,8 +641,8 @@ impl VibeEmuApp {
                     let active = self.active_load_config.clone();
                     self.emulation_mode = active.emulation_mode;
                     self.dmg_neutral = active.dmg_neutral;
-                    self.bootrom_override = active.bootrom_override;
-                    self.sgb_bootrom_override = active.sgb_bootrom_override;
+                    self.boot = active.boot;
+                    self.ui_config.boot_fallback = active.boot_fallback;
                     self.ui_config.dmg_revision = active.dmg_revision;
                     self.ui_config.cgb_revision = active.cgb_revision;
                     self.bootrom_paths = active.bootrom_paths.each_ref().map(|p| {
