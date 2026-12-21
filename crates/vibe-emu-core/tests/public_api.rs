@@ -15,7 +15,7 @@ use vibe_emu_core::{
         BankMatch, Breakpoint, Button, Buttons, FrameSource, Player, RunStop, StepKind,
         normalize_boot_rom,
     },
-    serial::SerialEvent,
+    serial::{LinkPort, SerialEvent},
     watchpoints::{Watchpoint, WatchpointTrigger},
 };
 
@@ -421,6 +421,59 @@ fn v1_fixture_restores_machine_and_keeps_caller_owned_observers() {
         rx.try_iter().collect::<Vec<_>>(),
         [SerialEvent::DataWrite(0x55), SerialEvent::DataWrite(0x66)]
     );
+}
+
+#[test]
+fn serial_endpoints_observe_elapsed_dots_before_sc_starts_the_next_byte() {
+    #[derive(Default)]
+    struct Timeline {
+        dots: u64,
+        bytes: Vec<(u64, u8)>,
+    }
+
+    struct TimedPort(Arc<Mutex<Timeline>>, bool);
+    impl LinkPort for TimedPort {
+        fn requires_instruction_polling(&self) -> bool {
+            self.1
+        }
+        fn advance_time(&mut self, dots: u32, _: u32) {
+            self.0.lock().unwrap().dots += u64::from(dots);
+        }
+        fn transfer(&mut self, byte: u8) -> u8 {
+            let mut timeline = self.0.lock().unwrap();
+            let when = timeline.dots;
+            timeline.bytes.push((when, byte));
+            0
+        }
+    }
+
+    for (poll, step, budget) in [
+        (false, false, 60_000),
+        (false, false, 256),
+        (true, false, 60_000),
+        (false, true, 0),
+    ] {
+        // Delay before writing SB, then start SC. The write falls on the
+        // third M-cycle of LDH and time continues through the final M-cycle.
+        let mut program = vec![0; 32];
+        program.extend_from_slice(&[0x3e, 0x88, 0xe0, 1, 0x3e, 0x81, 0xe0, 2, 0x18, 0xfe]);
+        let mut gb = machine(&program);
+        let timeline = Arc::new(Mutex::new(Timeline::default()));
+        gb.replace_link(Box::new(TimedPort(timeline.clone(), poll)));
+        for _ in 0..64 {
+            if step {
+                gb.step();
+            } else {
+                gb.run_for_dots(budget);
+            }
+            if gb.inspect().serial().active {
+                break;
+            }
+        }
+        let t = timeline.lock().unwrap();
+        assert_eq!(t.dots, 168);
+        assert_eq!(t.bytes, [(164, 0x88)]);
+    }
 }
 
 #[test]

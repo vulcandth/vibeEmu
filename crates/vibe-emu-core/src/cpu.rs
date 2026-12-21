@@ -58,6 +58,7 @@ struct ClockBatch {
     active: bool,
     pending: u16,
     remaining: u16,
+    link_from: u64,
 }
 
 /// LR35902 CPU state.
@@ -401,7 +402,20 @@ impl Cpu {
             || addr == 0xffff
         {
             self.synchronize_clocks(mmu);
+            if write && addr == 0xff02 {
+                // The final M-cycle of an SC write can already ask the
+                // endpoint for a byte. Deliver the time *before* this
+                // transfer now, or the printer sees a whole CPU batch of
+                // silence immediately after receiving its first byte.
+                self.synchronize_link(mmu);
+                self.clock_batch.link_from = self.cycles;
+            }
         }
+    }
+
+    fn synchronize_link(&mut self, mmu: &mut crate::mmu::Mmu) {
+        let from = std::mem::take(&mut self.clock_batch.link_from);
+        mmu.serial.advance_time((self.cycles - from) as u32);
     }
 
     #[inline(never)]
@@ -901,8 +915,8 @@ impl Cpu {
             self.step_with_halt_batch(mmu, dots.min(256));
             return;
         }
-        let start = self.cycles;
-        let target = start + u64::from(dots);
+        self.clock_batch.link_from = self.cycles;
+        let target = self.cycles + u64::from(dots);
         mmu.begin_peripheral_batch();
         mmu.apu.begin_cpu_batch();
         mmu.begin_ppu_batch();
@@ -925,11 +939,11 @@ impl Cpu {
             }
         }
         self.synchronize_clocks(mmu);
-        self.clock_batch = ClockBatch::default();
         mmu.end_ppu_batch();
         mmu.apu.end_cpu_batch();
         mmu.end_peripheral_batch();
-        mmu.serial.advance_time((self.cycles - start) as u32);
+        self.synchronize_link(mmu);
+        self.clock_batch = ClockBatch::default();
     }
 
     /// Execute one instruction, or combine HALT cycles within `max_idle_dots`.
@@ -944,9 +958,9 @@ impl Cpu {
             self.step(mmu);
             return;
         }
-        let start = self.cycles;
+        self.clock_batch.link_from = self.cycles;
         self.step_halt_inner(mmu, max_idle_dots);
-        mmu.serial.advance_time((self.cycles - start) as u32);
+        self.synchronize_link(mmu);
     }
 
     fn step_halt_inner(&mut self, mmu: &mut crate::mmu::Mmu, max_idle_dots: u16) {
@@ -991,11 +1005,11 @@ impl Cpu {
     }
 
     pub(crate) fn step_report(&mut self, mmu: &mut crate::mmu::Mmu) -> StepKind {
-        let start = self.cycles;
+        self.clock_batch.link_from = self.cycles;
         mmu.watchpoints.instruction_pc = Some(self.pc);
         let result = self.step_instruction::<true>(mmu);
         mmu.watchpoints.instruction_pc = None;
-        mmu.serial.advance_time((self.cycles - start) as u32);
+        self.synchronize_link(mmu);
         result
     }
 
