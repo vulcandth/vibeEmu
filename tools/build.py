@@ -8,7 +8,7 @@ import struct
 
 import markdown
 import illustration
-from pages import BUILD, REPO, WEB, about, arrow, get, home, icon
+from pages import BUILD, DISCORD, REPO, WEB, about, arrow, get, home, icon
 
 OUT = Path(__file__).resolve().parents[1] / "docs"
 GUIDES = {
@@ -191,6 +191,7 @@ def page(slug, name, description, content):
       <a class="brand" href="{root}"><img src="{root}assets/mark.png" width="32" height="32" alt="">vibeEmu</a>
       <nav aria-label="Footer">
         <a href="{root}about/">About</a>
+        <a href="{DISCORD}">Discord</a>
         <a href="{REPO}/issues">Report a bug</a>
         <a href="https://docs.rs/vibe-emu-core/">Rust API</a>
         <a href="{REPO}/blob/main/LICENSE">License</a>

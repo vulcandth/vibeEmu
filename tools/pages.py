@@ -4,6 +4,7 @@ from html import escape
 
 REPO = "https://github.com/vulcandth/vibeEmu"
 WEB = "https://vulcandth.github.io/vibeEmu/"
+DISCORD = "https://discord.gg/nPUXg3PdcX"
 BUILD = REPO + "/blob/main/BUILD.md"
 COMMAND = "cargo run --release -p vibe-emu-ui -- examples/cloudrise/Cloudrise.gb --model cgb"
 
@@ -182,7 +183,8 @@ def about(author):
       <h2>Other emulators to try</h2>
       <p>SameBoy and BGB helped inspire vibeEmu. If you’re looking for an emulator to play games or study the hardware, give these projects a look.</p>
       {peers()}
-      <h2>Contribute</h2>
+      <h2>Community</h2>
+      <p><a href="{DISCORD}">Join the vibeEmu Discord</a> to ask questions, share what you’re working on or talk about Game Boy emulation.</p>
       <p><a href="{REPO}/issues">Report a bug</a> with the game or test ROM name, hardware model and steps to reproduce it. Code, documentation and test cases are welcome on <a href="{REPO}">GitHub</a>.</p>
       <p>vibeEmu and Cloudrise use the <a href="{REPO}/blob/main/LICENSE">MIT license</a>. The app includes <a href="{REPO}/blob/main/THIRD_PARTY_LICENSES.md">third-party notices</a> under <strong>Help → Third-party licenses</strong>. This site uses <a href="../assets/DM-Sans-OFL.txt">DM Sans</a>.</p>
     </article>"""
