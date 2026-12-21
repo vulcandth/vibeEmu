@@ -1166,9 +1166,9 @@ are excluded.
 
 ### Apache License 2.0
 
-- [cc 1.13.0](https://github.com/rust-lang/cc-rs)
+- [cc 1.14.0](https://github.com/rust-lang/cc-rs)
 - [find-msvc-tools 0.1.18](https://github.com/rust-lang/cc-rs)
-- [socket2 0.6.5](https://github.com/rust-lang/socket2)
+- [socket2 0.6.7](https://github.com/rust-lang/socket2)
 
 ```text
                               Apache License
