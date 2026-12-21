@@ -67,6 +67,10 @@ Use the topic list above to browse. Find searches every topic. Press
 Ctrl+F (Command+F on Mac) to search, Enter for the next match, Shift+Enter
 for the previous one and Escape to dismiss the search bar.
 
+Help > Project website opens the guides, screenshots and Cloudrise demo.
+Choose Help > Discord community to open the public vibeEmu invite in your
+browser. View releases opens the project’s GitHub releases.
+
 Help > Third-party licenses works offline. Find the package name and use
 License text to skip past the list of packages. Copy all copies the entire
 report. F3 and Shift+F3 move between matches while Find is open.

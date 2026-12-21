@@ -11,7 +11,7 @@ A Game Boy and Game Boy Color emulator for desktop and Android, written in Rust.
 The [emulation core](crates/vibe-emu-core/) also works on its own with just the
 Rust standard library.
 
-[Website](https://vulcandth.github.io/vibeEmu/) · [Build](BUILD.md) · [User guide](https://vulcandth.github.io/vibeEmu/guide/) · [Debugger](https://vulcandth.github.io/vibeEmu/debugger/) · [Rust API](https://docs.rs/vibe-emu-core/)
+[Website](https://vulcandth.github.io/vibeEmu/) · [Build](BUILD.md) · [User guide](https://vulcandth.github.io/vibeEmu/guide/) · [Debugger](https://vulcandth.github.io/vibeEmu/debugger/) · [Rust API](https://docs.rs/vibe-emu-core/) · [Discord](https://discord.gg/nPUXg3PdcX)
 
 ## About the project
 

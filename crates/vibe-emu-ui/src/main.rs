@@ -75,7 +75,10 @@ const INPUT_POLL_INTERVAL: Duration = Duration::from_millis(50);
 const APP_NAME: &str = "vibeEmu";
 const APP_VERSION: &str = env!("CARGO_PKG_VERSION");
 const APP_LICENSE: &str = env!("CARGO_PKG_LICENSE");
-const APP_GITHUB_URL: &str = "https://github.com/vulcandth/vibeEmu";
+const APP_GITHUB_URL: &str = env!("CARGO_PKG_REPOSITORY");
+const APP_RELEASES_URL: &str = concat!(env!("CARGO_PKG_REPOSITORY"), "/releases");
+const APP_WEBSITE_URL: &str = "https://vulcandth.github.io/vibeEmu/";
+const APP_DISCORD_URL: &str = "https://discord.gg/nPUXg3PdcX";
 #[cfg(not(target_os = "android"))]
 struct GamepadInput {
     gilrs: Gilrs,
