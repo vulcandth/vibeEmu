@@ -12,11 +12,11 @@ Cargo exited with code 101.
 
 | Category | Passed | Failed | Ignored | Measured | Total | Pass % |
 | --- | --- | --- | --- | --- | --- | --- |
-| ROM Test Suites | 7175 | 4 | 0 | 0 | 7179 | 99.9% |
-| Integration Tests | 150 | 0 | 0 | 0 | 150 | 100.0% |
-| Unit Tests | 508 | 0 | 0 | 0 | 508 | 100.0% |
-| Doc Tests | 25 | 0 | 0 | 0 | 25 | 100.0% |
-| **Overall** | 7858 | 4 | 0 | 0 | 7862 | 99.9% |
+| ROM Test Suites | 7176 | 4 | 0 | 0 | 7180 | 99.9% |
+| Integration Tests | 173 | 0 | 0 | 0 | 173 | 100.0% |
+| Unit Tests | 748 | 0 | 0 | 0 | 748 | 100.0% |
+| Doc Tests | 32 | 0 | 0 | 0 | 32 | 100.0% |
+| **Overall** | 8129 | 4 | 0 | 0 | 8133 | 100.0% |
 
 ## Failures
 
@@ -4298,6 +4298,12 @@ Cargo exited with code 101.
 | `mealybug::ppu_m3_wx_6_change_dmg_blob` | ✅ Pass |  |
 | `mealybug::ppu_win_without_bg` | ✅ Pass |  |
 
+#### mmuszkow (1/1 passing, 100.0%)
+
+| Test | Result | Comments |
+| --- | --- | --- |
+| `mmuszkow::gbprinter_test_pattern` | ✅ Pass |  |
+
 #### mooneye (1420/1420 passing, 100.0%)
 
 | Test | Result | Comments |
@@ -7320,11 +7326,29 @@ Cargo exited with code 101.
 | --- | --- | --- |
 | `a_host_can_round_trip_an_installed_cartridge_battery` | ✅ Pass |  |
 
+#### a_muted_mix_starts_clean_after_apu_power_off_or_all_dacs_disconnecting (1/1 passing, 100.0%)
+
+| Test | Result | Comments |
+| --- | --- | --- |
+| `a_muted_mix_starts_clean_after_apu_power_off_or_all_dacs_disconnecting` | ✅ Pass |  |
+
 #### an_embedded_machine_can_boot_reset_and_restore_on_a_one_mib_stack (1/1 passing, 100.0%)
 
 | Test | Result | Comments |
 | --- | --- | --- |
 | `an_embedded_machine_can_boot_reset_and_restore_on_a_one_mib_stack` | ✅ Pass |  |
+
+#### audio_monitor_keeps_the_last_mixer_samples_with_or_without_a_device (1/1 passing, 100.0%)
+
+| Test | Result | Comments |
+| --- | --- | --- |
+| `audio_monitor_keeps_the_last_mixer_samples_with_or_without_a_device` | ✅ Pass |  |
+
+#### audio_monitor_mutes_only_the_host_and_survives_restore_without_stale_samples (1/1 passing, 100.0%)
+
+| Test | Result | Comments |
+| --- | --- | --- |
+| `audio_monitor_mutes_only_the_host_and_survives_restore_without_stale_samples` | ✅ Pass |  |
 
 #### battery_import_is_atomic_and_offline_time_is_explicit (1/1 passing, 100.0%)
 
@@ -7416,6 +7440,12 @@ Cargo exited with code 101.
 | `hardware_tests::clock_batch::queued_clocks_precede_oam_incrementer_and_stack_bus_effects` | ✅ Pass |  |
 | `hardware_tests::clock_batch::timer_halt_and_hram_dma_interleave_with_queued_audio` | ✅ Pass |  |
 
+#### color_lcd_schedule_places_the_window_restart_at_wx_minus_seven (1/1 passing, 100.0%)
+
+| Test | Result | Comments |
+| --- | --- | --- |
+| `color_lcd_schedule_places_the_window_restart_at_wx_minus_seven` | ✅ Pass |  |
+
 #### debugger_can_read_device_state_during_color_boot_without_mutating_the_machine (1/1 passing, 100.0%)
 
 | Test | Result | Comments |
@@ -7430,6 +7460,30 @@ Cargo exited with code 101.
 | `hardware_tests::debugger_memory::debugger_writes_preserve_io_rules_and_selected_cartridge_ram` | ✅ Pass |  |
 | `hardware_tests::debugger_memory::rom_edits_follow_both_mbc1_windows_without_writing_the_file` | ✅ Pass |  |
 
+#### detailed_trace_brackets_irq_entry_in_display_dots_at_both_speeds (1/1 passing, 100.0%)
+
+| Test | Result | Comments |
+| --- | --- | --- |
+| `detailed_trace_brackets_irq_entry_in_display_dots_at_both_speeds` | ✅ Pass |  |
+
+#### detailed_trace_samples_the_bus_without_replacing_the_cpu_observer (1/1 passing, 100.0%)
+
+| Test | Result | Comments |
+| --- | --- | --- |
+| `detailed_trace_samples_the_bus_without_replacing_the_cpu_observer` | ✅ Pass |  |
+
+#### detailed_writes_preserve_machine_state_and_distinguish_dma (1/1 passing, 100.0%)
+
+| Test | Result | Comments |
+| --- | --- | --- |
+| `detailed_writes_preserve_machine_state_and_distinguish_dma` | ✅ Pass |  |
+
+#### dma_timestamps_use_machine_dots_even_without_an_lcd_beam (1/1 passing, 100.0%)
+
+| Test | Result | Comments |
+| --- | --- | --- |
+| `dma_timestamps_use_machine_dots_even_without_an_lcd_beam` | ✅ Pass |  |
+
 #### editing_a_monochrome_machine_preserves_display_settings_and_reports_invalid_banks (1/1 passing, 100.0%)
 
 | Test | Result | Comments |
@@ -7442,11 +7496,33 @@ Cargo exited with code 101.
 | --- | --- | --- |
 | `emulated_time_drives_relay_number_assignment` | ✅ Pass |  |
 
+#### exceptions (11/11 passing, 100.0%)
+
+| Test | Result | Comments |
+| --- | --- | --- |
+| `exceptions::a_normal_halt_and_cb_prefix_are_not_source_breakpoints_or_halt_bugs` | ✅ Pass |  |
+| `exceptions::actual_lcd_strobes_distinguish_idle_transfer_and_vblank` | ✅ Pass |  |
+| `exceptions::cartridge_dma_conflict_reports_the_cpu_address_but_tracks_the_physical_write` | ✅ Pass |  |
+| `exceptions::decode_checks_use_real_opcodes_and_acknowledge_each_hit_once` | ✅ Pass |  |
+| `exceptions::diagnostic_and_address_watchpoints_coexist_and_preserve_access_order` | ✅ Pass |  |
+| `exceptions::dma_warning_excludes_its_own_transfers_and_hram_code` | ✅ Pass |  |
+| `exceptions::increment_warning_uses_the_old_bus_address_and_taken_stack_accesses` | ✅ Pass |  |
+| `exceptions::mapper_diagnostics_report_masked_bank_values_without_changing_the_mapping` | ✅ Pass |  |
+| `exceptions::ram_history_tracks_echoes_edits_banks_and_restores_without_guessing` | ✅ Pass |  |
+| `exceptions::region_edits_initialize_only_the_written_bytes_in_the_selected_physical_bank` | ✅ Pass |  |
+| `exceptions::sgb_packet_waits_for_a_data_pulse_and_an_enabled_receiver` | ✅ Pass |  |
+
 #### executable_starts_each_hardware_and_hybrid_mode (1/1 passing, 100.0%)
 
 | Test | Result | Comments |
 | --- | --- | --- |
 | `executable_starts_each_hardware_and_hybrid_mode` | ✅ Pass |  |
+
+#### explicit_debugger_jumps_leave_sleep_or_lockup_without_running_clocks (1/1 passing, 100.0%)
+
+| Test | Result | Comments |
+| --- | --- | --- |
+| `explicit_debugger_jumps_leave_sleep_or_lockup_without_running_clocks` | ✅ Pass |  |
 
 #### gambatte_harness (3/3 passing, 100.0%)
 
@@ -7456,13 +7532,14 @@ Cargo exited with code 101.
 | `gambatte_harness::cgb_png_colors_match_upstream_primary_color_vectors` | ✅ Pass |  |
 | `gambatte_harness::model_expectations_follow_upstream_markers` | ✅ Pass |  |
 
-#### halt_batch (4/4 passing, 100.0%)
+#### halt_batch (5/5 passing, 100.0%)
 
 | Test | Result | Comments |
 | --- | --- | --- |
 | `hardware_tests::halt_batch::bounded_runner_matches_instructions_with_sound_mmio` | ✅ Pass |  |
 | `hardware_tests::halt_batch::bounded_runner_preserves_external_link_polling` | ✅ Pass |  |
 | `hardware_tests::halt_batch::bounded_runner_preserves_ppu_accesses_dma_and_interrupts` | ✅ Pass |  |
+| `hardware_tests::halt_batch::halt_audio_matches_with_and_without_a_debugger` | ✅ Pass |  |
 | `hardware_tests::halt_batch::halt_batches_preserve_wakeup_dma_serial_and_frame_boundaries` | ✅ Pass |  |
 
 #### host_can_clock_an_external_transfer_and_reuse_the_endpoint (1/1 passing, 100.0%)
@@ -7494,6 +7571,12 @@ Cargo exited with code 101.
 | Test | Result | Comments |
 | --- | --- | --- |
 | `interrupt_entry_reports_the_stack_write_without_an_instruction_pc` | ✅ Pass |  |
+
+#### lcd_schedule_tracks_scroll_and_sprite_stalls_in_hblank_only (1/1 passing, 100.0%)
+
+| Test | Result | Comments |
+| --- | --- | --- |
+| `lcd_schedule_tracks_scroll_and_sprite_stalls_in_hblank_only` | ✅ Pass |  |
 
 #### local_tcp_udp_and_dns_over_serial (1/1 passing, 100.0%)
 
@@ -7635,6 +7718,12 @@ Cargo exited with code 101.
 | `hardware_tests::save_states::pending_sgb_tile_transfer_and_packet_bits_survive_restore` | ✅ Pass |  |
 | `hardware_tests::save_states::sram_restore_is_flushed_to_original_battery_file_and_undo_recovers_it` | ✅ Pass |  |
 
+#### serial_endpoints_observe_elapsed_dots_before_sc_starts_the_next_byte (1/1 passing, 100.0%)
+
+| Test | Result | Comments |
+| --- | --- | --- |
+| `serial_endpoints_observe_elapsed_dots_before_sc_starts_the_next_byte` | ✅ Pass |  |
+
 #### sgb (11/11 passing, 100.0%)
 
 | Test | Result | Comments |
@@ -7697,20 +7786,33 @@ Cargo exited with code 101.
 | --- | --- | --- |
 | `handles::tests::removing_an_id_retires_outstanding_lookups` | ✅ Pass |  |
 
-#### vibe_emu_android / tests (8/8 passing, 100.0%)
+#### vibe_emu_android / library (1/1 passing, 100.0%)
 
 | Test | Result | Comments |
 | --- | --- | --- |
+| `library::tests::only_accepts_complete_battery_data_for_the_target` | ✅ Pass |  |
+
+#### vibe_emu_android / tests (15/15 passing, 100.0%)
+
+| Test | Result | Comments |
+| --- | --- | --- |
+| `tests::android_resolves_the_game_and_border_images_independently` | ✅ Pass |  |
+| `tests::automatic_revision_choices_start_the_matching_firmware_and_survive_reset` | ✅ Pass |  |
+| `tests::custom_palette_follows_monochrome_loads_and_resets_without_recoloring_cgb` | ✅ Pass |  |
 | `tests::every_model_uses_its_own_validated_boot_slot` | ✅ Pass |  |
+| `tests::failed_battery_flush_keeps_the_old_machine_available_for_retry` | ✅ Pass |  |
 | `tests::faulty_rom_returns_without_hanging_android_frame_loop` | ✅ Pass |  |
 | `tests::initial_border_uses_separate_boots_and_survives_android_reset` | ✅ Pass |  |
+| `tests::linked_android_frames_exchange_bytes_without_display_copies` | ✅ Pass |  |
 | `tests::model_selection_preserves_ids_and_checks_both_header_flags` | ✅ Pass |  |
 | `tests::native_frames_preserve_sgb_viewport_when_border_hidden` | ✅ Pass |  |
+| `tests::network_sessions_reserve_the_port_and_end_only_on_successful_game_changes` | ✅ Pass |  |
 | `tests::repeated_handle_lifecycle_preserves_saved_ram_and_rejects_retired_ids` | ✅ Pass |  |
 | `tests::running_android_states_validate_each_slot_before_offering_resume` | ✅ Pass |  |
+| `tests::skipping_display_copies_preserves_emulation` | ✅ Pass |  |
 | `tests::state_operations_restore_sram_and_report_failed_imports` | ✅ Pass |  |
 
-#### vibe_emu_core / apu (130/130 passing, 100.0%)
+#### vibe_emu_core / apu (131/131 passing, 100.0%)
 
 | Test | Result | Comments |
 | --- | --- | --- |
@@ -7815,6 +7917,7 @@ Cargo exited with code 101.
 | `apu::register_edges::sweep_during_restart_keeps_the_trigger_addend_with_or_without_legacy_state` | ✅ Pass |  |
 | `apu::register_edges::unmapped_addresses_do_not_alias_sound_registers` | ✅ Pass |  |
 | `apu::tests::cpu_batches_do_not_skip_a_pending_frame_sequencer_edge` | ✅ Pass |  |
+| `apu::tests::cpu_scheduler_matches_machine_cycle_stepping` | ✅ Pass |  |
 | `apu::tests::dc_filter_active_when_dac_on` | ✅ Pass |  |
 | `apu::tests::dc_filter_channels_independent` | ✅ Pass |  |
 | `apu::tests::dc_filter_converges_to_zero` | ✅ Pass |  |
@@ -7823,7 +7926,7 @@ Cargo exited with code 101.
 | `apu::tests::deferred_cpu_clocks_match_eager_mmio_observations` | ✅ Pass |  |
 | `apu::tests::deferred_waveforms_survive_frozen_divider_and_counter_wrap` | ✅ Pass |  |
 | `apu::tests::halt_batches_match_machine_cycle_stepping` | ✅ Pass |  |
-| `apu::tests::halt_scheduler_matches_machine_cycle_stepping` | ✅ Pass |  |
+| `apu::tests::halt_scheduler_matches_interrupt_sampling_boundaries` | ✅ Pass |  |
 | `apu::tests::high_pass_fixed_point_cache_is_transient_and_invalidated` | ✅ Pass |  |
 | `apu::tests::high_pass_fixed_points_match_original_recurrence` | ✅ Pass |  |
 | `apu::tests::noise_fast_ticks_match_event_loop` | ✅ Pass |  |
@@ -7853,7 +7956,7 @@ Cargo exited with code 101.
 | `audio_queue::tests::endpoint_diagnostics_show_queue_depth_without_consuming_audio` | ✅ Pass |  |
 | `audio_queue::tests::full_queue_preserves_oldest_frames_across_wraparound` | ✅ Pass |  |
 
-#### vibe_emu_core / cartridge (54/54 passing, 100.0%)
+#### vibe_emu_core / cartridge (59/59 passing, 100.0%)
 
 | Test | Result | Comments |
 | --- | --- | --- |
@@ -7864,7 +7967,6 @@ Cargo exited with code 101.
 | `cartridge::cartridge_tests::only_timer_headers_append_a_clock_to_mbc3_and_mbc30_saves` | ✅ Pass |  |
 | `cartridge::cartridge_tests::saving_and_reopening_a_combined_save_never_opens_the_sidecar` | ✅ Pass |  |
 | `cartridge::cartridge_tests::soft_reset_preserves_banks_and_power_cycle_restores_startup_mapping` | ✅ Pass |  |
-| `cartridge::portable_tests::an_unreadable_save_is_never_treated_as_a_first_launch` | ✅ Pass |  |
 | `cartridge::portable_tests::bad_footers_do_not_install_ram_or_partly_decoded_registers` | ✅ Pass |  |
 | `cartridge::portable_tests::bgb_and_sameboy_mbc3_keep_live_and_latched_registers_separate` | ✅ Pass |  |
 | `cartridge::portable_tests::catch_up_advances_only_live_time_and_respects_vba_timestamp_width` | ✅ Pass |  |
@@ -7880,6 +7982,12 @@ Cargo exited with code 101.
 | `cartridge::tests::cached_rom_windows_follow_public_rom_edits` | ✅ Pass |  |
 | `cartridge::tests::cached_rom_windows_match_original_mapper_reads` | ✅ Pass |  |
 | `cartridge::tests::cart_ram_initializes_to_ff` | ✅ Pass |  |
+| `cartridge::tests::diagnostics::mbc1_upper_register_can_select_rom_groups_or_ram_banks` | ✅ Pass |  |
+| `cartridge::tests::diagnostics::mbc2_diagnostics_follow_address_bit_eight_across_both_windows` | ✅ Pass |  |
+| `cartridge::tests::diagnostics::mbc3_and_mbc30_distinguish_extra_ram_and_timer_registers` | ✅ Pass |  |
+| `cartridge::tests::diagnostics::mbc5_high_rom_bit_and_rumble_use_separate_registers` | ✅ Pass |  |
+| `cartridge::tests::diagnostics::tpp1_reads_stay_available_in_read_only_sram_and_control_modes` | ✅ Pass |  |
+| `cartridge::tests::diagnostics::unbanked_images_allow_the_common_bank_one_startup_write` | ✅ Pass |  |
 | `cartridge::tests::invalid_tpp1_ram_sizes_cannot_request_unbounded_storage` | ✅ Pass |  |
 | `cartridge::tests::mbc1_multicart_uses_headers_at_game_slot_boundaries` | ✅ Pass |  |
 | `cartridge::tests::mbc2_ram_is_a_mirrored_nibble_array_controlled_by_a8` | ✅ Pass |  |
@@ -7965,7 +8073,7 @@ Cargo exited with code 101.
 | `gameboy::tests::reset_preserves_cart_and_boot_rom` | ✅ Pass |  |
 | `gameboy::tests::resets_preserve_the_external_serial_device_but_clear_transfers` | ✅ Pass |  |
 
-#### vibe_emu_core / mmu (17/17 passing, 100.0%)
+#### vibe_emu_core / mmu (18/18 passing, 100.0%)
 
 | Test | Result | Comments |
 | --- | --- | --- |
@@ -7985,6 +8093,7 @@ Cargo exited with code 101.
 | `mmu::inspection_tests::oam_dma_handoff_only_between_normal_speed_writes` | ✅ Pass |  |
 | `mmu::inspection_tests::oam_dma_high_source_pages_follow_the_model_bus_wiring` | ✅ Pass |  |
 | `mmu::inspection_tests::oam_dma_leaves_the_last_cpu_address_in_the_checkpoint_alone` | ✅ Pass |  |
+| `mmu::inspection_tests::overlapping_dma_traces_and_initializes_only_the_oam_bytes_actually_written` | ✅ Pass |  |
 | `mmu::inspection_tests::power_on_wram_tracks_cell_polarity_without_excluding_byte_values` | ✅ Pass |  |
 
 #### vibe_emu_core / persistence (2/2 passing, 100.0%)
@@ -8106,6 +8215,17 @@ Cargo exited with code 101.
 | `ppu::step_fast_path_tests::restored_deferred_render_observes_the_release_write_and_stops_batching_in_time` | ✅ Pass |  |
 | `ppu::step_fast_path_tests::restored_mode_delay_is_counted_in_individual_dots` | ✅ Pass |  |
 
+#### vibe_emu_core / printer (6/6 passing, 100.0%)
+
+| Test | Result | Comments |
+| --- | --- | --- |
+| `printer::tests::delays_drop_incomplete_packets_then_reset_idle_image_buffers` | ✅ Pass |  |
+| `printer::tests::idle_and_stopped_clocks_do_not_age_paper_or_move_the_motor` | ✅ Pass |  |
+| `printer::tests::invalid_packets_never_pollute_the_image_or_desynchronize_the_link` | ✅ Pass |  |
+| `printer::tests::motor_waits_for_emulated_time_honors_break_and_never_prints_feeds` | ✅ Pass |  |
+| `printer::tests::raw_fragments_compression_and_palette_preserve_rows` | ✅ Pass |  |
+| `printer::tests::real_camera_and_crystal_status_sequences` | ✅ Pass |  |
+
 #### vibe_emu_core / save_state (7/7 passing, 100.0%)
 
 | Test | Result | Comments |
@@ -8214,6 +8334,73 @@ Cargo exited with code 101.
 | `watchpoints::tests::suspended_disables_hits` | ✅ Pass |  |
 | `watchpoints::tests::value_match_filters_hits` | ✅ Pass |  |
 
+#### vibe_emu_frontend / firmware (2/2 passing, 100.0%)
+
+| Test | Result | Comments |
+| --- | --- | --- |
+| `firmware::tests::external_images_take_precedence_and_errors_are_visible` | ✅ Pass |  |
+| `firmware::tests::layouts_leave_the_cartridge_header_visible` | ✅ Pass |  |
+
+#### vibe_emu_frontend / machine (3/3 passing, 100.0%)
+
+| Test | Result | Comments |
+| --- | --- | --- |
+| `machine::tests::automatic_modes_honor_both_flags_licensee_and_revisions` | ✅ Pass |  |
+| `machine::tests::firmware_resolver_receives_the_actual_revision` | ✅ Pass |  |
+| `machine::tests::only_dual_mode_border_capture_loads_a_separate_sgb_boot` | ✅ Pass |  |
+
+#### vibe_emu_frontend / network_link (29/29 passing, 100.0%)
+
+| Test | Result | Comments |
+| --- | --- | --- |
+| `network_link::tests::a_byte_crossing_a_pause_reaches_the_game_after_the_ui_resumes` | ✅ Pass |  |
+| `network_link::tests::a_connected_peer_that_stops_replying_releases_the_cartridge` | ✅ Pass |  |
+| `network_link::tests::a_frame_boundary_and_div_reset_preserve_the_fractional_external_bit` | ✅ Pass |  |
+| `network_link::tests::a_pause_does_not_consume_the_receivers_two_frames` | ✅ Pass |  |
+| `network_link::tests::a_second_byte_can_wait_for_the_next_slice_but_never_for_an_unbounded_queue` | ✅ Pass |  |
+| `network_link::tests::an_outgoing_byte_waits_for_both_players_to_resume` | ✅ Pass |  |
+| `network_link::tests::an_unarmed_peer_finishes_the_internal_byte_without_creating_a_later_ghost_transfer` | ✅ Pass |  |
+| `network_link::tests::cancelled_external_byte_does_not_block_the_next_request` | ✅ Pass |  |
+| `network_link::tests::cancelling_a_stalled_handshake_closes_it_and_cannot_replace_a_new_session` | ✅ Pass |  |
+| `network_link::tests::collision_followed_by_late_sync2_keeps_collision_response` | ✅ Pass |  |
+| `network_link::tests::frame_pacing_waits_only_for_a_live_outgoing_request` | ✅ Pass |  |
+| `network_link::tests::idle_partner_completes_each_byte_with_the_last_data_bit_without_retries` | ✅ Pass |  |
+| `network_link::tests::idle_sync_uses_the_local_time_even_after_the_partner_clock_wraps` | ✅ Pass |  |
+| `network_link::tests::invalid_address_or_protocol_failure_keeps_the_machine_detached` | ✅ Pass |  |
+| `network_link::tests::network_settings_need_a_fixed_port_and_only_connect_needs_a_host` | ✅ Pass |  |
+| `network_link::tests::receiver_keeps_split_packets_across_timeouts_and_stops_when_dropped` | ✅ Pass |  |
+| `network_link::tests::resolve_socket_addr_accepts_numeric_host` | ✅ Pass |  |
+| `network_link::tests::server_handshake_succeeds_when_accepted_socket_is_nonblocking` | ✅ Pass |  |
+| `network_link::tests::sgb_and_handhelds_publish_the_same_link_time_per_second` | ✅ Pass |  |
+| `network_link::tests::sync1_control_bits_map_to_expected_clock_rates` | ✅ Pass |  |
+| `network_link::tests::sync1_not_ready_responds_with_sync3_ack` | ✅ Pass |  |
+| `network_link::tests::sync1_packet_uses_bgb_control_value` | ✅ Pass |  |
+| `network_link::tests::sync1_ready_responds_sync2_and_queues_incoming` | ✅ Pass |  |
+| `network_link::tests::sync1_ready_uses_control_bits_for_external_clock_pacing` | ✅ Pass |  |
+| `network_link::tests::sync2_not_waiting_master_is_ignored` | ✅ Pass |  |
+| `network_link::tests::sync2_waiting_master_completes_transfer` | ✅ Pass |  |
+| `network_link::tests::the_next_internal_request_cannot_consume_a_cancelled_bytes_response` | ✅ Pass |  |
+| `network_link::tests::timestamps_count_elapsed_dots_with_31_bit_wrap` | ✅ Pass |  |
+| `network_link::tests::two_cartridges_exchange_bytes_and_release_pending_peer_pause` | ✅ Pass |  |
+
+#### vibe_emu_frontend / palette (2/2 passing, 100.0%)
+
+| Test | Result | Comments |
+| --- | --- | --- |
+| `palette::tests::classic_matches_the_core_palette` | ✅ Pass |  |
+| `palette::tests::interpolation_uses_each_channel_and_preserves_both_endpoints` | ✅ Pass |  |
+
+#### vibe_emu_frontend / prints (6/6 passing, 100.0%)
+
+| Test | Result | Comments |
+| --- | --- | --- |
+| `prints::tests::continuous_pages_publish_immediately_and_only_join_in_one_session` | ✅ Pass |  |
+| `prints::tests::deletion_and_height_limits_start_fresh_rolls` | ✅ Pass |  |
+| `prints::tests::exported_png_is_a_clean_lossless_copy` | ✅ Pass |  |
+| `prints::tests::ids_survive_collisions_and_favorites_survive_restart` | ✅ Pass |  |
+| `prints::tests::malformed_files_and_write_failures_do_not_hide_other_entries` | ✅ Pass |  |
+| `prints::tests::pending_notifications_survive_a_disconnect_until_read` | ✅ Pass |  |
+
 #### vibe_emu_frontend / tests (2/2 passing, 100.0%)
 
 | Test | Result | Comments |
@@ -8234,11 +8421,39 @@ Cargo exited with code 101.
 | `std_host::tests::tcp_poll_partial_reads_and_eof` | ✅ Pass |  |
 | `std_host::tests::udp_recv_preserves_datagrams_sender_and_unused_buffer` | ✅ Pass |  |
 
+#### vibe_emu_ui / analysis (10/10 passing, 100.0%)
+
+| Test | Result | Comments |
+| --- | --- | --- |
+| `analysis::events::cursor::tests::only_real_event_timestamps_can_measure_elapsed_time` | ✅ Pass |  |
+| `analysis::events::raster::tests::a_fetch_stall_leaves_a_gap_in_the_lcd_trace` | ✅ Pass |  |
+| `analysis::events::tests::chart_zoom_stays_on_the_cursor_and_pan_cannot_leave_the_frame` | ✅ Pass |  |
+| `analysis::events::tests::reads_can_be_revealed_and_filtered_by_name_or_bus_range` | ✅ Pass |  |
+| `analysis::events::tests::reveal_stop_and_audio_links_preserve_unrelated_source_filters` | ✅ Pass |  |
+| `analysis::events::tests::visible_csv_respects_frame_operation_and_register_filters` | ✅ Pass |  |
+| `analysis::profile::routine::tests::direct_callees_merge_across_ancestors_but_keep_banks_separate` | ✅ Pass |  |
+| `analysis::profile::routine::tests::inspection_exports_only_the_selected_entry_and_restores_the_tree` | ✅ Pass |  |
+| `analysis::profile::tests::a_tree_filter_reveals_the_path_to_a_child_then_restores_collapsed_nodes` | ✅ Pass |  |
+| `analysis::profile::tests::stable_order_and_filter_preserve_distinct_rom_banks` | ✅ Pass |  |
+
+#### vibe_emu_ui / app_settings (1/1 passing, 100.0%)
+
+| Test | Result | Comments |
+| --- | --- | --- |
+| `app_settings::peripherals::tests::cable_port_is_validated_before_connecting` | ✅ Pass |  |
+
 #### vibe_emu_ui / audio (1/1 passing, 100.0%)
 
 | Test | Result | Comments |
 | --- | --- | --- |
 | `audio::tests::gain_mono_and_suppression_do_not_overflow_or_change_preferences` | ✅ Pass |  |
+
+#### vibe_emu_ui / capture (2/2 passing, 100.0%)
+
+| Test | Result | Comments |
+| --- | --- | --- |
+| `capture::tests::png_success_requires_a_complete_flush` | ✅ Pass |  |
+| `capture::tests::simultaneous_captures_do_not_replace_a_picture` | ✅ Pass |  |
 
 #### vibe_emu_ui / crash_report (3/3 passing, 100.0%)
 
@@ -8248,216 +8463,452 @@ Cargo exited with code 101.
 | `crash_report::tests::panic_report_contains_state_even_while_emulator_is_locked` | ✅ Pass |  |
 | `crash_report::tests::reports_never_replace_existing_evidence` | ✅ Pass |  |
 
-#### vibe_emu_ui / develop_layout (5/5 passing, 100.0%)
+#### vibe_emu_ui / debug_run (2/2 passing, 100.0%)
 
 | Test | Result | Comments |
 | --- | --- | --- |
+| `debug_run::tests::resume_executes_the_breakpoint_instruction_once_and_rearms_it` | ✅ Pass |  |
+| `debug_run::tests::step_out_follows_nested_calls_with_saved_registers_on_the_stack` | ✅ Pass |  |
+
+#### vibe_emu_ui / desktop (7/7 passing, 100.0%)
+
+| Test | Result | Comments |
+| --- | --- | --- |
+| `desktop::controls::tests::dialog_order_follows_native_toolkits` | ✅ Pass |  |
+| `desktop::paths::tests::platform_overrides_and_legacy_mac_installations_keep_their_profiles` | ✅ Pass |  |
+| `desktop::renderer::tests::mailbox_requires_explicit_support_and_never_selects_immediate` | ✅ Pass |  |
+| `desktop::tests::counts_use_the_singular_only_for_one` | ✅ Pass |  |
+| `desktop::tests::fixed_scales_leave_the_whole_display_area` | ✅ Pass |  |
+| `desktop::window::tests::dialogs_center_over_the_owner_and_keep_the_title_bar_reachable` | ✅ Pass |  |
+| `desktop::window::tests::escape_exits_a_native_tools_fullscreen_before_dismissing_it` | ✅ Pass |  |
+
+#### vibe_emu_ui / develop_layout (7/7 passing, 100.0%)
+
+| Test | Result | Comments |
+| --- | --- | --- |
+| `develop_layout::home::tests::a_closed_neighbor_does_not_block_redocking` | ✅ Pass |  |
+| `develop_layout::home::tests::a_tool_returns_to_its_original_tab_or_split_after_reopening` | ✅ Pass |  |
 | `develop_layout::tests::every_panel_can_undock_and_dock_back_without_duplicates` | ✅ Pass |  |
 | `develop_layout::tests::layouts_round_trip_splits_tabs_closed_panels_and_floating_windows` | ✅ Pass |  |
 | `develop_layout::tests::malformed_layouts_never_reach_the_docking_library` | ✅ Pass |  |
 | `develop_layout::tests::native_windows_persist_and_old_floats_migrate_without_duplicates` | ✅ Pass |  |
 | `develop_layout::tests::persisted_layout_can_be_replaced_and_all_closed_panels_reopened` | ✅ Pass |  |
 
-#### vibe_emu_ui / disassembly (1/1 passing, 100.0%)
+#### vibe_emu_ui / disassembly (3/3 passing, 100.0%)
 
 | Test | Result | Comments |
 | --- | --- | --- |
+| `disassembly::operand::tests::actual_registers_resolve_only_the_instruction_at_pc` | ✅ Pass |  |
+| `disassembly::operand::tests::conditional_branches_use_z_or_c_and_invert_for_negative_forms` | ✅ Pass |  |
 | `disassembly::tests::rgbds_local_labels_keep_their_short_name` | ✅ Pass |  |
 
-#### vibe_emu_ui / input_timing (3/3 passing, 100.0%)
+#### vibe_emu_ui / display (1/1 passing, 100.0%)
+
+| Test | Result | Comments |
+| --- | --- | --- |
+| `display::tests::accelerated_presentations_recover_from_timer_jitter_and_window_stalls` | ✅ Pass |  |
+
+#### vibe_emu_ui / execution (8/8 passing, 100.0%)
+
+| Test | Result | Comments |
+| --- | --- | --- |
+| `execution::tests::frame_step_stops_at_display_boundary_and_respects_breaks` | ✅ Pass |  |
+| `execution::tests::overlapping_rules_stop_on_the_first_matching_condition_and_rearm` | ✅ Pass |  |
+| `execution::tests::step_instruction_counts_frames_crossed_while_waiting` | ✅ Pass |  |
+| `execution::tests::step_over_follows_the_actual_push_after_the_halt_bug` | ✅ Pass |  |
+| `execution::tests::step_over_landing_on_a_permanent_break_can_resume` | ✅ Pass |  |
+| `execution::tests::step_over_uses_the_return_address_on_taken_calls_only` | ✅ Pass |  |
+| `execution::tests::temporary_target_ignores_then_restores_user_breaks` | ✅ Pass |  |
+| `execution::tests::testing_a_byte_is_passive_and_skipping_a_break_preserves_the_real_write` | ✅ Pass |  |
+
+#### vibe_emu_ui / help (5/5 passing, 100.0%)
+
+| Test | Result | Comments |
+| --- | --- | --- |
+| `help::book::tests::every_notice_and_the_original_build_inputs_are_available_offline` | ✅ Pass |  |
+| `help::book::tests::help_renders_with_the_bundled_fonts` | ✅ Pass |  |
+| `help::book::tests::indexes_link_to_their_sections_and_prose_reflows` | ✅ Pass |  |
+| `help::find::tests::manual_navigation_restarts_at_the_current_section` | ✅ Pass |  |
+| `help::find::tests::search_reaches_the_end_and_wraps_in_both_directions` | ✅ Pass |  |
+
+#### vibe_emu_ui / input_timing (5/5 passing, 100.0%)
 
 | Test | Result | Comments |
 | --- | --- | --- |
 | `input_timing::tests::future_inputs_cross_frame_boundaries_and_bound_cpu_batches` | ✅ Pass |  |
 | `input_timing::tests::late_paused_and_fast_forward_inputs_do_not_get_stuck` | ✅ Pass |  |
+| `input_timing::tests::playback_uses_the_machine_clock_and_catches_up_only_after_short_delays` | ✅ Pass |  |
 | `input_timing::tests::presses_and_releases_keep_their_subframe_phase_and_raise_interrupts` | ✅ Pass |  |
+| `input_timing::tests::slow_playback_can_be_interrupted_before_the_frame_is_due` | ✅ Pass |  |
 
-#### vibe_emu_ui / keybinds (2/2 passing, 100.0%)
+#### vibe_emu_ui / keybinds (3/3 passing, 100.0%)
 
 | Test | Result | Comments |
 | --- | --- | --- |
 | `keybinds::tests::escape_menu_default_and_explicit_legacy_quit_survive_round_trip` | ✅ Pass |  |
+| `keybinds::tests::every_accepted_key_has_a_stable_profile_name` | ✅ Pass |  |
 | `keybinds::tests::left_and_right_shift_bindings_survive_restart_and_drive_distinct_buttons` | ✅ Pass |  |
 
-#### vibe_emu_ui / keyboard (1/1 passing, 100.0%)
+#### vibe_emu_ui / memory (1/1 passing, 100.0%)
 
 | Test | Result | Comments |
 | --- | --- | --- |
-| `keyboard::tests::shift_sides_release_repeat_and_focus_synthesis_are_independent` | ✅ Pass |  |
+| `memory::tests::search_wraps_once_and_supports_wildcards_and_text` | ✅ Pass |  |
 
-#### vibe_emu_ui / network_link (12/12 passing, 100.0%)
+#### vibe_emu_ui / print_gallery (2/2 passing, 100.0%)
 
 | Test | Result | Comments |
 | --- | --- | --- |
-| `network_link::tests::collision_followed_by_late_sync2_keeps_collision_response` | ✅ Pass |  |
-| `network_link::tests::resolve_socket_addr_accepts_numeric_host` | ✅ Pass |  |
-| `network_link::tests::server_handshake_succeeds_when_accepted_socket_is_nonblocking` | ✅ Pass |  |
-| `network_link::tests::sync1_control_bits_map_to_expected_clock_rates` | ✅ Pass |  |
-| `network_link::tests::sync1_not_ready_responds_with_sync3_ack` | ✅ Pass |  |
-| `network_link::tests::sync1_packet_uses_bgb_control_value` | ✅ Pass |  |
-| `network_link::tests::sync1_ready_responds_sync2_and_queues_incoming` | ✅ Pass |  |
-| `network_link::tests::sync1_ready_uses_control_bits_for_external_clock_pacing` | ✅ Pass |  |
-| `network_link::tests::sync2_not_waiting_master_is_ignored` | ✅ Pass |  |
-| `network_link::tests::sync2_waiting_master_completes_transfer` | ✅ Pass |  |
-| `network_link::tests::sync3_ack_rearms_master_with_retry_delay` | ✅ Pass |  |
-| `network_link::tests::sync3_timestamp_echoes_once_per_unique_remote_timestamp` | ✅ Pass |  |
+| `print_gallery::tests::export_leaves_managed_prints_untouched` | ✅ Pass |  |
+| `print_gallery::tests::thumbnails_average_all_dots_and_fit_long_rolls` | ✅ Pass |  |
 
-#### vibe_emu_ui / save_states (2/2 passing, 100.0%)
+#### vibe_emu_ui / problem (1/1 passing, 100.0%)
+
+| Test | Result | Comments |
+| --- | --- | --- |
+| `problem::tests::recovery_actions_match_the_failed_operation` | ✅ Pass |  |
+
+#### vibe_emu_ui / recorder (13/13 passing, 100.0%)
+
+| Test | Result | Comments |
+| --- | --- | --- |
+| `recorder::profiler::tests::a_shared_return_has_separate_costs_in_each_routine` | ✅ Pass |  |
+| `recorder::profiler::tests::interrupt_totals_only_count_towards_ancestors_when_nested` | ✅ Pass |  |
+| `recorder::profiler::tests::intervals_match_banks_and_include_idle_time_without_restarting` | ✅ Pass |  |
+| `recorder::profiler::tests::same_address_and_wildcard_measure_consecutive_visits` | ✅ Pass |  |
+| `recorder::tests::capture_preserves_execution_and_attributes_bus_cycles_and_calls` | ✅ Pass |  |
+| `recorder::tests::irq_entry_belongs_to_neither_a_nop_nor_a_halt_wait` | ✅ Pass |  |
+| `recorder::tests::last_eight_frames_are_bounded_and_only_profile_totals_accumulate` | ✅ Pass |  |
+| `recorder::tests::pop_hl_dispatch_and_data_do_not_confuse_profile_ownership` | ✅ Pass |  |
+| `recorder::tests::recorded_break_marks_the_stop_after_the_strobe_and_respects_ignore_breaks` | ✅ Pass |  |
+| `recorder::tests::recording_stops_before_breakpoint_and_releases_observer` | ✅ Pass |  |
+| `recorder::tests::step_out_and_live_events_share_the_cpu_listener` | ✅ Pass |  |
+| `recorder::tests::stepping_and_continuing_collect_one_contiguous_live_frame` | ✅ Pass |  |
+| `recorder::tests::two_calls_to_one_callee_have_separate_sites` | ✅ Pass |  |
+
+#### vibe_emu_ui / save_states (4/4 passing, 100.0%)
 
 | Test | Result | Comments |
 | --- | --- | --- |
 | `save_states::tests::repeated_load_undo_and_failed_import_preserve_machine_and_recovery` | ✅ Pass |  |
+| `save_states::tests::slot_times_use_calendar_dates_and_handle_invalid_metadata` | ✅ Pass |  |
 | `save_states::tests::state_browser_renders_busy_errors_and_reopening_in_small_windows` | ✅ Pass |  |
+| `save_states::tests::wrong_revision_and_corrupt_slots_are_neither_empty_nor_loadable` | ✅ Pass |  |
 
-#### vibe_emu_ui / shortcuts (2/2 passing, 100.0%)
+#### vibe_emu_ui / shortcuts (4/4 passing, 100.0%)
 
 | Test | Result | Comments |
 | --- | --- | --- |
 | `shortcuts::tests::each_shortcut_dispatches_only_its_exact_command` | ✅ Pass |  |
+| `shortcuts::tests::holding_a_shortcut_only_repeats_steps` | ✅ Pass |  |
+| `shortcuts::tests::macos_window_shortcuts_are_left_to_the_front_window` | ✅ Pass |  |
 | `shortcuts::tests::shortcuts_are_unique_on_each_platform_and_use_command` | ✅ Pass |  |
 
-#### vibe_emu_ui / tests (9/9 passing, 100.0%)
+#### vibe_emu_ui / sound (1/1 passing, 100.0%)
+
+| Test | Result | Comments |
+| --- | --- | --- |
+| `sound::scope::tests::keeps_single_sample_transients_even_when_zoomed_all_the_way_out` | ✅ Pass |  |
+
+#### vibe_emu_ui / tests (6/6 passing, 100.0%)
 
 | Test | Result | Comments |
 | --- | --- | --- |
 | `tests::bootrom_selection_and_hybrid_load_paths` | ✅ Pass |  |
-| `tests::effective_bg_tile_index_uses_signed_addressing_when_requested` | ✅ Pass |  |
-| `tests::find_tile_usage_falls_back_to_oam` | ✅ Pass |  |
-| `tests::find_tile_usage_prefers_bg_map_before_oam` | ✅ Pass |  |
-| `tests::find_tile_usage_reads_bg_map_attributes` | ✅ Pass |  |
 | `tests::frame_polling_keeps_controls_before_later_input_edges` | ✅ Pass |  |
 | `tests::hardware_model_cli_selection` | ✅ Pass |  |
+| `tests::headless_and_skip_boot_keep_startup_explicit` | ✅ Pass |  |
 | `tests::headless_batching_matches_scalar_frame_execution` | ✅ Pass |  |
 | `tests::headless_fault_returns_error_instead_of_waiting_forever` | ✅ Pass |  |
 
-#### vibe_emu_ui / ui (14/14 passing, 100.0%)
+#### vibe_emu_ui / ui (23/23 passing, 100.0%)
 
 | Test | Result | Comments |
 | --- | --- | --- |
+| `ui::address::tests::address_filter_accepts_hex_and_rejects_reversed_ranges` | ✅ Pass |  |
+| `ui::address::tests::hexadecimal_inputs_and_io_aliases_round_trip` | ✅ Pass |  |
 | `ui::code_data::tests::seeds_vectors_and_marks_simple_flow_as_code` | ✅ Pass |  |
+| `ui::condition::tests::matches_registers_direct_and_indirect_bytes_and_io` | ✅ Pass |  |
+| `ui::condition::tests::rejects_ambiguous_and_out_of_range_edits` | ✅ Pass |  |
+| `ui::debugger::tests::a_watchpoint_follows_its_instruction_or_uses_the_interrupt_pc` | ✅ Pass |  |
 | `ui::debugger::tests::breakpoint_input_accepts_symbol_name` | ✅ Pass |  |
+| `ui::debugger::tests::data_marks_follow_physical_banks_and_reindex_truncated_instructions` | ✅ Pass |  |
 | `ui::debugger::tests::follow_resolves_current_pc_without_reserving_ffff` | ✅ Pass |  |
 | `ui::debugger::tests::parse_breakpoint_with_bank` | ✅ Pass |  |
 | `ui::debugger::tests::parse_breakpoint_without_bank` | ✅ Pass |  |
 | `ui::debugger::tests::parse_sym_file` | ✅ Pass |  |
+| `ui::debugger::tests::paused_index_reuses_rows_and_tracks_ram_alignment_and_bank_changes` | ✅ Pass |  |
 | `ui::disasm::tests::all_opcode_lengths_agree_with_index` | ✅ Pass |  |
 | `ui::disasm::tests::load_address_operands_are_symbol_candidates` | ✅ Pass |  |
 | `ui::disasm::tests::long_jump_and_last_address_are_always_indexed` | ✅ Pass |  |
 | `ui::disasm::tests::polishedcrystal_dialect` | ✅ Pass |  |
 | `ui::highlight::tests::byte_roles_preserve_cb_opcodes_and_word_operands` | ✅ Pass |  |
 | `ui::highlight::tests::custom_colors_and_accessibility_toggle_round_trip` | ✅ Pass |  |
+| `ui::ports::tests::register_names_round_trip_with_and_without_the_assembly_prefix` | ✅ Pass |  |
 | `ui::snapshot::tests::repeated_inspection_does_not_change_execution_or_fire_watchpoints` | ✅ Pass |  |
 | `ui::watchpoints::tests::clicking_disable_and_enable_updates_the_running_watchpoint` | ✅ Pass |  |
+| `ui::watchpoints::tests::invalid_edits_never_install_an_unfiltered_watchpoint` | ✅ Pass |  |
 
-#### vibe_emu_ui / ui_config (2/2 passing, 100.0%)
+#### vibe_emu_ui / ui_config (3/3 passing, 100.0%)
 
 | Test | Result | Comments |
 | --- | --- | --- |
 | `ui_config::tests::automatic_modes_honor_both_flags_and_licensee` | ✅ Pass |  |
+| `ui_config::tests::fullscreen_round_trip_preserves_the_fixed_scale` | ✅ Pass |  |
 | `ui_config::tests::old_settings_and_all_model_bootroms_round_trip` | ✅ Pass |  |
 
-#### vibe_emu_ui / workspace (3/3 passing, 100.0%)
+#### vibe_emu_ui / value_editor (1/1 passing, 100.0%)
+
+| Test | Result | Comments |
+| --- | --- | --- |
+| `value_editor::tests::byte_and_word_edits_validate_width_and_use_the_same_prefixes` | ✅ Pass |  |
+
+#### vibe_emu_ui / video (10/10 passing, 100.0%)
+
+| Test | Result | Comments |
+| --- | --- | --- |
+| `video::atlas::tests::keyboard_navigation_is_bounded_and_preserves_the_column` | ✅ Pass |  |
+| `video::graphics::tests::same_frame_edits_invalidate_graphics_but_a_scroll_change_does_not` | ✅ Pass |  |
+| `video::model::tests::atlas_coordinates_round_trip_for_both_console_types` | ✅ Pass |  |
+| `video::model::tests::effective_bg_tile_index_uses_signed_addressing_when_requested` | ✅ Pass |  |
+| `video::model::tests::find_tile_usage_falls_back_to_oam` | ✅ Pass |  |
+| `video::model::tests::find_tile_usage_prefers_bg_map_before_oam` | ✅ Pass |  |
+| `video::model::tests::find_tile_usage_reads_bg_map_attributes` | ✅ Pass |  |
+| `video::model::tests::monochrome_compatibility_uses_shades_and_ignores_bank_and_map_attributes` | ✅ Pass |  |
+| `video::model::tests::object_bounds_exclude_touching_edges_and_cycle_through_overlap` | ✅ Pass |  |
+| `video::model::tests::tall_object_flips_the_whole_pair_and_shares_the_reference` | ✅ Pass |  |
+
+#### vibe_emu_ui / visual_tests (106/106 passing, 100.0%)
+
+| Test | Result | Comments |
+| --- | --- | --- |
+| `visual_tests::baseline::comparison_ignores_rounding_and_locates_a_moved_control` | ✅ Pass |  |
+| `visual_tests::commands::a_condition_edited_by_keyboard_stops_at_the_matching_recursive_return` | ✅ Pass |  |
+| `visual_tests::commands::a_reset_keeps_local_pauses_and_discards_the_old_breakpoint_location` | ✅ Pass |  |
+| `visual_tests::commands::an_exception_reveals_code_and_settings_even_with_the_status_bar_hidden` | ✅ Pass |  |
+| `visual_tests::commands::clicking_the_game_runs_through_the_current_breakpoint_and_stops_at_the_next_access` | ✅ Pass |  |
+| `visual_tests::commands::command_rom_matches_bgb_registers_mapping_and_responsible_instructions` | ✅ Pass |  |
+| `visual_tests::commands::disassembly_navigation_survives_worker_steps_without_capturing_live_input` | ✅ Pass |  |
+| `visual_tests::commands::exception_preferences_survive_restart_and_reveal_the_source_in_play` | ✅ Pass |  |
+| `visual_tests::commands::ignoring_all_breaks_is_temporary_and_pause_still_works` | ✅ Pass |  |
+| `visual_tests::commands::interrupt_entry_reti_halt_and_banked_return_with_live_viewer` | ✅ Pass |  |
+| `visual_tests::commands::jumps_calls_stack_returns_and_sleep_recovery_are_explicit_edits` | ✅ Pass |  |
+| `visual_tests::commands::live_partial_frame_follows_the_newest_write_across_run_and_step` | ✅ Pass |  |
+| `visual_tests::commands::peer_pause_preserves_the_workers_run_to_cursor_and_prevents_a_local_step` | ✅ Pass |  |
+| `visual_tests::commands::recorded_exception_links_to_its_stop_and_disables_only_that_check` | ✅ Pass |  |
+| `visual_tests::commands::reset_releases_a_real_partner_pause_only_after_resetting_the_cartridge` | ✅ Pass |  |
+| `visual_tests::commands::run_and_cursor_skip_current_break_then_rearm_across_ignored_hits` | ✅ Pass |  |
+| `visual_tests::commands::saved_exception_choices_stop_on_the_instructions_reported_by_bgb` | ✅ Pass |  |
+| `visual_tests::commands::step_into_over_out_conditional_calls_and_restarts` | ✅ Pass |  |
+| `visual_tests::commands::step_out_dispatch_and_real_breakpoints_inside_recursive_step_over` | ✅ Pass |  |
+| `visual_tests::commands::step_over_honors_breaks_on_the_first_instruction_and_the_call_itself` | ✅ Pass |  |
+| `visual_tests::commands::wildcard_cursor_and_breakpoint_follow_a_bank_switch` | ✅ Pass |  |
+| `visual_tests::desktop_controls_and_recordings` | ✅ Pass |  |
+| `visual_tests::inspections::a_running_listing_holds_its_instruction_image_while_graphics_and_registers_advance` | ✅ Pass |  |
+| `visual_tests::inspections::a_stop_respects_memory_focus_chosen_during_a_run` | ✅ Pass |  |
+| `visual_tests::inspections::a_watchpoint_installed_in_the_editor_stops_at_the_responsible_instruction` | ✅ Pass |  |
+| `visual_tests::inspections::address_shortcut_pauses_a_live_disassembly_and_focuses_the_field` | ✅ Pass |  |
+| `visual_tests::inspections::compact_inspectors_keep_the_chart_and_recording_controls_accessible` | ✅ Pass |  |
+| `visual_tests::inspections::debugger_links_keep_the_combined_window_and_select_invalid_input` | ✅ Pass |  |
+| `visual_tests::inspections::desktop_workflows_with_mac_text_metrics_and_button_order` | ✅ Pass |  |
+| `visual_tests::inspections::disassembly_columns_fit_the_compact_toolbar` | ✅ Pass |  |
+| `visual_tests::inspections::dragging_a_tool_rearranges_the_workspace_and_survives_restoration` | ✅ Pass |  |
+| `visual_tests::inspections::edit_memory_from_develop_and_reject_an_invalid_byte_before_applying` | ✅ Pass |  |
+| `visual_tests::inspections::global_labels_use_the_gutter_and_locals_indent_one_cell` | ✅ Pass |  |
+| `visual_tests::inspections::graphics_and_audio_only_inspection_skips_the_address_space_and_waits_without_blocking` | ✅ Pass |  |
+| `visual_tests::inspections::hiding_disassembly_columns_compacts_each_row_without_changing_its_address` | ✅ Pass |  |
+| `visual_tests::inspections::keys_walk_instructions_skip_labels_and_follow_operands` | ✅ Pass |  |
+| `visual_tests::inspections::memory_cursor_preserves_the_column_when_paging_and_enter_edits` | ✅ Pass |  |
+| `visual_tests::inspections::native_fonts_keep_compact_recording_controls_on_one_line` | ✅ Pass |  |
+| `visual_tests::inspections::paused_inspectors_notice_a_tap_even_when_joyp_returns_to_its_original_value` | ✅ Pass |  |
+| `visual_tests::inspections::paused_worker_wakes_inspectors_without_running_the_cpu` | ✅ Pass |  |
+| `visual_tests::inspections::profile_keyboard_uses_the_visible_sort_order` | ✅ Pass |  |
+| `visual_tests::inspections::quick_drops_use_the_release_position_and_can_be_cancelled` | ✅ Pass |  |
+| `visual_tests::inspections::select_copy_and_mark_memory_ranges_without_writing_the_rom` | ✅ Pass |  |
+| `visual_tests::inspections::settings_can_repaint_during_a_frame_and_palette_edits_refresh_a_paused_viewer` | ✅ Pass |  |
+| `visual_tests::inspections::sound_links_select_complete_ranges_and_reuse_the_existing_recording` | ✅ Pass |  |
+| `visual_tests::inspections::sound_viewer_listening_mix_is_reversible_and_never_follows_a_hidden_tab` | ✅ Pass |  |
+| `visual_tests::inspections::tab_commands_move_the_same_panel_across_groups` | ✅ Pass |  |
+| `visual_tests::inspections::tool_links_keep_play_compact_until_the_user_explicitly_docks` | ✅ Pass |  |
+| `visual_tests::inspections::value_hints_and_developer_defaults_apply_to_every_listing` | ✅ Pass |  |
+| `visual_tests::inspections::video_memory_jump_keeps_the_selected_address_and_the_hardware_bank` | ✅ Pass |  |
+| `visual_tests::inspections::watchpoint_rows_use_arrow_keys_space_and_enter` | ✅ Pass |  |
+| `visual_tests::menus::a_full_recent_list_leaves_the_parent_and_its_shortcuts_usable` | ✅ Pass |  |
+| `visual_tests::menus::a_submenu_never_blocks_clicks_in_the_parent_menu` | ✅ Pass |  |
+| `visual_tests::menus::access_the_menu_bar_and_a_submenu_entirely_from_the_keyboard` | ✅ Pass |  |
+| `visual_tests::menus::application_menu_mirrors_action_availability_and_native_menu_placement` | ✅ Pass |  |
+| `visual_tests::menus::boot_slots_align_with_the_system_and_keep_both_actions_visible` | ✅ Pass |  |
+| `visual_tests::menus::dropdown_hit_targets_and_keyboard_preview_work_in_wide_and_narrow_settings` | ✅ Pass |  |
+| `visual_tests::menus::exception_search_includes_group_titles_and_the_actual_option_labels` | ✅ Pass |  |
+| `visual_tests::menus::help_links_send_each_public_url_to_the_native_browser` | ✅ Pass |  |
+| `visual_tests::menus::horizontal_menu_navigation_wraps_and_enters_the_selected_branch` | ✅ Pass |  |
+| `visual_tests::menus::keyboard_switch_ignores_a_resting_pointer_until_it_moves_again` | ✅ Pass |  |
+| `visual_tests::menus::native_fonts_keep_the_menu_and_its_neighboring_items_reachable` | ✅ Pass |  |
+| `visual_tests::menus::native_fullscreen_follows_the_front_window_independently_of_the_player` | ✅ Pass |  |
+| `visual_tests::menus::native_key_equivalents_yield_to_text_inputs_and_binding_capture` | ✅ Pass |  |
+| `visual_tests::menus::short_menus_follow_the_keyboard_and_wrap_after_pointer_or_key_open` | ✅ Pass |  |
+| `visual_tests::recording::a_conditional_stop_matches_in_a_recording_and_an_ordinary_run` | ✅ Pass |  |
+| `visual_tests::recording::cloudrise_draws_a_border_and_returns_control_to_the_first_pad` | ✅ Pass |  |
+| `visual_tests::recording::cloudrise_loads_the_entire_bass_instrument_and_routes_both_sides` | ✅ Pass |  |
+| `visual_tests::recording::cloudrise_ripple_return_cost_matches_the_assembled_code_and_bus` | ✅ Pass |  |
+| `visual_tests::recording::focus_changes_preserve_an_in_progress_worker_recording` | ✅ Pass |  |
+| `visual_tests::recording::live_view_preserves_the_recorded_event_stream_and_all_scanline_timings` | ✅ Pass |  |
+| `visual_tests::recording::live_viewer_is_bounded_and_cloudrise_responds_on_both_models` | ✅ Pass |  |
+| `visual_tests::render::eframe_includes_the_desktop_graphics_backends` | ✅ Pass |  |
+| `visual_tests::render::play_frame_preparation` | ✅ Pass |  |
+| `visual_tests::render::play_reuses_textures_until_a_frame_filter_or_crop_changes` | ✅ Pass |  |
+| `visual_tests::render::playback_throughput` | ✅ Pass |  |
+| `visual_tests::screenshots` | ✅ Pass |  |
+| `visual_tests::session::a_debug_stop_resumes_from_the_docked_picture_but_not_the_game_menu` | ✅ Pass |  |
+| `visual_tests::session::a_delayed_link_reply_limits_fast_forward_without_blocking_worker_commands` | ✅ Pass |  |
+| `visual_tests::session::a_failed_battery_write_preserves_the_game_during_reload_close_and_exit` | ✅ Pass |  |
+| `visual_tests::session::a_focused_preview_owns_game_keys_until_another_tool_takes_focus` | ✅ Pass |  |
+| `visual_tests::session::bound_commands_follow_debugger_focus_and_leave_editing_and_navigation_alone` | ✅ Pass |  |
+| `visual_tests::session::capture_feedback_fits_the_status_bar_without_obscuring_the_picture` | ✅ Pass |  |
+| `visual_tests::session::clicking_the_game_continues_debug_stops_in_every_player` | ✅ Pass |  |
+| `visual_tests::session::controls_swap_unbind_and_cancel_without_stealing_shortcuts` | ✅ Pass |  |
+| `visual_tests::session::delayed_presentation_gets_the_latest_frame_and_counts_all_of_them` | ✅ Pass |  |
+| `visual_tests::session::embedded_inspectors_dispatch_a_bound_command_only_once` | ✅ Pass |  |
+| `visual_tests::session::escape_restores_the_window_before_a_saved_quit_binding` | ✅ Pass |  |
+| `visual_tests::session::floating_game_uses_the_play_scale_and_makes_manual_pause_visible` | ✅ Pass |  |
+| `visual_tests::session::frame_rate_starts_at_the_measured_rate_and_excludes_pauses` | ✅ Pass |  |
+| `visual_tests::session::fullscreen_follows_the_active_tool_and_never_changes_the_player_scale` | ✅ Pass |  |
+| `visual_tests::session::going_to_code_only_creates_a_click_to_resume_stop_if_running` | ✅ Pass |  |
+| `visual_tests::session::holding_a_command_key_does_not_reopen_the_menu_or_repeat_a_toggle` | ✅ Pass |  |
+| `visual_tests::session::link_resume_only_releases_the_link_partners_pause` | ✅ Pass |  |
+| `visual_tests::session::moving_between_inspectors_keeps_auto_pause_separate_from_manual_stops` | ✅ Pass |  |
+| `visual_tests::session::physical_shifts_stay_independent_and_repeat_does_not_toggle_pause` | ✅ Pass |  |
+| `visual_tests::session::picture_only_is_temporary_and_can_always_be_left_with_the_keyboard` | ✅ Pass |  |
+| `visual_tests::session::png_capture_uses_the_visible_sgb_crop_before_screen_effects` | ✅ Pass |  |
+| `visual_tests::session::quick_states_wait_for_disconnect_and_reset_stops_listening` | ✅ Pass |  |
+| `visual_tests::session::quick_taps_reach_the_game_in_order_even_when_egui_coalesces_the_press_and_release` | ✅ Pass |  |
+| `visual_tests::session::reset_must_not_schedule_an_old_frame_while_unplugging_a_peer` | ✅ Pass |  |
+| `visual_tests::session::resizing_a_floating_player_never_unsets_fullscreen_on_wayland` | ✅ Pass |  |
+| `visual_tests::session::scale_change_waits_for_fullscreen_to_end_and_tracks_native_toggles` | ✅ Pass |  |
+| `visual_tests::session::switching_devices_discards_queued_and_late_cable_events` | ✅ Pass |  |
+| `visual_tests::session::the_fast_forward_limit_only_applies_while_held` | ✅ Pass |  |
+| `visual_tests::session::two_overlapping_suspensions_only_release_the_worker_once` | ✅ Pass |  |
+
+#### vibe_emu_ui / workspace (4/4 passing, 100.0%)
 
 | Test | Result | Comments |
 | --- | --- | --- |
 | `workspace::tests::all_main_menus_remain_visible_and_open_after_resize` | ✅ Pass |  |
 | `workspace::tests::cascading_submenus_stay_beside_parent_at_both_window_edges` | ✅ Pass |  |
+| `workspace::tests::game_fits_exactly_inside_the_real_play_panels` | ✅ Pass |  |
 | `workspace::tests::settings_menu_keeps_label_and_shortcut_visible_and_separated` | ✅ Pass |  |
 
 
 ### Doc Tests
 
-#### crates/vibe-emu-core/src/audio_queue.rs (1/1 passing, 100.0%)
+#### crates\vibe-emu-core\src\audio_queue.rs (1/1 passing, 100.0%)
 
 | Test | Result | Comments |
 | --- | --- | --- |
-| `crates/vibe-emu-core/src/audio_queue.rs - audio_queue::audio_queue (line 66)` | ✅ Pass |  |
+| `crates\vibe-emu-core\src\audio_queue.rs - audio_queue::audio_queue (line 66)` | ✅ Pass |  |
 
-#### crates/vibe-emu-core/src/cartridge.rs (3/3 passing, 100.0%)
-
-| Test | Result | Comments |
-| --- | --- | --- |
-| `crates/vibe-emu-core/src/cartridge.rs - cartridge::Cartridge::from_bytes (line 824)` | ✅ Pass |  |
-| `crates/vibe-emu-core/src/cartridge.rs - cartridge::Cartridge::from_bytes_with_ram (line 784)` | ✅ Pass |  |
-| `crates/vibe-emu-core/src/cartridge.rs - cartridge::Cartridge::set_mbc3_rtc_divisor_offset (line 1579)` | ✅ Pass |  |
-
-#### crates/vibe-emu-core/src/cartridge/battery.rs (2/2 passing, 100.0%)
+#### crates\vibe-emu-core\src\cartridge.rs (3/3 passing, 100.0%)
 
 | Test | Result | Comments |
 | --- | --- | --- |
-| `crates/vibe-emu-core/src/cartridge/battery.rs - cartridge::battery::Cartridge::from_file (line 383) - compile` | ✅ Pass |  |
-| `crates/vibe-emu-core/src/cartridge/battery.rs - cartridge::battery::Cartridge::import_sav (line 474)` | ✅ Pass |  |
+| `crates\vibe-emu-core\src\cartridge.rs - cartridge::Cartridge::from_bytes (line 825)` | ✅ Pass |  |
+| `crates\vibe-emu-core\src\cartridge.rs - cartridge::Cartridge::from_bytes_with_ram (line 785)` | ✅ Pass |  |
+| `crates\vibe-emu-core\src\cartridge.rs - cartridge::Cartridge::set_mbc3_rtc_divisor_offset (line 1580)` | ✅ Pass |  |
 
-#### crates/vibe-emu-core/src/debug.rs (1/1 passing, 100.0%)
-
-| Test | Result | Comments |
-| --- | --- | --- |
-| `crates/vibe-emu-core/src/debug.rs - debug (line 8)` | ✅ Pass |  |
-
-#### crates/vibe-emu-core/src/diagnostics.rs (1/1 passing, 100.0%)
+#### crates\vibe-emu-core\src\cartridge\battery.rs (2/2 passing, 100.0%)
 
 | Test | Result | Comments |
 | --- | --- | --- |
-| `crates/vibe-emu-core/src/diagnostics.rs - diagnostics::LogSink (line 22)` | ✅ Pass |  |
+| `crates\vibe-emu-core\src\cartridge\battery.rs - cartridge::battery::Cartridge::from_file (line 383) - compile` | ✅ Pass |  |
+| `crates\vibe-emu-core\src\cartridge\battery.rs - cartridge::battery::Cartridge::import_sav (line 474)` | ✅ Pass |  |
 
-#### crates/vibe-emu-core/src/gameboy.rs (2/2 passing, 100.0%)
-
-| Test | Result | Comments |
-| --- | --- | --- |
-| `crates/vibe-emu-core/src/gameboy.rs - gameboy::GameBoy::new (line 126)` | ✅ Pass |  |
-| `crates/vibe-emu-core/src/gameboy.rs - gameboy::GameBoy::reset (line 265)` | ✅ Pass |  |
-
-#### crates/vibe-emu-core/src/gameboy/play.rs (2/2 passing, 100.0%)
+#### crates\vibe-emu-core\src\debug.rs (4/4 passing, 100.0%)
 
 | Test | Result | Comments |
 | --- | --- | --- |
-| `crates/vibe-emu-core/src/gameboy/play.rs - gameboy::play::Buttons (line 177)` | ✅ Pass |  |
-| `crates/vibe-emu-core/src/gameboy/play.rs - gameboy::play::FrameView (line 66)` | ✅ Pass |  |
+| `crates\vibe-emu-core\src\debug.rs - debug (line 13)` | ✅ Pass |  |
+| `crates\vibe-emu-core\src\debug.rs - debug::Editor<'_>::jump (line 552)` | ✅ Pass |  |
+| `crates\vibe-emu-core\src\debug.rs - debug::GameBoy::set_audio_monitor (line 749)` | ✅ Pass |  |
+| `crates\vibe-emu-core\src\debug.rs - debug::GameBoy::set_trace_observer (line 793)` | ✅ Pass |  |
 
-#### crates/vibe-emu-core/src/gameboy/run.rs (2/2 passing, 100.0%)
-
-| Test | Result | Comments |
-| --- | --- | --- |
-| `crates/vibe-emu-core/src/gameboy/run.rs - gameboy::run::GameBoy::run_for_dots (line 114)` | ✅ Pass |  |
-| `crates/vibe-emu-core/src/gameboy/run.rs - gameboy::run::GameBoy::run_until_frame (line 135)` | ✅ Pass |  |
-
-#### crates/vibe-emu-core/src/hardware.rs (1/1 passing, 100.0%)
+#### crates\vibe-emu-core\src\diagnostics.rs (1/1 passing, 100.0%)
 
 | Test | Result | Comments |
 | --- | --- | --- |
-| `crates/vibe-emu-core/src/hardware.rs - hardware::Model (line 108)` | ✅ Pass |  |
+| `crates\vibe-emu-core\src\diagnostics.rs - diagnostics::LogSink (line 22)` | ✅ Pass |  |
 
-#### crates/vibe-emu-core/src/lib.rs (5/5 passing, 100.0%)
-
-| Test | Result | Comments |
-| --- | --- | --- |
-| `crates/vibe-emu-core/src/lib.rs - (line 21)` | ✅ Pass |  |
-| `crates/vibe-emu-core/src/lib.rs - (line 48)` | ✅ Pass |  |
-| `crates/vibe-emu-core/src/lib.rs - VERSION (line 44)` | ✅ Pass |  |
-| `crates/vibe-emu-core/src/lib.rs - save_state (line 126)` | ✅ Pass |  |
-| `crates/vibe-emu-core/src/lib.rs - state_store (line 128)` | ✅ Pass |  |
-
-#### crates/vibe-emu-core/src/serial.rs (2/2 passing, 100.0%)
+#### crates\vibe-emu-core\src\gameboy.rs (3/3 passing, 100.0%)
 
 | Test | Result | Comments |
 | --- | --- | --- |
-| `crates/vibe-emu-core/src/serial.rs - serial::LinkPort (line 37)` | ✅ Pass |  |
-| `crates/vibe-emu-core/src/serial.rs - serial::NullLinkPort::new (line 113)` | ✅ Pass |  |
+| `crates\vibe-emu-core\src\gameboy.rs - gameboy::GameBoy::new (line 126)` | ✅ Pass |  |
+| `crates\vibe-emu-core\src\gameboy.rs - gameboy::GameBoy::reset (line 273)` | ✅ Pass |  |
+| `crates\vibe-emu-core\src\gameboy.rs - gameboy::GameBoy::reset_power_on (line 299)` | ✅ Pass |  |
 
-#### crates/vibe-emu-frontend/src/lib.rs (1/1 passing, 100.0%)
-
-| Test | Result | Comments |
-| --- | --- | --- |
-| `crates/vibe-emu-frontend/src/lib.rs - neutralize_opposites (line 225)` | ✅ Pass |  |
-
-#### crates/vibe-emu-mobile/src/lib.rs (1/1 passing, 100.0%)
+#### crates\vibe-emu-core\src\gameboy\play.rs (3/3 passing, 100.0%)
 
 | Test | Result | Comments |
 | --- | --- | --- |
-| `crates/vibe-emu-mobile/src/lib.rs - MobileLinkPort (line 467)` | ✅ Pass |  |
+| `crates\vibe-emu-core\src\gameboy\play.rs - gameboy::play::Buttons (line 177)` | ✅ Pass |  |
+| `crates\vibe-emu-core\src\gameboy\play.rs - gameboy::play::FrameView (line 66)` | ✅ Pass |  |
+| `crates\vibe-emu-core\src\gameboy\play.rs - gameboy::play::GameBoy::with_cartridge (line 220)` | ✅ Pass |  |
 
-#### crates/vibe-emu-mobile/src/settings.rs (1/1 passing, 100.0%)
+#### crates\vibe-emu-core\src\gameboy\run.rs (2/2 passing, 100.0%)
 
 | Test | Result | Comments |
 | --- | --- | --- |
-| `crates/vibe-emu-mobile/src/settings.rs - settings::MobileSettings::config (line 39)` | ✅ Pass |  |
+| `crates\vibe-emu-core\src\gameboy\run.rs - gameboy::run::GameBoy::run_for_dots (line 116)` | ✅ Pass |  |
+| `crates\vibe-emu-core\src\gameboy\run.rs - gameboy::run::GameBoy::run_until_frame (line 137)` | ✅ Pass |  |
+
+#### crates\vibe-emu-core\src\hardware.rs (1/1 passing, 100.0%)
+
+| Test | Result | Comments |
+| --- | --- | --- |
+| `crates\vibe-emu-core\src\hardware.rs - hardware::Model (line 109)` | ✅ Pass |  |
+
+#### crates\vibe-emu-core\src\lib.rs (5/5 passing, 100.0%)
+
+| Test | Result | Comments |
+| --- | --- | --- |
+| `crates\vibe-emu-core\src\lib.rs - (line 24)` | ✅ Pass |  |
+| `crates\vibe-emu-core\src\lib.rs - (line 51)` | ✅ Pass |  |
+| `crates\vibe-emu-core\src\lib.rs - VERSION (line 47)` | ✅ Pass |  |
+| `crates\vibe-emu-core\src\lib.rs - save_state (line 131)` | ✅ Pass |  |
+| `crates\vibe-emu-core\src\lib.rs - state_store (line 133)` | ✅ Pass |  |
+
+#### crates\vibe-emu-core\src\printer.rs (1/1 passing, 100.0%)
+
+| Test | Result | Comments |
+| --- | --- | --- |
+| `crates\vibe-emu-core\src\printer.rs - printer (line 10)` | ✅ Pass |  |
+
+#### crates\vibe-emu-core\src\serial.rs (2/2 passing, 100.0%)
+
+| Test | Result | Comments |
+| --- | --- | --- |
+| `crates\vibe-emu-core\src\serial.rs - serial::LinkPort (line 37)` | ✅ Pass |  |
+| `crates\vibe-emu-core\src\serial.rs - serial::NullLinkPort::new (line 118)` | ✅ Pass |  |
+
+#### crates\vibe-emu-core\src\watchpoints\exceptions.rs (1/1 passing, 100.0%)
+
+| Test | Result | Comments |
+| --- | --- | --- |
+| `crates\vibe-emu-core\src\watchpoints\exceptions.rs - watchpoints::exceptions::GameBoy::set_exception_watchpoints (line 76)` | ✅ Pass |  |
+
+#### crates\vibe-emu-frontend\src\lib.rs (1/1 passing, 100.0%)
+
+| Test | Result | Comments |
+| --- | --- | --- |
+| `crates\vibe-emu-frontend\src\lib.rs - neutralize_opposites (line 269)` | ✅ Pass |  |
+
+#### crates\vibe-emu-mobile\src\lib.rs (1/1 passing, 100.0%)
+
+| Test | Result | Comments |
+| --- | --- | --- |
+| `crates\vibe-emu-mobile\src\lib.rs - MobileLinkPort (line 467)` | ✅ Pass |  |
+
+#### crates\vibe-emu-mobile\src\settings.rs (1/1 passing, 100.0%)
+
+| Test | Result | Comments |
+| --- | --- | --- |
+| `crates\vibe-emu-mobile\src\settings.rs - settings::MobileSettings::config (line 39)` | ✅ Pass |  |
