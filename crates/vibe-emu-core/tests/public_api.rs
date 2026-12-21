@@ -1316,6 +1316,59 @@ fn host_can_clock_an_external_transfer_and_reuse_the_endpoint() {
 }
 
 #[test]
+fn a_game_restart_resets_mapper_pins_without_losing_ram_or_the_cartridge_clock() {
+    for boot in [None, Some(vec![0u8; 0x100])] {
+        let mut rom = vec![0; 0x10000];
+        rom[0x147] = 0x10; // MBC3 with timer, battery and RAM
+        rom[0x148] = 1;
+        rom[0x149] = 3;
+        rom[0x4000] = 1;
+        rom[0x8000] = 2;
+        // Execute mapper writes through the CPU. A debugger edit to an
+        // address in the cartridge ROM would patch the program instead.
+        for (i, (high, value)) in [
+            (0x00, 0x0a),
+            (0x20, 2),
+            (0x40, 3),
+            (0xa0, 0x5a),
+            (0x40, 8),
+            (0xa0, 23),
+        ]
+        .into_iter()
+        .enumerate()
+        {
+            let pos = 0x100 + 5 * i;
+            rom[pos..pos + 5].copy_from_slice(&[0x3e, value, 0xea, 0, high]);
+        }
+        let cart = Cartridge::try_from_bytes(rom).unwrap();
+        let mut gb = GameBoy::with_cartridge(Model::default(), cart, boot).unwrap();
+        gb.reset();
+        for _ in 0..12 {
+            gb.step();
+        }
+        let before = gb.export_battery(UNIX_EPOCH).unwrap();
+        assert_eq!(before.ram[3 * 8192], 0x5a);
+        assert_eq!(gb.inspect().peek(0xa000), 23);
+        gb.reset();
+        assert_eq!(gb.inspect().peek(0x4000), 2);
+        gb.restart_game();
+        assert_eq!(
+            gb.inspect().cpu().pc,
+            if gb.has_boot_rom() { 0 } else { 0x100 }
+        );
+        assert_eq!(gb.inspect().boot_mapped(), gb.has_boot_rom());
+        assert_eq!(gb.inspect().peek(0x4000), 1);
+        assert_eq!(gb.inspect().peek(0xa000), 0xff);
+        assert_eq!(gb.export_battery(UNIX_EPOCH), Some(before));
+        gb.reset();
+        for _ in 0..10 {
+            gb.step();
+        }
+        assert_eq!(gb.inspect().peek(0xa000), 23);
+    }
+}
+
+#[test]
 fn a_host_can_round_trip_an_installed_cartridge_battery() {
     let mut gb = GameBoy::default();
     gb.flush_battery().unwrap();

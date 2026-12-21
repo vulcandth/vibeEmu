@@ -260,7 +260,8 @@ impl GameBoy {
 
     /// Reset to the post-boot state, keeping the cartridge powered and the
     /// boot image unmapped. Use [`Self::reset_power_on`] to reset the mapper
-    /// and run an installed boot ROM.
+    /// and run an installed boot ROM. Use [`Self::restart_game`] to restart
+    /// with the startup method selected by the host.
     ///
     /// Both resets retain audio output, the monitor mix, the link port,
     /// observers for CPU, trace and serial events, watchpoints and exception
@@ -311,13 +312,54 @@ impl GameBoy {
     /// # Ok::<(), Box<dyn std::error::Error>>(())
     /// ```
     pub fn reset_power_on(&mut self) {
-        self.restart(true);
+        self.power_cycle(true);
     }
 
-    fn restart(&mut self, power_cycle: bool) {
+    /// Restart a game with the same startup choice as [`Self::with_cartridge`].
+    ///
+    /// This resets the cartridge mapper and preserves battery RAM and the
+    /// real-time clock. With a boot ROM installed, execution starts at zero
+    /// with the overlay mapped, as in [`Self::reset_power_on`]. Otherwise
+    /// execution starts at the post-boot entry point `$0100`. In both
+    /// cases host connections survive as in [`Self::reset`].
+    ///
+    /// Use [`Self::reset`] for a soft reset that retains the active banks.
+    ///
+    /// ```
+    /// use vibe_emu_core::{Cartridge, GameBoy, Model};
+    ///
+    /// let mut rom = vec![0; 0x10000];
+    /// rom[0x147] = 0x19; // MBC5
+    /// rom[0x148] = 1; // 64 KiB
+    /// rom[0x4000] = 1;
+    /// rom[0x8000] = 2;
+    /// // LD A, 2 / LD [$2000], A selects ROM bank 2.
+    /// rom[0x100..0x105].copy_from_slice(&[0x3e, 2, 0xea, 0, 0x20]);
+    /// let cart = Cartridge::try_from_bytes(rom)?;
+    /// let mut gb = GameBoy::with_cartridge(Model::default(), cart, None)?;
+    /// gb.step();
+    /// gb.step();
+    /// assert_eq!(gb.inspect().peek(0x4000), 2);
+    /// gb.restart_game();
+    /// assert_eq!(gb.inspect().cpu().pc, 0x0100);
+    /// assert_eq!(gb.inspect().peek(0x4000), 1);
+    /// # Ok::<(), Box<dyn std::error::Error>>(())
+    /// ```
+    pub fn restart_game(&mut self) {
+        self.power_cycle(self.has_boot_rom());
+    }
+
+    fn power_cycle(&mut self, run_boot: bool) {
+        if let Some(cart) = self.mmu.cart.as_mut() {
+            cart.power_cycle();
+        }
+        self.restart(run_boot);
+    }
+
+    fn restart(&mut self, run_boot: bool) {
         // Keep the replacement MMU boxed throughout. Moving its full contents
         // into an existing allocation can overflow a 1 MiB debug-build stack.
-        let mut next = if power_cycle {
+        let mut next = if run_boot {
             Self::new_power_on(self.model)
         } else {
             Self::new(self.model)
@@ -334,14 +376,11 @@ impl GameBoy {
         } else if let Some(border) = sgb.and_then(crate::sgb::Sgb::border) {
             next.mmu.ppu.set_sgb_border(border);
         }
-        if let Some(mut cart) = self.mmu.cart.take() {
-            if power_cycle {
-                cart.power_cycle();
-            }
+        if let Some(cart) = self.mmu.cart.take() {
             next.load_cart(cart);
         }
         if let Some(boot) = self.mmu.boot_rom.take() {
-            if power_cycle {
+            if run_boot {
                 next.mmu.load_boot_rom(boot);
             } else {
                 next.mmu.boot_rom = Some(boot);

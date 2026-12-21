@@ -43,8 +43,8 @@ priority over fast-forward. In **Settings → General** set the normal
 speed, fast-forward multiplier, speed readout, immersive full screen and
 light or dark appearance. Away from the game or in a menu, playback pauses.
 
-**Pause → Resume** continues where you stopped. **Restart game** resets
-the machine. **Return to library** saves the battery and closes the game.
+**Pause → Resume** continues where you stopped. **Restart game** restores
+the initial cartridge banks and keeps battery RAM and the clock. **Return to library** saves the battery and closes the game.
 Make an in-game save or a save state before ending a session.
 
 [Portrait](screenshots/android-play.png) · [Four buttons held](screenshots/android-held.png) · [Pause menu](screenshots/save-states-android-menu.png)

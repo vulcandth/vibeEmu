@@ -134,6 +134,19 @@ For the same Android checks as CI, add `:app:testDebugUnitTest`,
 See [Android verification](docs/ANDROID.md#verify-the-player) to exercise
 the app and capture screenshots on a disposable emulator.
 
+### RetroArch core
+
+Run `python3 scripts/build_libretro.py` or `py -3 scripts/build_libretro.py`
+on Windows. Use Python and Rust for the same architecture as RetroArch.
+This builds a native release library with the Rust toolchain and no
+desktop windowing or Android dependencies. The script loads the library,
+checks all 25 libretro symbols, runs the demo ROM and restores a save state.
+
+Copy the library and its `.info` file from `target/libretro/` as shown
+in [vibeEmu for RetroArch](docs/LIBRETRO.md). Keep the license files
+with the library when you distribute it. CI also produces a separate
+`libretro-*` artifact on each desktop runner.
+
 ### Building Individual Crates
 
 You can build specific crates independently:
@@ -499,7 +512,7 @@ After updating dependency manifests, run `cargo update` and validate with
 `cargo deny --locked check`. The audit includes test dependencies used to
 fetch and unpack ROMs.
 
-CI regenerates the workspace, core, desktop, mobile and mobile-sys reports with
+CI regenerates the workspace, core, desktop, libretro, mobile and mobile-sys reports with
 cargo-about 0.8.4. Use the same version and commit the updated reports with
 dependency changes. The desktop executable embeds its own report at compile
 time. **Help → Third-party licenses** works even when the executable is

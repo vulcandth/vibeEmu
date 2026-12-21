@@ -1,6 +1,7 @@
 [workspace]
 members = [
     "crates/vibe-emu-frontend",
+    "crates/vibe-emu-libretro",
     "crates/vibe-emu-core",
     "crates/vibe-emu-ui",
     "crates/vibe-emu-mobile-sys",

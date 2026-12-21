@@ -1,5 +1,6 @@
 //! Shared frontend preferences, firmware, save states and network link play.
 //! Applications own the windows and machines, and opt in to each service.
+pub mod achievement_memory;
 pub mod firmware;
 pub mod image;
 pub mod machine;
