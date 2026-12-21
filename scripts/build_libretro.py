@@ -1,0 +1,109 @@
+#!/usr/bin/env python3
+"""Build, verify and stage the native libretro core for this host."""
+
+import ctypes as c
+import json
+from pathlib import Path
+import shutil
+import subprocess
+import sys
+
+ROOT = Path(__file__).resolve().parents[1]
+CRATE = ROOT / "crates/vibe-emu-libretro"
+NAME = "vibeemu_libretro"
+SUFFIX = {"win32": ".dll", "darwin": ".dylib", "linux": ".so"}[sys.platform]
+ENTRY_POINTS = """
+api_version init deinit set_environment set_video_refresh set_audio_sample
+set_audio_sample_batch set_input_poll set_input_state set_controller_port_device
+get_system_info get_system_av_info get_region load_game load_game_special
+unload_game get_memory_data get_memory_size run reset serialize_size serialize
+unserialize cheat_set cheat_reset
+""".split()
+
+
+class Info(c.Structure):
+    _fields_ = [("name", c.c_char_p), ("version", c.c_char_p), ("extensions", c.c_char_p),
+                ("fullpath", c.c_bool), ("block_extract", c.c_bool)]
+
+
+class Game(c.Structure):
+    _fields_ = [("path", c.c_char_p), ("data", c.c_void_p), ("size", c.c_size_t),
+                ("meta", c.c_char_p)]
+
+
+def build():
+    # Use the artifact Cargo actually linked, including a custom target dir.
+    output = subprocess.check_output([
+        "cargo", "build", "--locked", "--release", "-p", "vibe-emu-libretro",
+        "--message-format=json-render-diagnostics",
+    ], cwd=ROOT, text=True, encoding="utf-8")
+    for line in output.splitlines():
+        msg = json.loads(line)
+        if msg["reason"] == "compiler-artifact" and msg["target"]["name"] == NAME:
+            return next(Path(p) for p in msg["filenames"] if p.endswith(SUFFIX))
+    raise RuntimeError("Cargo did not produce the host libretro library")
+
+
+def check(path, info_text):
+    # A Rust unit test cannot detect missing exports or a bad dynamic link.
+    # Load the staged library in a real C ABI consumer on each desktop OS.
+    core = c.CDLL(str(path))
+    for name in ENTRY_POINTS:
+        getattr(core, "retro_" + name).restype = None
+    core.retro_api_version.restype = c.c_uint
+    core.retro_load_game.restype = c.c_bool
+    core.retro_get_memory_size.restype = c.c_size_t
+    core.retro_get_memory_data.restype = c.c_void_p
+    core.retro_serialize_size.restype = c.c_size_t
+    core.retro_serialize.restype = core.retro_unserialize.restype = c.c_bool
+    core.retro_serialize.argtypes = core.retro_unserialize.argtypes = [c.c_void_p, c.c_size_t]
+    if core.retro_api_version() != 1:
+        raise RuntimeError("Unexpected API version")
+    info = Info()
+    core.retro_get_system_info(c.byref(info))
+    if (info.fullpath or info.name != b"vibeEmu" or
+            f'supported_extensions = "{info.extensions.decode()}"' not in info_text):
+        raise RuntimeError("The info file and core disagree")
+    rom = (ROOT / "examples/cloudrise/Cloudrise.gb").read_bytes()
+    data = c.create_string_buffer(rom)
+    game = Game(None, c.addressof(data), len(rom), None)
+    core.retro_init()
+    try:
+        if not core.retro_load_game(c.byref(game)):
+            raise RuntimeError("Could not load the demo ROM")
+        try:
+            core.retro_run()
+            # System RAM is memory ID 2. The demo selects Color in Auto.
+            ram = core.retro_get_memory_data(2)
+            if not ram or core.retro_get_memory_size(2) != 32768:
+                raise RuntimeError("Missing Color work RAM")
+            buf = c.create_string_buffer(core.retro_serialize_size())
+            if not buf or not core.retro_serialize(buf, len(buf)):
+                raise RuntimeError("Save state failed")
+            core.retro_reset()
+            if not core.retro_unserialize(buf, len(buf)) or core.retro_get_memory_data(2) != ram:
+                raise RuntimeError("Could not restore the demo with stable RAM pointers")
+            core.retro_run()
+        finally:
+            core.retro_unload_game()
+    finally:
+        core.retro_deinit()
+
+
+def main():
+    source = build()
+    out = ROOT / "target/libretro"
+    out.mkdir(parents=True, exist_ok=True)
+    path = out / (NAME + SUFFIX)
+    info = out / (NAME + ".info")
+    shutil.copyfile(source, path)
+    shutil.copyfile(CRATE / info.name, info)
+    shutil.copyfile(ROOT / "LICENSE", out / "LICENSE")
+    shutil.copyfile(CRATE / "THIRD_PARTY_LICENSES.md", out / "THIRD_PARTY_LICENSES.md")
+    shutil.copyfile(ROOT / "docs/LIBRETRO.md", out / "README.md")
+    check(path, info.read_text(encoding="utf-8"))
+    print(f"Verified {len(ENTRY_POINTS)} exports, demo startup and save/restore in {path}")
+
+
+if __name__ == "__main__":
+    main()
