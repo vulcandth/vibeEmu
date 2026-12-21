@@ -4,10 +4,10 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>Get vibeEmu · vibeEmu</title>
-  <meta name="description" content="Build vibeEmu for your platform and download Cloudrise, an original Game Boy demo with RGBDS symbols.">
+  <meta name="description" content="Build and run vibeEmu on Windows, macOS, Linux and Android. Download the source code or the optional demo ROM.">
   <meta name="theme-color" content="#fffaf5">
   <meta property="og:title" content="Get vibeEmu · vibeEmu">
-  <meta property="og:description" content="Build vibeEmu for your platform and download Cloudrise, an original Game Boy demo with RGBDS symbols.">
+  <meta property="og:description" content="Build and run vibeEmu on Windows, macOS, Linux and Android. Download the source code or the optional demo ROM.">
   <meta property="og:image" content="https://vulcandth.github.io/vibeEmu/screens/develop.png">
   <link rel="canonical" href="https://vulcandth.github.io/vibeEmu/get/">
   <link rel="icon" type="image/png" href="../assets/favicon.png">
@@ -32,7 +32,7 @@
   <main id="main">
     <div class="wrap obtain">
       <h1>Get vibeEmu</h1>
-      <p class="lead" id="availability">Build the app from source. You can download the Cloudrise demo ROM separately and play it in other Game Boy emulators.</p>
+      <p class="lead" id="availability">Build the desktop or Android app from source.</p>
       <section hidden id="binaries" aria-labelledby="packages">
         <h2 id="packages">Desktop downloads</h2>
         <p></p><ul class="peers"></ul>
@@ -40,7 +40,7 @@
       <section class="download">
         <div>
           <h2>Build the app</h2>
-          <p>Install Rust and the tools for your platform. The source includes the desktop and Android apps, the Rust core and the Cloudrise demo ROM.</p>
+          <p>Choose your platform for prerequisites and build instructions.</p>
           <ul class="peers"><li><a href="https://github.com/vulcandth/vibeEmu/blob/main/BUILD.md#windows">Windows <svg class="icon" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 18 18 6M7 6h11v11"/></svg></a></li><li><a href="https://github.com/vulcandth/vibeEmu/blob/main/BUILD.md#macos">macOS <svg class="icon" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 18 18 6M7 6h11v11"/></svg></a></li><li><a href="https://github.com/vulcandth/vibeEmu/blob/main/BUILD.md#linux">Linux <svg class="icon" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 18 18 6M7 6h11v11"/></svg></a></li><li><a href="https://github.com/vulcandth/vibeEmu/blob/main/BUILD.md#android-app">Android <svg class="icon" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 18 18 6M7 6h11v11"/></svg></a></li></ul>
           <div class="actions">
             <a class="button" href="https://github.com/vulcandth/vibeEmu/archive/refs/heads/main.zip"><svg class="icon" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3v12m-5-5 5 5 5-5M4 15v5h16v-5"/></svg> Source ZIP</a>
@@ -48,31 +48,27 @@
           </div>
         </div>
         <div class="example">
-          <h3>Run Cloudrise on desktop</h3>
-          <p>Extract the ZIP and run this in the folder that contains <code>Cargo.toml</code>.</p>
-          <pre><code>cargo run --release -p vibe-emu-ui -- examples/cloudrise/Cloudrise.gb --model cgb</code></pre>
-          <a class="arrow" href="../guide/">Learn the controls <svg class="icon" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12h14m-6-6 6 6-6 6"/></svg></a>
+          <h3>Run on desktop</h3>
+          <p>With the build tools installed, run this command in the extracted project folder.</p>
+          <pre><code>cargo run --release -p vibe-emu-ui</code></pre>
+          <p>Choose <strong>File → Open ROM</strong> or drop a <code>.gb</code> or <code>.gbc</code> file onto the window.</p>
+          <a class="arrow" href="../guide/">Desktop controls <svg class="icon" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12h14m-6-6 6 6-6 6"/></svg></a>
           <h3>Play on Android</h3>
-          <p>Open the library and choose <strong>Play demo</strong>. Cloudrise comes with the app.</p>
+          <p>Install the APK you built. Choose <strong>Add game</strong> in the library and select a ROM on your device.</p>
           <a class="arrow" href="../android/">See the Android guide <svg class="icon" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12h14m-6-6 6 6-6 6"/></svg></a>
         </div>
       </section>
-      <section class="download demo" id="cloudrise">
-        <div>
-          <h2>Cloudrise</h2>
-          <p>Fly a kitten’s balloon over the coast at sunrise. Use the D-pad to steer. This <a href="../cloudrise/LICENSE.txt">MIT-licensed</a> RGBDS demo runs on Game Boy, Game Boy Color and Super Game Boy with a four-channel soundtrack.</p>
-          <p>Choose <strong>Super Game Boy</strong> in System &amp; Boot or use <code>--model sgb</code> to see the seaside border.</p>
-          <p>Keep <code>Cloudrise.sym</code> next to the ROM to see named routines in the <a href="../debugger/">debugger walkthrough</a>.</p>
-          <div class="actions">
-            <a class="button" href="../cloudrise/Cloudrise.gb" download><svg class="icon" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3v12m-5-5 5 5 5-5M4 15v5h16v-5"/></svg> Cloudrise.gb</a>
-            <a href="../cloudrise/Cloudrise.sym" download>Symbols</a>
-            <a href="https://github.com/vulcandth/vibeEmu/tree/main/examples/cloudrise">RGBDS source</a>
-          </div>
+      <section class="library" id="cloudrise">
+        <h2>Demo ROM</h2>
+        <p>Cloudrise is a small <a href="../cloudrise/LICENSE.txt">MIT-licensed</a> Game Boy demo. Use the D-pad to steer. For the <a href="../debugger/">debugger walkthrough</a>, save the symbols next to the ROM.</p>
+        <div class="actions">
+          <a class="arrow" href="../cloudrise/Cloudrise.gb" download><svg class="icon" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3v12m-5-5 5 5 5-5M4 15v5h16v-5"/></svg> Cloudrise.gb</a>
+          <a href="../cloudrise/Cloudrise.sym" download>Symbols</a>
+          <a href="https://github.com/vulcandth/vibeEmu/tree/main/examples/cloudrise">RGBDS source</a>
         </div>
-        <div class="visual demo-play"><a class="photo" href="../screens/play.png" aria-label="Enlarge image. The Cloudrise balloon in color"><img src="../screens/play.png" alt="The Cloudrise balloon in color" width="320" height="336"><span><svg class="icon" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 4H4v5M15 4h5v5M4 15v5h5M20 15v5h-5"/></svg></span></a></div>
       </section>
       <section class="library">
-        <h2>Using Rust?</h2>
+        <h2>Rust library</h2>
         <p>Install <a href="https://crates.io/crates/vibe-emu-core">vibe-emu-core</a> to add emulation to your own project. See the <a href="../technical/#rust-library">library example</a> or browse <a href="https://github.com/vulcandth/vibeEmu/releases">all GitHub releases</a>.</p>
       </section>
     </div>

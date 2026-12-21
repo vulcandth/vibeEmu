@@ -42,7 +42,7 @@ async function displayReleases() {
     item.append(anchor);
     list.append(item);
   }
-  document.querySelector("#availability").textContent = "Get a desktop package, build from source or try the Cloudrise demo.";
+  document.querySelector("#availability").textContent = "Download a desktop build or build the app from source.";
   section.hidden = false;
 }
 

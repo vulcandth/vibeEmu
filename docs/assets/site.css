@@ -120,7 +120,7 @@ footer .brand { font-size: 1.25rem }
   background: radial-gradient(#8670b026 1px,transparent 1.5px) 2px 2px / 12px 12px, linear-gradient(135deg,#f0e8fa,#dddffa);
   padding: 4%;
 }
-.set-play .visual, .demo-play {
+.set-play .visual {
   background-color: #ffe5d6;
   background-image: radial-gradient(#ad688738 1px,transparent 1.6px),linear-gradient(140deg,#ffebe0 10%,#f3def2);
   background-size: 12px 12px,auto;
@@ -149,10 +149,10 @@ footer .brand { font-size: 1.25rem }
 .gallery.set-android-play .photo, .gallery [data-screen="android-cable"] .photo { border-radius: 11px }
 .gallery.set-save-states .visual { min-height: min(376px, 75svh) }
 .set-save-states:not([data-ready]) .photo img { max-height: 410px; width: auto }
-.gallery.set-play .visual, .demo-play { min-height: 376px; padding: 18px 0; overflow-x: auto; justify-content: safe center }
-.set-play figure, .set-play .photo, .demo-play .photo { flex: none; width: 320px }
+.gallery.set-play .visual { min-height: 376px; padding: 18px 0; overflow-x: auto; justify-content: safe center }
+.set-play figure, .set-play .photo { flex: none; width: 320px }
 .gallery.set-play[data-ready] .photo, .gallery.set-play[data-ready] figure { max-width: none }
-.gallery.set-play .photo img, .demo-play img { width: 320px; height: 336px; max-width: none; max-height: none; image-rendering: pixelated }
+.gallery.set-play .photo img { width: 320px; height: 336px; max-width: none; max-height: none; image-rendering: pixelated }
 .rail { display: flex; gap: .5rem; align-items: center; padding-top: .75rem; min-height: 54px }
 .frame-title { font-size: 1rem; line-height: 1.3; font-weight: 710; color: var(--body) }
 .transport, .dots { display: flex; align-items: center }
@@ -211,7 +211,7 @@ dialog::backdrop { background: #1c132fdb }
 .obtain { max-width: 1100px }
 .lead { margin: 1.1em 0 2em; font-size: 1.25rem; max-width: 60ch }
 .obtain section { padding-block: 3rem; border-top: 1px solid var(--line) }
-.download { grid-template-columns: 1fr 1fr }
+.download { grid-template-columns: 1fr 1fr; align-items: start }
 .download > * { min-width: 0 }
 .download p, #binaries p, .library p, .narrow p { margin-top: 1em }
 .obtain .actions { margin-top: 2rem }
@@ -219,7 +219,6 @@ dialog::backdrop { background: #1c132fdb }
 .example { background: #f1ebf6; padding: clamp(1.3rem,3vw,2.2rem); border-radius: 1rem }
 .example h3:not(:first-child) { margin-top: 2em }
 .example pre { white-space: pre-wrap; overflow-wrap: anywhere }
-.demo .photo { width: 320px }
 .narrow { max-width: 760px; font-size: 1.15rem }
 .narrow h2 { margin-top: 2.75rem }
 .narrow h1 { margin-bottom: 2rem }

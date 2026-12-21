@@ -79,12 +79,12 @@ def article(repo, slug, name, source):
     if slug == "guide":
         raw = raw.replace("Use the topic list above to browse.", "Open Help → vibeEmu Help in the app to browse topics.")
         raw = re.sub(r"(?<=\w) >[ \n]+", " → ", raw)
-        raw = ("[Build the app](../get/) for Windows, macOS or Linux. For the mobile player, see [Playing on Android](ANDROID.md).\n\n"
+        raw = ("[Desktop setup](../get/) · [Playing on Android](ANDROID.md)\n\n"
                + raw
                .replace("### Picture size", "[All keyboard shortcuts](DESKTOP.md#default-controls)\n\n### Picture size")
                .replace("### Quick save and undo", "[More about save states](SAVE_STATES.md)\n\n### Quick save and undo")
                .replace("### Connecting devices", "![System and boot settings for the built-in ROM](screenshots/system-boot.png)\n\n[Startup options and palettes](DESKTOP.md#hardware-and-boot-roms)\n\n### Connecting devices")
-               .replace("## The debugger", "## The debugger\n\n[Try the Cloudrise walkthrough](DEBUGGER.md)"))
+               .replace("## The debugger", "## The debugger\n\n[Debugger walkthrough](DEBUGGER.md)"))
     if slug == "android":
         # The screenshot tooling belongs in the contributor guide on GitHub.
         raw = raw.split("## Verify the player", 1)[0]
@@ -102,7 +102,7 @@ def article(repo, slug, name, source):
 ## Rust library
 
 [vibe-emu-core](https://crates.io/crates/vibe-emu-core) runs with the Rust standard library alone.
-The host application provides input, display, audio output and real-time pacing.\n[Trace a button press in Cloudrise](../rom-hacking/) or follow the example below.
+The host application provides input, display, audio output and real-time pacing.\n[Trace a button press in the demo ROM](../rom-hacking/) or follow the example below.
 See the [API documentation](https://docs.rs/vibe-emu-core/) and [core guide](../crates/vibe-emu-core/README.md).
 
 {example}
@@ -241,7 +241,7 @@ def build(repo):
     page("accuracy", "Emulation accuracy", "Explore Game Boy ROM test results by suite, see what they check and review the outstanding cases.", accuracy.page(report))
     page("rom-hacking", "ROM hacking", "Use RGBDS symbols and a memory watchpoint in the desktop debugger to find the code that moves a character.", rom_hacking())
     page("", "", "Game Boy and Game Boy Color emulation on Windows, macOS, Linux and Android. See ROM test results and explore the desktop debugger, Event Viewer and profiler.", home(photo(repo, ""), report))
-    page("get", "Get vibeEmu", "Build vibeEmu for your platform and download Cloudrise, an original Game Boy demo with RGBDS symbols.", get(photo(repo, "../")))
+    page("get", "Get vibeEmu", "Build and run vibeEmu on Windows, macOS, Linux and Android. Download the source code or the optional demo ROM.", get())
     page("about", "About the project", "A note from Vulcandth about vibe coding, learning Rust and the people who inspired vibeEmu.", about(md(note)))
     for slug, (title, source, description) in GUIDES.items():
         page(slug, title, description, article(repo, slug, title, source))

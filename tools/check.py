@@ -102,6 +102,11 @@ def check_accuracy(repo):
     assert summary in intro and "Desktop debugger" in intro
     assert all(os in intro for os in ("Windows", "macOS", "Linux", "Android"))
     assert "demo ROM" in gallery.split('class="choices"', 1)[0]
+    assert "Cloudrise" not in intro
+    setup = (PUBLIC / "get/index.html").read_text(encoding="utf-8")
+    app, sample = setup.split('id="cloudrise"', 1)
+    assert "Open ROM" in app and "Add game" in app and "Cloudrise" not in app
+    assert "Cloudrise.gb" in sample and "Cloudrise.sym" in sample
     # Attribution belongs next to the tools, even when their slides rotate.
     for tab, source in (("Debugger", "https://bgb.bircd.org/"),
                         ("Event Viewer", "https://emulicious.net/")):

@@ -6,7 +6,7 @@ REPO = "https://github.com/vulcandth/vibeEmu"
 WEB = "https://vulcandth.github.io/vibeEmu/"
 DISCORD = "https://discord.gg/nPUXg3PdcX"
 BUILD = REPO + "/blob/main/BUILD.md"
-COMMAND = "cargo run --release -p vibe-emu-ui -- examples/cloudrise/Cloudrise.gb --model cgb"
+COMMAND = "cargo run --release -p vibe-emu-ui"
 
 # Paired galleries switch to individual frames and captions on narrow screens.
 # Minimum space includes the gap and the margins on each side.
@@ -80,122 +80,122 @@ TOUR = {
 NOTES = {
     "android-play": (
         "Android player",
-        "Play in portrait with the buttons below the picture. In landscape, the controls sit on either side of the game.",
+        "The controls sit below the picture in portrait and on either side in landscape.",
         "Android controls", "android/#play-and-pause",
     ),
     "android-held": (
         "Multitouch controls",
-        "Press two directions at once for a diagonal. Slide your thumb between A and B to hold both down.",
+        "Hold a diagonal on the D-pad, or slide your thumb between A and B to press both.",
         "Touch controls", "android/#play-and-pause",
     ),
     "android-play+android-held": (
         "Touch controls on Android",
-        "Use diagonals on the D-pad and press A and B together. The controls respond visually to each touch and move beside the game in landscape.",
+        "Hold a diagonal and both action buttons together. Rotate the phone to move the controls beside the game.",
         "Play on Android", "android/#play-and-pause",
     ),
     "android-controls": (
         "Button layout",
-        "Adjust button size, height and opacity or swap sides. Preview the layout before you return to the game.",
+        "Preview changes to button size, height, opacity and placement.",
         "Customize touch controls", "android/#set-up-your-controls",
     ),
     "android-settings": (
         "Android settings",
-        "Search by name to find controls, hardware options and display settings while the game is paused.",
+        "Search settings from the pause menu.",
         "Android guide", "android/",
     ),
     "android-controls+android-settings": (
         "Touch and gamepad settings",
-        "Adjust the size and placement of the touch controls, remap a gamepad or hide the on-screen buttons when you connect a controller.",
+        "Move the touch controls, remap a gamepad or hide the buttons when a controller connects.",
         "Set up your controls", "android/#set-up-your-controls",
     ),
     "android-palette": (
         "Custom colors",
-        "Give monochrome games a custom four-color palette. Adjust the sliders or enter exact hex values and preview the result before applying it.",
+        "Choose four colors for monochrome games. Preview each shade with the sliders or enter a hex value.",
         "Edit a palette", "android/#picture-sound-and-screenshots",
     ),
     "android-hardware": (
         "Hardware revisions",
-        "Select a Game Boy or Game Boy Color revision and choose a boot ROM. Match the original settings when moving a save state from another device.",
+        "Select a hardware revision and boot ROM. These must match when you move save states between devices.",
         "Choose hardware", "android/#hardware-and-startup",
     ),
     "android-palette+android-hardware": (
         "Palettes and hardware",
-        "Preview colors for monochrome games and apply them during play. Changes to the hardware model or boot ROM take effect when you reopen the game.",
+        "Palette changes appear during play. A new model or boot ROM takes effect the next time you open the game.",
         "Hardware and startup", "android/#hardware-and-startup",
     ),
     "android-library": (
         "Android game library",
-        "Add a Game Boy or Game Boy Color ROM from your device. Play demo opens the included game offline.",
+        "Add a .gb or .gbc file from your phone and give it a name in the library.",
         "Open a game", "android/#your-library",
     ),
     "android-recent": (
         "Recent games",
-        "A snapshot shows where you left off. Reopen the game and choose a save state or start it normally.",
+        "A snapshot shows where you left off. Resume from a save state or start the game normally.",
         "Manage saves", "android/#keep-or-move-your-progress",
     ),
     "android-library+android-recent": (
         "Separate playthroughs",
-        "Keep multiple copies of the same game in your Android library. Each has its own saves and a picture from the last session.",
+        "Add a game twice to keep separate saves. Each copy has its own name and snapshot.",
         "Organize your library", "android/#your-library",
     ),
     "play": (
         "Game Boy Color",
-        "Open a .gb or .gbc file and play with a keyboard or controller. Resize the window in whole steps to keep the pixels sharp.",
+        "Open a .gb or .gbc file and play with a keyboard or controller. Whole-number scaling keeps the pixels sharp.",
         "Desktop controls", "guide/#default-controls",
     ),
     "play-dmg": (
         "Original Game Boy",
-        "Run monochrome games in four shades. Choose a palette or switch to Game Boy Color to see how the same cartridge looks on newer hardware.",
+        "Pick four shades for monochrome games or try the palettes built into the Game Boy Color boot ROM.",
         "Choose a model", "guide/#choosing-hardware",
     ),
     "play-sgb": (
         "Super Game Boy",
-        "Super Game Boy games can supply a custom border and assign colors to regions of the screen. The border shown here comes from the game cartridge.",
+        "Super Game Boy games can set colors for different parts of the screen and draw their own borders.",
         "Super Game Boy settings", "technical/#hardware-and-boot-roms",
     ),
     "play-sgb-color": (
         "Game Boy Color with a border",
-        "Some cartridges support both systems. Choose CGB + initial SGB border to load the game’s Super Game Boy border at startup, then play in Game Boy Color mode.",
+        "For cartridges that support both systems, load the Super Game Boy border at startup and play in Game Boy Color mode.",
         "Hardware options", "technical/#hardware-and-boot-roms",
     ),
     "speed-menu": (
         "Playback speed",
-        "Slow the game down or set a faster speed. Hold Space to fast-forward and release it to return to your setting.",
+        "Set the speed for normal play and fast-forward separately. Hold Space to fast-forward.",
         "Speed controls", "guide/#playback-speed",
     ),
     "game-menu": (
         "Quick menu",
-        "Press Escape in windowed play to pause, save a state or capture the game screen. Choose Develop to open the debugger.",
+        "Press Escape in a window to pause, save a state or take a screenshot.",
         "Keyboard shortcuts", "guide/#default-controls",
     ),
     "develop": (
         "Desktop debugger",
-        "Step through assembly with registers, stack, memory and the game in view. Load an RGBDS .sym file to see your own labels in the disassembly.",
+        "Step through assembly with the registers, stack and memory in view. The disassembler reads labels from RGBDS .sym files.",
         "Debugger guide", "debugger/",
     ),
     "develop-running": (
         "Live registers",
-        "Run the game while you watch the registers and the preview. The instruction listing holds its place until you pause.",
+        "Registers update during play. The instruction listing stays put until the next pause.",
         "Running and paused views", "debugger/#running-and-paused-views",
     ),
     "debugger-columns": (
         "Disassembly columns",
-        "Hide addresses or instruction bytes to give labels and assembly more room. Hover over an instruction while paused to see the hidden values.",
+        "Hide addresses or instruction bytes. Hover over a paused instruction to see both.",
         "Customize the listing", "debugger/#running-and-paused-views",
     ),
     "condition": (
         "Conditional breakpoints",
-        "Stop only when a register, memory value or scanline matches a condition. A breakpoint inside a busy loop can catch one iteration without stopping on every pass.",
+        "Break on a particular scanline, register value or byte in memory, even inside a tight loop.",
         "Set a condition", "debugger/#stop-on-one-scanline",
     ),
     "watchpoints": (
         "Memory watchpoints",
-        "Break when the game reads or writes a chosen address. Filter by value to catch the instruction that changed a variable or hardware register.",
+        "Catch a read or write at an address or across a range. Filter by value to find a particular write.",
         "Set a watchpoint", "debugger/#stop-on-a-write",
     ),
     "exceptions": (
         "Hardware exceptions",
-        "Pause on an invalid opcode or a write to inaccessible video memory. Enable LD B,B to use that instruction as a breakpoint in your own assembly.",
+        "Break on an invalid opcode or a blocked VRAM write. You can also use LD B,B as a breakpoint in your code.",
         "Available exceptions", "debugger/#break-on-a-hardware-exception",
     ),
     "event-scroll": (
@@ -205,107 +205,107 @@ NOTES = {
     ),
     "event-interval": (
         "Timing between events",
-        "Mark an event and select another to measure the gap in display dots. Use the result to check whether a register update ran on the intended scanline.",
+        "Measure the gap between two events in display dots, even across scanlines.",
         "Measure an interval", "guide/#measuring-time-between-events",
     ),
     "event-break": (
         "Watchpoint stops",
-        "Find the memory access that triggered a watchpoint. The timeline distinguishes the moment the hardware saw the write from the point where the CPU stopped.",
+        "See when the hardware received a write and when the CPU stopped at the watchpoint.",
         "Find a stop", "debugger/#find-a-stop-in-the-event-viewer",
     ),
     "profiler": (
         "CPU profiler",
-        "Record one or more frames to find the most expensive routines. Compare time spent on each routine’s own instructions with the time spent in functions it calls.",
+        "Find which routines use the most time, with or without the time spent in calls.",
         "Profile a routine", "debugger/#measure-a-routine",
     ),
     "routine": (
         "Instruction costs",
-        "Open a routine to see how often each instruction ran and how much time it used. Branches and repeated instructions can account for most of a loop’s cost.",
+        "Inspect each instruction’s execution count and total time.",
         "Read the profile", "debugger/#how-to-read-the-numbers",
     ),
     "call-tree": (
         "Call tree",
-        "Follow a call from the main loop or an interrupt handler. Compare callers to find which path spends the most time in a shared routine.",
+        "See which callers account for the time spent in a shared routine.",
         "Explore the call tree", "guide/#where-time-went",
     ),
     "timing": (
         "Timing a loop",
-        "Choose two addresses or labels and compare the shortest and longest time between them. This helps find paths that sometimes miss a display deadline.",
+        "Pick two addresses or labels. Compare the fastest and slowest trips between them.",
         "Set timing points", "guide/#measuring-a-loop",
     ),
     "video-map": (
         "Background map",
-        "Pick a cell on the grid to find its address, tile and palette. Follow the tile into video memory while the game runs.",
+        "Select a cell to see its address, tile and palette. Follow the tile into video memory.",
         "Inspect the map", "debugger/#follow-a-tile-or-sprite",
     ),
     "video-tiles": (
         "Tile viewer",
-        "Browse both banks of Game Boy Color video memory. Select a tile to find where the background map uses it and jump to a matching cell.",
+        "Browse both banks of Game Boy Color tile data. Select a tile to find every place it appears on the map.",
         "Inspect tiles", "guide/#maps-and-tiles",
     ),
     "video-sprites": (
         "Sprite memory (OAM)",
-        "Pick a sprite in the game picture to see its position, tile and attributes. Selecting an OAM entry highlights the corresponding sprite.",
+        "Click a sprite in the game picture to see its OAM entry, position and tile.",
         "Inspect sprites", "debugger/#follow-a-tile-or-sprite",
     ),
     "video-palettes": (
         "Color palettes",
-        "Compare background and sprite palettes as the game updates them. Copy a color as a hex value or in the Game Boy Color’s RGB555 format.",
+        "Watch palette changes live. Copy a color as hex or as a Game Boy Color RGB555 value.",
         "Inspect colors", "guide/#sprites-and-palettes",
     ),
     "sound": (
         "Sound Viewer",
-        "Compare the two pulse channels, wave channel and noise channel on the same time scale. Mute a channel to hear what it contributes.",
+        "Compare the two pulse channels, wave and noise on one time scale. Mute each channel separately.",
         "Inspect sound", "guide/#sound-viewer",
     ),
     "sound-frozen": (
         "Channel isolation",
-        "Solo a channel to hear it on its own. Freeze the waveforms to compare all four channels at the same instant while the game keeps playing.",
+        "Listen to a single channel or freeze all four waveforms while the game runs.",
         "Compare samples", "guide/#comparing-samples",
     ),
     "sound-compact": (
         "Sound registers",
-        "Keep a compact waveform display next to your game. Open a channel’s menu to find writes to its sound registers in the Event Viewer.",
+        "Open a channel’s menu to find writes to its registers in the Event Viewer.",
         "Trace a sound channel", "debugger/#listen-to-one-sound-channel",
     ),
     "save-states": (
         "Save states",
-        "Keep ten numbered slots and a quick save for each game. Undo load restores the machine and cartridge memory to the moment before you loaded a state.",
+        "Each game has ten slots and a quick save. Undo load restores the previous state, including cartridge memory.",
         "Save, load and undo", "saves/#save-load-and-undo",
     ),
     "save-states-android-menu": (
         "Quick saves on Android",
-        "Open the pause menu to save or load a checkpoint. Use numbered slots to keep several points in the same game.",
+        "Save or load from the pause menu. Use numbered slots for extra checkpoints.",
         "Manage save states", "saves/#save-load-and-undo",
     ),
     "save-states-android-resume": (
         "Resuming a game",
-        "On Android, reopen a game from the library to resume a saved state or start from the title screen.",
+        "Choose whether to resume a save state or start the game from the beginning.",
         "Startup options", "saves/#android-startup",
     ),
     "link-cable": (
         "Network link cable",
-        "Trade or play against a friend in games with link cable support. Connect two computers, two Android devices or one of each on a trusted network.",
+        "Trade or play head-to-head over a local network. The desktop and Android players can link to each other.",
         "Connect two players", "technical/#network-link-cable",
     ),
     "android-cable": (
         "Link play on Android",
-        "Host a game on your phone or join the other player by IP address. Opening the pause menu pauses the linked game on both devices.",
+        "Host on your phone or join by IP address. Pausing either game pauses both.",
         "Android link settings", "android/#network-link-cable",
     ),
     "mobile-adapter": (
         "Mobile Adapter GB",
-        "Use the network features of games made for the Mobile Adapter GB. On desktop and Android you can choose an adapter model and configure a peer connection or relay.",
+        "Connect compatible games to a peer or relay. Both desktop and Android let you choose the adapter model.",
         "Configure the adapter", "technical/#mobile-adapter-gb",
     ),
     "play+play-dmg": (
         "Game Boy and Game Boy Color",
-        "Choose a hardware model to see how a game looks on each system. On the left, a dual-mode cartridge runs in color. On the right, the same ROM runs in the original Game Boy’s four shades.",
+        "The same cartridge running on two hardware models. Game Boy Color is on the left, the original Game Boy on the right.",
         "Choose a model", "guide/#choosing-hardware",
     ),
     "speed-menu+game-menu": (
         "Playback controls",
-        "Change speed from the Emulation menu. Press Escape during windowed play to pause, save a state or take a screenshot.",
+        "Change speed from the Emulation menu. Press Escape in windowed play for quick access to saves and screenshots.",
         "Keyboard shortcuts", "guide/#default-controls",
     ),
 }
@@ -417,12 +417,12 @@ def home(shot, report):
     <section class="wrap discover" aria-label="Accuracy and desktop tools">
       <div>
         <h2>Emulation accuracy</h2>
-        <p>vibeEmu passes <strong>{report.passed:,} of {report.total:,}</strong> ROM tests across {len(report.suites)} suites. They check CPU timing, graphics, sound and cartridge behavior.</p>
+        <p>vibeEmu passes <strong>{report.passed:,} of {report.total:,}</strong> ROM tests for CPU timing, graphics, sound and other hardware behavior.</p>
         {arrow("accuracy/", "Test results and known failures")}
       </div>
       <div>
         <h2>Desktop debugger</h2>
-        <p>Set breakpoints, step through assembly and profile slow frames. Trace a graphics glitch back to a register write in the Event Viewer.</p>
+        <p>Step through assembly, profile slow frames or trace a graphics glitch to a register write in the Event Viewer.</p>
         <div class="references">{arrow("debugger/", "Debugger guide")}{arrow("rom-hacking/", "ROM hacking")}</div>
       </div>
     </section>
@@ -430,7 +430,7 @@ def home(shot, report):
       <div class="section-head">
         <div class="gallery-heading">
           <h2 id="gallery-title">Screenshots</h2>
-          <p>The game shown here is <a href="get/#cloudrise">Cloudrise</a>, the included demo ROM.</p>
+          <p>Screenshots use the <a href="get/#cloudrise">demo ROM</a>.</p>
         </div>
         <nav class="choices" aria-label="Screenshot categories">{"".join(choices)}</nav>
       </div>
@@ -440,7 +440,7 @@ def home(shot, report):
       <div class="wrap">
         <div>
           <h2>About the project</h2>
-          <p>Vulcandth started vibeEmu to learn Rust and find out how far vibe coding could take a Game Boy emulator.</p>
+          <p>Vulcandth started vibeEmu to learn Rust and experiment with vibe coding.</p>
           {arrow("about/", "Read the author’s note")}
         </div>
         <div>
@@ -452,14 +452,14 @@ def home(shot, report):
     </section>"""
 
 
-def get(shot):
+def get():
     platform = "".join(f'<li><a href="{BUILD}#{anchor}">{name} {icon("away")}</a></li>'
                        for name, anchor in [("Windows", "windows"), ("macOS", "macos"),
                                             ("Linux", "linux"), ("Android", "android-app")])
     return f"""
     <div class="wrap obtain">
       <h1>Get vibeEmu</h1>
-      <p class="lead" id="availability">Build the app from source. You can download the Cloudrise demo ROM separately and play it in other Game Boy emulators.</p>
+      <p class="lead" id="availability">Build the desktop or Android app from source.</p>
       <section hidden id="binaries" aria-labelledby="packages">
         <h2 id="packages">Desktop downloads</h2>
         <p></p><ul class="peers"></ul>
@@ -467,7 +467,7 @@ def get(shot):
       <section class="download">
         <div>
           <h2>Build the app</h2>
-          <p>Install Rust and the tools for your platform. The source includes the desktop and Android apps, the Rust core and the Cloudrise demo ROM.</p>
+          <p>Choose your platform for prerequisites and build instructions.</p>
           <ul class="peers">{platform}</ul>
           <div class="actions">
             <a class="button" href="{REPO}/archive/refs/heads/main.zip">{icon("save")} Source ZIP</a>
@@ -475,31 +475,27 @@ def get(shot):
           </div>
         </div>
         <div class="example">
-          <h3>Run Cloudrise on desktop</h3>
-          <p>Extract the ZIP and run this in the folder that contains <code>Cargo.toml</code>.</p>
+          <h3>Run on desktop</h3>
+          <p>With the build tools installed, run this command in the extracted project folder.</p>
           <pre><code>{escape(COMMAND)}</code></pre>
-          {arrow("../guide/", "Learn the controls")}
+          <p>Choose <strong>File → Open ROM</strong> or drop a <code>.gb</code> or <code>.gbc</code> file onto the window.</p>
+          {arrow("../guide/", "Desktop controls")}
           <h3>Play on Android</h3>
-          <p>Open the library and choose <strong>Play demo</strong>. Cloudrise comes with the app.</p>
+          <p>Install the APK you built. Choose <strong>Add game</strong> in the library and select a ROM on your device.</p>
           {arrow("../android/", "See the Android guide")}
         </div>
       </section>
-      <section class="download demo" id="cloudrise">
-        <div>
-          <h2>Cloudrise</h2>
-          <p>Fly a kitten’s balloon over the coast at sunrise. Use the D-pad to steer. This <a href="../cloudrise/LICENSE.txt">MIT-licensed</a> RGBDS demo runs on Game Boy, Game Boy Color and Super Game Boy with a four-channel soundtrack.</p>
-          <p>Choose <strong>Super Game Boy</strong> in System &amp; Boot or use <code>--model sgb</code> to see the seaside border.</p>
-          <p>Keep <code>Cloudrise.sym</code> next to the ROM to see named routines in the <a href="../debugger/">debugger walkthrough</a>.</p>
-          <div class="actions">
-            <a class="button" href="../cloudrise/Cloudrise.gb" download>{icon("save")} Cloudrise.gb</a>
-            <a href="../cloudrise/Cloudrise.sym" download>Symbols</a>
-            <a href="{REPO}/tree/main/examples/cloudrise">RGBDS source</a>
-          </div>
+      <section class="library" id="cloudrise">
+        <h2>Demo ROM</h2>
+        <p>Cloudrise is a small <a href="../cloudrise/LICENSE.txt">MIT-licensed</a> Game Boy demo. Use the D-pad to steer. For the <a href="../debugger/">debugger walkthrough</a>, save the symbols next to the ROM.</p>
+        <div class="actions">
+          <a class="arrow" href="../cloudrise/Cloudrise.gb" download>{icon("save")} Cloudrise.gb</a>
+          <a href="../cloudrise/Cloudrise.sym" download>Symbols</a>
+          <a href="{REPO}/tree/main/examples/cloudrise">RGBDS source</a>
         </div>
-        <div class="visual demo-play">{shot('play', 'The Cloudrise balloon in color', eager=True)}</div>
       </section>
       <section class="library">
-        <h2>Using Rust?</h2>
+        <h2>Rust library</h2>
         <p>Install <a href="https://crates.io/crates/vibe-emu-core">vibe-emu-core</a> to add emulation to your own project. See the <a href="../technical/#rust-library">library example</a> or browse <a href="{REPO}/releases">all GitHub releases</a>.</p>
       </section>
     </div>"""
