@@ -43,6 +43,7 @@
 <li class="level-2"><a href="#keep-or-move-your-progress">Keep or move your progress</a></li>
 <li class="level-2"><a href="#hardware-and-startup">Hardware and startup</a></li>
 <li class="level-2"><a href="#picture-sound-and-screenshots">Picture, sound and screenshots</a></li>
+<li class="level-2"><a href="#network-link-cable">Network link cable</a></li>
 <li class="level-2"><a href="#mobile-adapter-gb">Mobile Adapter GB</a></li>
 <li class="level-2"><a href="#help-and-credits">Help and credits</a></li>
 </ul>
@@ -190,13 +191,38 @@ speeds other than 100%.</p>
 pixels, include a 256 × 224 border when available, or apply the current
 display filter at 4×. <strong>Save image</strong> writes a file, <strong>Copy</strong> puts the
 image on the clipboard and <strong>Share</strong> opens Android’s chooser.</p>
-<p><a class="inspect" href="../screens/android-capture.png">Screenshot options</a></p>
+<div class="phone-shots"><figure><a class="photo" href="../screens/android-capture.png" aria-label="Enlarge image. Screenshot options"><img src="../screens/android-capture.png" alt="Screenshot options" width="1080" height="2400" loading="lazy"><span><svg class="icon" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 4H4v5M15 4h5v5M4 15v5h5M20 15v5h-5"/></svg></span></a><figcaption>Screenshot options</figcaption></figure></div>
+<h2 id="network-link-cable">Network link cable</h2>
+<p>Connect two games on Android or <a href="../technical/#network-link-cable">desktop</a>.
+Use a trusted network. The connection is unencrypted, and the first
+player to connect can join without a password.</p>
+<ol>
+<li>Open a compatible game on each device. Pause and open <strong>Settings →
+   Peripherals</strong>. Turn off <strong>Use phone adapter</strong> if it’s on.</li>
+<li>On one device, tap <strong>Listen</strong>. Android shows the TCP port (5000 by
+   default) and local IPv4 addresses when available.</li>
+<li>On the other device, enter the listener’s address and the same port.
+   Tap <strong>Connect</strong>. For a desktop player, use <strong>Tools → Peripherals →
+   Link Cable (Network)</strong>.</li>
+<li>Resume both games, then start multiplayer in the games themselves.</li>
+</ol>
+<p>Opening the game menu also pauses your partner. If you see <strong>Partner
+paused</strong>, wait for the other player to resume or tap the message to open
+your menu. Rotating the screen keeps the connection. On a slow network
+the picture can briefly hold while the game waits for a reply. You can
+still open the menu and disconnect.</p>
+<p><strong>Disconnect</strong> ends the session. You can also stop listening or cancel
+a pending connection from the pause menu. Restarting or closing the game
+disconnects it. The app remembers your host and port and waits for you
+to start the next connection. While the cable is in use, save in the
+game itself. Save states become available when you disconnect.</p>
+<div class="phone-shots"><figure><a class="photo" href="../screens/android-cable.png" aria-label="Enlarge image. Link cable and adapter controls"><img src="../screens/android-cable.png" alt="Link cable and adapter controls" width="1080" height="2400" loading="lazy"><span><svg class="icon" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 4H4v5M15 4h5v5M4 15v5h5M20 15v5h-5"/></svg></span></a><figcaption>Link cable and adapter controls</figcaption></figure></div>
 <h2 id="mobile-adapter-gb">Mobile Adapter GB</h2>
-<p>Open <strong>Settings → Peripherals</strong>. Set the device color, billing mode,
-DNS, relay or peer-to-peer port needed by your game and service.
-Choose <strong>Apply adapter settings</strong>, then turn on <strong>Mobile Adapter GB</strong>.
+<p>Open <strong>Settings → Peripherals → Adapter settings</strong>. Set the device color,
+billing mode, DNS, relay or peer-to-peer port needed by your game and
+service. Tap <strong>Apply adapter settings</strong>, then turn on <strong>Use phone adapter</strong>.
 The phone number appears when a compatible game initializes the adapter.
-Disconnect the adapter before using save states.</p>
+Turn off the adapter before using the link cable or save states.</p>
 <h2 id="help-and-credits">Help and credits</h2>
 <p>Open <strong>Help and about</strong> for the author’s note, links to SameBoy and BGB,
 the community and bug tracker, and offline licenses. Search <strong>Licenses and

@@ -238,17 +238,39 @@ state if you want to retain both.</p>
 rounds up to a whole frame. See <code>cargo run -p vibe-emu-ui -- --help</code> for all
 options.</p>
 <h2 id="network-link-cable">Network link cable</h2>
-<p>On desktop, select <strong>Settings → Peripherals → Link Cable (Network)</strong>.
-Choose <strong>Listen</strong> on one machine. On the other, enter the listener's host
-and port and choose <strong>Connect</strong>. The desktop uses the BGB link protocol.
-Disconnect both machines before saving or loading a state.</p>
+<p>Link two copies of vibeEmu on desktop or <a href="../android/#network-link-cable">Android</a>.
+The cable uses the <a href="https://bgb.bircd.org/bgblink.html">BGB 1.4 protocol</a>.
+Use a trusted network. The connection is unencrypted and accepts one
+player without a password.</p>
+<ol>
+<li>Open a compatible game on each device. On desktop choose <strong>Tools →
+   Peripherals → Link Cable (Network)</strong>.</li>
+<li>Choose <strong>Listen</strong> on one device. The default TCP port is 5000.</li>
+<li>On the other device enter the listener’s local IP address and the same
+   port, then choose <strong>Connect</strong>. Use <code>127.0.0.1</code> for two copies on the
+   same computer. Give each copy its own battery save.</li>
+<li>Resume both games and select their multiplayer modes. Either game can
+   supply the serial clock, regardless of who chose Listen.</li>
+</ol>
+<p><a class="photo" href="../screens/link-cable.png" aria-label="Enlarge image. Network link cable with the host, port and two connection actions"><img src="../screens/link-cable.png" alt="Network link cable with the host, port and two connection actions" width="700" height="520" loading="lazy"><span><svg class="icon" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 4H4v5M15 4h5v5M4 15v5h5M20 15v5h-5"/></svg></span></a></p>
+<p>If the connection fails, check the address, port and whether the network
+permits devices to communicate with one another. <strong>Partner paused</strong> means
+the other player needs to resume. Press <strong>P</strong> to keep your game paused
+after they resume. Ending a connection leaves your own pause in place.
+On a slow connection, the picture can briefly hold while the game waits
+for a reply, even during fast-forward. The menus remain available.</p>
+<p>Use <strong>Disconnect</strong>, <strong>Stop listening</strong> or <strong>Cancel connection</strong> before using
+<a href="../saves/">save states</a>. In-game saves still work. Restarting,
+closing or replacing the game ends the connection. Stored host and port
+settings never start a session automatically.</p>
 <h2 id="mobile-adapter-gb">Mobile Adapter GB</h2>
 <p>The desktop build bundles <a href="https://github.com/vulcandth/vibeEmu/tree/main/crates/vibe-emu-mobile/vendor/libmobile-0.2.2/">libmobile</a>
 under the <a href="https://github.com/vulcandth/vibeEmu/blob/main/crates/vibe-emu-mobile/vendor/libmobile-0.2.2/COPYING.LESSER">LGPL v3</a>.
 See <a href="https://github.com/vulcandth/vibeEmu/blob/main/BUILD.md#build-configurations">build options</a> for system or modified
 copies and for builds without the adapter.</p>
 <p>Open <strong>Settings → Peripherals</strong>. For the serial device, choose
-<strong>Mobile Adapter</strong> on desktop or <strong>Mobile Adapter GB</strong> on Android.
+<strong>Mobile Adapter</strong> on desktop. On <a href="../android/#mobile-adapter-gb">Android</a>,
+turn on <strong>Use phone adapter</strong>.
 Use the adapter with a game that supports it. Set the device color,
 metering, DNS servers, P2P port (default 1027) and optional relay.
 On desktop, choose <strong>Apply and reconnect</strong> after editing these settings.</p>

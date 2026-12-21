@@ -70,6 +70,10 @@ TOUR = {
         ("android-library", "Library", "First launch with Add game and Play demo"),
         ("android-recent", "Last played", "A Cloudrise snapshot on the library’s most recent game"),
     ],
+    "Link cable": [
+        ("link-cable", "Desktop", "Network link host, port and connection controls on desktop"),
+        ("android-cable", "Android", "Listen and Connect buttons above Mobile Adapter GB on Android"),
+    ],
 }
 
 # Heading, explanation and guide link for each visible set of images.
@@ -278,6 +282,16 @@ NOTES = {
         "Pick up where you left off",
         "When you reopen a game on Android, choose whether to resume a saved state or start the game normally.",
         "Android startup", "saves/#android-startup",
+    ),
+    "link-cable": (
+        "Play together over a network",
+        "Open a link-compatible game on each device. Choose Listen on one, then connect from the other using the same port. Either player can use Android or desktop.",
+        "Connect two games", "technical/#network-link-cable",
+    ),
+    "android-cable": (
+        "Join a game from your phone",
+        "Pause your game and open Peripherals. Enter the other player’s address, tap Connect and resume both games. Opening the menu pauses your partner too.",
+        "Set up a link on Android", "android/#network-link-cable",
     ),
     "mobile-adapter": (
         "Mobile Adapter GB",

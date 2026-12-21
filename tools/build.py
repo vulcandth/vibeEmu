@@ -78,7 +78,7 @@ def article(repo, slug, name, source):
     raw = (repo / f"docs/{source}.md").read_text(encoding="utf-8").split("\n", 1)[1]
     if slug == "guide":
         raw = raw.replace("Use the topic list above to browse.", "Open Help → vibeEmu Help in the app to browse topics.")
-        raw = re.sub(r"(?<=\w) > ", " → ", raw)
+        raw = re.sub(r"(?<=\w) >[ \n]+", " → ", raw)
         raw = ("New to vibeEmu? [Get the app and Cloudrise](../get/), then use the arrow keys to fly the balloon. For touch controls and gamepads, see [Playing on Android](ANDROID.md).\n\n"
                + raw
                .replace("### Picture size", "[All keyboard shortcuts](DESKTOP.md#default-controls)\n\n### Picture size")
@@ -125,7 +125,7 @@ See [how to run the tests]({BUILD}#running-tests) and [performance measurements]
             for filename, label in re.findall(r'<a class="inspect" href="../screens/([\w-]+)\.png">([^<]+)</a>', match[0]):
                 cards.append(f'<figure>{shot(filename, unescape(label))}<figcaption>{label}</figcaption></figure>')
             return '<div class="phone-shots">' + "".join(cards) + '</div>'
-        html = re.sub(r'<p>(?:<a class="inspect" href="../screens/[\w-]+\.png">[^<]+</a>(?: · )?){2,}</p>', strip, html)
+        html = re.sub(r'<p>(?:<a class="inspect" href="../screens/[\w-]+\.png">[^<]+</a>(?: · )?)+</p>', strip, html)
     for filename in re.findall(r'href="../screens/([\w-]+\.png)"', html):
         copy(repo / "docs/screenshots" / filename, "screens/" + filename)
     html = html.replace("<table>", '<div class="table" role="region" aria-label="Reference table" tabindex="0"><table>').replace("</table>", "</table></div>")

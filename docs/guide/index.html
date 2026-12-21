@@ -154,8 +154,9 @@ The Recovery slot survives a restart and changes on the next successful load.</p
 machine to a .vstate file. Import loads one. Use the same ROM bytes and a
 compatible machine configuration. For other emulators, use the game’s .sav
 file instead.</p>
-<p>Disconnect external link cable or Mobile Adapter sessions before saving or
-loading. Restoring one side cannot rewind the other device.</p>
+<p>Disconnect the link cable or Mobile Adapter before saving or loading.
+Stop listening or cancel a pending connection first. Restoring one side
+cannot rewind the other device.</p>
 <h2 id="settings-and-peripherals">Settings and peripherals</h2>
 <p>Open Settings from Tools, or from the vibeEmu menu on a Mac. Use the
 search field to narrow the list of settings. General includes the theme
@@ -173,10 +174,14 @@ built-in sunset to preview a palette. Add A or B for more colors.</p>
 <p><a class="photo" href="../screens/system-boot.png" aria-label="Enlarge image. System and boot settings for the built-in ROM"><img src="../screens/system-boot.png" alt="System and boot settings for the built-in ROM" width="700" height="520" loading="lazy"><span><svg class="icon" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 4H4v5M15 4h5v5M4 15v5h5M20 15v5h-5"/></svg></span></a></p>
 <p><a href="../technical/#hardware-and-boot-roms">Startup options and palettes</a></p>
 <h3 id="connecting-devices">Connecting devices</h3>
-<p>Open Tools → Peripherals to select a serial device. For a network link,
-start the listening end first and connect the other emulator to the same
-address and port. Use 127.0.0.1 for two copies on one computer. Choose None
-when finished.</p>
+<p>Open a game on each device. On desktop, choose Tools → Peripherals → Link Cable (Network). On Android, pause and open Settings → Peripherals.
+Use a trusted network. Choose Listen on one device. On the other, enter
+the listener’s IP address and port (5000 by default), then choose Connect.
+Use 127.0.0.1 only for two copies on the same computer.</p>
+<p>Resume both games and choose a multiplayer option in each. If you see
+Partner paused, the other player needs to resume. Press P to keep your
+own game paused when they resume. Choose Disconnect to end the session.
+Select Mobile Adapter instead for games that use it.</p>
 <h2 id="the-debugger">The debugger</h2>
 <p><a href="../debugger/">Try the Cloudrise walkthrough</a></p>
 <p>Choose View → Develop for a docked workspace. Drag a tab onto a tab
@@ -290,8 +295,7 @@ Read, Write, Execute or Jump. Value can filter a read, write or opcode
 by one byte. Leave it empty for Jump. Press Enter or choose Add.</p>
 <p>Try FF43 and Write with Cloudrise running. Enter 01 for Value to stop
 on a ripple, or leave Value blank to catch every write to the register.
-In Disassembly, ! marks the instruction that caused the access and &gt;
-follows the current PC. A write during interrupt entry has no instruction
+In Disassembly, ! marks the instruction that caused the access and → follows the current PC. A write during interrupt entry has no instruction
 to mark. Double-click a rule to open its address in Memory.</p>
 <p>Right-click the stop message or the Watchpoint button in Play to edit
 or disable the rule that fired. You can turn it back on in the same

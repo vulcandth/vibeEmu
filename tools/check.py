@@ -79,6 +79,9 @@ def check_tour(documents):
         width, height = guide.photos[f"../screens/android-tablet-{editor}.png"]
         assert width > height >= 480
     assert all(f"../screens/{name}.png" in guide.photos for name, _, _ in TOUR["Android"])
+    for page, image in (("android", "android-cable"), ("technical", "link-cable")):
+        doc = documents[f"{page}/index.html"]
+        assert "network-link-cable" in doc.ids and f"../screens/{image}.png" in doc.photos
     html = (PUBLIC / "index.html").read_text(encoding="utf-8")
     assert keys == NOTES.keys() and all(all(note) for note in NOTES.values())
     assert len({note[0] for note in NOTES.values()}) == len(keys)
