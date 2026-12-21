@@ -67,7 +67,7 @@ Use the topic list above to browse. Find searches every topic. Press
 Ctrl+F (Command+F on Mac) to search, Enter for the next match, Shift+Enter
 for the previous one and Escape to dismiss the search bar.
 
-Help > Project website opens the guides, screenshots and Cloudrise demo.
+Help > Project website opens the guides, screenshots and demo ROM.
 Choose Help > Discord community to open the public vibeEmu invite in your
 browser. View releases opens the project’s GitHub releases.
 
@@ -95,7 +95,7 @@ machine to a .vstate file. Import loads one. Use the same ROM bytes and a
 compatible machine configuration. For other emulators, use the game’s .sav
 file instead.
 
-Disconnect the link cable or Mobile Adapter before saving or loading.
+Disconnect the serial device in Peripherals before saving or loading.
 Stop listening or cancel a pending connection first. Restoring one side
 cannot rewind the other device.
 
@@ -118,6 +118,16 @@ restore the setting you used when you made it.
 
 For a monochrome game on Color or Advance, hold a direction during the
 built-in sunset to preview a palette. Add A or B for more colors.
+
+### Printing a picture
+
+Choose Tools > Peripherals > Game Boy Printer and print from the game.
+Wait for printing to finish before you reset or close the game.
+
+Open Tools > Print gallery or click Printer in the status bar. Use the
+arrow keys to browse. Choose Favorite to keep a print in Favorites.
+Copy image puts it on the clipboard. Export PNG saves a full-size copy.
+The gallery remains available after you close the game or disconnect.
 
 ### Connecting devices
 
@@ -277,8 +287,8 @@ like C000-C01F or an RGBDS symbol. Addresses match all banks. Select
 Read, Write, Execute or Jump. Value can filter a read, write or opcode
 by one byte. Leave it empty for Jump. Press Enter or choose Add.
 
-Try FF43 and Write with Cloudrise running. Enter 01 for Value to stop
-on a ripple, or leave Value blank to catch every write to the register.
+Try FF43 and Write to catch changes to horizontal scrolling. Enter 01 for
+Value to stop only when the game writes that byte.
 In Disassembly, ! marks the instruction that caused the access and >
 follows the current PC. A write during interrupt entry has no instruction
 to mark. Double-click a rule to open its address in Memory.
@@ -335,9 +345,7 @@ volume. A trace can keep moving when its channel is muted or unrouted.
 
 ### Listening to a channel
 
-Use Solo to isolate one part. In Cloudrise, Pulse 1 plays the tune,
-Pulse 2 plays the arpeggio on the right, Wave carries the bass and
-Noise plays percussion on the left. Click Solo again to restore your
+Use Solo to isolate one channel. Click it again to restore your
 previous mix. Mute changes only what you hear. Reset mix or hide the
 viewer to clear the listening controls.
 
@@ -464,7 +472,7 @@ points at a return instruction, the return itself is excluded. Time spent
 waiting for an interrupt counts toward elapsed time. A final visit with
 no matching end produces no completed sample.
 
-For example, in the Cloudrise demo, Ripple takes 64 dots to reach its
+For example, in the demo ROM, Ripple takes 64 dots to reach its
 return instruction. That instruction adds another 16 dots. The profiler
 charges the routine 80 dots, while an interval ending at the return
 measures 64.

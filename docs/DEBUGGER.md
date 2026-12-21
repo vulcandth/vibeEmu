@@ -1,21 +1,16 @@
 # Desktop debugger walkthrough
 
-This walkthrough uses [Cloudrise](../examples/cloudrise/), the included
-RGBDS demo. Keep `Cloudrise.sym` next to `Cloudrise.gb`. Start it from the
-workspace root and wait for the balloon to appear.
+## Workspace
 
-```sh
-cargo run --release -p vibe-emu-ui -- examples/cloudrise/Cloudrise.gb --model cgb
-```
-
-Choose **View → Develop** to open the [docked workspace](screenshots/develop.png).
+Open a ROM and choose **View → Develop** to see the [docked workspace](screenshots/develop.png).
 **Tools → Event Viewer** and **Tools → Profiler** open those tools directly.
 Double-click a tab to give one panel the workspace. **Restore layout**
 brings back the other panels. **View → Develop panels** restores closed panels.
 
-To pause at the first instruction, append `--debug` to the command above.
-Press **F9** to run. For the examples below, let Cloudrise reach the
-coast before starting a recording.
+Place an RGBDS `.sym` file beside your ROM with the same base name to
+see your labels in the instruction listing, breakpoints and profiler.
+Use `--debug` at launch to pause before the first instruction.
+Press **F9** to run or pause.
 
 Drag a tab to a tab bar to reorder it, the center of another panel to
 group it, or an edge to split the workspace. The highlight previews
@@ -81,6 +76,16 @@ duration. When space is tight, **Options** holds recording settings and CSV expo
 In the Event Viewer, **Sources** also holds the read, write, LCD and
 scaling switches. Use **Chart** and **Events** to switch views in a
 short pane.
+
+### Try the examples
+
+The examples below use the [demo ROM](../examples/cloudrise/). Open
+`Cloudrise.gb` with `Cloudrise.sym` beside it, or run this from the
+workspace root. Wait for the balloon to appear before recording.
+
+```sh
+cargo run --release -p vibe-emu-ui -- examples/cloudrise/Cloudrise.gb --model cgb
+```
 
 ## Trace the water effect
 

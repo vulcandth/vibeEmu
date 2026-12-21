@@ -11,11 +11,11 @@
 A Game Boy and Game Boy Color emulator for desktop and Android, written in Rust.
 Both players support a [network link cable](docs/DESKTOP.md#network-link-cable)
 and [Mobile Adapter GB](docs/DESKTOP.md#mobile-adapter-gb). The desktop app
-also includes a [debugger](docs/DEBUGGER.md). The
+also includes a [debugger](docs/DEBUGGER.md) and a [print gallery](docs/DESKTOP.md#game-boy-printer). The
 [emulation core](crates/vibe-emu-core/) works on its own with just the Rust
 standard library.
 
-[Website](https://vulcandth.github.io/vibeEmu/) · [Build](BUILD.md) · [User guide](https://vulcandth.github.io/vibeEmu/guide/) · [Debugger](https://vulcandth.github.io/vibeEmu/debugger/) · [Rust API](https://docs.rs/vibe-emu-core/)
+[Website](https://vulcandth.github.io/vibeEmu/) · [Download preview](https://github.com/vulcandth/vibeEmu/releases/tag/app-v0.0.1-preview.1) · [Build](BUILD.md) · [User guide](https://vulcandth.github.io/vibeEmu/guide/) · [Debugger](https://vulcandth.github.io/vibeEmu/debugger/) · [Rust API](https://docs.rs/vibe-emu-core/)
 
 ## About the project
 
@@ -55,16 +55,16 @@ standard library.
 
 ## Try it
 
-With the [build tools](BUILD.md#prerequisites) installed, run the included
-[Cloudrise demo](examples/cloudrise/) from the workspace root. Steer the
-balloon with the arrow keys.
+With the [build tools](BUILD.md#prerequisites) installed, start the desktop
+player from the workspace root.
 
 ```sh
-cargo run --release -p vibe-emu-ui -- examples/cloudrise/Cloudrise.gb --model cgb
+cargo run --release -p vibe-emu-ui
 ```
 
-Drop a `.gb` or `.gbc` file onto the player to open your own game.
-On [Android](docs/ANDROID.md), choose **Play demo** in the library.
+Drop a `.gb` or `.gbc` file onto the window. On [Android](docs/ANDROID.md),
+tap **Add game** in the library. An optional [demo ROM](examples/cloudrise/)
+comes with the source and the Android app.
 
 [Desktop guide](docs/DESKTOP.md) · [Android guide](docs/ANDROID.md) · [Build the APK](BUILD.md#android-app)
 
