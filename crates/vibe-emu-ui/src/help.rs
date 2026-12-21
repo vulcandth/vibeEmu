@@ -125,11 +125,44 @@ impl VibeEmuApp {
     }
 }
 
+pub(super) const CONDITION_SYNTAX: &str = "Breakpoint conditions";
+
+/// Keep contextual help inside the modal that requested it. A second
+/// window could open behind the modal when egui embeds child viewports.
+pub(super) fn guide_topic(ui: &mut Ui, title: &'static str, height: f32) {
+    let guide = guide();
+    let Some(index) = guide.pages.iter().position(|page| page[0].text == title) else {
+        ui.label("See vibeEmu Help.");
+        return;
+    };
+    egui::Frame::group(ui.style())
+        .fill(ui.visuals().extreme_bg_color)
+        .inner_margin(8)
+        .corner_radius(2)
+        .show(ui, |ui| {
+            egui::ScrollArea::vertical()
+                .id_salt(title)
+                .min_scrolled_height(40.0)
+                .max_height(height)
+                .auto_shrink([false, true])
+                .show(ui, |ui| {
+                    guide.draw(ui, index, &Find::default(), None, None);
+                });
+        });
+}
+
+fn guide() -> std::sync::Arc<Book> {
+    static GUIDE: std::sync::OnceLock<std::sync::Arc<Book>> = std::sync::OnceLock::new();
+    GUIDE
+        .get_or_init(|| std::sync::Arc::new(Book::new(Document::Guide)))
+        .clone()
+}
+
 /// A single document window keeps Find and navigation consistent. Opening the
 /// same document twice preserves the reader's place and search.
 pub(super) struct Reader {
     pub(super) document: Document,
-    book: Book,
+    book: std::sync::Arc<Book>,
     find: Find,
     page: usize,
     reset_scroll: bool,
@@ -139,7 +172,11 @@ impl Reader {
     pub(super) fn new(document: Document) -> Self {
         Self {
             document,
-            book: Book::new(document),
+            book: if document == Document::Guide {
+                guide()
+            } else {
+                std::sync::Arc::new(Book::new(document))
+            },
             find: Find::default(),
             page: 0,
             reset_scroll: true,

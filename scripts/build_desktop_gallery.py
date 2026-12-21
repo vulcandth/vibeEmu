@@ -100,6 +100,11 @@ TOUR = {
             "before the instruction changes the scroll register.",
         ),
         (
+            "condition-syntax", "Condition syntax",
+            "The title includes the RGBDS symbol at the breakpoint. "
+            "The reference lists the operators, number formats and available registers.",
+        ),
+        (
             "watchpoints", "Watchpoints",
             "Stop when the program writes $01 to SCX. Give the rule a name so you can "
             "recognize it when the debugger pauses.",

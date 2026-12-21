@@ -9,6 +9,10 @@ brings back the other panels. **View → Develop panels** restores closed panels
 
 Place an RGBDS `.sym` file beside your ROM with the same base name to
 see your labels in the instruction listing, breakpoints and profiler.
+With [rgblink -w](https://rgbds.gbdev.io/docs/v1.0.4/rgblink.1), WRAM0 covers
+eight KiB. A symbol such as `00:D35D` therefore matches `01:D35D`
+in Memory when bank 1 is active. A different upper work RAM bank
+has its own labels.
 Use `--debug` at launch to pause before the first instruction.
 Press **F9** to run or pause.
 
@@ -143,7 +147,7 @@ selection of filtered events or all retained frames.
 
 Select `00:0224` and press **Shift+F2** or choose **Breakpoint condition**
 from the context menu. For the Cloudrise frame shown here, try
-`LY = #123 && A & $03 = 1`. Enable the breakpoint if it was disabled,
+`LY = 123 && A & %11 = 1`. Enable the breakpoint if it was disabled,
 then press **F9**. The check happens before the instruction runs, so A
 holds the proposed value and SCX still contains the previous value.
 When comparing with an Event Viewer row, remember that the write takes
@@ -151,14 +155,24 @@ place later in the instruction.
 
 ![A conditional breakpoint at 00:0224 watching line 123 and register A](screenshots/condition.png)
 
-- **Sources** include 8-bit CPU registers, AF, BC, DE, HL, SP, PC, IME,
-  named I/O registers, and bytes at addresses like `[$C000]` or `[HL]`.
-- **Comparisons** accept `=`, `==`, `!=`, `<`, `<=`, `>` or `>=` and
-  a hex constant. Prefix decimal numbers with `#`. A single `&` masks
-  the source before comparison. All tests joined by `&&` must match.
-- **Editing** a rule preserves its enabled state. Use **if** in the
-  breakpoint list to change or remove its condition. A blank field makes
-  it unconditional. Removing the breakpoint deletes its condition.
+The first comparison checks for scanline 123. The second checks whether
+the low two bits of A are 01. Both must match.
+
+Conditions use [RGBASM integer prefixes](https://rgbds.gbdev.io/docs/v1.0.4/rgbasm.5#Numeric_literals).
+`13` is decimal, `$13` is hexadecimal, `%11` is binary and `&17` is octal.
+The same rule applies to masks and addresses in brackets. Write
+`[$1234]` for a hexadecimal address. The address field outside the
+condition still uses hex, including the bank in `00:0224`.
+
+Choose **Condition syntax** in the editor to read the
+[full reference](HELP.md#breakpoint-conditions) offline as you type.
+The [title](screenshots/condition-syntax.png) includes the RGBDS label at that address if the bank is unambiguous.
+RAM breakpoints apply to the CPU address across all banks. Enter a RAM
+label or a bank prefix while that bank is mapped. Use the address alone
+for a different mapping.
+The **if** button in the breakpoint list reopens the editor. Clearing
+the field makes the rule unconditional. Editing a disabled breakpoint
+keeps it disabled.
 
 ## Stop on a write
 

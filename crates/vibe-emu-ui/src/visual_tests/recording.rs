@@ -63,7 +63,7 @@ fn a_conditional_stop_matches_in_a_recording_and_an_ordinary_run() {
         let mut run = execution::Execution::default();
         run.update(vec![BreakpointRule {
             point,
-            condition: Some(Condition::parse("LY = #123 && A & $03 = 1").unwrap()),
+            condition: Some(Condition::parse("LY = 123 && A & %11 = 1").unwrap()),
         }]);
         run
     };

@@ -1092,3 +1092,77 @@ fn edit_memory_from_develop_and_reject_an_invalid_byte_before_applying() {
     assert_eq!(read(&s), 0x5a);
     assert!(s.app.value_editor.is_none());
 }
+
+#[test]
+fn breakpoint_editor_shows_the_same_rgbds_label_as_the_list() {
+    let mut s = Desktop::new();
+    s.stop(DebuggerPauseReason::Manual);
+    s.app.ui_config.preferences.workspace = Workspace::Develop;
+    s.size = desktop::DEVELOP;
+    s.settle();
+    for (addr, label) in [
+        (0x023c, "Breakpoint at 00:023C  Ripple"),
+        (0x021d, "Breakpoint at 00:021D  ScrollLayer.wait"),
+        (0x0224, "Breakpoint at 00:0224"),
+    ] {
+        let bp = BreakpointSpec {
+            bank: vibe_emu_core::gameboy::BankMatch::Rom(0),
+            addr,
+        };
+        s.app.edit_breakpoint(&s.ctx, bp);
+        s.settle();
+        s.single_line(label);
+        s.key(egui::Key::Escape);
+        assert!(s.app.value_editor.is_none());
+    }
+}
+
+#[test]
+fn memory_accepts_an_eight_kib_wram0_symbol_and_rejects_a_different_bank() {
+    let mut s = Desktop::new();
+    let path = s._profile.path().join("flat.sym");
+    std::fs::write(&path, "00:D35D wScene\n02:D35E wOther\n").unwrap();
+    s.app.debugger_state.load_symbols_for_rom_path(Some(&path));
+    s.stop(DebuggerPauseReason::Manual);
+    s.app.develop_layout.set_detached(Panel::Memory, true);
+    s.view = View::Tool(Panel::Memory);
+    s.size = vec2(735.0, 384.0);
+    s.settle();
+    for name in ["wScene", "00:D35D", "01:D35D", "wOther"] {
+        s.click("Address or symbol");
+        s.pass(vec![Event::Text(name.into())]);
+        s.key(egui::Key::Enter);
+        s.settle();
+        assert_eq!(s.app.memory.selection.cursor, 0xd35d);
+        if name == "wOther" {
+            s.single_line("Bank 02 is not mapped at $D35E.");
+        } else {
+            s.single_line("wScene");
+        }
+    }
+}
+
+#[test]
+fn condition_help_keeps_long_names_and_input_inside_the_dialog() {
+    let mut s = Desktop::new();
+    let path = s._profile.path().join("long.sym");
+    let name = "UpdateAudioChannels.loop".repeat(5);
+    std::fs::write(&path, format!("00:0224 {name}\n")).unwrap();
+    s.app.debugger_state.load_symbols_for_rom_path(Some(&path));
+    s.stop(DebuggerPauseReason::Manual);
+    s.size = vec2(320.0, 336.0);
+    let bp = BreakpointSpec {
+        bank: vibe_emu_core::gameboy::BankMatch::Rom(0),
+        addr: 0x224,
+    };
+    s.app.edit_breakpoint(&s.ctx, bp);
+    s.settle();
+    s.single_line("Break on every visit");
+    s.pass(vec![Event::Text("A = 19".into())]);
+    s.click("Condition syntax");
+    s.single_line("Hide syntax");
+    s.single_line("Apply");
+    s.single_line("Cancel");
+    s.click("Apply");
+    assert_eq!(s.app.debugger_state.condition(&bp), Some("A = 19"));
+}
