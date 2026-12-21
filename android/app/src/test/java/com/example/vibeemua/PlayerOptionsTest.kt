@@ -4,6 +4,18 @@ import org.junit.Assert.*
 import org.junit.Test
 
 class PlayerOptionsTest {
+    @Test fun revisionsUseTheHistoricalAndroidDefaultsAndStableLabels() {
+        val defaults = AppOptions().revisions
+        assertEquals(HardwareRevisions(3, 5), defaults)
+        assertEquals(listOf("0", "A", "B", "C", "D", "E"), (0..5).map { HardwareRevisions.label(it) })
+        for (dmg in 0..3) for (cgb in 0..5) {
+            assertEquals(dmg, HardwareRevisions(dmg, cgb).dmg)
+            assertEquals(cgb, HardwareRevisions(dmg, cgb).cgb)
+        }
+        for (invalid in listOf(-1, 4)) assertTrue(runCatching { defaults.copy(dmg = invalid) }.isFailure)
+        for (invalid in listOf(-1, 6)) assertTrue(runCatching { defaults.copy(cgb = invalid) }.isFailure)
+    }
+
     @Test fun fittingPreservesTheScreenAndLetterboxesAtWholePixels() {
         val lcd = FrameSize(160, 144)
         assertEquals(DisplayBounds(0, 50, 1000, 900), lcd.fit(1000, 1000, false))

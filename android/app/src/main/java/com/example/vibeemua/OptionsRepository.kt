@@ -30,6 +30,7 @@ data class AppOptions(
     val speedPercent: Int = 100,
     val hideTouchWithController: Boolean = true,
     val emulationMode: EmulationMode = EmulationMode.Auto,
+    val revisions: HardwareRevisions = HardwareRevisions(),
     val dmgNeutralPalette: Boolean = false,
     val mobile: MobileSettings = MobileSettings(),
     val serialPeripheral: SerialPeripheral = SerialPeripheral.None,
@@ -68,6 +69,10 @@ class OptionsRepository(context: Context) {
             speedPercent = prefs.getInt("speed_percent", 100).coerceIn(1, 400),
             hideTouchWithController = prefs.getBoolean("hide_touch_with_controller", true),
             emulationMode = EmulationMode.entries.firstOrNull { it.nativeId == modeId } ?: EmulationMode.Auto,
+            revisions = HardwareRevisions(
+                prefs.getInt("dmg_revision", HardwareRevisions.DEFAULT_DMG).coerceIn(0, HardwareRevisions.DEFAULT_DMG),
+                prefs.getInt("cgb_revision", HardwareRevisions.DEFAULT_CGB).coerceIn(0, HardwareRevisions.DEFAULT_CGB),
+            ),
             dmgNeutralPalette = prefs.getBoolean("dmg_neutral_palette", false),
             mobile = MobileSettings(
                 device = prefs.getString("mobile_device", "blue") ?: "blue",
@@ -109,6 +114,8 @@ class OptionsRepository(context: Context) {
             putInt("speed_percent", options.speedPercent.coerceIn(1, 400))
             putBoolean("hide_touch_with_controller", options.hideTouchWithController)
             putInt("emulation_mode", options.emulationMode.nativeId)
+            putInt("dmg_revision", options.revisions.dmg)
+            putInt("cgb_revision", options.revisions.cgb)
             putBoolean("dmg_neutral_palette", options.dmgNeutralPalette)
             putString("mobile_device", options.mobile.device)
             putBoolean("mobile_unmetered", options.mobile.unmetered)

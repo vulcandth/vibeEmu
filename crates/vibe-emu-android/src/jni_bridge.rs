@@ -47,7 +47,7 @@ pub extern "system" fn Java_com_example_vibeemua_NativeBridge_create(
     _this: JObject,
     emulationMode: jint,
 ) -> jlong {
-    protect(|| handles::create(EmulationMode::from_jint(emulationMode))).unwrap_or_default()
+    protect(|| handles::create(EmulationMode::from_android_id(emulationMode))).unwrap_or_default()
 }
 
 #[unsafe(no_mangle)]
@@ -58,6 +58,23 @@ pub extern "system" fn Java_com_example_vibeemua_NativeBridge_setDmgNeutralPalet
     enabled: jboolean,
 ) {
     with_handle(handle, |h| h.set_dmg_neutral_palette(enabled));
+}
+
+#[unsafe(no_mangle)]
+pub extern "system" fn Java_com_example_vibeemua_NativeBridge_setRevisions(
+    _env: EnvUnowned,
+    _this: JObject,
+    handle: jlong,
+    dmg: jint,
+    cgb: jint,
+) -> jboolean {
+    if !(0..=3).contains(&dmg) || !(0..=5).contains(&cgb) {
+        return false;
+    }
+    with_handle(handle, |h| {
+        h.revisions = super::Revisions::from_indices(dmg as u8, cgb as u8);
+        true
+    })
 }
 
 #[unsafe(no_mangle)]

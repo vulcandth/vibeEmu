@@ -39,58 +39,7 @@ impl Default for SerialConfig {
     }
 }
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, Default)]
-#[serde(rename_all = "kebab-case")]
-pub enum EmulationMode {
-    #[default]
-    Auto,
-    AutoPreferCgb,
-    AutoPreferSgb,
-    ForceDmg,
-    ForceCgb,
-    ForceCgbSgb,
-    CgbInitialSgbBorder,
-    ForceMgb,
-    ForceSgb,
-    ForceSgb2,
-    ForceAgb0,
-    ForceAgb,
-}
-
-impl EmulationMode {
-    pub fn model(self, cart_cgb: bool) -> vibe_emu_core::hardware::Model {
-        use vibe_emu_core::hardware::Model;
-        match self {
-            Self::Auto | Self::AutoPreferCgb | Self::AutoPreferSgb => {
-                Model::from_cgb_flag(cart_cgb)
-            }
-            Self::ForceDmg => Model::from_cgb_flag(false),
-            Self::ForceCgb | Self::ForceCgbSgb | Self::CgbInitialSgbBorder => {
-                Model::from_cgb_flag(true)
-            }
-            Self::ForceMgb => Model::Mgb,
-            Self::ForceSgb => Model::Sgb,
-            Self::ForceSgb2 => Model::Sgb2,
-            Self::ForceAgb0 => Model::Agb0,
-            Self::ForceAgb => Model::Agb,
-        }
-    }
-
-    pub fn model_for_cart(
-        self,
-        cart: &vibe_emu_core::cartridge::Cartridge,
-    ) -> vibe_emu_core::hardware::Model {
-        let sgb = cart.supports_sgb();
-        if sgb
-            && (self == Self::AutoPreferSgb
-                || (self == Self::AutoPreferCgb && !cart.supports_cgb()))
-        {
-            vibe_emu_core::hardware::Model::Sgb
-        } else {
-            self.model(cart.supports_cgb())
-        }
-    }
-}
+pub use vibe_emu_frontend::machine::EmulationMode;
 
 /// Stable ordering used by boot ROM settings, loaders and validation.
 pub const BOOT_MODELS: [(&str, vibe_emu_core::hardware::Model); 7] = {
@@ -382,11 +331,11 @@ mod tests {
                     rom[0x14b] = licensee;
                     let cart = Cartridge::from_bytes(rom);
                     assert_eq!(
-                        EmulationMode::Auto.model_for_cart(&cart),
+                        EmulationMode::Auto.model(Some(&cart), Default::default()),
                         Model::from_cgb_flag(cgb)
                     );
                     assert_eq!(
-                        EmulationMode::AutoPreferCgb.model_for_cart(&cart),
+                        EmulationMode::AutoPreferCgb.model(Some(&cart), Default::default()),
                         if !cgb && sgb && licensee == 0x33 {
                             Model::Sgb
                         } else {
@@ -394,7 +343,7 @@ mod tests {
                         }
                     );
                     assert_eq!(
-                        EmulationMode::AutoPreferSgb.model_for_cart(&cart),
+                        EmulationMode::AutoPreferSgb.model(Some(&cart), Default::default()),
                         if sgb && licensee == 0x33 {
                             Model::Sgb
                         } else {

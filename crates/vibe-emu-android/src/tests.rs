@@ -35,37 +35,85 @@ fn model_selection_preserves_ids_and_checks_both_header_flags() {
         (8, cgb),
         (9, cgb),
     ] {
-        assert_eq!(EmulationMode::from_jint(id).model(&[]), model);
+        assert_eq!(
+            EmulationMode::from_android_id(id).model(None, Revisions::default()),
+            model
+        );
     }
     for color in [false, true] {
         for enhanced in [false, true] {
             let mut rom = rom(color, enhanced);
             let native = Model::from_cgb_flag(color);
-            assert_eq!(EmulationMode::from_jint(0).model(&rom), native);
+            let cart = Cartridge::from_bytes(rom.clone());
+            let model =
+                |id| EmulationMode::from_android_id(id).model(Some(&cart), Revisions::default());
+            assert_eq!(model(0), native);
             assert_eq!(
-                EmulationMode::from_jint(10).model(&rom),
+                model(10),
                 if enhanced && !color {
                     Model::Sgb
                 } else {
                     native
                 }
             );
-            assert_eq!(
-                EmulationMode::from_jint(11).model(&rom),
-                if enhanced { Model::Sgb } else { native }
-            );
+            assert_eq!(model(11), if enhanced { Model::Sgb } else { native });
             rom[0x14b] = 0;
-            assert_eq!(EmulationMode::AutoPreferSgb.model(&rom), native);
+            assert_eq!(
+                EmulationMode::AutoPreferSgb
+                    .model(Some(&Cartridge::from_bytes(rom)), Revisions::default()),
+                native
+            );
         }
     }
-    assert_eq!(EmulationMode::from_jint(-1), EmulationMode::Auto);
+    assert_eq!(EmulationMode::from_android_id(-1), EmulationMode::Auto);
+}
+
+#[test]
+fn automatic_revision_choices_start_the_matching_firmware_and_survive_reset() {
+    use vibe_emu_core::hardware::{CgbRevision as Cgb, DmgRevision as Dmg};
+    for (index, expected) in [
+        Model::Dmg(Dmg::Rev0),
+        Model::Dmg(Dmg::RevA),
+        Model::Dmg(Dmg::RevB),
+        Model::Dmg(Dmg::RevC),
+        Model::Cgb(Cgb::Rev0),
+        Model::Cgb(Cgb::RevA),
+        Model::Cgb(Cgb::RevB),
+        Model::Cgb(Cgb::RevC),
+        Model::Cgb(Cgb::RevD),
+        Model::Cgb(Cgb::RevE),
+    ]
+    .into_iter()
+    .enumerate()
+    {
+        let mut handle = EmulatorHandle::new(EmulationMode::Auto);
+        handle.revisions = if expected.is_cgb() {
+            Revisions::from_indices(3, (index - 4) as u8)
+        } else {
+            Revisions::from_indices(index as u8, 5)
+        };
+        handle.boot_fallback = BootFallback::BuiltIn;
+        assert!(handle.load_rom(rom(expected.is_cgb(), false)));
+        let firmware = vibe_emu_frontend::firmware::built_in(expected);
+        assert_eq!(handle.gb.model(), expected);
+        assert_eq!(handle.gb.inspect().cpu().pc, 0);
+        for (addr, byte) in firmware.iter().enumerate() {
+            if !(0x100..0x200).contains(&addr) {
+                assert_eq!(handle.gb.inspect().peek(addr as u16), *byte);
+            }
+        }
+        assert!(handle.run_frame());
+        handle.reset();
+        assert_eq!(handle.gb.model(), expected);
+        assert_eq!(handle.gb.inspect().cpu().pc, 0);
+    }
 }
 
 #[test]
 fn every_model_uses_its_own_validated_boot_slot() {
     for id in 1..=7 {
-        let mut handle = EmulatorHandle::new(EmulationMode::from_jint(id));
-        let model = handle.emulation_mode.model(&[]);
+        let mut handle = EmulatorHandle::new(EmulationMode::from_android_id(id));
+        let model = handle.emulation_mode.model(None, Revisions::default());
         let slot = bootrom_index(model);
         let size = if model.is_cgb() { 0x800 } else { 0x100 };
         let mut boot = vec![id as u8; size];
@@ -94,7 +142,7 @@ fn every_model_uses_its_own_validated_boot_slot() {
 
 #[test]
 fn android_resolves_the_game_and_border_images_independently() {
-    let mut handle = EmulatorHandle::new(EmulationMode::CgbInitialBorder);
+    let mut handle = EmulatorHandle::new(EmulationMode::CgbInitialSgbBorder);
     let color = Model::from_cgb_flag(true);
     assert_eq!(handle.boot_image(color).unwrap(), None);
     handle.boot_fallback = BootFallback::BuiltIn;
@@ -116,10 +164,10 @@ fn native_frames_preserve_sgb_viewport_when_border_hidden() {
     for mode in [
         EmulationMode::ForceSgb,
         EmulationMode::ForceSgb2,
-        EmulationMode::CgbSgb,
+        EmulationMode::ForceCgbSgb,
     ] {
         let mut handle = EmulatorHandle::new(mode);
-        assert!(handle.load_rom(rom(mode == EmulationMode::CgbSgb, true)));
+        assert!(handle.load_rom(rom(mode == EmulationMode::ForceCgbSgb, true)));
         assert!(handle.run_frame());
         assert_eq!(handle.dimensions(), (256, 224));
         let full = handle.frame.clone();
@@ -153,7 +201,7 @@ fn native_frames_preserve_sgb_viewport_when_border_hidden() {
 
 #[test]
 fn initial_border_uses_separate_boots_and_survives_android_reset() {
-    let mut handle = EmulatorHandle::new(EmulationMode::CgbInitialBorder);
+    let mut handle = EmulatorHandle::new(EmulationMode::CgbInitialSgbBorder);
     let mut sgb_boot = vec![0; 256];
     sgb_boot[..3].copy_from_slice(&[0xc3, 0xfc, 0]);
     sgb_boot[252..].copy_from_slice(&[0x3e, 1, 0xe0, 0x50]);
@@ -278,7 +326,7 @@ fn running_android_states_validate_each_slot_before_offering_resume() {
     assert_eq!(quick["slot"], 11);
     assert_eq!(quick["present"], true);
     assert_eq!(quick["available"], true);
-    assert_eq!(quick["description"], "Game Boy · 0:00:00");
+    assert_eq!(quick["description"], "DMG-C · 0:00:00");
     assert_eq!(
         handle.state_previews[10],
         saved_frame
@@ -308,6 +356,10 @@ fn running_android_states_validate_each_slot_before_offering_resume() {
     assert_eq!(incompatible["ok"], true);
     assert_eq!(incompatible["rows"][10]["present"], true);
     assert_eq!(incompatible["rows"][10]["available"], false);
+    assert_eq!(
+        incompatible["rows"][10]["description"],
+        "Requires DMG-C · Current hardware is MGB"
+    );
     assert!(different_model.state_previews.iter().all(Vec::is_empty));
     let store = StateStore::new(&root, &handle.gb).unwrap();
     std::fs::write(store.path(Slot::Number(1)).unwrap(), b"broken").unwrap();

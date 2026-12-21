@@ -92,7 +92,7 @@ class SaveStateSession(private val emulator: Emulator, private val dispatcher: C
                     check(emulator.saveRam()) { SAVE_FAILED }
                     val repository = GameInstancesRepository(app)
                     check(candidate.loadRomFromFile(repository.romFile(instance.id).absolutePath,
-                        options.emulationMode, settings.readBootRoms(options), options.builtInBoot)) { "Could not open this game. Check the ROM, battery save and boot settings." }
+                        options.emulationMode, settings.readBootRoms(options), options.builtInBoot, options.revisions)) { "Could not open this game. Check the ROM, battery save and boot settings." }
                     val directory = File(repository.instanceDir(instance.id), "states")
                     val slots = candidate.stateSlots(parse(candidate.stateOperation(directory.absolutePath, 0)))
                     PreparedLaunch(instance, options, candidate, directory, settings, slots)

@@ -1,15 +1,12 @@
 use super::*;
 use vibe_emu_core::state_store::{Slot, StateStore};
+use vibe_emu_frontend::{
+    machine::model_label,
+    states::{Request, SlotInfo},
+};
 
 fn snapshot_label(model: Model, dots: u64) -> String {
-    let system = match model {
-        Model::Dmg(_) => "Game Boy",
-        Model::Cgb(_) => "Game Boy Color",
-        Model::Mgb => "Game Boy Pocket",
-        Model::Sgb => "Super Game Boy",
-        Model::Sgb2 => "Super Game Boy 2",
-        Model::Agb0 | Model::Agb => "Game Boy Advance",
-    };
+    let system = model_label(model);
     let seconds = dots / u64::from(model.clock_hz());
     format!(
         "{system} · {}:{:02}:{:02}",
@@ -46,58 +43,30 @@ impl EmulatorHandle {
                 _ => return Err(std::io::Error::other("Invalid state slot")),
             };
             let store = StateStore::new(root, &self.gb)?;
-            match operation {
-                0 => {}
-                1 => store.save(&self.gb, slot)?,
-                2 => store.load(&mut self.gb, slot)?,
-                3 => store.import(&mut self.gb, path)?,
-                4 => store.export(&self.gb, path)?,
+            let request = match operation {
+                0 => Request::List,
+                1 => Request::Save(slot),
+                2 => Request::Load(slot),
+                3 => Request::Import(path.to_owned()),
+                4 => Request::Export(path.to_owned()),
                 _ => return Err(std::io::Error::other("Invalid state operation")),
-            }
-            if matches!(operation, 2 | 3) {
+            };
+            if request.execute(&store, &mut self.gb)? {
                 self.audio = self.gb.enable_audio(44_100);
-                for player in 0..4 {
-                    self.gb.restore_buttons(
-                        crate::Player::from_index(player).unwrap(),
-                        crate::Buttons::default(),
-                    );
-                }
                 self.copy_frame();
             }
-            let rows: Vec<_> = Slot::ALL.into_iter().map(|s| {
-                let id = match s { Slot::Number(n) => n, Slot::Quick => 11, Slot::Recovery => 12 };
-                let mut present = false;
-                let mut created = 0;
-                let (description, available) = match store.metadata(s) {
-                    Ok(Some(m)) => {
-                        present = true;
-                        created = m.created_unix;
-                        // A header alone cannot establish machine/boot compatibility.
-                        match vibe_emu_core::state_store::read(&store.path(s)?)
-                            .and_then(|bytes| self.gb.prepare_state(&bytes)) {
-                            Ok(snapshot) => {
-                                // We already decode for validation. Reuse that frame, without advancing
-                                // either game, opening a second copy or writing sidecar files.
-                                let preview = &mut self.state_previews[usize::from(id) - 1];
-                                let frame = snapshot.frame(FrameSource::GameArea);
-                                for row in frame.rows() {
-                                    preview.extend(row.iter().copied().map(super::opaque_pixel));
-                                }
-                                (snapshot_label(m.model, m.cycles), true)
-                            }
-                            Err(e) => (format!("Unavailable: {e}"), false),
-                        }
+            let rows: Vec<_> = Slot::ALL.into_iter().enumerate().map(|(index, s)| {
+                let row = SlotInfo::inspect(&store, s, &self.gb, |meta, snapshot| {
+                    // Use the validated frame without advancing or installing it.
+                    let preview = &mut self.state_previews[index];
+                    for line in snapshot.frame(FrameSource::GameArea).rows() {
+                        preview.extend(line.iter().copied().map(super::opaque_pixel));
                     }
-                    Ok(None) => ("Empty".into(), false),
-                    Err(e) => {
-                        // An unreadable store must not look like "no saves" at launch.
-                        present = true;
-                        (format!("Unavailable: {e}"), false)
-                    }
-                };
-                Ok(serde_json::json!({"slot": id, "label": s.label(), "description": description,
-                    "available": available, "present": present, "created_unix": created}))
-            }).collect::<std::io::Result<_>>()?;
+                    snapshot_label(meta.model, meta.cycles)
+                });
+                serde_json::json!({"slot": index + 1, "label": s.label(), "description": row.description,
+                    "available": row.available, "present": row.present, "created_unix": row.created_unix})
+            }).collect();
             Ok(rows)
         })();
         match result {

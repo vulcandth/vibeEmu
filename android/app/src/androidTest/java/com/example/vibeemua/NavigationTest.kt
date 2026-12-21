@@ -12,6 +12,7 @@ import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performTextInput
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
@@ -37,6 +38,32 @@ class NavigationTest {
         compose.onNode(hasText("System & Boot") and hasClickAction()).assertIsDisplayed()
         compose.onNodeWithContentDescription("Back").performClick()
         compose.runOnIdle { assertEquals(1, exits) }
+    }
+
+    @Test fun systemPageOffersOnlyRelevantRevisionsAndKeepsOtherChoices() {
+        var options by mutableStateOf(AppOptions())
+        compose.setContent {
+            MaterialTheme { OptionsScreen(options, { options = it }, {}, emptyList(), false, {}) }
+        }
+        fun choose(title: String, option: String) {
+            compose.onNodeWithText(title).performScrollTo().performClick()
+            compose.onNodeWithText(option).performScrollTo().performClick()
+        }
+        compose.onNode(hasText("System & Boot") and hasClickAction()).performScrollTo().performClick()
+        compose.onNodeWithText("DMG-C (default)").assertExists()
+        compose.onNodeWithText("CGB-E (default)").assertExists()
+        choose("DMG revision", "DMG-0")
+        choose("CGB revision", "CGB-D")
+        choose("Hardware mode", "Force SGB")
+        compose.onNodeWithText("DMG revision").assertDoesNotExist()
+        compose.onNodeWithText("CGB revision").assertDoesNotExist()
+        choose("Hardware mode", "GBC + initial SGB border")
+        compose.onNodeWithText("DMG revision").assertDoesNotExist()
+        compose.onNodeWithText("CGB-D").assertExists()
+        choose("Hardware mode", "Force DMG")
+        compose.onNodeWithText("CGB revision").assertDoesNotExist()
+        compose.onNodeWithText("DMG-0").assertExists()
+        compose.runOnIdle { assertEquals(HardwareRevisions(0, 4), options.revisions) }
     }
 
     @Test fun gameplayMenuRoutesToSettingsAndResume() {
