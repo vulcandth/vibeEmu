@@ -88,7 +88,7 @@ class NativeBridge {
     external fun setBootRom(handle: Long, mode: Int, data: ByteArray): Boolean
     external fun clearBootRom(handle: Long, mode: Int)
 
-    external fun startLink(handle: Long, listen: Boolean, host: String, port: Int): Boolean
+    external fun startLink(handle: Long, listen: Boolean, host: String, port: Int, four: Boolean = false): Boolean
     external fun pollLink(handle: Long, paused: Boolean): LinkStatus?
     external fun disconnectLink(handle: Long)
 
@@ -287,8 +287,8 @@ class Emulator(private val native: NativeBridge = NativeBridge()) {
         true
     }
 
-    internal fun startLink(listen: Boolean, endpoint: LinkEndpoint): Boolean = synchronized(nativeLock) {
-        isReady() && native.startLink(handle, listen, endpoint.host, endpoint.port)
+    internal fun startLink(listen: Boolean, endpoint: LinkEndpoint, four: Boolean): Boolean = synchronized(nativeLock) {
+        isReady() && native.startLink(handle, listen, endpoint.host, endpoint.port, four)
     }
 
     internal fun pollLink(paused: Boolean): LinkStatus = synchronized(nativeLock) {

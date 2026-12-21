@@ -32,7 +32,7 @@ fn printer_collects_a_demo_picture_and_releases_the_serial_port() {
     assert!(handle.load_rom(include_bytes!("../../../examples/cloudrise/Cloudrise.gb").to_vec()));
     std::fs::create_dir(&root).unwrap();
     assert!(handle.enable_printer(album.clone()));
-    assert!(!handle.start_link(true, "", 5000));
+    assert!(!handle.start_link(true, "", 5000, false));
     assert!(!handle.enable_mobile_adapter(root.join("unused.cfg"), MobileSettings::default()));
     assert!(!handle.load_rom(Vec::new()));
     for op in 0..=4 {
@@ -82,17 +82,17 @@ fn printer_collects_a_demo_picture_and_releases_the_serial_port() {
 #[test]
 fn network_sessions_reserve_the_port_and_end_only_on_successful_game_changes() {
     let mut handle = EmulatorHandle::new(EmulationMode::Auto);
-    assert!(!handle.start_link(true, "", 5000));
+    assert!(!handle.start_link(true, "", 5000, false));
     assert!(handle.load_rom(rom(false, false)));
-    assert!(!handle.start_link(true, "", 0));
-    assert!(!handle.start_link(false, " ", 5000));
+    assert!(!handle.start_link(true, "", 0, false));
+    assert!(!handle.start_link(false, " ", 5000, false));
     let root = std::env::temp_dir().join(format!("vibe-link-{}", std::process::id()));
     for reset in [true, false] {
         handle.cable.start(
             network_link::Request::Listen("127.0.0.1:0".parse().unwrap()),
             true,
         );
-        assert!(!handle.start_link(false, "127.0.0.1", 5000));
+        assert!(!handle.start_link(false, "127.0.0.1", 5000, false));
         assert!(!handle.enable_mobile_adapter(root.join("unused.cfg"), MobileSettings::default()));
         assert!(!handle.enable_printer(vibe_emu_frontend::prints::Album::new(root.clone())));
         handle.disable_mobile_adapter();
@@ -101,7 +101,7 @@ fn network_sessions_reserve_the_port_and_end_only_on_successful_game_changes() {
         for operation in 0..=4 {
             let result = handle.state_operation(&root, operation, 11, &root);
             assert_eq!(result["ok"], false);
-            assert!(result["message"].as_str().unwrap().contains("link cable"));
+            assert!(result["message"].as_str().unwrap().contains("network play"));
         }
         assert!(handle.save());
         if reset {
@@ -140,7 +140,7 @@ fn linked_android_frames_exchange_bytes_without_display_copies() {
         assert!(Instant::now() < until);
         std::thread::sleep(Duration::from_millis(2));
     };
-    assert!(internal.start_link(false, " 127.0.0.1 ", port));
+    assert!(internal.start_link(false, " 127.0.0.1 ", port, false));
     while !internal.poll_link(false).connected() || !external.poll_link(false).connected() {
         assert!(Instant::now() < until);
         std::thread::sleep(Duration::from_millis(2));

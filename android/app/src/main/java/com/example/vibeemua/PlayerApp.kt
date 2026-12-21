@@ -142,7 +142,7 @@ internal fun PlayerApp(
                                 Box(it, contentAlignment = Alignment.Center) {
                                     Lcd(vm.display, options, Modifier.fillMaxSize())
                                     Button(::pause, Modifier.padding(8.dp).heightIn(min = 48.dp),
-                                        enabled = ready, shape = itemShape) { Text("Partner paused · Menu") }
+                                        enabled = ready, shape = itemShape) { Text("${link.status.pausedLabel} · Menu") }
                                 }
                             } else Lcd(vm.display, options, it)
                         }
@@ -250,7 +250,8 @@ private fun Playback(
             }
         }
     }
-    LaunchedEffect(vm, touch) { withContext(vm.emuDispatcher) { vm.display.play(emulator) } }
+    val room = vm.link.status.room
+    LaunchedEffect(vm, touch, room) { withContext(vm.emuDispatcher) { vm.display.play(emulator, room) } }
     LaunchedEffect(vm, touch) {
         while (isActive) {
             delay(30_000)

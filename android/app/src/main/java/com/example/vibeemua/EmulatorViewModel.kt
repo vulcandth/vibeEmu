@@ -133,8 +133,10 @@ class EmulatorViewModel(application: Application) : AndroidViewModel(application
         if (!emulator.isReady() || states.busy || states.prepared != null || states.document != null ||
             options.attachment != null || link.status.active) return
         worker {
-            store(options.copy(link = endpoint, serialPeripheral = SerialPeripheral.LinkCable))
-            link.start(listen, endpoint)
+            val four = options.serialPeripheral == SerialPeripheral.FourPlayer
+            store(if (four) options.copy(room = endpoint) else
+                options.copy(link = endpoint, serialPeripheral = SerialPeripheral.LinkCable))
+            link.start(listen, endpoint, four)
         }
     }
 

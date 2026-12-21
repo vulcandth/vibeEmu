@@ -128,6 +128,7 @@ class PlayerJourneyTest {
 
     private fun linkGame(scenario: ActivityScenario<MainActivity>, vm: EmulatorViewModel) {
         val saved = vm.options.link
+        val savedRoom = vm.options.room
         val original = vm.options.serialPeripheral
         val bridge = NativeBridge()
         val partner = bridge.create(0)
@@ -199,13 +200,52 @@ class PlayerJourneyTest {
             ui.waitUntil(10_000) { peer(false).peerPaused }
             bridge.disconnectLink(partner)
             await(hasText("Connect") and isEnabled())
+
+            tap("Serial device")
+            tap("Four Player Adapter")
+            await(hasText("Host room") and isEnabled())
+            val roomPort = freePort()
+            field("Port").performTextReplacement(roomPort.toString())
+            tap("Host room")
+            await(hasText("Player 1 (you)"))
+            await(hasText("Close room"))
+            assertEquals(roomPort, OptionsRepository(context).load().room.port)
+            assertEquals(hostPort, OptionsRepository(context).load().link.port)
+            assertTrue(bridge.startLink(partner, false, "127.0.0.1", roomPort, true))
+            ui.waitUntil(10_000) { peer(true).player == 2 && vm.link.status.peerPaused }
+            scenario.recreate()
+            await(hasText("Player 1 (you)"))
+            assertEquals(listOf("Paused", "Paused", "Open", "Open"), vm.link.status.seats.lines())
+            tap("Close room")
+            ui.waitUntil(10_000) { !peer(false).active && !vm.link.status.active }
+
+            val guestPort = freePort()
+            assertTrue(bridge.startLink(partner, true, "", guestPort, true))
+            ui.waitUntil(10_000) { peer(false).player == 1 }
+            field("Host or IP address").performTextReplacement("127.0.0.1")
+            field("Port").performTextReplacement(guestPort.toString())
+            tap("Join room")
+            await(hasText("Player 2 (you)"))
+            await(hasText("Leave room"))
+            // A guest's roster has no private host address or dynamic port.
+            capture("room")
             back()
             back()
+            await(hasText("Leave room"))
+            ui.onNodeWithText("Quick save").assertDoesNotExist()
+            peer(true)
+            ui.waitUntil(10_000) { vm.link.status.peerPaused }
+            tap("Resume")
+            await(hasText("Room paused · Menu"))
+            ui.waitUntil(10_000) { !peer(true).peerPaused }
+            tap("Room paused · Menu")
+            tap("Leave room")
+            ui.waitUntil(10_000) { peer(false).seats.lines()[1] == "Open" }
             await(hasText("Quick save") and isEnabled())
             assertTrue(vm.emulator.isPaused())
         } finally {
             bridge.discard(partner)
-            scenario.onActivity { vm.changeOptions(vm.options.copy(link = saved, serialPeripheral = original)) }
+            scenario.onActivity { vm.changeOptions(vm.options.copy(link = saved, room = savedRoom, serialPeripheral = original)) }
         }
     }
 

@@ -20,13 +20,14 @@ internal fun PeripheralSettings(
     val selected = options.serialPeripheral
     Panel {
         ChoiceRow("Serial device", selected, listOf(SerialPeripheral.None, SerialPeripheral.Printer,
-            SerialPeripheral.MobileAdapterGb, SerialPeripheral.LinkCable), { it.label },
+            SerialPeripheral.MobileAdapterGb, SerialPeripheral.LinkCable, SerialPeripheral.FourPlayer), { it.label },
             enabled = !link.status.active) { update(options.copy(serialPeripheral = it)) }
     }
     when (selected) {
         SerialPeripheral.None -> Unit
         SerialPeripheral.Printer -> Note("Open Print gallery from the library or game menu.")
-        SerialPeripheral.LinkCable -> LinkSettings(options.link, link)
+        SerialPeripheral.LinkCable -> LinkSettings(options.link, link, four = false)
+        SerialPeripheral.FourPlayer -> LinkSettings(options.room, link, four = true)
         SerialPeripheral.MobileAdapterGb -> AdapterSettings(options, update, phone, link.loaded)
     }
     if (link.status.active || options.attachment != null) Note("Disconnect to use save states.")

@@ -20,6 +20,7 @@ SCENES = {
     "palette": ("android-palette", "Editing four shades with a live Cloudrise preview"),
     "hardware": ("android-hardware", "Hardware revisions and startup images"),
     "cable": ("android-cable", "Network link cable settings"),
+    "room": ("android-room", "Four Player Adapter lobby"),
     "prints": ("android-prints", "Game Boy Printer album and favorites"),
     "print": ("android-print", "Save, copy or share a printed postcard"),
     "library": ("android-library", "First launch and the included demo"),

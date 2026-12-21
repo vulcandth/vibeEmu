@@ -29,7 +29,7 @@ impl EmulatorHandle {
         let result = (|| -> std::io::Result<_> {
             if self.cable.status().in_use() {
                 return Err(std::io::Error::other(
-                    "Disconnect the link cable before using save states.",
+                    "Disconnect from network play before using save states.",
                 ));
             }
             if self.peripheral_attached() {

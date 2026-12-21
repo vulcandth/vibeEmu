@@ -97,15 +97,16 @@ class LinkSessionTest {
         try {
             rom.writeBytes(image.copyOf(0x8000))
             assertTrue(native.loadRomFile(handle, rom.path))
-            assertTrue(native.startLink(handle, false, "10.0.2.2", port))
+            val room = args.getString("linkRoom") == "yes"
+            assertTrue(native.startLink(handle, false, "10.0.2.2", port, room))
             val end = android.os.SystemClock.elapsedRealtime() + 12_000
             var frames = 0
             while (android.os.SystemClock.elapsedRealtime() < end) {
                 val state = checkNotNull(native.pollLink(handle, false))
                 if (!state.active) break
                 if (state.connected && !state.peerPaused) {
-                    native.advanceFrame(handle)
-                    ++frames
+                    assertEquals(room, state.room)
+                    if (native.advanceFrame(handle)) ++frames
                 }
                 Thread.sleep(if (state.connected) 15L else 5L)
             }
