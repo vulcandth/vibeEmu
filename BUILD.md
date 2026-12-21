@@ -265,6 +265,12 @@ Run `python3 scripts/update_test_status.py` after preparing those files to
 refresh [the full report](TEST_STATUS.md). It also runs the tests listed in
 each suite's `ignored.txt` and shows their reasons alongside any failures.
 
+Linux CI runs the full core ROM catalog in release mode. To reproduce the
+debug run with unit tests, integration tests, public API tests, seven ROMs
+and doctests, use `bash scripts/test_core_debug.sh`. With `cargo-llvm-cov`
+installed, add `--coverage` to write `lcov.info`. This runs the instrumented
+tests with all core features enabled and optimizations disabled.
+
 Keep external crates in the core's `[dev-dependencies]` section. To check
 the consumer build, run the following command. Only `vibe-emu-core` should
 appear, even with every feature enabled.

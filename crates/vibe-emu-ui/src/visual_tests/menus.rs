@@ -13,7 +13,7 @@ fn assert_menu_focus(s: &Desktop, label: &str) {
 }
 
 #[test]
-fn view_releases_sends_the_project_url_to_the_native_browser() {
+fn help_links_send_each_public_url_to_the_native_browser() {
     // egui still emits these commands when the native backend silently
     // drops them. The offscreen harness cannot open a real browser.
     let manifest = include_str!("../../Cargo.toml")
@@ -33,24 +33,39 @@ fn view_releases_sends_the_project_url_to_the_native_browser() {
             );
         }
     }
+    use crate::workspace::menus::{Command, Entry, MainMenu};
     let mut s = Desktop::new();
-    s.settle();
-    s.click("Help");
-    s.click("View releases…");
-    let urls = s
-        .output
-        .platform_output
-        .commands
-        .iter()
-        .filter_map(|command| {
-            if let egui::OutputCommand::OpenUrl(link) = command {
-                Some(link.url.as_str())
-            } else {
-                None
-            }
-        })
-        .collect::<Vec<_>>();
-    assert_eq!(urls, ["https://github.com/vulcandth/vibeEmu/releases"]);
+    for (label, expected) in [
+        ("Project website…", "https://vulcandth.github.io/vibeEmu/"),
+        (
+            "View releases…",
+            "https://github.com/vulcandth/vibeEmu/releases",
+        ),
+        ("Discord community…", "https://discord.gg/nPUXg3PdcX"),
+    ] {
+        assert!(s.app.entries(MainMenu::Help, true).iter().any(|item| {
+            matches!(item, Entry::Item { label: name, command: Command::OpenUrl(url), enabled: true, .. } if name == label && *url == expected)
+        }));
+        s.settle();
+        s.click("Help");
+        s.click(label);
+        // Desktop accumulates every frame. Consume commands as the native
+        // integration would before opening the menu again.
+        let urls: Vec<_> = s
+            .output
+            .platform_output
+            .commands
+            .drain(..)
+            .filter_map(|command| {
+                if let egui::OutputCommand::OpenUrl(link) = command {
+                    Some(link.url)
+                } else {
+                    None
+                }
+            })
+            .collect();
+        assert_eq!(urls, [expected]);
+    }
 }
 
 #[test]

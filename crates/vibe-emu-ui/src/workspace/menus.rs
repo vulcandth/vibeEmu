@@ -67,7 +67,7 @@ pub(crate) enum Command {
     Inspect(Panel),
     ToggleDebugger,
     Read(help::Document),
-    Releases,
+    OpenUrl(&'static str),
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -365,7 +365,10 @@ impl VibeEmuApp {
                     action("vibeEmu Help", Action::Help),
                     Entry::item("Controls…", Command::Settings(OptionsTab::Controls)),
                     Separator,
-                    Entry::item("View releases…", Command::Releases),
+                    Entry::item("Project website…", Command::OpenUrl(APP_WEBSITE_URL)),
+                    Entry::item("View releases…", Command::OpenUrl(APP_RELEASES_URL)),
+                    Entry::item("Discord community…", Command::OpenUrl(APP_DISCORD_URL)),
+                    Separator,
                     Entry::item("From the author…", Command::Read(help::Document::Author)),
                     Entry::item(
                         "Third-party licenses…",
@@ -508,9 +511,7 @@ impl VibeEmuApp {
             Command::Inspect(p) => self.inspect_panel(ctx, p),
             Command::ToggleDebugger => self.show_debugger ^= true,
             Command::Read(doc) => self.open_document(ctx, doc),
-            Command::Releases => {
-                ctx.open_url(egui::OpenUrl::new_tab(format!("{APP_GITHUB_URL}/releases")))
-            }
+            Command::OpenUrl(url) => ctx.open_url(egui::OpenUrl::new_tab(url)),
         }
     }
 }
