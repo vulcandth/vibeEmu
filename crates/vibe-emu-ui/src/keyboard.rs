@@ -60,7 +60,7 @@ impl VibeEmuApp {
         }
         if ctx.egui_wants_keyboard_input()
             || egui::Popup::is_any_open(ctx)
-            || ctx.input(|i| i.modifiers.command || i.modifiers.alt || i.modifiers.ctrl)
+            || ctx.input(|i| shortcuts::command_modified(i.modifiers))
             || self.show_options
             || self.show_game_menu
             || self.states.open
@@ -71,23 +71,9 @@ impl VibeEmuApp {
             return;
         }
 
-        let mut states = [0xff; 4];
-        let mut fast_forward = false;
-
-        ctx.input(|i| {
-            if !focused {
-                return;
-            }
-            states[0] = self.keybinds.joypad_state(i);
-            fast_forward = self
-                .keybinds
-                .key(RebindTarget::FastForward)
-                .is_some_and(|key| i.key_down(key));
-        });
-
         #[cfg(not(target_os = "android"))]
-        if let Some(gamepad) = &mut self.gamepad {
-            let (pad_states, pad_ff) = gamepad.sample(self.console.multiplayer);
+        let (pads, pad_ff) = if let Some(gamepad) = &mut self.gamepad {
+            let sample = gamepad.sample(self.console.multiplayer);
             // Unlike keyboard events, gilrs events don't wake a paused window.
             // Keep sampling only when a connected pad can affect an inspector.
             if (self.paused || self.focus_paused)
@@ -96,20 +82,49 @@ impl VibeEmuApp {
             {
                 ctx.request_repaint_after_for(INPUT_POLL_INTERVAL, egui::ViewportId::ROOT);
             }
-            states[0] &= pad_states[0];
-            states[1..].copy_from_slice(&pad_states[1..]);
-            fast_forward |= pad_ff;
+            sample
+        } else {
+            ([0xff; 4], false)
+        };
+        #[cfg(target_os = "android")]
+        let (pads, pad_ff) = ([0xff; 4], false);
+        if !focused {
+            self.set_gameplay_input(0xff, pads, pad_ff);
+            return;
         }
-        self.set_gameplay_input(states, fast_forward);
+        ctx.input(|input| {
+            let fast_forward = pad_ff
+                || self
+                    .keybinds
+                    .key(RebindTarget::FastForward)
+                    .is_some_and(|key| input.key_down(key));
+            // Preserve the actual event order without inventing a duration
+            // for a tap. A controller can keep a released key's button down.
+            for event in &input.events {
+                let next = self.keybinds.joypad_event(self.keyboard_state, event);
+                if next != self.keyboard_state {
+                    self.set_gameplay_input(next, pads, fast_forward);
+                }
+            }
+            // Reconcile held keys after focus changes or consumed shortcuts.
+            self.set_gameplay_input(self.keybinds.joypad_state(input), pads, fast_forward);
+        });
     }
 
     pub(super) fn release_gameplay_input(&mut self) {
-        self.set_gameplay_input([0xff; 4], false);
+        self.set_gameplay_input(0xff, [0xff; 4], false);
     }
 
     /// Play, the detached preview and focus changes share active-low edge detection.
-    pub(super) fn set_gameplay_input(&mut self, states: [u8; 4], fast_forward: bool) {
-        let [state, extra @ ..] = states.map(|v| !vibe_emu_frontend::neutralize_opposites(!v));
+    pub(super) fn set_gameplay_input(
+        &mut self,
+        keyboard: u8,
+        mut pads: [u8; 4],
+        fast_forward: bool,
+    ) {
+        self.keyboard_state = keyboard;
+        pads[0] &= keyboard;
+        let [state, extra @ ..] = pads.map(|v| !vibe_emu_frontend::neutralize_opposites(!v));
         if extra != self.sgb_joypad_states {
             self.sgb_joypad_states = extra;
             let _ = self.emu_tx.send(EmuCommand::UpdateSgbInput(extra));

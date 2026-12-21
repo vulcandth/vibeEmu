@@ -269,6 +269,7 @@ fn a_running_listing_holds_its_instruction_image_while_graphics_and_registers_ad
 
 fn paused_with_directions_selected() -> Desktop {
     let mut s = Desktop::new();
+    s.size = desktop::DEVELOP;
     s.app.ui_config.preferences.workspace = Workspace::Develop;
     {
         let mut gb = s.app.gb.lock().unwrap();
@@ -279,15 +280,35 @@ fn paused_with_directions_selected() -> Desktop {
     s
 }
 
+fn observe_paused_worker(
+    s: &mut Desktop,
+) -> (thread::JoinHandle<()>, mpsc::Receiver<egui::ViewportId>) {
+    s.app.frames.connect(&s.ctx);
+    let (wake, repaints) = mpsc::channel();
+    s.ctx.set_repaint_observer(move |info| {
+        let _ = wake.send(info.viewport_id);
+    });
+    (s.spawn_worker(), repaints)
+}
+
 #[test]
 fn paused_inspectors_notice_a_tap_even_when_joyp_returns_to_its_original_value() {
     let mut s = paused_with_directions_selected();
     let before = s.app.debugger_snapshot.clone().unwrap();
-    {
-        let mut gb = s.app.gb.lock().unwrap();
-        gb.set_buttons(Player::One, Buttons::from_active_low(0xfe));
-        gb.set_buttons(Player::One, Buttons::default());
-    }
+    let right = |pressed| Event::Key {
+        key: egui::Key::ArrowRight,
+        physical_key: None,
+        pressed,
+        repeat: false,
+        modifiers: egui::Modifiers::NONE,
+    };
+    // Enqueue both edges before the worker starts. It will apply them in
+    // one batch, so the interrupt is the only observable change.
+    s.pass(vec![right(true), right(false)]);
+    let (worker, repaints) = observe_paused_worker(&mut s);
+    repaints.recv_timeout(Duration::from_secs(5)).unwrap();
+    s.app.emu_tx.send(EmuCommand::Shutdown).unwrap();
+    worker.join().unwrap();
     s.app.refresh_inspectors(&s.ctx);
     let after = s.app.debugger_snapshot.clone().unwrap();
     assert_eq!(before.cpu, after.cpu);
@@ -309,12 +330,7 @@ fn paused_inspectors_notice_a_tap_even_when_joyp_returns_to_its_original_value()
 fn paused_worker_wakes_inspectors_without_running_the_cpu() {
     let mut s = paused_with_directions_selected();
     let cpu = s.app.debugger_snapshot.as_ref().unwrap().cpu;
-    s.app.frames.connect(&s.ctx);
-    let (wake, repaints) = mpsc::channel();
-    s.ctx.set_repaint_observer(move |info| {
-        let _ = wake.send(info.viewport_id);
-    });
-    let worker = s.spawn_worker();
+    let (worker, repaints) = observe_paused_worker(&mut s);
     let refresh = |s: &mut Desktop| {
         // No frame will arrive while paused. The worker must wake the UI
         // after applying the change even if it missed the input pass.
@@ -333,7 +349,8 @@ fn paused_worker_wakes_inspectors_without_running_the_cpu() {
         sample
     };
     for state in [0xfe, 0xff] {
-        s.app.set_gameplay_input([state, 0xff, 0xff, 0xff], false);
+        s.app
+            .set_gameplay_input(0xff, [state, 0xff, 0xff, 0xff], false);
         let sample = refresh(&mut s);
         assert_eq!(
             sample.debugger.mem_image.as_ref().unwrap()[0xff00] & 15,
@@ -346,7 +363,8 @@ fn paused_worker_wakes_inspectors_without_running_the_cpu() {
         let gb = s.app.gb.lock().unwrap();
         [Player::Two, Player::Three, Player::Four].map(|p| gb.inspect().buttons(p).active_low())
     };
-    s.app.set_gameplay_input([0xff, 0xef, 0xdc, 0x7f], false);
+    s.app
+        .set_gameplay_input(0xff, [0xff, 0xef, 0xdc, 0x7f], false);
     refresh(&mut s);
     assert_eq!(buttons(&s), [0xef, 0xdf, 0x7f]); // left + right cancel
     s.app.release_gameplay_input();

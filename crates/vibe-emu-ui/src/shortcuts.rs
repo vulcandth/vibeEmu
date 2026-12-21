@@ -224,6 +224,10 @@ fn consume_exact(input: &mut egui::InputState, shortcut: &KeyboardShortcut, repe
     consumed
 }
 
+pub(super) fn command_modified(m: Modifiers) -> bool {
+    m.command || m.ctrl || m.alt || m.mac_cmd
+}
+
 /// A key press belongs to one window even if the backend embeds several
 /// inspectors in a single input pass. Resolve shared profile bindings before
 /// consuming the event. Held joypad buttons use keys_down independently.
@@ -232,8 +236,7 @@ fn consume_bindings<const N: usize>(
     keys: [Option<Key>; N],
 ) -> [bool; N] {
     let mut pressed = [false; N];
-    let modified = |m: Modifiers| m.command || m.ctrl || m.alt || m.mac_cmd;
-    if modified(input.modifiers) {
+    if command_modified(input.modifiers) {
         return pressed;
     }
     input.events.retain(|event| {
@@ -247,7 +250,7 @@ fn consume_bindings<const N: usize>(
         else {
             return true;
         };
-        if modified(*modifiers) {
+        if command_modified(*modifiers) {
             return true;
         }
         let matches = keys.map(|binding| binding == Some(*key));

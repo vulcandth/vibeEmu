@@ -390,6 +390,59 @@ fn a_focused_preview_owns_game_keys_until_another_tool_takes_focus() {
 }
 
 #[test]
+fn quick_taps_reach_the_game_in_order_even_when_egui_coalesces_the_press_and_release() {
+    use egui::{Key, Modifiers};
+    let mut s = Desktop::new();
+    s.settle();
+    let key = |key, pressed, modifiers| Event::Key {
+        key,
+        physical_key: Some(key),
+        pressed,
+        repeat: false,
+        modifiers,
+    };
+    let states = |s: &Desktop| {
+        s.commands
+            .try_iter()
+            .filter_map(|cmd| match cmd {
+                EmuCommand::UpdateInput { state, .. } => Some(state),
+                _ => None,
+            })
+            .collect::<Vec<_>>()
+    };
+    s.pass(vec![
+        key(Key::A, true, Modifiers::NONE),
+        key(Key::ArrowRight, true, Modifiers::NONE),
+        key(Key::ArrowRight, false, Modifiers::NONE),
+        key(Key::A, false, Modifiers::NONE),
+        key(Key::S, true, Modifiers::COMMAND),
+        key(Key::S, false, Modifiers::NONE),
+    ]);
+    assert_eq!(states(&s), [0xef, 0xee, 0xef, 0xff]);
+    s.settle();
+    assert!(states(&s).is_empty(), "a repaint must not replay a tap");
+    s.pass(vec![key(Key::A, true, Modifiers::NONE)]);
+    assert_eq!(states(&s), [0xef]);
+    s.pass(vec![
+        key(Key::A, true, Modifiers::NONE), // key repeat
+        key(Key::S, true, Modifiers::NONE),
+        key(Key::S, false, Modifiers::NONE),
+    ]);
+    assert_eq!(states(&s), [0xcf, 0xef]);
+    s.pass(vec![key(Key::A, false, Modifiers::NONE)]);
+    assert_eq!(states(&s), [0xff]);
+
+    // A keyboard release must leave a button held on the controller alone.
+    for keyboard in [0xff, 0xef, 0xff] {
+        s.app
+            .set_gameplay_input(keyboard, [0xef, 0xff, 0xff, 0xff], false);
+    }
+    assert_eq!(states(&s), [0xef]);
+    s.app.release_gameplay_input();
+    assert_eq!(states(&s), [0xff]);
+}
+
+#[test]
 fn physical_shifts_stay_independent_and_repeat_does_not_toggle_pause() {
     use egui::{Key, Modifiers};
     let mut s = Desktop::new();
