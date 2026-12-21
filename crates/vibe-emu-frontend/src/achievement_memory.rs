@@ -92,6 +92,8 @@ mod tests {
         bytes[0x143] = 0x80;
         bytes[0x147] = 0x1b;
         bytes[0x149] = 4;
+        // Enable RAM and map bank 1 via CPU writes to the MBC5.
+        bytes[0x100..0x10a].copy_from_slice(&[0x3e, 10, 0xea, 0, 0, 0x3e, 1, 0xea, 0, 0x40]);
         let mut gb = GameBoy::new(Model::from_cgb_flag(true));
         gb.load_cart(Cartridge::try_from_bytes(bytes).unwrap());
         for (region, offset, value) in [
@@ -108,7 +110,10 @@ mod tests {
             gb.edit().write_region(region, offset, &[value]).unwrap();
         }
         gb.edit().write(0xff70, 7).unwrap();
-        gb.edit().write(0x4000, 1).unwrap();
+        for _ in 0..4 {
+            gb.step();
+        }
+        assert_eq!(gb.inspect().peek(0xa000), 12);
         assert_eq!(gb.inspect().peek(0xd000), 6);
         for (addr, expected) in [(0xcfff, [3, 4]), (0xefff, [3, 4]), (0xfdff, [9, 10])] {
             let mut out = [0; 2];

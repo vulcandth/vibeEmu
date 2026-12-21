@@ -168,6 +168,10 @@ the buffer API for checkpoints.
 | Link, audio and debugger | Keeps endpoint, audio connection, observers and watchpoint rules | Same as soft reset | Restores the saved portable link stub. Keeps current audio connection, CPU, trace and serial observers and watchpoint rules. External link sessions reject checkpoint operations. |
 | SGB display | Preserves command-host mode or borrowed border | Same as soft reset | Validates host mode and restores saved display state |
 
+Use `restart_game()` for a player’s **Restart** command. It resets the
+mapper controls and preserves SRAM and RTC. With an installed boot image
+it runs the firmware again. Without one it restarts at `$0100`.
+
 A one-shot SGB scanline observation ends on reset or restore. Clocks, frame
 numbers and PC can move backward when a checkpoint is installed. Save buffers
 include a host creation timestamp. Use `save_state_at` with a fixed timestamp

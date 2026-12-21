@@ -84,8 +84,8 @@ the built-in animation and still honor configured files.
 A compatible cartridge supplies its own Super Game Boy border and palettes.
 **CGB + initial SGB border** keeps that border during Game Boy Color play.
 
-Soft reset keeps the cartridge's mapper settings. Power-on reset restores
-the startup banks and mapper controls. Both preserve battery RAM and the clock.
+**Reset** restores the startup banks and cartridge controls. Battery RAM and
+the clock survive. With boot disabled, execution resumes at `$0100`.
 
 ## Moving saves between emulators
 

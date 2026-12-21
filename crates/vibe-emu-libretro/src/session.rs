@@ -141,11 +141,7 @@ impl Session {
 
     pub fn reset(&mut self) {
         self.memory.import(&mut self.gb);
-        if self.gb.has_boot_rom() {
-            self.gb.reset_power_on();
-        } else {
-            self.gb.reset();
-        }
+        self.gb.restart_game();
         self.overshoot = 0;
         self.after_restart();
     }

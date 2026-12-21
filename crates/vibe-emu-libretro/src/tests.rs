@@ -387,3 +387,27 @@ fn fallback_audio_and_player_ports_work_without_extension_callbacks() {
     });
     assert_eq!(SUM.get(), 2);
 }
+
+#[test]
+fn skipping_firmware_still_resets_the_mapper_before_entering_the_game() {
+    let mut rom = vec![0; 0x10000];
+    rom[0x100..0x103].copy_from_slice(&[0xc3, 0, 0x40]); // JP $4000
+    rom[0x147] = 0x1b; // MBC5, RAM and battery
+    rom[0x148] = 1;
+    rom[0x149] = 3;
+    // Record the bank that the entry point reached. Bank 1 switches to
+    // bank 2, where execution stays until the frontend resets the game.
+    for (base, value) in [(0x4000, 1), (0x8000, 2)] {
+        rom[base..base + 10].copy_from_slice(&[0x3e, value, 0xea, 0, 0xc1, 0x3e, 2, 0xea, 0, 0x20]);
+    }
+    rom[0x800a..0x800c].copy_from_slice(&[0x18, 0xfe]);
+    let mut session = Session::new(&rom, options(EmulationMode::ForceDmg)).unwrap();
+    let (work, size) = session.memory.get(SYSTEM);
+    assert!(size > 0x100);
+    for _ in 0..2 {
+        session.run([Buttons::default(); 4], &mut Output::default());
+        // SAFETY: System RAM covers $C100 and the allocation is stable.
+        assert_eq!(unsafe { *work.cast::<u8>().add(0x100) }, 1);
+        session.reset();
+    }
+}

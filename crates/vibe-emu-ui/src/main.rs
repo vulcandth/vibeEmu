@@ -715,11 +715,7 @@ fn run_emulator_thread(
                     info!("[reset] emu-thread reset start");
                     if let Ok(mut gb) = gb.lock() {
                         input_queue.apply_all(&mut gb);
-                        if gb.has_boot_rom() {
-                            gb.reset_power_on();
-                        } else {
-                            gb.reset();
-                        }
+                        gb.restart_game();
                         schedule = None;
                         drop(gb);
                         if paused {

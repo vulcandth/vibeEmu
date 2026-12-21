@@ -191,11 +191,7 @@ impl EmulatorHandle {
         self.disconnect_link();
         // Start with fresh paper on reset. The player reapplies its device.
         self.disable_printer();
-        if self.gb.has_boot_rom() {
-            self.gb.reset_power_on();
-        } else {
-            self.gb.reset();
-        }
+        self.gb.restart_game();
 
         self.audio = self.gb.enable_audio(44_100);
         self.set_dmg_palette(self.dmg_palette);

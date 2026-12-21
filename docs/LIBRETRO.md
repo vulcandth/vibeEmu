@@ -51,6 +51,7 @@ It cannot run `.gba` files.
 ## Saves
 
 RetroArch manages battery RAM, the cartridge clock and save states.
+**Restart** restores the initial cartridge banks and retains battery RAM and the clock.
 Look in **Settings → Directory** for the save folders.
 Back up the battery save before you load an earlier state.
 A state includes the cartridge RAM and clock at the time of capture.
