@@ -36,6 +36,7 @@ mod window_sizing;
 mod workspace;
 use vibe_emu_frontend::{Action, SettingsCategory as OptionsTab, Workspace};
 mod input_timing;
+use input_timing::{InputFrame, Speed};
 mod keybinds;
 mod keyboard;
 mod network_link;
@@ -58,7 +59,6 @@ use vibe_emu_mobile::{MobileAdapter, MobileAdapterDevice, MobileLinkPort};
 #[cfg(not(target_os = "android"))]
 use gilrs::{Axis as GamepadAxis, Button as GamepadButton, GamepadId, Gilrs};
 
-use crossbeam_channel as cb;
 use keybinds::{KeyBindings, RebindTarget};
 use network_link::{LinkCommand, LinkEvent};
 use ui::debugger::{BreakpointSpec, DebuggerPauseReason, DebuggerState};
@@ -69,7 +69,7 @@ use ui_config::{
 };
 
 const MAX_RECENT_ROMS: usize = 10;
-const GB_FPS: f64 = 59.7275;
+const GB_FPS: f64 = input_timing::frame_rate(4_194_304);
 const FRAME_TIME: Duration = Duration::from_nanos((1e9_f64 / GB_FPS) as u64);
 const APP_NAME: &str = "vibeEmu";
 const APP_VERSION: &str = env!("CARGO_PKG_VERSION");
@@ -547,10 +547,27 @@ fn create_machine(cart: Option<Cartridge>, config: &LoadConfig) -> Result<Box<Ga
 // including in debug builds, and transfer only boxed ownership to the UI.
 const ROM_LOADER_STACK_SIZE: usize = 16 * 1024 * 1024;
 
+/// Small values needed by the player and Settings without waiting for
+/// the emulation thread. Clock and SGB host type are fixed until ROM load.
 #[derive(Clone, Copy)]
-struct Speed {
-    factor: f32,
-    fast: bool,
+struct Console {
+    fps: f64,
+    dmg_palette: [u32; 4],
+    tracking_ram_writes: bool,
+    #[cfg(not(target_os = "android"))]
+    multiplayer: bool,
+}
+
+impl Console {
+    fn from_machine(gb: &GameBoy) -> Self {
+        Self {
+            fps: input_timing::frame_rate(gb.model().clock_hz()),
+            dmg_palette: gb.inspect().dmg_palette(),
+            tracking_ram_writes: gb.inspect().tracking_ram_writes(),
+            #[cfg(not(target_os = "android"))]
+            multiplayer: gb.inspect().sgb().is_some_and(|sgb| sgb.command_host),
+        }
+    }
 }
 
 enum EmuCommand {
@@ -567,7 +584,13 @@ enum EmuCommand {
     EndCapture,
     LiveEvents(Option<recorder::Live>),
     AudioMonitor(Option<[bool; 4]>),
-    Reset,
+    Inspect {
+        memory: bool,
+        reply: mpsc::Sender<UiSnapshot>,
+    },
+    Reset {
+        if_paused: DebuggerPauseReason,
+    },
     SetSpeed(Speed),
     UpdateInput {
         state: u8,
@@ -580,16 +603,9 @@ enum EmuCommand {
 
 use vibe_emu_core::debug::Register as RegisterId;
 
-enum EmuEvent {
-    Frame(Vec<u32>),
-    Stopped(DebuggerPauseReason),
-}
-
 struct EmuThreadChannels {
     rx: mpsc::Receiver<EmuCommand>,
-    frame_tx: cb::Sender<EmuEvent>,
-    frame_pool_tx: cb::Sender<Vec<u32>>,
-    frame_pool_rx: cb::Receiver<Vec<u32>>,
+    frames: display::Frames,
 }
 
 fn poll_frame_commands(
@@ -623,16 +639,12 @@ fn run_emulator_thread(
         slave_ready,
         timestamp: link_timestamp,
     } = signals;
-    let EmuThreadChannels {
-        rx,
-        frame_tx,
-        frame_pool_tx,
-        frame_pool_rx,
-    } = channels;
+    let EmuThreadChannels { rx, frames } = channels;
+    let mut frame_buf = Vec::new();
 
     let mut paused = initial_paused;
     let mut suspended = false;
-    let mut next_frame = Instant::now() + FRAME_TIME;
+    let mut schedule: Option<InputFrame> = None;
     let mut execution = execution::Execution::default();
     let mut capture: Option<recorder::Recorder> = None;
     let mut live: Option<recorder::Recorder> = None;
@@ -652,7 +664,7 @@ fn run_emulator_thread(
                     // Native window activation can briefly leave all viewports
                     // unfocused. Preserve the run target and any recording.
                     suspended = value;
-                    next_frame = Instant::now() + FRAME_TIME;
+                    schedule = None;
                 }
                 EmuCommand::SetPaused(p) => {
                     debug!("[emu] SetPaused({p})");
@@ -661,7 +673,7 @@ fn run_emulator_thread(
                         session.finish();
                     }
                     execution.cancel();
-                    next_frame = Instant::now() + FRAME_TIME;
+                    schedule = None;
                 }
                 EmuCommand::Run(run, mode) => {
                     if let Some(session) = capture.take() {
@@ -672,7 +684,7 @@ fn run_emulator_thread(
                         capture = Some(recorder::Recorder::new(plan));
                     }
                     paused = false;
-                    next_frame = Instant::now() + FRAME_TIME;
+                    schedule = None;
                 }
                 EmuCommand::EndCapture => {
                     if let Some(session) = capture.take()
@@ -680,10 +692,15 @@ fn run_emulator_thread(
                     {
                         paused = true;
                         execution.cancel();
-                        let _ = frame_tx.send(EmuEvent::Stopped(DebuggerPauseReason::Capture));
+                        frames.stop(DebuggerPauseReason::Capture);
                     }
                 }
                 EmuCommand::LiveEvents(feed) => live = feed.map(recorder::Recorder::live),
+                EmuCommand::Inspect { memory, reply } => {
+                    if let Ok(gb) = gb.lock() {
+                        let _ = reply.send(UiSnapshot::capture(&gb, paused, memory));
+                    }
+                }
                 EmuCommand::AudioMonitor(muted) => {
                     if let Ok(mut gb) = gb.lock() {
                         gb.set_audio_monitor(muted);
@@ -705,7 +722,7 @@ fn run_emulator_thread(
                                     );
                                 }
                                 input_queue = input_timing::InputQueue::default();
-                                next_frame = Instant::now() + FRAME_TIME;
+                                schedule = None;
                             }
                             result
                         }
@@ -713,7 +730,7 @@ fn run_emulator_thread(
                     };
                     let _ = reply.send(result);
                 }
-                EmuCommand::Reset => {
+                EmuCommand::Reset { if_paused } => {
                     capture = None;
                     live = None;
                     execution.cancel();
@@ -725,10 +742,10 @@ fn run_emulator_thread(
                         } else {
                             gb.reset();
                         }
-                        next_frame = Instant::now() + FRAME_TIME;
+                        schedule = None;
+                        drop(gb);
                         if paused {
-                            let _ =
-                                frame_tx.try_send(EmuEvent::Stopped(DebuggerPauseReason::Manual));
+                            frames.stop(if_paused);
                         }
                         info!("[reset] emu-thread reset complete");
                     } else {
@@ -737,8 +754,7 @@ fn run_emulator_thread(
                 }
                 EmuCommand::SetSpeed(s) => {
                     speed = s;
-                    next_frame = Instant::now()
-                        + Duration::from_secs_f64(1.0 / (GB_FPS * speed.factor as f64));
+                    schedule = None;
                 }
                 EmuCommand::UpdateInput { state, at } => {
                     input_queue.push(at, state);
@@ -764,54 +780,43 @@ fn run_emulator_thread(
             if let Ok(mut gb) = gb.lock() {
                 input_queue.apply_all(&mut gb);
             }
-            std::thread::sleep(Duration::from_millis(10));
+            // While idle there is no deadline. Wake on the next command,
+            // including resume, input, save, reset and shutdown.
+            let Ok(command) = rx.recv() else { return };
+            deferred_commands.push_back(command);
             continue;
         }
 
-        let clock_hz = gb
-            .lock()
-            .map(|gb| gb.model().clock_hz())
-            .unwrap_or(4_194_304);
-        let frame_duration =
-            Duration::from_secs_f64(70_224.0 / (f64::from(clock_hz) * speed.factor as f64));
-        let input_frame = input_timing::InputFrame {
-            start: next_frame - frame_duration,
-            duration: frame_duration,
-            fast: speed.fast,
-        };
-
-        if !speed.fast {
-            let now = Instant::now();
-            if now < next_frame {
-                std::thread::sleep(next_frame - now);
+        // A loaded machine's clock is fixed until a resume or speed change.
+        // Keep the same deadline across inspector commands and timestamped
+        // input. A single debugger frame never needs to wait on playback.
+        let input_frame = *schedule.get_or_insert_with(|| {
+            let hz = gb
+                .lock()
+                .map(|gb| gb.model().clock_hz())
+                .unwrap_or(4_194_304);
+            let rate = if execution.stepping_frame() {
+                Speed::Unlimited
+            } else {
+                speed
+            };
+            InputFrame::new(Instant::now(), hz, rate)
+        });
+        match input_frame.wait(&rx) {
+            Ok(Some(command)) => {
+                deferred_commands.push_back(command);
+                continue;
             }
-
-            // Advance next_frame by the frame duration, keeping a fixed schedule.
-            // Allow catching up from small delays (up to ~3 frames behind) naturally,
-            // only reset if we fall too far behind to prevent runaway catch-up.
-            next_frame += frame_duration;
-            let max_behind = frame_duration * 3;
-            if next_frame + max_behind < Instant::now() {
-                next_frame = Instant::now();
-            }
-        } else {
-            // Fast forward: run as fast as possible, reset timing when we exit fast mode
-            next_frame = Instant::now() + frame_duration;
+            Err(_) => return,
+            Ok(None) => {}
         }
-        // Include transitions received during the pacing sleep. Their host
-        // timestamps locate them within the frame about to be emulated.
+        // Service a pause or reset received in the last sleep before
+        // executing any more instructions.
         poll_frame_commands(&rx, &mut deferred_commands, &mut input_queue);
-
         if !deferred_commands.is_empty() {
-            // Dispatch a pause requested during the pacing sleep before advancing.
-            // Keep the original deadline for inspector and controller changes.
-            next_frame -= frame_duration;
             continue;
         }
-
-        let mut frame_buf = frame_pool_rx
-            .try_recv()
-            .unwrap_or_else(|_| vec![0u32; 160 * 144]);
+        schedule = Some(input_frame.next(Instant::now()));
 
         let mut pause_event = None;
 
@@ -916,25 +921,20 @@ fn run_emulator_thread(
                     && session.finish()
                     && pause_event.is_none()
                 {
-                    pause_event = Some(EmuEvent::Stopped(DebuggerPauseReason::Capture));
+                    pause_event = Some(DebuggerPauseReason::Capture);
                 }
             }
-            gb.frame(FrameSource::Display).copy_to(&mut frame_buf);
+            if pause_event.is_none() {
+                gb.frame(FrameSource::Display).copy_to(&mut frame_buf);
+            }
         }
 
-        if let Some(event) = pause_event {
+        if let Some(reason) = pause_event {
             paused = true;
             execution.cancel();
-            let _ = frame_pool_tx.try_send(frame_buf);
-            let _ = frame_tx.send(event);
-            continue;
-        }
-
-        if let Err(error) = frame_tx.try_send(EmuEvent::Frame(frame_buf))
-            && let EmuEvent::Frame(frame) = error.into_inner()
-        {
-            // Fast-forward can outrun presentation. Reuse the skipped frame.
-            let _ = frame_pool_tx.try_send(frame);
+            frames.stop(reason);
+        } else {
+            frames.publish(&mut frame_buf, speed.accelerated());
         }
     }
 }
@@ -945,8 +945,7 @@ struct VibeEmuApp {
     states: save_states::StateUi,
     gb: Arc<Mutex<Box<GameBoy>>>,
     emu_tx: mpsc::Sender<EmuCommand>,
-    frame_rx: cb::Receiver<EmuEvent>,
-    frame_pool_tx: cb::Sender<Vec<u32>>,
+    frames: display::Frames,
     _audio_stream: Option<cpal::Stream>,
 
     sound_enabled: Arc<AtomicBool>,
@@ -963,6 +962,7 @@ struct VibeEmuApp {
     joypad_state: u8,
     sgb_joypad_states: [u8; 3],
     fast_forward: bool,
+    console: Console,
     pending_rom_load: Option<std::path::PathBuf>,
 
     #[cfg(not(target_os = "android"))]
@@ -1000,6 +1000,7 @@ struct VibeEmuApp {
     analysis: analysis::Analysis,
     sound: sound::Viewer,
     debugger_snapshot: Option<Arc<UiSnapshot>>,
+    inspection: develop::Inspection,
     debugger_state: DebuggerState,
     add_breakpoint_input: String,
     goto_disasm_input: String,
@@ -1049,8 +1050,7 @@ impl VibeEmuApp {
         cc: &eframe::CreationContext<'_>,
         gb: Arc<Mutex<Box<GameBoy>>>,
         emu_tx: mpsc::Sender<EmuCommand>,
-        frame_rx: cb::Receiver<EmuEvent>,
-        frame_pool_tx: cb::Sender<Vec<u32>>,
+        frames: display::Frames,
         rom_path: Option<std::path::PathBuf>,
         keybinds: KeyBindings,
         keybinds_path: std::path::PathBuf,
@@ -1083,6 +1083,9 @@ impl VibeEmuApp {
         audio_controls.set(ui_config.preferences.volume, ui_config.preferences.mono);
         // An offscreen test context has no native window or host devices.
         let native = cc.winit_window().is_some();
+        if native {
+            frames.connect(&cc.egui_ctx);
+        }
         let audio_stream = if native && let Ok(mut gb_lock) = gb.lock() {
             audio::start_stream(
                 &mut gb_lock,
@@ -1099,20 +1102,22 @@ impl VibeEmuApp {
         {
             gb.set_dmg_palette(palette);
         }
-        let framebuffer = gb
+        let (console, framebuffer) = gb
             .lock()
             .map(|gb| {
-                gb.frame(FrameSource::Display)
-                    .contiguous_pixels()
-                    .unwrap()
-                    .to_vec()
+                (
+                    Console::from_machine(&gb),
+                    gb.frame(FrameSource::Display)
+                        .contiguous_pixels()
+                        .unwrap()
+                        .to_vec(),
+                )
             })
-            .unwrap_or_else(|_| vec![0; 160 * 144]);
+            .expect("the emulator must be available at startup");
         let mut app = Self {
             gb,
             emu_tx,
-            frame_rx,
-            frame_pool_tx,
+            frames,
             _audio_stream: audio_stream,
 
             sound_enabled,
@@ -1132,6 +1137,7 @@ impl VibeEmuApp {
             joypad_state: 0xFF,
             sgb_joypad_states: [0xff; 3],
             fast_forward: false,
+            console,
             pending_rom_load: None,
 
             #[cfg(not(target_os = "android"))]
@@ -1165,6 +1171,7 @@ impl VibeEmuApp {
             analysis: Default::default(),
             sound: Default::default(),
             debugger_snapshot: None,
+            inspection: Default::default(),
             debugger_state: DebuggerState::default(),
             add_breakpoint_input: String::new(),
             goto_disasm_input: String::new(),
@@ -1272,62 +1279,52 @@ impl VibeEmuApp {
         self.save_ui_config();
     }
 
-    fn discard_frames(&self) {
-        for event in self.frame_rx.try_iter() {
-            if let EmuEvent::Frame(frame) = event {
-                let _ = self.frame_pool_tx.try_send(frame);
-            }
-        }
-    }
-
-    fn poll_frames(&mut self) {
+    /// Return the count of emulated frames, even when only one was painted.
+    fn poll_frames(&mut self) -> u64 {
         if self.current_rom_path.is_none() {
-            self.discard_frames();
-            return;
+            self.frames.discard();
+            return 0;
         }
-        while let Ok(evt) = self.frame_rx.try_recv() {
-            match evt {
-                EmuEvent::Frame(mut frame) => {
-                    self.screen.swap(&mut frame);
-                    let _ = self.frame_pool_tx.try_send(frame);
-                    self.frame_count_since_update += 1;
-                }
-                EmuEvent::Stopped(reason) => {
-                    self.note_debugger_stop(reason);
-                    if let Ok(gb) = self.gb.lock() {
-                        self.screen.refresh(&gb);
-                        self.debugger_snapshot = Some(Arc::new(UiSnapshot::from_gb(&gb, true)));
-                    }
-                    if let Some(link) = &self.link {
-                        let _ = link.commands.send(LinkCommand::NotifyPause);
-                    }
-                }
+        let (count, stop) = self.frames.receive(&mut self.screen);
+        self.frame_count_since_update += count;
+        if let Some(reason) = stop {
+            self.note_debugger_stop(reason);
+            if let Ok(gb) = self.gb.lock() {
+                self.screen.refresh(&gb);
+                self.debugger_snapshot = Some(Arc::new(UiSnapshot::from_gb(&gb, true)));
+            }
+            if let Some(link) = &self.link {
+                let _ = link.commands.send(LinkCommand::NotifyPause);
             }
         }
 
         self.poll_link_events();
 
         self.update_frame_rate(Instant::now());
+        count
+    }
+
+    fn reset_frame_rate(&mut self, now: Instant) {
+        self.current_fps = 0.;
+        self.frame_count_since_update = 0;
+        self.last_fps_update = now;
     }
 
     fn update_frame_rate(&mut self, now: Instant) {
         let elapsed = now.duration_since(self.last_fps_update);
         if self.paused || self.focus_paused || self.loading.is_some() {
-            self.current_fps = 0.0;
-        } else if elapsed >= Duration::from_secs(1) {
+            self.reset_frame_rate(now);
+        } else if elapsed >= Duration::from_millis(500) {
             let sample = self.frame_count_since_update as f64 / elapsed.as_secs_f64();
-            // Seed the average from a full second of play. Time spent paused
-            // must not show up as dropped frames when the game resumes.
+            // Start a fresh sample when playback resumes or changes speed.
             self.current_fps = if self.current_fps == 0.0 {
                 sample
             } else {
-                self.current_fps * 0.7 + sample * 0.3
+                (self.current_fps + sample) * 0.5
             };
-        } else {
-            return;
+            self.frame_count_since_update = 0;
+            self.last_fps_update = now;
         }
-        self.frame_count_since_update = 0;
-        self.last_fps_update = now;
     }
 
     fn poll_link_events(&mut self) {
@@ -1356,17 +1353,22 @@ impl VibeEmuApp {
                         if !self.paused {
                             info!("Remote emulator paused - pausing local");
                             self.paused = true;
+                            self.debugger_state
+                                .set_pause_reason(DebuggerPauseReason::Remote);
                             let _ = self.emu_tx.send(EmuCommand::SetPaused(true));
                         }
                     }
                     LinkEvent::RemoteResumed => {
                         if self.paused
+                            && self.debugger_state.pause_reason()
+                                == Some(DebuggerPauseReason::Remote)
                             && self.loading.is_none()
                             && self.problem.is_none()
                             && self.quit == rom::Quit::Idle
                         {
                             info!("Remote emulator resumed - resuming local");
                             self.paused = false;
+                            self.debugger_state.resume();
                             let _ = self.emu_tx.send(EmuCommand::SetPaused(false));
                         }
                     }
@@ -1450,23 +1452,17 @@ impl eframe::App for VibeEmuApp {
         }
         #[cfg(target_os = "macos")]
         self.handle_native_commands(ctx);
+        // A key pressed as a breakpoint arrives should act on the stop,
+        // not replace it with a manual pause or lose the resume command.
+        self.poll_frames();
         self.handle_input(ctx);
         self.handle_file_drop(ctx);
         let previous_dimensions = self.frame_dimensions();
         self.poll_rom_change(ctx);
         self.poll_state_operation();
         self.handle_close_request(ctx);
-        self.poll_frames();
         self.analysis.poll(ctx, &mut self.debugger_state);
-        // Use the same passive CPU, bus and LCD state in every inspector.
-        // A busy worker can defer a refresh without stalling the UI.
-        if self.current_rom_path.is_some() && self.debug_menu_visible() {
-            if let Ok(gb) = self.gb.try_lock() {
-                self.debugger_snapshot = Some(Arc::new(UiSnapshot::from_gb(&gb, self.paused)));
-            } else {
-                ctx.request_repaint_after(Duration::from_millis(16));
-            }
-        }
+        self.refresh_inspectors(ctx);
         self.audio_controls.suppress(
             self.paused
                 || self.focus_paused
@@ -1492,8 +1488,11 @@ impl eframe::App for VibeEmuApp {
             // A minimized root may skip drawing but still needs to collect a
             // battery-flush acknowledgement and finish a pending OS close.
             ctx.request_repaint_after(Duration::from_millis(16));
-        } else if !self.paused && !self.focus_paused {
-            ctx.request_repaint();
+        } else if (!self.paused && !self.focus_paused) || self.link.is_some() {
+            // A link peer can resume us even when the CPU is stopped.
+            // Frames wake the player. Keep polling controllers and link
+            // commands when playing slowly or restoring a hidden window.
+            ctx.request_repaint_after(Duration::from_millis(50));
         }
     }
 
@@ -1745,7 +1744,8 @@ fn main() {
         };
         let mut last_number = None;
         let target_frames = if let Some(s) = args.seconds {
-            let frames = (s as f64 * f64::from(gb.model().clock_hz()) / 70_224.0).ceil() as usize;
+            let frames =
+                (s as f64 * input_timing::frame_rate(gb.model().clock_hz())).ceil() as usize;
             info!("Running headless for {s} seconds (~{frames} frames)");
             frames
         } else {
@@ -1786,19 +1786,11 @@ fn main() {
     let link_signals = network_link::Signals::default();
 
     let (to_emu_tx, to_emu_rx) = mpsc::channel();
-    let (from_emu_frame_tx, from_emu_frame_rx) = cb::bounded(3);
-    let (frame_pool_tx, frame_pool_rx) = cb::bounded::<Vec<u32>>(4);
-    for _ in 0..4 {
-        let _ = frame_pool_tx.send(vec![0u32; 160 * 144]);
-    }
-
+    let frames = display::Frames::default();
+    let worker_frames = frames.clone();
     let emu_gb = Arc::clone(&gb);
-    let speed = Speed {
-        factor: 1.0,
-        fast: false,
-    };
+    let speed = Speed::Percent(ui_config.preferences.speed_percent);
     let initial_paused = args.debug || rom_path.is_none() || initial_error.is_some();
-    let frame_pool_tx_clone = frame_pool_tx.clone();
     let emu_signals = link_signals.clone();
 
     let _emu_handle = thread::Builder::new()
@@ -1811,9 +1803,7 @@ fn main() {
                 initial_paused,
                 EmuThreadChannels {
                     rx: to_emu_rx,
-                    frame_tx: from_emu_frame_tx,
-                    frame_pool_tx,
-                    frame_pool_rx,
+                    frames: worker_frames,
                 },
                 emu_signals,
             );
@@ -1981,8 +1971,7 @@ fn main() {
                 cc,
                 gb,
                 to_emu_tx,
-                from_emu_frame_rx,
-                frame_pool_tx_clone,
+                frames,
                 rom_path_clone,
                 keybinds,
                 keybinds_path,
@@ -2001,6 +1990,10 @@ fn main() {
             }
             app.problem = initial_error;
             app.paused = initial_paused;
+            if args.debug && app.current_rom_path.is_some() {
+                app.debugger_state
+                    .set_pause_reason(DebuggerPauseReason::Inspection);
+            }
             Ok(Box::new(app))
         }),
     ) {
@@ -2200,7 +2193,10 @@ mod tests {
         let at = std::time::Instant::now();
         tx.send(EmuCommand::UpdateInput { state: 0xFE, at })
             .unwrap();
-        tx.send(EmuCommand::Reset).unwrap();
+        tx.send(EmuCommand::Reset {
+            if_paused: super::DebuggerPauseReason::Inspection,
+        })
+        .unwrap();
         tx.send(EmuCommand::UpdateInput { state: 0xFD, at })
             .unwrap();
         let mut deferred = std::collections::VecDeque::new();
@@ -2210,7 +2206,10 @@ mod tests {
         gb.edit().write(0xff00, 0x20).unwrap();
         input.apply_all(&mut gb);
         assert_eq!(gb.inspect().peek(0xff00) & 0xF, 0xE);
-        assert!(matches!(deferred.pop_front(), Some(EmuCommand::Reset)));
+        assert!(matches!(
+            deferred.pop_front(),
+            Some(EmuCommand::Reset { .. })
+        ));
         assert!(matches!(
             deferred.pop_front(),
             Some(EmuCommand::UpdateInput { state: 0xFD, .. })

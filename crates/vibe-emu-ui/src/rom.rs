@@ -200,15 +200,13 @@ impl VibeEmuApp {
     }
 
     fn clear_session(&mut self) {
-        self.discard_frames();
+        self.frames.discard();
         self.memory = Default::default();
         self.states = Default::default();
         self.last_screenshot = None;
         self.sound = Default::default();
         self.clear_debug_history();
-        self.current_fps = 0.0;
-        self.last_fps_update = Instant::now();
-        self.frame_count_since_update = 0;
+        self.reset_frame_rate(Instant::now());
     }
 
     fn install_rom(&mut self, loaded: Loaded) {
@@ -233,6 +231,7 @@ impl VibeEmuApp {
             machine.replace_link(gb.take_link());
             machine.set_watchpoints(self.watchpoints.points());
             self.ui_config.exceptions.install(&mut machine);
+            self.console = Console::from_machine(&machine);
             *gb = machine;
             self._audio_stream = audio::start_stream(
                 &mut gb,

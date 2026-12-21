@@ -104,6 +104,23 @@ pub(super) fn tour_with(mut screen: Desktop, mut take: impl FnMut(&mut Desktop, 
     screen.label("Step over");
     take(&mut screen, "develop");
 
+    // Show both the global routine name and a local branch in the
+    // retained listing. The register panel still reports the real PC.
+    assert!(
+        screen
+            .app
+            .debugger_state
+            .goto_address("01FC", screen.app.debugger_snapshot.as_ref().unwrap())
+    );
+    screen.settle();
+    screen.key(egui::Key::F9);
+    screen.app.current_fps = GB_FPS;
+    screen.app.refresh_inspectors(&screen.ctx);
+    screen.settle();
+    screen.single_line("Running · Listing frozen");
+    take(&mut screen, "develop-running");
+    screen.stop(DebuggerPauseReason::Manual);
+    screen.settle();
     screen.click("Profiler");
     screen.click("Timing");
     screen.click("Address or symbol");
@@ -520,7 +537,17 @@ pub(super) fn compact_with(mut s: Desktop, mut take: impl FnMut(&mut Desktop, &s
         if name == "debugger" {
             s.single_line("Byte colors");
         }
+        s.single_line("Columns");
         take(&mut s, name);
+        if name == "debugger" {
+            s.click("Columns");
+            s.click("Address");
+            s.click("Instruction bytes");
+            s.single_line("Value hints");
+            take(&mut s, "debugger-columns");
+            s.click("Show all");
+            s.key(egui::Key::Escape);
+        }
     }
     s.app.show_debugger = false;
     s.view = View::Tool(Panel::Sound);

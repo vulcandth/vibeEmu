@@ -88,7 +88,7 @@ fn run_to(gb: &mut GameBoy, query: &str) {
     }
     execution.update(points);
     for _ in 0..100 {
-        if let Some(EmuEvent::Stopped(reason)) = execution.slice(gb, 4096).1 {
+        if let Some(reason) = execution.slice(gb, 4096).1 {
             assert!(
                 matches!(reason, DebuggerPauseReason::Breakpoint { .. }),
                 "{query}: {reason:?}"
@@ -147,9 +147,9 @@ fn command_rom_matches_bgb_registers_mapping_and_responsible_instructions() {
                 gb.set_watchpoints(vec![rule]);
                 let (_, stop) = Execution::default().slice(&mut gb, 128);
                 assert!(
-                    matches!(stop, Some(EmuEvent::Stopped(DebuggerPauseReason::Watchpoint {
+                    matches!(stop, Some(DebuggerPauseReason::Watchpoint {
                     id: 33, trigger: t, addr, pc, ..
-                })) if t == trigger && addr == address && pc == hex_word(origin)),
+                }) if t == trigger && addr == address && pc == hex_word(origin)),
                     "{query}"
                 );
                 assert_eq!(state(&gb), expected(after), "{query} after");
@@ -234,27 +234,7 @@ impl Session {
             .load_symbols_for_rom_path(s.app.current_rom_path.as_deref());
         s.stop(DebuggerPauseReason::Manual);
         s.settle();
-        let (pool, frame_pool_rx) = cb::bounded(4);
-        s.app.frame_pool_tx = pool.clone();
-        let channels = EmuThreadChannels {
-            rx: std::mem::replace(&mut s.commands, mpsc::channel().1),
-            frame_tx: s.replies.clone(),
-            frame_pool_tx: pool,
-            frame_pool_rx,
-        };
-        let machine = Arc::clone(&s.app.gb);
-        let worker = thread::spawn(move || {
-            run_emulator_thread(
-                machine,
-                Speed {
-                    factor: 1.,
-                    fast: false,
-                },
-                true,
-                channels,
-                Default::default(),
-            );
-        });
+        let worker = s.spawn_worker();
         Self {
             screen: s,
             worker: Some(worker),
@@ -412,6 +392,85 @@ fn disassembly_navigation_survives_worker_steps_without_capturing_live_input() {
         assert!(!s.screen.app.paused);
         assert!(!s.screen.ctx.egui_wants_keyboard_input());
     }
+}
+
+#[test]
+fn a_reset_keeps_the_source_of_a_pause_and_discards_the_old_breakpoint_location() {
+    use DebuggerPauseReason::*;
+    for (reason, expected) in [
+        (Manual, Manual),
+        (Remote, Remote),
+        (Fault, Inspection),
+        (
+            Breakpoint {
+                bank: BankMatch::Rom(0),
+                addr: 0x0180,
+            },
+            Inspection,
+        ),
+    ] {
+        let mut session = Session::new("0180");
+        let s = &mut session.screen;
+        s.stop(reason);
+        s.app.dispatch_action(&s.ctx, Action::Reset);
+        let deadline = Instant::now() + Duration::from_secs(5);
+        while s.app.debugger_snapshot.is_none() {
+            s.app.poll_frames();
+            assert!(
+                Instant::now() < deadline,
+                "worker did not acknowledge reset"
+            );
+            thread::sleep(Duration::from_millis(1));
+        }
+        assert_eq!(s.app.debugger_snapshot.as_ref().unwrap().cpu.pc, 0x100);
+        assert_eq!(s.app.debugger_state.pause_reason(), Some(expected));
+        s.settle();
+        let picture = s.image_rect(|r| r.width() >= 160.0 && r.height() >= 144.0);
+        s.click_at(picture.center());
+        assert_eq!(s.app.paused, matches!(reason, Manual | Remote));
+    }
+}
+
+#[test]
+fn clicking_the_game_runs_through_the_current_breakpoint_and_stops_at_the_next_access() {
+    let mut s = Session::new("0161");
+    for addr in ["0161", "0180"] {
+        s.select(addr);
+        s.screen.key(Key::F2);
+    }
+    s.screen.key(Key::F9);
+    assert!(matches!(
+        s.wait(),
+        DebuggerPauseReason::Breakpoint { addr: 0x180, .. }
+    ));
+    s.check("0180");
+    s.screen
+        .app
+        .gb
+        .lock()
+        .unwrap()
+        .set_watchpoints(vec![watch("C000/02/w")]);
+    let game = s
+        .screen
+        .image_rect(|r| r.width() >= 160.0 && r.height() >= 144.0);
+    s.screen.click_at(game.center());
+    // The fixture calls Outer twice. Ignore only the instruction we're
+    // leaving. A second visit to the same address must still break.
+    assert!(matches!(
+        s.wait(),
+        DebuggerPauseReason::Breakpoint { addr: 0x180, .. }
+    ));
+    assert_eq!(s.screen.app.gb.lock().unwrap().inspect().cpu().b, 1);
+    s.screen.click_at(game.center());
+    assert!(matches!(
+        s.wait(),
+        DebuggerPauseReason::Watchpoint {
+            addr: 0xc000,
+            value: Some(2),
+            ..
+        }
+    ));
+    s.check("0170");
 }
 
 #[test]

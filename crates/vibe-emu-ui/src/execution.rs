@@ -37,12 +37,24 @@ impl Execution {
         self.points.refresh(&self.run);
     }
 
+    pub fn stepping_out(&self) -> bool {
+        self.run.unwind.is_some()
+    }
+
+    pub fn stepping_frame(&self) -> bool {
+        self.frame
+    }
+
     pub fn cancel(&mut self) {
         self.begin(DebugRun::default(), false);
     }
 
-    pub fn slice(&mut self, gb: &mut GameBoy, budget: u64) -> (RunResult, Option<EmuEvent>) {
-        let stepping_out = self.run.unwind.is_some();
+    pub fn slice(
+        &mut self,
+        gb: &mut GameBoy,
+        budget: u64,
+    ) -> (RunResult, Option<DebuggerPauseReason>) {
+        let stepping_out = self.stepping_out();
         let result = self.run.slice(gb, budget, &self.points);
         let event = self.stop(gb, &result, stepping_out);
         (result, event)
@@ -58,39 +70,36 @@ impl Execution {
         result: &RunResult,
         sp: u16,
         effect: StackEffect,
-    ) -> Option<EmuEvent> {
-        let stepping_out = self.run.unwind.is_some();
+    ) -> Option<DebuggerPauseReason> {
+        let stepping_out = self.stepping_out();
         if stepping_out {
             self.run.track_stack(gb, sp, effect);
         }
         self.stop(gb, result, stepping_out)
     }
 
-    fn stop(&self, gb: &GameBoy, result: &RunResult, stepping_out: bool) -> Option<EmuEvent> {
+    fn stop(
+        &self,
+        gb: &GameBoy,
+        result: &RunResult,
+        stepping_out: bool,
+    ) -> Option<DebuggerPauseReason> {
         match &result.stop {
             RunStop::Breakpoint(point)
                 if Some(*point) == self.run.target
                     && (self.run.ignore_breaks
                         || self.points.matching(gb, point.address).is_none()) =>
             {
-                Some(EmuEvent::Stopped(DebuggerPauseReason::Step))
+                Some(DebuggerPauseReason::Step)
             }
-            RunStop::Breakpoint(point) => {
-                Some(EmuEvent::Stopped(DebuggerPauseReason::Breakpoint {
-                    bank: point.bank,
-                    addr: point.address,
-                }))
-            }
-            RunStop::Watchpoint(hit) if !self.run.ignore_breaks => {
-                Some(EmuEvent::Stopped(hit.into()))
-            }
-            RunStop::Fault => Some(EmuEvent::Stopped(DebuggerPauseReason::Fault)),
-            _ if stepping_out && self.run.unwind.is_none() => {
-                Some(EmuEvent::Stopped(DebuggerPauseReason::Step))
-            }
-            _ if self.frame && result.frames != 0 => {
-                Some(EmuEvent::Stopped(DebuggerPauseReason::Frame))
-            }
+            RunStop::Breakpoint(point) => Some(DebuggerPauseReason::Breakpoint {
+                bank: point.bank,
+                addr: point.address,
+            }),
+            RunStop::Watchpoint(hit) if !self.run.ignore_breaks => Some(hit.into()),
+            RunStop::Fault => Some(DebuggerPauseReason::Fault),
+            _ if stepping_out && self.run.unwind.is_none() => Some(DebuggerPauseReason::Step),
+            _ if self.frame && result.frames != 0 => Some(DebuggerPauseReason::Frame),
             _ => None,
         }
     }
@@ -123,6 +132,7 @@ impl VibeEmuApp {
         self.sync_breakpoints();
         self.value_editor = None;
         self.debugger_state.resume();
+        self.reset_frame_rate(Instant::now());
         self.paused = false;
         let _ = self.emu_tx.send(EmuCommand::Run(run, mode));
         if let Some(link) = &self.link {
@@ -131,9 +141,12 @@ impl VibeEmuApp {
     }
 
     pub(super) fn pause(&mut self) {
+        self.pause_for(DebuggerPauseReason::Manual);
+    }
+
+    pub(super) fn pause_for(&mut self, reason: DebuggerPauseReason) {
         self.paused = true;
-        self.debugger_state
-            .set_pause_reason(DebuggerPauseReason::Manual);
+        self.debugger_state.set_pause_reason(reason);
         let _ = self.emu_tx.send(EmuCommand::SetPaused(true));
         if let Some(link) = &self.link {
             let _ = link.commands.send(LinkCommand::NotifyPause);
@@ -231,8 +244,7 @@ impl VibeEmuApp {
         };
         gb.edit().jump(target);
         self.debugger_snapshot = Some(Arc::new(UiSnapshot::from_gb(&gb, true)));
-        self.debugger_state
-            .set_pause_reason(DebuggerPauseReason::Manual);
+        self.debugger_state.repositioned();
     }
 }
 
@@ -332,7 +344,7 @@ mod tests {
         for (b, bank) in [(3, BankMatch::Rom(0)), (4, BankMatch::Any)] {
             let hit = (0..10).find_map(|_| run.slice(&mut gb, 256).1).unwrap();
             assert!(
-                matches!(hit,EmuEvent::Stopped(DebuggerPauseReason::Breakpoint{bank:actual,addr:0x100}) if actual==bank)
+                matches!(hit,DebuggerPauseReason::Breakpoint{bank:actual,addr:0x100} if actual==bank)
             );
             assert_eq!(gb.inspect().cpu().b, b);
             assert_eq!(gb.elapsed_dots() - start, u64::from(b) * 16);
@@ -378,13 +390,13 @@ mod tests {
         let (result, event) = run.slice(&mut gb, 50);
         assert!(matches!(
             event,
-            Some(EmuEvent::Stopped(DebuggerPauseReason::Watchpoint {
+            Some(DebuggerPauseReason::Watchpoint {
                 id: 7,
                 addr: 0xc000,
                 trigger: WatchpointTrigger::Write,
                 pc: Some(0x101),
                 ..
-            }))
+            })
         ));
         assert_eq!(result.dots, 20);
     }
@@ -411,10 +423,7 @@ mod tests {
         let (_, event) = execution.slice(&mut gb, 128);
         assert!(matches!(
             event,
-            Some(EmuEvent::Stopped(DebuggerPauseReason::Breakpoint {
-                addr: 0x103,
-                ..
-            }))
+            Some(DebuggerPauseReason::Breakpoint { addr: 0x103, .. })
         ));
         let b = gb.inspect().cpu().b;
         execution.begin(
@@ -452,19 +461,13 @@ mod tests {
             false,
         );
         let (_, stop) = execution.slice(&mut gb, 64);
-        assert!(matches!(
-            stop,
-            Some(EmuEvent::Stopped(DebuggerPauseReason::Step))
-        ));
+        assert!(matches!(stop, Some(DebuggerPauseReason::Step)));
         assert_eq!(gb.inspect().cpu().pc, 0x102);
         execution.cancel();
         let (_, stop) = execution.slice(&mut gb, 64);
         assert!(matches!(
             stop,
-            Some(EmuEvent::Stopped(DebuggerPauseReason::Breakpoint {
-                addr: 0x101,
-                ..
-            }))
+            Some(DebuggerPauseReason::Breakpoint { addr: 0x101, .. })
         ));
     }
 
@@ -476,10 +479,7 @@ mod tests {
         for _ in 0..80 {
             let (result, stop) = execution.slice(&mut gb, 4096);
             if let Some(event) = stop {
-                assert!(matches!(
-                    event,
-                    EmuEvent::Stopped(DebuggerPauseReason::Frame)
-                ));
+                assert!(matches!(event, DebuggerPauseReason::Frame));
                 assert_eq!(result.frames, 1);
                 return;
             }

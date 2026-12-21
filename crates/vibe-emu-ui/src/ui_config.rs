@@ -165,6 +165,7 @@ impl WindowSize {
 #[serde(default)]
 pub struct UiConfig {
     pub debugger_colors: crate::ui::highlight::Colors,
+    pub disassembly_columns: crate::disassembly::Columns,
     pub exceptions: crate::exceptions::Choices,
     pub dmg_revision: u8,
     pub cgb_revision: u8,
@@ -193,6 +194,7 @@ impl Default for UiConfig {
     fn default() -> Self {
         Self {
             debugger_colors: crate::ui::highlight::Colors::default(),
+            disassembly_columns: Default::default(),
             exceptions: Default::default(),
             dmg_revision: 2,
             cgb_revision: 5,

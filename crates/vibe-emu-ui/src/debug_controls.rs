@@ -197,7 +197,8 @@ impl VibeEmuApp {
             && let Some(reason) = self.debugger_state.pause_reason()
         {
             let reason = match reason {
-                DebuggerPauseReason::Manual => String::new(),
+                DebuggerPauseReason::Manual | DebuggerPauseReason::Inspection => String::new(),
+                DebuggerPauseReason::Remote => "Paused by the link partner".to_owned(),
                 DebuggerPauseReason::Step => "Step complete".to_owned(),
                 DebuggerPauseReason::Frame => "Frame complete".to_owned(),
                 DebuggerPauseReason::Capture => self.analysis.capture_status(),

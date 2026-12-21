@@ -244,8 +244,7 @@ impl VibeEmuApp {
                 .map_err(|e| e.to_string())?,
             Target::Register(RegisterId::PC) => {
                 gb.edit().jump(value);
-                self.debugger_state
-                    .set_pause_reason(DebuggerPauseReason::Manual);
+                self.debugger_state.repositioned();
             }
             Target::Register(reg) => gb.edit().set_register(reg, value),
         }

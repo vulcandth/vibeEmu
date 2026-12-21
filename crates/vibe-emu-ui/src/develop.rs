@@ -1,3 +1,5 @@
+mod inspection;
+pub(super) use inspection::Inspection;
 mod registers;
 mod tabs;
 
@@ -62,28 +64,26 @@ impl TabViewer for Viewer<'_> {
                     .draw_debugger_status(ui, self.app.debugger_status());
             });
         }
-        let Some(snapshot) = self.snapshot else {
-            match *tab {
-                Panel::Game => self.app.draw_empty_game(ui),
-                Panel::Watchpoints => self.app.draw_watchpoints_content(ui),
-                _ => {
-                    ui.label("Open a ROM to inspect the machine.");
-                }
-            }
-            return;
-        };
-        match tab {
-            Panel::Disassembly => self.app.draw_disassembly_pane(ui, snapshot),
-            Panel::Registers => self.app.draw_state_panes(ui, snapshot),
-            Panel::Memory => self.app.draw_memory_viewer(ui, snapshot),
-            Panel::Events | Panel::Profiler => self.app.draw_analysis(ui, *tab, snapshot),
-            Panel::Video => self.app.draw_video(ui, snapshot),
-            Panel::Sound => self.app.draw_sound(ui, snapshot),
-            Panel::Watchpoints => self.app.draw_watchpoints_content(ui),
-            Panel::Game => {
+        self.app.inspection.draw(*tab);
+        // The game and stop rules do not depend on a debugger sample.
+        match (*tab, self.snapshot) {
+            (Panel::Game, _) if self.app.current_rom_path.is_some() => {
                 let response = self.app.draw_picture(ui, false);
                 crate::desktop::menu::context_menu(&response, |ui| self.app.draw_game_actions(ui));
             }
+            (Panel::Game, _) => self.app.draw_empty_game(ui),
+            (Panel::Watchpoints, _) => self.app.draw_watchpoints_content(ui),
+            (_, None) => self.app.wait_for_inspection(ui),
+            (Panel::Disassembly, Some(snapshot)) => {
+                self.app.draw_disassembly_pane(ui, snapshot, self.floating)
+            }
+            (Panel::Registers, Some(snapshot)) => self.app.draw_state_panes(ui, snapshot),
+            (Panel::Memory, Some(snapshot)) => self.app.draw_memory_viewer(ui, snapshot),
+            (Panel::Events | Panel::Profiler, Some(snapshot)) => {
+                self.app.draw_analysis(ui, *tab, snapshot)
+            }
+            (Panel::Video, Some(snapshot)) => self.app.draw_video(ui, snapshot),
+            (Panel::Sound, Some(snapshot)) => self.app.draw_sound(ui, snapshot),
         }
     }
 }
@@ -97,6 +97,16 @@ impl VibeEmuApp {
         self.stopwatch_start = None;
         self.value_editor = None;
         self.debugger_snapshot = None;
+        self.inspection = Default::default();
+    }
+
+    fn wait_for_inspection(&self, ui: &mut egui::Ui) {
+        if self.current_rom_path.is_some() {
+            ui.weak("Waiting for the next sample…");
+            ui.ctx().request_repaint_after(FRAME_TIME);
+        } else {
+            ui.label("Open a ROM to inspect the machine.");
+        }
     }
 
     pub(super) fn draw_debugger_window(&mut self, ctx: &egui::Context) {
@@ -118,7 +128,9 @@ impl VibeEmuApp {
         }
 
         let Some(snapshot) = self.debugger_snapshot.clone() else {
-            ui.label("Unable to access emulator state");
+            self.inspection.draw(Panel::Disassembly);
+            self.inspection.draw(Panel::Memory);
+            self.wait_for_inspection(ui);
             return;
         };
 
@@ -196,7 +208,7 @@ impl VibeEmuApp {
         // Invalid historical addresses should explain the bank mismatch
         // without interrupting a running game or a recording.
         if !self.paused && point.mapped(snapshot) {
-            self.pause();
+            self.pause_for(DebuggerPauseReason::Inspection);
         }
         if self.debugger_state.go_to(point, snapshot) {
             self.reveal_debug_panel(ctx, Panel::Disassembly);
@@ -353,7 +365,11 @@ impl VibeEmuApp {
     pub(super) fn draw_detached_tool(&mut self, ui: &mut egui::Ui, mut panel: Panel) {
         let ctx = ui.ctx().clone();
         if ctx.input(|i| i.focused) {
-            self.handle_shortcuts(&ctx);
+            if panel == Panel::Game && ctx.viewport_id() != egui::ViewportId::ROOT {
+                self.handle_player_input(&ctx);
+            } else {
+                self.handle_shortcuts(&ctx);
+            }
         }
         let snapshot = self
             .current_rom_path
@@ -362,9 +378,6 @@ impl VibeEmuApp {
         let mut viewer = Viewer::new(self, snapshot.as_deref(), true);
         viewer.pane(ui, &mut panel);
         self.draw_value_editor(&ctx);
-        if !self.paused && !self.focus_paused {
-            ctx.request_repaint_after(Duration::from_millis(16));
-        }
     }
 
     pub(super) fn draw_detached_panels(&mut self, ctx: &egui::Context) {

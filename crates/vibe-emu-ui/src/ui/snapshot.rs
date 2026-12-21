@@ -184,6 +184,11 @@ impl UiSnapshot {
 
     /// Capture passive inspection data; this must never perform CPU bus reads.
     pub fn from_gb(gb: &GameBoy, paused: bool) -> Self {
+        Self::capture(gb, paused, true)
+    }
+
+    /// A graphics or sound inspector does not need a 64 KiB debugger read.
+    pub(crate) fn capture(gb: &GameBoy, paused: bool, memory: bool) -> Self {
         let view = gb.inspect();
         let cpu = view.cpu();
         let video = view.video();
@@ -228,11 +233,11 @@ impl UiSnapshot {
         let cgb_mode = gb.model().is_cgb();
         let vram_bank = video.bank;
         let wram_bank = view.wram_bank();
-        // Passive reads keep the running Memory and Disassembly panels in
-        // the same mapping and CPU step as Registers. Editing still needs pause.
-        let mut image = Box::new([0u8; 0x10000]);
-        view.read(0, &mut image[..]);
-        let mem_image = Some(image);
+        let mem_image = memory.then(|| {
+            let mut image = Box::new([0u8; 0x10000]);
+            view.read(0, &mut image[..]);
+            image
+        });
         let stack_base = cpu.sp;
         let mut stack_bytes = vec![0; 0x40];
         view.read(stack_base, &mut stack_bytes);

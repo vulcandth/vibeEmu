@@ -118,6 +118,16 @@ pub fn button_width(ui: &Ui, labels: &[&str], minimum: f32) -> f32 {
         .fold(minimum, f32::max)
 }
 
+/// Space for a flexible field followed by a row of buttons. Measure with
+/// this toolbar's font, padding and spacing, including compact layouts.
+pub fn room_before_buttons(ui: &Ui, labels: &[&str]) -> f32 {
+    let buttons = labels
+        .iter()
+        .map(|label| button_width(ui, &[label], 0.0) + ui.spacing().item_spacing.x)
+        .sum::<f32>();
+    ui.available_rect_before_wrap().width() - buttons
+}
+
 /// Include the trigger arrow when reserving a stable width for a selection.
 pub fn dropdown_width<T, S: AsRef<str>, const N: usize>(
     ui: &Ui,

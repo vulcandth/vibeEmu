@@ -365,7 +365,7 @@ impl VibeEmuApp {
     }
 
     /// The player and inspector windows share Pause and Screenshot. Only
-    /// the player owns the optional single-key Quit binding and joypad.
+    /// the main player owns the optional single-key Quit binding.
     fn handle_bound_commands(&mut self, ctx: &egui::Context) {
         let widget = ctx.egui_wants_keyboard_input();
         let binding = |target| {

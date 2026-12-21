@@ -1,6 +1,50 @@
 use super::*;
 
 #[test]
+fn link_resume_only_releases_the_link_partners_pause() {
+    let mut s = Desktop::new();
+    let (link, _commands, events) = network_link::Session::channels();
+    s.app.link = Some(link);
+    events.send(LinkEvent::RemotePaused).unwrap();
+    s.app.poll_link_events();
+    assert!(s.app.paused);
+    assert_eq!(
+        s.app.debugger_state.pause_reason(),
+        Some(DebuggerPauseReason::Remote)
+    );
+    events.send(LinkEvent::RemoteResumed).unwrap();
+    s.app.poll_link_events();
+    assert!(!s.app.paused);
+    assert!(s.app.debugger_state.pause_reason().is_none());
+
+    for reason in [DebuggerPauseReason::Manual, DebuggerPauseReason::Step] {
+        s.stop(reason);
+        events.send(LinkEvent::RemotePaused).unwrap();
+        events.send(LinkEvent::RemoteResumed).unwrap();
+        s.app.poll_link_events();
+        assert!(s.app.paused);
+        assert_eq!(s.app.debugger_state.pause_reason(), Some(reason));
+    }
+}
+
+#[test]
+fn going_to_code_only_creates_a_click_to_resume_stop_if_running() {
+    let mut s = Desktop::new();
+    s.app.request_address_input();
+    assert!(s.app.paused);
+    assert_eq!(
+        s.app.debugger_state.pause_reason(),
+        Some(DebuggerPauseReason::Inspection)
+    );
+    s.app.pause();
+    s.app.request_address_input();
+    assert_eq!(
+        s.app.debugger_state.pause_reason(),
+        Some(DebuggerPauseReason::Manual)
+    );
+}
+
+#[test]
 fn switching_devices_discards_queued_and_late_cable_events() {
     let mut s = Desktop::new();
     let (link, commands, events) = network_link::Session::channels();
@@ -95,6 +139,100 @@ fn scale_change_waits_for_fullscreen_to_end_and_tracks_native_toggles() {
 }
 
 #[test]
+fn escape_restores_the_window_before_a_saved_quit_binding() {
+    use egui::{Key, Modifiers, ViewportCommand, ViewportId};
+    for size in [WindowSize::Fullscreen, WindowSize::FullscreenStretched] {
+        for quit in [false, true] {
+            let mut s = Desktop::new();
+            if quit {
+                s.app.keybinds.assign(RebindTarget::Quit, Some(Key::Escape));
+            }
+            s.app.ui_config.set_window_size(WindowSize::X3);
+            s.app.set_window_size(&s.ctx, size);
+            s.settle();
+            let press = |repeat| Event::Key {
+                key: Key::Escape,
+                physical_key: Some(Key::Escape),
+                pressed: true,
+                modifiers: Modifiers::NONE,
+                repeat,
+            };
+            s.pass(vec![press(false)]);
+            s.pass(vec![press(true)]);
+            assert_eq!(s.app.ui_config.window_size, WindowSize::X3);
+            assert!(!s.app.show_game_menu);
+            let commands = &s.output.viewport_output[&ViewportId::ROOT].commands;
+            assert!(commands.contains(&ViewportCommand::Fullscreen(false)));
+            assert!(!commands.contains(&ViewportCommand::Close));
+
+            // A distinct press in a regular window still respects the profile.
+            s.pass(vec![Event::Key {
+                key: Key::Escape,
+                physical_key: None,
+                pressed: false,
+                modifiers: Modifiers::NONE,
+                repeat: false,
+            }]);
+            s.key(Key::Escape);
+            let commands = &s.output.viewport_output[&ViewportId::ROOT].commands;
+            assert_eq!(commands.contains(&ViewportCommand::Close), quit);
+            assert_eq!(s.app.show_game_menu, !quit);
+        }
+    }
+}
+
+#[test]
+fn clicking_the_game_continues_debug_stops_in_every_player() {
+    use DebuggerPauseReason::*;
+    for view in [View::Desktop, View::Tool(Panel::Game)] {
+        let mut s = Desktop::new();
+        s.view = view;
+        s.size = vec2(500., 460.);
+        for reason in [
+            Manual,
+            Remote,
+            Inspection,
+            Fault,
+            Step,
+            Frame,
+            Capture,
+            Breakpoint {
+                bank: BankMatch::Rom(0),
+                addr: 0x0200,
+            },
+            Watchpoint {
+                id: 1,
+                trigger: vibe_emu_core::watchpoints::WatchpointTrigger::Write,
+                addr: 0xff43,
+                value: Some(1),
+                pc: Some(0x0224),
+            },
+        ] {
+            s.stop(reason);
+            s.settle();
+            let center = s
+                .image_rect(|r| r.width() >= 160.0 && r.height() >= 144.0)
+                .center();
+            let _ = s.commands.try_iter().count();
+            s.click_at(center);
+            let resume = !matches!(reason, Manual | Remote | Fault);
+            assert_eq!(!s.app.paused, resume, "{reason:?}");
+            assert_eq!(
+                s.commands
+                    .try_iter()
+                    .filter(|cmd| matches!(cmd, EmuCommand::Run(_, execution::RunMode::Continue)))
+                    .count(),
+                usize::from(resume)
+            );
+            assert_eq!(
+                s.app.debugger_state.pause_reason(),
+                (!resume).then_some(reason)
+            );
+        }
+    }
+}
+
+#[test]
 fn holding_a_command_key_does_not_reopen_the_menu_or_repeat_a_toggle() {
     use egui::{Key, Modifiers};
     let mut s = Desktop::new();
@@ -115,6 +253,61 @@ fn holding_a_command_key_does_not_reopen_the_menu_or_repeat_a_toggle() {
         assert!(!s.app.picture_only);
         assert!(!s.app.show_game_menu);
     }
+}
+
+#[test]
+fn a_focused_preview_owns_game_keys_until_another_tool_takes_focus() {
+    use egui::{Key, Modifiers, ViewportId};
+    let mut s = Desktop::new();
+    let panel = Panel::Game;
+    s.ctx.set_embed_viewports(false);
+    s.app.develop_layout.set_detached(panel, true);
+    let preview = develop::panel_viewport(panel);
+    let key = |key| Event::Key {
+        key,
+        physical_key: None,
+        pressed: true,
+        repeat: false,
+        modifiers: Modifiers::NONE,
+    };
+    let pass = |s: &mut Desktop, id, focus, events| {
+        let mut input = egui::RawInput {
+            viewport_id: id,
+            focused: id == focus,
+            events,
+            screen_rect: Some(Rect::from_min_size(Pos2::ZERO, vec2(500., 460.))),
+            ..Default::default()
+        };
+        for view in [ViewportId::ROOT, preview, focus] {
+            input.viewports.entry(view).or_default().focused = Some(view == focus);
+        }
+        s.output.append(s.ctx.run_ui(input, |ui| {
+            if id == ViewportId::ROOT {
+                s.app.handle_input(ui.ctx());
+                // Register the secondary viewport as a live child. Otherwise
+                // egui prunes it and its held keys between root passes.
+                ui.ctx()
+                    .show_viewport_deferred(preview, Default::default(), |_, _| {});
+            } else {
+                s.app.draw_detached_tool(ui, panel);
+            }
+        }));
+    };
+    pass(&mut s, ViewportId::ROOT, preview, vec![]);
+    pass(&mut s, preview, preview, vec![key(Key::A), key(Key::Space)]);
+    let held = s.app.joypad_state;
+    assert_ne!(held, 0xff);
+    assert!(s.app.fast_forward);
+    let _ = s.commands.try_iter().count();
+    pass(&mut s, ViewportId::ROOT, preview, vec![]);
+    assert_eq!(s.app.joypad_state, held);
+    pass(&mut s, preview, preview, vec![]);
+    assert_eq!(s.app.joypad_state, held);
+    assert!(s.app.fast_forward);
+    assert!(s.commands.try_iter().next().is_none());
+    pass(&mut s, ViewportId::ROOT, *VIEWPORT_DEBUGGER, vec![]);
+    assert_eq!(s.app.joypad_state, 0xff);
+    assert!(!s.app.fast_forward);
 }
 
 #[test]
@@ -357,6 +550,96 @@ fn controls_swap_unbind_and_cancel_without_stealing_shortcuts() {
     s.click("Escape");
     s.click("Unbind");
     assert!(!s.app.keybinds.escape_quits());
+}
+
+#[test]
+fn delayed_presentation_gets_the_latest_frame_and_counts_all_of_them() {
+    let mut s = Desktop::new();
+    let mut pixels = vec![0; 160 * 144];
+    // Simulate an occluded player or a window drag. With one pending
+    // picture the worker should alternate between two reusable buffers.
+    let mut buffers = std::collections::HashSet::new();
+    for n in 1..=600 {
+        pixels.resize(160 * 144, 0);
+        buffers.insert(pixels.as_ptr());
+        pixels.fill(n);
+        s.app.frames.publish(&mut pixels, true);
+    }
+    assert_eq!(buffers.len(), 2);
+    let start = Instant::now();
+    s.app.reset_frame_rate(start);
+    s.app.poll_frames();
+    assert!(s.app.picture().pixels().all(|pixel| pixel == 600));
+    s.app.poll_frames();
+    s.app.update_frame_rate(start + Duration::from_secs(1));
+    assert_eq!(s.app.current_fps, 600.);
+
+    pixels.resize(160 * 144, 0);
+    pixels.fill(601);
+    s.app.frames.publish(&mut pixels, false);
+    s.app.frames.stop(DebuggerPauseReason::Frame);
+    s.app.frames.discard();
+    s.app.poll_frames();
+    assert!(!s.app.paused);
+    assert!(s.app.picture().pixels().all(|pixel| pixel == 600));
+}
+
+#[test]
+fn the_fast_forward_limit_only_applies_while_held() {
+    let mut s = Desktop::new();
+    s.app.ui_config.preferences.fast_forward_percent = 1000;
+    let press = |pressed| Event::Key {
+        key: egui::Key::Space,
+        physical_key: None,
+        pressed,
+        repeat: false,
+        modifiers: Default::default(),
+    };
+    let speed = |s: &Desktop| {
+        s.commands
+            .try_iter()
+            .filter_map(|cmd| match cmd {
+                EmuCommand::SetSpeed(speed) => Some(speed),
+                _ => None,
+            })
+            .last()
+            .unwrap()
+    };
+    s.pass(vec![press(true)]);
+    let target = speed(&s);
+    assert_eq!(target, Speed::Percent(1000));
+    s.single_line("1000%");
+    s.pass(vec![press(false)]);
+    assert_eq!(speed(&s), Speed::Percent(100));
+    s.app.ui_config.preferences.fast_forward_unlimited = true;
+    s.pass(vec![press(true)]);
+    assert_eq!(speed(&s), Speed::Unlimited);
+    s.single_line("Max");
+    s.pass(vec![press(false)]);
+    let normal = speed(&s);
+    assert_eq!(normal, Speed::Percent(100));
+    assert_eq!(s.app.ui_config.preferences.fast_forward_percent, 1000);
+    assert!(!s.app.fast_forward);
+}
+
+#[test]
+fn a_debug_stop_resumes_from_the_docked_picture_but_not_the_game_menu() {
+    let mut s = Desktop::new();
+    s.app.ui_config.preferences.workspace = Workspace::Develop;
+    s.size = desktop::DEVELOP;
+    s.stop(DebuggerPauseReason::Frame);
+    s.settle();
+    let pos = s
+        .image_rect(|rect| rect.width() >= 160. && rect.height() >= 144.)
+        .center();
+    s.click_button(pos, egui::PointerButton::Secondary);
+    assert!(s.app.paused);
+    s.key(egui::Key::Escape);
+    s.click_at(pos);
+    assert!(!s.app.paused);
+    s.key(egui::Key::P);
+    s.click_at(pos);
+    assert!(s.app.paused);
 }
 
 #[test]

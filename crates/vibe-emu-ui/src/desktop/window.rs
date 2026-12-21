@@ -112,17 +112,29 @@ impl Window {
         builder
     }
 
+    fn close_requested(&self, ui: &mut Ui, class: ViewportClass) -> bool {
+        let system_close = ui.input(|i| i.viewport().close_requested());
+        // A native tool can enter fullscreen independently of Play
+        // (for example via the green button on macOS). Back out of the
+        // active viewport before treating Escape as dialog dismissal.
+        let fullscreen = class != ViewportClass::EmbeddedWindow
+            && ui.input(|i| i.viewport().fullscreen == Some(true));
+        let escape = (self.escape || fullscreen)
+            && !egui::Popup::is_any_open(ui.ctx())
+            && !ui.ctx().egui_wants_keyboard_input()
+            && ui.input(|i| i.focused)
+            && crate::shortcuts::consume(ui.ctx(), egui::Modifiers::NONE, egui::Key::Escape);
+        if escape && fullscreen {
+            ui.ctx()
+                .send_viewport_cmd(egui::ViewportCommand::Fullscreen(false));
+        }
+        system_close || (escape && !fullscreen)
+    }
+
     /// True when the host requested dismissal. Content may close itself too.
     pub fn show(&self, ctx: &Context, mut content: impl FnMut(&mut Ui)) -> bool {
         ctx.show_viewport_immediate(self.id, self.builder(ctx), |ui, class| {
-            let system_close = ui.input(|i| i.viewport().close_requested());
-            let escape = self.escape
-                && !egui::Popup::is_any_open(ui.ctx())
-                && !ui.ctx().egui_wants_keyboard_input()
-                && ui.input_mut(|i| {
-                    i.focused && i.consume_key(egui::Modifiers::NONE, egui::Key::Escape)
-                });
-            if system_close || escape {
+            if self.close_requested(ui, class) {
                 return true;
             }
             if class == ViewportClass::EmbeddedWindow {
@@ -187,6 +199,41 @@ pub fn footer(ui: &mut Ui, leading: impl FnOnce(&mut Ui)) -> bool {
 mod tests {
     use super::*;
     use egui::pos2;
+    #[test]
+    fn escape_exits_a_native_tools_fullscreen_before_dismissing_it() {
+        let id = ViewportId::from_hash_of("child");
+        for tool in [true, false] {
+            let window = Window::new(id, "Inspector", [600., 420.]).escape(!tool);
+            for fullscreen in [true, false] {
+                let mut input = egui::RawInput {
+                    viewport_id: id,
+                    events: vec![egui::Event::Key {
+                        key: egui::Key::Escape,
+                        physical_key: None,
+                        pressed: true,
+                        repeat: false,
+                        modifiers: egui::Modifiers::NONE,
+                    }],
+                    ..Default::default()
+                };
+                input.viewports.entry(id).or_default().fullscreen = Some(fullscreen);
+                let mut output = Context::default().run_ui(input, |ui| {
+                    assert_eq!(
+                        window.close_requested(ui, ViewportClass::Immediate),
+                        !tool && !fullscreen
+                    );
+                });
+                output.textures_delta.clear();
+                assert_eq!(
+                    output.viewport_output[&id]
+                        .commands
+                        .contains(&egui::ViewportCommand::Fullscreen(false)),
+                    fullscreen
+                );
+            }
+        }
+    }
+
     #[test]
     fn dialogs_center_over_the_owner_and_keep_the_title_bar_reachable() {
         let monitor = vec2(1920.0, 1080.0);

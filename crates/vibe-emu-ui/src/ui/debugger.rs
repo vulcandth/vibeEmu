@@ -50,6 +50,10 @@ impl From<BreakpointSpec> for BreakpointRule {
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum DebuggerPauseReason {
     Manual,
+    /// Entering the debugger or following a link to code stops the CPU.
+    Inspection,
+    /// Link protocol resumes only release pauses created by the peer.
+    Remote,
     Step,
     Frame,
     Capture,
@@ -68,6 +72,20 @@ pub enum DebuggerPauseReason {
 }
 
 impl DebuggerPauseReason {
+    /// Never release a user or link pause by clicking the game. A locked
+    /// CPU needs an explicit recovery action before it can continue.
+    pub(crate) fn resume_on_picture_click(self) -> bool {
+        matches!(
+            self,
+            Self::Inspection
+                | Self::Breakpoint { .. }
+                | Self::Watchpoint { .. }
+                | Self::Step
+                | Self::Frame
+                | Self::Capture
+        )
+    }
+
     pub(crate) fn is_exception(self) -> bool {
         matches!(self, Self::Watchpoint { id, .. } if crate::exceptions::kind(id).is_some())
     }
@@ -139,6 +157,19 @@ impl DebuggerState {
             DebuggerPauseReason::Watchpoint { pc: Some(pc), .. } => ScrollTo::Origin(pc),
             _ => ScrollTo::Pc,
         });
+    }
+
+    /// Reset, restore and PC edits invalidate the old location. Keep an
+    /// explicit user or link pause, even when reset finishes on the worker.
+    pub fn pause_after_reposition(&self) -> DebuggerPauseReason {
+        match self.pause_reason {
+            Some(reason @ (DebuggerPauseReason::Manual | DebuggerPauseReason::Remote)) => reason,
+            _ => DebuggerPauseReason::Inspection,
+        }
+    }
+
+    pub fn repositioned(&mut self) {
+        self.set_pause_reason(self.pause_after_reposition());
     }
 
     pub fn request_scroll_to_pc(&mut self) {

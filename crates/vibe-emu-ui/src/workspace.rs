@@ -115,6 +115,7 @@ impl VibeEmuApp {
                 Some(reason) if reason.is_exception() => "Exception",
                 Some(DebuggerPauseReason::Watchpoint { .. }) => "Watchpoint",
                 Some(DebuggerPauseReason::Fault) => "CPU fault",
+                Some(DebuggerPauseReason::Remote) => "Link paused",
                 _ => "Paused",
             }
         } else if self.fast_forward {
@@ -122,13 +123,10 @@ impl VibeEmuApp {
         } else {
             "Running"
         };
-        let prefs = &self.ui_config.preferences;
-        let speed = if self.fast_forward {
-            prefs.fast_forward_percent
-        } else {
-            prefs.speed_percent
+        let speed_text = match self.target_speed() {
+            Speed::Percent(percent) => format!("{percent}%"),
+            Speed::Unlimited => "Max".to_owned(),
         };
-        let speed_text = format!("{speed}%");
         let link = match self.serial_peripheral {
             SerialPeripheral::None => None,
             SerialPeripheral::MobileAdapter => Some("Mobile"),
@@ -210,11 +208,18 @@ impl VibeEmuApp {
                     // the filename gives way to a brief confirmation.
                     let min_fps_room = if just_saved { 248.0 } else { 108.0 };
                     if !fps.is_empty() && ui.available_width() >= min_fps_room {
-                        ui.label(fps);
+                        ui.label(fps).on_hover_text(format!(
+                            "Emulated frames per second ({:.1}× normal speed)\nThe display shows the latest frame.",
+                            self.current_fps / self.console.fps,
+                        ));
                         ui.separator();
                     }
                     if ui.available_width() >= 52.0 {
-                        ui.label(&speed_text);
+                        ui.label(&speed_text).on_hover_text(if self.target_speed() != Speed::Unlimited {
+                            "Target speed"
+                        } else {
+                            "Unlimited fast-forward"
+                        });
                     }
                 }
                 if ui.available_width() >= 36.0
@@ -320,7 +325,9 @@ impl VibeEmuApp {
             }
             Action::Reset => {
                 self.clear_debug_history();
-                let _ = self.emu_tx.send(EmuCommand::Reset);
+                let _ = self.emu_tx.send(EmuCommand::Reset {
+                    if_paused: self.debugger_state.pause_after_reposition(),
+                });
             }
             Action::SaveStates => {
                 desktop::window::focus(ctx, *VIEWPORT_STATES);
@@ -470,17 +477,20 @@ impl VibeEmuApp {
         }
     }
 
-    pub(super) fn apply_speed(&self) {
+    fn target_speed(&self) -> Speed {
         let prefs = &self.ui_config.preferences;
-        let percent = if self.fast_forward {
-            prefs.fast_forward_percent
+        if !self.fast_forward {
+            Speed::Percent(prefs.speed_percent)
+        } else if prefs.fast_forward_unlimited {
+            Speed::Unlimited
         } else {
-            prefs.speed_percent
-        };
-        let _ = self.emu_tx.send(EmuCommand::SetSpeed(Speed {
-            factor: f32::from(percent) / 100.0,
-            fast: false,
-        }));
+            Speed::Percent(prefs.fast_forward_percent)
+        }
+    }
+
+    pub(super) fn apply_speed(&mut self) {
+        self.reset_frame_rate(Instant::now());
+        let _ = self.emu_tx.send(EmuCommand::SetSpeed(self.target_speed()));
     }
 
     pub(super) fn draw_menu_bar(&mut self, ui: &mut egui::Ui) {
