@@ -233,9 +233,16 @@ the exception key or watchpoint ID in `break_rule`.
 4. Choose **Palettes** to see the other background and sprite colors.
    Try copying a color in hex or the Game Boy Color's RGB555 format.
 
+Enable **Grid** in both **BG map** and **Tiles** to see 8 × 8 cell
+boundaries. Each tab keeps its own setting.
+
 ![The selected tile and map address](screenshots/video-map.png)
 
+![The lighthouse tile in the VRAM grid](screenshots/video-tiles.png)
+
 ![Sprite selection from the LCD preview](screenshots/video-sprites.png)
+
+![Background and sprite palette colors](screenshots/video-palettes.png)
 
 ## Listen to one sound channel
 

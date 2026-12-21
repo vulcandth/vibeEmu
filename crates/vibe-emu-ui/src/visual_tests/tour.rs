@@ -248,6 +248,9 @@ pub(super) fn tour_with(mut screen: Desktop, mut take: impl FnMut(&mut Desktop, 
     screen.app.develop_layout.maximized = Some(Panel::Video);
     screen.settle();
     screen.label("Show tile");
+    // Map and Tiles have independent grid toggles. Exercise each control
+    // so the references show cell boundaries at the viewer’s Fit scale.
+    screen.click("Grid");
     // Pick the lighthouse in the map, move the selection and follow its tile.
     let map = screen
         .image_rect(|bounds| bounds.width() > 400.0 && (bounds.aspect_ratio() - 1.0).abs() < 0.01);
@@ -259,7 +262,16 @@ pub(super) fn tour_with(mut screen: Desktop, mut take: impl FnMut(&mut Desktop, 
     take(&mut screen, "video-map");
     screen.key(egui::Key::Enter);
     screen.label("Show in memory");
+    screen.click("Grid");
+    // Give the two banks enough room for an exact 3× fit. At 2.5×,
+    // nearest-neighbor ties select different pixels on Mesa and Windows.
+    let original_size = screen.size;
+    screen.size.x = 1232.0;
+    screen.settle();
+    screen.image_rect(|bounds| bounds.size() == vec2(768.0, 576.0));
     take(&mut screen, "video-tiles");
+    screen.size = original_size;
+    screen.settle();
     let ppu = &screen.app.debugger_snapshot.as_ref().unwrap().ppu;
     let palette = ppu.vram1[0x1911] & 7;
     screen.click(&format!("$9911  Map (17,  8)  BG {palette}"));
@@ -349,6 +361,24 @@ pub(super) fn tour_with(mut screen: Desktop, mut take: impl FnMut(&mut Desktop, 
     screen.label("Serial device");
     screen.label("None");
     take(&mut screen, "peripherals");
+    // Render the form without opening a socket, reading a real profile or
+    // accidentally publishing an assigned number in a reference screenshot.
+    screen.app.serial_peripheral = SerialPeripheral::MobileAdapter;
+    screen.settle();
+    assert!(screen.app.mobile_adapter.is_none());
+    for label in [
+        "Mobile Adapter",
+        "P2P port",
+        "Primary DNS",
+        "Secondary DNS",
+        "Relay",
+        "Unmetered",
+        "Apply and reconnect",
+    ] {
+        screen.single_line(label);
+    }
+    take(&mut screen, "mobile-adapter");
+    screen.app.serial_peripheral = SerialPeripheral::None;
     screen.click("Exceptions");
     for option in [
         "HALT bug",

@@ -104,9 +104,15 @@ under the [LGPL v3](../crates/vibe-emu-mobile/vendor/libmobile-0.2.2/COPYING.LES
 See [build options](../BUILD.md#build-configurations) for system or modified
 copies and for builds without the adapter.
 
-Select **Settings → Peripherals → Mobile Adapter** on desktop or Android.
-Set the device color, metering, DNS servers,
-P2P port (default 1027) and optional relay. Numeric IPv4 and IPv6 addresses
+Open **Settings → Peripherals**. For the serial device, choose
+**Mobile Adapter** on desktop or **Mobile Adapter GB** on Android.
+Use the adapter with a game that supports it. Set the device color,
+metering, DNS servers, P2P port (default 1027) and optional relay.
+On desktop, choose **Apply and reconnect** after editing these settings.
+
+![Mobile Adapter GB settings on desktop](screenshots/mobile-adapter.png)
+
+Numeric IPv4 and IPv6 addresses
 can include a port, such as `[::1]:31227`. The default ports are 53 for DNS
 and 31227 for the relay. Blank fields clear overrides.
 

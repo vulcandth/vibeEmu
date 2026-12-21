@@ -9,6 +9,7 @@ capture. For just the game, use [F12 in the player](../HELP.md#screenshots).
 
 ![First launch with no game loaded](welcome.png)
 ![Speed submenu beside the Emulation menu](speed-menu.png)
+![The quick game menu over Cloudrise](game-menu.png)
 
 The game fills the space between the menu and the optional status bar.
 The player starts at 2×. **View → Window scale** offers 1× through 6×.
@@ -78,6 +79,10 @@ each routine’s own work from the time it spent in callees.
 
 ![Instructions in Ripple and their individual timing](routine.png)
 
+![Call tree with the Flight routine expanded](call-tree.png)
+
+![Timing from Scanline to ScrollLayer.done](timing.png)
+
 ### Sound Viewer
 
 ![Pulse, wave and noise channels playing Headwind](sound.png)
@@ -102,7 +107,11 @@ Use **Options** for recording settings and export.
 
 ![Following the lighthouse tile in the background map](video-map.png)
 
+![Tile $B9 with its reference in the map](video-tiles.png)
+
 ![Sprite 17 selected in the OAM grid and outlined on the game screen](video-sprites.png)
+
+![Background and sprite palettes with the selected RGB555 value](video-palettes.png)
 
 ![Watchpoints for the scroll register and current line](watchpoints.png)
 
@@ -115,6 +124,12 @@ dot 326 follows the completed instruction.
 ## Settings, saves and credits
 
 ![Light theme showing general settings](settings.png)
+
+![Mobile Adapter GB device and connection settings](mobile-adapter.png)
+
+In **Settings → Peripherals**, select **Mobile Adapter** as the serial
+device. See [Mobile Adapter GB setup](../DESKTOP.md#mobile-adapter-gb)
+for the network settings and Android controls.
 
 ![Settings for breaking on hardware exceptions](exceptions.png)
 

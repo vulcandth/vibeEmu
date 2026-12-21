@@ -42,6 +42,10 @@ TOUR = {
             "parent so every command stays reachable.",
         ),
         (
+            "game-menu", "Game menu",
+            "Open the menu with Escape in windowed Play to pause, capture a screenshot or switch to Develop.",
+        ),
+        (
             "welcome", "First launch",
             "Drop a Game Boy or Game Boy Color ROM onto the window, or choose Open ROM to "
             "browse.",
@@ -129,6 +133,10 @@ TOUR = {
             "return instruction. The listing shows where the time goes.",
         ),
         (
+            "call-tree", "Call tree",
+            "Expand Flight to see how much time it spends steering the balloon and animating the gulls.",
+        ),
+        (
             "timing", "Timing an interval",
             "The timing table covers 27 trips from Scanline to ScrollLayer.done. The "
             "shortest takes 344 dots and the longest takes 388.",
@@ -161,15 +169,28 @@ TOUR = {
             "that draw it.",
         ),
         (
+            "video-tiles", "Tiles",
+            "Follow the selected lighthouse tile into VRAM and jump back to its reference on the map.",
+        ),
+        (
             "video-sprites", "Sprite memory",
             "Select a sprite in the grid to locate it on the screen. Inspect its tile, "
             "position and attributes.",
+        ),
+        (
+            "video-palettes", "Palettes",
+            "Inspect background and sprite colors and copy their hex or RGB555 values.",
         ),
     ],
     "Settings and help": [
         (
             "settings", "Preferences",
             "Search for a setting or browse by category. This is the light theme.",
+        ),
+        (
+            "mobile-adapter", "Mobile Adapter GB",
+            "Select Mobile Adapter in Peripherals to set the device color, DNS servers, "
+            "peer-to-peer port and optional relay. Choose Apply and reconnect after editing.",
         ),
         (
             "help", "Offline guide",

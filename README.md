@@ -2,16 +2,20 @@
 
 # vibeEmu
 
-[![GitHub License](https://img.shields.io/github/license/vulcandth/vibeEmu)](https://github.com/vulcandth/vibeEmu/blob/main/LICENSE)
+[![Join the vibeEmu Discord](https://img.shields.io/badge/Discord-Join-5865F2?logo=discord&logoColor=white)](https://discord.gg/nPUXg3PdcX)
+[![GitHub License](https://img.shields.io/github/license/vulcandth/vibeEmu?logo=github)](https://github.com/vulcandth/vibeEmu/blob/main/LICENSE)
 [![Codecov](https://img.shields.io/codecov/c/github/vulcandth/vibeEmu?label=core%20coverage)](https://app.codecov.io/gh/vulcandth/vibeEmu)
 [![Crates.io Version](https://img.shields.io/crates/v/vibe-emu-core?label=vibe-emu-core)](https://crates.io/crates/vibe-emu-core)
 [![docs.rs](https://img.shields.io/docsrs/vibe-emu-core)](https://docs.rs/vibe-emu-core)
 
 A Game Boy and Game Boy Color emulator for desktop and Android, written in Rust.
-The [emulation core](crates/vibe-emu-core/) also works on its own with just the
-Rust standard library.
+It supports [Mobile Adapter GB](docs/DESKTOP.md#mobile-adapter-gb) on both
+platforms, plus a [network link cable](docs/DESKTOP.md#network-link-cable)
+and a [debugger](docs/DEBUGGER.md) on desktop. The
+[emulation core](crates/vibe-emu-core/) works on its own with just the Rust
+standard library.
 
-[Website](https://vulcandth.github.io/vibeEmu/) · [Build](BUILD.md) · [User guide](https://vulcandth.github.io/vibeEmu/guide/) · [Debugger](https://vulcandth.github.io/vibeEmu/debugger/) · [Rust API](https://docs.rs/vibe-emu-core/) · [Discord](https://discord.gg/nPUXg3PdcX)
+[Website](https://vulcandth.github.io/vibeEmu/) · [Build](BUILD.md) · [User guide](https://vulcandth.github.io/vibeEmu/guide/) · [Debugger](https://vulcandth.github.io/vibeEmu/debugger/) · [Rust API](https://docs.rs/vibe-emu-core/)
 
 ## About the project
 
