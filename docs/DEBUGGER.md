@@ -63,7 +63,8 @@ the undocked preview, which also accepts game keys when focused. Like
 again on the next visit. Right-click opens the menu.
 Manual pauses, link pauses and CPU lockups stay in place when you click.
 
-When your [link partner](DESKTOP.md#network-link-cable) pauses, a recording
+When a [link partner](DESKTOP.md#network-link-cable) or a player in a
+[four-player room](DESKTOP.md#four-player-adapter) pauses, a recording
 or a run to the cursor waits for them. **Step into** and **Step over**
 become available again when the other player resumes and your game is
 paused locally. Press **P** to set or clear your own pause while you wait.

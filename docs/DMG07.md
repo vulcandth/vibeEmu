@@ -7,6 +7,9 @@ clock. Player 1 supplies power to the adapter.
 A Super Game Boy with multiple controllers runs one copy of a game.
 Use `GameBoy::set_buttons` for that configuration.
 
+For network play, see the [desktop](DESKTOP.md#four-player-adapter)
+or [Android](ANDROID.md#four-player-adapter) instructions.
+
 ## Connect the consoles
 
 The [four_player module](../crates/vibe-emu-core/src/four_player.rs)
@@ -136,3 +139,21 @@ For a game-level check, four emulated consoles ran
 [Den of Snakes](https://bbbbbr.itch.io/den-of-snakes-four-player).
 Player 4 started the game. The consoles agreed on the board through
 pause, resume and game over, then returned to the lobby.
+
+## Network rooms
+
+The host runs one adapter. Each device emulates its own cartridge,
+serial port and CPU. The host sends a packet to each member, waits for
+one reply per port and advances the adapter. If a reply is late, a
+console stops before the next packet. Network delay can slow play.
+The adapter still clocks each bit at its emulated rate.
+
+The host assigns the lowest available port in the lobby. A guest that
+disconnects leaves an empty port. An active game can react to the missing
+player just as it can on a physical adapter. A pause stops advancement
+until all players resume. A disconnected host ends the room.
+
+The [RGBDS room check](../BUILD.md#verify-link-play) compares the payload
+on all four consoles. In a separate loopback check, four processes ran
+Den of Snakes for 2,450 frames. The game boards agreed on every frame
+through 82 distinct board states.

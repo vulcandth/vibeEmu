@@ -36,6 +36,9 @@
 - [x] Share [network link play](DESKTOP.md#network-link-cable) across
   desktop and [Android](ANDROID.md#network-link-cable). Test clock roles,
   peer pauses, transfer data and cancellation with original RGBDS cartridges.
+- [x] Host and join [DMG-07 rooms](DMG07.md) from desktop and Android.
+- [x] Collect [Game Boy Printer](DESKTOP.md#game-boy-printer) prints and
+  export PNG files on desktop and Android.
 - [ ] Replace remaining numeric JNI commands and JSON replies with typed operations.
 - [ ] Check sustained frame pacing on physical displays at different
   refresh rates with audio enabled.
@@ -100,5 +103,4 @@
 - [ ] Add bounded rewind, deterministic recording/replay for reverse execution,
   cheats, and cheat search.
 - [ ] Add advanced display/color/audio effects, WAV/stem and PNG-sequence recording.
-- [ ] Add paired local machines, printer, camera, MBC7 motion/rumble, infrared,
-  and SGB PAL.
+- [ ] Add paired local machines, camera, MBC7 motion/rumble, infrared and SGB PAL.

@@ -192,6 +192,29 @@ game itself. Save states become available when you disconnect.
 
 [Link cable settings](screenshots/android-cable.png)
 
+## Four Player Adapter
+
+Each player needs a copy of a game that supports the
+[Four Player Adapter](DMG07.md). You can play with up to three other
+players on Android or [desktop](DESKTOP.md#four-player-adapter).
+Use a trusted network. The room has no password or encryption.
+
+1. Open the game. Pause and choose **Settings → Peripherals →
+   Serial device → Four Player Adapter**.
+2. On one device, tap **Host room**. Give the other players your
+   local IPv4 address and TCP port (5001 by default).
+3. On each other device, enter that address and port. Tap **Join room**.
+4. Check the player numbers in the lobby.
+   The host is Player 1. Resume all games and select multiplayer in each.
+   Start the match after all players join.
+
+Opening the pause menu stops the room. **Room paused** means another
+player must resume. Tap the message to open your menu. The roster shows
+who paused. Use **Leave room** to disconnect. The host can tap **Close
+room** to end the session for everyone. Use in-game saves while connected.
+
+[Four Player Adapter lobby](screenshots/android-room.png)
+
 ## Mobile Adapter GB
 
 Open **Settings → Peripherals → Serial device → Mobile Adapter GB**.
@@ -222,7 +245,8 @@ python scripts/build_android_gallery.py --serial emulator-5554 --install
 
 On Windows, use `.\android\gradlew.bat` in place of `bash android/gradlew`.
 The gallery command installs the two debug APKs, plays Cloudrise, exercises
-the controls, link cable, printer and saves, and records 18 full-size PNGs in
+the controls, link cable, four-player lobby, printer and saves, and records
+19 full-size PNGs in
 `target/android-gallery/`. Open `index.html` to review them. Pass `--docs`
 to refresh the phone images in `docs/screenshots/` from a portrait phone.
 Use `--tablet-docs` on a landscape tablet to refresh the two tablet editors
