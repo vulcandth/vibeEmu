@@ -565,8 +565,7 @@ impl Analysis {
                 }
             } else if !self.recording() {
                 ui.separator();
-                ui.label("Run the game to see live events, or record a frame.");
-                ui.weak("Select a dot to hold the frame. Double-click an event to open its instruction.");
+                ui.weak("Waiting for a frame…");
             }
         } else if events {
             if let Some(report) = &self.report {

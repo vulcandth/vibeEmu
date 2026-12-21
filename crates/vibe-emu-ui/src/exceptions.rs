@@ -255,8 +255,6 @@ impl VibeEmuApp {
     }
 
     pub(super) fn draw_exception_settings(&mut self, ui: &mut egui::Ui) {
-        ui.label("Pause and show the instruction that triggered the break.");
-        ui.add_space(3.);
         let choices = &mut self.ui_config.exceptions;
         let before = choices.clone();
         ui.scope(|ui| {
@@ -302,6 +300,8 @@ impl VibeEmuApp {
                 "Uninitialized RAM tracking starts on reset or ROM load.",
             );
         }
-        ui.weak("Checks can slow down emulation. Hover over an option for details.");
+        if !self.ui_config.exceptions.0.is_empty() {
+            ui.weak("Exception checks can slow down emulation.");
+        }
     }
 }

@@ -505,8 +505,7 @@ impl Viewer {
             self.table(ui, report, debugger, intent);
         } else {
             ui.separator();
-            ui.label("Record a run to see which code uses the most time.");
-            ui.weak("Choose Timing to measure an interval. The Event Viewer shares the last eight recorded frames.");
+            ui.weak("No profile recorded");
         }
     }
 

@@ -161,7 +161,6 @@ impl VibeEmuApp {
     }
 
     pub(super) fn keyboard_controls(&mut self, ui: &mut egui::Ui) {
-        ui.label("Select a binding to change it. Left and right Shift are separate.");
         let pairs = if ui.available_width() >= 430.0 { 2 } else { 1 };
         egui::Grid::new(("keybinds", pairs))
             .num_columns(2 * pairs)

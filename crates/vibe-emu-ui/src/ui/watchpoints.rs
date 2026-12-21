@@ -450,7 +450,7 @@ impl WatchpointsState {
                 changes.updated = self.editor(ui, debugger);
                 ui.separator();
                 if self.points.is_empty() {
-                    ui.weak("Watch an address in any bank. Choose Watch in Memory to use the selected range.");
+                    ui.weak("No watchpoints");
                 } else {
                     ui.set_min_height(ui.min_size().y + 2.0 * desktop::BAR);
                     self.rows(ui, debugger, &mut changes);
