@@ -13,13 +13,13 @@ class HardwareOptionsTest {
     }
     @Test fun oppositeDirectionsAreNeutralButOtherButtonsRemainPressed() {
         for (buttons in 0..255) {
-            val result = neutralizeDirections(buttons)
+            val result = playableMask(buttons)
             assertEquals(buttons and 0xf0, result and 0xf0)
             assertFalse(result and 3 == 3)
             assertFalse(result and 12 == 12)
-            assertEquals(result, neutralizeDirections(result))
+            assertEquals(result, playableMask(result))
         }
-        assertEquals(0x95, neutralizeDirections(0x95))
+        assertEquals(0x95, playableMask(0x95))
     }
 
     @Test fun newPreferencesHaveConservativeDefaults() {

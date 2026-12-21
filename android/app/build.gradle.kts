@@ -5,17 +5,11 @@ plugins {
     alias(libs.plugins.aboutlibraries.android)
 }
 
-fun String.escapeHtml(): String =
-    replace("&", "&amp;")
-        .replace("<", "&lt;")
-        .replace(">", "&gt;")
-
 val monorepoRoot = layout.projectDirectory.dir("../..")
 val generatedAssetsDir = layout.buildDirectory.dir("generated/assets")
 val generatedJniLibsDir = layout.buildDirectory.dir("generated/jniLibs")
 val licenseAssetsDir = generatedAssetsDir.map { it.dir("licenses") }
-val rustThirdPartyMarkdown = monorepoRoot.file("THIRD_PARTY_LICENSES.md")
-val generatedRustThirdPartyHtml = layout.buildDirectory.file("generated/licenses/vibeEmu_THIRD_PARTY_LICENSES.html")
+val authorNote = layout.buildDirectory.file("generated/about/author.txt")
 val cargoTargetDir = layout.buildDirectory.dir("cargo")
 val cargoAbis = listOf("arm64-v8a", "armeabi-v7a", "x86_64", "x86")
 val cargoPath = System.getenv("PATH")
@@ -46,7 +40,6 @@ android {
                 getDefaultProguardFile("proguard-android-optimize.txt"),
                 "proguard-rules.pro"
             )
-            signingConfig = signingConfigs.getByName("debug")
         }
     }
     compileOptions {
@@ -70,57 +63,37 @@ kotlin {
     }
 }
 
-tasks.register("generateRustThirdPartyLicensesHtml") {
-    group = "licensing"
-    description = "Render the monorepo Rust license summary into an asset-backed HTML page"
-
-    inputs.file(rustThirdPartyMarkdown)
-    outputs.file(generatedRustThirdPartyHtml)
-
+// Keep the full author’s note in sync with the README, including in offline builds.
+tasks.register("prepareAuthorNote") {
+    val readme = monorepoRoot.file("README.md")
+    inputs.file(readme)
+    outputs.file(authorNote)
     doLast {
-        val markdown = rustThirdPartyMarkdown.asFile.readText()
-        val html = """
-            <!doctype html>
-            <html lang="en">
-            <head>
-              <meta charset="utf-8">
-              <meta name="viewport" content="width=device-width, initial-scale=1">
-              <title>vibeEmu Third-Party Licenses</title>
-              <style>
-                body {
-                  font-family: sans-serif;
-                  margin: 0;
-                  padding: 16px;
-                  background: #fafafa;
-                  color: #111;
-                }
-                pre {
-                  white-space: pre-wrap;
-                  word-break: break-word;
-                  font-family: ui-monospace, monospace;
-                }
-              </style>
-            </head>
-            <body>
-              <pre>${markdown.escapeHtml()}</pre>
-            </body>
-            </html>
-        """.trimIndent()
-
-        generatedRustThirdPartyHtml.get().asFile.apply {
+        val text = readme.asFile.readText().substringAfter("<!-- about-page-excerpt:start -->", "")
+            .substringBefore("<!-- about-page-excerpt:end -->", "")
+        check(text.isNotBlank()) { "Missing author’s note in README.md" }
+        authorNote.get().asFile.apply {
             parentFile.mkdirs()
-            writeText(html)
+            writeText(text.trim().lines().joinToString("\n") { it.removePrefix(">").trim() }
+                .replace("*", "").replace("_not_", "not").replace(Regex("(?<=\\S)\\n(?=\\S)"), " "))
         }
     }
 }
 
-tasks.register<Copy>("syncLicensesToAssets") {
-    dependsOn("generateRustThirdPartyLicensesHtml")
+// Use the same original cartridge as the desktop gallery. The APK includes
+// no commercial game, test bundle or user-supplied boot ROM.
+tasks.register<Copy>("bundleCloudrise") {
+    from(monorepoRoot.file("examples/cloudrise/Cloudrise.gb"))
+    into(generatedAssetsDir.map { it.dir("demo") })
+}
+
+tasks.register<Sync>("syncLicensesToAssets") {
+    dependsOn("prepareAuthorNote")
     duplicatesStrategy = DuplicatesStrategy.EXCLUDE
 
     from(monorepoRoot.file("LICENSE")) { rename { "LICENSE.txt" } }
     from(monorepoRoot.file("THIRD_PARTY_LICENSES.md"))
-    from(generatedRustThirdPartyHtml) { rename { "vibeEmu_THIRD_PARTY_LICENSES.html" } }
+    from(authorNote)
     from(monorepoRoot.file("crates/vibe-emu-mobile/vendor/libmobile-0.2.2/COPYING.LESSER")) {
         rename { "LGPL-3.0-or-later.txt" }
     }
@@ -132,17 +105,17 @@ tasks.register<Copy>("syncLicensesToAssets") {
 }
 
 dependencies {
-    testImplementation("junit:junit:4.13.2")
+    testImplementation(libs.junit)
     androidTestImplementation(platform(libs.androidx.compose.bom))
-    androidTestImplementation("androidx.compose.ui:ui-test-junit4")
-    androidTestImplementation("androidx.test:runner:1.6.2")
-    debugImplementation("androidx.compose.ui:ui-test-manifest")
+    androidTestImplementation(libs.androidx.compose.testing)
+    androidTestImplementation(libs.androidx.test.runner)
+    debugImplementation(libs.androidx.compose.manifest)
 
     implementation(libs.androidx.core.ktx)
     implementation(libs.androidx.lifecycle.runtime.ktx)
     implementation(libs.androidx.activity.compose)
     implementation(platform(libs.androidx.compose.bom))
-    implementation("androidx.compose.foundation:foundation")
+    implementation(libs.androidx.compose.foundation)
     implementation(libs.androidx.ui)
     implementation(libs.androidx.ui.graphics)
     implementation(libs.androidx.ui.tooling.preview)
@@ -150,8 +123,8 @@ dependencies {
     implementation(libs.aboutlibraries.compose.core)
     implementation(libs.aboutlibraries.compose.m3)
     implementation(libs.aboutlibraries.core)
-    implementation("androidx.compose.material:material-icons-core")
-    implementation("org.jetbrains.kotlinx:kotlinx-coroutines-android:1.9.0")
+    implementation(libs.androidx.compose.icons)
+    implementation(libs.kotlinx.coroutines.android)
     debugImplementation(libs.androidx.ui.tooling)
 }
 
@@ -201,5 +174,6 @@ tasks.register<Exec>("cargoBuildAndroid") {
 
 tasks.named("preBuild") {
     dependsOn("cargoBuildAndroid")
+    dependsOn("bundleCloudrise")
     dependsOn("syncLicensesToAssets")
 }

@@ -1,0 +1,124 @@
+package com.example.vibeemua
+
+import android.graphics.BitmapFactory
+import androidx.compose.foundation.*
+import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.*
+import androidx.compose.material3.*
+import androidx.compose.runtime.*
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.*
+import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
+import com.example.vibeemua.ui.theme.*
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
+import java.text.DateFormat
+import java.util.Date
+
+internal fun playedAt(time: Long?): String = if (time == null) "Never" else
+    DateFormat.getDateTimeInstance(DateFormat.MEDIUM, DateFormat.SHORT).format(Date(time))
+
+@Composable
+internal fun GameArt(game: GameInstance?, repository: GameInstancesRepository, modifier: Modifier = Modifier) {
+    val image by produceState<ImageBitmap?>(null, game?.id, game?.lastPlayedMillis) {
+        value = withContext(Dispatchers.IO) {
+            game?.let { repository.previewFile(it.id) }?.takeIf { it.isFile }
+                ?.let { BitmapFactory.decodeFile(it.absolutePath)?.asImageBitmap() }
+        }
+    }
+    Box(modifier.aspectRatio(160f / 144f).clip(RoundedCornerShape(9.dp)).background(Bezel),
+        contentAlignment = Alignment.Center) {
+        val frame = image
+        if (frame != null) {
+            Image(frame, null, Modifier.fillMaxSize(), contentScale = ContentScale.Fit, filterQuality = FilterQuality.None)
+        } else if (game == null || game.demo) {
+            Image(painterResource(R.drawable.cloudrise), null, Modifier.fillMaxSize(), contentScale = ContentScale.Fit)
+        } else {
+            Text(game.nickname.take(2).uppercase(), style = MaterialTheme.typography.titleLarge, color = Sky)
+        }
+    }
+}
+
+@Composable
+internal fun FeaturedGame(
+    game: GameInstance?,
+    repository: GameInstancesRepository,
+    play: () -> Unit,
+    details: (() -> Unit)? = null,
+) {
+    val demo = game == null
+    val name = game?.nickname ?: "Cloudrise"
+    val label = if (demo) "Play demo" else "Play"
+    Surface(Modifier.fillMaxWidth(), shape = panelShape, color = Shell, contentColor = Paper) {
+        BoxWithConstraints(Modifier.background(Brush.linearGradient(
+            listOf(Color(0xFF1C374A), Shell, Color(0xFF37273F))))) {
+            val art = (maxWidth * .36f).coerceIn(84.dp, 212.dp)
+            Column(Modifier.padding(18.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
+                GameHeading(art, image = {
+                    GameArt(game, repository, Modifier.width(art).clickable(role = Role.Button,
+                        onClickLabel = label, onClick = play))
+                }) {
+                    Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                        Text(if (demo) "INCLUDED GAME" else "LAST PLAYED", color = Sky,
+                            style = MaterialTheme.typography.labelSmall)
+                        Text(name, Modifier.clickable(role = Role.Button, onClickLabel = label, onClick = play),
+                            maxLines = 3, overflow = TextOverflow.Ellipsis, style = MaterialTheme.typography.headlineSmall)
+                        Text(if (demo) "Steer a kitten’s balloon over the coast." else playedAt(game.lastPlayedMillis),
+                            style = MaterialTheme.typography.bodyMedium, color = Color(0xFFC8D4E5))
+                    }
+                }
+                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    verticalAlignment = Alignment.CenterVertically) {
+                    Button(play, Modifier.weight(1f).heightIn(min = 48.dp), shape = itemShape,
+                        colors = ButtonDefaults.buttonColors(containerColor = Sky, contentColor = Bezel)) {
+                        Icon(Icons.Default.PlayArrow, null)
+                        Spacer(Modifier.width(6.dp))
+                        Text(label)
+                    }
+                    if (details != null) {
+                        ToolButton(Icons.Default.MoreVert, "Details for $name", details)
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+internal fun LibraryRow(
+    game: GameInstance,
+    repository: GameInstancesRepository,
+    play: () -> Unit,
+    favorite: () -> Unit,
+    details: () -> Unit,
+) {
+    Panel {
+        Row(Modifier.fillMaxWidth().clickable(role = Role.Button, onClickLabel = "Play", onClick = play)
+            .padding(start = 12.dp, end = 2.dp, top = 12.dp, bottom = 12.dp),
+            verticalAlignment = Alignment.CenterVertically) {
+            GameArt(game, repository, Modifier.width(61.dp))
+            Column(Modifier.weight(1f).padding(horizontal = 12.dp), verticalArrangement = Arrangement.spacedBy(3.dp)) {
+                Text(game.nickname, style = MaterialTheme.typography.titleMedium, maxLines = 2, overflow = TextOverflow.Ellipsis)
+                Text(game.romDisplayName, color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    style = MaterialTheme.typography.bodyMedium, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            }
+            FavoriteButton(game, favorite)
+            ToolButton(Icons.Default.MoreVert, "Details for ${game.nickname}", details)
+        }
+    }
+}
+
+@Composable
+internal fun FavoriteButton(game: GameInstance, favorite: () -> Unit) {
+    ToolButton(if (game.favorite) Icons.Default.Favorite else Icons.Default.FavoriteBorder,
+        if (game.favorite) "Remove from favorites" else "Add to favorites", favorite,
+        tint = if (game.favorite) MaterialTheme.colorScheme.secondary else MaterialTheme.colorScheme.onSurfaceVariant)
+}

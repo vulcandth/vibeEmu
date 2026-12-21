@@ -2,223 +2,150 @@ package com.example.vibeemua
 
 import android.content.Context
 import android.net.Uri
-import org.json.JSONArray
 import org.json.JSONObject
 import java.io.File
-import java.io.FileOutputStream
+import java.io.InputStream
 
-class GameInstancesRepository(private val context: Context) {
-    private val rootDir: File = File(context.filesDir, "instances")
-    private val indexFile: File = File(rootDir, "instances.json")
+/** Blocking storage operations. Call on the library or emulation dispatcher. */
+class GameInstancesRepository(
+    private val context: Context,
+    private val rootDir: File = File(context.filesDir, "instances"),
+) {
+    private val index = LibraryIndex(rootDir)
 
-    fun list(): List<GameInstance> {
-        val items = readIndex()
-        return items.sortedByDescending { it.createdAtMillis }
+    fun list(): List<GameInstance> = synchronized(lock) { index.read().sortedByDescending { it.createdAtMillis } }
+    fun get(id: String) = list().firstOrNull { it.id == id }
+
+    private fun change(id: String, update: (GameInstance) -> GameInstance) = synchronized(lock) {
+        val games = index.read().toMutableList()
+        val position = games.indexOfFirst { it.id == id }
+        check(position >= 0) { "This game is no longer in your library." }
+        games[position] = update(games[position])
+        index.write(games)
     }
 
-    fun get(id: String): GameInstance? = readIndex().firstOrNull { it.id == id }
-
-    fun toggleFavorite(id: String) {
-        writeIndex(readIndex().map { if (it.id == id) it.copy(favorite = !it.favorite) else it })
+    fun toggleFavorite(id: String) = change(id) { it.copy(favorite = !it.favorite) }
+    fun markPlayed(id: String) = change(id) { it.copy(lastPlayedMillis = System.currentTimeMillis()) }
+    fun rename(id: String, nickname: String) = change(id) {
+        require(nickname.isNotBlank()) { "Choose a name for this game." }
+        it.copy(nickname = nickname.trim())
     }
 
-    fun markPlayed(id: String) {
-        writeIndex(readIndex().map { if (it.id == id) it.copy(lastPlayedMillis = System.currentTimeMillis()) else it })
+    fun instanceDir(id: String): File {
+        require(LibraryIndex.validId(id)) { "Invalid game identifier." }
+        return File(rootDir, id)
     }
 
-    fun instanceDir(id: String): File = File(rootDir, id)
+    fun romFile(id: String) = File(instanceDir(id), "rom.gb")
+    fun savFile(id: String) = File(instanceDir(id), "rom.sav")
+    fun rtcFile(id: String) = File(instanceDir(id), "rom.rtc")
+    fun backupFile(id: String) = File(instanceDir(id), "previous.sav")
+    fun previewFile(id: String) = File(instanceDir(id), "preview.png")
+    fun savLastWriteMillis(id: String) = savFile(id).lastModified().takeIf { it > 0 }
+    fun ensureRoot() = check(rootDir.isDirectory || rootDir.mkdirs()) { "Could not open library storage." }
 
-    fun romFile(id: String): File = File(instanceDir(id), ROM_FILENAME)
-
-    fun savFile(id: String): File = File(instanceDir(id), SAV_FILENAME)
-
-    fun rtcFile(id: String): File = File(instanceDir(id), RTC_FILENAME)
-
-    fun ensureRoot() {
-        if (!rootDir.exists()) rootDir.mkdirs()
+    private fun inspect(rom: File, save: File? = null): CartridgeFeatures {
+        require(rom.length() in 1..ROM_LIMIT.toLong()) { "Choose a readable Game Boy ROM up to 32 MiB." }
+        if (save != null) require(save.length() in 1..SAVE_LIMIT.toLong()) { "Invalid battery save size." }
+        val reply = NativeBridge().inspectCartridge(rom.absolutePath, save?.absolutePath.orEmpty())
+            ?: error("Could not inspect this cartridge.")
+        val data = JSONObject(reply)
+        if (data.has("error")) error(data.getString("error"))
+        return LibraryIndex.features(data)
     }
 
-    fun createFromRomUri(uri: Uri, romDisplayName: String, nickname: String): GameInstance? {
+    fun features(game: GameInstance) = game.features ?: inspect(romFile(game.id))
+
+    private fun add(game: GameInstance, open: () -> InputStream): GameInstance = synchronized(lock) {
+        val games = index.read()
         ensureRoot()
-        val instance = GameInstance(
-            nickname = nickname,
-            romDisplayName = romDisplayName,
-        )
-        val dir = instanceDir(instance.id)
-        if (!dir.mkdirs() && !dir.exists()) return null
-
-        val romBytes = try {
-            context.contentResolver.openInputStream(uri)?.use { it.readBytes() }
-        } catch (_: Throwable) {
-            null
-        } ?: return null
-
+        val directory = instanceDir(game.id)
+        check(directory.mkdir()) { "Could not create game storage." }
         try {
-            romFile(instance.id).writeBytes(romBytes)
-        } catch (_: Throwable) {
-            return null
+            val file = romFile(game.id)
+            file.replaceContents { output -> open().use { it.copyLimited(output, ROM_LIMIT) } }
+            val stored = game.copy(features = inspect(file))
+            index.write(games + stored)
+            stored
+        } catch (error: Exception) {
+            directory.deleteRecursively()
+            throw error
         }
-
-        val next = readIndex().toMutableList().apply { add(instance) }
-        writeIndex(next)
-        return instance
     }
 
-    fun rename(id: String, nickname: String): Boolean {
-        val cur = readIndex().toMutableList()
-        val idx = cur.indexOfFirst { it.id == id }
-        if (idx < 0) return false
-        cur[idx] = cur[idx].copy(nickname = nickname)
-        writeIndex(cur)
-        return true
+    fun createFromRomUri(uri: Uri, romDisplayName: String, nickname: String): GameInstance {
+        val game = GameInstance(nickname = nickname.trim().ifEmpty { romDisplayName }, romDisplayName = romDisplayName)
+        return add(game) { context.openDocument(uri) }
     }
 
-    fun setLastSavExportNow(id: String): Boolean {
-        val cur = readIndex().toMutableList()
-        val idx = cur.indexOfFirst { it.id == id }
-        if (idx < 0) return false
-        cur[idx] = cur[idx].copy(lastSavExportMillis = System.currentTimeMillis())
-        writeIndex(cur)
-        return true
+    fun demo(): GameInstance = synchronized(lock) {
+        list().firstOrNull { it.demo } ?: add(
+            GameInstance(nickname = "Cloudrise", romDisplayName = DEMO_ROM, demo = true),
+        ) { context.assets.open("demo/$DEMO_ROM") }
     }
 
-    fun replaceRomFromUri(id: String, uri: Uri, romDisplayName: String): Boolean {
-        val romBytes = try {
-            context.contentResolver.openInputStream(uri)?.use { it.readBytes() }
-        } catch (_: Throwable) {
-            null
-        } ?: return false
-
+    /** Keep the previous ROM until both the validated replacement and the index are durable. */
+    fun replaceRomFromUri(id: String, uri: Uri, romDisplayName: String) = synchronized(lock) {
+        checkNotNull(get(id)) { "This game is no longer in your library." }
+        val rom = romFile(id)
+        val previous = File(instanceDir(id), "previous.gb")
+        val save = savFile(id).takeIf { it.exists() }
+        lateinit var features: CartridgeFeatures
+        rom.replaceContents(validate = { staged ->
+            features = inspect(staged, save)
+            previous.restoreFrom(rom, ROM_LIMIT)
+        }) { output -> context.openDocument(uri).use { it.copyLimited(output, ROM_LIMIT) } }
         try {
-            romFile(id).writeBytes(romBytes)
-        } catch (_: Throwable) {
-            return false
+            change(id) { it.copy(romDisplayName = romDisplayName, demo = false, features = features) }
+        } catch (error: Exception) {
+            android.system.Os.rename(previous.absolutePath, rom.absolutePath)
+            throw error
         }
-
-        val cur = readIndex().toMutableList()
-        val idx = cur.indexOfFirst { it.id == id }
-        if (idx < 0) return false
-        cur[idx] = cur[idx].copy(romDisplayName = romDisplayName)
-        writeIndex(cur)
-        return true
+        previous.delete()
+        previewFile(id).delete()
+        Unit
     }
 
-    fun importSavFromUri(id: String, uri: Uri): Boolean {
-        val savBytes = try {
-            context.contentResolver.openInputStream(uri)?.use { it.readBytes() }
-        } catch (_: Throwable) {
-            null
-        } ?: return false
-
-        try {
-            savFile(id).writeBytes(savBytes)
-        } catch (_: Throwable) {
-            return false
-        }
-        return true
+    fun importSavFromUri(id: String, uri: Uri): Boolean = synchronized(lock) {
+        checkNotNull(get(id)) { "This game is no longer in your library." }
+        val current = savFile(id)
+        current.replaceContents(validate = { staged ->
+            inspect(romFile(id), staged)
+            if (current.exists()) backupFile(id).restoreFrom(current, SAVE_LIMIT)
+        }) { output -> context.openDocument(uri).use { it.copyLimited(output, SAVE_LIMIT) } }
+        true
     }
 
-    fun exportSavToUri(id: String, uri: Uri): Boolean {
-        val sav = savFile(id)
-        if (!sav.exists()) return false
-
-        try {
-            context.contentResolver.openOutputStream(uri, "wt")?.use { out ->
-                sav.inputStream().use { it.copyTo(out) }
-            } ?: return false
-        } catch (_: Throwable) {
-            return false
-        }
-        return true
+    fun restoreBackup(id: String) = synchronized(lock) {
+        checkNotNull(get(id)) { "This game is no longer in your library." }
+        val source = backupFile(id)
+        inspect(romFile(id), source)
+        savFile(id).restoreFrom(source, SAVE_LIMIT)
     }
 
-    fun deleteInstance(id: String): Boolean {
-        val dir = instanceDir(id)
-        if (dir.exists()) {
-            dir.deleteRecursively()
+    fun exportSavToUri(id: String, uri: Uri) = synchronized(lock) {
+        val save = savFile(id)
+        check(save.isFile) { "No battery save yet. Save in the game first." }
+        save.inputStream().use { input ->
+            context.contentResolver.openOutputStream(uri, "wt")?.use { output -> input.copyTo(output) }
+                ?: error("Could not write to the selected destination.")
         }
-
-        val next = readIndex().filterNot { it.id == id }
-        writeIndex(next)
-        return true
+        change(id) { it.copy(lastSavExportMillis = System.currentTimeMillis()) }
     }
 
-    fun savLastWriteMillis(id: String): Long? {
-        val f = savFile(id)
-        if (!f.exists()) return null
-        val t = f.lastModified()
-        return if (t > 0L) t else null
+    fun deleteInstance(id: String) = synchronized(lock) {
+        val games = index.read()
+        check(games.any { it.id == id }) { "This game is no longer in your library." }
+        val directory = instanceDir(id)
+        index.write(games.filterNot { it.id == id })
+        if (!directory.deleteRecursively()) {
+            index.write(games)
+            error("Could not remove all files for this game.")
+        }
     }
 
-    private fun readIndex(): List<GameInstance> {
-        ensureRoot()
-        if (!indexFile.exists()) return emptyList()
-        val raw = try {
-            indexFile.readText()
-        } catch (_: Throwable) {
-            return emptyList()
-        }
-        val arr = try {
-            JSONArray(raw)
-        } catch (_: Throwable) {
-            return emptyList()
-        }
-        val out = ArrayList<GameInstance>(arr.length())
-        for (i in 0 until arr.length()) {
-            val obj = arr.optJSONObject(i) ?: continue
-            val id = obj.optString("id", "")
-            val nickname = obj.optString("nickname", "")
-            val romDisplayName = obj.optString("romDisplayName", "")
-            if (id.isBlank() || nickname.isBlank() || romDisplayName.isBlank()) continue
-            val createdAtMillis = obj.optLong("createdAtMillis", 0L)
-            val lastSavExportMillis = if (obj.has("lastSavExportMillis") && !obj.isNull("lastSavExportMillis")) {
-                obj.optLong("lastSavExportMillis")
-            } else {
-                null
-            }
-            out.add(
-                GameInstance(
-                    id = id,
-                    nickname = nickname,
-                    romDisplayName = romDisplayName,
-                    createdAtMillis = createdAtMillis,
-                    lastSavExportMillis = lastSavExportMillis,
-                    favorite = obj.optBoolean("favorite", false),
-                    lastPlayedMillis = if (obj.has("lastPlayedMillis")) obj.optLong("lastPlayedMillis") else null,
-                )
-            )
-        }
-        return out
-    }
-
-    private fun writeIndex(instances: List<GameInstance>) {
-        ensureRoot()
-        val arr = JSONArray()
-        for (inst in instances) {
-            val obj = JSONObject()
-            obj.put("id", inst.id)
-            obj.put("nickname", inst.nickname)
-            obj.put("romDisplayName", inst.romDisplayName)
-            obj.put("createdAtMillis", inst.createdAtMillis)
-            obj.put("favorite", inst.favorite)
-            inst.lastPlayedMillis?.let { obj.put("lastPlayedMillis", it) }
-            if (inst.lastSavExportMillis != null) {
-                obj.put("lastSavExportMillis", inst.lastSavExportMillis)
-            } else {
-                obj.put("lastSavExportMillis", JSONObject.NULL)
-            }
-            arr.put(obj)
-        }
-
-        val tmp = File(rootDir, "instances.json.tmp")
-        FileOutputStream(tmp).use { it.write(arr.toString().toByteArray()) }
-        if (indexFile.exists()) indexFile.delete()
-        tmp.renameTo(indexFile)
-    }
-
-    companion object {
-        private const val ROM_FILENAME = "rom.gb"
-        private const val SAV_FILENAME = "rom.sav"
-        private const val RTC_FILENAME = "rom.rtc"
+    private companion object {
+        // ViewModel and save session use separate repository objects.
+        val lock = Any()
     }
 }

@@ -44,7 +44,7 @@ class LibraryBatteryTest {
                     compose.waitUntil(20_000) { vm.emulator.isReady() && !vm.emulator.isPaused() }
                     compose.onNodeWithContentDescription("Menu").performClick()
                     compose.waitUntil(20_000) { !vm.states.busy && vm.states.rows.isNotEmpty() }
-                    fun leave() = compose.onNodeWithText("Return to instances").performScrollTo().performClick()
+                    fun leave() = compose.onNodeWithText("Return to library").performScrollTo().performClick()
                     if (failFirst) {
                         // Only this test cartridge is affected. A directory in the way of
                         // the atomic rename simulates a write failure on the real device.

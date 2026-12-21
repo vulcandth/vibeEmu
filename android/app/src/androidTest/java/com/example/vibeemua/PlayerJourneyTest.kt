@@ -1,0 +1,297 @@
+package com.example.vibeemua
+
+import android.app.UiAutomation
+import android.content.res.Configuration
+import android.view.KeyEvent
+import android.view.accessibility.AccessibilityNodeInfo
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.test.*
+import androidx.compose.ui.test.junit4.createEmptyComposeRule
+import androidx.lifecycle.ViewModelProvider
+import androidx.test.core.app.ActivityScenario
+import androidx.test.platform.app.InstrumentationRegistry
+import org.junit.Assert.*
+import org.junit.Rule
+import org.junit.Test
+import java.io.File
+
+/** Exercise the bundled cartridge through the actual Activity. Set the gallery
+ * argument only on a clean, disposable emulator to capture the documentation. */
+class PlayerJourneyTest {
+    @get:Rule val ui = createEmptyComposeRule()
+    private val instrumentation = InstrumentationRegistry.getInstrumentation()
+    private val context = instrumentation.targetContext
+    private val automation = instrumentation.uiAutomation
+    private val gallery = InstrumentationRegistry.getArguments().getString("gallery") == "true"
+
+    private fun await(matcher: SemanticsMatcher) {
+        ui.waitUntil(30_000) { ui.onAllNodes(matcher).fetchSemanticsNodes(atLeastOneRootRequired = false).isNotEmpty() }
+    }
+    private fun tap(label: String) {
+        await(hasText(label) and isEnabled())
+        val target = ui.onNodeWithText(label)
+        if (hasAnyAncestor(hasScrollAction()).matches(target.fetchSemanticsNode())) target.performScrollTo()
+        target.performClick()
+    }
+    private fun control(name: String): AccessibilityNodeInfo? {
+        val root = automation.rootInActiveWindow ?: return null
+        if (root.packageName?.toString() != context.packageName) return null
+        // Compose exposes its controls as virtual children. Android's text
+        // search may only index the host View, so walk the active root.
+        fun find(node: AccessibilityNodeInfo): AccessibilityNodeInfo? {
+            if (node.contentDescription?.toString() == name && node.isVisibleToUser) return node
+            for (i in 0 until node.childCount) {
+                val child = node.getChild(i) ?: continue
+                find(child)?.let { return it }
+            }
+            return null
+        }
+        return find(root)
+    }
+
+    private fun liveButton(name: String): AccessibilityNodeInfo {
+        var button: AccessibilityNodeInfo? = null
+        ui.waitUntil(15_000) {
+            button = control(name)
+            button != null
+        }
+        return checkNotNull(button)
+    }
+
+    private fun openMenu() {
+        assertTrue(liveButton("Menu").performAction(AccessibilityNodeInfo.ACTION_CLICK))
+        await(hasText("Resume") and isEnabled())
+    }
+
+    // Waiting for the old Compose root to go idle while Android tears it down
+    // on rotation can hang Espresso. Check the new display and toolbar directly.
+    private fun rotate(vm: EmulatorViewModel, rotation: Int, portrait: Boolean) {
+        val previous = vm.display.view
+        check(automation.setRotation(rotation))
+        ui.waitUntil(20_000) {
+            val view = vm.display.view
+            val window = view?.rootView
+            view != null && view !== previous && window != null && window.width > 0 && window.height > 0 &&
+                window.hasWindowFocus() && (window.height > window.width) == portrait &&
+                !vm.emulator.isPaused() && control("Menu") != null
+        }
+    }
+
+    private fun capture(name: String) {
+        if (!gallery) return
+        Thread.sleep(1100)
+        ui.waitUntil(10_000) {
+            fullscreenHint()
+            automation.rootInActiveWindow?.packageName.toString() == context.packageName
+        }
+        Thread.sleep(320)
+        val bitmap = checkNotNull(automation.takeScreenshot())
+        try {
+            File(context.getExternalFilesDir(null), "android-$name.png").outputStream().use { bitmap.writePng(it) }
+            if (name == "wide" || name == "play") {
+                val readable = bitmap.copy(android.graphics.Bitmap.Config.ARGB_8888, false)
+                try { checkToolbar(readable) } finally { readable.recycle() }
+            }
+        } finally { bitmap.recycle() }
+    }
+
+    /** Android pauses the game while its first-run immersive navigation
+     * hint owns focus. Only the isolated gallery AVD opts into acknowledging it. */
+    private fun fullscreenHint() {
+        if (!gallery) return
+        val root = automation.rootInActiveWindow ?: return
+        if (root.packageName?.toString() !in listOf("android", "com.android.systemui")) return
+        val swipe = root.findAccessibilityNodeInfosByText("swipe")
+        val accept = root.findAccessibilityNodeInfosByText("Got it").singleOrNull()
+        if (swipe.isEmpty() || accept == null) return
+        val button = if (accept.isClickable) accept else accept.parent
+        if (button?.isClickable == true) button.performAction(android.view.accessibility.AccessibilityNodeInfo.ACTION_CLICK)
+    }
+
+    // Semantics alone missed an AndroidView drawing over visible buttons.
+    // On the opt-in full-screen AVD, check both icons in the composed window.
+    private fun checkToolbar(image: android.graphics.Bitmap) {
+        for (name in listOf("Menu", "Fast-forward")) {
+            val box = android.graphics.Rect().also(liveButton(name)::getBoundsInScreen)
+            val pixels = image
+            var highlights = 0
+            for (y in box.top until box.bottom) {
+                for (x in box.left until box.right) {
+                    val pixel = pixels.getPixel(x, y)
+                    if (android.graphics.Color.red(pixel) > 175 && android.graphics.Color.blue(pixel) > 175) highlights++
+                }
+            }
+            assertTrue("$name was painted over", highlights > 6)
+        }
+    }
+
+    private fun editControls() {
+        tap("Controls")
+        tap("Edit controls")
+        await(hasText("Test layout"))
+        capture("controls")
+        instrumentation.sendKeyDownUpSync(KeyEvent.KEYCODE_BACK)
+        ui.waitUntil(15_000) {
+            ui.onAllNodesWithText("Test layout").fetchSemanticsNodes(atLeastOneRootRequired = false).isEmpty()
+        }
+        ui.onNodeWithContentDescription("Back").performClick()
+    }
+
+    private fun resumeOnSuperGameBoy(
+        scenario: ActivityScenario<MainActivity>,
+        vm: EmulatorViewModel,
+        repo: GameInstancesRepository,
+        id: String,
+    ) {
+        // Use the normal candidate/restore path. This test has no business
+        // committing draft hardware preferences on the installation.
+        val game = checkNotNull(repo.get(id))
+        val state = repo.instanceDir(id).walkTopDown().single { it.name == "quick.vstate" }
+        val colorSave = state.readBytes()
+        val settings = MachineSettingsStore(File(context.cacheDir, "sgb-test-${System.nanoTime()}"))
+        scenario.onActivity {
+            vm.states.prepare(context, game,
+                AppOptions(emulationMode = EmulationMode.ForceSgb, builtInBoot = true), settings)
+        }
+        await(hasText("Resume Cloudrise?"))
+        ui.onNodeWithTag("resume-slot-11").assertIsNotEnabled()
+        ui.onNodeWithText("Resume saved game").assertIsNotEnabled()
+        tap("Start without loading")
+        ui.waitUntil(30_000) {
+            fullscreenHint()
+            !vm.emulator.isPaused() && vm.emulator.isSgbHost && vm.display.dimensions == FrameSize(256, 224)
+        }
+        if (gallery) {
+            // Let the game upload the border palettes, tiles and map.
+            Thread.sleep(4200)
+            capture("sgb")
+        }
+        openMenu()
+        tap("Return to library")
+        ui.waitUntil(20_000) { vm.states.instanceId == null && !vm.emulator.isReady() }
+        assertArrayEquals("Changing models must preserve the CGB slot", colorSave, state.readBytes())
+    }
+
+    @Test fun playPauseBoostAndReturnThroughRealControls() {
+        val repo = GameInstancesRepository(context)
+        check(repo.list().isEmpty()) { "Run on an empty test installation." }
+        var gameId: String? = null
+        try {
+            ActivityScenario.launch(MainActivity::class.java).use { scenario ->
+                lateinit var vm: EmulatorViewModel
+                scenario.onActivity { vm = ViewModelProvider(it)[EmulatorViewModel::class.java] }
+                try {
+                    await(hasText("Play demo"))
+                    capture("library")
+                    tap("Play demo")
+                    ui.waitUntil(30_000) { vm.game != null }
+                    if (gallery) {
+                        Thread.sleep(1600)
+                        fullscreenHint()
+                    }
+                    ui.waitUntil(30_000) { fullscreenHint(); !vm.emulator.isPaused() }
+                    gameId = vm.game!!.id
+                    val portrait = context.resources.configuration.orientation == Configuration.ORIENTATION_PORTRAIT
+                    await(hasTestTag("touch-dpad"))
+                    ui.waitUntil(30_000) { fullscreenHint(); vm.display.speed > 0 }
+                    Thread.sleep(3500)
+                    capture(if (portrait) "play" else "wide")
+                    val pad = ui.onNodeWithTag("touch-dpad")
+                    val actions = ui.onNodeWithTag("touch-actions")
+                    val face = actions.fetchSemanticsNode().boundsInRoot.center - pad.fetchSemanticsNode().boundsInRoot.topLeft
+                    pad.performTouchInput {
+                        down(0, Offset(width * .82f, height * .18f))
+                        down(1, face)
+                    }
+                    ui.waitForIdle()
+                    assertEquals("D-pad", "Pressed", ui.onNodeWithContentDescription("Up").fetchSemanticsNode()
+                        .config[androidx.compose.ui.semantics.SemanticsProperties.StateDescription])
+                    ui.onAllNodes(hasStateDescription("Pressed")).assertCountEquals(4)
+                    capture("held")
+                    pad.performTouchInput { up(0); up(1) }
+                    ui.onAllNodes(hasStateDescription("Pressed")).assertCountEquals(0)
+                    ui.onNodeWithContentDescription("Fast-forward").performTouchInput { click() }
+                    ui.waitUntil(10_000) { vm.emulator.speedPercent == vm.options.fastForward }
+                    ui.onNodeWithContentDescription("Fast-forward").performTouchInput { click() }
+                    ui.waitUntil(10_000) { vm.emulator.speedPercent == vm.options.speedPercent }
+                    // A transient focus handoff can be shorter than a single Compose
+                    // frame. Let the emulator observe the loss before the UI redraws.
+                    scenario.onActivity {
+                        it.onWindowFocusChanged(false)
+                        Thread.sleep(80)
+                        it.onWindowFocusChanged(true)
+                    }
+                    ui.waitForIdle()
+                    scenario.onActivity {
+                        assertTrue("Keyboard input should resume after brief focus loss",
+                            it.dispatchKeyEvent(KeyEvent(KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_TAB)))
+                    }
+                    ui.waitUntil(10_000) { vm.emulator.speedPercent == vm.options.fastForward && vm.display.speed > 0 }
+                    scenario.onActivity { it.dispatchKeyEvent(KeyEvent(KeyEvent.ACTION_UP, KeyEvent.KEYCODE_TAB)) }
+                    ui.waitUntil(10_000) { vm.emulator.speedPercent == vm.options.speedPercent }
+                    instrumentation.sendKeyDownUpSync(KeyEvent.KEYCODE_ESCAPE)
+                    await(hasText("Resume") and isEnabled())
+                    instrumentation.sendKeyDownUpSync(KeyEvent.KEYCODE_ESCAPE)
+                    ui.waitUntil(10_000) { vm.page == Destination.Play && !vm.emulator.isPaused() }
+                    instrumentation.sendKeyDownUpSync(KeyEvent.KEYCODE_BACK)
+                    await(hasText("Resume") and isEnabled())
+                    ui.waitUntil(30_000) { vm.emulator.isPaused() && !vm.states.busy }
+                    capture("pause")
+                    tap("Settings")
+                    await(hasText("Audio"))
+                    capture("settings")
+                    editControls()
+                    ui.onNodeWithContentDescription("Back").performClick()
+                    await(hasText("Resume") and isEnabled())
+                    assertTrue(vm.emulator.isPaused())
+                    tap("Screenshot")
+                    await(hasText("Save image"))
+                    capture("capture")
+                    ui.onNodeWithContentDescription("Back").performClick()
+                    tap("Save states")
+                    await(hasTestTag("save-state-11") and isEnabled())
+                    ui.onNodeWithTag("save-state-11").performScrollTo().performClick()
+                    await(hasTestTag("load-state-11") and isEnabled())
+                    capture("slots")
+                    tap("Done")
+                    tap("Resume")
+                    ui.waitUntil(20_000) { !vm.emulator.isPaused() }
+                    rotate(vm, UiAutomation.ROTATION_FREEZE_90, !portrait)
+                    capture(if (portrait) "wide" else "play")
+                    rotate(vm, UiAutomation.ROTATION_FREEZE_0, portrait)
+                    openMenu()
+                    tap("Return to library")
+                    await(hasText("Cloudrise"))
+                    assertTrue(repo.previewFile(checkNotNull(gameId)).length() > 100)
+                    capture("recent")
+                    ui.onNodeWithContentDescription("Search games").performClick()
+                    ui.onNode(hasSetTextAction()).performTextInput("cloud")
+                    ui.onNodeWithContentDescription("Details for Cloudrise").performClick()
+                    await(hasText("Game details"))
+                    ui.onNodeWithContentDescription("Back").performClick()
+                    ui.onNode(hasSetTextAction()).assertTextContains("cloud")
+                    ui.onNodeWithContentDescription("Close search").performClick()
+                    ui.onNodeWithContentDescription("Details for Cloudrise").performClick()
+                    await(hasText("Game details"))
+                    capture("details")
+                    tap("Play")
+                    await(hasText("Resume Cloudrise?"))
+                    capture("resume")
+                    tap("Cancel")
+                    assertFalse(vm.emulator.isReady())
+                    resumeOnSuperGameBoy(scenario, vm, repo, checkNotNull(gameId))
+                } catch (error: Throwable) {
+                    val root = automation.rootInActiveWindow
+                    println("Player failure on ${vm.page}, focused app=${root?.packageName}, " +
+                        "paused=${vm.emulator.isPaused()}, busy=${vm.busy || vm.states.busy}")
+                    runCatching { capture("failure") }
+                    throw error
+                }
+            }
+        } finally {
+            automation.setRotation(UiAutomation.ROTATION_UNFREEZE)
+            val only = repo.list().singleOrNull()
+            if (only != null && only.demo && (only.id == gameId || gameId == null)) repo.deleteInstance(only.id)
+        }
+    }
+}

@@ -34,13 +34,15 @@ class SaveStatesTest {
             emulator.setPaused(true)
             session.bind("test", root)
             var visible by mutableStateOf(true)
-            compose.setContent { MaterialTheme { if (visible) SaveStatesDialog(session) { visible = false } } }
+            compose.setContent { MaterialTheme { if (visible) SaveStatesScreen(session, "Test") { visible = false } } }
             fun ready(tag: String) {
                 compose.waitUntil(20_000) { compose.onAllNodes(hasTestTag(tag) and isEnabled()).fetchSemanticsNodes().isNotEmpty() }
             }
             ready("save-state-11")
             compose.onNodeWithTag("save-state-11").performScrollTo().performClick()
             ready("load-state-11")
+            val preview = checkNotNull(session.rows.first { it.id == 11 }.preview)
+            assertTrue(preview.width == 160 && preview.height == 144)
             compose.onNodeWithTag("load-state-11").performScrollTo().performClick()
             compose.onNodeWithTag("confirm-state").performClick()
             ready("load-state-12")

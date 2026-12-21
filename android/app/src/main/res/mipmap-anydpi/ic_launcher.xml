@@ -1,0 +1,8 @@
+<?xml version="1.0" encoding="utf-8"?>
+<layer-list xmlns:android="http://schemas.android.com/apk/res/android">
+    <item android:width="48dp" android:height="48dp">
+        <shape android:shape="oval"><solid android:color="@color/shell" /></shape>
+    </item>
+    <item android:drawable="@mipmap/ic_launcher_foreground" android:width="31dp"
+        android:height="31dp" android:gravity="center" />
+</layer-list>

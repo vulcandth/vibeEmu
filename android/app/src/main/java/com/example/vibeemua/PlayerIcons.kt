@@ -1,0 +1,107 @@
+package com.example.vibeemua
+
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.graphics.StrokeJoin
+import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.graphics.vector.PathBuilder
+import androidx.compose.ui.graphics.vector.path
+import androidx.compose.ui.unit.dp
+
+/** Original 24 dp line drawings for categories missing from Material Icons Core. */
+internal object PlayerIcons {
+    private fun lineIcon(name: String, draw: PathBuilder.() -> Unit) =
+        ImageVector.Builder(name, 24.dp, 24.dp, 24f, 24f).apply {
+            path(stroke = SolidColor(Color.Black), strokeLineWidth = 1.95f,
+                strokeLineCap = StrokeCap.Round, strokeLineJoin = StrokeJoin.Round, pathBuilder = draw)
+        }.build()
+
+    val Controller = lineIcon("Gamepad") {
+        moveTo(8f, 5.5f)
+        lineTo(16f, 5.5f)
+        curveTo(19f, 5.5f, 20f, 7f, 21f, 11f)
+        curveTo(24f, 22f, 19f, 20f, 15.5f, 16f)
+        lineTo(8.5f, 16f)
+        curveTo(5f, 20f, 0f, 22f, 3f, 11f)
+        curveTo(4f, 7f, 5f, 5.5f, 8f, 5.5f)
+        close()
+        moveTo(6f, 11f)
+        lineTo(10f, 11f)
+        moveTo(8f, 9f)
+        lineTo(8f, 13f)
+        moveTo(14.5f, 12f)
+        lineTo(14.7f, 12f)
+        moveTo(17.4f, 9.6f)
+        lineTo(17.6f, 9.6f)
+    }
+
+    val Screen = lineIcon("Display") {
+        moveTo(4f, 4f)
+        lineTo(20f, 4f)
+        curveTo(21f, 4f, 22f, 5f, 22f, 6f)
+        lineTo(22f, 15f)
+        curveTo(22f, 16f, 21f, 17f, 20f, 17f)
+        lineTo(4f, 17f)
+        curveTo(3f, 17f, 2f, 16f, 2f, 15f)
+        lineTo(2f, 6f)
+        curveTo(2f, 5f, 3f, 4f, 4f, 4f)
+        close()
+        moveTo(12f, 17f)
+        lineTo(12f, 20.5f)
+        moveTo(8f, 20.5f)
+        lineTo(16f, 20.5f)
+    }
+
+    val Sound = lineIcon("Volume") {
+        moveTo(3f, 9f)
+        lineTo(7f, 9f)
+        lineTo(12f, 5f)
+        lineTo(12f, 19f)
+        lineTo(7f, 15f)
+        lineTo(3f, 15f)
+        close()
+        moveTo(16f, 9f)
+        curveTo(17.6f, 10.8f, 17.6f, 13.2f, 16f, 15f)
+        moveTo(19f, 6f)
+        curveTo(22.4f, 9.5f, 22.4f, 14.5f, 19f, 18f)
+    }
+
+    val Hardware = lineIcon("Cartridge") {
+        moveTo(5f, 3f)
+        lineTo(16f, 3f)
+        lineTo(20f, 7f)
+        lineTo(20f, 21f)
+        lineTo(4f, 21f)
+        lineTo(4f, 3f)
+        close()
+        moveTo(8f, 3f)
+        lineTo(8f, 10f)
+        lineTo(16f, 10f)
+        lineTo(16f, 3f)
+        moveTo(9f, 21f)
+        lineTo(9f, 17f)
+        moveTo(12f, 21f)
+        lineTo(12f, 17f)
+        moveTo(15f, 21f)
+        lineTo(15f, 17f)
+    }
+
+    val Screenshot = lineIcon("Screenshot") {
+        moveTo(3f, 8f)
+        lineTo(3f, 3f)
+        lineTo(8f, 3f)
+        moveTo(16f, 3f)
+        lineTo(21f, 3f)
+        lineTo(21f, 8f)
+        moveTo(21f, 16f)
+        lineTo(21f, 21f)
+        lineTo(16f, 21f)
+        moveTo(8f, 21f)
+        lineTo(3f, 21f)
+        lineTo(3f, 16f)
+        moveTo(12f, 7.5f)
+        curveTo(18f, 7.5f, 18f, 16.5f, 12f, 16.5f)
+        curveTo(6f, 16.5f, 6f, 7.5f, 12f, 7.5f)
+    }
+}

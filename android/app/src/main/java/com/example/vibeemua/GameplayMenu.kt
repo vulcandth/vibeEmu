@@ -1,29 +1,55 @@
 package com.example.vibeemua
 
-import android.content.res.Configuration
-import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.verticalScroll
-import androidx.compose.material3.AlertDialog
-import androidx.compose.material3.Button
-import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
-import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.ModalBottomSheet
-import androidx.compose.material3.MaterialTheme
-import androidx.compose.foundation.layout.navigationBarsPadding
-import androidx.compose.ui.platform.LocalConfiguration
-import androidx.compose.runtime.Composable
+import androidx.compose.foundation.*
+import androidx.compose.foundation.layout.*
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.List
+import androidx.compose.material.icons.filled.*
+import androidx.compose.material3.*
+import androidx.compose.runtime.*
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.FilterQuality
+import androidx.compose.ui.graphics.ImageBitmap
+import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import kotlinx.coroutines.withContext
 
-/** One pause menu for touch, keyboard and TV controller navigation. */
 @Composable
-@OptIn(ExperimentalMaterial3Api::class)
-fun GameplayMenu(
+internal fun PauseScreen(vm: EmulatorViewModel, game: GameInstance, resume: () -> Unit) {
+    val states = vm.states
+    val quick = states.rows.firstOrNull { it.id == 11 }
+    val linked = vm.options.serialPeripheral != SerialPeripheral.None
+    var reset by rememberSaveable { mutableStateOf(false) }
+    val preview by produceState<ImageBitmap?>(null, game.id, vm.options.showSgbBorder) {
+        value = withContext(vm.emuDispatcher) { vm.emulator.snapshot()?.asImageBitmap() }
+    }
+    GameplayMenu(
+        game.nickname, resume, vm::showSettings, { reset = true },
+        vm::returnToLibrary, { vm.page = Destination.About },
+        onStates = { vm.page = Destination.States },
+        onQuickSave = { quick?.let { states.request(1, it, quick = true) } },
+        onQuickLoad = { quick?.let { states.request(2, it) } },
+        quickAvailable = quick?.available == true,
+        enabled = !vm.busy && !states.busy,
+        stateMessage = if (linked) "Disconnect the serial device to use save states." else states.message,
+        preview = preview,
+        statesEnabled = !linked,
+        canSave = quick != null,
+        screenshot = { vm.page = Destination.Screenshot },
+        mute = { vm.changeOptions(vm.options.copy(soundEnabled = !vm.options.soundEnabled)) },
+        sound = vm.options.soundEnabled,
+    )
+    StateConfirmationDialog(states, quick = true)
+    if (reset) Prompt("Restart ${game.nickname}?", "Unsaved progress will be lost. Your battery save and save states stay on this device.",
+        "Restart", { reset = false }, destructive = true) { reset = false; vm.reset() }
+}
+
+@Composable
+internal fun GameplayMenu(
     gameName: String,
     onResume: () -> Unit,
     onSettings: () -> Unit,
@@ -36,38 +62,77 @@ fun GameplayMenu(
     quickAvailable: Boolean = false,
     enabled: Boolean = true,
     stateMessage: String = "",
+    preview: ImageBitmap? = null,
+    statesEnabled: Boolean = true,
+    canSave: Boolean = true,
+    screenshot: () -> Unit = {},
+    mute: () -> Unit = {},
+    sound: Boolean = true,
 ) {
-    val configuration = LocalConfiguration.current
-    val isTv = configuration.uiMode and Configuration.UI_MODE_TYPE_MASK == Configuration.UI_MODE_TYPE_TELEVISION
-    val content: @Composable () -> Unit = {
-        Column(Modifier.fillMaxWidth().verticalScroll(rememberScrollState()).padding(16.dp).navigationBarsPadding(), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-            Text(gameName, style = MaterialTheme.typography.titleLarge)
-            Button(enabled = enabled, onClick = onResume, modifier = Modifier.fillMaxWidth()) { Text("Resume") }
-            if (stateMessage.isNotEmpty()) Text(stateMessage, style = MaterialTheme.typography.bodySmall)
-            Button(enabled = enabled, onClick = onQuickSave, modifier = Modifier.fillMaxWidth()) { Text("Quick save") }
-            Button(enabled = enabled && quickAvailable, onClick = onQuickLoad, modifier = Modifier.fillMaxWidth()) { Text("Quick load") }
-            Button(enabled = enabled, onClick = onSettings, modifier = Modifier.fillMaxWidth()) { Text("Settings") }
-            Button(enabled = enabled, onClick = onStates, modifier = Modifier.fillMaxWidth()) { Text("Save states") }
-            Button(enabled = enabled, onClick = onReset, modifier = Modifier.fillMaxWidth()) { Text("Reset") }
-            Button(enabled = enabled, onClick = onInstances, modifier = Modifier.fillMaxWidth()) { Text("Return to instances") }
-            TextButton(enabled = enabled, onClick = onAbout, modifier = Modifier.fillMaxWidth()) { Text("About and licenses") }
+    BoxWithConstraints(Modifier.widthIn(max = 900.dp).fillMaxSize()) {
+        val height = maxHeight
+        val wide = maxWidth >= 630.dp && maxWidth > height
+        @Composable fun header() {
+            val thumbnail = preview?.takeUnless { wide }
+            GameHeading(if (thumbnail != null) 88.dp else 0.dp, image = {
+                if (thumbnail != null) {
+                    Image(thumbnail, null, Modifier.width(88.dp).aspectRatio(thumbnail.width.toFloat() / thumbnail.height)
+                        .clip(itemShape), filterQuality = FilterQuality.None)
+                }
+            }, action = {
+                TextButton(mute, enabled = enabled) { Text(if (sound) "Mute" else "Unmute") }
+            }) {
+                Column {
+                    Text("PAUSED", color = MaterialTheme.colorScheme.primary, style = MaterialTheme.typography.labelSmall)
+                    Text(gameName, style = MaterialTheme.typography.headlineSmall, maxLines = 2, overflow = TextOverflow.Ellipsis)
+                }
+            }
+            Button(onResume, Modifier.heightIn(min = 50.dp).fillMaxWidth(), enabled = enabled, shape = itemShape) {
+                Icon(Icons.Default.PlayArrow, null)
+                Spacer(Modifier.width(6.dp))
+                Text("Resume")
+            }
+        }
+        @Composable fun commands() {
+            if (stateMessage.isNotEmpty()) Note(stateMessage, Modifier.padding(horizontal = 4.dp))
+            if (!enabled) LinearProgressIndicator(Modifier.fillMaxWidth())
+            if (statesEnabled) {
+                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                    FilledTonalButton(onQuickSave, Modifier.weight(1f).heightIn(min = 48.dp), shape = itemShape,
+                        contentPadding = PaddingValues(8.dp), enabled = enabled && canSave) { Text("Quick save") }
+                    FilledTonalButton(onQuickLoad, Modifier.weight(1f).heightIn(min = 48.dp), shape = itemShape,
+                        contentPadding = PaddingValues(8.dp), enabled = enabled && quickAvailable) { Text("Quick load") }
+                }
+            }
+            Panel {
+                if (statesEnabled) ItemRow("Save states", icon = Icons.AutoMirrored.Filled.List, enabled = enabled, action = onStates)
+                ItemRow("Screenshot", icon = PlayerIcons.Screenshot, enabled = enabled, action = screenshot)
+                ItemRow("Settings", icon = Icons.Default.Settings, enabled = enabled, action = onSettings)
+                HorizontalDivider(Modifier.padding(horizontal = 16.dp), color = MaterialTheme.colorScheme.outlineVariant)
+                ItemRow("Restart game", icon = Icons.Default.Refresh, enabled = enabled, action = onReset)
+                ItemRow("Return to library", icon = Icons.Default.Home, enabled = enabled, action = onInstances)
+            }
+            TextButton(onAbout, Modifier.fillMaxWidth(), enabled = enabled) { Text("Help and about") }
+        }
+        if (wide) {
+            Row(Modifier.fillMaxSize().padding(horizontal = 24.dp),
+                horizontalArrangement = Arrangement.spacedBy(24.dp), verticalAlignment = Alignment.CenterVertically) {
+                Column(Modifier.weight(1f).verticalScroll(rememberScrollState()).padding(vertical = 12.dp),
+                    horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                    if (preview != null && height >= 280.dp) Image(preview, null,
+                        Modifier.heightIn(max = height * .45f).aspectRatio(preview.width.toFloat() / preview.height)
+                            .clip(itemShape), filterQuality = FilterQuality.None)
+                    header()
+                }
+                Column(Modifier.weight(1f).verticalScroll(rememberScrollState()).padding(vertical = 12.dp),
+                    verticalArrangement = Arrangement.spacedBy(12.dp)) { commands() }
+            }
+        } else {
+            Column(Modifier.align(Alignment.Center).widthIn(max = 490.dp).fillMaxWidth()
+                .verticalScroll(rememberScrollState()).padding(18.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
+                header()
+                commands()
+            }
         }
     }
-    if (!isTv && configuration.screenWidthDp < 600) {
-        ModalBottomSheet(onDismissRequest = onResume) { content() }
-        return
-    }
-    AlertDialog(
-        onDismissRequest = onResume,
-        text = content,
-        confirmButton = {},
-    )
-}
-
-/** Opposing directions cancel; action buttons are preserved. */
-fun neutralizeDirections(pressed: Int): Int {
-    var result = pressed
-    if (result and 3 == 3) result = result and 3.inv()
-    if (result and 12 == 12) result = result and 12.inv()
-    return result
 }

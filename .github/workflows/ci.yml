@@ -416,9 +416,12 @@ jobs:
         with:
           tool: cargo-ndk
 
-      - name: Build Android debug app
+      - name: Build and check the Android player
         working-directory: android
-        run: bash ./gradlew --no-daemon --console=plain assembleDebug
+        run: >-
+          bash ./gradlew --no-daemon --console=plain
+          :app:assembleDebug :app:testDebugUnitTest
+          :app:assembleDebugAndroidTest :app:lintDebug
 
       - name: Upload Android debug APK
         uses: actions/upload-artifact@v4

@@ -1,6 +1,7 @@
 package com.example.vibeemua
 
 import android.content.Context
+import android.graphics.Bitmap
 import android.net.Uri
 import androidx.compose.runtime.*
 import kotlinx.coroutines.*
@@ -10,17 +11,28 @@ import java.text.DateFormat
 import java.util.Date
 
 data class StateSlot(val id: Int, val label: String, val description: String, val available: Boolean,
-                     val present: Boolean, val created: Long) {
+                     val present: Boolean, val created: Long, val preview: Bitmap? = null) {
+    val title: String get() = when (id) {
+        11 -> "Quick save"
+        12 -> "Before last load"
+        else -> label
+    }
     val date: String get() = if (created > 0) DateFormat.getDateTimeInstance(DateFormat.SHORT, DateFormat.SHORT)
         .format(Date(created * 1000)) else ""
 }
 
-internal fun stateSlots(reply: JSONObject): List<StateSlot> {
+private fun Emulator.stateSlots(reply: JSONObject): List<StateSlot> {
     val array = reply.optJSONArray("rows") ?: return emptyList()
+    val pixels by lazy { IntArray(160 * 144) }
     return (0 until array.length()).map { index ->
         val row = array.getJSONObject(index)
-        StateSlot(row.getInt("slot"), row.getString("label"), row.getString("description"),
-            row.getBoolean("available"), row.getBoolean("present"), row.getLong("created_unix"))
+        val id = row.getInt("slot")
+        val available = row.getBoolean("available")
+        val preview = if (available && statePreview(id, pixels))
+            Bitmap.createBitmap(pixels, 160, 144, Bitmap.Config.ARGB_8888)
+        else null
+        StateSlot(id, row.getString("label"), row.getString("description"),
+            available, row.getBoolean("present"), row.getLong("created_unix"), preview)
     }.sortedBy { if (it.id == 11) 0 else it.id }
 }
 
@@ -80,9 +92,9 @@ class SaveStateSession(private val emulator: Emulator, private val dispatcher: C
                     check(emulator.saveRam()) { SAVE_FAILED }
                     val repository = GameInstancesRepository(app)
                     check(candidate.loadRomFromFile(repository.romFile(instance.id).absolutePath,
-                        options.emulationMode, settings.readBootRoms(options), options.builtInBoot)) { "Failed to load instance or boot ROM" }
+                        options.emulationMode, settings.readBootRoms(options), options.builtInBoot)) { "Could not open this game. Check the ROM, battery save and boot settings." }
                     val directory = File(repository.instanceDir(instance.id), "states")
-                    val slots = stateSlots(parse(candidate.stateOperation(directory.absolutePath, 0)))
+                    val slots = candidate.stateSlots(parse(candidate.stateOperation(directory.absolutePath, 0)))
                     PreparedLaunch(instance, options, candidate, directory, settings, slots)
                 }
                 prepared = next
@@ -112,28 +124,45 @@ class SaveStateSession(private val emulator: Emulator, private val dispatcher: C
         error = null
         val app = context.applicationContext
         scope.launch {
+            var restored = false
             try {
-                withContext(dispatcher) {
+                val currentRows = withContext(dispatcher) {
                     // Revalidate on load: a file may have disappeared or changed since listing.
+                    val slots = if (slot != null) {
+                        val reply = parse(next.candidate.stateOperation(next.root.absolutePath, 2, slot))
+                        restored = true
+                        next.candidate.stateSlots(reply)
+                    } else next.rows
                     next.settings.commit()
-                    if (slot != null) parse(next.candidate.stateOperation(next.root.absolutePath, 2, slot))
                     emulator.adoptPrepared(next.candidate)
+                    runCatching { GameInstancesRepository(app).markPlayed(next.instance.id) }
+                    slots
                 }
                 generation++
                 instanceId = next.instance.id
                 root = next.root
-                rows = emptyList()
-                message = if (slot == null) "Started without loading a state." else "Save state restored, including cartridge SRAM."
+                // The app owns these files. Reuse the validated rows and previews until
+                // an operation changes them, instead of blocking every trip to Pause.
+                rows = currentRows
+                message = ""
                 prepared = null
                 launched = LaunchedGame(next.instance, next.options)
-                runCatching { GameInstancesRepository(app).markPlayed(next.instance.id) }
             } catch (e: CancellationException) { throw e }
-            catch (e: Exception) { error = e.message ?: "Cannot launch game" }
+            catch (e: Exception) {
+                error = e.message ?: "Cannot launch game"
+                // A failed settings write can follow a successful state restore.
+                // Do not offer that mutated machine as a fresh battery-only launch.
+                if (restored || slot == null) {
+                    next.candidate.close(save = false)
+                    prepared = null
+                }
+            }
             finally { busy = false }
         }
     }
 
     fun consumeLaunch() { launched = null }
+    fun clearMessage() { message = "" }
 
     /** Finish the machine before showing file operations. The ViewModel
      * owns this transition so rotating mid-save cannot leave a half-open game. */
@@ -179,12 +208,13 @@ class SaveStateSession(private val emulator: Emulator, private val dispatcher: C
         confirmation = null
         scope.launch {
             try {
-                val reply = withContext(dispatcher) { parse(emulator.stateOperation(directory.absolutePath, operation, slot)) }
-                rows = stateSlots(reply)
+                rows = withContext(dispatcher) {
+                    emulator.stateSlots(parse(emulator.stateOperation(directory.absolutePath, operation, slot)))
+                }
                 message = when (operation) {
-                    1 -> "${rows.first { it.id == slot }.label} saved."
+                    1 -> if (slot == 11) "Quick save complete." else "Saved to slot $slot."
                     2 -> "State restored. Undo load is available in Save states."
-                    else -> "Choose a slot. Loading also restores cartridge SRAM."
+                    else -> ""
                 }
                 if (operation == 2) completedLoad++
                 if (operation == 1 && quick) completedQuickSave++
@@ -200,35 +230,30 @@ class SaveStateSession(private val emulator: Emulator, private val dispatcher: C
         return true
     }
 
+    fun documentUnavailable(reason: String) {
+        document = null
+        message = reason
+    }
+
     fun completeDocument(context: Context, uri: Uri?) {
         val ticket = document ?: return
         document = null
         if (uri == null) { message = if (ticket.import) "Import canceled." else "Export canceled."; return }
         if (ticket.instanceId != instanceId || ticket.generation != generation) {
-            message = "The game changed. Open the document again for this instance."; return
+            message = "The game changed. Open the document again for this game."; return
         }
         val directory = root ?: return
         val app = context.applicationContext
         busy = true
         scope.launch {
             try {
-                val reply = withContext(dispatcher) {
+                rows = withContext(dispatcher) {
                     val temp = File.createTempFile("save-state-", ".vstate", app.cacheDir)
                     try {
-                        if (ticket.import) {
-                            app.contentResolver.openInputStream(uri)?.use { input ->
-                                temp.outputStream().use { output ->
-                                    val buffer = ByteArray(8192)
-                                    var total = 0
-                                    while (true) {
-                                        val count = input.read(buffer)
-                                        if (count < 0) break
-                                        total += count
-                                        check(total <= 16 * 1024 * 1024) { "Save state exceeds size limit" }
-                                        output.write(buffer, 0, count)
-                                    }
-                                }
-                            } ?: error("Cannot open state document")
+                        val reply = if (ticket.import) {
+                            app.openDocument(uri).use { input ->
+                                temp.outputStream().use { output -> input.copyLimited(output, 16 * 1024 * 1024) }
+                            }
                             parse(emulator.stateOperation(directory.absolutePath, 3, path = temp.absolutePath))
                         } else {
                             val result = parse(emulator.stateOperation(directory.absolutePath, 4, path = temp.absolutePath))
@@ -236,9 +261,9 @@ class SaveStateSession(private val emulator: Emulator, private val dispatcher: C
                                 ?: error("Cannot write state document")
                             result
                         }
+                        emulator.stateSlots(reply)
                     } finally { temp.delete() }
                 }
-                rows = stateSlots(reply)
                 message = if (ticket.import) "Imported state restored. Undo load is available in Save states." else "Current state exported."
                 if (ticket.import) completedLoad++
             } catch (e: CancellationException) { throw e }

@@ -1,0 +1,80 @@
+package com.example.vibeemua
+
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.size
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.ImageBitmap
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.semantics.SemanticsActions
+import androidx.compose.ui.test.*
+import androidx.compose.ui.test.junit4.createComposeRule
+import androidx.compose.ui.text.TextLayoutResult
+import androidx.compose.ui.unit.Density
+import androidx.compose.ui.unit.dp
+import androidx.test.platform.app.InstrumentationRegistry
+import org.junit.Assert.*
+import org.junit.Rule
+import org.junit.Test
+
+/** A phone in split screen with large text. Check the text layout itself,
+ * since a title that wraps after every letter still passes assertIsDisplayed. */
+class CompactWindowTest {
+    @get:Rule val compose = createComposeRule()
+
+    private fun window(content: @Composable () -> Unit) {
+        compose.setContent {
+            CompositionLocalProvider(LocalDensity provides Density(LocalDensity.current.density, 1.6f)) {
+                MaterialTheme {
+                    Box(Modifier.size(320.dp, 480.dp)) { content() }
+                }
+            }
+        }
+    }
+
+    private fun titleFits() {
+        val results = mutableListOf<TextLayoutResult>()
+        compose.onNodeWithText("Cloudrise", useUnmergedTree = true)
+            .assertIsDisplayed().performSemanticsAction(SemanticsActions.GetTextLayoutResult) { it(results) }
+        val title = results.single()
+        val details = "size=${title.size} lines=${title.lineCount} width=${title.getLineRight(0)} " +
+            "end=${title.getLineEnd(0, visibleEnd = true)} limit=${title.layoutInput.constraints}"
+        assertEquals("A short game name should fit on one line. $details", 1, title.lineCount)
+        assertFalse("The title was ellipsized. $details", title.isLineEllipsized(0))
+        assertEquals("The title was clipped. $details", "Cloudrise".length, title.getLineEnd(0, visibleEnd = true))
+        assertTrue("The title exceeds its layout. $details", title.getLineRight(0) <= title.size.width + 1f)
+    }
+
+    @Test fun libraryMakesRoomForLargeText() {
+        val repository = GameInstancesRepository(InstrumentationRegistry.getInstrumentation().targetContext)
+        window { FeaturedGame(null, repository, {}) }
+        titleFits()
+        compose.onNodeWithText("Play demo").assertIsDisplayed()
+    }
+
+    @Test fun pauseMakesRoomForLargeTextAndScrollsToEveryCommand() {
+        var returned = false
+        val preview = ImageBitmap(160, 144)
+        window {
+            GameplayMenu("Cloudrise", {}, {}, {}, { returned = true }, {}, preview = preview, sound = false)
+        }
+        titleFits()
+        compose.onNodeWithText("Return to library").performScrollTo().assertIsDisplayed().performClick()
+        compose.runOnIdle { assertTrue(returned) }
+    }
+
+    @Test fun hardwareAndReloadRemainReachable() {
+        var changed = false
+        var discarded = false
+        window {
+            OptionsScreen(AppOptions(), { changed = true }, {}, emptyList(), true, {},
+                pendingMachineChanges = true, onDiscardMachineChanges = { discarded = true })
+        }
+        compose.onNodeWithText("System & Boot").performScrollTo().assertIsDisplayed().performClick()
+        compose.onNodeWithText("Apply and reload").assertIsDisplayed()
+        compose.onNodeWithText("Discard pending changes").assertIsDisplayed().performClick()
+        compose.runOnIdle { assertTrue(discarded); assertFalse(changed) }
+    }
+}

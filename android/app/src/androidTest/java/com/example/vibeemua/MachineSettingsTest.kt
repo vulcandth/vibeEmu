@@ -65,6 +65,34 @@ class MachineSettingsTest {
         assertNull(store.bootFile(store.load(AppOptions()), BootRomMode.Cgb))
     }
 
+    @Test fun damagedProfileIsPreservedUntilExplicitRecovery() = inDirectory { directory ->
+        val store = MachineSettingsStore(directory)
+        val initial = AppOptions(emulationMode = EmulationMode.ForceCgb, volume = 42)
+        val bytes = ByteArray(256) { 3 }
+        val committed = store.stageBoot(initial, BootRomMode.Dmg, bytes)
+        store.commit()
+        val draft = File(directory, "machine-settings-pending.properties")
+        val laterVersion = "version=99\nmodel=0\n"
+        draft.writeText(laterVersion)
+        assertTrue(runCatching { store.profile(initial) }.isFailure)
+        assertEquals(laterVersion, draft.readText())
+        val restored = store.recover(initial)
+        assertFalse(restored.pending)
+        assertEquals(committed, restored.options)
+        assertArrayEquals(bytes, restored.files.getValue(BootRomMode.Dmg).readBytes())
+        assertTrue(directory.listFiles()!!.any { it.name.startsWith("unreadable-") && it.readText() == laterVersion })
+
+        val invalid = "version=1\nmodel=0\nboot.0=../outside.bin\n"
+        File(directory, "machine-settings.properties").writeText(invalid)
+        assertTrue(runCatching { store.profile(committed) }.isFailure)
+        val reset = store.recover(committed)
+        assertEquals(EmulationMode.Auto, reset.options.emulationMode)
+        assertTrue(reset.options.enabledBootRoms.isEmpty())
+        assertEquals(42, reset.options.volume)
+        assertTrue(directory.listFiles()!!.any { it.name.startsWith("unreadable-") && it.readText() == invalid })
+        assertArrayEquals(bytes, restored.files.getValue(BootRomMode.Dmg).readBytes())
+    }
+
     @Test fun rejectedReloadKeepsRunningMachineAndPendingConfiguration() = inDirectory { directory ->
         val rom = ByteArray(32768)
         rom[0x100] = 0x18; rom[0x101] = 0xfe.toByte() // JR -2, no copyrighted ROM required.

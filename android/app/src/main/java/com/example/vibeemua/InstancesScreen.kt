@@ -1,327 +1,208 @@
 package com.example.vibeemua
 
-import android.net.Uri
-import androidx.activity.compose.rememberLauncherForActivityResult
-import androidx.activity.result.contract.ActivityResultContracts
-import androidx.compose.foundation.clickable
-import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.padding
+import androidx.activity.compose.BackHandler
+import androidx.compose.foundation.*
+import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.MoreVert
-import androidx.compose.material3.AlertDialog
-import androidx.compose.material3.Button
-import androidx.compose.material3.DropdownMenu
-import androidx.compose.material3.DropdownMenuItem
-import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.HorizontalDivider
-import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
-import androidx.compose.material3.ListItem
-import androidx.compose.material3.OutlinedButton
-import androidx.compose.material3.Scaffold
-import androidx.compose.material3.Text
-import androidx.compose.material3.OutlinedTextField
-import androidx.compose.material3.TextButton
-import androidx.compose.material3.TopAppBar
-import androidx.compose.material3.rememberTopAppBarState
-import androidx.compose.runtime.Composable
-import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.remember
-import androidx.compose.runtime.setValue
+import androidx.compose.material.icons.filled.*
+import androidx.compose.material3.*
+import androidx.compose.runtime.*
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.saveable.rememberSaveableStateHolder
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.input.key.onPreviewKeyEvent
+import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.semantics.*
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
-import java.text.DateFormat
 
 @Composable
-fun InstancesScreen(
-    onPlayInstance: (GameInstance) -> Unit,
-    onSettings: () -> Unit = {},
-) {
-    val context = LocalContext.current
-    val repo = remember(context) { GameInstancesRepository(context) }
-
-    fun refresh(): List<GameInstance> = repo.list()
-
-    var instances by remember { mutableStateOf(refresh()) }
-
-    var pendingRomUri by remember { mutableStateOf<Uri?>(null) }
-    var pendingRomName by remember { mutableStateOf<String?>(null) }
-    var nicknameDraft by remember { mutableStateOf("") }
-
-    var renameTarget by remember { mutableStateOf<GameInstance?>(null) }
-    var renameDraft by remember { mutableStateOf("") }
-
-    var deleteTarget by remember { mutableStateOf<GameInstance?>(null) }
-
-    var importSavTarget by remember { mutableStateOf<GameInstance?>(null) }
-    var exportSavTarget by remember { mutableStateOf<GameInstance?>(null) }
-    var replaceRomTarget by remember { mutableStateOf<GameInstance?>(null) }
-
-    var status by remember { mutableStateOf<String?>(null) }
-
-    val pickRom = rememberLauncherForActivityResult(ActivityResultContracts.GetContent()) { uri: Uri? ->
-        if (uri == null) return@rememberLauncherForActivityResult
-        val displayName = try {
-            context.contentResolver.query(uri, arrayOf(android.provider.OpenableColumns.DISPLAY_NAME), null, null, null)?.use { c ->
-                if (c.moveToFirst()) c.getString(0) else null
-            }
-        } catch (_: Throwable) {
-            null
-        } ?: (uri.lastPathSegment ?: "rom.gb")
-
-        pendingRomUri = uri
-        pendingRomName = displayName
-        nicknameDraft = displayName.substringBeforeLast('.').ifBlank { displayName }
-    }
-
-    val pickSav = rememberLauncherForActivityResult(ActivityResultContracts.GetContent()) { uri: Uri? ->
-        val target = importSavTarget
-        importSavTarget = null
-        if (uri == null || target == null) return@rememberLauncherForActivityResult
-        val ok = repo.importSavFromUri(target.id, uri)
-        status = if (ok) "Imported .sav for ${target.nickname}" else "Failed to import .sav"
-        instances = refresh()
-    }
-
-    val createSavDoc = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("application/octet-stream")) { uri: Uri? ->
-        val target = exportSavTarget
-        exportSavTarget = null
-        if (uri == null || target == null) return@rememberLauncherForActivityResult
-        val ok = repo.exportSavToUri(target.id, uri)
-        if (ok) repo.setLastSavExportNow(target.id)
-        status = if (ok) "Exported .sav for ${target.nickname}" else "Failed to export .sav"
-        instances = refresh()
-    }
-
-    val pickReplacementRom = rememberLauncherForActivityResult(ActivityResultContracts.GetContent()) { uri: Uri? ->
-        val target = replaceRomTarget
-        replaceRomTarget = null
-        if (uri == null || target == null) return@rememberLauncherForActivityResult
-        val displayName = try {
-            context.contentResolver.query(uri, arrayOf(android.provider.OpenableColumns.DISPLAY_NAME), null, null, null)?.use { c ->
-                if (c.moveToFirst()) c.getString(0) else null
-            }
-        } catch (_: Throwable) {
-            null
-        } ?: (uri.lastPathSegment ?: "rom.gb")
-
-        val ok = repo.replaceRomFromUri(target.id, uri, displayName)
-        status = if (ok) "Replaced ROM for ${target.nickname}" else "Failed to replace ROM"
-        instances = refresh()
-    }
-
-    LaunchedEffect(Unit) {
-        repo.ensureRoot()
-        instances = refresh()
-    }
-
-    InstancesScaffold(
-        status = status,
-        onSettings = onSettings,
-        onImportRom = { pickRom.launch("application/octet-stream") },
-        instances = instances,
-        savLastWriteMillis = { id -> repo.savLastWriteMillis(id) },
-        lastSavExportMillis = { it.lastSavExportMillis },
-        onPlay = { onPlayInstance(it) },
-        onFavorite = { repo.toggleFavorite(it.id); instances = refresh() },
-        onRename = {
-            renameTarget = it
-            renameDraft = it.nickname
-        },
-        onImportSav = {
-            importSavTarget = it
-            pickSav.launch("application/octet-stream")
-        },
-        onExportSav = {
-            exportSavTarget = it
-            createSavDoc.launch("${it.nickname}.sav")
-        },
-        onReplaceRom = {
-            replaceRomTarget = it
-            pickReplacementRom.launch("application/octet-stream")
-        },
-        onDelete = { deleteTarget = it },
-    )
-
-    val pendingUri = pendingRomUri
-    val pendingName = pendingRomName
-    if (pendingUri != null && pendingName != null) {
-        SimpleTextInputDialog(
-            title = "Name this instance",
-            initialValue = nicknameDraft,
-            confirmLabel = "Create",
-            onConfirm = { name ->
-                val nickname = name.trim().ifBlank { pendingName.substringBeforeLast('.') }
-                val created = repo.createFromRomUri(pendingUri, pendingName, nickname)
-                status = if (created != null) "Created instance: ${created.nickname}" else "Failed to import ROM"
-                pendingRomUri = null
-                pendingRomName = null
-                instances = refresh()
-            },
-            onDismiss = {
-                pendingRomUri = null
-                pendingRomName = null
-            }
-        )
-    }
-
-    val r = renameTarget
-    if (r != null) {
-        SimpleTextInputDialog(
-            title = "Rename instance",
-            initialValue = renameDraft,
-            confirmLabel = "Save",
-            onConfirm = { name ->
-                val ok = repo.rename(r.id, name.trim().ifBlank { r.nickname })
-                status = if (ok) "Renamed instance" else "Failed to rename"
-                renameTarget = null
-                instances = refresh()
-            },
-            onDismiss = { renameTarget = null }
-        )
-    }
-
-    val d = deleteTarget
-    if (d != null) {
-        AlertDialog(
-            onDismissRequest = { deleteTarget = null },
-            title = { Text("Delete instance?") },
-            text = { Text("This deletes the ROM and save files for '${d.nickname}'.") },
-            confirmButton = {
-                TextButton(
-                    onClick = {
-                        repo.deleteInstance(d.id)
-                        deleteTarget = null
-                        instances = refresh()
-                        status = "Deleted instance"
-                    }
-                ) { Text("Delete") }
-            },
-            dismissButton = {
-                TextButton(onClick = { deleteTarget = null }) { Text("Cancel") }
-            },
-        )
-    }
-}
-
-@OptIn(ExperimentalMaterial3Api::class)
-@Composable
-private fun InstancesScaffold(
-    status: String?,
-    onSettings: () -> Unit,
-    onImportRom: () -> Unit,
-    instances: List<GameInstance>,
-    savLastWriteMillis: (String) -> Long?,
-    lastSavExportMillis: (GameInstance) -> Long?,
+internal fun LibraryScreen(
+    model: LibraryModel,
     onPlay: (GameInstance) -> Unit,
-    onFavorite: (GameInstance) -> Unit,
-    onRename: (GameInstance) -> Unit,
-    onImportSav: (GameInstance) -> Unit,
-    onExportSav: (GameInstance) -> Unit,
-    onReplaceRom: (GameInstance) -> Unit,
-    onDelete: (GameInstance) -> Unit,
+    settings: () -> Unit,
+    about: () -> Unit,
+    notify: (String) -> Unit,
 ) {
-    var query by remember { mutableStateOf("") }
-    var sort by remember { mutableStateOf("Recent") }
-    val visible = instances.filter { it.nickname.contains(query, true) || it.romDisplayName.contains(query, true) }.let { matches ->
-        when (sort) {
-            "Name" -> matches.sortedBy { it.nickname.lowercase() }
-            "Favorites" -> matches.sortedWith(compareByDescending<GameInstance> { it.favorite }.thenBy { it.nickname.lowercase() })
-            else -> matches.sortedByDescending { it.lastPlayedMillis ?: it.createdAtMillis }
-        }
+    val browser = rememberSaveableStateHolder()
+    var selectedId by rememberSaveable { mutableStateOf<String?>(null) }
+    var pickerId by rememberSaveable { mutableStateOf<String?>(null) }
+    var picking by rememberSaveable { mutableStateOf<LibraryAction?>(null) }
+    fun pickerFailed(reason: String) {
+        picking = null
+        pickerId = null
+        model.error = reason
     }
-    val df = remember { DateFormat.getDateTimeInstance(DateFormat.MEDIUM, DateFormat.SHORT) }
+    val open = rememberOpenFile(::pickerFailed) { uri ->
+        val action = picking
+        if (action != null && uri != null) model.picked(action, pickerId, uri)
+        picking = null
+        pickerId = null
+    }
+    val save = rememberCreateFile(::pickerFailed) { uri ->
+        val id = pickerId
+        if (id != null && uri != null) model.export(id, uri)
+        pickerId = null
+    }
 
-    Scaffold(
-        topBar = {
-            TopAppBar(
-                title = { Text("Instances") },
-                actions = {
-                    TextButton(onClick = onSettings) { Text("Settings") }
-                    Button(onClick = onImportRom) { Text("Import ROM") }
-                },
-                scrollBehavior = androidx.compose.material3.TopAppBarDefaults.pinnedScrollBehavior(rememberTopAppBarState())
-            )
-        }
-    ) { padding ->
-        Column(
-            modifier = Modifier
-                .fillMaxSize()
-                .padding(padding)
-                .padding(16.dp),
-            verticalArrangement = Arrangement.spacedBy(12.dp)
-        ) {
-            if (status != null) {
-                Text(text = status)
+    fun choose(action: LibraryAction, game: GameInstance? = null) {
+        if (model.busy) return
+        picking = action
+        pickerId = game?.id
+        open()
+    }
+
+    fun export(game: GameInstance) {
+        if (model.busy) return
+        pickerId = game.id
+        save(game.nickname.withExtension("sav"))
+    }
+
+    // A hardware keyboard or TV remote can activate the focused row even
+    // while the touch-blocking progress overlay is up.
+    fun play(game: GameInstance) { if (!model.busy) onPlay(game) }
+
+    LaunchedEffect(Unit) { if (model.games == null || (picking == null && pickerId == null)) model.refresh() }
+    LaunchedEffect(model.message) { model.message?.let { model.message = null; notify(it) } }
+    LaunchedEffect(model.play) { model.play?.let { model.play = null; onPlay(it) } }
+
+    val games = model.games
+    val details = games?.find { it.game.id == selectedId }
+    val input = if (model.busy) Modifier.clearAndSetSemantics {} else Modifier
+    Box(Modifier.fillMaxSize().onPreviewKeyEvent { model.busy }.then(input), contentAlignment = Alignment.TopCenter) {
+        if (details != null) {
+            val game = details.game
+            GameDetails(details, model.repository, { selectedId = null }, { play(game) },
+                { model.favorite(game) }, { export(game) }) { action ->
+                if (model.busy) return@GameDetails
+                if (action == LibraryAction.Replace || action == LibraryAction.Import) choose(action, game)
+                else model.pending = LibraryRequest(action, game)
             }
-
-            if (instances.isEmpty()) {
-                Text("No instances yet.")
-                Text("Use 'Import ROM' to create one.")
-                return@Column
-            }
-
-            OutlinedTextField(value = query, onValueChange = { query = it }, label = { Text("Search instances") }, singleLine = true, modifier = Modifier.fillMaxWidth())
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                for (choice in listOf("Recent", "Name", "Favorites")) {
-                    TextButton(onClick = { sort = choice }) { Text(if (sort == choice) "[$choice]" else choice) }
+        } else if (games != null) {
+            browser.SaveableStateProvider("games") {
+                LibraryBrowser(games, model.repository, settings, about,
+                    { choose(LibraryAction.Add) }, model::runDemo, ::play, model::favorite) {
+                    selectedId = it.id
                 }
             }
-            if (visible.isEmpty()) Text("No matching instances.")
-            LazyColumn(modifier = Modifier.fillMaxSize()) {
-                items(visible, key = { it.id }) { inst ->
-                    var menuExpanded by remember(inst.id) { mutableStateOf(false) }
+        } else if (model.loaded && !model.busy) {
+            Button(onClick = model::refresh) { Text("Retry library") }
+        }
+    }
 
-                    val lastSavWrite = savLastWriteMillis(inst.id)
-                    val lastExport = lastSavExportMillis(inst)
+    if (model.busy) {
+        // Also block back and stray taps until a destructive request has committed.
+        BackHandler {}
+        Box(Modifier.fillMaxSize().clickable(
+            interactionSource = remember { androidx.compose.foundation.interaction.MutableInteractionSource() },
+            indication = null, onClick = {},
+        ), contentAlignment = Alignment.TopCenter) { LinearProgressIndicator(Modifier.fillMaxWidth()) }
+    }
+    model.error?.let { error -> ErrorDialog("Library", error) { model.error = null } }
+    model.pending?.let { request ->
+        LibraryDialog(request, { model.pending = null }) { name -> model.confirm(request, name) }
+    }
+}
 
-                    val lastSavWriteLabel = if (lastSavWrite != null) df.format(java.util.Date(lastSavWrite)) else "Never"
-                    val lastExportLabel = if (lastExport != null) df.format(java.util.Date(lastExport)) else "Never"
+@Composable
+private fun LibraryBrowser(
+    games: List<LibraryGame>,
+    repository: GameInstancesRepository,
+    settings: () -> Unit,
+    about: () -> Unit,
+    add: () -> Unit,
+    demo: () -> Unit,
+    play: (GameInstance) -> Unit,
+    favorite: (GameInstance) -> Unit,
+    details: (GameInstance) -> Unit,
+) {
+    var searching by rememberSaveable { mutableStateOf(false) }
+    var query by rememberSaveable { mutableStateOf("") }
+    var order by rememberSaveable { mutableStateOf(LibraryOrder.Played) }
+    var stars by rememberSaveable { mutableStateOf(false) }
+    val filtered = remember(games, query, order, stars) { games.filtered(query, stars, order) }
+    val recent = filtered.firstOrNull()?.game?.takeIf {
+        !searching && !stars && order == LibraryOrder.Played && it.lastPlayedMillis != null
+    }
+    fun clearSearch() { query = ""; searching = false }
+    BackHandler(searching) { clearSearch() }
 
-                    ListItem(
-                        headlineContent = { Text((if (inst.favorite) "Favorite: " else "") + inst.nickname, fontWeight = FontWeight.SemiBold) },
-                        supportingContent = {
-                            Column {
-                                Text("ROM: ${inst.romDisplayName}")
-                                Text("Last played: ${inst.lastPlayedMillis?.let { df.format(java.util.Date(it)) } ?: "Never"}")
-                                Text("Last .sav write: $lastSavWriteLabel")
-                                Text("Last export: $lastExportLabel")
+    Column(Modifier.widthIn(max = 880.dp).fillMaxSize()) {
+        Row(Modifier.fillMaxWidth().padding(start = 18.dp, end = 6.dp).heightIn(min = 60.dp),
+            verticalAlignment = Alignment.CenterVertically) {
+            Image(painterResource(R.mipmap.ic_launcher_foreground), null, Modifier.size(35.dp))
+            Text("vibeEmu", Modifier.weight(1f).padding(start = 10.dp),
+                style = MaterialTheme.typography.titleLarge, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            ToolButton(Icons.Default.Info, "Help and about", about)
+            ToolButton(Icons.Default.Settings, "Settings", settings)
+        }
+        if (searching) {
+            val focus = remember { FocusRequester() }
+            SearchField("Search games", query, { query = it },
+                Modifier.padding(horizontal = 16.dp).focusRequester(focus), ::clearSearch)
+            LaunchedEffect(Unit) { focus.requestFocus() }
+        }
+        LazyColumn(
+            Modifier.fillMaxSize(),
+            contentPadding = PaddingValues(start = 16.dp, end = 16.dp, bottom = 24.dp),
+            verticalArrangement = Arrangement.spacedBy(12.dp),
+        ) {
+            if (!searching) item("header") {
+                Row(Modifier.fillMaxWidth().heightIn(min = 58.dp), verticalAlignment = Alignment.CenterVertically) {
+                    Text("Library", Modifier.weight(1f).semantics { heading() },
+                        style = MaterialTheme.typography.headlineMedium)
+                    if (games.isNotEmpty()) ToolButton(Icons.Default.Search, "Search games", { searching = true })
+                    if (games.isNotEmpty()) {
+                        FilledTonalButton(add, Modifier.heightIn(min = 48.dp), contentPadding = PaddingValues(horizontal = 16.dp)) {
+                            Icon(Icons.Default.Add, null, Modifier.size(20.dp))
+                            Spacer(Modifier.width(4.dp))
+                            Text("Add")
+                        }
+                    }
+                }
+            }
+            if (games.isEmpty()) {
+                item("empty") {
+                    Panel {
+                        Column(Modifier.padding(20.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                            Text("Add your first game", style = MaterialTheme.typography.titleLarge)
+                            Note("Choose a .gb or .gbc file. Each copy gets its own saves, so you can keep several playthroughs.")
+                            Button(add, Modifier.fillMaxWidth().heightIn(min = 48.dp), shape = itemShape) {
+                                Icon(Icons.Default.Add, null)
+                                Spacer(Modifier.width(6.dp))
+                                Text("Add game")
                             }
-                        },
-                        trailingContent = {
-                            Row {
-                                OutlinedButton(onClick = { onPlay(inst) }) { Text("Play") }
-                                Spacer(Modifier.padding(horizontal = 4.dp))
-                                IconButton(onClick = { menuExpanded = true }) {
-                                    Icon(Icons.Filled.MoreVert, contentDescription = "More")
-                                }
-                                DropdownMenu(expanded = menuExpanded, onDismissRequest = { menuExpanded = false }) {
-                                    DropdownMenuItem(text = { Text(if (inst.favorite) "Remove favorite" else "Add favorite") }, onClick = { menuExpanded = false; onFavorite(inst) })
-                                    DropdownMenuItem(text = { Text("Rename") }, onClick = { menuExpanded = false; onRename(inst) })
-                                    DropdownMenuItem(text = { Text("Import .sav") }, onClick = { menuExpanded = false; onImportSav(inst) })
-                                    DropdownMenuItem(text = { Text("Export .sav") }, onClick = { menuExpanded = false; onExportSav(inst) })
-                                    DropdownMenuItem(text = { Text("Replace ROM") }, onClick = { menuExpanded = false; onReplaceRom(inst) })
-                                    HorizontalDivider()
-                                    DropdownMenuItem(text = { Text("Delete") }, onClick = { menuExpanded = false; onDelete(inst) })
-                                }
-                            }
-                        },
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .clickable { onPlay(inst) }
-                    )
-                    HorizontalDivider()
+                        }
+                    }
+                }
+                item("demo") { FeaturedGame(null, repository, demo) }
+            } else {
+                if (recent != null) item("last") {
+                    FeaturedGame(recent, repository, { play(recent) }, { details(recent) })
+                }
+                if (games.size > 1 || searching || stars) item("sort") {
+                    SortControls(order, { order = it }, stars, { stars = !stars })
+                }
+                if (filtered.isEmpty()) item("no-matches") {
+                    Panel {
+                        Column(Modifier.padding(16.dp)) {
+                            Text(if (stars) "No matching favorites" else "No matching games",
+                                style = MaterialTheme.typography.titleMedium)
+                            TextButton(onClick = { stars = false; clearSearch() }) { Text("Show all games") }
+                        }
+                    }
+                }
+                items(filtered.filter { it.game.id != recent?.id }, key = { it.game.id }) { entry ->
+                    val game = entry.game
+                    LibraryRow(game, repository, { play(game) }, { favorite(game) }, { details(game) })
+                }
+                if (games.none { it.game.demo } && !searching && !stars) item("try-demo") {
+                    TextButton(demo, Modifier.fillMaxWidth().heightIn(min = 48.dp)) { Text("Try Cloudrise") }
                 }
             }
         }
@@ -329,31 +210,24 @@ private fun InstancesScaffold(
 }
 
 @Composable
-private fun SimpleTextInputDialog(
-    title: String,
-    initialValue: String,
-    confirmLabel: String,
-    onConfirm: (String) -> Unit,
-    onDismiss: () -> Unit,
-) {
-    var value by remember { mutableStateOf(initialValue) }
-    AlertDialog(
-        onDismissRequest = onDismiss,
-        title = { Text(title) },
-        text = {
-            androidx.compose.material3.OutlinedTextField(
-                value = value,
-                onValueChange = { value = it },
-                singleLine = true,
-                label = { Text("Name") },
-                modifier = Modifier.fillMaxWidth(),
-            )
-        },
-        confirmButton = {
-            TextButton(onClick = { onConfirm(value) }) { Text(confirmLabel) }
-        },
-        dismissButton = {
-            TextButton(onClick = onDismiss) { Text("Cancel") }
+private fun SortControls(order: LibraryOrder, select: (LibraryOrder) -> Unit, stars: Boolean, favorite: () -> Unit) {
+    var showing by remember { mutableStateOf(false) }
+    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+        Box(Modifier.weight(1f)) {
+            TextButton(onClick = { showing = true }, contentPadding = PaddingValues(horizontal = 4.dp)) {
+                Text(order.title, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f, false))
+                Icon(Icons.Default.ArrowDropDown, null)
+            }
+            DropdownMenu(showing, { showing = false }) {
+                LibraryOrder.entries.forEach { value ->
+                    DropdownMenuItem(text = { Text(value.title) }, onClick = { select(value); showing = false },
+                        trailingIcon = { if (value == order) Icon(Icons.Default.Check, "Selected") })
+                }
+            }
         }
-    )
+        IconToggleButton(checked = stars, onCheckedChange = { favorite() }) {
+            Icon(if (stars) Icons.Default.Favorite else Icons.Default.FavoriteBorder, "Favorites only",
+                tint = if (stars) MaterialTheme.colorScheme.secondary else LocalContentColor.current)
+        }
+    }
 }

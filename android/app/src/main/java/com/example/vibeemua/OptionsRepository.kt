@@ -1,6 +1,7 @@
 package com.example.vibeemua
 
 import android.content.Context
+import androidx.core.content.edit
 
 data class MobileSettings(
     val device: String = "blue",
@@ -16,6 +17,12 @@ data class MobileSettings(
         .put("mobile_relay", relay).put("mobile_p2p_port", port).toString()
 }
 
+enum class ThemeChoice(val label: String) { System("System"), Light("Light"), Dark("Dark") }
+enum class ScreenFilter(val label: String) { Sharp("Sharp"), Smooth("Smooth"), Scanlines("Scanlines"), Grid("LCD grid") }
+
+private inline fun <reified E : Enum<E>> android.content.SharedPreferences.choice(key: String, fallback: E) =
+    enumValues<E>().firstOrNull { it.name == getString(key, null) } ?: fallback
+
 data class AppOptions(
     val soundEnabled: Boolean = true,
     val volume: Int = 100,
@@ -29,6 +36,14 @@ data class AppOptions(
     val builtInBoot: Boolean = true,
     val enabledBootRoms: Set<BootRomMode> = emptySet(),
     val showSgbBorder: Boolean = true,
+    val theme: ThemeChoice = ThemeChoice.System,
+    val integerScale: Boolean = false,
+    val screenFilter: ScreenFilter = ScreenFilter.Sharp,
+    val immersive: Boolean = true,
+    val showSpeed: Boolean = false,
+    val fastForward: Int = 400,
+    val touch: TouchStyle = TouchStyle(),
+    val showTouch: Boolean = true,
 )
 
 class OptionsRepository(context: Context) {
@@ -39,7 +54,7 @@ class OptionsRepository(context: Context) {
         // Older save states depend on their original boot image or lack of one.
         if (!prefs.contains("built_in_boot")) {
             val fresh = prefs.all.isEmpty() && !java.io.File(context.filesDir, "instances/instances.json").exists()
-            prefs.edit().putBoolean("built_in_boot", fresh).apply()
+            prefs.edit { putBoolean("built_in_boot", fresh) }
         }
     }
 
@@ -69,28 +84,54 @@ class OptionsRepository(context: Context) {
                 prefs.getBoolean(it.preferenceKey, false)
             },
             showSgbBorder = prefs.getBoolean("show_sgb_border", true),
+            theme = prefs.choice("theme", ThemeChoice.System),
+            integerScale = prefs.getBoolean("integer_scale", false),
+            screenFilter = prefs.choice("display_filter", ScreenFilter.Sharp),
+            immersive = prefs.getBoolean("immersive", true),
+            showSpeed = prefs.getBoolean("speed_readout", false),
+            fastForward = prefs.getInt("fast_forward", 400).takeIf { it in listOf(0, 200, 300, 400, 800) } ?: 400,
+            showTouch = prefs.getBoolean("touch_enabled", true),
+            touch = TouchStyle(
+                size = prefs.getInt("touch_size", 100).coerceIn(70, 120),
+                opacity = prefs.getInt("touch_opacity", 100).coerceIn(30, 100),
+                height = prefs.getInt("touch_height", 0).coerceIn(-100, 100),
+                mirror = prefs.getBoolean("touch_mirror", false),
+                haptics = prefs.getBoolean("touch_haptics", true),
+            ),
         )
     }
 
     fun save(options: AppOptions) {
-        val editor = prefs.edit()
-            .putBoolean("sound_enabled", options.soundEnabled)
-            .putInt("volume", options.volume.coerceIn(0, 100))
-            .putBoolean("mono", options.mono)
-            .putInt("speed_percent", options.speedPercent.coerceIn(1, 400))
-            .putBoolean("hide_touch_with_controller", options.hideTouchWithController)
-            .putInt("emulation_mode", options.emulationMode.nativeId)
-            .putBoolean("dmg_neutral_palette", options.dmgNeutralPalette)
-            .putString("mobile_device", options.mobile.device)
-            .putBoolean("mobile_unmetered", options.mobile.unmetered)
-            .putString("mobile_dns1", options.mobile.dns1)
-            .putString("mobile_dns2", options.mobile.dns2)
-            .putString("mobile_relay", options.mobile.relay)
-            .putInt("mobile_p2p_port", options.mobile.port)
-            .putInt("serial_peripheral", options.serialPeripheral.ordinal)
-            .putBoolean("built_in_boot", options.builtInBoot)
-            .putBoolean("show_sgb_border", options.showSgbBorder)
-        BootRomMode.entries.forEach { editor.putBoolean(it.preferenceKey, it in options.enabledBootRoms) }
-        editor.apply()
+        prefs.edit {
+            putBoolean("sound_enabled", options.soundEnabled)
+            putInt("volume", options.volume.coerceIn(0, 100))
+            putBoolean("mono", options.mono)
+            putInt("speed_percent", options.speedPercent.coerceIn(1, 400))
+            putBoolean("hide_touch_with_controller", options.hideTouchWithController)
+            putInt("emulation_mode", options.emulationMode.nativeId)
+            putBoolean("dmg_neutral_palette", options.dmgNeutralPalette)
+            putString("mobile_device", options.mobile.device)
+            putBoolean("mobile_unmetered", options.mobile.unmetered)
+            putString("mobile_dns1", options.mobile.dns1)
+            putString("mobile_dns2", options.mobile.dns2)
+            putString("mobile_relay", options.mobile.relay)
+            putInt("mobile_p2p_port", options.mobile.port)
+            putInt("serial_peripheral", options.serialPeripheral.ordinal)
+            putBoolean("built_in_boot", options.builtInBoot)
+            putBoolean("show_sgb_border", options.showSgbBorder)
+            putString("theme", options.theme.name)
+            putBoolean("integer_scale", options.integerScale)
+            putString("display_filter", options.screenFilter.name)
+            putBoolean("immersive", options.immersive)
+            putBoolean("speed_readout", options.showSpeed)
+            putInt("fast_forward", options.fastForward)
+            putBoolean("touch_enabled", options.showTouch)
+            putInt("touch_size", options.touch.size)
+            putInt("touch_opacity", options.touch.opacity)
+            putInt("touch_height", options.touch.height)
+            putBoolean("touch_mirror", options.touch.mirror)
+            putBoolean("touch_haptics", options.touch.haptics)
+            BootRomMode.entries.forEach { putBoolean(it.preferenceKey, it in options.enabledBootRoms) }
+        }
     }
 }
