@@ -1,7 +1,8 @@
-//! Platform-neutral application preferences and action semantics.
-//! This crate deliberately owns no windows, devices, or emulation hardware.
+//! Shared frontend preferences, firmware, save states and network link play.
+//! Applications own the windows and machines, and opt in to each service.
 pub mod firmware;
 pub mod machine;
+pub mod network_link;
 pub mod palette;
 pub mod states;
 
