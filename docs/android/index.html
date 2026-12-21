@@ -155,6 +155,10 @@ Game Boy Color for color games and Game Boy otherwise. To see Cloudrise
 in its Super Game Boy colors, select <strong>Force SGB</strong>. <strong>GBC + initial SGB
 border</strong> combines the color version with the frame from the game.
 <strong>SGB + GBC</strong> lets a color game send live adapter commands.</p>
+<p><strong>DMG revision</strong> and <strong>CGB revision</strong> appear for modes that use those
+systems. Android keeps its historical DMG-C and CGB-E defaults. Desktop
+defaults to DMG-B and CGB-E. Match the revision when moving a save state
+between devices. Older settings and custom startup files still work.</p>
 <p>The <a href="https://github.com/vulcandth/vibeEmu/tree/main/crates/vibe-emu-frontend/firmware/">built-in startup</a> runs by
 default on a new installation. Enabled custom files take priority for
 their models. To start immediately, turn off both the custom file and
@@ -165,12 +169,21 @@ them now, save in the game first and choose <strong>Apply and reload</strong>.
 backup and tries the last working settings. It falls back to automatic
 hardware with custom startup files disabled. Your saves and imported
 boot files stay in place.</p>
-<p><a class="inspect" href="../screens/android-sgb.png">Cloudrise with its Super Game Boy frame</a></p>
+<div class="phone-shots"><figure><a class="photo" href="../screens/android-hardware.png" aria-label="Enlarge image. Hardware settings"><img src="../screens/android-hardware.png" alt="Hardware settings" width="1080" height="2400" loading="lazy"><span><svg class="icon" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 4H4v5M15 4h5v5M4 15v5h5M20 15v5h-5"/></svg></span></a><figcaption>Hardware settings</figcaption></figure><figure><a class="photo" href="../screens/android-sgb.png" aria-label="Enlarge image. Cloudrise with its Super Game Boy frame"><img src="../screens/android-sgb.png" alt="Cloudrise with its Super Game Boy frame" width="1080" height="2400" loading="lazy"><span><svg class="icon" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 4H4v5M15 4h5v5M4 15v5h5M20 15v5h-5"/></svg></span></a><figcaption>Cloudrise with its Super Game Boy frame</figcaption></figure><figure><a class="photo" href="../screens/android-palette.png" aria-label="Enlarge image. Phone palette editor"><img src="../screens/android-palette.png" alt="Phone palette editor" width="1080" height="2400" loading="lazy"><span><svg class="icon" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 4H4v5M15 4h5v5M4 15v5h5M20 15v5h-5"/></svg></span></a><figcaption>Phone palette editor</figcaption></figure></div>
 <h2 id="picture-sound-and-screenshots">Picture, sound and screenshots</h2>
 <p>In <strong>Video &amp; Colors</strong>, choose sharp pixels, smoothing, scanlines or an LCD
 grid. Integer scaling uses whole pixels where space permits. Scanlines
-and the grid appear at 3× and larger. You can also hide the SGB border
-or choose a different monochrome palette.</p>
+and the grid appear at 3× and larger. You can also hide the SGB border.</p>
+<p>For monochrome games, <strong>Palette</strong> offers Classic, LCD green,
+Greyscale and Sunset. Existing Neutral settings appear as LCD green. Choose
+<strong>Edit colors</strong> to try four shades on Cloudrise. Select a swatch and
+adjust red, green and blue or paste a six-digit hex color. <strong>Blend middle
+shades</strong> fills the two middle colors from the endpoints.</p>
+<p><strong>Apply</strong> saves the result as <strong>Custom</strong>. Back leaves the previous palette
+in place. Rotating the device keeps your draft and selected swatch.
+You can try a preset and return to Custom later. The preview
+runs separately from your game. Color and SGB games keep their own colors.</p>
+<p><a class="photo" href="../screens/android-tablet-palette.png" aria-label="Enlarge image. Editing the Sunset palette on a tablet with large text"><img src="../screens/android-tablet-palette.png" alt="Editing the Sunset palette on a tablet with large text" width="1920" height="1200" loading="lazy"><span><svg class="icon" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 4H4v5M15 4h5v5M4 15v5h5M20 15v5h-5"/></svg></span></a></p>
 <p><strong>Audio</strong> controls sound, volume and mono output. Audio is muted at
 speeds other than 100%.</p>
 <p><strong>Pause → Screenshot</strong> previews a PNG. Save the original 160 × 144

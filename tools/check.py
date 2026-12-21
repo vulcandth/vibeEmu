@@ -75,7 +75,9 @@ def check_tour(documents):
     guide = documents["android/index.html"]
     assert "verify-the-player" not in guide.ids
     assert {"your-library", "play-and-pause", "set-up-your-controls"} <= guide.ids
-    assert "../screens/android-tablet-controls.png" in guide.photos
+    for editor in ("controls", "palette"):
+        width, height = guide.photos[f"../screens/android-tablet-{editor}.png"]
+        assert width > height >= 480
     assert all(f"../screens/{name}.png" in guide.photos for name, _, _ in TOUR["Android"])
     html = (PUBLIC / "index.html").read_text(encoding="utf-8")
     assert keys == NOTES.keys() and all(all(note) for note in NOTES.values())

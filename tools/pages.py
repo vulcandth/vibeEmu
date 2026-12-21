@@ -65,6 +65,8 @@ TOUR = {
         ("android-held", "Multitouch", "Up, right, A and B pressed together in Cloudrise"),
         ("android-controls", "Layout", "Previewing the size and position of the Android controls"),
         ("android-settings", "Settings", "The Android player’s searchable settings"),
+        ("android-palette", "Colors", "Previewing four sunset shades on the lighthouse and balloon in Cloudrise"),
+        ("android-hardware", "Hardware", "Game Boy and Game Boy Color revisions and startup options"),
         ("android-library", "Library", "First launch with Add game and Play demo"),
         ("android-recent", "Last played", "A Cloudrise snapshot on the library’s most recent game"),
     ],
@@ -101,6 +103,21 @@ NOTES = {
         "Set up your controls",
         "Try a new touch layout with the game safely paused. Prefer a gamepad? Remap its buttons and let the touch controls hide when it connects.",
         "Adjust the controls", "android/#set-up-your-controls",
+    ),
+    "android-palette": (
+        "Paint the sunset in four colors",
+        "Choose a swatch, move the sliders or paste a hex color. Cloudrise shows the result while your game stays paused. Apply the palette to monochrome games when you like the look.",
+        "Edit a palette", "android/#picture-sound-and-screenshots",
+    ),
+    "android-hardware": (
+        "Match the hardware in a save",
+        "Moving a save state from desktop? Choose the same Game Boy or Game Boy Color revision. Hardware and startup changes take effect on your next launch.",
+        "Choose a revision", "android/#hardware-and-startup",
+    ),
+    "android-palette+android-hardware": (
+        "Bring your own colors",
+        "Preview each of the four shades on Cloudrise. The palette can change during play. Choosing a new hardware revision or boot ROM waits until you reload.",
+        "Edit a palette", "android/#picture-sound-and-screenshots",
     ),
     "android-library": (
         "Start with the included game",
