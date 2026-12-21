@@ -1,7 +1,5 @@
-//! Network-based Game Boy link cable emulation using the BGB protocol.
-//!
-//! Implements the BGB 1.4 link protocol for compatibility with BGB and other
-//! emulators. See: <https://bgb.bircd.org/bgblink.html>
+//! Two-player [BGB 1.4](https://bgb.bircd.org/bgblink.html) cables and
+//! four-player DMG-07 rooms. Each session owns one serial port.
 
 use std::collections::VecDeque;
 use std::io::{self, Read, Write};
@@ -15,6 +13,9 @@ use vibe_emu_core::{
     GameBoy,
     serial::{LinkPort, NullLinkPort, SerialTransferClock, serial_dot_cycles_per_bit},
 };
+
+mod room;
+pub use room::Room;
 
 #[cfg(test)]
 mod tests;
@@ -163,7 +164,7 @@ fn bgb_sync1_control_to_dot_cycles_per_bit(control: u8) -> u32 {
 /// machine that listens, independently of which player supplies the clock.
 #[derive(Debug, Clone)]
 pub enum Request {
-    /// Accept one peer at this address. Port zero requests an ephemeral port.
+    /// Accept peers at this address. Port zero requests an ephemeral port.
     Listen(SocketAddr),
     /// Connect to a peer using an IP address or DNS name.
     Connect { host: String, port: u16 },
@@ -202,6 +203,8 @@ pub enum Status {
     Connected {
         peer_paused: bool,
     },
+    /// The room has a player number and can drive an adapter port.
+    Room(Room),
     Error(String),
 }
 
@@ -212,11 +215,12 @@ impl Status {
     }
 
     pub fn connected(&self) -> bool {
-        matches!(self, Self::Connected { .. })
+        matches!(self, Self::Connected { .. } | Self::Room(_))
     }
 
     pub fn peer_paused(&self) -> bool {
         matches!(self, Self::Connected { peer_paused: true })
+            || matches!(self, Self::Room(room) if room.peer_paused())
     }
 }
 
@@ -289,12 +293,17 @@ pub struct Cable {
     status: Status,
 }
 
-struct Session {
+enum Session {
+    Bgb(BgbSession),
+    Room(room::Session),
+}
+
+struct BgbSession {
     state: Shared,
     worker: thread::Thread,
 }
 
-impl Drop for Session {
+impl Drop for BgbSession {
     fn drop(&mut self) {
         let socket = {
             let mut state = self.state.lock().unwrap();
@@ -316,7 +325,22 @@ impl Cable {
         &self.status
     }
 
-    /// Begin a fresh connection without doing DNS or socket I/O on this thread.
+    /// Host or join a DMG-07 room. The host occupies port one and owns
+    /// the adapter. Start only one cable or room per machine.
+    pub fn start_room(&mut self, request: Request, paused: bool) {
+        if self.session.is_some() {
+            return;
+        }
+        match room::Session::open(request, paused) {
+            Ok(session) => {
+                self.status = Status::Connecting;
+                self.session = Some(Session::Room(session));
+            }
+            Err(e) => self.status = Status::Error(e),
+        }
+    }
+
+    /// Begin a fresh BGB connection without DNS or socket I/O on this thread.
     pub fn start(&mut self, request: Request, paused: bool) {
         if self.session.is_none()
             && let Err(error) = self.try_start(request, paused)
@@ -343,17 +367,19 @@ impl Cable {
             .spawn(move || worker::run(line, request))
             .map_err(|err| format!("Could not start the link cable: {err}"))?;
         self.status = Status::Connecting;
-        self.session = Some(Session {
+        self.session = Some(Session::Bgb(BgbSession {
             state,
             worker: worker.thread().clone(),
-        });
+        }));
         Ok(())
     }
 
     /// Only local pauses should propagate. Echoing a peer's pause to them
     /// would leave both games waiting for each other to resume.
     pub fn set_paused(&self, paused: bool) {
-        if let Some(session) = &self.session {
+        if let Some(Session::Room(room)) = &self.session {
+            room.set_paused(paused);
+        } else if let Some(Session::Bgb(session)) = &self.session {
             let mut line = session.state.lock().unwrap();
             if line.paused != paused {
                 line.paused = paused;
@@ -364,37 +390,47 @@ impl Cable {
 
     /// Allows a UI to avoid locking a running machine unless the link changed.
     pub fn changed(&self) -> bool {
-        self.session
-            .as_ref()
-            .is_some_and(|s| s.state.lock().unwrap().status != self.status)
+        match &self.session {
+            Some(Session::Bgb(s)) => s.state.lock().unwrap().status != self.status,
+            Some(Session::Room(room)) => room.status() != self.status,
+            None => false,
+        }
     }
 
     /// Synchronize the serial port and its clock on the emulator thread or
     /// with the machine stopped. Check the new status after this call.
     pub fn poll(&mut self, gb: &mut GameBoy, clock: &mut Option<Clock>) {
         let Some(session) = &self.session else { return };
-        let next = {
-            let mut line = session.state.lock().unwrap();
-            if line.status == self.status {
-                return;
+        let next = match session {
+            Session::Bgb(session) => {
+                let mut line = session.state.lock().unwrap();
+                if line.status == self.status {
+                    return;
+                }
+                let next = line.status.clone();
+                if next.connected() {
+                    // The worker sees status packets first. Hold the incoming
+                    // byte until the game thread sees the resume as well.
+                    line.frontend_waiting = next.peer_paused();
+                    line.wake();
+                }
+                next
             }
-            let next = line.status.clone();
-            if next.connected() {
-                // The worker sees status packets first. Hold the incoming
-                // byte until the game thread sees the resume as well.
-                line.frontend_waiting = next.peer_paused();
-                line.wake();
-            }
-            next
+            Session::Room(room) => room.status(),
         };
         if next.connected() && !self.status.connected() {
-            let state = Arc::clone(&session.state);
-            gb.replace_link(Box::new(NetworkLinkPort {
-                state: Arc::clone(&state),
-                dots: 0,
-                clock_hz: gb.model().clock_hz(),
+            *clock = Some(Clock(match session {
+                Session::Room(room) => Driver::Room(room.clock(gb)),
+                Session::Bgb(session) => {
+                    let state = Arc::clone(&session.state);
+                    gb.replace_link(Box::new(NetworkLinkPort {
+                        state: Arc::clone(&state),
+                        dots: 0,
+                        clock_hz: gb.model().clock_hz(),
+                    }));
+                    Driver::Bgb(BgbClock { state })
+                }
             }));
-            *clock = Some(Clock { state });
         } else if !next.in_use() {
             self.disconnect(gb, clock);
         }
@@ -413,11 +449,44 @@ impl Cable {
 
 /// Service one attached cable using actual elapsed machine time, independent
 /// of display frames, DIV writes, CGB double speed and host scheduling.
-pub struct Clock {
-    state: Shared,
+pub struct Clock(Driver);
+
+enum Driver {
+    Bgb(BgbClock),
+    Room(room::Clock),
 }
 
 impl Clock {
+    /// BGB keeps an in-progress display frame running while an internal
+    /// clock transfer is outstanding. Check this only between frames.
+    pub fn waiting_for_reply(&self) -> bool {
+        matches!(&self.0, Driver::Bgb(c) if c.waiting_for_reply())
+    }
+
+    /// Call before each run slice or single step. At a DMG-07 packet
+    /// boundary, a missing packet must stop all further machine time.
+    /// Give the network worker at most the supplied duration to provide it.
+    pub fn ready(&mut self, timeout: Duration) -> bool {
+        match &mut self.0 {
+            Driver::Bgb(_) => true,
+            Driver::Room(c) => c.ready(timeout),
+        }
+    }
+
+    /// Call after each slice, including the one that ends a frame.
+    pub fn advance(&mut self, gb: &mut GameBoy, dots: u64) {
+        match &mut self.0 {
+            Driver::Bgb(c) => c.advance(gb, dots),
+            Driver::Room(c) => c.advance(gb, dots),
+        }
+    }
+}
+
+struct BgbClock {
+    state: Shared,
+}
+
+impl BgbClock {
     /// Hold the next display frame while a local clock request awaits a reply.
     ///
     /// A slow peer synchronizes to our timestamps. Running more frames while
