@@ -191,6 +191,11 @@ jobs:
           key: ${{ runner.os }}-target-debug-${{ hashFiles('**/Cargo.lock') }}
           restore-keys: ${{ runner.os }}-target-debug-
 
+      # A concurrent build can save artifacts newer than this checkout.
+      # Keep the dependencies, but always link this commit's workspace crates.
+      - name: Invalidate cached workspace builds (debug)
+        run: cargo clean --locked --workspace --profile dev
+
       - name: Check formatting
         if: matrix.crate == 'vibe-emu-core' && runner.os == 'Linux'
         run: cargo fmt --all -- --check
@@ -279,6 +284,9 @@ jobs:
           path: target/release
           key: ${{ runner.os }}-target-release-${{ hashFiles('**/Cargo.lock') }}
           restore-keys: ${{ runner.os }}-target-release-
+
+      - name: Invalidate cached workspace builds (release)
+        run: cargo clean --locked --workspace --release
 
       - name: Full core release suite
         if: runner.os == 'Linux' && matrix.crate == 'vibe-emu-core' && needs.changes.outputs.core == 'true'
