@@ -48,6 +48,7 @@
 <li class="level-3"><a href="#keeping-a-copy">Keeping a copy</a></li>
 <li class="level-2"><a href="#settings-and-peripherals">Settings and peripherals</a></li>
 <li class="level-3"><a href="#choosing-hardware">Choosing hardware</a></li>
+<li class="level-3"><a href="#printing-a-picture">Printing a picture</a></li>
 <li class="level-3"><a href="#connecting-devices">Connecting devices</a></li>
 <li class="level-2"><a href="#the-debugger">The debugger</a></li>
 <li class="level-3"><a href="#inspecting-a-running-game">Inspecting a running game</a></li>
@@ -133,7 +134,7 @@ while you take a screenshot.</p>
 <p>Open Help → vibeEmu Help in the app to browse topics. Find searches every topic. Press
 Ctrl+F (Command+F on Mac) to search, Enter for the next match, Shift+Enter
 for the previous one and Escape to dismiss the search bar.</p>
-<p>Help → Project website opens the guides, screenshots and Cloudrise demo.
+<p>Help → Project website opens the guides, screenshots and demo ROM.
 Choose Help → Discord community to open the public vibeEmu invite in your
 browser. View releases opens the project’s GitHub releases.</p>
 <p>Help → Third-party licenses works offline. Find the package name and use
@@ -154,7 +155,7 @@ The Recovery slot survives a restart and changes on the next successful load.</p
 machine to a .vstate file. Import loads one. Use the same ROM bytes and a
 compatible machine configuration. For other emulators, use the game’s .sav
 file instead.</p>
-<p>Disconnect the link cable or Mobile Adapter before saving or loading.
+<p>Disconnect the serial device in Peripherals before saving or loading.
 Stop listening or cancel a pending connection first. Restoring one side
 cannot rewind the other device.</p>
 <h2 id="settings-and-peripherals">Settings and peripherals</h2>
@@ -173,6 +174,13 @@ restore the setting you used when you made it.</p>
 built-in sunset to preview a palette. Add A or B for more colors.</p>
 <p><a class="photo" href="../screens/system-boot.png" aria-label="Enlarge image. System and boot settings for the built-in ROM"><img src="../screens/system-boot.png" alt="System and boot settings for the built-in ROM" width="700" height="520" loading="lazy"><span><svg class="icon" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 4H4v5M15 4h5v5M4 15v5h5M20 15v5h-5"/></svg></span></a></p>
 <p><a href="../technical/#hardware-and-boot-roms">Startup options and palettes</a></p>
+<h3 id="printing-a-picture">Printing a picture</h3>
+<p>Choose Tools → Peripherals → Game Boy Printer and print from the game.
+Wait for printing to finish before you reset or close the game.</p>
+<p>Open Tools → Print gallery or click Printer in the status bar. Use the
+arrow keys to browse. Choose Favorite to keep a print in Favorites.
+Copy image puts it on the clipboard. Export PNG saves a full-size copy.
+The gallery remains available after you close the game or disconnect.</p>
 <h3 id="connecting-devices">Connecting devices</h3>
 <p>Open a game on each device. On desktop, choose Tools → Peripherals → Link Cable (Network). On Android, pause and open Settings → Peripherals.
 Use a trusted network. Choose Listen on one device. On the other, enter
@@ -181,7 +189,7 @@ Use 127.0.0.1 only for two copies on the same computer.</p>
 <p>Resume both games and choose a multiplayer option in each. If you see
 Partner paused, the other player needs to resume. Press P to keep your
 own game paused when they resume. Choose Disconnect to end the session.
-Select Mobile Adapter instead for games that use it.</p>
+See <a href="../technical/#mobile-adapter-gb">Mobile Adapter GB and REON projects</a> for games that use a phone.</p>
 <h2 id="the-debugger">The debugger</h2>
 <p><a href="../debugger/">Debugger walkthrough</a></p>
 <p>Choose View → Develop for a docked workspace. Drag a tab onto a tab
@@ -293,8 +301,8 @@ change the ROM, and leave the cartridge untouched.</p>
 like C000-C01F or an RGBDS symbol. Addresses match all banks. Select
 Read, Write, Execute or Jump. Value can filter a read, write or opcode
 by one byte. Leave it empty for Jump. Press Enter or choose Add.</p>
-<p>Try FF43 and Write with Cloudrise running. Enter 01 for Value to stop
-on a ripple, or leave Value blank to catch every write to the register.
+<p>Try FF43 and Write to catch changes to horizontal scrolling. Enter 01 for
+Value to stop only when the game writes that byte.
 In Disassembly, ! marks the instruction that caused the access and → follows the current PC. A write during interrupt entry has no instruction
 to mark. Double-click a rule to open its address in Memory.</p>
 <p>Right-click the stop message or the Watchpoint button in Play to edit
@@ -334,9 +342,7 @@ selected color. Sprite color zero is transparent.</p>
 The graphs show the four channel values before stereo routing and
 volume. A trace can keep moving when its channel is muted or unrouted.</p>
 <h3 id="listening-to-a-channel">Listening to a channel</h3>
-<p>Use Solo to isolate one part. In Cloudrise, Pulse 1 plays the tune,
-Pulse 2 plays the arpeggio on the right, Wave carries the bass and
-Noise plays percussion on the left. Click Solo again to restore your
+<p>Use Solo to isolate one channel. Click it again to restore your
 previous mix. Mute changes only what you hear. Reset mix or hide the
 viewer to clear the listening controls.</p>
 <h3 id="comparing-samples">Comparing samples</h3>
@@ -430,7 +436,7 @@ immediately after the work you want to measure.</p>
 points at a return instruction, the return itself is excluded. Time spent
 waiting for an interrupt counts toward elapsed time. A final visit with
 no matching end produces no completed sample.</p>
-<p>For example, in the Cloudrise demo, Ripple takes 64 dots to reach its
+<p>For example, in the demo ROM, Ripple takes 64 dots to reach its
 return instruction. That instruction adds another 16 dots. The profiler
 charges the routine 80 dots, while an interval ending at the return
 measures 64.</p>

@@ -43,6 +43,7 @@
 <li class="level-2"><a href="#keep-or-move-your-progress">Keep or move your progress</a></li>
 <li class="level-2"><a href="#hardware-and-startup">Hardware and startup</a></li>
 <li class="level-2"><a href="#picture-sound-and-screenshots">Picture, sound and screenshots</a></li>
+<li class="level-2"><a href="#game-boy-printer">Game Boy Printer</a></li>
 <li class="level-2"><a href="#network-link-cable">Network link cable</a></li>
 <li class="level-2"><a href="#mobile-adapter-gb">Mobile Adapter GB</a></li>
 <li class="level-2"><a href="#help-and-credits">Help and credits</a></li>
@@ -53,18 +54,16 @@
       </aside>
       <article class="text">
         <h1>Playing on Android</h1>
-        <p><a href="https://github.com/vulcandth/vibeEmu/blob/main/BUILD.md#android-app">Build the APK</a>, open vibeEmu and tap <strong>Play demo</strong>.
-<a href="../get/#cloudrise">Cloudrise</a> is a little game made for vibeEmu.
-Steer the balloon over the coast with the direction pad. The demo works
-offline, including on Super Game Boy.</p>
+        <p>Install the <a href="https://github.com/vulcandth/vibeEmu/releases/tag/app-v0.0.1-preview.1">preview APK</a>
+or <a href="https://github.com/vulcandth/vibeEmu/blob/main/BUILD.md#android-app">build from source</a>. Tap <strong>Add game</strong> and choose
+a <code>.gb</code> or <code>.gbc</code> file.</p>
 <p><a class="photo" href="../screens/android-wide.png" aria-label="Enlarge image. Cloudrise in landscape with the controls beside the game"><img src="../screens/android-wide.png" alt="Cloudrise in landscape with the controls beside the game" width="2400" height="1080" loading="lazy"><span><svg class="icon" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 4H4v5M15 4h5v5M4 15v5h5M20 15v5h-5"/></svg></span></a></p>
 <h2 id="your-library">Your library</h2>
-<p>Choose <strong>Add game</strong> or <strong>Add</strong> and pick a <code>.gb</code> or <code>.gbc</code> file. Give the
-copy a name. Import the same game twice to keep separate playthroughs.
+<p>Name the game when you add it. Import it twice to keep separate playthroughs.
 Each copy has its own battery save, save states and last-played picture.</p>
 <p>Tap a game to play. Use the heart to mark favorites and the magnifying
 glass to search by name or original filename. Sort by name, last played
-or when you added the game.</p>
+or when you added the game. <strong>Play demo</strong> opens the included <a href="../get/#cloudrise">demo ROM</a>.</p>
 <p>The <strong>⋮</strong> button opens <strong>Game details</strong>. Rename the entry, export a save
 or replace a ROM here. Replacing the ROM keeps the battery file. A changed
 ROM can make earlier save states incompatible. <strong>Remove game</strong> deletes
@@ -139,6 +138,8 @@ four gamepads. In other modes the gamepads control the same player.</p>
 <p><a class="photo" href="../screens/android-tablet-controls.png" aria-label="Enlarge image. Touch controls and live preview side by side on a tablet"><img src="../screens/android-tablet-controls.png" alt="Touch controls and live preview side by side on a tablet" width="1920" height="1200" loading="lazy"><span><svg class="icon" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 4H4v5M15 4h5v5M4 15v5h5M20 15v5h-5"/></svg></span></a></p>
 <div class="phone-shots"><figure><a class="photo" href="../screens/android-controls.png" aria-label="Enlarge image. Phone touch editor"><img src="../screens/android-controls.png" alt="Phone touch editor" width="1080" height="2400" loading="lazy"><span><svg class="icon" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 4H4v5M15 4h5v5M4 15v5h5M20 15v5h-5"/></svg></span></a><figcaption>Phone touch editor</figcaption></figure><figure><a class="photo" href="../screens/android-settings.png" aria-label="Enlarge image. Settings"><img src="../screens/android-settings.png" alt="Settings" width="1080" height="2400" loading="lazy"><span><svg class="icon" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 4H4v5M15 4h5v5M4 15v5h5M20 15v5h-5"/></svg></span></a><figcaption>Settings</figcaption></figure></div>
 <h2 id="keep-or-move-your-progress">Keep or move your progress</h2>
+<p>Games without a battery hide the .sav actions unless you have an existing
+save or backup.</p>
 <p>For a <strong>battery save</strong>, use the game’s save command. vibeEmu writes this
 data periodically during play and when you leave. Open <strong>Game details →
 Export .sav</strong> to keep a copy outside the app. <strong>Import .sav</strong> checks the
@@ -152,9 +153,9 @@ without loading</strong> if the game offers to resume an older state.</p>
 <p><a href="../saves/">Save states and compatibility</a> · <a class="inspect" href="../screens/save-states-android.png">Slot previews</a> · <a class="inspect" href="../screens/save-states-android-resume.png">Resume choices</a></p>
 <h2 id="hardware-and-startup">Hardware and startup</h2>
 <p><strong>Settings → System &amp; Boot</strong> selects the hardware. Automatic mode uses
-Game Boy Color for color games and Game Boy otherwise. To see Cloudrise
-in its Super Game Boy colors, select <strong>Force SGB</strong>. <strong>GBC + initial SGB
-border</strong> combines the color version with the frame from the game.
+Game Boy Color for color games and Game Boy otherwise. <strong>Force SGB</strong>
+enables Super Game Boy palettes and borders in compatible games.
+<strong>GBC + initial SGB border</strong> keeps the border during Game Boy Color play.
 <strong>SGB + GBC</strong> lets a color game send live adapter commands.</p>
 <p><strong>DMG revision</strong> and <strong>CGB revision</strong> appear for modes that use those
 systems. Android keeps its historical DMG-C and CGB-E defaults. Desktop
@@ -170,14 +171,14 @@ them now, save in the game first and choose <strong>Apply and reload</strong>.
 backup and tries the last working settings. It falls back to automatic
 hardware with custom startup files disabled. Your saves and imported
 boot files stay in place.</p>
-<div class="phone-shots"><figure><a class="photo" href="../screens/android-hardware.png" aria-label="Enlarge image. Hardware settings"><img src="../screens/android-hardware.png" alt="Hardware settings" width="1080" height="2400" loading="lazy"><span><svg class="icon" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 4H4v5M15 4h5v5M4 15v5h5M20 15v5h-5"/></svg></span></a><figcaption>Hardware settings</figcaption></figure><figure><a class="photo" href="../screens/android-sgb.png" aria-label="Enlarge image. Cloudrise with its Super Game Boy frame"><img src="../screens/android-sgb.png" alt="Cloudrise with its Super Game Boy frame" width="1080" height="2400" loading="lazy"><span><svg class="icon" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 4H4v5M15 4h5v5M4 15v5h5M20 15v5h-5"/></svg></span></a><figcaption>Cloudrise with its Super Game Boy frame</figcaption></figure><figure><a class="photo" href="../screens/android-palette.png" aria-label="Enlarge image. Phone palette editor"><img src="../screens/android-palette.png" alt="Phone palette editor" width="1080" height="2400" loading="lazy"><span><svg class="icon" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 4H4v5M15 4h5v5M4 15v5h5M20 15v5h-5"/></svg></span></a><figcaption>Phone palette editor</figcaption></figure></div>
+<div class="phone-shots"><figure><a class="photo" href="../screens/android-hardware.png" aria-label="Enlarge image. Hardware settings"><img src="../screens/android-hardware.png" alt="Hardware settings" width="1080" height="2400" loading="lazy"><span><svg class="icon" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 4H4v5M15 4h5v5M4 15v5h5M20 15v5h-5"/></svg></span></a><figcaption>Hardware settings</figcaption></figure><figure><a class="photo" href="../screens/android-sgb.png" aria-label="Enlarge image. Super Game Boy border"><img src="../screens/android-sgb.png" alt="Super Game Boy border" width="1080" height="2400" loading="lazy"><span><svg class="icon" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 4H4v5M15 4h5v5M4 15v5h5M20 15v5h-5"/></svg></span></a><figcaption>Super Game Boy border</figcaption></figure><figure><a class="photo" href="../screens/android-palette.png" aria-label="Enlarge image. Phone palette editor"><img src="../screens/android-palette.png" alt="Phone palette editor" width="1080" height="2400" loading="lazy"><span><svg class="icon" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 4H4v5M15 4h5v5M4 15v5h5M20 15v5h-5"/></svg></span></a><figcaption>Phone palette editor</figcaption></figure></div>
 <h2 id="picture-sound-and-screenshots">Picture, sound and screenshots</h2>
 <p>In <strong>Video &amp; Colors</strong>, choose sharp pixels, smoothing, scanlines or an LCD
 grid. Integer scaling uses whole pixels where space permits. Scanlines
 and the grid appear at 3× and larger. You can also hide the SGB border.</p>
 <p>For monochrome games, <strong>Palette</strong> offers Classic, LCD green,
 Greyscale and Sunset. Existing Neutral settings appear as LCD green. Choose
-<strong>Edit colors</strong> to try four shades on Cloudrise. Select a swatch and
+<strong>Edit colors</strong> to preview a four-color palette. Select a swatch and
 adjust red, green and blue or paste a six-digit hex color. <strong>Blend middle
 shades</strong> fills the two middle colors from the endpoints.</p>
 <p><strong>Apply</strong> saves the result as <strong>Custom</strong>. Back leaves the previous palette
@@ -192,13 +193,32 @@ pixels, include a 256 × 224 border when available, or apply the current
 display filter at 4×. <strong>Save image</strong> writes a file, <strong>Copy</strong> puts the
 image on the clipboard and <strong>Share</strong> opens Android’s chooser.</p>
 <div class="phone-shots"><figure><a class="photo" href="../screens/android-capture.png" aria-label="Enlarge image. Screenshot options"><img src="../screens/android-capture.png" alt="Screenshot options" width="1080" height="2400" loading="lazy"><span><svg class="icon" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 4H4v5M15 4h5v5M4 15v5h5M20 15v5h-5"/></svg></span></a><figcaption>Screenshot options</figcaption></figure></div>
+<h2 id="game-boy-printer">Game Boy Printer</h2>
+<ol>
+<li>Tap the printer in the library or open <strong>Print gallery</strong> from the game
+   menu. Turn on <strong>Game Boy Printer</strong>.</li>
+<li>Resume a compatible game and use its print command. In the demo ROM
+   from this version, press <strong>A</strong>. Wait for the game to finish printing.</li>
+<li>Open <strong>Print gallery</strong> and tap a picture to <strong>Save image</strong>, <strong>Copy</strong>
+   or <strong>Share</strong> the original 160-pixel-wide PNG. Tap the heart to keep
+   it in your favorites.</li>
+</ol>
+<div class="phone-shots"><figure><a class="photo" href="../screens/android-prints.png" aria-label="Enlarge image. Print gallery"><img src="../screens/android-prints.png" alt="Print gallery" width="1080" height="2400" loading="lazy"><span><svg class="icon" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 4H4v5M15 4h5v5M4 15v5h5M20 15v5h-5"/></svg></span></a><figcaption>Print gallery</figcaption></figure><figure><a class="photo" href="../screens/android-print.png" aria-label="Enlarge image. Print and share controls"><img src="../screens/android-print.png" alt="Print and share controls" width="1080" height="2400" loading="lazy"><span><svg class="icon" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 4H4v5M15 4h5v5M4 15v5h5M20 15v5h-5"/></svg></span></a><figcaption>Print and share controls</figcaption></figure></div>
+<p>The gallery belongs to this installation. Removing a game keeps its prints.
+Export the pictures you want to keep before clearing app data or uninstalling.
+Deleting a print leaves exported copies alone.</p>
+<p>Adjacent sections join into one picture when the game leaves no gap.
+A roll can hold up to 4,608 rows. Paper feeds are omitted and motor timing is
+approximate. Turning off the printer, changing games or restarting starts
+a fresh roll. Use in-game saves while connected. Turn the printer off
+to use save states again.</p>
 <h2 id="network-link-cable">Network link cable</h2>
 <p>Connect two games on Android or <a href="../technical/#network-link-cable">desktop</a>.
 Use a trusted network. The connection is unencrypted, and the first
 player to connect can join without a password.</p>
 <ol>
 <li>Open a compatible game on each device. Pause and open <strong>Settings →
-   Peripherals</strong>. Turn off <strong>Use phone adapter</strong> if it’s on.</li>
+   Peripherals → Serial device → Link cable</strong>.</li>
 <li>On one device, tap <strong>Listen</strong>. Android shows the TCP port (5000 by
    default) and local IPv4 addresses when available.</li>
 <li>On the other device, enter the listener’s address and the same port.
@@ -216,13 +236,14 @@ a pending connection from the pause menu. Restarting or closing the game
 disconnects it. The app remembers your host and port and waits for you
 to start the next connection. While the cable is in use, save in the
 game itself. Save states become available when you disconnect.</p>
-<div class="phone-shots"><figure><a class="photo" href="../screens/android-cable.png" aria-label="Enlarge image. Link cable and adapter controls"><img src="../screens/android-cable.png" alt="Link cable and adapter controls" width="1080" height="2400" loading="lazy"><span><svg class="icon" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 4H4v5M15 4h5v5M4 15v5h5M20 15v5h-5"/></svg></span></a><figcaption>Link cable and adapter controls</figcaption></figure></div>
+<div class="phone-shots"><figure><a class="photo" href="../screens/android-cable.png" aria-label="Enlarge image. Link cable settings"><img src="../screens/android-cable.png" alt="Link cable settings" width="1080" height="2400" loading="lazy"><span><svg class="icon" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 4H4v5M15 4h5v5M4 15v5h5M20 15v5h-5"/></svg></span></a><figcaption>Link cable settings</figcaption></figure></div>
 <h2 id="mobile-adapter-gb">Mobile Adapter GB</h2>
-<p>Open <strong>Settings → Peripherals → Adapter settings</strong>. Set the device color,
-billing mode, DNS, relay or peer-to-peer port needed by your game and
-service. Tap <strong>Apply adapter settings</strong>, then turn on <strong>Use phone adapter</strong>.
-The phone number appears when a compatible game initializes the adapter.
-Turn off the adapter before using the link cable or save states.</p>
+<p><a href="../technical/#mobile-adapter-gb">Original hardware and REON projects</a></p>
+<p>Open <strong>Settings → Peripherals → Serial device → Mobile Adapter GB</strong>.
+Under <strong>Adapter settings</strong>, choose the device color, billing mode,
+DNS, relay or peer-to-peer port needed by your game and service.
+Tap <strong>Apply adapter settings</strong>. The phone number appears when the game
+initializes the adapter. Choose <strong>None</strong> to use save states again.</p>
 <h2 id="help-and-credits">Help and credits</h2>
 <p>Open <strong>Help and about</strong> for the author’s note, links to SameBoy and BGB,
 the community and bug tracker, and offline licenses. Search <strong>Licenses and

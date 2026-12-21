@@ -32,7 +32,7 @@
   <main id="main">
     <article class="wrap narrow hacking">
       <h1>ROM hacking</h1>
-      <p class="lead">Use a watchpoint and RGBDS symbols to find the code that changes a character’s position. This example uses Cloudrise, the demo ROM included with vibeEmu.</p>
+      <p class="lead">A write watchpoint stops the CPU when the game changes a value in memory. This example tracks the X coordinate in the demo ROM.</p>
       <h2>Trace a button press</h2>
       <ol>
         <li>Save <a href="../cloudrise/Cloudrise.gb" download>Cloudrise.gb</a> and <a href="../cloudrise/Cloudrise.sym" download>Cloudrise.sym</a> in the same folder. Open the ROM in vibeEmu. The debugger uses the symbols to show the names from the <a href="https://github.com/vulcandth/vibeEmu/tree/main/examples/cloudrise">RGBDS source</a>.</li>
@@ -50,10 +50,10 @@
           </tbody>
         </table>
       </div>
-      <p>Compare the stop with <a href="https://github.com/vulcandth/vibeEmu/blob/main/examples/cloudrise/cloudrise.asm#L197-L218"><code>Steer</code> in the source</a>. It checks the right edge before adding one to the position. On your own project, start with a variable you recognize, watch it change and follow the write back to your code.</p>
+      <p>Compare the stop with <a href="https://github.com/vulcandth/vibeEmu/blob/main/examples/cloudrise/cloudrise.asm#L197-L218"><code>Steer</code> in the source</a>. It checks the right edge before adding one to the position. For your own ROM, substitute the variable name from your symbol file.</p>
       <p><a class="arrow" href="../debugger/#stop-on-a-write">More ways to use watchpoints <svg class="icon" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12h14m-6-6 6 6-6 6"/></svg></a></p>
       <h2>Repeat the check in Rust</h2>
-      <p>To check a change after each rebuild, you can script the same experiment. The <a href="../examples/steering.rs" download="main.rs">Rust example</a> saves a checkpoint at <code>Steer</code>, runs with no input and then replays the same moment with Right held.</p>
+      <p>The <a href="../examples/steering.rs" download="main.rs">Rust example</a> saves a checkpoint at <code>Steer</code>, runs with no input and then replays the same moment with Right held.</p>
       <ol>
         <li>Use Rust 1.88 or newer. Run <code>cargo new cloudrise-check</code> and enter that directory.</li>
         <li>Save <a href="../cloudrise/Cloudrise.gb" download>Cloudrise.gb</a> and <a href="../cloudrise/Cloudrise.sym" download>Cloudrise.sym</a> alongside <code>Cargo.toml</code>. Replace <code>src/main.rs</code> with the <a href="../examples/steering.rs" download="main.rs">example program</a>.</li>
@@ -66,7 +66,7 @@ cargo run</code></pre>
         <summary>Optional prompt for an AI coding agent</summary>
         <pre data-copy="Copy prompt" class="prompt">Use the vibe-emu-core Rust crate to diagnose why my character moves twice when I press Right once.</pre>
       </details>
-      <div class="source"><a class="arrow" href="https://docs.rs/vibe-emu-core/0.1.0/vibe_emu_core/">Explore the Rust API <svg class="icon" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12h14m-6-6 6 6-6 6"/></svg></a><a class="arrow" href="../technical/#rust-library">Run a frame <svg class="icon" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12h14m-6-6 6 6-6 6"/></svg></a></div>
+      <div class="source"><a class="arrow" href="https://docs.rs/vibe-emu-core/0.1.0/vibe_emu_core/">Rust API <svg class="icon" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12h14m-6-6 6 6-6 6"/></svg></a><a class="arrow" href="../technical/#rust-library">Run a frame <svg class="icon" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12h14m-6-6 6 6-6 6"/></svg></a></div>
     </article>
   </main>
   <footer>

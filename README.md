@@ -53,8 +53,8 @@ The 404 page uses the production project prefix `/vibeEmu/`.
   shows uploaded desktop packages from the newest eligible stable release
   among the last 100 entries. Keep the filenames in `docs/assets/downloads.js`
   in sync with the release workflows. Core releases, draft builds and
-  prereleases are excluded from automatic selection. Update `PREVIEW` in
-  `tools/pages.py` to feature a specific public preview. This link, the
+  prereleases are excluded from automatic selection. Update `PREVIEW_TAG` and
+  `PACKAGES` in `tools/pages.py` to feature a specific public preview. This link, the
   source, build guide and demo work without JavaScript.
 
 ## Credits
@@ -63,6 +63,11 @@ The site code, Cloudrise sprites and demo are under the project’s
 [MIT license](LICENSE). The opening illustration uses the balloon and gulls
 from `examples/cloudrise/balloon.asm`. The screenshots come from the
 [emulator’s review suite](https://github.com/vulcandth/vibeEmu/tree/main/docs/screenshots).
+
+The [original hardware photograph](https://commons.wikimedia.org/wiki/File:Pokemon_Crystal_Mobile_System_GB.webp)
+by Luckless Heaven Arcade appears unchanged in `docs/assets/mobile-system-gb.webp`
+under [CC BY-SA 4.0](https://creativecommons.org/licenses/by-sa/4.0/).
+The cable color illustration is original SVG artwork under the site's MIT license.
 
 DM Sans is bundled locally from
 [@fontsource-variable/dm-sans 5.3.1](https://www.npmjs.com/package/@fontsource-variable/dm-sans/v/5.3.1)

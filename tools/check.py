@@ -8,7 +8,7 @@ import sys
 import struct
 
 import accuracy
-from pages import DISCORD, NOTES, PAIRS, PREVIEW, REPO, TOUR
+from pages import DISCORD, HARDWARE, NOTES, PAIRS, PHOTO_CREDIT, PREVIEW, REON, REPO, TOUR
 
 PUBLIC = Path(__file__).resolve().parents[1] / "docs"
 BASE = "https://vulcandth.github.io/vibeEmu/"
@@ -59,6 +59,11 @@ def check_tour(documents):
         for name, title, alt in frames:
             keys.add(name)
             assert title and alt
+            if name in HARDWARE:
+                path, width, height = HARDWARE[name]
+                assert path in home.links and f"../{path}" in documents["technical/index.html"].links
+                assert width and height
+                continue
             src = f"screens/{name}.png"
             assert src in home.photos
             if tab == "Play":
@@ -67,6 +72,12 @@ def check_tour(documents):
             if tab == "Android":
                 width, height = home.photos[src]
                 assert height > width >= 320, src
+    for filename in ("index.html", "technical/index.html"):
+        document = documents[filename]
+        assert REON in document.links
+        assert PHOTO_CREDIT in document.path.read_text(encoding="utf-8")
+    for project in ("libmobile", "reon", "mobile-relay", "libmobile-bgb", "pages"):
+        assert REON + "/" + project in documents["technical/index.html"].links
     assert "SGB" not in TOUR
     assert {"play", "play-dmg", "play-sgb", "play-sgb-color"} <= {name for name, _, _ in TOUR["Play"]}
     for tab in PAIRS:
@@ -89,6 +100,10 @@ def check_tour(documents):
     for page, image in (("android", "android-cable"), ("technical", "link-cable")):
         doc = documents[f"{page}/index.html"]
         assert "network-link-cable" in doc.ids and f"../screens/{image}.png" in doc.photos
+    for name, _, _ in TOUR["Printer"]:
+        page = "android" if name.startswith("android-") else "technical"
+        doc = documents[f"{page}/index.html"]
+        assert "game-boy-printer" in doc.ids and f"../screens/{name}.png" in doc.photos
     html = (PUBLIC / "index.html").read_text(encoding="utf-8")
     assert keys == NOTES.keys() and all(all(note) for note in NOTES.values())
     assert len({note[0] for note in NOTES.values()}) == len(keys)
@@ -131,6 +146,10 @@ def main(repo):
     files = {file.relative_to(PUBLIC).as_posix() for file in PUBLIC.rglob("*") if file.is_file()}
     documents = {name: Document(PUBLIC / name) for name in files if name.endswith(".html")}
     check_tour(documents)
+    from pages import ARTIFACTS, PACKAGES
+    apps = {ARTIFACTS + filename for _, packages, _ in PACKAGES for _, filename in packages}
+    assert len(apps) == 6
+    assert apps | {ARTIFACTS + "SHA256SUMS.txt"} <= set(documents["get/index.html"].links)
     check_accuracy(repo)
     used = set()
     for slug, doc in documents.items():

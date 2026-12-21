@@ -1,0 +1,44 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="864" height="478" viewBox="0 0 864 478" role="img" aria-labelledby="name desc">
+  <title id="name">Mobile Adapter GB cable colors</title>
+  <desc id="desc">Three illustrated adapters. Blue for PDC, red for DDI Pocket and yellow for cdmaOne.</desc>
+  <defs>
+    <linearGradient id="sheen">
+      <stop stop-color="#220e32" stop-opacity=".25"/>
+      <stop offset=".15" stop-color="white" stop-opacity=".16"/>
+      <stop offset=".43" stop-color="white" stop-opacity=".03"/>
+      <stop offset=".88" stop-color="#220e32" stop-opacity=".11"/>
+      <stop offset="1" stop-color="#220e32" stop-opacity=".34"/>
+    </linearGradient>
+    <path id="shell" d="M-18 61Q-51 74-57 106Q-66 188-56 280Q-52 315-22 332Q0 342 22 332Q52 315 56 280Q66 188 57 106Q51 74 18 61Q0 55-18 61Z"/>
+    <g id="strain">
+      <path d="M-19 0L-15-35Q0-39 15-35L19 0Z" fill="#868495" stroke="#342d4f" stroke-width="3"/>
+      <path d="M-16-8H16M-15-15H15M-14-22H14M-13-29H13" stroke="#464357" stroke-width="3.5"/>
+    </g>
+    <g id="lead">
+      <path d="M-76-7C-21 0 0 2 0 35V348C0 389 32 380 62 416" fill="none" stroke="#392e50" stroke-width="21"/>
+      <path d="M-76-7C-21 0 0 2 0 35V348C0 389 32 380 62 416" fill="none" stroke="#77758b" stroke-width="15"/>
+      <path d="M-76-10C-21-3 3-2 3 35M4 349Q3 377 33 388" fill="none" stroke="#b6b5c5" stroke-width="3"/>
+      <use href="#strain" y="62"/>
+      <use href="#strain" transform="translate(0 331) rotate(180)"/>
+      <use href="#shell" fill="currentColor" stroke="#382749" stroke-width="3.5"/>
+      <use href="#shell" fill="url(#sheen)"/>
+      <path d="M-58 112C-45 155-17 181 0 181S45 155 58 112" fill="none" stroke="#240b39" stroke-width="6" opacity=".23"/>
+      <path d="M-56 108C-41 151-16 177 0 177S41 151 56 108M-46 159Q-51 248-40 288" fill="none" stroke="white" stroke-linecap="round" stroke-width="4" opacity=".32"/>
+      <g fill="#321b45" opacity=".23">
+        <circle cy="123" r="3.5"/><circle cy="137" r="3.5"/><circle cy="151" r="3.5"/>
+        <rect x="-5" y="216" width="10" height="84" rx="5"/>
+      </g>
+    </g>
+  </defs>
+  <rect width="864" height="478" rx="15" fill="#fff9f0"/>
+  <use href="#lead" x="158" color="#2675d9"/>
+  <use href="#lead" x="432" color="#df3248"/>
+  <use href="#lead" x="706" color="#f6bd25"/>
+  <path d="M0 402H864V463Q864 478 849 478H15Q0 478 0 463Z" fill="#fff9f0"/>
+  <path d="M0 402H864" fill="none" stroke="#e4dbd0" stroke-width="2"/>
+  <g fill="#28213f" font-size="32" font-family="system-ui, sans-serif" font-weight="650" text-anchor="middle">
+    <text x="158" y="452">PDC</text>
+    <text x="432" y="452">DDI Pocket</text>
+    <text x="706" y="452">cdmaOne</text>
+  </g>
+</svg>

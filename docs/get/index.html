@@ -32,15 +32,20 @@
   <main id="main">
     <div class="wrap obtain">
       <h1>Get vibeEmu</h1>
-      <p class="lead" id="availability"><a href="https://github.com/vulcandth/vibeEmu/releases/tag/app-v0.0.1-preview.1">Download the preview</a> for macOS, Windows, Linux or Android.</p>
+      <p class="lead" id="availability"><a href="#preview">Preview 1</a> · <a href="#build">Source</a> · <a href="#cloudrise">Demo ROM</a></p>
       <section hidden id="binaries" aria-labelledby="packages">
         <h2 id="packages">Desktop downloads</h2>
         <p></p><ul class="peers"></ul>
       </section>
-      <section class="download">
+      <section class="preview" id="preview">
+        <h2>Preview 1</h2>
+        <p>Back up your saves before you install this test build.</p>
+        <ul><li><strong>macOS</strong><div><a href="https://github.com/vulcandth/vibeEmu/releases/download/app-v0.0.1-preview.1/vibeEmu.app.zip" aria-label="Download for macOS, Apple silicon and Intel">Apple silicon and Intel</a></div><p>No Developer ID signature or notarization. <a href="https://support.apple.com/en-us/102445">macOS may block the app.</a></p></li><li><strong>Windows</strong><div><a href="https://github.com/vulcandth/vibeEmu/releases/download/app-v0.0.1-preview.1/vibeEmu-windows-x86_64-pc-windows-msvc.zip" aria-label="Download for Windows, x64">x64</a><a href="https://github.com/vulcandth/vibeEmu/releases/download/app-v0.0.1-preview.1/vibeEmu-windows-aarch64-pc-windows-msvc.zip" aria-label="Download for Windows, ARM64">ARM64</a></div><p>Extract the ZIP and run <code>vibeEmu.exe</code>. SmartScreen may warn you about the unsigned file.</p></li><li><strong>Linux</strong><div><a href="https://github.com/vulcandth/vibeEmu/releases/download/app-v0.0.1-preview.1/vibeEmu-linux-x86_64-unknown-linux-gnu.tar.gz" aria-label="Download for Linux, x64">x64</a><a href="https://github.com/vulcandth/vibeEmu/releases/download/app-v0.0.1-preview.1/vibeEmu-linux-aarch64-unknown-linux-gnu.tar.gz" aria-label="Download for Linux, ARM64">ARM64</a></div><p>Requires GTK 3, ALSA, udev and glibc 2.35 or later on x64, or 2.39 or later on ARM64.</p></li><li><strong>Android</strong><div><a href="https://github.com/vulcandth/vibeEmu/releases/download/app-v0.0.1-preview.1/vibeEmu-android-preview.apk" aria-label="Download for Android, APK">APK</a></div><p>Requires Android 7.0 or later. Open the APK on your phone or tablet.</p></li></ul>
+        <div class="references"><a class="arrow" href="https://github.com/vulcandth/vibeEmu/releases/tag/app-v0.0.1-preview.1">Release notes <svg class="icon" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12h14m-6-6 6 6-6 6"/></svg></a><a class="arrow" href="https://github.com/vulcandth/vibeEmu/releases/download/app-v0.0.1-preview.1/SHA256SUMS.txt">SHA-256 checksums <svg class="icon" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12h14m-6-6 6 6-6 6"/></svg></a></div>
+      </section>
+      <section id="build" class="download">
         <div>
-          <h2>Build the app</h2>
-          <p>Choose your platform for prerequisites and build instructions.</p>
+          <h2>Build from source</h2>
           <ul class="peers"><li><a href="https://github.com/vulcandth/vibeEmu/blob/main/BUILD.md#windows">Windows <svg class="icon" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 18 18 6M7 6h11v11"/></svg></a></li><li><a href="https://github.com/vulcandth/vibeEmu/blob/main/BUILD.md#macos">macOS <svg class="icon" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 18 18 6M7 6h11v11"/></svg></a></li><li><a href="https://github.com/vulcandth/vibeEmu/blob/main/BUILD.md#linux">Linux <svg class="icon" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 18 18 6M7 6h11v11"/></svg></a></li><li><a href="https://github.com/vulcandth/vibeEmu/blob/main/BUILD.md#android-app">Android <svg class="icon" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 18 18 6M7 6h11v11"/></svg></a></li></ul>
           <div class="actions">
             <a class="button" href="https://github.com/vulcandth/vibeEmu/archive/refs/heads/main.zip"><svg class="icon" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3v12m-5-5 5 5 5-5M4 15v5h16v-5"/></svg> Source ZIP</a>
@@ -49,18 +54,18 @@
         </div>
         <div class="example">
           <h3>Run on desktop</h3>
-          <p>With the build tools installed, run this command in the extracted project folder.</p>
+          <p>Run this command in the project folder.</p>
           <pre><code>cargo run --release -p vibe-emu-ui</code></pre>
           <p>Choose <strong>File → Open ROM</strong> or drop a <code>.gb</code> or <code>.gbc</code> file onto the window.</p>
           <a class="arrow" href="../guide/">Desktop controls <svg class="icon" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12h14m-6-6 6 6-6 6"/></svg></a>
           <h3>Play on Android</h3>
-          <p>Install the APK you built. Choose <strong>Add game</strong> in the library and select a ROM on your device.</p>
-          <a class="arrow" href="../android/">See the Android guide <svg class="icon" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12h14m-6-6 6 6-6 6"/></svg></a>
+          <p>In the library, tap <strong>Add game</strong> and select a ROM.</p>
+          <a class="arrow" href="../android/">Android controls <svg class="icon" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12h14m-6-6 6 6-6 6"/></svg></a>
         </div>
       </section>
       <section class="library" id="cloudrise">
         <h2>Demo ROM</h2>
-        <p>Cloudrise is a small <a href="../cloudrise/LICENSE.txt">MIT-licensed</a> Game Boy demo. Use the D-pad to steer. For the <a href="../debugger/">debugger walkthrough</a>, save the symbols next to the ROM.</p>
+        <p>Cloudrise is an <a href="../cloudrise/LICENSE.txt">MIT-licensed</a> Game Boy demo. For the <a href="../debugger/">debugger walkthrough</a>, keep the ROM and its symbols in the same folder.</p>
         <div class="actions">
           <a class="arrow" href="../cloudrise/Cloudrise.gb" download><svg class="icon" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3v12m-5-5 5 5 5-5M4 15v5h16v-5"/></svg> Cloudrise.gb</a>
           <a href="../cloudrise/Cloudrise.sym" download>Symbols</a>

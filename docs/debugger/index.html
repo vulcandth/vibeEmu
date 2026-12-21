@@ -37,7 +37,9 @@
           <nav aria-label="Page sections">
             <label class="filter" hidden><svg class="icon" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M10 3a7 7 0 1 0 0 14 7 7 0 1 0 0-14m5 12 6 6"/></svg><input type="search" aria-label="Filter topics" placeholder="Filter topics"></label>
             <p class="empty" hidden>No matching topics</p>
-            <ul class="topics"><li class="level-2"><a href="#running-and-paused-views">Running and paused views</a></li>
+            <ul class="topics"><li class="level-2"><a href="#workspace">Workspace</a></li>
+<li class="level-3"><a href="#running-and-paused-views">Running and paused views</a></li>
+<li class="level-3"><a href="#try-the-examples">Try the examples</a></li>
 <li class="level-2"><a href="#trace-the-water-effect">Trace the water effect</a></li>
 <li class="level-2"><a href="#stop-on-one-scanline">Stop on one scanline</a></li>
 <li class="level-2"><a href="#stop-on-a-write">Stop on a write</a></li>
@@ -60,18 +62,15 @@
       <article class="text">
         <h1>Debugger</h1>
         <p>The desktop debugger takes inspiration from <a href="https://bgb.bircd.org/">BGB</a>. The <a href="https://emulicious.net/">Emulicious</a> Event Viewer inspired the timeline of hardware events.</p>
-<p>This walkthrough uses <a href="../get/#cloudrise">Cloudrise</a>, the included
-RGBDS demo. Keep <code>Cloudrise.sym</code> next to <code>Cloudrise.gb</code>. Start it from the
-workspace root and wait for the balloon to appear.</p>
-<pre><code class="language-sh">cargo run --release -p vibe-emu-ui -- examples/cloudrise/Cloudrise.gb --model cgb
-</code></pre>
-<p>Choose <strong>View → Develop</strong> to open the <a class="inspect" href="../screens/develop.png">docked workspace</a>.
+<h2 id="workspace">Workspace</h2>
+<p>Open a ROM and choose <strong>View → Develop</strong> to see the <a class="inspect" href="../screens/develop.png">docked workspace</a>.
 <strong>Tools → Event Viewer</strong> and <strong>Tools → Profiler</strong> open those tools directly.
 Double-click a tab to give one panel the workspace. <strong>Restore layout</strong>
 brings back the other panels. <strong>View → Develop panels</strong> restores closed panels.</p>
-<p>To pause at the first instruction, append <code>--debug</code> to the command above.
-Press <strong>F9</strong> to run. For the examples below, let Cloudrise reach the
-coast before starting a recording.</p>
+<p>Place an RGBDS <code>.sym</code> file beside your ROM with the same base name to
+see your labels in the instruction listing, breakpoints and profiler.
+Use <code>--debug</code> at launch to pause before the first instruction.
+Press <strong>F9</strong> to run or pause.</p>
 <p>Drag a tab to a tab bar to reorder it, the center of another panel to
 group it, or an edge to split the workspace. The highlight previews
 the drop. Release over the toolbar to cancel. The tab’s right-click
@@ -84,7 +83,7 @@ that tab immediately.</p>
 stack and memory together. Double-click a stack value while paused to
 see it as code. Right-click a memory byte and choose <strong>Disassemble here</strong>
 to follow it in the same window.</p>
-<h2 id="running-and-paused-views">Running and paused views</h2>
+<h3 id="running-and-paused-views">Running and paused views</h3>
 <p>Open a tool without interrupting play. The <a class="inspect" href="../screens/develop-running.png">instruction listing</a>
 keeps its place, including its ROM bank and instruction bytes, until you
 pause. If you open it during play, it starts with the first available
@@ -125,6 +124,12 @@ duration. When space is tight, <strong>Options</strong> holds recording settings
 In the Event Viewer, <strong>Sources</strong> also holds the read, write, LCD and
 scaling switches. Use <strong>Chart</strong> and <strong>Events</strong> to switch views in a
 short pane.</p>
+<h3 id="try-the-examples">Try the examples</h3>
+<p>The examples below use the <a href="../get/#cloudrise">demo ROM</a>. Open
+<code>Cloudrise.gb</code> with <code>Cloudrise.sym</code> beside it, or run this from the
+workspace root. Wait for the balloon to appear before recording.</p>
+<pre><code class="language-sh">cargo run --release -p vibe-emu-ui -- examples/cloudrise/Cloudrise.gb --model cgb
+</code></pre>
 <p><a class="photo" href="../screens/develop.png" aria-label="Enlarge image. Cloudrise in the Develop workspace"><img src="../screens/develop.png" alt="Cloudrise in the Develop workspace" width="1100" height="760" loading="lazy"><span><svg class="icon" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 4H4v5M15 4h5v5M4 15v5h5M20 15v5h-5"/></svg></span></a></p>
 <h2 id="trace-the-water-effect">Trace the water effect</h2>
 <ol>

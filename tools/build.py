@@ -9,7 +9,7 @@ import struct
 import markdown
 import accuracy
 import illustration
-from pages import BUILD, REPO, WEB, about, arrow, get, home, icon, rom_hacking, social
+from pages import BUILD, HARDWARE, PHOTO_CREDIT, REPO, WEB, about, arrow, get, home, icon, rom_hacking, social
 
 OUT = Path(__file__).resolve().parents[1] / "docs"
 GUIDES = {
@@ -60,10 +60,13 @@ def copy(source, dest):
 
 def photo(repo, prefix):
     def render(name, alt, eager=False):
-        source = repo / "docs/screenshots" / (name + ".png")
-        img = f"screens/{name}.png"
-        copy(source, img)
-        width, height = struct.unpack(">II", source.read_bytes()[16:24])
+        if name in HARDWARE:
+            img, width, height = HARDWARE[name]
+        else:
+            source = repo / "docs/screenshots" / (name + ".png")
+            img = f"screens/{name}.png"
+            copy(source, img)
+            width, height = struct.unpack(">II", source.read_bytes()[16:24])
         src = prefix + img
         label = escape(alt)
         lazy = "" if eager else ' loading="lazy"'
@@ -73,27 +76,68 @@ def photo(repo, prefix):
     return render
 
 
+ADAPTER = """[Nintendo released the Mobile Adapter GB in Japan in 2001](https://www.nintendo.co.jp/kessan/annual0603e.pdf#page=13).
+One end plugged into a Game Boy Color or Game Boy Advance. The other
+plugged into a mobile phone. A game could dial another player or go
+online through a service called Mobile System GB.
+
+ADAPTER_PHOTO
+
+In the Japanese edition of Pokémon Crystal, you could battle a friend
+over the phone or leave a Pokémon at the Trade Corner and check back
+later for a trade. [Nintendo ended the service on December 14, 2002](https://www.nintendo.co.jp/n07/index.html).
+
+The [cable color](https://bulbapedia.bulbagarden.net/wiki/Mobile_Game_Boy_Adapter)
+identified the phone type. Nintendo sold blue, red and yellow models.
+The company announced a green model but did not sell it.
+
+ADAPTER_COLORS
+
+### Using the adapter today
+
+vibeEmu emulates the adapter on desktop and Android using
+[libmobile](https://github.com/REONTeam/libmobile). Your internet
+connection takes the place of the phone. You need a compatible game
+and a service that supports the feature you want to use.
+A game's ordinary link cable mode uses the [network link cable](#network-link-cable).
+
+### REON projects
+
+The [REON Team](https://github.com/REONTeam) is rebuilding Mobile System GB.
+Their [talk and slides](https://archive.fosdem.org/2024/schedule/event/fosdem-2024-1718-a-game-boy-and-his-cellphone/)
+show the hardware and how the games used it.
+
+- [reon](https://github.com/REONTeam/reon) contains the game servers, including the Trade Corner.
+- [mobile-relay](https://github.com/REONTeam/mobile-relay) connects two players for a direct call.
+- [libmobile-bgb](https://github.com/REONTeam/libmobile-bgb) lets you try the adapter with BGB.
+- [Archived pages](https://github.com/REONTeam/pages) show what players could browse on the original service.
+
+### Adapter settings"""
+
+
 def article(repo, slug, name, source):
     shot = photo(repo, "../")
     raw = (repo / f"docs/{source}.md").read_text(encoding="utf-8").split("\n", 1)[1]
     if slug == "guide":
+        raw = raw.replace("Select Mobile Adapter instead for games that use it.", "See [Mobile Adapter GB and REON projects](DESKTOP.md#mobile-adapter-gb) for games that use a phone.")
         raw = raw.replace("Use the topic list above to browse.", "Open Help → vibeEmu Help in the app to browse topics.")
         raw = re.sub(r"(?<=\w) >[ \n]+", " → ", raw)
         raw = ("[Desktop setup](../get/) · [Playing on Android](ANDROID.md)\n\n"
                + raw
                .replace("### Picture size", "[All keyboard shortcuts](DESKTOP.md#default-controls)\n\n### Picture size")
                .replace("### Quick save and undo", "[More about save states](SAVE_STATES.md)\n\n### Quick save and undo")
-               .replace("### Connecting devices", "![System and boot settings for the built-in ROM](screenshots/system-boot.png)\n\n[Startup options and palettes](DESKTOP.md#hardware-and-boot-roms)\n\n### Connecting devices")
+               .replace("### Printing a picture", "![System and boot settings for the built-in ROM](screenshots/system-boot.png)\n\n[Startup options and palettes](DESKTOP.md#hardware-and-boot-roms)\n\n### Printing a picture")
                .replace("## The debugger", "## The debugger\n\n[Debugger walkthrough](DEBUGGER.md)"))
     if slug == "android":
+        raw = raw.replace("## Mobile Adapter GB\n", "## Mobile Adapter GB\n\n[Original hardware and REON projects](DESKTOP.md#mobile-adapter-gb)\n")
         # The screenshot tooling belongs in the contributor guide on GitHub.
         raw = raw.split("## Verify the player", 1)[0]
     if slug == "debugger":
         raw = ("The desktop debugger takes inspiration from [BGB](https://bgb.bircd.org/). "
                "The [Emulicious](https://emulicious.net/) Event Viewer inspired the timeline of hardware events.\n\n" + raw)
-        raw = raw.replace("### Running and paused views", "## Running and paused views")
         raw = raw.replace("## Trace the water effect", "![Cloudrise in the Develop workspace](screenshots/develop.png)\n\n## Trace the water effect")
     if slug == "technical":
+        raw = raw.replace("## Mobile Adapter GB\n", "## Mobile Adapter GB\n\n" + ADAPTER + "\n")
         core = (repo / "crates/vibe-emu-core/README.md").read_text(encoding="utf-8")
         example = re.search(r"```toml.*?```rust.*?\n```", core, re.S)[0]
         example = example.replace("## Run a frame", "### Run a frame")
@@ -131,6 +175,11 @@ See [how to run the tests]({BUILD}#running-tests) and [performance measurements]
     for filename in re.findall(r'href="../screens/([\w-]+\.png)"', html):
         copy(repo / "docs/screenshots" / filename, "screens/" + filename)
     html = html.replace("<table>", '<div class="table" role="region" aria-label="Reference table" tabindex="0"><table>').replace("</table>", "</table></div>")
+    if slug == "technical":
+        setup = shot("mobile-system", "A mobile phone connected to a Game Boy Color by a red Mobile Adapter GB")
+        colors = shot("adapter-colors", "Blue PDC cable, red DDI Pocket cable and yellow cdmaOne cable")
+        html = html.replace("<p>ADAPTER_PHOTO</p>", f'<figure class="device">{setup}<figcaption>{PHOTO_CREDIT}</figcaption></figure>')
+        html = html.replace("<p>ADAPTER_COLORS</p>", f'<figure class="device">{colors}<figcaption>Mobile Adapter GB cable types</figcaption></figure>')
     headings = re.findall(r'<h([23]) id="([^"]+)">(.+?)</h\1>', html)
     topics = "".join(f'<li class="level-{level}"><a href="#{id_}">{title}</a></li>\n'
                      for level, id_, title in headings)

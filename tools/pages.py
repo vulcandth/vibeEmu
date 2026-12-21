@@ -6,8 +6,37 @@ REPO = "https://github.com/vulcandth/vibeEmu"
 WEB = "https://vulcandth.github.io/vibeEmu/"
 DISCORD = "https://discord.gg/nPUXg3PdcX"
 BUILD = REPO + "/blob/main/BUILD.md"
-PREVIEW = REPO + "/releases/tag/app-v0.0.1-preview.1"
+PREVIEW_TAG = "app-v0.0.1-preview.1"
+PREVIEW = REPO + "/releases/tag/" + PREVIEW_TAG
+ARTIFACTS = REPO + "/releases/download/" + PREVIEW_TAG + "/"
+PACKAGES = (
+    ("macOS", (("Apple silicon and Intel", "vibeEmu.app.zip"),),
+     'No Developer ID signature or notarization. '
+     '<a href="https://support.apple.com/en-us/102445">macOS may block the app.</a>'),
+    ("Windows", (("x64", "vibeEmu-windows-x86_64-pc-windows-msvc.zip"),
+                 ("ARM64", "vibeEmu-windows-aarch64-pc-windows-msvc.zip")),
+     'Extract the ZIP and run <code>vibeEmu.exe</code>. SmartScreen may warn you about the unsigned file.'),
+    ("Linux", (("x64", "vibeEmu-linux-x86_64-unknown-linux-gnu.tar.gz"),
+               ("ARM64", "vibeEmu-linux-aarch64-unknown-linux-gnu.tar.gz")),
+     'Requires GTK 3, ALSA, udev and glibc 2.35 or later on x64, or 2.39 or later on ARM64.'),
+    ("Android", (("APK", "vibeEmu-android-preview.apk"),),
+     'Requires Android 7.0 or later. Open the APK on your phone or tablet.'),
+)
 COMMAND = "cargo run --release -p vibe-emu-ui"
+
+# Hardware illustrations live with the site. Keep app captures byte-for-byte
+# identical to the checked-in PNGs from the source tree.
+HARDWARE = {
+    "mobile-system": ("assets/mobile-system-gb.webp", 1920, 1790),
+    "adapter-colors": ("assets/adapter-colors.svg", 864, 478),
+}
+PHOTO_CREDIT = '<a href="https://commons.wikimedia.org/wiki/File:Pokemon_Crystal_Mobile_System_GB.webp">Photo by Luckless Heaven Arcade</a> · <a href="https://creativecommons.org/licenses/by-sa/4.0/">CC BY-SA 4.0</a>'
+REON = "https://github.com/REONTeam"
+
+
+def hardware_credit():
+    return f'Adapter emulation by the <a href="{REON}">REON Team</a>.'
+
 
 # Paired galleries switch to individual frames and captions on narrow screens.
 # Minimum space includes the gap and the margins on each side.
@@ -56,7 +85,14 @@ TOUR = {
         ("save-states-android-menu", "Android menu", "Quick actions in the Android pause menu"),
         ("save-states-android-resume", "Resume", "Resume options on Android"),
     ],
+    "Printer": [
+        ("print-gallery", "Desktop", "Favorite postcards and PNG export in the print gallery"),
+        ("android-prints", "Android", "The Android print gallery with one postcard marked as a favorite"),
+        ("android-print", "Share", "Full-size Game Boy Printer picture with Save image, Copy and Share controls"),
+    ],
     "Mobile Adapter": [
+        ("mobile-system", "Hardware", "A red Mobile Adapter GB connects a white flip phone to a Game Boy Color"),
+        ("adapter-colors", "Cable colors", "Three illustrated models. Blue for PDC, red for DDI Pocket and yellow for cdmaOne."),
         ("mobile-adapter", "Peripherals", "Mobile Adapter settings including device color, DNS servers and relay"),
     ],
     "Android": [
@@ -71,7 +107,7 @@ TOUR = {
     ],
     "Link cable": [
         ("link-cable", "Desktop", "Network link host, port and connection controls on desktop"),
-        ("android-cable", "Android", "Listen and Connect buttons above Mobile Adapter GB on Android"),
+        ("android-cable", "Android", "Host, port and connection controls for link play on Android"),
     ],
 }
 
@@ -184,7 +220,7 @@ NOTES = {
     ),
     "condition": (
         "Conditional breakpoints",
-        "Break on a particular scanline, register value or byte in memory, even inside a tight loop.",
+        "Stop before an instruction when a register or a byte in memory matches a condition.",
         "Set a condition", "debugger/#stop-on-one-scanline",
     ),
     "watchpoints": (
@@ -229,7 +265,7 @@ NOTES = {
     ),
     "timing": (
         "Timing a loop",
-        "Pick two addresses or labels. Compare the fastest and slowest trips between them.",
+        "Measure the shortest and longest times between two addresses or labels.",
         "Set timing points", "guide/#measuring-a-loop",
     ),
     "video-map": (
@@ -282,6 +318,21 @@ NOTES = {
         "Choose whether to resume a save state or start the game from the beginning.",
         "Startup options", "saves/#android-startup",
     ),
+    "print-gallery": (
+        "Game Boy Printer",
+        "Print from a compatible game, save favorites and export full-size PNGs.",
+        "Set up the printer", "technical/#game-boy-printer",
+    ),
+    "android-prints": (
+        "Print gallery on Android",
+        "Keep prints from different games in one album. Tap the heart to mark a favorite.",
+        "Set up the Android printer", "android/#game-boy-printer",
+    ),
+    "android-print": (
+        "Share a print",
+        "Save a picture to your phone, copy it or share the original 160-pixel-wide PNG.",
+        "Prints and exports", "android/#game-boy-printer",
+    ),
     "link-cable": (
         "Network link cable",
         "Trade or play head-to-head over a local network. The desktop and Android players can link to each other.",
@@ -292,14 +343,24 @@ NOTES = {
         "Host on your phone or join by IP address. Pausing either game pauses both.",
         "Android link settings", "android/#network-link-cable",
     ),
-    "mobile-adapter": (
+    "mobile-system": (
         "Mobile Adapter GB",
-        "Connect compatible games to a peer or relay. Both desktop and Android let you choose the adapter model.",
-        "Configure the adapter", "technical/#mobile-adapter-gb",
+        "This cable connected a Game Boy to a mobile phone. In Japan, players could battle over the phone or trade online.",
+        "How the adapter worked", "technical/#mobile-adapter-gb",
+    ),
+    "adapter-colors": (
+        "Mobile Adapter GB models",
+        "Nintendo sold a different cable for each phone network. Blue was for PDC, red for DDI Pocket and yellow for cdmaOne.",
+        "See the original hardware", "technical/#mobile-adapter-gb",
+    ),
+    "mobile-adapter": (
+        "Mobile Adapter settings",
+        "vibeEmu uses your internet connection in place of the phone. REON provides replacement services for compatible games.",
+        "Find REON projects", "technical/#reon-projects",
     ),
     "play+play-dmg": (
         "Game Boy and Game Boy Color",
-        "The same cartridge running on two hardware models. Game Boy Color is on the left, the original Game Boy on the right.",
+        "Choose Game Boy Color (left) or Game Boy (right) for a dual-mode cartridge. Auto mode reads the cartridge header.",
         "Choose a model", "guide/#choosing-hardware",
     ),
     "speed-menu+game-menu": (
@@ -361,8 +422,9 @@ def slide_note(names, *, visible=False):
     key = "+".join(names)
     title, text, action, dest = NOTES[key]
     state = "" if visible else " hidden"
+    credit = f'<p class="inspiration">{PHOTO_CREDIT}</p>' if key == "mobile-system" else ""
     return (f'<div data-view="{key}"{state}>'
-            f'<h3>{escape(title)}</h3><p>{escape(text)}</p>{arrow(dest, action)}</div>')
+            f'<h3>{escape(title)}</h3><p>{escape(text)}</p>{arrow(dest, action)}{credit}</div>')
 
 
 def home(shot, report):
@@ -382,6 +444,7 @@ def home(shot, report):
             for j, (name, label, alt) in enumerate(shots)
         )
         credit = {
+            "Mobile Adapter": hardware_credit(),
             "Debugger": '<a href="https://bgb.bircd.org/">BGB</a> inspired the debugger.',
             "Event Viewer": '<a href="https://emulicious.net/">Emulicious</a> inspired the Event Viewer.',
         }.get(tab)
@@ -419,12 +482,12 @@ def home(shot, report):
     <section class="wrap discover" aria-label="Accuracy and desktop tools">
       <div>
         <h2>Emulation accuracy</h2>
-        <p>vibeEmu passes <strong>{report.passed:,} of {report.total:,}</strong> ROM tests for CPU timing, graphics, sound and other hardware behavior.</p>
+        <p>vibeEmu passes <strong>{report.passed:,} of {report.total:,}</strong> ROM tests. The tests cover CPU timing, video, sound and peripherals.</p>
         {arrow("accuracy/", "Test results and known failures")}
       </div>
       <div>
         <h2>Desktop debugger</h2>
-        <p>Step through assembly, profile slow frames or trace a graphics glitch to a register write in the Event Viewer.</p>
+        <p>Step through code, measure CPU time by routine and trace register writes in the Event Viewer.</p>
         <div class="references">{arrow("debugger/", "Debugger guide")}{arrow("rom-hacking/", "ROM hacking")}</div>
       </div>
     </section>
@@ -432,7 +495,7 @@ def home(shot, report):
       <div class="section-head">
         <div class="gallery-heading">
           <h2 id="gallery-title">Screenshots</h2>
-          <p>Screenshots use the <a href="get/#cloudrise">demo ROM</a>.</p>
+          <p><a href="get/#cloudrise">Download the demo ROM</a></p>
         </div>
         <nav class="choices" aria-label="Screenshot categories">{"".join(choices)}</nav>
       </div>
@@ -455,21 +518,32 @@ def home(shot, report):
 
 
 def get():
+    previews = []
+    for system, packages, note in PACKAGES:
+        links = "".join(
+            f'<a href="{ARTIFACTS}{name}" aria-label="Download for {system}, {label}">{label}</a>'
+            for label, name in packages)
+        previews.append(f'<li><strong>{system}</strong><div>{links}</div><p>{note}</p></li>')
     platform = "".join(f'<li><a href="{BUILD}#{anchor}">{name} {icon("away")}</a></li>'
                        for name, anchor in [("Windows", "windows"), ("macOS", "macos"),
                                             ("Linux", "linux"), ("Android", "android-app")])
     return f"""
     <div class="wrap obtain">
       <h1>Get vibeEmu</h1>
-      <p class="lead" id="availability"><a href="{PREVIEW}">Download the preview</a> for macOS, Windows, Linux or Android.</p>
+      <p class="lead" id="availability"><a href="#preview">Preview 1</a> · <a href="#build">Source</a> · <a href="#cloudrise">Demo ROM</a></p>
       <section hidden id="binaries" aria-labelledby="packages">
         <h2 id="packages">Desktop downloads</h2>
         <p></p><ul class="peers"></ul>
       </section>
-      <section class="download">
+      <section class="preview" id="preview">
+        <h2>Preview 1</h2>
+        <p>Back up your saves before you install this test build.</p>
+        <ul>{"".join(previews)}</ul>
+        <div class="references">{arrow(PREVIEW, "Release notes")}{arrow(ARTIFACTS + "SHA256SUMS.txt", "SHA-256 checksums")}</div>
+      </section>
+      <section id="build" class="download">
         <div>
-          <h2>Build the app</h2>
-          <p>Choose your platform for prerequisites and build instructions.</p>
+          <h2>Build from source</h2>
           <ul class="peers">{platform}</ul>
           <div class="actions">
             <a class="button" href="{REPO}/archive/refs/heads/main.zip">{icon("save")} Source ZIP</a>
@@ -478,18 +552,18 @@ def get():
         </div>
         <div class="example">
           <h3>Run on desktop</h3>
-          <p>With the build tools installed, run this command in the extracted project folder.</p>
+          <p>Run this command in the project folder.</p>
           <pre><code>{escape(COMMAND)}</code></pre>
           <p>Choose <strong>File → Open ROM</strong> or drop a <code>.gb</code> or <code>.gbc</code> file onto the window.</p>
           {arrow("../guide/", "Desktop controls")}
           <h3>Play on Android</h3>
-          <p>Install the APK you built. Choose <strong>Add game</strong> in the library and select a ROM on your device.</p>
-          {arrow("../android/", "See the Android guide")}
+          <p>In the library, tap <strong>Add game</strong> and select a ROM.</p>
+          {arrow("../android/", "Android controls")}
         </div>
       </section>
       <section class="library" id="cloudrise">
         <h2>Demo ROM</h2>
-        <p>Cloudrise is a small <a href="../cloudrise/LICENSE.txt">MIT-licensed</a> Game Boy demo. Use the D-pad to steer. For the <a href="../debugger/">debugger walkthrough</a>, save the symbols next to the ROM.</p>
+        <p>Cloudrise is an <a href="../cloudrise/LICENSE.txt">MIT-licensed</a> Game Boy demo. For the <a href="../debugger/">debugger walkthrough</a>, keep the ROM and its symbols in the same folder.</p>
         <div class="actions">
           <a class="arrow" href="../cloudrise/Cloudrise.gb" download>{icon("save")} Cloudrise.gb</a>
           <a href="../cloudrise/Cloudrise.sym" download>Symbols</a>
@@ -509,11 +583,11 @@ def about(author):
       <h1>About the project</h1>
       <div class="note">{author}</div>
       <h2>Other emulators to try</h2>
-      <p>SameBoy and BGB helped inspire vibeEmu. The desktop debugger draws on <a href="https://bgb.bircd.org/">BGB</a>, and the Event Viewer draws on <a href="https://emulicious.net/">Emulicious</a>. Try these emulators for yourself.</p>
+      <p><a href="https://bgb.bircd.org/">BGB</a> inspired the desktop debugger. <a href="https://emulicious.net/">Emulicious</a> inspired the Event Viewer.</p>
       {peers()}
       <h2>Community</h2>
-      <p><a href="{DISCORD}">Join the vibeEmu Discord</a> to ask questions, share what you’re working on or talk about Game Boy emulation.</p>
-      <p><a href="{REPO}/issues">Report a bug</a> with the game or test ROM name, hardware model and steps to reproduce it. Code, documentation and test cases are welcome on <a href="{REPO}">GitHub</a>.</p>
+      <p><a href="{DISCORD}">vibeEmu Discord</a> · <a href="{REPO}">GitHub</a></p>
+      <p><a href="{REPO}/issues">Report a bug</a> with the game or test ROM name, hardware model and steps to reproduce the problem.</p>
       <p>vibeEmu and Cloudrise use the <a href="{REPO}/blob/main/LICENSE">MIT license</a>. The app includes <a href="{REPO}/blob/main/THIRD_PARTY_LICENSES.md">third-party notices</a> under <strong>Help → Third-party licenses</strong>. This site uses <a href="../assets/DM-Sans-OFL.txt">DM Sans</a> and <a href="../assets/Bootstrap-Icons-LICENSE.txt">Bootstrap Icons</a>.</p>
     </article>"""
 
@@ -522,7 +596,7 @@ def rom_hacking():
     return f"""
     <article class="wrap narrow hacking">
       <h1>ROM hacking</h1>
-      <p class="lead">Use a watchpoint and RGBDS symbols to find the code that changes a character’s position. This example uses Cloudrise, the demo ROM included with vibeEmu.</p>
+      <p class="lead">A write watchpoint stops the CPU when the game changes a value in memory. This example tracks the X coordinate in the demo ROM.</p>
       <h2>Trace a button press</h2>
       <ol>
         <li>Save <a href="../cloudrise/Cloudrise.gb" download>Cloudrise.gb</a> and <a href="../cloudrise/Cloudrise.sym" download>Cloudrise.sym</a> in the same folder. Open the ROM in vibeEmu. The debugger uses the symbols to show the names from the <a href="{REPO}/tree/main/examples/cloudrise">RGBDS source</a>.</li>
@@ -540,10 +614,10 @@ def rom_hacking():
           </tbody>
         </table>
       </div>
-      <p>Compare the stop with <a href="{REPO}/blob/main/examples/cloudrise/cloudrise.asm#L197-L218"><code>Steer</code> in the source</a>. It checks the right edge before adding one to the position. On your own project, start with a variable you recognize, watch it change and follow the write back to your code.</p>
+      <p>Compare the stop with <a href="{REPO}/blob/main/examples/cloudrise/cloudrise.asm#L197-L218"><code>Steer</code> in the source</a>. It checks the right edge before adding one to the position. For your own ROM, substitute the variable name from your symbol file.</p>
       <p>{arrow("../debugger/#stop-on-a-write", "More ways to use watchpoints")}</p>
       <h2>Repeat the check in Rust</h2>
-      <p>To check a change after each rebuild, you can script the same experiment. The <a href="../examples/steering.rs" download="main.rs">Rust example</a> saves a checkpoint at <code>Steer</code>, runs with no input and then replays the same moment with Right held.</p>
+      <p>The <a href="../examples/steering.rs" download="main.rs">Rust example</a> saves a checkpoint at <code>Steer</code>, runs with no input and then replays the same moment with Right held.</p>
       <ol>
         <li>Use Rust 1.88 or newer. Run <code>cargo new cloudrise-check</code> and enter that directory.</li>
         <li>Save <a href="../cloudrise/Cloudrise.gb" download>Cloudrise.gb</a> and <a href="../cloudrise/Cloudrise.sym" download>Cloudrise.sym</a> alongside <code>Cargo.toml</code>. Replace <code>src/main.rs</code> with the <a href="../examples/steering.rs" download="main.rs">example program</a>.</li>
@@ -556,5 +630,5 @@ cargo run</code></pre>
         <summary>Optional prompt for an AI coding agent</summary>
         <pre data-copy="Copy prompt" class="prompt">Use the vibe-emu-core Rust crate to diagnose why my character moves twice when I press Right once.</pre>
       </details>
-      <div class="source">{arrow("https://docs.rs/vibe-emu-core/0.1.0/vibe_emu_core/", "Explore the Rust API")}{arrow("../technical/#rust-library", "Run a frame")}</div>
+      <div class="source">{arrow("https://docs.rs/vibe-emu-core/0.1.0/vibe_emu_core/", "Rust API")}{arrow("../technical/#rust-library", "Run a frame")}</div>
     </article>"""
