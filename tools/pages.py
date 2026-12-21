@@ -17,6 +17,10 @@ TOUR = {
         ("speed-menu", "Speed", "Choosing the playback speed during Cloudrise"),
         ("game-menu", "Game menu", "Pause, save and screenshot controls over the game"),
     ],
+    "SGB": [
+        ("play-sgb", "Super Game Boy", "A village, pines and a sailboat frame the Super Game Boy picture"),
+        ("play-sgb-color", "Color with border", "Cloudrise in full color inside its Super Game Boy border"),
+    ],
     "Debugger": [
         ("develop", "Develop", "Cloudrise paused in Flight with registers, memory and the game preview"),
         ("develop-running", "Running", "Live registers beside the frozen instruction listing"),
@@ -68,6 +72,16 @@ NOTES = {
         "Four shades of green",
         "The same Cloudrise ROM draws the scene on the original Game Boy. Switch hardware models to see how the colors translate into four shades.",
         "Choose a model", "guide/#choosing-hardware",
+    ),
+    "play-sgb": (
+        "A coast beyond the screen",
+        "Cloudrise draws a village, pines and a little sailboat around the game. On Super Game Boy, the balloon changes color as it crosses the four bands of sky, shore and sea.",
+        "Fly Cloudrise", "get/#cloudrise",
+    ),
+    "play-sgb-color": (
+        "Keep the border in Color",
+        "The balloon keeps its red stripes all the way down to the water. Choose CGB + initial SGB border to play with Game Boy Color graphics inside the same seaside frame.",
+        "Choose a model", "technical/#hardware-and-boot-roms",
     ),
     "speed-menu": (
         "Set the pace",
@@ -374,7 +388,8 @@ def get(shot):
       <section class="download demo" id="cloudrise">
         <div>
           <h2>Cloudrise</h2>
-          <p>Fly a kitten’s balloon over the coast at sunrise. Use the D-pad to steer. This <a href="../cloudrise/LICENSE.txt">MIT-licensed</a> RGBDS demo has color and monochrome graphics and a four-channel soundtrack.</p>
+          <p>Fly a kitten’s balloon over the coast at sunrise. Use the D-pad to steer. This <a href="../cloudrise/LICENSE.txt">MIT-licensed</a> RGBDS demo runs on Game Boy, Game Boy Color and Super Game Boy with a four-channel soundtrack.</p>
+          <p>Choose <strong>Super Game Boy</strong> in System &amp; Boot or use <code>--model sgb</code> to see the seaside border.</p>
           <p>Keep <code>Cloudrise.sym</code> next to the ROM to see named routines in the <a href="../debugger/">debugger walkthrough</a>.</p>
           <div class="actions">
             <a class="button" href="../cloudrise/Cloudrise.gb" download>{icon("save")} Cloudrise.gb</a>
@@ -415,7 +430,7 @@ def rom_hacking():
       <ol>
         <li>Save <a href="../cloudrise/Cloudrise.gb" download>Cloudrise.gb</a> and <a href="../cloudrise/Cloudrise.sym" download>Cloudrise.sym</a> in the same folder. Open the ROM in vibeEmu. The debugger uses the symbols to show the names from the <a href="{REPO}/tree/main/examples/cloudrise">RGBDS source</a>.</li>
         <li>Wait for the balloon to appear. Leave the controls alone for now. Choose <strong>View → Develop</strong>, then <strong>Tools → Watchpoints</strong>.</li>
-        <li>Enter <code>wX</code> or <code>C0A3</code>, select <strong>Write</strong> and leave <strong>Value</strong> empty. Press <strong>Enter</strong> to add the rule.</li>
+        <li>Enter <code>wX</code> or <code>$C0A3</code>, select <strong>Write</strong> and leave <strong>Value</strong> empty. Press <strong>Enter</strong> to add the rule.</li>
         <li>Return to the game preview. If the game is paused, press <strong>F9</strong> to run. Press <strong>Right</strong> once. The debugger stops at the first write to the balloon’s X coordinate.</li>
       </ol>
       <p>In the instruction listing, look for <code>!</code> beside <code>inc [hl]</code> at <code>00:0267</code>. This is the instruction that wrote to <code>wX</code>. The <code>&gt;</code> marker shows where execution will continue.</p>

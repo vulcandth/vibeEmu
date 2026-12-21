@@ -63,6 +63,8 @@ def check_tour(documents):
             assert src in home.photos
             if tab == "Play":
                 assert home.photos[src] == (320, 336), src
+            if tab == "SGB":
+                assert home.photos[src] == (512, 496), src
     players = [name for name, _, _ in TOUR["Play"]]
     keys.update(f"{a}+{b}" for a, b in zip(players[::2], players[1::2]))
     html = (PUBLIC / "index.html").read_text(encoding="utf-8")

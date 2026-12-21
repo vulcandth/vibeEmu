@@ -134,6 +134,9 @@ footer .brand { font-size: 1.25rem }
 }
 .gallery[data-ready] figure { height: 100% }
 .gallery[data-ready] .photo img { max-height: 100%; max-height: 100cqh; width: auto }
+/* The SGB player is 512 × 496 at 2×. Give it full height while it fits. */
+.gallery.set-play-sgb .visual { min-height: min(532px, 100vw); padding: 18px 0 }
+.set-play-sgb img { image-rendering: pixelated }
 .gallery.set-save-states .visual { min-height: min(376px, 75svh) }
 .set-save-states:not([data-ready]) .photo img { max-height: 410px; width: auto }
 .gallery.set-play .visual, .demo-play { min-height: 376px; padding: 18px 0; overflow-x: auto; justify-content: safe center }
