@@ -2,7 +2,7 @@
 
 Install the [preview APK](https://github.com/vulcandth/vibeEmu/releases/tag/app-v0.0.1-preview.1)
 or [build from source](../BUILD.md#android-app). Tap **Add game** and choose
-a `.gb` or `.gbc` file. Preview and development builds have separate libraries.
+a `.gb` or `.gbc` file.
 
 ![Cloudrise in landscape with the controls beside the game](screenshots/android-wide.png)
 
@@ -142,9 +142,6 @@ image on the clipboard and **Share** opens Android’s chooser.
 [Screenshot options](screenshots/android-capture.png)
 
 ## Game Boy Printer
-
-Printer support requires a [source build](../BUILD.md#android-app).
-Preview 1 came out before this feature.
 
 1. Tap the printer in the library or open **Print gallery** from the game
    menu. Turn on **Game Boy Printer**.
