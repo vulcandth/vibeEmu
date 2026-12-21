@@ -1,0 +1,338 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Technical reference · vibeEmu</title>
+  <meta name="description" content="Look up hardware models, keyboard shortcuts, link cable settings, file locations and the Rust API.">
+  <meta name="theme-color" content="#fffaf5">
+  <meta property="og:title" content="Technical reference · vibeEmu">
+  <meta property="og:description" content="Look up hardware models, keyboard shortcuts, link cable settings, file locations and the Rust API.">
+  <meta property="og:image" content="https://vulcandth.github.io/vibeEmu/screens/develop.png">
+  <link rel="canonical" href="https://vulcandth.github.io/vibeEmu/technical/">
+  <link rel="icon" type="image/png" href="../assets/favicon.png">
+  <link rel="preload" as="font" href="../assets/dm-sans.woff2" type="font/woff2" crossorigin>
+  <link rel="stylesheet" href="../assets/site.css">
+  <script src="../assets/site.js" defer></script>
+
+</head>
+<body id="top">
+  <a class="skip" href="#main">Skip to content</a>
+  <header>
+    <div class="wrap bar">
+      <a class="brand" href="../"><img src="../assets/mark.png" width="39" height="39" alt="">vibeEmu</a>
+      <nav id="navigation" aria-label="Main">
+        <a href="../">Home</a><a href="../guide/">User guide</a><a href="../debugger/">Debugger</a><a href="../technical/" aria-current="page">Technical</a><a href="../about/">About</a>
+        <a href="https://github.com/vulcandth/vibeEmu">GitHub <svg class="icon" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 18 18 6M7 6h11v11"/></svg></a>
+      </nav>
+      <a class="button small" href="../get/"><svg class="icon" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3v12m-5-5 5 5 5-5M4 15v5h16v-5"/></svg> Get vibeEmu</a>
+      <button class="menu" hidden aria-expanded="false" aria-controls="navigation" aria-label="Menu"><svg class="icon" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 6h18M3 12h18M3 18h18"/></svg><svg class="icon" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m5 5 14 14M5 19 19 5"/></svg></button>
+    </div>
+  </header>
+  <main id="main">
+    <div class="wrap manual">
+      <aside>
+        <details open>
+          <summary>On this page <svg class="icon" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg></summary>
+          <nav aria-label="Page sections">
+            <label class="filter" hidden><svg class="icon" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M10 3a7 7 0 1 0 0 14 7 7 0 1 0 0-14m5 12 6 6"/></svg><input type="search" aria-label="Filter topics" placeholder="Filter topics"></label>
+            <p class="empty" hidden>No matching topics</p>
+            <ul class="topics"><li class="level-2"><a href="#default-controls">Default controls</a></li>
+<li class="level-2"><a href="#hardware-and-boot-roms">Hardware and boot ROMs</a></li>
+<li class="level-2"><a href="#moving-saves-between-emulators">Moving saves between emulators</a></li>
+<li class="level-2"><a href="#headless-runs">Headless runs</a></li>
+<li class="level-2"><a href="#network-link-cable">Network link cable</a></li>
+<li class="level-2"><a href="#mobile-adapter-gb">Mobile Adapter GB</a></li>
+<li class="level-2"><a href="#configuration-logs-and-crash-reports">Configuration, logs and crash reports</a></li>
+<li class="level-2"><a href="#rust-library">Rust library</a></li>
+<li class="level-3"><a href="#run-a-frame">Run a frame</a></li>
+<li class="level-2"><a href="#testing-and-accuracy">Testing and accuracy</a></li>
+</ul>
+          </nav>
+          <nav aria-label="More guides"><ul><li><a href="../guide/">User guide</a></li><li><a href="../debugger/">Debugger</a></li><li><a href="../saves/">Save states</a></li></ul></nav>
+        </details>
+      </aside>
+      <article class="text">
+        <h1>Technical reference</h1>
+        <p><a href="../guide/">Player guide</a> · <a href="../debugger/">Debugger walkthrough</a> · <a href="../saves/">Save states</a> · <a href="https://github.com/vulcandth/vibeEmu/blob/main/BUILD.md">Build instructions</a></p>
+<p>Open a <code>.gb</code> or <code>.gbc</code> file in <strong>File → Open ROM</strong> or drop it onto the player.
+Add <code>--debug</code> to the launch command to pause before the first instruction.
+Use <code>cargo run --release -p vibe-emu-ui -- --help</code> for the full list of options.</p>
+<h2 id="default-controls">Default controls</h2>
+<div class="table" role="region" aria-label="Reference table" tabindex="0"><table>
+<thead>
+<tr>
+<th>Keys</th>
+<th>Action</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Arrows</td>
+<td>D-pad</td>
+</tr>
+<tr>
+<td>A, S</td>
+<td>A, B</td>
+</tr>
+<tr>
+<td>Tab, Enter</td>
+<td>Select, Start</td>
+</tr>
+<tr>
+<td>Space</td>
+<td>Hold to fast-forward</td>
+</tr>
+<tr>
+<td>P</td>
+<td>Pause or resume</td>
+</tr>
+<tr>
+<td>Escape</td>
+<td>Close a menu, leave fullscreen or Picture only, or open the game menu</td>
+</tr>
+<tr>
+<td>Ctrl/Cmd+O, Ctrl/Cmd+Shift+R</td>
+<td>Open ROM, reload ROM</td>
+</tr>
+<tr>
+<td>Ctrl/Cmd+1, Ctrl/Cmd+2</td>
+<td>Play, Develop</td>
+</tr>
+<tr>
+<td>Ctrl/Cmd+3</td>
+<td>Toggle Picture only in windowed Play</td>
+</tr>
+<tr>
+<td>F10, Alt+first letter on Windows or Linux</td>
+<td>Open File, open a menu by name</td>
+</tr>
+<tr>
+<td>Ctrl/Cmd+Comma</td>
+<td>Settings</td>
+</tr>
+<tr>
+<td>F1 on Windows or Linux, Cmd+Shift+/ on macOS</td>
+<td>Help</td>
+</tr>
+<tr>
+<td>Ctrl/Cmd+G, Ctrl/Cmd+F in the debugger</td>
+<td>Pause and go to code, search memory</td>
+</tr>
+<tr>
+<td>F2, Shift+F2 in the debugger</td>
+<td>Toggle the breakpoint at the cursor, edit its condition</td>
+</tr>
+<tr>
+<td>F9, F7, F3, F8 in the debugger</td>
+<td>Run or pause, step into, step over, step out</td>
+</tr>
+<tr>
+<td>Shift+F7, F4, Shift+F4 in the debugger</td>
+<td>Next frame, run to cursor, run to cursor ignoring other breaks</td>
+</tr>
+<tr>
+<td>F6, Shift+F6, Ctrl/Cmd+F8 in the debugger</td>
+<td>Jump to cursor, call cursor, pop and jump to a return address</td>
+</tr>
+<tr>
+<td>F5, Shift+F5, Ctrl/Cmd+F5</td>
+<td>Quick save, quick load, undo load</td>
+</tr>
+<tr>
+<td>F12</td>
+<td>Capture a screenshot</td>
+</tr>
+<tr>
+<td>F11 on Windows or Linux, Ctrl+Cmd+F on macOS</td>
+<td>Toggle fullscreen</td>
+</tr>
+</tbody>
+</table></div>
+<p>Change gameplay keys and review shortcuts in <strong>Settings → Controls</strong>.
+Select a binding to assign a key, swap two keys or unbind it. Escape
+cancels the change. Escape can still be bound to Quit in an ordinary
+window. In fullscreen it returns to the window first.</p>
+<p>Fast-forward defaults to 2×. Set a limit up to 10× or choose <strong>Unlimited</strong>
+in <strong>Settings → General</strong>. Hold Space to use it and release to restore
+the normal speed. The FPS counter measures emulated frames, including
+frames between screen updates. At altered speeds the app mutes output
+while audio emulation continues.</p>
+<p>F12 saves the game at its original resolution, including a visible
+Super Game Boy border. Scaling, filters and menus stay out of the PNG.
+Click <strong>Screenshot saved</strong> in the status bar to copy the path. Open
+<strong>Settings → Capture</strong> to see the last path or change the default
+<code>screenshots/</code> folder beside the ROM. <strong>Video &amp; Colors</strong> controls
+filtering, palettes and borders.</p>
+<h2 id="hardware-and-boot-roms">Hardware and boot ROMs</h2>
+<p>Choose <strong>Emulation → System &amp; Boot</strong> to change the hardware model or boot ROM.
+Select <strong>Apply and reload ROM</strong> to restart. You can also pass <code>--model</code> on the command line. Use <code>--bootrom &lt;path&gt;</code> to supply an image for that model. With boot
+skipped, Color and Advance still select palettes from the game header.</p>
+<div class="table" role="region" aria-label="Reference table" tabindex="0"><table>
+<thead>
+<tr>
+<th><code>--model</code> value</th>
+<th>What it runs</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>dmg</code>, <code>mgb</code>, <code>cgb</code></td>
+<td>Original Game Boy, Pocket/Light or Color</td>
+</tr>
+<tr>
+<td><code>agb0</code>, <code>agb</code></td>
+<td>Game Boy and Color games with either Advance boot revision</td>
+</tr>
+<tr>
+<td><code>sgb</code>, <code>sgb2</code></td>
+<td>Super Game Boy or Super Game Boy 2 with palettes, borders and up to four controllers</td>
+</tr>
+<tr>
+<td><code>auto-cgb</code>, <code>auto-sgb</code></td>
+<td>Detect the game header and prefer Color or Super Game Boy when both apply</td>
+</tr>
+<tr>
+<td><code>sgb-cgb</code>, <code>cgb-sgb</code></td>
+<td>Color with live SGB commands. Some games only upload their border at SGB startup.</td>
+</tr>
+<tr>
+<td><code>cgb-sgb-border</code></td>
+<td>Capture the first border during a separate SGB startup, then play in ordinary Color mode. Use <code>--sgb-bootrom</code> for this startup.</td>
+</tr>
+</tbody>
+</table></div>
+<p>Soft reset keeps the cartridge's mapper settings. Power-on reset restores
+the startup banks and mapper controls. Both preserve battery RAM and the clock.</p>
+<h2 id="moving-saves-between-emulators">Moving saves between emulators</h2>
+<p>Copy the <code>.sav</code> beside the matching ROM.
+vibeEmu replaces this one file atomically. MBC3/MBC30 timers (types <code>0x0F</code>
+and <code>0x10</code>) use the same <a href="https://bgb.bircd.org/rtcsave.html">48-byte clock footer</a>
+as BGB and SameBoy. Type <code>0x13</code> stores RAM only. A clock in <code>.sav</code> takes
+precedence over a separate <code>.rtc</code>. vibeEmu leaves any <code>.rtc</code> untouched.
+For older split saves see <a href="https://github.com/vulcandth/vibeEmu/blob/main/crates/vibe-emu-core/README.md#battery-saves">clock import</a>.</p>
+<p><a href="../saves/">Save states</a> restore the entire machine, including
+battery RAM. Keep a backup of the current <code>.sav</code> before loading an older
+state if you want to retain both.</p>
+<h2 id="headless-runs">Headless runs</h2>
+<pre><code class="language-sh">cargo run --release -p vibe-emu-ui -- game.gb --headless --frames 120
+</code></pre>
+<p>The default is 600 frames. <code>--seconds</code> takes precedence over <code>--frames</code> and
+rounds up to a whole frame. See <code>cargo run -p vibe-emu-ui -- --help</code> for all
+options.</p>
+<h2 id="network-link-cable">Network link cable</h2>
+<p>On desktop, select <strong>Settings → Peripherals → Link Cable (Network)</strong>.
+Choose <strong>Listen</strong> on one machine. On the other, enter the listener's host
+and port and choose <strong>Connect</strong>. The desktop uses the BGB link protocol.
+Disconnect both machines before saving or loading a state.</p>
+<h2 id="mobile-adapter-gb">Mobile Adapter GB</h2>
+<p>The desktop build bundles <a href="https://github.com/vulcandth/vibeEmu/tree/main/crates/vibe-emu-mobile/vendor/libmobile-0.2.2/">libmobile</a>
+under the <a href="https://github.com/vulcandth/vibeEmu/blob/main/crates/vibe-emu-mobile/vendor/libmobile-0.2.2/COPYING.LESSER">LGPL v3</a>.
+See <a href="https://github.com/vulcandth/vibeEmu/blob/main/BUILD.md#build-configurations">build options</a> for system or modified
+copies and for builds without the adapter.</p>
+<p>Select <strong>Settings → Peripherals → Mobile Adapter</strong> on desktop or Android.
+Set the device color, metering, DNS servers,
+P2P port (default 1027) and optional relay. Numeric IPv4 and IPv6 addresses
+can include a port, such as <code>[::1]:31227</code>. The default ports are 53 for DNS
+and 31227 for the relay. Blank fields clear overrides.</p>
+<pre><code class="language-sh">vibe-emu-ui game.gbc --headless --mobile --mobile-relay 127.0.0.1:31227
+</code></pre>
+<p>Add <code>--mobile</code> to a headless run to attach the adapter and print the assigned
+number when available. Desktop stores the profile in <code>mobile.config</code> unless
+you pass <code>--mobile-config &lt;path&gt;</code>. Android keeps its own profile in app
+storage. The adapter pauses with the console and stays connected across a
+reset. Disconnect it before saving or loading a state. The backend supports
+TCP, DNS over UDP, direct calls and relays. General UDP open and close
+commands are unavailable.</p>
+<h2 id="configuration-logs-and-crash-reports">Configuration, logs and crash reports</h2>
+<p>Desktop keeps <code>ui.toml</code>, key bindings and save states in the same profile.</p>
+<div class="table" role="region" aria-label="Reference table" tabindex="0"><table>
+<thead>
+<tr>
+<th>Platform</th>
+<th>Default location</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Windows</td>
+<td><code>%APPDATA%\vibeemu</code></td>
+</tr>
+<tr>
+<td>macOS</td>
+<td><code>~/Library/Application Support/vibeEmu</code></td>
+</tr>
+<tr>
+<td>Linux</td>
+<td><code>~/.config/vibeemu</code></td>
+</tr>
+</tbody>
+</table></div>
+<p>Linux honors <code>XDG_CONFIG_HOME</code> for configuration and <code>XDG_DATA_HOME</code>
+for <code>mobile.config</code> (default <code>~/.local/share/vibeemu</code>). On macOS, existing
+profiles in the earlier Unix locations remain in use.</p>
+<p>Desktop crashes write timestamped text reports in <code>crashes/</code> beside <code>ui.toml</code>
+(<code>%APPDATA%\vibeemu\crashes</code> on Windows). If unavailable, check <code>vibeemu-crashes</code>
+in your system temporary directory. Open a report in any text editor to read
+the error and backtrace.</p>
+<p>Debug builds default to <code>info</code> and release builds to <code>off</code>. Use
+<code>--log-level info</code> to override the default. <code>RUST_LOG</code> takes precedence
+and can filter by module.</p>
+<p>To see which OAM rows a DMG program corrupts, enable the core's
+<a href="https://github.com/vulcandth/vibeEmu/blob/main/crates/vibe-emu-core/README.md#tracing">PPU tracing feature</a>.</p>
+<pre><code class="language-bash">VIBEEMU_TRACE_OAMBUG=1 RUST_LOG=vibe_emu_core::oambug=trace \
+  cargo run -p vibe-emu-ui --features vibe-emu-core/ppu-trace -- path/to/rom.gb
+</code></pre>
+<h2 id="rust-library">Rust library</h2>
+<p><a href="https://crates.io/crates/vibe-emu-core">vibe-emu-core</a> runs with the Rust standard library alone.
+The host application provides input, display, audio output and real-time pacing.
+See the <a href="https://docs.rs/vibe-emu-core/">API documentation</a> and <a href="https://github.com/vulcandth/vibeEmu/blob/main/crates/vibe-emu-core/README.md">core guide</a>.</p>
+<pre><code class="language-toml">[dependencies]
+vibe-emu-core = &quot;0.1&quot;
+</code></pre>
+<h3 id="run-a-frame">Run a frame</h3>
+<p>This example uses a tiny ROM that loops at address <code>0x100</code>. Replace it with
+<code>Cartridge::from_file("game.gb")?</code> to load a game and its battery save.</p>
+<pre><code class="language-rust">use vibe_emu_core::{Cartridge, GameBoy, Model, gameboy::{FrameSource, RunStop}};
+
+fn main() -&gt; Result&lt;(), Box&lt;dyn std::error::Error&gt;&gt; {
+    let mut rom = vec![0; 32 * 1024];
+    rom[0x100..0x102].copy_from_slice(&amp;[0x18, 0xfe]); // JR to itself
+    let cart = Cartridge::try_from_bytes(rom)?;
+    let mut gb = GameBoy::with_cartridge(Model::default(), cart, None)?;
+
+    let result = gb.run_until_frame(140_448);
+    assert_eq!(result.stop, RunStop::Frame);
+    let frame = gb.frame(FrameSource::Display);
+    assert_eq!(frame.dimensions(), (160, 144));
+    Ok(())
+}
+</code></pre>
+<h2 id="testing-and-accuracy">Testing and accuracy</h2>
+<p>The <a href="https://github.com/vulcandth/vibeEmu/blob/main/TEST_STATUS.md">test report</a> describes which ROMs the emulator passes
+and where it still falls short. Even a passing test can miss hardware behavior.
+See <a href="https://github.com/vulcandth/vibeEmu/blob/main/BUILD.md#running-tests">how to run the tests</a> and <a href="https://github.com/vulcandth/vibeEmu/blob/main/docs/PERFORMANCE.md">performance measurements</a>.</p>
+        <div class="source"><a class="arrow" href="https://github.com/vulcandth/vibeEmu/blob/main/docs/DESKTOP.md">Read the source on GitHub <svg class="icon" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12h14m-6-6 6 6-6 6"/></svg></a><a href="#top">Back to top ↑</a></div>
+      </article>
+    </div>
+  </main>
+  <footer>
+    <div class="wrap">
+      <a class="brand" href="../"><img src="../assets/mark.png" width="32" height="32" alt="">vibeEmu</a>
+      <nav aria-label="Footer">
+        <a href="../about/">About</a>
+        <a href="https://github.com/vulcandth/vibeEmu/issues">Report a bug</a>
+        <a href="https://docs.rs/vibe-emu-core/">Rust API</a>
+        <a href="https://github.com/vulcandth/vibeEmu/blob/main/LICENSE">License</a>
+        <a href="https://github.com/vulcandth/vibeEmu">GitHub <svg class="icon" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 18 18 6M7 6h11v11"/></svg></a>
+      </nav>
+    </div>
+  </footer>
+  <dialog aria-labelledby="caption">
+    <div class="lightbox">
+      <div><p id="caption"></p><button aria-label="Previous screenshot" id="prev"><svg class="icon" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M19 12H5m6-6-6 6 6 6"/></svg></button><button aria-label="Next screenshot" id="next"><svg class="icon" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12h14m-6-6 6 6-6 6"/></svg></button><button aria-label="Close" id="close" autofocus><svg class="icon" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m5 5 14 14M5 19 19 5"/></svg></button></div>
+      <a id="full" title="Open original image"></a>
+    </div>
+  </dialog>
+</body>
+</html>

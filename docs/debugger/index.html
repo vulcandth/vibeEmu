@@ -1,0 +1,582 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Debugger · vibeEmu</title>
+  <meta name="description" content="Trace a ripple in Cloudrise from the Event Viewer to the Game Boy instruction that moved it.">
+  <meta name="theme-color" content="#fffaf5">
+  <meta property="og:title" content="Debugger · vibeEmu">
+  <meta property="og:description" content="Trace a ripple in Cloudrise from the Event Viewer to the Game Boy instruction that moved it.">
+  <meta property="og:image" content="https://vulcandth.github.io/vibeEmu/screens/develop.png">
+  <link rel="canonical" href="https://vulcandth.github.io/vibeEmu/debugger/">
+  <link rel="icon" type="image/png" href="../assets/favicon.png">
+  <link rel="preload" as="font" href="../assets/dm-sans.woff2" type="font/woff2" crossorigin>
+  <link rel="stylesheet" href="../assets/site.css">
+  <script src="../assets/site.js" defer></script>
+
+</head>
+<body id="top">
+  <a class="skip" href="#main">Skip to content</a>
+  <header>
+    <div class="wrap bar">
+      <a class="brand" href="../"><img src="../assets/mark.png" width="39" height="39" alt="">vibeEmu</a>
+      <nav id="navigation" aria-label="Main">
+        <a href="../">Home</a><a href="../guide/">User guide</a><a href="../debugger/" aria-current="page">Debugger</a><a href="../technical/">Technical</a><a href="../about/">About</a>
+        <a href="https://github.com/vulcandth/vibeEmu">GitHub <svg class="icon" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 18 18 6M7 6h11v11"/></svg></a>
+      </nav>
+      <a class="button small" href="../get/"><svg class="icon" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3v12m-5-5 5 5 5-5M4 15v5h16v-5"/></svg> Get vibeEmu</a>
+      <button class="menu" hidden aria-expanded="false" aria-controls="navigation" aria-label="Menu"><svg class="icon" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 6h18M3 12h18M3 18h18"/></svg><svg class="icon" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m5 5 14 14M5 19 19 5"/></svg></button>
+    </div>
+  </header>
+  <main id="main">
+    <div class="wrap manual">
+      <aside>
+        <details open>
+          <summary>On this page <svg class="icon" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg></summary>
+          <nav aria-label="Page sections">
+            <label class="filter" hidden><svg class="icon" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M10 3a7 7 0 1 0 0 14 7 7 0 1 0 0-14m5 12 6 6"/></svg><input type="search" aria-label="Filter topics" placeholder="Filter topics"></label>
+            <p class="empty" hidden>No matching topics</p>
+            <ul class="topics"><li class="level-2"><a href="#running-and-paused-views">Running and paused views</a></li>
+<li class="level-2"><a href="#trace-the-water-effect">Trace the water effect</a></li>
+<li class="level-2"><a href="#stop-on-one-scanline">Stop on one scanline</a></li>
+<li class="level-2"><a href="#stop-on-a-write">Stop on a write</a></li>
+<li class="level-2"><a href="#break-on-a-hardware-exception">Break on a hardware exception</a></li>
+<li class="level-3"><a href="#find-a-stop-in-the-event-viewer">Find a stop in the Event Viewer</a></li>
+<li class="level-2"><a href="#follow-a-tile-or-sprite">Follow a tile or sprite</a></li>
+<li class="level-2"><a href="#listen-to-one-sound-channel">Listen to one sound channel</a></li>
+<li class="level-2"><a href="#measure-a-routine">Measure a routine</a></li>
+<li class="level-3"><a href="#how-to-read-the-numbers">How to read the numbers</a></li>
+<li class="level-2"><a href="#inspect-or-change-the-machine">Inspect or change the machine</a></li>
+<li class="level-3"><a href="#inspect-a-range">Inspect a range</a></li>
+<li class="level-3"><a href="#what-a-step-does">What a step does</a></li>
+<li class="level-3"><a href="#check-the-debugger-against-bgb">Check the debugger against BGB</a></li>
+<li class="level-3"><a href="#compare-the-keys-by-hand">Compare the keys by hand</a></li>
+</ul>
+          </nav>
+          <nav aria-label="More guides"><ul><li><a href="../guide/">User guide</a></li><li><a href="../saves/">Save states</a></li><li><a href="../technical/">Technical reference</a></li></ul></nav>
+        </details>
+      </aside>
+      <article class="text">
+        <h1>Debugger</h1>
+        <p>This walkthrough uses <a href="../get/#cloudrise">Cloudrise</a>, the included
+RGBDS demo. Keep <code>Cloudrise.sym</code> next to <code>Cloudrise.gb</code>. Start it from the
+workspace root and wait for the balloon to appear.</p>
+<pre><code class="language-sh">cargo run --release -p vibe-emu-ui -- examples/cloudrise/Cloudrise.gb --model cgb
+</code></pre>
+<p>Choose <strong>View → Develop</strong> to open the <a class="inspect" href="../screens/develop.png">docked workspace</a>.
+<strong>Tools → Event Viewer</strong> and <strong>Tools → Profiler</strong> open those tools directly.
+Double-click a tab to give one panel the workspace. <strong>Restore layout</strong>
+brings back the other panels. <strong>View → Develop panels</strong> restores closed panels.</p>
+<p>To pause at the first instruction, append <code>--debug</code> to the command above.
+Press <strong>F9</strong> to run. For the examples below, let Cloudrise reach the
+coast before starting a recording.</p>
+<p>Drag a tab to a tab bar to reorder it, the center of another panel to
+group it, or an edge to split the workspace. The highlight previews
+the drop. Release over the toolbar to cancel. The tab’s right-click
+menu offers the same moves and <strong>Open in separate window</strong>.</p>
+<p>From Play, these commands open separate windows. Following a link to
+Memory or Disassembly leaves the player at its chosen scale. Close a
+window to put its tab back, or choose <strong>Dock in Develop</strong> to return to
+that tab immediately.</p>
+<p><strong>Tools → Detached debugger</strong> keeps the instruction listing, registers,
+stack and memory together. Double-click a stack value while paused to
+see it as code. Right-click a memory byte and choose <strong>Disassemble here</strong>
+to follow it in the same window.</p>
+<h2 id="running-and-paused-views">Running and paused views</h2>
+<p>Open a tool without interrupting play. The <a class="inspect" href="../screens/develop-running.png">instruction listing</a>
+keeps its place, including its ROM bank and instruction bytes, until you
+pause. If you open it during play, it starts with the first available
+sample. Global labels begin at the left edge and local labels are
+indented by one character. Use the gutter on an instruction to toggle
+its breakpoint.</p>
+<p>Choose <a class="inspect" href="../screens/debugger-columns.png"><strong>Columns</strong></a> in the listing
+or <strong>Settings → Developer</strong>. Hide just the bank prefix, the entire address,
+the instruction bytes or the inline value hints. The remaining columns
+move left. Hover over a paused line to see hidden details. These choices
+apply to all listings and persist across restarts. <strong>Show all</strong> restores
+the default layout.</p>
+<p>Registers, the stack and memory keep updating. Video, including the tile
+map, VRAM and palettes, can follow every displayed frame. Sound Viewer
+and the live Event Viewer have their own freeze controls. Press <strong>F9</strong>
+to see the stopped CPU and its current instructions together.</p>
+<p>To check input while paused, watch <strong>JOYP</strong> at <code>$FF00</code> in Memory and
+<strong>IF</strong> in Registers. A button in a selected row can request a joypad
+interrupt even while the CPU and dot counter stay still.</p>
+<p>After a breakpoint, watchpoint, step or automatic recording stop, click
+the game picture in Play or <strong>Game preview</strong> to run again. This includes
+the undocked preview, which also accepts game keys when focused. Like
+<strong>F9</strong>, the click lets the stopped instruction execute once and breaks
+again on the next visit. Right-click opens the menu.
+Manual pauses, link pauses and CPU lockups stay in place when you click.</p>
+<p>Right-click the <strong>Game preview</strong> tab and choose <strong>Open in separate window</strong>
+to put the game on a second monitor. The <a class="inspect" href="../screens/game-preview.png">floating preview</a>
+starts at your Play scale. Click <strong>Paused</strong> to resume a manual pause.
+Fullscreen applies to the focused window. Press <strong>Escape</strong> to return to
+the window without changing the player’s scale.</p>
+<p>The duration beside <strong>Record</strong> applies to the next recording. The two
+tools share the result, so the recorded time can differ from the selected
+duration. When space is tight, <strong>Options</strong> holds recording settings and CSV export.
+In the Event Viewer, <strong>Sources</strong> also holds the read, write, LCD and
+scaling switches. Use <strong>Chart</strong> and <strong>Events</strong> to switch views in a
+short pane.</p>
+<p><a class="photo" href="../screens/develop.png" aria-label="Enlarge image. Cloudrise in the Develop workspace"><img src="../screens/develop.png" alt="Cloudrise in the Develop workspace" width="1100" height="760" loading="lazy"><span><svg class="icon" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 4H4v5M15 4h5v5M4 15v5h5M20 15v5h-5"/></svg></span></a></p>
+<h2 id="trace-the-water-effect">Trace the water effect</h2>
+<ol>
+<li>Open <strong>Event Viewer</strong>. In the live view, compare the sky
+   above the balloon with the rippling water below it. Turn <strong>LCD</strong> off
+   to see just the timing regions and event markers.</li>
+<li>With <strong>1 frame</strong> and <strong>Pause at end</strong> selected, press <strong>Record</strong>.
+   The frame stays available as you inspect the game. Use the filter
+   to find <code>SCX</code>, or choose <strong>None</strong> under Sources and enable <strong>SCX</strong>.</li>
+<li>Select the mark near line 123 or the corresponding row. <strong>Line</strong> and
+   <strong>Dot</strong> identify the write within the frame. <strong>Old</strong> and <strong>Value</strong> show
+   how the scroll register changed. Hover for the full address and symbol.</li>
+<li>Double-click the row to visit the instruction. In this build it’s in
+   <code>ScrollLayer.wait</code>, a few bytes after the label. With that instruction
+   selected, press <strong>F2</strong> and resume with <strong>F9</strong> to catch the next visit.
+   Press <strong>F2</strong> again to disable the breakpoint. The × beside its address
+   removes it from the list.</li>
+</ol>
+<p><a class="photo" href="../screens/event-scroll.png" aria-label="Enlarge image. A selected horizontal scroll write"><img src="../screens/event-scroll.png" alt="A selected horizontal scroll write" width="1100" height="760" loading="lazy"><span><svg class="icon" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 4H4v5M15 4h5v5M4 15v5h5M20 15v5h-5"/></svg></span></a></p>
+<p>Select the write on line 123 and choose <strong>Set start</strong>. Use <strong>Down</strong> to
+move to the next visible SCX write, on line 125. The elapsed time is
+<strong>+912 dots</strong>. <strong>Up</strong> moves back. Shift-click an event to set a different
+start. Use <strong>Clear start</strong> to remove the marker.</p>
+<p>You can measure across retained frames. The display uses the two event
+timestamps, even during periods when the LCD is off. To inspect an LCD
+point without a nearby event snapping the cursor to it, Alt-click
+(Option-click on Mac). A position on the screen alone has no recorded
+machine timestamp.</p>
+<p>The horizontal axis is time, measured in dots of the display clock. Each
+line lasts 456 dots. A normal frame has 154 lines, including the ten lines
+of vertical blanking. The picture takes different amounts of time to draw
+on different lines. Horizontal gaps can occur while the pixel fetcher
+services sprites. Hover over the plot for timing details. Scroll to zoom
+about the pointer and drag to pan.</p>
+<p>In <strong>Live</strong>, the viewer retains the latest two frames. Leave it visible while
+stepping to see new events accumulate in the current frame. Selecting an
+event freezes the view without pausing the game. Return to <strong>Live</strong> to follow it.
+A recording shares data with the Profiler. Choose 1, 10, 60 or 300 frames,
+or stop manually. At most eight event frames and 16,384 events per frame
+are retained. A breakpoint can leave a partial frame. Narrow windows
+use <code>#1234</code> for long frame numbers and an asterisk for partial frames.
+Hover over the number for the full label. The profile covers the
+recording even after earlier event frames have rolled off.</p>
+<p><strong>Include</strong> adds a ROM range to the next recording. Try <code>0200-023F</code> and
+enable <strong>Reads</strong> to include instruction fetches there. The viewer’s text
+filter only searches what was captured. <strong>Export CSV</strong> offers the current
+selection of filtered events or all retained frames.</p>
+<h2 id="stop-on-one-scanline">Stop on one scanline</h2>
+<p>Select <code>00:0224</code> and press <strong>Shift+F2</strong> or choose <strong>Breakpoint condition</strong>
+from the context menu. For the Cloudrise frame shown here, try
+<code>LY = #123 &amp;&amp; A &amp; $03 = 1</code>. Enable the breakpoint if it was disabled,
+then press <strong>F9</strong>. The check happens before the instruction runs, so A
+holds the proposed value and SCX still contains the previous value.
+When comparing with an Event Viewer row, remember that the write takes
+place later in the instruction.</p>
+<p><a class="photo" href="../screens/condition.png" aria-label="Enlarge image. A conditional breakpoint at 00:0224 watching line 123 and register A"><img src="../screens/condition.png" alt="A conditional breakpoint at 00:0224 watching line 123 and register A" width="1100" height="760" loading="lazy"><span><svg class="icon" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 4H4v5M15 4h5v5M4 15v5h5M20 15v5h-5"/></svg></span></a></p>
+<ul>
+<li><strong>Sources</strong> include 8-bit CPU registers, AF, BC, DE, HL, SP, PC, IME,
+  named I/O registers, and bytes at addresses like <code>[$C000]</code> or <code>[HL]</code>.</li>
+<li><strong>Comparisons</strong> accept <code>=</code>, <code>==</code>, <code>!=</code>, <code>&lt;</code>, <code>&lt;=</code>, <code>&gt;</code> or <code>&gt;=</code> and
+  a hex constant. Prefix decimal numbers with <code>#</code>. A single <code>&amp;</code> masks
+  the source before comparison. All tests joined by <code>&amp;&amp;</code> must match.</li>
+<li><strong>Editing</strong> a rule preserves its enabled state. Use <strong>if</strong> in the
+  breakpoint list to change or remove its condition. A blank field makes
+  it unconditional. Removing the breakpoint deletes its condition.</li>
+</ul>
+<h2 id="stop-on-a-write">Stop on a write</h2>
+<p>Open <strong>Tools → Watchpoints</strong> and enter <code>FF43</code>, the SCX register. Leave
+<strong>Value</strong> empty to catch every write, or enter <code>01</code> as in the example to
+catch a ripple. Select <strong>Write</strong> and enter a message such as “Water
+scroll”. Press <strong>Enter</strong> to add the rule. Resume if paused.</p>
+<p>The debugger stops on the next matching write to SCX. Look for
+<code>!</code> beside the responsible instruction in Disassembly. The <code>&gt;</code> marker
+tracks the current program counter, which may have advanced. During
+interrupt entry, a stack write can have no instruction to mark.</p>
+<p>Right-click the stop message and choose <strong>Edit watchpoint…</strong> to select
+the rule that fired. <strong>Disable this watchpoint</strong> leaves the editor and
+other rules alone. Right-click the same message to turn the rule back on.</p>
+<p>Double-click the rule to visit its address in Memory. Check or uncheck
+the row to enable or disable it. <strong>Update</strong> preserves that choice and
+<strong>Add copy</strong> creates a new enabled rule. Disable the rule before you
+start a new profile.</p>
+<p><a class="photo" href="../screens/watchpoints.png" aria-label="Enlarge image. Watching a write and a read in Cloudrise"><img src="../screens/watchpoints.png" alt="Watching a write and a read in Cloudrise" width="1100" height="760" loading="lazy"><span><svg class="icon" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 4H4v5M15 4h5v5M4 15v5h5M20 15v5h-5"/></svg></span></a></p>
+<h2 id="break-on-a-hardware-exception">Break on a hardware exception</h2>
+<p>Choose <strong>Debug → Exceptions…</strong> or open <strong>Settings → Exceptions</strong> in
+Play. Each checkbox is independent. Changes apply across games and
+take effect immediately, except when a check needs a fresh write history.</p>
+<p><a class="photo" href="../screens/exceptions.png" aria-label="Enlarge image. CPU, memory, sprite and display exception settings"><img src="../screens/exceptions.png" alt="CPU, memory, sprite and display exception settings" width="700" height="520" loading="lazy"><span><svg class="icon" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 4H4v5M15 4h5v5M4 15v5h5M20 15v5h-5"/></svg></span></a></p>
+<div class="table" role="region" aria-label="Reference table" tabindex="0"><table>
+<thead>
+<tr>
+<th>Group</th>
+<th>When execution stops</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>CPU</td>
+<td>The program executes <code>LD B,B</code> ($40), triggers the HALT bug or decodes an invalid opcode</td>
+</tr>
+<tr>
+<td>Memory</td>
+<td>It reads an unwritten byte, accesses the echo area or locked cartridge RAM, or makes an unusual mapper write</td>
+</tr>
+<tr>
+<td>Sprite memory</td>
+<td>The LCD blocks OAM access, sprite DMA owns the bus, or a 16-bit increment or decrement uses $FE00–$FEFF</td>
+</tr>
+<tr>
+<td>Display and Super Game Boy</td>
+<td>The LCD blocks VRAM access, the game switches off the LCD outside VBlank, or the SGB receiver sees the first data bit of a packet</td>
+</tr>
+</tbody>
+</table></div>
+<p>Try inserting <code>ld b,b</code> in your RGBDS source. Enable just <strong>LD B,B ($40)</strong>,
+reload the ROM and run. The marker leaves B unchanged. The debugger opens
+on the instruction that fired even when you started in Play. The status
+line identifies the check and the original PC. Click the message to
+review the rule in Settings. Right-click to disable just that check, copy
+the diagnostic or inspect the address in Memory. An attempted write can
+have a different value from the byte visible in memory afterward. The
+machine still enforces access restrictions and invalid opcodes still
+lock the CPU. Use reset or <strong>Jump to cursor</strong> to recover from a lockup.</p>
+<p><strong>Uninitialized RAM read</strong> tracks work RAM by physical bank, high RAM
+and OAM. Enable it before loading the ROM or reset after enabling it.
+Loading a state suspends this check until reset. The state contains the
+bytes but cannot establish when they were first written.</p>
+<p>A break is a prompt to inspect the program. For example, some games use
+bank aliases on purpose. The 16-bit check includes stack and HL updates
+and can fire even on hardware without the original sprite corruption.
+SGB packet checks need an active Super Game Boy receiver.</p>
+<h3 id="find-a-stop-in-the-event-viewer">Find a stop in the Event Viewer</h3>
+<p>Leave Live enabled with the viewer visible, or start a recording. At a
+watchpoint or exception, right-click the stop message and choose <strong>Show
+stop in Event Viewer</strong>. This link appears only if the viewer captured
+the stop. A <strong>Break</strong> row marks the end of the CPU step, even with the
+LCD off. The diamond on the chart shows its position when the LCD was on.
+The original bus access has its own timestamp. To isolate stops, choose
+<strong>None</strong>, expand <strong>CPU / interrupts</strong> and check <strong>Break</strong>. The CSV records
+the exception key or watchpoint ID in <code>break_rule</code>.</p>
+<p><a class="photo" href="../screens/event-break.png" aria-label="Enlarge image. The Water scroll watchpoint fired four dots after the SCX write"><img src="../screens/event-break.png" alt="The Water scroll watchpoint fired four dots after the SCX write" width="1100" height="760" loading="lazy"><span><svg class="icon" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 4H4v5M15 4h5v5M4 15v5h5M20 15v5h-5"/></svg></span></a></p>
+<h2 id="follow-a-tile-or-sprite">Follow a tile or sprite</h2>
+<ol>
+<li>Choose <strong>Tools → VRAM viewer</strong>. In <strong>BG map</strong>, pick the lighthouse at
+   column 17, row 8. The cell at <code>$9911</code> refers to a tile at <code>0:$8B90</code>.</li>
+<li>Press <strong>Enter</strong> for <strong>Tiles</strong>. Click the reference to return to that
+   map cell. References cover both maps and all OAM entries.</li>
+<li>Open <strong>OAM</strong> and click the center of the basket in the small screen
+   preview. Sprite 17 uses palette 1. Its two tiles make up one 8×16
+   object. Click the color strip to inspect the palette.</li>
+<li>Choose <strong>Palettes</strong> to see the other background and sprite colors.
+   Try copying a color in hex or the Game Boy Color's RGB555 format.</li>
+</ol>
+<p><a class="photo" href="../screens/video-map.png" aria-label="Enlarge image. The selected tile and map address"><img src="../screens/video-map.png" alt="The selected tile and map address" width="1100" height="760" loading="lazy"><span><svg class="icon" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 4H4v5M15 4h5v5M4 15v5h5M20 15v5h-5"/></svg></span></a></p>
+<p><a class="photo" href="../screens/video-sprites.png" aria-label="Enlarge image. Sprite selection from the LCD preview"><img src="../screens/video-sprites.png" alt="Sprite selection from the LCD preview" width="1100" height="760" loading="lazy"><span><svg class="icon" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 4H4v5M15 4h5v5M4 15v5h5M20 15v5h-5"/></svg></span></a></p>
+<h2 id="listen-to-one-sound-channel">Listen to one sound channel</h2>
+<p>Choose <strong>Tools → Sound Viewer</strong> while Cloudrise plays. <strong>Solo</strong> Wave
+to hear the bass line, then press <strong>Solo</strong> again to return to your mix.
+Pulse 2 is routed to the right speaker and Noise to the left. Each graph
+shows the channel before mixing, so you can still inspect muted channels.
+<strong>Reset mix</strong> or hiding the viewer restores all channels.</p>
+<p><a class="photo" href="../screens/sound.png" aria-label="Enlarge image. All four channels in Cloudrise"><img src="../screens/sound.png" alt="All four channels in Cloudrise" width="760" height="510" loading="lazy"><span><svg class="icon" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 4H4v5M15 4h5v5M4 15v5h5M20 15v5h-5"/></svg></span></a></p>
+<p>Click a graph to freeze all four at one time. Drag the cursor or move it
+with the arrow keys. The displayed offset is relative to the end of the
+sample buffer. Right-click a graph to inspect its registers in Memory,
+prepare a watchpoint, or follow register writes in the Event Viewer.
+Choose <strong>Show wave RAM</strong> on Wave to inspect the instrument data.</p>
+<h2 id="measure-a-routine">Measure a routine</h2>
+<ol>
+<li>Open <strong>Profiler</strong>. Use the shared recording or capture another frame
+   once the game is running. Pick <strong>Routines</strong> and sort by <strong>Self dots</strong>.</li>
+<li>Find <code>Ripple</code>. In a complete frame after startup, it runs 25 times
+   at 80 dots per call. That’s 2,000 dots out of 70,224.</li>
+<li>Select <code>Ripple</code> and choose <strong>Inspect routine</strong>. The 11 instructions
+   include a return at <code>00:024A</code>. In <strong>Callers</strong>, the call from
+   <code>ScrollLayer.water+$5</code> accounts for all 25 entries. <strong>Callees</strong> is
+   empty because Ripple makes no calls. Select <strong>Back</strong>.</li>
+<li>Open <strong>Call tree</strong> to see where those calls came from. Use <strong>Callers</strong>
+   for individual call sites and <strong>Instructions</strong> for execution counts and
+   costs by address. A search in the tree keeps matching paths visible.</li>
+<li>Open <strong>Timing</strong>. Enter <code>Scanline</code> for both endpoints. Choose <strong>Add interval</strong>
+   and record several frames. Successive visits during the ripple effect
+   can be as close as 912 dots. The gap before the next frame is longer.</li>
+</ol>
+<p><a class="photo" href="../screens/profiler.png" aria-label="Enlarge image. Cloudrise routine profile"><img src="../screens/profiler.png" alt="Cloudrise routine profile" width="1100" height="760" loading="lazy"><span><svg class="icon" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 4H4v5M15 4h5v5M4 15v5h5M20 15v5h-5"/></svg></span></a></p>
+<p><a class="photo" href="../screens/routine.png" aria-label="Enlarge image. Instructions charged to Ripple"><img src="../screens/routine.png" alt="Instructions charged to Ripple" width="1100" height="760" loading="lazy"><span><svg class="icon" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 4H4v5M15 4h5v5M4 15v5h5M20 15v5h-5"/></svg></span></a></p>
+<p><strong>Inspect routine</strong> groups all paths to the selected bank and entry
+point. Shared instructions only contribute the hits from that routine.
+<strong>Export CSV</strong> includes the selected routine and respects the filter and
+sort order. <strong>Back</strong> restores your selection, filter and tree expansion.</p>
+<h3 id="how-to-read-the-numbers">How to read the numbers</h3>
+<ul>
+<li><strong>Self</strong> charges the instructions executed in that routine. <strong>Total</strong>
+  includes work done by its callees. Nested totals overlap.</li>
+<li>Elapsed time includes idle dots. The processor can wait in HALT for
+  most of a frame. A double-speed CPU still shares the LCD’s dot clock.</li>
+<li>An interval starts immediately before its first instruction and ends
+  immediately before the second. The ten instructions before the return
+  in <code>Ripple</code> cost 64 dots. The return itself costs another 16. An interval
+  that ends on the return and a full routine profile therefore differ.</li>
+<li><strong>IRQ dots</strong> measures time from the start of interrupt entry to dispatch.
+  The profiler counts it separately from instructions and idle time.
+  Hover over the instruction count to see the three totals. Interrupt
+  rows in the Event Viewer show the return address and entry duration.
+  Their timestamps mark the end of entry. The CSV includes <code>irq_entry_dots</code>.</li>
+<li>An interrupt handler gets a separate root by default. Enable <strong>Nest IRQs</strong>
+  before recording to include the handler in the interrupted call path.</li>
+<li>A capture can start or end in a routine. The profiler infers call paths
+  from taken calls, returns and interrupts. Like Step out, it recognizes
+  a POP HL followed by JP HL at the return slot. Stack switches, jumps into
+  functions and other hand-written returns can break that inference. Inspect
+  the instruction counts and interval timings alongside the tree.</li>
+</ul>
+<h2 id="inspect-or-change-the-machine">Inspect or change the machine</h2>
+<p>The address fields accept RGBDS symbols and hexadecimal addresses.
+After a rebuild, use <strong>Debug → Reload symbols</strong>. In <strong>Memory</strong>, select a
+byte, then <strong>Watch</strong> to prepare a write watchpoint. Adjust the range or
+access type in Watchpoints. To experiment with the byte itself, pause,
+double-click it and enter the new value. Enter applies it and Escape
+cancels. Consider making a <a href="../saves/">save state</a> first.</p>
+<h3 id="inspect-a-range">Inspect a range</h3>
+<p>Drag from one byte to another, Shift-click an endpoint, or hold Shift
+while moving with the keyboard. <strong>Find</strong> selects the matching bytes.
+<strong>Copy bytes</strong> gives a space-separated hex string in address order.
+<strong>Copy as text</strong> uses a period for each nonprinting byte. <strong>Watch</strong>
+prepares a rule covering the whole selection, including both endpoints.</p>
+<p>To separate a lookup table from the surrounding code, pause and select
+its bytes in a single mapped ROM bank. Right-click and choose <strong>Mark as
+data</strong>, then <strong>Disassemble here</strong>. The marked bytes appear as RGBDS
+<code>db</code> directives. A partial instruction just before the table also
+appears as data if decoding it would consume bytes from the table.
+Select the marked range and choose <strong>Clear data mark</strong> to undo the
+annotation. Marks stay with the physical ROM bank for this session.
+Reloading or replacing the ROM clears them. The ROM is never modified.</p>
+<div class="table" role="region" aria-label="Reference table" tabindex="0"><table>
+<thead>
+<tr>
+<th>Shortcut</th>
+<th>Action</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>F9 / Shift+F9</td>
+<td>Run or pause / run ignoring breaks</td>
+</tr>
+<tr>
+<td>F7 / F3 / F8</td>
+<td>Step into / over / out</td>
+</tr>
+<tr>
+<td>Shift+F7</td>
+<td>Advance a frame</td>
+</tr>
+<tr>
+<td>Up / Down, Page Up / Page Down</td>
+<td>Navigate the selected list or memory grid</td>
+</tr>
+<tr>
+<td>Enter</td>
+<td>Follow an operand, open the selected result, or edit a byte while paused</td>
+</tr>
+<tr>
+<td>Left / Right in Disassembly</td>
+<td>Return to the previous address / follow the operand</td>
+</tr>
+<tr>
+<td>Shift+arrows, Shift+Home/End or Shift+Page Up/Down in Memory</td>
+<td>Extend the selection</td>
+</tr>
+<tr>
+<td>Ctrl+C in Memory</td>
+<td>Copy selected bytes</td>
+</tr>
+<tr>
+<td>Space in Watchpoints</td>
+<td>Toggle the selected rule</td>
+</tr>
+<tr>
+<td>F2 / Shift+F2</td>
+<td>Toggle the cursor breakpoint / edit its condition</td>
+</tr>
+<tr>
+<td>F4 / Shift+F4</td>
+<td>Run to cursor / run to cursor ignoring other breaks</td>
+</tr>
+<tr>
+<td>F6 / Shift+F6</td>
+<td>Jump to cursor / call cursor</td>
+</tr>
+<tr>
+<td>Ctrl+F8</td>
+<td>Jump to the return address on the stack</td>
+</tr>
+<tr>
+<td>Ctrl+G / Ctrl+F</td>
+<td>Pause and go to an address or symbol / search memory</td>
+</tr>
+<tr>
+<td>Ctrl+Shift+L</td>
+<td>Reload symbols</td>
+</tr>
+</tbody>
+</table></div>
+<p>Use Command in place of Ctrl on macOS. Enter <code>02:4005</code> to refer to
+one physical ROM bank or <code>*:4005</code> to accept any mapping. Pressing F2
+again disables a rule and keeps its condition. Resuming from a
+breakpoint lets that instruction execute once and stops on a later visit.</p>
+<p>The Pause and Screenshot bindings (P and F12 by default) work in the
+workspace and detached inspectors. Finish editing a field before using
+them. Lists keep their navigation keys even if you assign one to Pause.
+When you step over a call or run to the cursor, the listing regains
+keyboard focus at the stop unless you moved to another control.</p>
+<h3 id="what-a-step-does">What a step does</h3>
+<ul>
+<li><strong>Step into</strong> completes one instruction, including any interrupt entry
+  it triggers. If already asleep, the debugger waits for wake-up for at
+  most 70,224 dots. It can stop at the interrupt vector before its first
+  instruction. <strong>Next frame</strong> runs to a display boundary.</li>
+<li><strong>Step over</strong> follows a taken CALL or RST to the return address at the
+  original stack depth. This avoids stopping on an inner recursive
+  return. Other instructions, including untaken calls, take a single step.</li>
+<li><strong>Step out</strong> follows stack releases and taken RET or RETI instructions.
+  It also recognizes an immediate POP HL followed by JP HL. An unusual
+  stack switch or a function that never returns may require <strong>F9</strong> to pause.</li>
+<li>Both commands respect intermediate breakpoints and watchpoints.
+  <strong>Shift+F4</strong> and <strong>Shift+F9</strong> temporarily ignore saved breakpoints,
+  watchpoints and exceptions. A CPU lockup still stops the run.</li>
+<li><strong>Run to cursor</strong> executes the intervening code. <strong>Jump to cursor</strong>
+  immediately redirects the PC, releasing HALT, STOP or a CPU lockup.
+  <strong>Call cursor</strong> also pushes the current PC. It requires two bytes of
+  work or high RAM below SP. <strong>Ctrl+F8</strong> pops a return address. These
+  edits advance no device clocks.</li>
+</ul>
+<h3 id="check-the-debugger-against-bgb">Check the debugger against BGB</h3>
+<p>The <a href="https://bgb.bircd.org/manual.html">BGB manual</a> describes the
+forward stepping, run and breakpoint shortcuts that inspired these
+commands. Some shortcuts differ. For example, Shift+F7 advances a
+frame here. Reverse execution is unavailable.</p>
+<p>The <a href="https://github.com/vulcandth/vibeEmu/blob/main/crates/vibe-emu-ui/tests/fixtures/commands.asm">command fixture</a>
+is a small RGBDS program built for this check. With RGBDS 1.0 installed,
+<code>python scripts/check_desktop_roms.py</code> verifies both ROMs and the
+Cloudrise symbols against their sources. To use the checked-in builds,
+run this from the workspace root</p>
+<pre><code class="language-sh">cargo test -p vibe-emu-ui visual_tests::commands
+</code></pre>
+<p>The tests drive egui keyboard events and the emulation worker. They
+compare CPU registers, bank mapping, a work RAM byte and HALT state at
+known stops. To repeat the independent checks on Windows with a local
+copy of BGB 1.6.6, run</p>
+<pre><code class="language-powershell">python scripts/check_debugger_stops.py --bgb 'C:\path\to\bgb.exe'
+</code></pre>
+<p>The optional script runs BGB headlessly with a disposable configuration.
+It checks <a href="https://github.com/vulcandth/vibeEmu/blob/main/crates/vibe-emu-ui/tests/fixtures/commands.txt">53 stops</a>
+and <a href="https://github.com/vulcandth/vibeEmu/blob/main/crates/vibe-emu-ui/tests/fixtures/exceptions.txt">12 exception origins</a>
+without changing the expected results. It forces DMG except for the SGB
+packet case. It tests breakpoints and watchpoints at expected locations,
+without operating BGB’s GUI. BGB reports an access before the instruction
+completes. vibeEmu preserves its origin and displays the completed effects.
+BGB can also stop at a sleeping PC. Here a pre-execution breakpoint waits
+for a fetch, so the HALT case checks the state after stepping into HALT.</p>
+<h3 id="compare-the-keys-by-hand">Compare the keys by hand</h3>
+<p>Open <a href="https://github.com/vulcandth/vibeEmu/blob/main/crates/vibe-emu-ui/tests/fixtures/commands.gb">commands.gb</a> in
+DMG mode and break at <code>$0161</code>. Use <strong>F7</strong> for Step into (Trace in BGB),
+<strong>F3</strong> for Step over and <strong>F8</strong> for Step out. Try these in order in
+either debugger. PC and SP are hexadecimal.</p>
+<div class="table" role="region" aria-label="Reference table" tabindex="0"><table>
+<thead>
+<tr>
+<th>Keys</th>
+<th>PC after each key</th>
+<th>Final SP</th>
+<th>What to check</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>F7, F3</td>
+<td>0180, 0181</td>
+<td>DFFA</td>
+<td>The routine saved HL above its return address.</td>
+</tr>
+<tr>
+<td>F3, F8</td>
+<td>0184, 0164</td>
+<td>DFFE</td>
+<td>The inner call updated D and the outer call restored HL.</td>
+</tr>
+<tr>
+<td>F7, F3, F3</td>
+<td>0165, 0168, 016B</td>
+<td>DFFE</td>
+<td>The first conditional call fell through. The second ran.</td>
+</tr>
+<tr>
+<td>F3, F7, F3, F3</td>
+<td>016C, 016D, 0170, 0171</td>
+<td>DFFE</td>
+<td>Both restart handlers returned. HL now contains 0171.</td>
+</tr>
+<tr>
+<td>F3, F7, F7, F7, F7</td>
+<td>01A0, 01A2, 01B0, 01B1, 01B2</td>
+<td>DFFC</td>
+<td>The routine is about to recurse.</td>
+</tr>
+<tr>
+<td>F3, F8</td>
+<td>01B5, 01A5</td>
+<td>DFFE</td>
+<td>At 01B5, SP must be DFFC and C must be 01. An earlier visit has SP DFFA.</td>
+</tr>
+</tbody>
+</table></div>
+<p>Select <code>$0209</code> and press <strong>F4</strong> to run to the cursor. <strong>F7</strong> enters
+VBlank at <code>$0040</code> with <code>$020A</code> on the stack. <strong>F8</strong> returns to <code>$020A</code>.
+Run to <code>$0213</code> and step into HALT. The PC reads <code>$0214</code> while the CPU
+sleeps. In the 64-bit BGB build tested here, another F7 advances idle
+time at the same PC. <strong>F3</strong> while asleep reaches <code>$0040</code>. In vibeEmu
+either step waits for wake-up, up to the limit above.</p>
+<p>Finally, run to <code>$0245</code>. <strong>F3</strong> should stop at <code>$0248</code> with ROM bank 2
+selected and DE equal to <code>$0302</code>. Set a breakpoint at <code>$0280</code> and press
+<strong>F9</strong> twice. B goes from 01 to 02 on the second visit.</p>
+<h4 id="sameboy-cross-check">SameBoy cross-check</h4>
+<p>With the same fixture in the SameBoy 1.0.2 debugger, use <code>step</code>, <code>next</code>
+and <code>finish</code> for the three stepping commands. Two differences are useful
+when comparing traces.</p>
+<ul>
+<li>At <code>$0170</code>, <code>next</code> reaches <code>$01A5</code>. Three individual steps show the
+  jump back to <code>$0171</code> via <code>$0010</code> and <code>$0011</code>. The handler uses POP HL
+  and JP HL. Both vibeEmu and BGB stop at <code>$0171</code> with <strong>F3</strong>.</li>
+<li>At <code>$0209</code>, <code>step</code> exposes <code>$020A</code> before interrupt entry. The next
+  step reaches <code>$0040</code>. After <code>finish</code>, check C to distinguish the two
+  visits to <code>$020A</code>. The interrupt increments it from 02 to 03.</li>
+</ul>
+<p>The <a href="../guide/">in-app guide</a> is available in <strong>Help → vibeEmu Help</strong>.</p>
+        <div class="source"><a class="arrow" href="https://github.com/vulcandth/vibeEmu/blob/main/docs/DEBUGGER.md">Read the source on GitHub <svg class="icon" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12h14m-6-6 6 6-6 6"/></svg></a><a href="#top">Back to top ↑</a></div>
+      </article>
+    </div>
+  </main>
+  <footer>
+    <div class="wrap">
+      <a class="brand" href="../"><img src="../assets/mark.png" width="32" height="32" alt="">vibeEmu</a>
+      <nav aria-label="Footer">
+        <a href="../about/">About</a>
+        <a href="https://github.com/vulcandth/vibeEmu/issues">Report a bug</a>
+        <a href="https://docs.rs/vibe-emu-core/">Rust API</a>
+        <a href="https://github.com/vulcandth/vibeEmu/blob/main/LICENSE">License</a>
+        <a href="https://github.com/vulcandth/vibeEmu">GitHub <svg class="icon" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 18 18 6M7 6h11v11"/></svg></a>
+      </nav>
+    </div>
+  </footer>
+  <dialog aria-labelledby="caption">
+    <div class="lightbox">
+      <div><p id="caption"></p><button aria-label="Previous screenshot" id="prev"><svg class="icon" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M19 12H5m6-6-6 6 6 6"/></svg></button><button aria-label="Next screenshot" id="next"><svg class="icon" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12h14m-6-6 6 6-6 6"/></svg></button><button aria-label="Close" id="close" autofocus><svg class="icon" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m5 5 14 14M5 19 19 5"/></svg></button></div>
+      <a id="full" title="Open original image"></a>
+    </div>
+  </dialog>
+</body>
+</html>

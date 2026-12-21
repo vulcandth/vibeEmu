@@ -1,0 +1,235 @@
+"""Compile the GitHub Pages branch from an adjacent checkout of vibeEmu."""
+import argparse
+from html import escape, unescape
+from pathlib import Path
+import re
+import shutil
+import struct
+
+import markdown
+import illustration
+from pages import BUILD, REPO, WEB, about, arrow, get, home, icon
+
+OUT = Path(__file__).resolve().parents[1] / "docs"
+GUIDES = {
+    "guide": ("User guide", "HELP", "Open a game, learn the controls, save your progress and use the desktop tools."),
+    "debugger": ("Debugger", "DEBUGGER", "Trace a ripple in Cloudrise from the Event Viewer to the Game Boy instruction that moved it."),
+    "saves": ("Save states", "SAVE_STATES", "Quick save, load and undo on desktop and Android. Learn how save states differ from battery saves."),
+    "technical": ("Technical reference", "DESKTOP", "Look up hardware models, keyboard shortcuts, link cable settings, file locations and the Rust API."),
+}
+TOP = [("", "Home"), ("guide", "User guide"), ("debugger", "Debugger"),
+       ("technical", "Technical"), ("about", "About")]
+
+
+def link(url):
+    """Keep guides local. Source links resolve against the docs folder on main."""
+    path, sep, anchor = url.partition("#")
+    for slug, (_, source, _) in GUIDES.items():
+        if path == f"{source}.md":
+            return f"../{slug}/" + sep + anchor
+    if path == "../get/":
+        return url
+    if path.startswith("../"):
+        dest = path.removeprefix("../")
+        if dest == "examples/cloudrise/":
+            return "../get/#cloudrise"
+        kind = "tree" if dest.endswith("/") else "blob"
+        return f"{REPO}/{kind}/main/{dest}{sep}{anchor}"
+    return url
+
+
+def md(source):
+    # Only parse Markdown from a reviewed checkout.
+    return markdown.markdown(source, extensions=["tables", "toc", "fenced_code", "sane_lists"])
+
+
+def write(name, data):
+    target = OUT / name
+    target.parent.mkdir(parents=True, exist_ok=True)
+    data = "\n".join(line.rstrip() for line in data.splitlines())
+    target.write_text(data.rstrip() + "\n", encoding="utf-8", newline="\n")
+
+
+def copy(source, dest):
+    path = OUT / dest
+    path.parent.mkdir(parents=True, exist_ok=True)
+    shutil.copyfile(source, path)
+
+
+def photo(repo, prefix):
+    def render(name, alt, eager=False):
+        source = repo / "docs/screenshots" / (name + ".png")
+        img = f"screens/{name}.png"
+        copy(source, img)
+        width, height = struct.unpack(">II", source.read_bytes()[16:24])
+        src = prefix + img
+        label = escape(alt)
+        lazy = "" if eager else ' loading="lazy"'
+        return (f'<a class="photo" href="{src}" aria-label="Enlarge image. {label}">'
+                f'<img src="{src}" alt="{label}" width="{width}" height="{height}"{lazy}>'
+                f'<span>{icon("zoom")}</span></a>')
+    return render
+
+
+def article(repo, slug, name, source):
+    shot = photo(repo, "../")
+    raw = (repo / f"docs/{source}.md").read_text(encoding="utf-8").split("\n", 1)[1]
+    if slug == "guide":
+        raw = raw.replace("Use the topic list above to browse.", "Open Help → vibeEmu Help in the app to browse topics.")
+        raw = re.sub(r"(?<=\w) > ", " → ", raw)
+        raw = ("New to vibeEmu? [Get the app and Cloudrise](../get/), then use the arrow keys to fly the balloon.\n\n"
+               + raw
+               .replace("### Picture size", "[All keyboard shortcuts](DESKTOP.md#default-controls)\n\n### Picture size")
+               .replace("### Quick save and undo", "[More about save states](SAVE_STATES.md)\n\n### Quick save and undo")
+               .replace("## The debugger", "## The debugger\n\n[Try the Cloudrise walkthrough](DEBUGGER.md)"))
+    if slug == "debugger":
+        raw = raw.replace("### Running and paused views", "## Running and paused views")
+        raw = raw.replace("## Trace the water effect", "![Cloudrise in the Develop workspace](screenshots/develop.png)\n\n## Trace the water effect")
+    if slug == "technical":
+        core = (repo / "crates/vibe-emu-core/README.md").read_text(encoding="utf-8")
+        example = re.search(r"```toml.*?```rust.*?\n```", core, re.S)[0]
+        example = example.replace("## Run a frame", "### Run a frame")
+        raw += f"""
+
+## Rust library
+
+[vibe-emu-core](https://crates.io/crates/vibe-emu-core) runs with the Rust standard library alone.
+The host application provides input, display, audio output and real-time pacing.
+See the [API documentation](https://docs.rs/vibe-emu-core/) and [core guide](../crates/vibe-emu-core/README.md).
+
+{example}
+
+## Testing and accuracy
+
+The [test report](../TEST_STATUS.md) describes which ROMs the emulator passes
+and where it still falls short. Even a passing test can miss hardware behavior.
+See [how to run the tests]({BUILD}#running-tests) and [performance measurements](../docs/PERFORMANCE.md).
+"""
+    html = md(raw)
+    html = re.sub(r'href="([^"]+)"', lambda m: f'href="{link(m[1])}"', html)
+    html = re.sub(r'<img alt="([^"]+)" src="screenshots/([\w-]+)\.png" />',
+                  lambda m: shot(m[2], unescape(m[1])), html)
+    html = re.sub(r'<a href="screenshots/([\w-]+)\.png">',
+                  lambda m: f'<a class="inspect" href="../screens/{m[1]}.png">', html)
+    for filename in re.findall(r'href="../screens/([\w-]+\.png)"', html):
+        copy(repo / "docs/screenshots" / filename, "screens/" + filename)
+    html = html.replace("<table>", '<div class="table" role="region" aria-label="Reference table" tabindex="0"><table>').replace("</table>", "</table></div>")
+    headings = re.findall(r'<h([23]) id="([^"]+)">(.+?)</h\1>', html)
+    topics = "".join(f'<li class="level-{level}"><a href="#{id_}">{title}</a></li>\n'
+                     for level, id_, title in headings)
+    links = "".join(f'<li><a href="../{path}/">{title}</a></li>'
+                    for path, (title, _, _) in GUIDES.items() if path != slug)
+    return f"""
+    <div class="wrap manual">
+      <aside>
+        <details open>
+          <summary>On this page {icon("down")}</summary>
+          <nav aria-label="Page sections">
+            <label class="filter" hidden>{icon("search")}<input type="search" aria-label="Filter topics" placeholder="Filter topics"></label>
+            <p class="empty" hidden>No matching topics</p>
+            <ul class="topics">{topics}</ul>
+          </nav>
+          <nav aria-label="More guides"><ul>{links}</ul></nav>
+        </details>
+      </aside>
+      <article class="text">
+        <h1>{name}</h1>
+        {html}
+        <div class="source">{arrow(f"{REPO}/blob/main/docs/{source}.md", "Read the source on GitHub")}<a href="#top">Back to top ↑</a></div>
+      </article>
+    </div>"""
+
+
+def page(slug, name, description, content):
+    error = slug == "404"
+    root = "/vibeEmu/" if error else ("../" if slug else "./")
+    path = slug + "/" if slug else ""
+    title = (name + " · vibeEmu") if name else "vibeEmu · Game Boy and Game Boy Color emulator"
+    current = "guide" if slug == "saves" else slug
+    nav = []
+    for destination, label in TOP:
+        active = ' aria-current="page"' if destination == current else ""
+        nav.append(f'<a href="{root}{destination + "/" if destination else ""}"{active}>{label}</a>')
+    canonical = '<meta name="robots" content="noindex">' if error else f'<link rel="canonical" href="{WEB}{path}">'
+    script = f'<script type="module" src="{root}assets/downloads.js"></script>' if slug == "get" else ""
+    active = ' aria-current="page"' if slug == "get" else ""
+    write("404.html" if error else path + "index.html", f"""<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>{escape(title)}</title>
+  <meta name="description" content="{escape(description)}">
+  <meta name="theme-color" content="#fffaf5">
+  <meta property="og:title" content="{escape(title)}">
+  <meta property="og:description" content="{escape(description)}">
+  <meta property="og:image" content="{WEB}screens/develop.png">
+  {canonical}
+  <link rel="icon" type="image/png" href="{root}assets/favicon.png">
+  <link rel="preload" as="font" href="{root}assets/dm-sans.woff2" type="font/woff2" crossorigin>
+  <link rel="stylesheet" href="{root}assets/site.css">
+  <script src="{root}assets/site.js" defer></script>
+  {script}
+</head>
+<body id="top">
+  <a class="skip" href="#main">Skip to content</a>
+  <header>
+    <div class="wrap bar">
+      <a class="brand" href="{root}"><img src="{root}assets/mark.png" width="39" height="39" alt="">vibeEmu</a>
+      <nav id="navigation" aria-label="Main">
+        {"".join(nav)}
+        <a href="{REPO}">GitHub {icon("away")}</a>
+      </nav>
+      <a class="button small" href="{root}get/"{active}>{icon("save")} Get vibeEmu</a>
+      <button class="menu" hidden aria-expanded="false" aria-controls="navigation" aria-label="Menu">{icon("menu")}{icon("close")}</button>
+    </div>
+  </header>
+  <main id="main">{content}
+  </main>
+  <footer>
+    <div class="wrap">
+      <a class="brand" href="{root}"><img src="{root}assets/mark.png" width="32" height="32" alt="">vibeEmu</a>
+      <nav aria-label="Footer">
+        <a href="{root}about/">About</a>
+        <a href="{REPO}/issues">Report a bug</a>
+        <a href="https://docs.rs/vibe-emu-core/">Rust API</a>
+        <a href="{REPO}/blob/main/LICENSE">License</a>
+        <a href="{REPO}">GitHub {icon("away")}</a>
+      </nav>
+    </div>
+  </footer>
+  <dialog aria-labelledby="caption">
+    <div class="lightbox">
+      <div><p id="caption"></p><button aria-label="Previous screenshot" id="prev">{icon("prev")}</button><button aria-label="Next screenshot" id="next">{icon("next")}</button><button aria-label="Close" id="close" autofocus>{icon("close")}</button></div>
+      <a id="full" title="Open original image"></a>
+    </div>
+  </dialog>
+</body>
+</html>""")
+
+
+def build(repo):
+    illustration.build(repo, OUT / "assets")
+    copy(repo / "gfx/app_icons/png/128x128.png", "assets/mark.png")
+    copy(repo / "gfx/app_icons/png/32x32.png", "assets/favicon.png")
+    copy(repo / "LICENSE", "cloudrise/LICENSE.txt")
+    (OUT / ".nojekyll").touch()
+    for suffix in ["gb", "sym"]:
+        filename = f"Cloudrise.{suffix}"
+        copy(repo / "examples/cloudrise" / filename, "cloudrise/" + filename)
+    source = (repo / "README.md").read_text(encoding="utf-8")
+    note = source.split("## About the project\n", 1)[1].split("<!-- about-page-excerpt:end -->", 1)[0]
+    note = re.sub(r"^> ?", "", note, flags=re.M).replace("<!-- about-page-excerpt:start -->", "")
+    page("", "", "A Game Boy and Game Boy Color emulator for desktop and Android with a debugger, Event Viewer, profiler and original demo.", home(photo(repo, "")))
+    page("get", "Get vibeEmu", "Build vibeEmu for your platform and download Cloudrise, an original Game Boy demo with RGBDS symbols.", get(photo(repo, "../")))
+    page("about", "About the project", "A note from Vulcandth about vibe coding, learning Rust and the people who inspired vibeEmu.", about(md(note)))
+    for slug, (title, source, description) in GUIDES.items():
+        page(slug, title, description, article(repo, slug, title, source))
+    page("404", "Page not found", "This page could not be found.",
+         f'<section class="wrap narrow"><h1>Page not found</h1>{arrow("/vibeEmu/", "Back to vibeEmu")}</section>')
+
+
+if __name__ == "__main__":
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("repository", type=Path, help="Path to the main branch checkout")
+    build(parser.parse_args().repository.resolve())

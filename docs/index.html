@@ -1,0 +1,140 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>vibeEmu · Game Boy and Game Boy Color emulator</title>
+  <meta name="description" content="A Game Boy and Game Boy Color emulator for desktop and Android with a debugger, Event Viewer, profiler and original demo.">
+  <meta name="theme-color" content="#fffaf5">
+  <meta property="og:title" content="vibeEmu · Game Boy and Game Boy Color emulator">
+  <meta property="og:description" content="A Game Boy and Game Boy Color emulator for desktop and Android with a debugger, Event Viewer, profiler and original demo.">
+  <meta property="og:image" content="https://vulcandth.github.io/vibeEmu/screens/develop.png">
+  <link rel="canonical" href="https://vulcandth.github.io/vibeEmu/">
+  <link rel="icon" type="image/png" href="./assets/favicon.png">
+  <link rel="preload" as="font" href="./assets/dm-sans.woff2" type="font/woff2" crossorigin>
+  <link rel="stylesheet" href="./assets/site.css">
+  <script src="./assets/site.js" defer></script>
+
+</head>
+<body id="top">
+  <a class="skip" href="#main">Skip to content</a>
+  <header>
+    <div class="wrap bar">
+      <a class="brand" href="./"><img src="./assets/mark.png" width="39" height="39" alt="">vibeEmu</a>
+      <nav id="navigation" aria-label="Main">
+        <a href="./" aria-current="page">Home</a><a href="./guide/">User guide</a><a href="./debugger/">Debugger</a><a href="./technical/">Technical</a><a href="./about/">About</a>
+        <a href="https://github.com/vulcandth/vibeEmu">GitHub <svg class="icon" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 18 18 6M7 6h11v11"/></svg></a>
+      </nav>
+      <a class="button small" href="./get/"><svg class="icon" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3v12m-5-5 5 5 5-5M4 15v5h16v-5"/></svg> Get vibeEmu</a>
+      <button class="menu" hidden aria-expanded="false" aria-controls="navigation" aria-label="Menu"><svg class="icon" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 6h18M3 12h18M3 18h18"/></svg><svg class="icon" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m5 5 14 14M5 19 19 5"/></svg></button>
+    </div>
+  </header>
+  <main id="main">
+    <section class="hero">
+      <div class="wrap">
+        <h1><img src="assets/title.svg" alt="vibeEmu" width="246" height="45"></h1>
+        <p>A Game Boy and Game Boy Color emulator for desktop and Android.</p>
+        <div class="actions">
+          <a class="button" href="get/"><svg class="icon" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3v12m-5-5 5 5 5-5M4 15v5h16v-5"/></svg> Get vibeEmu</a>
+          <a class="button secondary" href="guide/"><svg class="icon" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 6C8 4 5 4 2 4v15c3 0 6 0 10 2 4-2 7-2 10-2V4c-3 0-6 0-10 2zm0 0v15"/></svg> User guide</a>
+        </div>
+      </div>
+    </section>
+    <section class="wrap showcase" id="screenshots" aria-labelledby="gallery-title">
+      <div class="section-head">
+        <h2 id="gallery-title">Screenshots</h2>
+        <nav class="choices" aria-label="Screenshot categories"><a href="#view-0" id="tab-0">Play</a><a href="#view-1" id="tab-1">Debugger</a><a href="#view-2" id="tab-2">Event Viewer</a><a href="#view-3" id="tab-3">Profiler</a><a href="#view-4" id="tab-4">Video</a><a href="#view-5" id="tab-5">Sound</a><a href="#view-6" id="tab-6">Save states</a></nav>
+      </div>
+
+        <section class="slide" id="view-0">
+          <div class="visual set-play"><a class="photo" href="screens/play.png" aria-label="Enlarge image. Cloudrise running in color"><img src="screens/play.png" alt="Cloudrise running in color" width="320" height="336"><span><svg class="icon" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 4H4v5M15 4h5v5M4 15v5h5M20 15v5h-5"/></svg></span></a><a class="photo" href="screens/play-dmg.png" aria-label="Enlarge image. Cloudrise on the original Game Boy"><img src="screens/play-dmg.png" alt="Cloudrise on the original Game Boy" width="320" height="336"><span><svg class="icon" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 4H4v5M15 4h5v5M4 15v5h5M20 15v5h-5"/></svg></span></a></div>
+          <div class="description">
+            <h3>A window just for the game</h3>
+            <p>Steer the balloon in Cloudrise. Switch between Game Boy Color and the four shades of the original Game Boy, or hide the menus for a picture-only window.</p>
+            <a class="arrow" href="guide/#default-controls">Player controls <svg class="icon" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12h14m-6-6 6 6-6 6"/></svg></a>
+          </div>
+        </section>
+        <section class="slide" id="view-1">
+          <div class="visual set-develop"><a class="photo" href="screens/develop.png" aria-label="Enlarge image. The debugger with Cloudrise paused in Flight, CPU registers, memory and game preview"><img src="screens/develop.png" alt="The debugger with Cloudrise paused in Flight, CPU registers, memory and game preview" width="1100" height="760" loading="lazy"><span><svg class="icon" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 4H4v5M15 4h5v5M4 15v5h5M20 15v5h-5"/></svg></span></a></div>
+          <div class="description">
+            <h3>Step through a frame</h3>
+            <p>Pause on a named routine, follow a call or watch a byte change. Keep the game beside the code, or move an inspector to a second display.</p>
+            <a class="arrow" href="debugger/">Open the debugger <svg class="icon" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12h14m-6-6 6 6-6 6"/></svg></a>
+          </div>
+        </section>
+        <section class="slide" id="view-2">
+          <div class="visual set-event-scroll"><a class="photo" href="screens/event-scroll.png" aria-label="Enlarge image. The selected scroll write in the Event Viewer"><img src="screens/event-scroll.png" alt="The selected scroll write in the Event Viewer" width="1100" height="760" loading="lazy"><span><svg class="icon" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 4H4v5M15 4h5v5M4 15v5h5M20 15v5h-5"/></svg></span></a></div>
+          <div class="description">
+            <h3>Follow a ripple</h3>
+            <p>Pick a line on the water to find the scroll write that moved it. Jump from the event to the instruction and stop there on the next frame.</p>
+            <a class="arrow" href="debugger/#trace-the-water-effect">Trace the water effect <svg class="icon" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12h14m-6-6 6 6-6 6"/></svg></a>
+          </div>
+        </section>
+        <section class="slide" id="view-3">
+          <div class="visual set-profiler"><a class="photo" href="screens/profiler.png" aria-label="Enlarge image. Cloudrise routines ranked by time in the Profiler"><img src="screens/profiler.png" alt="Cloudrise routines ranked by time in the Profiler" width="1100" height="760" loading="lazy"><span><svg class="icon" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 4H4v5M15 4h5v5M4 15v5h5M20 15v5h-5"/></svg></span></a></div>
+          <div class="description">
+            <h3>Where did the frame go?</h3>
+            <p>Record one frame, compare routine costs and see which instructions take the most time. The walkthrough measures each call to Cloudrise’s Ripple routine.</p>
+            <a class="arrow" href="debugger/#measure-a-routine">Measure a routine <svg class="icon" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12h14m-6-6 6 6-6 6"/></svg></a>
+          </div>
+        </section>
+        <section class="slide" id="view-4">
+          <div class="visual set-video-map"><a class="photo" href="screens/video-map.png" aria-label="Enlarge image. The lighthouse tile selected on the background map"><img src="screens/video-map.png" alt="The lighthouse tile selected on the background map" width="1100" height="760" loading="lazy"><span><svg class="icon" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 4H4v5M15 4h5v5M4 15v5h5M20 15v5h-5"/></svg></span></a></div>
+          <div class="description">
+            <h3>Find the lighthouse tile</h3>
+            <p>Select a point on the map to find its tile and palette. Pick a sprite in the game preview to see its position, attributes and graphics.</p>
+            <a class="arrow" href="debugger/#follow-a-tile-or-sprite">Inspect tiles and sprites <svg class="icon" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12h14m-6-6 6 6-6 6"/></svg></a>
+          </div>
+        </section>
+        <section class="slide" id="view-5">
+          <div class="visual set-sound"><a class="photo" href="screens/sound.png" aria-label="Enlarge image. The four sound channels while Cloudrise plays"><img src="screens/sound.png" alt="The four sound channels while Cloudrise plays" width="760" height="510" loading="lazy"><span><svg class="icon" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 4H4v5M15 4h5v5M4 15v5h5M20 15v5h-5"/></svg></span></a></div>
+          <div class="description">
+            <h3>Listen to one channel</h3>
+            <p>Isolate the melody or the percussion. Freeze the four waveforms to compare samples while the game keeps playing.</p>
+            <a class="arrow" href="debugger/#listen-to-one-sound-channel">Explore the Sound Viewer <svg class="icon" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12h14m-6-6 6 6-6 6"/></svg></a>
+          </div>
+        </section>
+        <section class="slide" id="view-6">
+          <div class="visual set-save-states"><a class="photo" href="screens/save-states.png" aria-label="Enlarge image. Desktop save state slots"><img src="screens/save-states.png" alt="Desktop save state slots" width="584" height="510" loading="lazy"><span><svg class="icon" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 4H4v5M15 4h5v5M4 15v5h5M20 15v5h-5"/></svg></span></a><a class="photo" href="screens/save-states-android-resume.png" aria-label="Enlarge image. Resume options on Android"><img src="screens/save-states-android-resume.png" alt="Resume options on Android" width="1080" height="2400" loading="lazy"><span><svg class="icon" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 4H4v5M15 4h5v5M4 15v5h5M20 15v5h-5"/></svg></span></a></div>
+          <div class="description">
+            <h3>Return to the same moment</h3>
+            <p>Save a checkpoint, try a different route and undo a load if you change your mind. On Android, choose where to resume when you open the game.</p>
+            <a class="arrow" href="saves/">Manage save states <svg class="icon" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12h14m-6-6 6 6-6 6"/></svg></a>
+          </div>
+        </section>
+    </section>
+    <section class="story">
+      <div class="wrap">
+        <div>
+          <h2>About the project</h2>
+          <p>Vulcandth built vibeEmu as a personal experiment in vibe coding, to learn Rust and explore how AI handles emulator development.</p>
+          <a class="arrow" href="about/">Read the author’s note <svg class="icon" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12h14m-6-6 6 6-6 6"/></svg></a>
+        </div>
+        <div>
+          <h3>More emulators to try</h3>
+          <p>The people behind these emulators have spent years studying the hardware. Their work helped make this project possible.</p>
+          <ul class="peers"><li><a href="https://sameboy.github.io/">SameBoy <svg class="icon" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 18 18 6M7 6h11v11"/></svg></a></li><li><a href="https://bgb.bircd.org/">BGB <svg class="icon" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 18 18 6M7 6h11v11"/></svg></a></li><li><a href="https://mgba.io/">mGBA <svg class="icon" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 18 18 6M7 6h11v11"/></svg></a></li><li><a href="https://emulicious.net/">Emulicious <svg class="icon" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 18 18 6M7 6h11v11"/></svg></a></li></ul>
+        </div>
+      </div>
+    </section>
+  </main>
+  <footer>
+    <div class="wrap">
+      <a class="brand" href="./"><img src="./assets/mark.png" width="32" height="32" alt="">vibeEmu</a>
+      <nav aria-label="Footer">
+        <a href="./about/">About</a>
+        <a href="https://github.com/vulcandth/vibeEmu/issues">Report a bug</a>
+        <a href="https://docs.rs/vibe-emu-core/">Rust API</a>
+        <a href="https://github.com/vulcandth/vibeEmu/blob/main/LICENSE">License</a>
+        <a href="https://github.com/vulcandth/vibeEmu">GitHub <svg class="icon" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 18 18 6M7 6h11v11"/></svg></a>
+      </nav>
+    </div>
+  </footer>
+  <dialog aria-labelledby="caption">
+    <div class="lightbox">
+      <div><p id="caption"></p><button aria-label="Previous screenshot" id="prev"><svg class="icon" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M19 12H5m6-6-6 6 6 6"/></svg></button><button aria-label="Next screenshot" id="next"><svg class="icon" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12h14m-6-6 6 6-6 6"/></svg></button><button aria-label="Close" id="close" autofocus><svg class="icon" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m5 5 14 14M5 19 19 5"/></svg></button></div>
+      <a id="full" title="Open original image"></a>
+    </div>
+  </dialog>
+</body>
+</html>

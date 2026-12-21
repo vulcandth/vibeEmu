@@ -1,0 +1,447 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>User guide · vibeEmu</title>
+  <meta name="description" content="Open a game, learn the controls, save your progress and use the desktop tools.">
+  <meta name="theme-color" content="#fffaf5">
+  <meta property="og:title" content="User guide · vibeEmu">
+  <meta property="og:description" content="Open a game, learn the controls, save your progress and use the desktop tools.">
+  <meta property="og:image" content="https://vulcandth.github.io/vibeEmu/screens/develop.png">
+  <link rel="canonical" href="https://vulcandth.github.io/vibeEmu/guide/">
+  <link rel="icon" type="image/png" href="../assets/favicon.png">
+  <link rel="preload" as="font" href="../assets/dm-sans.woff2" type="font/woff2" crossorigin>
+  <link rel="stylesheet" href="../assets/site.css">
+  <script src="../assets/site.js" defer></script>
+
+</head>
+<body id="top">
+  <a class="skip" href="#main">Skip to content</a>
+  <header>
+    <div class="wrap bar">
+      <a class="brand" href="../"><img src="../assets/mark.png" width="39" height="39" alt="">vibeEmu</a>
+      <nav id="navigation" aria-label="Main">
+        <a href="../">Home</a><a href="../guide/" aria-current="page">User guide</a><a href="../debugger/">Debugger</a><a href="../technical/">Technical</a><a href="../about/">About</a>
+        <a href="https://github.com/vulcandth/vibeEmu">GitHub <svg class="icon" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 18 18 6M7 6h11v11"/></svg></a>
+      </nav>
+      <a class="button small" href="../get/"><svg class="icon" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3v12m-5-5 5 5 5-5M4 15v5h16v-5"/></svg> Get vibeEmu</a>
+      <button class="menu" hidden aria-expanded="false" aria-controls="navigation" aria-label="Menu"><svg class="icon" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 6h18M3 12h18M3 18h18"/></svg><svg class="icon" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m5 5 14 14M5 19 19 5"/></svg></button>
+    </div>
+  </header>
+  <main id="main">
+    <div class="wrap manual">
+      <aside>
+        <details open>
+          <summary>On this page <svg class="icon" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg></summary>
+          <nav aria-label="Page sections">
+            <label class="filter" hidden><svg class="icon" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M10 3a7 7 0 1 0 0 14 7 7 0 1 0 0-14m5 12 6 6"/></svg><input type="search" aria-label="Filter topics" placeholder="Filter topics"></label>
+            <p class="empty" hidden>No matching topics</p>
+            <ul class="topics"><li class="level-2"><a href="#playing-a-game">Playing a game</a></li>
+<li class="level-3"><a href="#default-controls">Default controls</a></li>
+<li class="level-3"><a href="#picture-size">Picture size</a></li>
+<li class="level-3"><a href="#playback-speed">Playback speed</a></li>
+<li class="level-3"><a href="#screenshots">Screenshots</a></li>
+<li class="level-3"><a href="#finding-help">Finding help</a></li>
+<li class="level-2"><a href="#saving-and-restoring">Saving and restoring</a></li>
+<li class="level-3"><a href="#quick-save-and-undo">Quick save and undo</a></li>
+<li class="level-3"><a href="#keeping-a-copy">Keeping a copy</a></li>
+<li class="level-2"><a href="#settings-and-peripherals">Settings and peripherals</a></li>
+<li class="level-3"><a href="#choosing-hardware">Choosing hardware</a></li>
+<li class="level-3"><a href="#connecting-devices">Connecting devices</a></li>
+<li class="level-2"><a href="#the-debugger">The debugger</a></li>
+<li class="level-3"><a href="#inspecting-a-running-game">Inspecting a running game</a></li>
+<li class="level-3"><a href="#stepping-and-breakpoints">Stepping and breakpoints</a></li>
+<li class="level-3"><a href="#conditional-breakpoints">Conditional breakpoints</a></li>
+<li class="level-3"><a href="#exceptions">Exceptions</a></li>
+<li class="level-3"><a href="#addresses-and-symbols">Addresses and symbols</a></li>
+<li class="level-2"><a href="#memory-and-watchpoints">Memory and watchpoints</a></li>
+<li class="level-3"><a href="#code-and-data">Code and data</a></li>
+<li class="level-3"><a href="#catching-a-write">Catching a write</a></li>
+<li class="level-2"><a href="#video-memory">Video memory</a></li>
+<li class="level-3"><a href="#maps-and-tiles">Maps and tiles</a></li>
+<li class="level-3"><a href="#sprites-and-palettes">Sprites and palettes</a></li>
+<li class="level-2"><a href="#sound-viewer">Sound Viewer</a></li>
+<li class="level-3"><a href="#listening-to-a-channel">Listening to a channel</a></li>
+<li class="level-3"><a href="#comparing-samples">Comparing samples</a></li>
+<li class="level-2"><a href="#event-viewer">Event Viewer</a></li>
+<li class="level-3"><a href="#tracing-a-change">Tracing a change</a></li>
+<li class="level-3"><a href="#measuring-time-between-events">Measuring time between events</a></li>
+<li class="level-3"><a href="#recording-events">Recording events</a></li>
+<li class="level-3"><a href="#reading-the-chart">Reading the chart</a></li>
+<li class="level-2"><a href="#profiler">Profiler</a></li>
+<li class="level-3"><a href="#where-time-went">Where time went</a></li>
+<li class="level-3"><a href="#inspecting-one-routine">Inspecting one routine</a></li>
+<li class="level-2"><a href="#timing-intervals">Timing intervals</a></li>
+<li class="level-3"><a href="#measuring-a-loop">Measuring a loop</a></li>
+</ul>
+          </nav>
+          <nav aria-label="More guides"><ul><li><a href="../debugger/">Debugger</a></li><li><a href="../saves/">Save states</a></li><li><a href="../technical/">Technical reference</a></li></ul></nav>
+        </details>
+      </aside>
+      <article class="text">
+        <h1>User guide</h1>
+        <p>New to vibeEmu? <a href="../get/">Get the app and Cloudrise</a>, then use the arrow keys to fly the balloon.</p>
+<h2 id="playing-a-game">Playing a game</h2>
+<p>Choose File → Open ROM or drop a .gb or .gbc file onto the player. To keep a
+favorite within reach, open File → Recent ROMs and choose Pin ROM.</p>
+<h3 id="default-controls">Default controls</h3>
+<p>Use the arrow keys to move. A and S press the Game Boy’s A and B buttons.
+Press Enter for Start and Tab for Select. Hold Space to fast-forward.
+Press P to pause or resume and F12 to save a picture.</p>
+<p>In an ordinary window, Escape opens the game menu unless you assigned
+it to Quit. Escape closes an open menu first. Open Help → Controls to
+check your bindings, change a key or see the application shortcuts.
+Select a binding and press a new key. If it’s taken, you can swap the two
+keys. Choose Unbind to clear a binding or Escape to cancel. For Quit,
+choose Use Escape to quit if you want Escape to close the app.</p>
+<p>On Windows and Linux, F10 opens File. Press Alt with the first letter
+of a menu to open it directly. Up and Down follow the commands, including
+rows that start outside the window. Right enters a submenu and Left
+returns to its parent. Otherwise Left and Right switch menus. Press Enter
+to choose a command or Escape to close the menu. On Mac use the system
+menu bar.</p>
+<p><a href="../technical/#default-controls">All keyboard shortcuts</a></p>
+<h3 id="picture-size">Picture size</h3>
+<p>View → Window scale picks an integer multiple of the original picture.
+For a larger picture, try Fit to screen or Fullscreen. On Mac, use
+View → Enter Full Screen or Control+Command+F on the active window.
+Press Escape to leave fullscreen, even if Escape is bound to Quit.
+Hide the status bar from View.</p>
+<p>For a window the size of the picture, choose View → Picture only or
+press Ctrl+3 (Command+3 on Mac). Right-click the picture or press Escape
+to bring the bars back. The player remembers your status bar preference.</p>
+<h3 id="playback-speed">Playback speed</h3>
+<p>In Settings → General, set Normal speed and Fast-forward separately.
+Hold Space for fast-forward and release it to return to normal speed.
+The default is 200% (twice normal). Choose Unlimited to run as fast as
+your computer allows. Clear it to use your previous limit again.</p>
+<p>The status bar shows the target speed or Max. FPS counts emulated
+frames, including those between screen updates. Hover over FPS to see
+the measured speed. The screen shows the latest picture. Sound output
+is muted during fast-forward or when normal speed differs from 100%.</p>
+<h3 id="screenshots">Screenshots</h3>
+<p>Press F12 or choose Tools → Capture screenshot to save a PNG at the
+original resolution. The picture includes the Super Game Boy border
+when shown. Window scaling, filters and menus stay out of the PNG.</p>
+<p>By default, pictures go in a screenshots folder next to the ROM.
+Hover over Screenshot saved in the status bar to see the path or click
+it to copy the path. Settings → Capture shows the most recent path for
+this game and lets you choose another folder. Picture only stays clear
+while you take a screenshot.</p>
+<h3 id="finding-help">Finding help</h3>
+<p>Open Help → vibeEmu Help in the app to browse topics. Find searches every topic. Press
+Ctrl+F (Command+F on Mac) to search, Enter for the next match, Shift+Enter
+for the previous one and Escape to dismiss the search bar.</p>
+<p>Help → Third-party licenses works offline. Find the package name and use
+License text to skip past the list of packages. Copy all copies the entire
+report. F3 and Shift+F3 move between matches while Find is open.</p>
+<h2 id="saving-and-restoring">Saving and restoring</h2>
+<p>Games with battery-backed memory can save their own progress in a .sav
+file. A save state captures the entire machine, including the cartridge
+RAM and clock. Loading one rewinds both. Back up your .sav file first if
+you want to keep later progress in the game.</p>
+<p><a href="../saves/">More about save states</a></p>
+<h3 id="quick-save-and-undo">Quick save and undo</h3>
+<p>F5 saves to Quick. Shift+F5 loads it. Use States → Undo load to return to
+the moment before the last load. Repeat to swap between those two moments.
+The Recovery slot survives a restart and changes on the next successful load.</p>
+<h3 id="keeping-a-copy">Keeping a copy</h3>
+<p>Open States → Save states for ten numbered slots. Export writes the current
+machine to a .vstate file. Import loads one. Use the same ROM bytes and a
+compatible machine configuration. For other emulators, use the game’s .sav
+file instead.</p>
+<p>Disconnect external link cable or Mobile Adapter sessions before saving or
+loading. Restoring one side cannot rewind the other device.</p>
+<h2 id="settings-and-peripherals">Settings and peripherals</h2>
+<p>Open Settings from Tools, or from the vibeEmu menu on a Mac. Use the
+search field to narrow the list of settings. General includes the theme
+and emulation speed. Controls lists the current keyboard assignments.</p>
+<h3 id="choosing-hardware">Choosing hardware</h3>
+<p>Use Emulation → System &amp; Boot to choose a model and boot ROM. If a game
+is open, save your progress first and choose Apply and reload ROM.
+Discard changes returns to the settings the game started with.</p>
+<h3 id="connecting-devices">Connecting devices</h3>
+<p>Open Tools → Peripherals to select a serial device. For a network link,
+start the listening end first and connect the other emulator to the same
+address and port. Use 127.0.0.1 for two copies on one computer. Choose None
+when finished.</p>
+<h2 id="the-debugger">The debugger</h2>
+<p><a href="../debugger/">Try the Cloudrise walkthrough</a></p>
+<p>Choose View → Develop for a docked workspace. Drag a tab onto a tab
+bar to reorder it, into the middle of a panel to group them, or to an
+edge to split the panel. Release outside the dock to cancel.</p>
+<p>Right-click a tab to move, split, group or open it in a separate window.
+Double-click to maximize it. Restore layout brings the other panels back.
+View → Develop panels reopens a closed panel.</p>
+<p>In Play, Tools opens each inspector in its own window. Following a link
+to code or memory keeps the player at its current size. Dock in Develop
+switches to the workspace. Closing a floating tool returns it to its
+former group if the neighboring panels are still there.</p>
+<h3 id="inspecting-a-running-game">Inspecting a running game</h3>
+<p>Opening a tool leaves the game running. The disassembly holds the last
+stopped instruction, or the first sample if you opened it during play.
+Registers, stack, memory, video and sound keep updating. Event Viewer
+follows the game in Live mode. Press F9 to pause and refresh the listing.</p>
+<p>After a breakpoint, watchpoint, step or completed recording, click the
+picture in Play or Game preview to continue. Right-click for the menu.
+If you paused the game yourself, click Paused or press P or F9 to resume.
+A locked CPU needs a reset or jump.</p>
+<p>Right-click the Game preview tab and choose Open in separate window.
+The preview starts at the player’s scale and accepts game keys when
+focused. Use F11 (Control+Command+F on Mac) or double-click the picture
+to fill the screen. Escape restores the preview. The main window keeps
+its size.</p>
+<p>With automatic pause enabled, moving between vibeEmu windows keeps
+the game running. Switching to another app suspends a recording or
+run without losing its progress. A manual pause stays in effect.</p>
+<h3 id="stepping-and-breakpoints">Stepping and breakpoints</h3>
+<p>P and F12 also work from a debugger window. If you change those keys,
+use your bindings here too. A text field keeps its typing keys, and a
+focused list keeps its navigation keys.</p>
+<p>F9 pauses or resumes. F7 steps one instruction, including any interrupt
+entry it triggers. If the CPU is asleep, F7 waits up to one frame for
+it to wake. Shift+F7 runs to the next display frame.</p>
+<p>F3 steps over CALL and RST, including recursive calls. F8 steps out of
+the current routine. Both honor breakpoints along the way. F9 pauses
+a run if the routine never returns.</p>
+<p>Global labels start at the left edge. A small indent marks local labels.
+Select an instruction below a label. F2 toggles its breakpoint.
+F4 runs to the cursor. Starting on a breakpoint allows that instruction
+to run once. Shift+F4 runs to the cursor ignoring other breaks.
+Shift+F9 ignores all breakpoints, watchpoints and exception checks
+for this run. A CPU lockup still stops.</p>
+<p>F6 jumps to the cursor without running the code in between. Shift+F6
+also pushes the current PC as a return address. Keep two bytes of work
+or high RAM free below SP. Ctrl+F8 (Command+F8 on Mac) pops a return
+address and jumps to it. A direct jump releases HALT, STOP or a lockup.</p>
+<h3 id="conditional-breakpoints">Conditional breakpoints</h3>
+<p>Select an instruction and press Shift+F2. The if button in the breakpoint
+list opens the same editor. A condition is evaluated before execution.
+For example, LY = #123 &amp;&amp; A &amp; $03 = 1 checks line 123 and two bits of A.
+Leave the field blank to stop on every visit. Editing a disabled
+breakpoint keeps it disabled.</p>
+<p>Compare an 8-bit register, a register pair, SP, PC, IME, an I/O name
+or a byte such as [$C000] or [HL] against a constant. Use =, ==, !=,
+&lt;, &lt;=, &gt; or &gt;=. A single &amp; masks bits before comparison. Join tests
+with &amp;&amp;. Numbers are hexadecimal unless you start them with # for
+decimal. Reading a byte this way does not trigger a watchpoint.</p>
+<h3 id="exceptions">Exceptions</h3>
+<p>Choose Debug → Exceptions or Settings → Exceptions to pause on a
+hardware event. Enable just the checks you need. The settings apply
+across games. Click the stop message to return to these settings.
+Right-click the message to disable just the check that fired, inspect
+its address or copy the details. Disable all turns off every check.</p>
+<p>Try LD B,B ($40) to stop at markers in your source. The debugger shows
+the instruction that triggered a check with ! and the current PC with &gt;.
+For a blocked access, the reported byte is the value on the bus. A
+blocked write can leave the destination unchanged.</p>
+<p>The uninitialized RAM check watches individual bytes of work RAM,
+high RAM and sprite memory. Enable it before opening the ROM or reset
+to start tracking. Reset again after restoring a save state.</p>
+<p>An invalid opcode locks the CPU even with its check off. Enabling the
+check opens the debugger at the fault. Reset to start over, or correct
+the code and jump back to the instruction to try it again.</p>
+<h3 id="addresses-and-symbols">Addresses and symbols</h3>
+<p>With a debugger tool open, press Ctrl+G (Command+G on Mac) to pause
+and go to an address or RGBDS symbol. Press Enter to visit it.
+Use 02:4005 for a particular ROM bank or *:4005 for any bank.
+Use Up and Down to select instructions. Enter or Right follows a code or
+data operand. Left returns to the previous address. Home and End jump
+to the ends of the listing. Escape releases the keyboard.</p>
+<p>Choose Columns above the listing or in Settings → Developer to hide the
+address, bank prefix, instruction bytes or value hints. The other columns
+move left to use the space. Hover over a paused instruction to check its
+address and bytes. Show all restores the defaults in every window.</p>
+<p>Keep a .sym file beside the ROM with the same base name. After rebuilding,
+use Debug → Reload symbols.</p>
+<h2 id="memory-and-watchpoints">Memory and watchpoints</h2>
+<p>Open the Memory panel in Develop. Ctrl+F (Command+F on Mac) opens its
+search. Pause the machine before editing. Double-click a byte to enter a
+hexadecimal value, then press Enter to apply it or Escape to cancel.</p>
+<p>Click a byte to use the arrow keys. Home and End move within the row.
+Page Up and Page Down keep the same column. Enter edits the selected
+byte while paused.</p>
+<p>Drag across bytes or hold Shift while clicking or navigating to select
+a range. Ctrl+C (Command+C on Mac) copies the bytes in address order.
+Right-click and choose Copy as text for printable ASCII. Periods stand
+in for nonprinting bytes. Watch uses the whole selection.</p>
+<h3 id="code-and-data">Code and data</h3>
+<p>Pause and select bytes within a single ROM bank. Right-click and choose
+Mark as data to display them as db directives in Disassembly. Select
+the marked bytes and choose Clear data mark to decode them again.
+Marks follow the bank when it is remapped, last until you reload or
+change the ROM, and leave the cartridge untouched.</p>
+<h3 id="catching-a-write">Catching a write</h3>
+<p>Choose Tools → Watchpoints. Enter a hex address, an inclusive range
+like C000-C01F or an RGBDS symbol. Addresses match all banks. Select
+Read, Write, Execute or Jump. Value can filter a read, write or opcode
+by one byte. Leave it empty for Jump. Press Enter or choose Add.</p>
+<p>Try FF43 and Write with Cloudrise running. Enter 01 for Value to stop
+on a ripple, or leave Value blank to catch every write to the register.
+In Disassembly, ! marks the instruction that caused the access and &gt;
+follows the current PC. A write during interrupt entry has no instruction
+to mark. Double-click a rule to open its address in Memory.</p>
+<p>Right-click the stop message or the Watchpoint button in Play to edit
+or disable the rule that fired. You can turn it back on in the same
+menu while paused.</p>
+<p>After selecting a row, use Up and Down to move, Space to enable or
+disable the rule and Enter to open Memory.</p>
+<p>Select a rule and choose Update to keep its enabled state. Add copy
+installs a separate enabled rule. New clears the editor. Delete removes
+the selected rule. Editing registers or memory changes the running
+machine. Save a state before experimenting.</p>
+<h2 id="video-memory">Video memory</h2>
+<p>Open Tools → VRAM viewer or the Video tab in Develop. Click a cell and
+move with the arrow keys. Home and End jump to the first and last cell.
+Select a zoom or choose Fit. Inspection leaves the hardware bank alone.</p>
+<h3 id="maps-and-tiles">Maps and tiles</h3>
+<p>BG map follows the background, window or a fixed map address. Auto uses
+the current LCDC tile addressing mode. Viewport outlines the area at
+SCX and SCY, including wraparound. Split scrolling during a frame can
+make the finished picture look different.</p>
+<p>Double-click a cell or press Enter to see its tile. Tiles shows both
+banks on Color hardware. Choose grayscale, the first palette used or
+palette usage. Select a reference to return to its map or sprite.
+Show in memory opens the tile when its bank is mapped.</p>
+<h3 id="sprites-and-palettes">Sprites and palettes</h3>
+<p>OAM shows all 40 sprite entries. Off-screen sprites are dimmed. Click
+the picture to pick a sprite. Click again to cycle through overlapping
+bounds. A sprite can be hidden by priority, transparent pixels or the
+per-line limit. The inspector still shows its full tile data.</p>
+<p>If the grid and preview do not fit together, use Details to inspect the
+selected cell. Choose Details again to return to the grid.</p>
+<p>Select a palette strip to inspect its colors. Copy hex gives the screen
+color. On Color hardware, Copy RGB555 gives the 15-bit value for the
+selected color. Sprite color zero is transparent.</p>
+<h2 id="sound-viewer">Sound Viewer</h2>
+<p>Open Tools → Sound Viewer to compare Pulse 1, Pulse 2, Wave and Noise.
+The graphs show the four channel values before stereo routing and
+volume. A trace can keep moving when its channel is muted or unrouted.</p>
+<h3 id="listening-to-a-channel">Listening to a channel</h3>
+<p>Use Solo to isolate one part. In Cloudrise, Pulse 1 plays the tune,
+Pulse 2 plays the arpeggio on the right, Wave carries the bass and
+Noise plays percussion on the left. Click Solo again to restore your
+previous mix. Mute changes only what you hear. Reset mix or hide the
+viewer to clear the listening controls.</p>
+<h3 id="comparing-samples">Comparing samples</h3>
+<p>Choose 128 to 4096 samples. Click or drag on any graph to freeze all
+four at the same instant. Use Left and Right to move by one sample,
+Page Up and Page Down to move by 64, or Home and End to reach the
+oldest and newest values. Clear Freeze to follow playback again.</p>
+<p>Right-click a graph to see the channel registers in Memory, watch
+writes or filter the Event Viewer. Right-click Wave and choose Show
+wave RAM to see the 16 bytes holding the 32 four-bit samples.</p>
+<h2 id="event-viewer">Event Viewer</h2>
+<p>Open Tools → Event Viewer while a game runs. The chart spans 456 dots
+across and 154 scanlines down. The frame shows when pixels appeared, so
+gaps in a row can reveal a delayed pixel fetch. Hover to inspect timing,
+scroll to zoom and drag to pan.</p>
+<p>In a small window, use Chart and Events to switch views. Sources holds
+the read, write and display switches. The text filter moves there too
+when space is tight. Options holds recording settings and CSV export.</p>
+<h3 id="tracing-a-change">Tracing a change</h3>
+<p>Select a source to narrow the marks, then click a mark or table row.
+The selection freezes the live view. Double-click an event with a program
+counter to visit the instruction. Right-click a row for related tools.
+Switch back to Live to follow the running game.</p>
+<p>When a watchpoint or exception stops a live view or recording, a diamond
+marks the stop. Right-click the stop message and choose Show stop in
+Event Viewer to find the matching Break row. It marks the end of the CPU
+step. Look just before it for the actual bus access. When the LCD is off
+the row still has a timestamp, but there is no mark on the chart.</p>
+<h3 id="measuring-time-between-events">Measuring time between events</h3>
+<p>Click a blank dot to inspect its LCD phase. Hold Alt (Option on Mac)
+while clicking to ignore nearby marks. To measure elapsed time, select
+an event and choose Set start, or Shift-click that event. Select a second
+event. The signed difference is measured in machine dots, including time
+spent waiting with the LCD off. Clear start removes the marker.</p>
+<p>Use Up and Down to step through visible events, Home and End to jump to
+the first or last and Enter to open the instruction. A filter can help
+you step through just the writes to a single register.</p>
+<h3 id="recording-events">Recording events</h3>
+<p>Choose a duration and press Record. The duration sets the length of
+the next recording. Event Viewer and Profiler share the results.
+To include instruction fetches and other ROM reads, enter a hexadecimal
+range such as 0200-023F in Include before recording. Turn on reads in
+the viewer to see them.</p>
+<p>The live view keeps two frames. Leave the viewer open while stepping to
+see events build up in the current frame. A recording retains the last eight event
+frames and profiles the full recording. Breakpoints can end it early.
+Export CSV can save the filtered events or all retained frames.</p>
+<h3 id="reading-the-chart">Reading the chart</h3>
+<p>A dot is one clock of the display. The CPU can run at double speed without
+changing that clock. Reads and writes use the LCD position at the bus
+access. Some pixel timings are reconstructed from scroll, window and
+sprite delays. Check the chart tooltip for the source of those timings.</p>
+<h2 id="profiler">Profiler</h2>
+<p>Open Tools → Profiler. Choose a recording length and press Record. Select
+Pause at end to inspect the machine when it finishes. The Profiler and
+Event Viewer share one recording. Starting another replaces it.
+In a narrow panel, Options holds Pause at end, Nest IRQs and CSV export.
+The view selector replaces the tabs. Choose Routines to see the full list.</p>
+<h3 id="where-time-went">Where time went</h3>
+<p>Routines groups work by entry point. Self counts work in the routine.
+Total includes calls made from it. Nested totals overlap, so adding them
+double-counts time. Look at the instruction list to locate expensive code.</p>
+<p>Hover over the instruction count for a breakdown of elapsed dots.
+IRQ dots measure interrupt entry separately from the previous instruction
+or time spent waiting in HALT. The handler itself counts as code.
+The Event Viewer shows the duration of each entry next to its return address.</p>
+<p>Call tree follows the calls down from an entry point. Callers pairs
+each call site with its target. Expand a row in Call tree to inspect one
+path. Interrupts have their own roots unless you select Nest IRQs before recording.</p>
+<p>Click a row, then use Up and Down or Page Up and Page Down to move
+through the sorted results. Enter opens the selected code. Left and
+Right collapse and expand branches in the unfiltered call tree.</p>
+<h3 id="inspecting-one-routine">Inspecting one routine</h3>
+<p>Select a row in Routines, Call tree or Callers, then choose Inspect routine.
+Instructions shows work in that routine across all recorded paths. Even
+when two routines use the same instructions, each gets its own counts.
+Callers shows each call site. Callees lists the routines called directly.
+Back restores the previous view, selection and filter.</p>
+<p>Calls are inferred from execution. A program that swaps stacks, jumps
+between routines or returns through hand-written code can produce a
+surprising tree. Check the instructions and timings as well.</p>
+<h2 id="timing-intervals">Timing intervals</h2>
+<p>In Profiler → Timing, enter start and end addresses or symbols and choose
+Add interval. You can also use the disassembly cursor. Configure intervals
+before pressing Record.</p>
+<h3 id="measuring-a-loop">Measuring a loop</h3>
+<p>Use the same address for both endpoints to measure time between successive
+visits. For a routine, select its first instruction and the instruction
+immediately after the work you want to measure.</p>
+<p>The start instruction counts. The end instruction does not. If the end
+points at a return instruction, the return itself is excluded. Time spent
+waiting for an interrupt counts toward elapsed time. A final visit with
+no matching end produces no completed sample.</p>
+<p>For example, in the Cloudrise demo, Ripple takes 64 dots to reach its
+return instruction. That instruction adds another 16 dots. The profiler
+charges the routine 80 dots, while an interval ending at the return
+measures 64.</p>
+<p>Compare the minimum, mean and maximum. A large spread can indicate code
+that runs only on some frames or an interrupt inside the measured range.</p>
+        <div class="source"><a class="arrow" href="https://github.com/vulcandth/vibeEmu/blob/main/docs/HELP.md">Read the source on GitHub <svg class="icon" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12h14m-6-6 6 6-6 6"/></svg></a><a href="#top">Back to top ↑</a></div>
+      </article>
+    </div>
+  </main>
+  <footer>
+    <div class="wrap">
+      <a class="brand" href="../"><img src="../assets/mark.png" width="32" height="32" alt="">vibeEmu</a>
+      <nav aria-label="Footer">
+        <a href="../about/">About</a>
+        <a href="https://github.com/vulcandth/vibeEmu/issues">Report a bug</a>
+        <a href="https://docs.rs/vibe-emu-core/">Rust API</a>
+        <a href="https://github.com/vulcandth/vibeEmu/blob/main/LICENSE">License</a>
+        <a href="https://github.com/vulcandth/vibeEmu">GitHub <svg class="icon" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 18 18 6M7 6h11v11"/></svg></a>
+      </nav>
+    </div>
+  </footer>
+  <dialog aria-labelledby="caption">
+    <div class="lightbox">
+      <div><p id="caption"></p><button aria-label="Previous screenshot" id="prev"><svg class="icon" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M19 12H5m6-6-6 6 6 6"/></svg></button><button aria-label="Next screenshot" id="next"><svg class="icon" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12h14m-6-6 6 6-6 6"/></svg></button><button aria-label="Close" id="close" autofocus><svg class="icon" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m5 5 14 14M5 19 19 5"/></svg></button></div>
+      <a id="full" title="Open original image"></a>
+    </div>
+  </dialog>
+</body>
+</html>

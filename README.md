@@ -1,0 +1,54 @@
+# vibeEmu website
+
+[Visit the site](https://vulcandth.github.io/vibeEmu/) · [Emulator source](https://github.com/vulcandth/vibeEmu/tree/main)
+
+GitHub Pages publishes the `docs/` directory of this independent `gh-pages`
+branch. Keep the generated HTML, screenshots and demo in the commit so Pages
+can serve them directly. The site shows screenshots. Running a ROM requires
+a separate emulator.
+
+## Refresh a guide or screenshot
+
+In a checkout of `main`, use a second worktree for the site. With Python 3.12
+and Node 22 available, run the following from the emulator checkout. Install
+the Python dependency inside a virtual environment if you prefer.
+
+```sh
+git fetch origin gh-pages
+git worktree add ../vibeemu-site gh-pages
+python -m pip install -r ../vibeemu-site/requirements.txt
+python ../vibeemu-site/tools/build.py .
+python ../vibeemu-site/tools/check.py .
+node --test ../vibeemu-site/tools/downloads.test.js
+python -m http.server --bind 127.0.0.1 --directory ../vibeemu-site/docs 8000
+```
+
+Visit [the local preview](http://127.0.0.1:8000/). Inspect the changes with
+`git -C ../vibeemu-site status` and `git -C ../vibeemu-site diff`. Commit the
+reviewed sources and generated output there and push `gh-pages` to publish.
+The 404 page uses the production project prefix `/vibeEmu/`.
+
+- Edit guides, the author’s note, Cloudrise, icons and emulator screenshots
+  on `main`. The builder reads these files from the path you supply. Run the
+  builder again after changing them.
+- Edit the tour and site copy in `tools/pages.py`, the shared layout in
+  `tools/build.py` and the pixel art in `tools/illustration.py`. CSS and
+  JavaScript live directly in `docs/assets`. Remove unused images when
+  replacing a gallery item. The checker flags orphaned files.
+- The Get page queries the public GitHub releases API once per visit. It
+  shows uploaded desktop packages from the newest eligible stable release
+  among the last 100 entries. Keep the filenames in `docs/assets/downloads.js`
+  in sync with the release workflows. Core releases, draft builds and
+  prereleases are excluded. The source, build guide and demo work without
+  the API or JavaScript.
+
+## Credits
+
+The site code, Cloudrise sprites and demo are under the project’s
+[MIT license](LICENSE). The opening illustration uses the balloon and gulls
+from `examples/cloudrise/balloon.asm`. The screenshots come from the
+[emulator’s review suite](https://github.com/vulcandth/vibeEmu/tree/main/docs/screenshots).
+
+DM Sans is bundled locally from
+[@fontsource-variable/dm-sans 5.3.1](https://www.npmjs.com/package/@fontsource-variable/dm-sans/v/5.3.1)
+under the [SIL Open Font License 1.1](docs/assets/DM-Sans-OFL.txt).
