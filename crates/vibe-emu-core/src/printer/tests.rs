@@ -202,6 +202,26 @@ fn motor_waits_for_emulated_time_honors_break_and_never_prints_feeds() {
 }
 
 #[test]
+fn idle_and_stopped_clocks_do_not_age_paper_or_move_the_motor() {
+    let (mut p, rx) = setup();
+    p.advance_time(u32::MAX, 4_194_304);
+    assert_eq!(status(&mut p), 0);
+    assert_eq!(data(&mut p), 0);
+    p.advance_time(0, 1_000);
+    p.advance_time(1_000, 0);
+    assert_eq!(packet(&mut p, 4, &[]), UNPROCESSED);
+    assert_eq!(packet(&mut p, 2, &[1, 0, 0xe4, 64]), UNPROCESSED);
+    p.advance_time(179, 1_000);
+    p.advance_time(1_000, 0);
+    p.advance_time(0, 1_000);
+    assert_eq!(status(&mut p), FULL | BUSY);
+    assert!(rx.try_recv().is_err());
+    p.advance_time(1, 1_000);
+    assert_eq!(status(&mut p), FULL);
+    assert_eq!(rx.try_recv().unwrap().height(), 16);
+}
+
+#[test]
 fn delays_drop_incomplete_packets_then_reset_idle_image_buffers() {
     let (mut p, rx) = setup();
     data(&mut p);
