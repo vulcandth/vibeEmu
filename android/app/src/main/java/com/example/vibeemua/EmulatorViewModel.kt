@@ -37,7 +37,11 @@ class EmulatorViewModel(application: Application) : AndroidViewModel(application
     internal var page by mutableStateOf(Destination.Library)
     internal var boost by mutableStateOf(false)
     internal val display = PlayerDisplay()
-    private var appliedSerial: Pair<SerialPeripheral, MobileSettings>? = null
+    // Null represents a detached port. Editing endpoints while detached
+    // should never launch a native operation.
+    private var appliedAdapter: MobileSettings? = null
+    private val requestedAdapter: MobileSettings?
+        get() = options.mobile.takeIf { options.serialPeripheral == SerialPeripheral.MobileAdapterGb }
 
     private fun readSettings(): MachineProfile {
         val defaults = prefs.load()
@@ -66,9 +70,10 @@ class EmulatorViewModel(application: Application) : AndroidViewModel(application
     }
 
     private fun store(next: AppOptions, refresh: Boolean = false) {
+        val previous = options
         machine = if (refresh) settings.profile(next) else machine.copy(options = next)
         prefs.save(options)
-        applyRuntimeOptions()
+        applyRuntimeOptions(previous)
     }
 
     fun importBoot(mode: BootRomMode, data: ByteArray?) {
@@ -80,30 +85,31 @@ class EmulatorViewModel(application: Application) : AndroidViewModel(application
         catch (e: Exception) { error = e.message ?: "Could not discard changes." }
     }
 
-    private fun applyRuntimeOptions() {
+    private fun applyRuntimeOptions(previous: AppOptions? = null) {
         val current = options
         emulator.outputVolume = if (current.soundEnabled) current.volume else 0
         emulator.monoOutput = current.mono
         if (!emulator.isReady()) return
-        emulator.setDmgNeutralPalette(current.dmgNeutralPalette)
-        emulator.setShowBorder(current.showSgbBorder)
-        val next = current.serialPeripheral to current.mobile
-        if (appliedSerial == next) return
-        appliedSerial = next
-        worker {
-            val success = withContext(emuDispatcher) {
-                when (current.serialPeripheral) {
-                    SerialPeripheral.None -> { emulator.disableMobileAdapter(); true }
-                    SerialPeripheral.MobileAdapterGb -> {
-                        val path = File(app.filesDir, "mobile_adapter.cfg").absolutePath
-                        emulator.enableMobileAdapter(path, current.mobile).also {
-                            if (!it) emulator.disableMobileAdapter()
-                        }
-                    }
-                }
+        if (current.dmgNeutralPalette != previous?.dmgNeutralPalette) emulator.setDmgNeutralPalette(current.dmgNeutralPalette)
+        if (current.showSgbBorder != previous?.showSgbBorder) emulator.setShowBorder(current.showSgbBorder)
+        if (requestedAdapter != appliedAdapter) worker()
+    }
+
+    /** Keep the worker busy until the native port matches the latest choice.
+     * Re-read the request on the main thread after every suspension. */
+    private suspend fun syncAdapter() {
+        while (emulator.isReady()) {
+            val target = requestedAdapter
+            if (appliedAdapter == target) return
+            val connected = withContext(emuDispatcher) {
+                val path = File(app.filesDir, "mobile_adapter.cfg").absolutePath
+                val ok = target != null && emulator.enableMobileAdapter(path, target)
+                if (!ok) emulator.disableMobileAdapter()
+                ok
             }
-            if (!success) {
-                appliedSerial = SerialPeripheral.None to current.mobile
+            appliedAdapter = if (connected) target else null
+            if (target != null && !connected && target == requestedAdapter) {
+                // A superseded failure must not erase a newer selection.
                 machine = machine.copy(options = options.copy(serialPeripheral = SerialPeripheral.None))
                 prefs.save(options)
                 error = "Could not connect the Mobile Adapter. Check the IP addresses and ports."
@@ -111,11 +117,14 @@ class EmulatorViewModel(application: Application) : AndroidViewModel(application
         }
     }
 
-    private fun worker(action: suspend () -> Unit) {
+    private fun worker(action: suspend () -> Unit = {}) {
         if (busy) return
         busy = true
         viewModelScope.launch {
-            try { action() }
+            try {
+                action()
+                syncAdapter()
+            }
             catch (cancel: CancellationException) { throw cancel }
             catch (e: Exception) { error = e.message ?: "Could not complete this action." }
             finally { busy = false }
@@ -131,7 +140,7 @@ class EmulatorViewModel(application: Application) : AndroidViewModel(application
         game = next.instance
         boost = false
         machine = machine.copy(pending = false)
-        appliedSerial = null
+        appliedAdapter = null
         applyRuntimeOptions()
         page = Destination.Play
         states.consumeLaunch()
@@ -140,7 +149,7 @@ class EmulatorViewModel(application: Application) : AndroidViewModel(application
     fun closed() {
         game = null
         boost = false
-        appliedSerial = null
+        appliedAdapter = null
         page = Destination.Library
     }
 
