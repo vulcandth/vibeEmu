@@ -11,6 +11,8 @@ mod daid;
 mod mattcurrie;
 #[path = "roms/mealybug/mod.rs"]
 mod mealybug;
+#[path = "roms/mmuszkow.rs"]
+mod mmuszkow;
 #[path = "roms/pinobatch/mod.rs"]
 mod pinobatch;
 #[path = "roms/same_suite/mod.rs"]

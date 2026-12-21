@@ -47,6 +47,11 @@ impl Default for SerialTransferClock {
 /// ```
 pub trait LinkPort: Send {
     /// Advance a host-driven peripheral by elapsed emulated dots.
+    ///
+    /// Idle periods may be batched. A CPU write to SC first delivers the
+    /// elapsed dots up to that write, so time before a transfer is not
+    /// charged against the next byte's timeout. The clock is in dots per
+    /// second, including in CGB double-speed mode.
     fn advance_time(&mut self, _dots: u32, _clock_hz: u32) {}
 
     /// Return `Some(false)` for an open line or `Some(true)` for loopback.

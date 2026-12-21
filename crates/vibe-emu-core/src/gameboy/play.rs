@@ -385,6 +385,10 @@ impl GameBoy {
         self.mmu.apu.disable_output();
     }
     /// Replace the serial endpoint and return its predecessor for reuse.
+    ///
+    /// Attach a [Game Boy Printer](crate::printer::Printer), a link cable or
+    /// another serial device. A custom endpoint normally blocks save states.
+    /// To disconnect, pass a boxed [open line](crate::serial::NullLinkPort).
     pub fn replace_link(&mut self, port: Box<dyn LinkPort>) -> Box<dyn LinkPort> {
         let previous = self.mmu.serial.take_port();
         self.mmu.serial.connect(port);

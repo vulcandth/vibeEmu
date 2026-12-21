@@ -140,6 +140,10 @@ now owns the CPU and memory bus privately. Import `Cartridge`, `GameBoy` and
   NR52 keeps the queue connected and feeds it silence.
 - Implement `serial::LinkPort` for a cable endpoint. Use
   `pending_external_byte` and `clock_link` for an external clock.
+- Connect a Game Boy Printer with `replace_link(Box::new(printer::Printer::new(on_sheet)))`.
+  The callback receives 160-pixel-wide, palette-mapped sheets as the paper
+  advances in emulated time. Keep the callback short and encode images on
+  the host. See the [printer example](https://github.com/vulcandth/vibeEmu/blob/main/crates/vibe-emu-core/examples/printer.rs).
 - `inspect()` reads without changing the machine. Use `region` for physical
   banks and `peek` for the current mapping. `edit().write` applies I/O
   effects, while `write_region` targets physical storage. Neither advances
