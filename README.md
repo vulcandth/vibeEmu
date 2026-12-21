@@ -34,7 +34,10 @@ The 404 page uses the production project prefix `/vibeEmu/`.
 - The [Android gallery](https://github.com/vulcandth/vibeEmu/blob/main/docs/ANDROID.md#verify-the-player)
   uses Cloudrise on a disposable virtual device. Refresh the phone screenshots
   with `--docs` and the landscape tablet preview with `--tablet-docs`.
-  Galleries in `PAIRS` need captions for each frame and each adjacent pair.
+  Give each screenshot its own caption. In galleries listed in `PAIRS`,
+  add a joint caption for each pair of adjacent windows that should share
+  a slide on wide displays. Super Game Boy borders appear individually
+  in Play so the whole 512 × 496 window fits.
 - Edit the tour and site copy in `tools/pages.py`, the shared layout in
   `tools/build.py` and the pixel art in `tools/illustration.py`. CSS and
   JavaScript live directly in `docs/assets`. Remove unused images when
@@ -50,8 +53,9 @@ The 404 page uses the production project prefix `/vibeEmu/`.
   shows uploaded desktop packages from the newest eligible stable release
   among the last 100 entries. Keep the filenames in `docs/assets/downloads.js`
   in sync with the release workflows. Core releases, draft builds and
-  prereleases are excluded. The source, build guide and demo work without
-  the API or JavaScript.
+  prereleases are excluded from automatic selection. Update `PREVIEW` in
+  `tools/pages.py` to feature a specific public preview. This link, the
+  source, build guide and demo work without JavaScript.
 
 ## Credits
 

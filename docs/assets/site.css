@@ -137,9 +137,6 @@ footer .brand { font-size: 1.25rem }
 }
 .gallery[data-ready] figure { height: 100% }
 .gallery[data-ready] .photo img { max-height: 100%; max-height: 100cqh; width: auto }
-/* The SGB player is 512 × 496 at 2×. Give it full height while it fits. */
-.gallery.set-play-sgb .visual { min-height: min(532px, 100vw); padding: 18px 0 }
-.set-play-sgb img { image-rendering: pixelated }
 .gallery.set-android-play .visual, .gallery.set-link-cable .visual {
   min-height: min(548px, 75svh); padding: 18px;
   background: radial-gradient(#69529623 1px,transparent 1.5px) 2px 2px / 12px 12px, linear-gradient(145deg,#ccf2ee,#e0e6ff);
@@ -149,10 +146,18 @@ footer .brand { font-size: 1.25rem }
 .gallery.set-android-play .photo, .gallery [data-screen="android-cable"] .photo { border-radius: 11px }
 .gallery.set-save-states .visual { min-height: min(376px, 75svh) }
 .set-save-states:not([data-ready]) .photo img { max-height: 410px; width: auto }
-.gallery.set-play .visual { min-height: 376px; padding: 18px 0; overflow-x: auto; justify-content: safe center }
+/* Reserve room for the 512 × 496 border so rotation never shifts the controls. */
+.gallery.set-play .visual { min-height: clamp(376px, 100vw, 532px); padding: 18px 0; overflow-x: auto; justify-content: safe center }
 .set-play figure, .set-play .photo { flex: none; width: 320px }
 .gallery.set-play[data-ready] .photo, .gallery.set-play[data-ready] figure { max-width: none }
 .gallery.set-play .photo img { width: 320px; height: 336px; max-width: none; max-height: none; image-rendering: pixelated }
+.gallery.set-play [data-screen^="play-sgb"], .gallery.set-play [data-screen^="play-sgb"] .photo {
+  width: min(512px, 100%); max-width: 100%;
+}
+.gallery.set-play [data-screen^="play-sgb"] .photo img {
+  /* Preserve fine menu labels when a phone has to shrink the border. */
+  width: 100%; height: auto; image-rendering: auto;
+}
 .rail { display: flex; gap: .5rem; align-items: center; padding-top: .75rem; min-height: 54px }
 .frame-title { font-size: 1rem; line-height: 1.3; font-weight: 710; color: var(--body) }
 .transport, .dots { display: flex; align-items: center }

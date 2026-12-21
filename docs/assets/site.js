@@ -41,28 +41,31 @@ function buildDeck(gallery) {
   const label = rail.querySelector(".frame-title");
   const dots = rail.querySelector(".dots");
   const rotate = rail.querySelector(".rotate");
-  const titles = frames.map(frame => frame.querySelector("figcaption").textContent);
+  const titleOf = page => page.map(frame => frame.querySelector("figcaption").textContent).join(" + ");
+  const keyOf = page => page.map(frame => frame.dataset.screen).join("+");
+  const captions = new Set(notes.map(note => note.dataset.view));
   const pairWidth = Number(gallery.dataset.pairWidth);
-  let start = 0;
-  let span = 1;
+  let pages = frames.map(frame => [frame]);
+  let current = 0;
+  let paired = false;
   let timer;
   let visible = false;
   let hold = false;
   let playHere = false;
 
   function render() {
-    const shown = titles.slice(start, start + span);
-    frames.forEach((frame, i) => { frame.hidden = i < start || i >= start + span; });
-    label.textContent = shown.join(" + ");
-    const key = frames.slice(start, start + span).map(frame => frame.dataset.screen).join("+");
+    const shown = pages[current];
+    for (const frame of frames) frame.hidden = !shown.includes(frame);
+    label.textContent = titleOf(shown);
+    const key = keyOf(shown);
     for (const note of notes) note.hidden = note.dataset.view !== key;
     for (const [i, dot] of [...dots.children].entries()) {
-      dot.setAttribute("aria-current", String(i * span === start));
+      dot.setAttribute("aria-current", String(i === current));
     }
     // Avoid a blank flash when a previously hidden tab rotates for the first time.
     if (!panel.hidden) {
-      const next = (start + span) % frames.length;
-      for (const frame of frames.slice(next, next + span)) frame.querySelector("img").loading = "eager";
+      const next = pages[(current + 1) % pages.length];
+      for (const frame of next) frame.querySelector("img").loading = "eager";
     }
   }
 
@@ -75,14 +78,14 @@ function buildDeck(gallery) {
     rotate.dataset.playing = String(enabled);
     const interacting = panel.contains(document.activeElement)
       || (hoverPointer.matches && panel.matches(":hover"));
-    if (frames.length <= span || !enabled || !visible || document.hidden || panel.hidden
+    if (pages.length <= 1 || !enabled || !visible || document.hidden || panel.hidden
         || dialog.open || (interacting && !playHere)) {
       description.setAttribute("aria-live", "polite");
       return;
     }
     description.setAttribute("aria-live", "off");
     timer = setTimeout(() => {
-      start = (start + span) % frames.length;
+      current = (current + 1) % pages.length;
       render();
       schedule();
     }, 6000);
@@ -91,37 +94,44 @@ function buildDeck(gallery) {
   function select(index) {
     hold = true;
     playHere = false;
-    const page = Math.floor(index / span);
-    const pages = Math.ceil(frames.length / span);
-    start = ((page + pages) % pages) * span;
+    current = (index + pages.length) % pages.length;
     render();
     schedule();
   }
 
   function layout() {
     if (panel.hidden) return;
-    const columns = pairWidth && tray.clientWidth >= pairWidth ? 2 : 1;
-    if (span !== columns || !dots.children.length) {
-      span = columns;
-      start -= start % span;
+    const wide = pairWidth > 0 && tray.clientWidth >= pairWidth;
+    if (paired !== wide || !dots.children.length) {
+      // Only a joint caption allows a pair. Keep the same picture in view
+      // across resizes, even when single and paired pages alternate.
+      const active = pages[current].find(frame => frame.contains(document.activeElement)) ?? pages[current][0];
+      paired = wide;
+      pages = [];
+      for (const frame of frames) {
+        const last = pages.at(-1);
+        if (wide && last?.length === 1 && captions.has(keyOf([last[0], frame]))) last.push(frame);
+        else pages.push([frame]);
+      }
+      current = pages.findIndex(page => page.includes(active));
       dots.replaceChildren();
-      for (let i = 0; i < frames.length; i += span) {
+      for (const [i, page] of pages.entries()) {
         const button = document.createElement("button");
-        button.title = titles.slice(i, i + span).join(" + ");
+        button.title = titleOf(page);
         button.setAttribute("aria-label", "Show " + button.title);
         button.addEventListener("click", () => select(i));
         dots.append(button);
       }
     }
-    rail.hidden = frames.length <= span;
+    rail.hidden = pages.length <= 1;
     render();
     schedule();
   }
 
   gallery.dataset.ready = "";
   gallery.setAttribute("aria-roledescription", "carousel");
-  rail.querySelector(".back").addEventListener("click", () => select(start - span));
-  rail.querySelector(".forward").addEventListener("click", () => select(start + span));
+  rail.querySelector(".back").addEventListener("click", () => select(current - 1));
+  rail.querySelector(".forward").addEventListener("click", () => select(current + 1));
   rotate.addEventListener("click", () => {
     rotations = !(rotations && !hold);
     hold = false;
@@ -132,10 +142,10 @@ function buildDeck(gallery) {
     if (!["ArrowRight", "ArrowLeft", "Home", "End"].includes(event.key)) return;
     event.preventDefault();
     const focused = document.activeElement;
-    const next = {ArrowRight: start + span, ArrowLeft: start - span, Home: 0, End: frames.length - 1};
+    const next = {ArrowRight: current + 1, ArrowLeft: current - 1, Home: 0, End: pages.length - 1};
     select(next[event.key]);
-    if (tray.contains(focused)) frames[start].querySelector("a").focus({ preventScroll: true });
-    if (dots.contains(focused)) dots.children[start / span].focus({ preventScroll: true });
+    if (tray.contains(focused)) pages[current][0].querySelector("a").focus({ preventScroll: true });
+    if (dots.contains(focused)) dots.children[current].focus({ preventScroll: true });
   });
   for (const event of ["pointerenter", "pointerleave", "focusin", "focusout"]) {
     panel.addEventListener(event, () => {
@@ -151,9 +161,9 @@ function buildDeck(gallery) {
   document.addEventListener("visibilitychange", schedule);
   dialog.addEventListener("close", schedule);
   return { layout, schedule, reveal(link) {
-    const index = frames.findIndex(frame => frame.contains(link));
+    const index = pages.findIndex(page => page.some(frame => frame.contains(link)));
     if (index < 0) return;
-    if (index < start || index >= start + span) select(index);
+    if (index !== current) select(index);
     link.focus({ preventScroll: true });
     schedule();
   } };

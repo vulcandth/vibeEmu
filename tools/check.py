@@ -62,16 +62,23 @@ def check_tour(documents):
             src = f"screens/{name}.png"
             assert src in home.photos
             if tab == "Play":
-                assert home.photos[src] == (320, 336), src
-            if tab == "SGB":
-                assert home.photos[src] == (512, 496), src
+                expected = (512, 496) if name.startswith("play-sgb") else (320, 336)
+                assert home.photos[src] == expected, src
             if tab == "Android":
                 width, height = home.photos[src]
                 assert height > width >= 320, src
+    assert "SGB" not in TOUR
+    assert {"play", "play-dmg", "play-sgb", "play-sgb-color"} <= {name for name, _, _ in TOUR["Play"]}
     for tab in PAIRS:
         frames = [name for name, _, _ in TOUR[tab]]
-        assert len(frames) % 2 == 0, tab
-        keys.update(f"{a}+{b}" for a, b in zip(frames[::2], frames[1::2]))
+        paired = set()
+        for a, b in zip(frames, frames[1:]):
+            key = f"{a}+{b}"
+            if key in NOTES:
+                assert a not in paired and b not in paired, key
+                paired.update((a, b))
+                keys.add(key)
+        assert paired == {name for name in frames if not name.startswith("play-sgb")}, tab
     guide = documents["android/index.html"]
     assert "verify-the-player" not in guide.ids
     assert {"your-library", "play-and-pause", "set-up-your-controls"} <= guide.ids

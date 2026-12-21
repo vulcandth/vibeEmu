@@ -16,12 +16,10 @@ TOUR = {
     "Play": [
         ("play", "Game Boy Color", "Cloudrise running in color"),
         ("play-dmg", "Game Boy", "Cloudrise on the original Game Boy"),
+        ("play-sgb", "Super Game Boy", "The demo ROM’s Super Game Boy palettes and border"),
+        ("play-sgb-color", "Color with border", "Game Boy Color mode with the cartridge’s Super Game Boy border"),
         ("speed-menu", "Speed", "Choosing the playback speed during Cloudrise"),
         ("game-menu", "Game menu", "Pause, save and screenshot controls over the game"),
-    ],
-    "SGB": [
-        ("play-sgb", "Super Game Boy", "A village, pines and a sailboat frame the Super Game Boy picture"),
-        ("play-sgb-color", "Color with border", "Cloudrise in full color inside its Super Game Boy border"),
     ],
     "Debugger": [
         ("develop", "Develop", "Cloudrise paused in Flight with registers, memory and the game preview"),
@@ -373,8 +371,11 @@ def home(shot, report):
         notes = [slide_note([name], visible=(j == 0)) for j, (name, _, _) in enumerate(shots)]
         pair = f' data-pair-width="{PAIRS[tab]}"' if tab in PAIRS else ""
         if pair:
-            for j in range(0, len(shots) - 1, 2):
-                notes.append(slide_note([shots[j][0], shots[j + 1][0]]))
+            # Only group adjacent screenshots that have a joint caption.
+            # The two wider Super Game Boy windows each get their own turn.
+            for first, second in zip(shots, shots[1:]):
+                if f"{first[0]}+{second[0]}" in NOTES:
+                    notes.append(slide_note([first[0], second[0]]))
         choices.append(f'<a href="#view-{i}" id="tab-{i}">{tab}</a>')
         images = "".join(
             f'<figure data-screen="{name}">{shot(name, alt, eager=(i == 0 and j < 2))}<figcaption>{label}</figcaption></figure>'
