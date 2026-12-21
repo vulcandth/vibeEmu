@@ -1,0 +1,154 @@
+# Desktop reference
+
+[Player guide](HELP.md) · [Debugger walkthrough](DEBUGGER.md) · [Save states](SAVE_STATES.md) · [Build instructions](../BUILD.md)
+
+Open a `.gb` or `.gbc` file in **File → Open ROM** or drop it onto the player.
+Add `--debug` to the launch command to pause before the first instruction.
+Use `cargo run --release -p vibe-emu-ui -- --help` for the full list of options.
+
+## Default controls
+
+| Keys | Action |
+| --- | --- |
+| Arrows | D-pad |
+| A, S | A, B |
+| Tab, Enter | Select, Start |
+| Space | Hold to fast-forward |
+| P | Pause or resume |
+| Escape | Close a menu, leave fullscreen or Picture only, or open the game menu |
+| Ctrl/Cmd+O, Ctrl/Cmd+Shift+R | Open ROM, reload ROM |
+| Ctrl/Cmd+1, Ctrl/Cmd+2 | Play, Develop |
+| Ctrl/Cmd+3 | Toggle Picture only in windowed Play |
+| F10, Alt+first letter on Windows or Linux | Open File, open a menu by name |
+| Ctrl/Cmd+Comma | Settings |
+| F1 on Windows or Linux, Cmd+Shift+/ on macOS | Help |
+| Ctrl/Cmd+G, Ctrl/Cmd+F in the debugger | Pause and go to code, search memory |
+| F2, Shift+F2 in the debugger | Toggle the breakpoint at the cursor, edit its condition |
+| F9, F7, F3, F8 in the debugger | Run or pause, step into, step over, step out |
+| Shift+F7, F4, Shift+F4 in the debugger | Next frame, run to cursor, run to cursor ignoring other breaks |
+| F6, Shift+F6, Ctrl/Cmd+F8 in the debugger | Jump to cursor, call cursor, pop and jump to a return address |
+| F5, Shift+F5, Ctrl/Cmd+F5 | Quick save, quick load, undo load |
+| F12 | Capture a screenshot |
+| F11 on Windows or Linux, Ctrl+Cmd+F on macOS | Toggle fullscreen |
+
+Change gameplay keys and review shortcuts in **Settings → Controls**.
+Select a binding to assign a key, swap two keys or unbind it. Escape
+cancels the change. Escape can still be bound to Quit in an ordinary
+window. In fullscreen it returns to the window first.
+
+Fast-forward defaults to 2×. Set a limit up to 10× or choose **Unlimited**
+in **Settings → General**. Hold Space to use it and release to restore
+the normal speed. The FPS counter measures emulated frames, including
+frames between screen updates. At altered speeds the app mutes output
+while audio emulation continues.
+
+F12 saves the game at its original resolution, including a visible
+Super Game Boy border. Scaling, filters and menus stay out of the PNG.
+Click **Screenshot saved** in the status bar to copy the path. Open
+**Settings → Capture** to see the last path or change the default
+`screenshots/` folder beside the ROM. **Video & Colors** controls
+filtering, palettes and borders.
+
+## Hardware and boot ROMs
+
+Choose **Emulation → System & Boot** to change the hardware model or boot ROM.
+Select **Apply and reload ROM** to restart. You can also pass `--model` on the command line. Use `--bootrom <path>` to supply an image for that model. With boot
+skipped, Color and Advance still select palettes from the game header.
+
+| `--model` value | What it runs |
+| --- | --- |
+| `dmg`, `mgb`, `cgb` | Original Game Boy, Pocket/Light or Color |
+| `agb0`, `agb` | Game Boy and Color games with either Advance boot revision |
+| `sgb`, `sgb2` | Super Game Boy or Super Game Boy 2 with palettes, borders and up to four controllers |
+| `auto-cgb`, `auto-sgb` | Detect the game header and prefer Color or Super Game Boy when both apply |
+| `sgb-cgb`, `cgb-sgb` | Color with live SGB commands. Some games only upload their border at SGB startup. |
+| `cgb-sgb-border` | Capture the first border during a separate SGB startup, then play in ordinary Color mode. Use `--sgb-bootrom` for this startup. |
+
+Soft reset keeps the cartridge's mapper settings. Power-on reset restores
+the startup banks and mapper controls. Both preserve battery RAM and the clock.
+
+## Moving saves between emulators
+
+Copy the `.sav` beside the matching ROM.
+vibeEmu replaces this one file atomically. MBC3/MBC30 timers (types `0x0F`
+and `0x10`) use the same [48-byte clock footer](https://bgb.bircd.org/rtcsave.html)
+as BGB and SameBoy. Type `0x13` stores RAM only. A clock in `.sav` takes
+precedence over a separate `.rtc`. vibeEmu leaves any `.rtc` untouched.
+For older split saves see [clock import](../crates/vibe-emu-core/README.md#battery-saves).
+
+[Save states](SAVE_STATES.md) restore the entire machine, including
+battery RAM. Keep a backup of the current `.sav` before loading an older
+state if you want to retain both.
+
+## Headless runs
+
+```sh
+cargo run --release -p vibe-emu-ui -- game.gb --headless --frames 120
+```
+
+The default is 600 frames. `--seconds` takes precedence over `--frames` and
+rounds up to a whole frame. See `cargo run -p vibe-emu-ui -- --help` for all
+options.
+
+## Network link cable
+
+On desktop, select **Settings → Peripherals → Link Cable (Network)**.
+Choose **Listen** on one machine. On the other, enter the listener's host
+and port and choose **Connect**. The desktop uses the BGB link protocol.
+Disconnect both machines before saving or loading a state.
+
+## Mobile Adapter GB
+
+The desktop build bundles [libmobile](../crates/vibe-emu-mobile/vendor/libmobile-0.2.2/)
+under the [LGPL v3](../crates/vibe-emu-mobile/vendor/libmobile-0.2.2/COPYING.LESSER).
+See [build options](../BUILD.md#build-configurations) for system or modified
+copies and for builds without the adapter.
+
+Select **Settings → Peripherals → Mobile Adapter** on desktop or Android.
+Set the device color, metering, DNS servers,
+P2P port (default 1027) and optional relay. Numeric IPv4 and IPv6 addresses
+can include a port, such as `[::1]:31227`. The default ports are 53 for DNS
+and 31227 for the relay. Blank fields clear overrides.
+
+```sh
+vibe-emu-ui game.gbc --headless --mobile --mobile-relay 127.0.0.1:31227
+```
+
+Add `--mobile` to a headless run to attach the adapter and print the assigned
+number when available. Desktop stores the profile in `mobile.config` unless
+you pass `--mobile-config <path>`. Android keeps its own profile in app
+storage. The adapter pauses with the console and stays connected across a
+reset. Disconnect it before saving or loading a state. The backend supports
+TCP, DNS over UDP, direct calls and relays. General UDP open and close
+commands are unavailable.
+
+## Configuration, logs and crash reports
+
+Desktop keeps `ui.toml`, key bindings and save states in the same profile.
+
+| Platform | Default location |
+| --- | --- |
+| Windows | `%APPDATA%\vibeemu` |
+| macOS | `~/Library/Application Support/vibeEmu` |
+| Linux | `~/.config/vibeemu` |
+
+Linux honors `XDG_CONFIG_HOME` for configuration and `XDG_DATA_HOME`
+for `mobile.config` (default `~/.local/share/vibeemu`). On macOS, existing
+profiles in the earlier Unix locations remain in use.
+
+Desktop crashes write timestamped text reports in `crashes/` beside `ui.toml`
+(`%APPDATA%\vibeemu\crashes` on Windows). If unavailable, check `vibeemu-crashes`
+in your system temporary directory. Open a report in any text editor to read
+the error and backtrace.
+
+Debug builds default to `info` and release builds to `off`. Use
+`--log-level info` to override the default. `RUST_LOG` takes precedence
+and can filter by module.
+
+To see which OAM rows a DMG program corrupts, enable the core's
+[PPU tracing feature](../crates/vibe-emu-core/README.md#tracing).
+
+```bash
+VIBEEMU_TRACE_OAMBUG=1 RUST_LOG=vibe_emu_core::oambug=trace \
+  cargo run -p vibe-emu-ui --features vibe-emu-core/ppu-trace -- path/to/rom.gb
+```

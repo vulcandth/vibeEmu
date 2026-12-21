@@ -85,4 +85,4 @@
 - [ ] Add advanced display/color/audio effects, WAV/stem and PNG-sequence recording.
 - [ ] Add paired local machines, printer, camera, MBC7 motion/rumble, infrared,
   SGB PAL and replacement boot ROMs. Desktop already supports the
-  [network link cable](../README.md#network-link-cable).
+  [network link cable](DESKTOP.md#network-link-cable).
