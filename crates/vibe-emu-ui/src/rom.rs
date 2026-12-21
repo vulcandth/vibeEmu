@@ -227,7 +227,10 @@ impl VibeEmuApp {
             };
             crash_report::set_rom(Some(&path));
             crash_report::record(&mut machine, "ROM loaded");
-            // Preserve a connected peripheral when changing the hardware model.
+            // A network session belongs to one game. Keep the Mobile Adapter
+            // across a model change, but never forward a pending network byte.
+            self.link
+                .disconnect(&mut gb, &mut self.link_clock.lock().unwrap());
             machine.replace_link(gb.take_link());
             machine.set_watchpoints(self.watchpoints.points());
             self.ui_config.exceptions.install(&mut machine);
@@ -253,6 +256,7 @@ impl VibeEmuApp {
         self.remember_rom(path);
         self.debugger_state.resume();
         self.paused = false;
+        self.update_suspension();
         self.apply_speed();
         let _ = self.emu_tx.send(EmuCommand::SetPaused(false));
     }

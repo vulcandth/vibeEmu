@@ -9,6 +9,7 @@ impl VibeEmuApp {
     pub(super) fn note_debugger_stop(&mut self, reason: DebuggerPauseReason) {
         self.paused = true;
         self.debugger_state.set_pause_reason(reason);
+        self.update_link_pause();
         if reason.is_exception()
             && !self.show_debugger
             && !self.develop_layout.is_detached(Panel::Disassembly)
@@ -35,7 +36,7 @@ impl VibeEmuApp {
                     for (action, label) in [
                         (
                             Action::TogglePause,
-                            if self.paused { "Run" } else { "Pause" },
+                            if self.paused_here() { "Run" } else { "Pause" },
                         ),
                         (Action::StepInto, "Step into"),
                         (Action::StepOver, "Step over"),

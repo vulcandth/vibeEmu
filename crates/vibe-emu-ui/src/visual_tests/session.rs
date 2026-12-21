@@ -3,25 +3,23 @@ use super::*;
 #[test]
 fn link_resume_only_releases_the_link_partners_pause() {
     let mut s = Desktop::new();
-    let (link, _commands, events) = network_link::Session::channels();
-    s.app.link = Some(link);
-    events.send(LinkEvent::RemotePaused).unwrap();
-    s.app.poll_link_events();
+    let peer = s.connect_peer(true);
     assert!(s.app.paused);
     assert_eq!(
         s.app.debugger_state.pause_reason(),
         Some(DebuggerPauseReason::Remote)
     );
-    events.send(LinkEvent::RemoteResumed).unwrap();
-    s.app.poll_link_events();
+    peer.set_paused(false);
+    s.wait_for_link(|status| status.connected() && !status.peer_paused());
     assert!(!s.app.paused);
     assert!(s.app.debugger_state.pause_reason().is_none());
 
     for reason in [DebuggerPauseReason::Manual, DebuggerPauseReason::Step] {
         s.stop(reason);
-        events.send(LinkEvent::RemotePaused).unwrap();
-        events.send(LinkEvent::RemoteResumed).unwrap();
-        s.app.poll_link_events();
+        peer.set_paused(true);
+        s.wait_for_link(LinkStatus::peer_paused);
+        peer.set_paused(false);
+        s.wait_for_link(|status| status.connected() && !status.peer_paused());
         assert!(s.app.paused);
         assert_eq!(s.app.debugger_state.pause_reason(), Some(reason));
     }
@@ -45,25 +43,202 @@ fn going_to_code_only_creates_a_click_to_resume_stop_if_running() {
 }
 
 #[test]
+fn quick_states_wait_for_disconnect_and_reset_stops_listening() {
+    let mut s = Desktop::new();
+    s.app.serial_peripheral = SerialPeripheral::LinkCable;
+    let quick = [Action::QuickSave, Action::QuickLoad, Action::UndoLoad];
+    assert!(quick.iter().all(|&action| s.app.action_enabled(action)));
+    s.app.link.start(
+        network_link::Request::Listen("127.0.0.1:0".parse().unwrap()),
+        false,
+    );
+    for action in quick {
+        assert!(!s.app.action_enabled(action));
+        s.app.dispatch_action(&s.ctx, action);
+        assert!(s.app.states.pending.is_none());
+    }
+    s.app.dispatch_action(&s.ctx, Action::Reset);
+    assert_eq!(s.app.link.status(), &LinkStatus::Disconnected);
+    assert!(quick.iter().all(|&action| s.app.action_enabled(action)));
+}
+
+impl Desktop {
+    pub(super) fn wait_for_link(&mut self, test: impl Fn(&LinkStatus) -> bool) {
+        let until = Instant::now() + Duration::from_secs(5);
+        loop {
+            self.app.poll_link_events();
+            let status = self.app.link.status();
+            if test(status) {
+                return;
+            }
+            assert!(
+                status.in_use() && Instant::now() < until,
+                "unexpected link state {status:?}"
+            );
+            std::thread::sleep(Duration::from_millis(2));
+        }
+    }
+
+    pub(super) fn connect_peer(&mut self, paused: bool) -> network_link::Cable {
+        self.app.serial_peripheral = SerialPeripheral::LinkCable;
+        self.app.link.start(
+            network_link::Request::Listen("127.0.0.1:0".parse().unwrap()),
+            self.app.local_pause(),
+        );
+        self.wait_for_link(|status| matches!(status, LinkStatus::Listening { .. }));
+        let &LinkStatus::Listening { port } = self.app.link.status() else {
+            unreachable!()
+        };
+        let mut peer = network_link::Cable::default();
+        peer.start(
+            network_link::Request::Connect {
+                host: "127.0.0.1".into(),
+                port,
+            },
+            paused,
+        );
+        self.wait_for_link(LinkStatus::connected);
+        assert_eq!(self.app.link.status().peer_paused(), paused);
+        peer
+    }
+}
+
+#[test]
+fn a_delayed_link_reply_limits_fast_forward_without_blocking_worker_commands() {
+    let mut s = Desktop::new();
+    let _peer = s.connect_peer(false);
+    // Freeze just the sending socket. Keep the player in unlimited mode.
+    s.app.link.set_paused(true);
+    let first = {
+        let mut gb = s.app.gb.lock().unwrap();
+        gb.edit().write(0xff01, 0x3d).unwrap();
+        gb.edit().write(0xff02, 0x81).unwrap();
+        gb.frame(FrameSource::Display).number()
+    };
+    let tx = &s.app.emu_tx;
+    tx.send(EmuCommand::SetSpeed(Speed::Unlimited)).unwrap();
+    tx.send(EmuCommand::SetPaused(false)).unwrap();
+    let worker = s.spawn_worker();
+    let frame = || {
+        s.app
+            .gb
+            .lock()
+            .unwrap()
+            .frame(FrameSource::Display)
+            .number()
+    };
+    let until = Instant::now() + Duration::from_secs(5);
+    while frame() == first {
+        assert!(Instant::now() < until);
+        thread::sleep(Duration::from_millis(1));
+    }
+    // Ensure the worker still services the inspector after several ticks.
+    thread::sleep(Duration::from_millis(25));
+    let (reply, result) = mpsc::channel();
+    s.app
+        .emu_tx
+        .send(EmuCommand::Inspect {
+            memory: false,
+            reply,
+        })
+        .unwrap();
+    result.recv_timeout(Duration::from_secs(5)).unwrap();
+    s.app.emu_tx.send(EmuCommand::Shutdown).unwrap();
+    worker.join().unwrap();
+    assert_eq!(frame(), first + 1);
+}
+
+#[test]
+fn two_overlapping_suspensions_only_release_the_worker_once() {
+    for partner_first in [true, false] {
+        let mut s = Desktop::new();
+        let peer = s.connect_peer(partner_first);
+        s.app.focus_paused = true;
+        s.app.update_suspension();
+        if partner_first {
+            peer.set_paused(false);
+            s.wait_for_link(|status| status.connected() && !status.peer_paused());
+            assert!(s.app.worker_suspended);
+            s.app.focus_paused = false;
+            s.app.update_suspension();
+        } else {
+            peer.set_paused(true);
+            s.wait_for_link(LinkStatus::peer_paused);
+            s.app.focus_paused = false;
+            s.app.update_suspension();
+            assert!(s.app.worker_suspended);
+            peer.set_paused(false);
+            s.wait_for_link(|status| status.connected() && !status.peer_paused());
+        }
+        assert!(!s.app.paused && !s.app.worker_suspended);
+        let changes: Vec<_> = s
+            .commands
+            .try_iter()
+            .filter_map(|cmd| match cmd {
+                EmuCommand::Suspend(suspended) => Some(suspended),
+                EmuCommand::SetPaused(_) => panic!("temporary pause cancelled the run"),
+                _ => None,
+            })
+            .collect();
+        assert_eq!(changes, [true, false]);
+    }
+}
+
+#[test]
+fn reset_must_not_schedule_an_old_frame_while_unplugging_a_peer() {
+    let mut s = Desktop::new();
+    let _peer = s.connect_peer(true);
+    assert!(s.app.paused);
+    let _ = s.commands.try_iter().count();
+    s.app.dispatch_action(&s.ctx, Action::Reset);
+    assert!(matches!(
+        s.commands.try_recv(),
+        Ok(EmuCommand::Reset { .. })
+    ));
+    assert!(matches!(
+        s.commands.try_recv(),
+        Ok(EmuCommand::Suspend(false))
+    ));
+    assert!(s.commands.try_recv().is_err());
+}
+
+#[test]
 fn switching_devices_discards_queued_and_late_cable_events() {
     let mut s = Desktop::new();
-    let (link, commands, events) = network_link::Session::channels();
-    s.app.link = Some(link);
-    s.app.serial_peripheral = SerialPeripheral::LinkCable;
-    events.send(LinkEvent::Connected).unwrap();
+    let peer = s.connect_peer(false);
+    assert!(s.app.link_clock.lock().unwrap().is_some());
+    assert_eq!(s.app.link_label(), "Connected");
+    s.app.quit = rom::Quit::Requested;
+    peer.set_paused(true);
+    s.wait_for_link(LinkStatus::peer_paused);
+    assert_eq!(s.app.link_label(), "Partner paused");
+    assert!(!s.app.paused);
+    s.app.quit = rom::Quit::Idle;
     s.app.poll_link_events();
-    assert_eq!(s.app.link_cable_state, LinkCableState::Connected);
-    events.send(LinkEvent::Disconnected).unwrap();
-    events.send(LinkEvent::Connected).unwrap();
-    events.send(LinkEvent::RemotePaused).unwrap();
+    assert!(s.app.paused);
+    assert_eq!(
+        s.app.debugger_state.pause_reason(),
+        Some(DebuggerPauseReason::Remote)
+    );
+    s.app.dispatch_action(&s.ctx, Action::TogglePause);
+    assert_eq!(
+        s.app.debugger_state.pause_reason(),
+        Some(DebuggerPauseReason::Manual)
+    );
+    s.app.dispatch_action(&s.ctx, Action::TogglePause);
+    assert!(s.app.paused);
+    assert_eq!(
+        s.app.debugger_state.pause_reason(),
+        Some(DebuggerPauseReason::Remote)
+    );
     s.app.serial_peripheral = SerialPeripheral::None;
     s.app.disconnect_serial_peripheral();
+    peer.set_paused(false);
+    peer.set_paused(true);
     s.app.poll_link_events();
     assert!(!s.app.paused);
-    assert_eq!(s.app.link_cable_state, LinkCableState::Disconnected);
-    assert!(events.try_send(LinkEvent::Connected).is_err());
-    assert!(matches!(commands.try_recv(), Ok(LinkCommand::Disconnect)));
-    assert!(matches!(commands.try_recv(), Ok(LinkCommand::Shutdown)));
+    assert!(s.app.link_clock.lock().unwrap().is_none());
+    assert_eq!(s.app.link.status(), &LinkStatus::Disconnected);
 }
 
 fn resize_commands(
@@ -287,8 +462,16 @@ fn clicking_the_game_continues_debug_stops_in_every_player() {
                 pc: Some(0x0224),
             },
         ] {
-            s.stop(reason);
+            let peer = if reason == Remote {
+                let peer = s.connect_peer(true);
+                s.app.dispatch_action(&s.ctx, Action::TogglePause);
+                Some(peer)
+            } else {
+                s.stop(reason);
+                None
+            };
             s.settle();
+            assert_eq!(s.app.debugger_state.pause_reason(), Some(reason));
             let center = s
                 .image_rect(|r| r.width() >= 160.0 && r.height() >= 144.0)
                 .center();
@@ -307,6 +490,10 @@ fn clicking_the_game_continues_debug_stops_in_every_player() {
                 s.app.debugger_state.pause_reason(),
                 (!resume).then_some(reason)
             );
+            if peer.is_some() {
+                s.app.disconnect_serial_peripheral();
+                assert!(!s.app.paused);
+            }
         }
     }
 }
@@ -859,7 +1046,7 @@ fn moving_between_inspectors_keeps_auto_pause_separate_from_manual_stops() {
         .commands
         .try_iter()
         .filter_map(|cmd| match cmd {
-            EmuCommand::SuspendForFocus(suspend) => Some(suspend),
+            EmuCommand::Suspend(suspend) => Some(suspend),
             _ => None,
         })
         .collect::<Vec<_>>();

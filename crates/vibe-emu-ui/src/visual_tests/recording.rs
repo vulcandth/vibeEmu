@@ -21,8 +21,8 @@ fn focus_changes_preserve_an_in_progress_worker_recording() {
     // an ordinary pause would finalize the capture before it had any data.
     for command in [
         EmuCommand::Run(Default::default(), execution::RunMode::Record(plan)),
-        EmuCommand::SuspendForFocus(true),
-        EmuCommand::SuspendForFocus(false),
+        EmuCommand::Suspend(true),
+        EmuCommand::Suspend(false),
     ] {
         commands.send(command).unwrap();
     }

@@ -95,8 +95,9 @@ machine to a .vstate file. Import loads one. Use the same ROM bytes and a
 compatible machine configuration. For other emulators, use the game’s .sav
 file instead.
 
-Disconnect external link cable or Mobile Adapter sessions before saving or
-loading. Restoring one side cannot rewind the other device.
+Disconnect the link cable or Mobile Adapter before saving or loading.
+Stop listening or cancel a pending connection first. Restoring one side
+cannot rewind the other device.
 
 ## Settings and peripherals
 
@@ -120,10 +121,16 @@ built-in sunset to preview a palette. Add A or B for more colors.
 
 ### Connecting devices
 
-Open Tools > Peripherals to select a serial device. For a network link,
-start the listening end first and connect the other emulator to the same
-address and port. Use 127.0.0.1 for two copies on one computer. Choose None
-when finished.
+Open a game on each device. On desktop, choose Tools > Peripherals >
+Link Cable (Network). On Android, pause and open Settings > Peripherals.
+Use a trusted network. Choose Listen on one device. On the other, enter
+the listener’s IP address and port (5000 by default), then choose Connect.
+Use 127.0.0.1 only for two copies on the same computer.
+
+Resume both games and choose a multiplayer option in each. If you see
+Partner paused, the other player needs to resume. Press P to keep your
+own game paused when they resume. Choose Disconnect to end the session.
+Select Mobile Adapter instead for games that use it.
 
 ## The debugger
 

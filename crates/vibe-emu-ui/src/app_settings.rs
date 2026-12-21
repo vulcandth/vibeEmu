@@ -3,7 +3,7 @@ mod peripherals;
 use super::*;
 pub(crate) use controls::KeyCapture;
 
-use desktop::{choice, properties};
+use desktop::{PropertyColumns, choice, properties};
 use vibe_emu_frontend::palette::{CLASSIC, GREYSCALE, PRESETS, interpolate};
 
 impl VibeEmuApp {
@@ -185,7 +185,11 @@ impl VibeEmuApp {
             OptionsTab::General => {
                 use vibe_emu_frontend::Theme;
                 let p = &mut self.ui_config.preferences;
-                properties("appearance").show(ui, |ui| {
+                let columns = PropertyColumns::new(
+                    ui,
+                    &["Theme", "Interface scale", "Normal speed", "Fast-forward"],
+                );
+                columns.grid("appearance").show(ui, |ui| {
                     choice(
                         ui,
                         "Theme",
@@ -229,7 +233,7 @@ impl VibeEmuApp {
                 );
                 ui.separator();
                 ui.strong("Emulation");
-                properties("speed").show(ui, |ui| {
+                columns.grid("speed").show(ui, |ui| {
                     ui.label("Normal speed");
                     ui.add(egui::Slider::new(&mut p.speed_percent, 1..=400).suffix("%"));
                     ui.end_row();
@@ -468,45 +472,43 @@ impl VibeEmuApp {
             self.ui_config.dmg_revision,
             self.ui_config.cgb_revision,
         );
-        let labels = desktop::label_width(
+        let columns = PropertyColumns::new(
             ui,
             &["System", "DMG revision", "CGB revision", "Empty slots"],
         );
-        properties("machine_settings")
-            .min_col_width(labels)
-            .show(ui, |ui| {
-                choice(
-                    ui,
-                    "System",
-                    &mut self.emulation_mode,
-                    &[
-                        (Auto, "Automatic (DMG / CGB)"),
-                        (AutoPreferCgb, "Automatic, prefer CGB"),
-                        (AutoPreferSgb, "Automatic, prefer SGB"),
-                        (ForceDmg, "Game Boy (DMG)"),
-                        (ForceMgb, "Game Boy Pocket (MGB)"),
-                        (ForceCgb, "Game Boy Color (CGB)"),
-                        (ForceSgb, "Super Game Boy"),
-                        (ForceSgb2, "Super Game Boy 2"),
-                        (ForceCgbSgb, "SGB + CGB"),
-                        (CgbInitialSgbBorder, "CGB + initial SGB border"),
-                        (ForceAgb0, "Game Boy Advance (AGB0)"),
-                        (ForceAgb, "Game Boy Advance (AGB)"),
-                    ],
-                );
-                choice(
-                    ui,
-                    "DMG revision",
-                    &mut self.ui_config.dmg_revision,
-                    &[(0, "0"), (1, "A"), (2, "B"), (3, "C")],
-                );
-                choice(
-                    ui,
-                    "CGB revision",
-                    &mut self.ui_config.cgb_revision,
-                    &[(0, "0"), (1, "A"), (2, "B"), (3, "C"), (4, "D"), (5, "E")],
-                );
-            });
+        columns.grid("machine_settings").show(ui, |ui| {
+            choice(
+                ui,
+                "System",
+                &mut self.emulation_mode,
+                &[
+                    (Auto, "Automatic (DMG / CGB)"),
+                    (AutoPreferCgb, "Automatic, prefer CGB"),
+                    (AutoPreferSgb, "Automatic, prefer SGB"),
+                    (ForceDmg, "Game Boy (DMG)"),
+                    (ForceMgb, "Game Boy Pocket (MGB)"),
+                    (ForceCgb, "Game Boy Color (CGB)"),
+                    (ForceSgb, "Super Game Boy"),
+                    (ForceSgb2, "Super Game Boy 2"),
+                    (ForceCgbSgb, "SGB + CGB"),
+                    (CgbInitialSgbBorder, "CGB + initial SGB border"),
+                    (ForceAgb0, "Game Boy Advance (AGB0)"),
+                    (ForceAgb, "Game Boy Advance (AGB)"),
+                ],
+            );
+            choice(
+                ui,
+                "DMG revision",
+                &mut self.ui_config.dmg_revision,
+                &[(0, "0"), (1, "A"), (2, "B"), (3, "C")],
+            );
+            choice(
+                ui,
+                "CGB revision",
+                &mut self.ui_config.cgb_revision,
+                &[(0, "0"), (1, "A"), (2, "B"), (3, "C"), (4, "D"), (5, "E")],
+            );
+        });
         if before
             != (
                 self.emulation_mode,
@@ -524,19 +526,17 @@ impl VibeEmuApp {
         ui.separator();
         ui.strong("Boot ROMs");
         let before = self.ui_config.boot_fallback;
-        properties("boot_default")
-            .min_col_width(labels)
-            .show(ui, |ui| {
-                choice(
-                    ui,
-                    "Empty slots",
-                    &mut self.ui_config.boot_fallback,
-                    &[
-                        (BootFallback::BuiltIn, "Built-in vibeEmu ROM"),
-                        (BootFallback::Skip, "Skip boot"),
-                    ],
-                );
-            });
+        columns.grid("boot_default").show(ui, |ui| {
+            choice(
+                ui,
+                "Empty slots",
+                &mut self.ui_config.boot_fallback,
+                &[
+                    (BootFallback::BuiltIn, "Built-in vibeEmu ROM"),
+                    (BootFallback::Skip, "Skip boot"),
+                ],
+            );
+        });
         if self.ui_config.boot_fallback != before {
             self.save_ui_config();
         }
@@ -560,7 +560,8 @@ impl VibeEmuApp {
         // window shorten only the slot column so the actions stay in view.
         let room = desktop::room_before_buttons(ui, &["Browse…", "Clear"]);
         let short = desktop::label_width(ui, &ui_config::BOOT_MODELS.map(|m| m.0));
-        let column = (labels + desktop::PROPERTY_GAP)
+        let column = columns
+            .field_offset()
             .min(room - 94.0)
             .max(short + ui.spacing().item_spacing.x);
         let field_width = (room - column).max(32.0);

@@ -134,10 +134,11 @@ impl VibeEmuApp {
         self.debugger_state.resume();
         self.reset_frame_rate(Instant::now());
         self.paused = false;
+        // Queue the command behind a peer suspension. This keeps its target,
+        // recording plan and one-instruction breakpoint exemption intact.
+        self.sync_partner_pause();
         let _ = self.emu_tx.send(EmuCommand::Run(run, mode));
-        if let Some(link) = &self.link {
-            let _ = link.commands.send(LinkCommand::NotifyResume);
-        }
+        self.update_link_pause();
     }
 
     pub(super) fn pause(&mut self) {
@@ -148,9 +149,7 @@ impl VibeEmuApp {
         self.paused = true;
         self.debugger_state.set_pause_reason(reason);
         let _ = self.emu_tx.send(EmuCommand::SetPaused(true));
-        if let Some(link) = &self.link {
-            let _ = link.commands.send(LinkCommand::NotifyPause);
-        }
+        self.update_link_pause();
     }
 
     pub(super) fn step_out(&mut self) {
@@ -165,7 +164,12 @@ impl VibeEmuApp {
         crash_report::record(&mut gb, "before single step");
         let sp = gb.inspect().cpu().sp;
         let effect = (action == Action::StepOver).then(|| StackEffect::listen(&mut gb));
+        let before = gb.elapsed_dots();
         let result = self.analysis.step(&mut gb);
+        if let Some(link) = self.link_clock.lock().unwrap().as_mut() {
+            let elapsed = gb.elapsed_dots() - before;
+            link.advance(&mut gb, elapsed);
+        }
         let target = effect.and_then(|observed| {
             gb.set_cpu_observer(None);
             observed.lock().unwrap().call_return(&gb)

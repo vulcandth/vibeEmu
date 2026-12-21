@@ -371,9 +371,30 @@ pub(super) fn tour_with(mut screen: Desktop, mut take: impl FnMut(&mut Desktop, 
     screen.click("Peripherals");
     screen.label("Serial device");
     screen.label("None");
+    let serial_x = screen.button_rect("None").left();
     take(&mut screen, "peripherals");
     // Render the form without opening a socket, reading a real profile or
     // accidentally publishing an assigned number in a reference screenshot.
+    screen.app.serial_peripheral = SerialPeripheral::LinkCable;
+    screen.settle();
+    for label in [
+        "Link Cable (Network)",
+        "Link off",
+        "Host",
+        "Port",
+        "Listen",
+        "Connect",
+    ] {
+        screen.single_line(label);
+    }
+    assert_eq!(screen.app.link.status(), &LinkStatus::Disconnected);
+    for label in ["Link Cable (Network)", "127.0.0.1", "5000"] {
+        assert!(
+            (screen.button_rect(label).left() - serial_x).abs() < 1.0,
+            "{label} moved"
+        );
+    }
+    take(&mut screen, "link-cable");
     screen.app.serial_peripheral = SerialPeripheral::MobileAdapter;
     screen.settle();
     assert!(screen.app.mobile_adapter.is_none());
@@ -387,6 +408,12 @@ pub(super) fn tour_with(mut screen: Desktop, mut take: impl FnMut(&mut Desktop, 
         "Apply and reconnect",
     ] {
         screen.single_line(label);
+    }
+    for label in ["Mobile Adapter", "Blue", "1027", "IP or IP:port"] {
+        assert!(
+            (screen.button_rect(label).left() - serial_x).abs() < 1.0,
+            "{label} moved"
+        );
     }
     take(&mut screen, "mobile-adapter");
     screen.app.serial_peripheral = SerialPeripheral::None;

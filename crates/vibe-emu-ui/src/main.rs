@@ -41,7 +41,7 @@ mod input_timing;
 use input_timing::{InputFrame, Speed};
 mod keybinds;
 mod keyboard;
-mod network_link;
+use vibe_emu_frontend::network_link::{self, Status as LinkStatus};
 mod ui;
 mod ui_config;
 
@@ -62,7 +62,6 @@ use vibe_emu_mobile::{MobileAdapter, MobileAdapterDevice, MobileLinkPort};
 use gilrs::{Axis as GamepadAxis, Button as GamepadButton, GamepadId, Gilrs};
 
 use keybinds::{KeyBindings, RebindTarget};
-use network_link::{LinkCommand, LinkEvent};
 use ui::debugger::{BreakpointSpec, DebuggerPauseReason, DebuggerState};
 use ui::snapshot::UiSnapshot;
 use ui_config::{
@@ -440,14 +439,8 @@ enum SerialPeripheral {
     LinkCable,
 }
 
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Default)]
-enum LinkCableState {
-    #[default]
-    Disconnected,
-    Listening,
-    Connecting,
-    Connected,
-}
+/// Always lock the Game Boy before its external clock, once per frame.
+type LinkClock = Arc<Mutex<Option<network_link::Clock>>>;
 
 /// Command-line choices never overwrite the saved boot settings.
 #[derive(Clone, Default, PartialEq, Eq)]
@@ -575,7 +568,7 @@ enum EmuCommand {
     },
     SetPaused(bool),
     /// Temporarily stop advancing the machine without ending a debugger run.
-    SuspendForFocus(bool),
+    Suspend(bool),
     Run(debug_run::DebugRun, execution::RunMode),
     EndCapture,
     LiveEvents(Option<recorder::Live>),
@@ -628,13 +621,8 @@ fn run_emulator_thread(
     mut speed: Speed,
     initial_paused: bool,
     channels: EmuThreadChannels,
-    signals: network_link::Signals,
+    link_clock: LinkClock,
 ) {
-    let network_link::Signals {
-        external_clock_pending,
-        slave_ready,
-        timestamp: link_timestamp,
-    } = signals;
     let EmuThreadChannels { rx, frames } = channels;
     let mut frame_buf = Vec::new();
 
@@ -644,7 +632,6 @@ fn run_emulator_thread(
     let mut execution = execution::Execution::default();
     let mut capture: Option<recorder::Recorder> = None;
     let mut live: Option<recorder::Recorder> = None;
-    let mut cumulative_bgb_timestamp: u32 = 0;
     let mut input_queue = input_timing::InputQueue::default();
     let mut deferred_commands = std::collections::VecDeque::new();
 
@@ -657,9 +644,9 @@ fn run_emulator_thread(
                     // queue completes the last frame before SRAM is flushed.
                     let _ = reply.send(rom::flush_battery(&gb));
                 }
-                EmuCommand::SuspendForFocus(value) => {
-                    // Native window activation can briefly leave all viewports
-                    // unfocused. Preserve the run target and any recording.
+                EmuCommand::Suspend(value) => {
+                    // A window losing focus or a link partner stopping
+                    // must preserve the current breakpoint target and recording.
                     suspended = value;
                     schedule = None;
                 }
@@ -825,6 +812,20 @@ fn run_emulator_thread(
         let mut pause_event = None;
 
         if let Ok(mut gb) = gb.lock() {
+            let mut clock = link_clock.lock().unwrap();
+            if clock
+                .as_ref()
+                .is_some_and(network_link::Clock::waiting_for_reply)
+            {
+                drop(clock);
+                drop(gb);
+                // Normal playback already waited for the next frame. Even
+                // unlimited speed must yield to the network and UI threads.
+                if input_frame.fast {
+                    thread::sleep(Duration::from_millis(1));
+                }
+                continue;
+            }
             crash_report::record(&mut gb, "frame begin");
             let frame_count_before = gb.frame(FrameSource::Display).number();
             let frame_start_dots = gb.elapsed_dots();
@@ -835,83 +836,20 @@ fn run_emulator_thread(
                 session.begin_frame(&mut gb);
             }
 
-            let mut ext_clock_active = false;
-            let mut ext_clock_bits_remaining: u8 = 0;
-            let mut ext_clock_cycle_accum: u32 = 0;
-            let mut ext_clock_dot_cycles_per_bit: u32 = 512;
-
             while gb.frame(FrameSource::Display).number() == frame_count_before {
                 poll_frame_commands(&rx, &mut deferred_commands, &mut input_queue);
                 let elapsed = gb.elapsed_dots() - frame_start_dots;
                 input_queue.apply_due(&mut gb, elapsed, input_frame);
                 let input_budget = input_queue.budget(elapsed, input_frame);
-                let prev_dot_div = gb.inspect().timer().dot_div;
+                let before = gb.elapsed_dots();
                 pause_event = if let Some(session) = capture.as_mut().or(live.as_mut()) {
                     session.slice(&mut gb, &mut execution, input_budget.into())
                 } else {
                     execution.slice(&mut gb, input_budget.into()).1
                 };
-                let dot_div_delta = gb.inspect().timer().dot_div.wrapping_sub(prev_dot_div) as u32;
-                // Update cumulative timestamp for BGB protocol (2 MiHz = dot_div / 2)
-                // BGB expects a 31-bit timestamp that grows continuously, not a wrapped 16-bit value
-                cumulative_bgb_timestamp = cumulative_bgb_timestamp.wrapping_add(dot_div_delta / 2);
-                let bgb_ts = cumulative_bgb_timestamp & 0x7FFF_FFFF;
-                link_timestamp.store(bgb_ts, std::sync::atomic::Ordering::Release);
-
-                // Update slave ready state for the network thread
-                if let Some(byte) = gb.pending_external_byte() {
-                    slave_ready.set_ready(byte);
-                } else {
-                    slave_ready.set_not_ready();
-                }
-
-                // Poll for pending external clock transfers (link cable slave mode)
-                // Check if the network received a byte from master AND the game has set up
-                // an external clock transfer
-                let ext_pending = external_clock_pending.is_pending();
-                let has_transfer = gb.pending_external_byte().is_some();
-                if ext_pending && has_transfer {
-                    if !ext_clock_active {
-                        ext_clock_active = true;
-                        ext_clock_bits_remaining = 8;
-                        ext_clock_cycle_accum = 0;
-                        ext_clock_dot_cycles_per_bit =
-                            external_clock_pending.dot_cycles_per_bit().max(1);
-                        log::debug!(
-                            "External clock transfer armed; pacing clock pulses at {} dot cycles/bit",
-                            ext_clock_dot_cycles_per_bit
-                        );
-                    }
-
-                    ext_clock_cycle_accum = ext_clock_cycle_accum.saturating_add(dot_div_delta);
-
-                    while ext_clock_bits_remaining != 0
-                        && ext_clock_cycle_accum >= ext_clock_dot_cycles_per_bit
-                    {
-                        ext_clock_cycle_accum -= ext_clock_dot_cycles_per_bit;
-                        gb.clock_link(1);
-
-                        if !gb.pending_external_byte().is_some() {
-                            break;
-                        }
-
-                        ext_clock_bits_remaining = ext_clock_bits_remaining.saturating_sub(1);
-                    }
-
-                    if !gb.pending_external_byte().is_some() || ext_clock_bits_remaining == 0 {
-                        ext_clock_active = false;
-                        ext_clock_bits_remaining = 0;
-                        ext_clock_cycle_accum = 0;
-                        ext_clock_dot_cycles_per_bit = 512;
-                        external_clock_pending.clear();
-                        log::debug!("External clock transfer completed");
-                    }
-                } else {
-                    // Reset pacing state if the pending flag clears or the transfer disappears.
-                    ext_clock_active = false;
-                    ext_clock_bits_remaining = 0;
-                    ext_clock_cycle_accum = 0;
-                    ext_clock_dot_cycles_per_bit = 512;
+                if let Some(link) = clock.as_mut() {
+                    let elapsed = gb.elapsed_dots() - before;
+                    link.advance(&mut gb, elapsed);
                 }
                 if pause_event.is_some() {
                     break;
@@ -983,6 +921,7 @@ struct VibeEmuApp {
     // Session-only. Always launch with the menu and the user's chosen status bar.
     picture_only: bool,
     focus_paused: bool,
+    worker_suspended: bool,
     develop_layout: develop_layout::DevelopLayout,
     settings_search: String,
     audio_controls: Arc<audio::OutputControls>,
@@ -1030,9 +969,8 @@ struct VibeEmuApp {
 
     // Serial peripheral state
     serial_peripheral: SerialPeripheral,
-    link_cable_state: LinkCableState,
-    link: Option<network_link::Session>,
-    link_signals: network_link::Signals,
+    link: network_link::Cable,
+    link_clock: LinkClock,
     link_host: String,
     link_port: String,
 
@@ -1063,7 +1001,7 @@ impl VibeEmuApp {
         ui_config_path: std::path::PathBuf,
         ui_config: UiConfig,
         mobile_config_path: PathBuf,
-        link_signals: network_link::Signals,
+        link_clock: LinkClock,
     ) -> Self {
         desktop::install(&cc.egui_ctx);
         let paused = rom_path.is_none();
@@ -1153,6 +1091,7 @@ impl VibeEmuApp {
             show_game_menu: false,
             picture_only: false,
             focus_paused: false,
+            worker_suspended: false,
             settings_search: String::new(),
             audio_controls,
             show_debugger: false,
@@ -1190,9 +1129,8 @@ impl VibeEmuApp {
             mobile_error: None,
             mobile_adapter: None,
             serial_peripheral: SerialPeripheral::None,
-            link_cable_state: LinkCableState::Disconnected,
-            link: None,
-            link_signals,
+            link: Default::default(),
+            link_clock,
             link_host: "127.0.0.1".to_string(),
             link_port: "5000".to_string(),
             last_screenshot: None,
@@ -1264,13 +1202,9 @@ impl VibeEmuApp {
     }
 
     fn activate_serial_peripheral(&mut self) {
-        match self.serial_peripheral {
-            SerialPeripheral::None => {}
-            SerialPeripheral::MobileAdapter => self.connect_mobile_adapter(),
-            SerialPeripheral::LinkCable => {
-                self.link
-                    .get_or_insert_with(|| network_link::Session::spawn(self.link_signals.clone()));
-            }
+        // Network access always requires an explicit Listen or Connect.
+        if self.serial_peripheral == SerialPeripheral::MobileAdapter {
+            self.connect_mobile_adapter();
         }
     }
 
@@ -1298,9 +1232,6 @@ impl VibeEmuApp {
             if let Ok(gb) = self.gb.lock() {
                 self.screen.refresh(&gb);
                 self.debugger_snapshot = Some(Arc::new(UiSnapshot::from_gb(&gb, true)));
-            }
-            if let Some(link) = &self.link {
-                let _ = link.commands.send(LinkCommand::NotifyPause);
             }
         }
 
@@ -1333,70 +1264,82 @@ impl VibeEmuApp {
         }
     }
 
+    fn paused_here(&self) -> bool {
+        self.paused && self.debugger_state.pause_reason() != Some(DebuggerPauseReason::Remote)
+    }
+
+    fn local_pause(&self) -> bool {
+        self.focus_paused || self.paused_here()
+    }
+
+    /// A temporary stop never cancels an in-flight debugger command. Only
+    /// release the worker when both the window and the peer are ready.
+    fn update_suspension(&mut self) {
+        let suspended = self.focus_paused || self.link.status().peer_paused();
+        if suspended != self.worker_suspended {
+            self.worker_suspended = suspended;
+            let _ = self.emu_tx.send(EmuCommand::Suspend(suspended));
+        }
+    }
+
+    fn update_link_pause(&self) {
+        self.link.set_paused(self.local_pause());
+    }
+
+    fn link_label(&self) -> &'static str {
+        match self.link.status() {
+            LinkStatus::Disconnected => "Link off",
+            LinkStatus::Error(_) => "Link error",
+            LinkStatus::Listening { .. } => "Listening",
+            LinkStatus::Connecting => "Connecting",
+            LinkStatus::Connected { peer_paused: true } => "Partner paused",
+            LinkStatus::Connected { .. } => "Connected",
+        }
+    }
+
     fn poll_link_events(&mut self) {
-        if let Some(link) = &self.link {
-            for event in link.events.try_iter() {
-                match event {
-                    LinkEvent::Listening { port } => {
-                        info!("Link cable listening on port {}", port);
-                        self.link_cable_state = LinkCableState::Listening;
-                    }
-                    LinkEvent::Connected => {
-                        info!("Link cable connected");
-                        self.link_cable_state = LinkCableState::Connected;
-                        if let Ok(mut gb) = self.gb.lock() {
-                            gb.replace_link(Box::new(link.port()));
-                        }
-                    }
-                    LinkEvent::Disconnected => {
-                        info!("Link cable disconnected");
-                        self.link_cable_state = LinkCableState::Disconnected;
-                        if let Ok(mut gb) = self.gb.lock() {
-                            gb.replace_link(Box::new(NullLinkPort::default()));
-                        }
-                    }
-                    LinkEvent::RemotePaused => {
-                        if !self.paused {
-                            info!("Remote emulator paused - pausing local");
-                            self.paused = true;
-                            self.debugger_state
-                                .set_pause_reason(DebuggerPauseReason::Remote);
-                            let _ = self.emu_tx.send(EmuCommand::SetPaused(true));
-                        }
-                    }
-                    LinkEvent::RemoteResumed => {
-                        if self.paused
-                            && self.debugger_state.pause_reason()
-                                == Some(DebuggerPauseReason::Remote)
-                            && self.loading.is_none()
-                            && self.problem.is_none()
-                            && self.quit == rom::Quit::Idle
-                        {
-                            info!("Remote emulator resumed - resuming local");
-                            self.paused = false;
-                            self.debugger_state.resume();
-                            let _ = self.emu_tx.send(EmuCommand::SetPaused(false));
-                        }
-                    }
-                    LinkEvent::SlaveTransferReady => {
-                        // External clock pending is polled in the emu thread
-                    }
-                    LinkEvent::Error(msg) => {
-                        warn!("Link cable error: {}", msg);
-                        self.link_cable_state = LinkCableState::Disconnected;
-                    }
-                }
-            }
+        if self.link.changed()
+            && let Ok(mut gb) = self.gb.lock()
+        {
+            self.link
+                .poll(&mut gb, &mut self.link_clock.lock().unwrap());
+        }
+        // A modal operation can defer a change even after the worker
+        // has delivered its last event. Reconcile again when it closes.
+        self.sync_partner_pause();
+    }
+
+    fn sync_partner_pause(&mut self) {
+        self.update_suspension();
+        let peer_paused = self.link.status().peer_paused();
+        if self.loading.is_some() || self.problem.is_some() || self.quit != rom::Quit::Idle {
+            return;
+        }
+        if peer_paused && !self.paused {
+            self.paused = true;
+            self.debugger_state
+                .set_pause_reason(DebuggerPauseReason::Remote);
+        } else if !peer_paused
+            && self.paused
+            && self.debugger_state.pause_reason() == Some(DebuggerPauseReason::Remote)
+        {
+            self.paused = false;
+            self.debugger_state.resume();
         }
     }
 
     fn disconnect_serial_peripheral(&mut self) {
-        self.link = None;
-        self.link_cable_state = LinkCableState::Disconnected;
-        self.mobile_adapter = None;
+        self.detach_serial_peripheral();
+        self.sync_partner_pause();
+    }
 
+    fn detach_serial_peripheral(&mut self) {
         if let Ok(mut gb) = self.gb.lock() {
-            gb.replace_link(Box::new(NullLinkPort::default()));
+            self.link
+                .disconnect(&mut gb, &mut self.link_clock.lock().unwrap());
+            if self.mobile_adapter.take().is_some() {
+                gb.replace_link(Box::new(NullLinkPort::default()));
+            }
         }
     }
 
@@ -1497,7 +1440,7 @@ impl eframe::App for VibeEmuApp {
             // A minimized root may skip drawing but still needs to collect a
             // battery-flush acknowledgement and finish a pending OS close.
             ctx.request_repaint_after(Duration::from_millis(16));
-        } else if (!self.paused && !self.focus_paused) || self.link.is_some() {
+        } else if (!self.paused && !self.focus_paused) || self.link.status().in_use() {
             // A link peer can resume us even when the CPU is stopped.
             // Frames wake the player. Keep polling controllers and link
             // commands when playing slowly or restoring a hidden window.
@@ -1791,7 +1734,7 @@ fn main() {
 
     ui_config.exceptions.install(&mut gb);
     let gb = Arc::new(Mutex::new(gb));
-    let link_signals = network_link::Signals::default();
+    let link_clock = LinkClock::default();
 
     let (to_emu_tx, to_emu_rx) = mpsc::channel();
     let frames = display::Frames::default();
@@ -1799,7 +1742,7 @@ fn main() {
     let emu_gb = Arc::clone(&gb);
     let speed = Speed::Percent(ui_config.preferences.speed_percent);
     let initial_paused = args.debug || rom_path.is_none() || initial_error.is_some();
-    let emu_signals = link_signals.clone();
+    let emu_clock = link_clock.clone();
 
     let _emu_handle = thread::Builder::new()
         .name("emulator".into())
@@ -1813,7 +1756,7 @@ fn main() {
                     rx: to_emu_rx,
                     frames: worker_frames,
                 },
-                emu_signals,
+                emu_clock,
             );
         })
         .expect("emulator thread");
@@ -1868,7 +1811,7 @@ fn main() {
                 ui_config_path.clone(),
                 ui_config.clone(),
                 mobile_config_path,
-                link_signals,
+                link_clock,
             );
             #[cfg(target_os = "macos")]
             {

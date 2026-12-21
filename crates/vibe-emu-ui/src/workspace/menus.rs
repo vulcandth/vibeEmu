@@ -295,10 +295,7 @@ impl VibeEmuApp {
                     Entry::item(label, Command::Settings(OptionsTab::General)).checked(custom),
                 );
                 vec![
-                    action(
-                        if self.paused { "Resume" } else { "Pause" },
-                        Action::TogglePause,
-                    ),
+                    action(self.pause_action_label(), Action::TogglePause),
                     action("Reset", Action::Reset),
                     Branch("Speed", speeds),
                     Entry::item("System & Boot…", Command::Settings(OptionsTab::System)),

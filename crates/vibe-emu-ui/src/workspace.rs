@@ -128,7 +128,7 @@ impl VibeEmuApp {
             } else {
                 Icon::Play
             };
-            let hint = if self.paused { "Resume" } else { "Pause" };
+            let hint = self.pause_action_label();
             let response = ui
                 .add(egui::Button::new((icon.atom(), state)).frame_when_inactive(false))
                 .on_hover_ui(|ui| {
@@ -172,12 +172,7 @@ impl VibeEmuApp {
         let link = match self.serial_peripheral {
             SerialPeripheral::None => None,
             SerialPeripheral::MobileAdapter => Some("Mobile"),
-            SerialPeripheral::LinkCable => Some(match self.link_cable_state {
-                LinkCableState::Disconnected => "Link off",
-                LinkCableState::Listening => "Listening",
-                LinkCableState::Connecting => "Connecting",
-                LinkCableState::Connected => "Connected",
-            }),
+            SerialPeripheral::LinkCable => Some(self.link_label()),
         };
         let fps = if !self.paused && loaded && !loading && self.current_fps > 0.0 {
             format!("{:.1} FPS", self.current_fps)
@@ -288,7 +283,7 @@ impl VibeEmuApp {
         match action {
             Action::OpenRom => Icon::Open,
             Action::Help => Icon::Help,
-            Action::TogglePause if self.paused => Icon::Play,
+            Action::TogglePause if self.paused_here() => Icon::Play,
             Action::TogglePause => Icon::Pause,
             Action::StepFrame => Icon::NextFrame,
             Action::StepInto => Icon::StepInto,
@@ -324,17 +319,23 @@ impl VibeEmuApp {
             Action::ReloadRom => self.pending_rom_load = self.current_rom_path.clone(),
             Action::CloseRom => self.begin_rom_change(rom::Change::Close),
             Action::TogglePause => {
-                if self.paused {
+                if self.paused_here() {
                     self.start_run(Default::default(), RunMode::Continue);
                 } else {
                     self.pause();
                 }
             }
             Action::Reset => {
+                if self.link.status().in_use() {
+                    self.detach_serial_peripheral();
+                }
                 self.clear_debug_history();
                 let _ = self.emu_tx.send(EmuCommand::Reset {
                     if_paused: self.debugger_state.pause_after_reposition(),
                 });
+                // The worker must see Reset before releasing a link pause.
+                // Otherwise the old program can run and write another frame.
+                self.sync_partner_pause();
             }
             Action::SaveStates => {
                 desktop::window::focus(ctx, *VIEWPORT_STATES);
@@ -490,14 +491,20 @@ impl VibeEmuApp {
         self.dispatch_action(ctx, Action::Settings);
     }
 
+    fn pause_action_label(&self) -> &'static str {
+        if self.paused_here() {
+            "Resume"
+        } else {
+            "Pause"
+        }
+    }
+
     fn game_actions(&self, ctx: &egui::Context) -> [[(&'static str, Action); 2]; 4] {
         let play = self.ui_config.preferences.workspace == Workspace::Play;
         let primary = if self.current_rom_path.is_none() {
             ("Open ROM…", Action::OpenRom)
-        } else if self.paused {
-            ("Resume", Action::TogglePause)
         } else {
-            ("Pause", Action::TogglePause)
+            (self.pause_action_label(), Action::TogglePause)
         };
         let sound = if self.sound_enabled.load(Ordering::Relaxed) {
             "Mute"

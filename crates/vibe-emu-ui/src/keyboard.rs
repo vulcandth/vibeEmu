@@ -9,8 +9,9 @@ impl VibeEmuApp {
             self.ui_config.preferences.pause_on_focus_loss && !desktop::window::app_focused(ctx);
         if self.focus_paused != suspend {
             self.focus_paused = suspend;
+            self.update_link_pause();
             self.reset_frame_rate(Instant::now());
-            let _ = self.emu_tx.send(EmuCommand::SuspendForFocus(suspend));
+            self.update_suspension();
         }
     }
 
