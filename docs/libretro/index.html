@@ -1,0 +1,175 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>RetroArch · vibeEmu</title>
+  <meta name="description" content="Build and install the vibeEmu core for RetroArch. Set up controllers, startup firmware, borders and saves.">
+  <meta name="theme-color" content="#fffaf5">
+  <meta property="og:title" content="RetroArch · vibeEmu">
+  <meta property="og:description" content="Build and install the vibeEmu core for RetroArch. Set up controllers, startup firmware, borders and saves.">
+  <meta property="og:image" content="https://vulcandth.github.io/vibeEmu/screens/develop.png">
+  <link rel="canonical" href="https://vulcandth.github.io/vibeEmu/libretro/">
+  <link rel="icon" type="image/png" href="../assets/favicon.png">
+  <link rel="preload" as="font" href="../assets/dm-sans.woff2" type="font/woff2" crossorigin>
+  <link rel="stylesheet" href="../assets/site.css">
+  <script src="../assets/site.js" defer></script>
+
+</head>
+<body id="top">
+  <a class="skip" href="#main">Skip to content</a>
+  <header>
+    <div class="wrap bar">
+      <a class="brand" href="../" aria-label="vibeEmu home"><img src="../assets/mark.png" width="39" height="39" alt="">vibeEmu</a>
+      <nav id="navigation" aria-label="Main">
+        <a href="../start/">Getting started</a><a href="../manual/">Manual</a><a href="../debugger/">Debugger</a><a href="../accuracy/">Accuracy</a><a href="../about/">About</a>
+      </nav>
+      <div class="community"><a class="social discord" href="https://discord.gg/nPUXg3PdcX" title="Discord" aria-label="Discord"><img src="../assets/discord.svg" width="20" height="20" alt=""><span>Discord</span></a><a class="social github" href="https://github.com/vulcandth/vibeEmu" title="GitHub" aria-label="GitHub"><img src="../assets/github.svg" width="20" height="20" alt=""><span>GitHub</span></a></div>
+      <a class="button small" href="../get/" aria-label="Get vibeEmu" title="Get vibeEmu"><svg class="icon" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3v12m-5-5 5 5 5-5M4 15v5h16v-5"/></svg> <span>Get vibeEmu</span></a>
+      <button class="menu" hidden aria-expanded="false" aria-controls="navigation" aria-label="Menu"><svg class="icon" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 6h18M3 12h18M3 18h18"/></svg><svg class="icon" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m5 5 14 14M5 19 19 5"/></svg></button>
+    </div>
+  </header>
+  <main id="main">
+    <div class="wrap manual">
+      <aside>
+        <details open>
+          <summary>On this page <svg class="icon" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg></summary>
+          <nav aria-label="Page sections">
+            <label class="filter" hidden><svg class="icon" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M10 3a7 7 0 1 0 0 14 7 7 0 1 0 0-14m5 12 6 6"/></svg><input type="search" aria-label="Search this page" placeholder="Search this page"></label>
+            <p class="empty" role="status" hidden>No matching topics</p>
+            <ul class="topics"><li class="level-2"><a href="#install">Install</a></li>
+<li class="level-2"><a href="#controls">Controls</a></li>
+<li class="level-2"><a href="#core-options">Core options</a></li>
+<li class="level-2"><a href="#saves">Saves</a></li>
+<li class="level-2"><a href="#achievements-and-other-devices">Achievements and other devices</a></li>
+<li class="level-2"><a href="#build-from-source">Build from source</a></li>
+</ul>
+          </nav>
+          <nav aria-label="Related documentation"><ul><li><a href="../start/">Getting started</a></li><li><a href="../manual/">Technical manual</a></li><li><a href="../guide/">Desktop help</a></li><li><a href="../android/">Playing on Android</a></li><li><a href="../debugger/">Debugger</a></li><li><a href="../saves/">Save states</a></li><li><a href="../technical/">Desktop reference</a></li></ul></nav>
+        </details>
+      </aside>
+      <article class="text article-libretro">
+        <h1>RetroArch</h1>
+        <p>This libretro core runs Game Boy and Game Boy Color games.
+It also supports Super Game Boy borders and local multiplayer.
+The library contains the startup firmware.</p>
+<h2 id="install">Install<a class="permalink" href="#install" aria-label="Link to Install">#</a></h2>
+<p>Use a build for the same operating system and processor as RetroArch.</p>
+<ol>
+<li>In RetroArch, open <strong>Settings → Directory</strong>.</li>
+<li>Note the paths for <strong>Cores</strong> and <strong>Core Info</strong>.</li>
+<li>Close RetroArch.</li>
+<li>Copy the library from the table to <strong>Cores</strong>.</li>
+<li>Copy <code>vibeemu_libretro.info</code> to <strong>Core Info</strong>.</li>
+<li>Start RetroArch.</li>
+<li>Select <strong>Load Core → Nintendo - Game Boy / Color (vibeEmu)</strong>.</li>
+<li>Use <strong>Load Content</strong> to open a <code>.gb</code>, <code>.gbc</code>, <code>.dmg</code> or <code>.sgb</code> file.</li>
+</ol>
+<div class="table" role="region" aria-label="Reference table" tabindex="0"><table>
+<thead>
+<tr>
+<th>Platform</th>
+<th>Library</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Windows</td>
+<td><code>vibeemu_libretro.dll</code></td>
+</tr>
+<tr>
+<td>Linux</td>
+<td><code>vibeemu_libretro.so</code></td>
+</tr>
+<tr>
+<td>macOS</td>
+<td><code>vibeemu_libretro.dylib</code></td>
+</tr>
+</tbody>
+</table></div>
+<p>If RetroArch shows only a filename, check the <strong>Core Info</strong> directory.
+See <a href="https://docs.libretro.com/guides/download-cores/">Installing cores</a> for other installation methods.</p>
+<h2 id="controls">Controls<a class="permalink" href="#controls" aria-label="Link to Controls">#</a></h2>
+<p>Use the RetroPad D-pad, A, B, Select and Start.
+Change button assignments under <strong>Quick Menu → Controls</strong>.
+For a Super Game Boy game with multiplayer support, assign controllers to ports 1 through 4.
+These ports share one console and one picture.</p>
+<h2 id="core-options">Core options<a class="permalink" href="#core-options" aria-label="Link to Core options">#</a></h2>
+<p>Change settings in <strong>Quick Menu → Core Options</strong>.
+Close and reopen the game to apply them.</p>
+<div class="table" role="region" aria-label="Reference table" tabindex="0"><table>
+<thead>
+<tr>
+<th>Option</th>
+<th>Values</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Hardware</td>
+<td><strong>Auto</strong> selects Game Boy Color for a color game and Game Boy for other games. <strong>Prefer Color</strong> also selects Super Game Boy for enhanced games without color support. <strong>Prefer Super Game Boy</strong> gives priority to Super Game Boy enhancements.</td>
+</tr>
+<tr>
+<td>Startup</td>
+<td><strong>Built-in</strong> runs the vibeEmu boot ROM. <strong>Skip</strong> starts at the cartridge entry point.</td>
+</tr>
+<tr>
+<td>Super Game Boy border</td>
+<td><strong>Show</strong> gives a 256 × 224 picture on Super Game Boy. <strong>Hide</strong> shows the 160 × 144 game area.</td>
+</tr>
+</tbody>
+</table></div>
+<p>You can also select a specific model.
+<strong>Advance</strong> runs Game Boy and Game Boy Color cartridges in the Game Boy Advance compatibility mode.
+It cannot run <code>.gba</code> files.</p>
+<h2 id="saves">Saves<a class="permalink" href="#saves" aria-label="Link to Saves">#</a></h2>
+<p>RetroArch manages battery RAM, the cartridge clock and save states.
+<strong>Restart</strong> restores the initial cartridge banks and retains battery RAM and the clock.
+Look in <strong>Settings → Directory</strong> for the save folders.
+Back up the battery save before you load an earlier state.
+A state includes the cartridge RAM and clock at the time of capture.
+Use the same game, model and startup firmware to restore it.</p>
+<h2 id="achievements-and-other-devices">Achievements and other devices<a class="permalink" href="#achievements-and-other-devices" aria-label="Link to Achievements and other devices">#</a></h2>
+<p>RetroArch handles sign-in, game identification and achievements.
+The core supplies a <a href="https://github.com/RetroAchievements/rcheevos/blob/v12.5.0/src/rcheevos/consoleinfo.c">Game Boy memory map</a>
+to frontends that accept it.
+The ROM banks follow the current mapping.
+Work RAM and cartridge RAM use fixed physical banks so a bank switch cannot hide an achievement variable.</p>
+<p>Use the standalone player for the network link cable, Mobile Adapter GB and Game Boy Printer.
+The desktop debugger is part of the standalone app.</p>
+<h2 id="build-from-source">Build from source<a class="permalink" href="#build-from-source" aria-label="Link to Build from source">#</a></h2>
+<p>From the <a href="https://github.com/vulcandth/vibeEmu">vibeEmu repository</a>, run the following command with Rust and Python 3 installed.</p>
+<pre><code class="language-sh">python3 scripts/build_libretro.py
+</code></pre>
+<p>On Windows, use <code>py -3</code> in place of <code>python3</code>.
+The script builds the native release library, checks the exported API and loads the demo ROM.
+It verifies a save and restore, then leaves the files in <code>target/libretro/</code>.
+To build only the library, run <code>cargo build --release --locked -p vibe-emu-libretro</code>.</p>
+<p>For a direct test on Linux with RetroArch on your path, run the following command.</p>
+<pre><code class="language-sh">retroarch -L target/libretro/vibeemu_libretro.so examples/cloudrise/Cloudrise.gb
+</code></pre>
+        <div class="source"><a class="arrow" href="https://github.com/vulcandth/vibeEmu/blob/main/docs/LIBRETRO.md">Page source <svg class="icon" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12h14m-6-6 6 6-6 6"/></svg></a><a href="#top">Back to top ↑</a></div>
+      </article>
+    </div>
+  </main>
+  <footer>
+    <div class="wrap">
+      <a class="brand" href="../"><img src="../assets/mark.png" width="32" height="32" alt="">vibeEmu</a>
+      <nav aria-label="Footer">
+        <a href="../manual/">Technical manual</a>
+        <a href="../about/">About</a>
+        <a href="https://github.com/vulcandth/vibeEmu/issues">Report a bug</a>
+        <a href="https://docs.rs/vibe-emu-core/">Rust API</a>
+        <a href="https://github.com/vulcandth/vibeEmu/blob/main/LICENSE">License</a>
+        <a class="social discord" href="https://discord.gg/nPUXg3PdcX" title="Discord" aria-label="Discord"><img src="../assets/discord.svg" width="20" height="20" alt=""><span>Discord</span></a><a class="social github" href="https://github.com/vulcandth/vibeEmu" title="GitHub" aria-label="GitHub"><img src="../assets/github.svg" width="20" height="20" alt=""><span>GitHub</span></a>
+      </nav>
+    </div>
+  </footer>
+  <dialog aria-labelledby="caption">
+    <div class="lightbox">
+      <div><p id="caption"></p><button aria-label="Previous screenshot" id="prev"><svg class="icon" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M19 12H5m6-6-6 6 6 6"/></svg></button><button aria-label="Next screenshot" id="next"><svg class="icon" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12h14m-6-6 6 6-6 6"/></svg></button><button aria-label="Close" id="close" autofocus><svg class="icon" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m5 5 14 14M5 19 19 5"/></svg></button></div>
+      <a id="full" title="Open original image"></a>
+    </div>
+  </dialog>
+</body>
+</html>

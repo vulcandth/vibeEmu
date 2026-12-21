@@ -555,6 +555,7 @@ def get():
             <a class="button" href="{REPO}/archive/refs/heads/main.zip">{icon("save")} Source ZIP</a>
             <a class="arrow" href="{BUILD}">Build instructions {icon("away")}</a>
           </div>
+          {arrow("../libretro/#build-from-source", "Build the RetroArch core")}
         </div>
         <div class="example">
           <h3>Run on desktop</h3>

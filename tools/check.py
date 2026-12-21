@@ -91,6 +91,8 @@ def check_tour(documents):
                 paired.update((a, b))
                 keys.add(key)
         assert paired == {name for name in frames if not name.startswith("play-sgb")}, tab
+    retroarch = documents["libretro/index.html"]
+    assert {"install", "controls", "core-options", "saves", "build-from-source"} <= retroarch.ids
     guide = documents["android/index.html"]
     assert "verify-the-player" not in guide.ids
     assert {"your-library", "play-and-pause", "set-up-your-controls"} <= guide.ids

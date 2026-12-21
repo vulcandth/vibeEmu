@@ -57,9 +57,9 @@ The full picture with the border measures 256 × 224 pixels.
 
 ### Reset
 
-A soft reset keeps the cartridge controller settings.
-A power-on reset restores the initial memory banks and controller settings.
-Both keep battery RAM and the cartridge clock.
+Select **Reset** on desktop or **Restart game** on Android.
+The player restores the initial memory banks and cartridge settings.
+It keeps battery RAM and the cartridge clock.
 A reset ends a link session and starts a new printer roll.
 
 ## Picture and sound
