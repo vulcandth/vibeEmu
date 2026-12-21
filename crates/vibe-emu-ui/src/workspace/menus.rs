@@ -66,6 +66,7 @@ pub(crate) enum Command {
     ResetLayout,
     Inspect(Panel),
     ToggleDebugger,
+    PrintGallery,
     Read(help::Document),
     OpenUrl(&'static str),
 }
@@ -317,6 +318,7 @@ impl VibeEmuApp {
                 }
                 items.extend([
                     action("Capture screenshot", Action::Screenshot),
+                    Entry::item("Print gallery…", Command::PrintGallery),
                     Entry::item("Peripherals…", Command::Settings(OptionsTab::Peripherals)),
                     Separator,
                 ]);
@@ -507,6 +509,7 @@ impl VibeEmuApp {
             }
             Command::Inspect(p) => self.inspect_panel(ctx, p),
             Command::ToggleDebugger => self.show_debugger ^= true,
+            Command::PrintGallery => self.gallery.open(ctx),
             Command::Read(doc) => self.open_document(ctx, doc),
             Command::OpenUrl(url) => ctx.open_url(egui::OpenUrl::new_tab(url)),
         }

@@ -21,6 +21,7 @@ mod help;
 #[cfg(target_os = "macos")]
 mod macos;
 mod memory;
+mod print_gallery;
 mod problem;
 mod recorder;
 mod rom;
@@ -65,8 +66,8 @@ use keybinds::{KeyBindings, RebindTarget};
 use ui::debugger::{BreakpointSpec, DebuggerPauseReason, DebuggerState};
 use ui::snapshot::UiSnapshot;
 use ui_config::{
-    AxisFilter, DisplayEffect, EmulationMode, SerialPeripheralKind, UiConfig, VideoFilterConfig,
-    WindowSize,
+    AxisFilter, DisplayEffect, EmulationMode, SerialPeripheralKind as SerialPeripheral, UiConfig,
+    VideoFilterConfig, WindowSize,
 };
 
 const MAX_RECENT_ROMS: usize = 10;
@@ -429,14 +430,6 @@ fn load_window_icon() -> Option<egui::IconData> {
         width: info.width,
         height: info.height,
     })
-}
-
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Default)]
-enum SerialPeripheral {
-    #[default]
-    None,
-    MobileAdapter,
-    LinkCable,
 }
 
 /// Always lock the Game Boy before its external clock, once per frame.
@@ -885,6 +878,7 @@ struct VibeEmuApp {
     #[cfg(target_os = "macos")]
     menu: Option<macos::MenuBar>,
     states: save_states::StateUi,
+    gallery: print_gallery::Gallery,
     gb: Arc<Mutex<Box<GameBoy>>>,
     emu_tx: mpsc::Sender<EmuCommand>,
     frames: display::Frames,
@@ -1127,6 +1121,7 @@ impl VibeEmuApp {
             memory: memory::State::default(),
             mobile_config_path,
             mobile_error: None,
+            gallery: print_gallery::Gallery::new(desktop::paths::prints()),
             mobile_adapter: None,
             serial_peripheral: SerialPeripheral::None,
             link: Default::default(),
@@ -1192,28 +1187,22 @@ impl VibeEmuApp {
         self.link_host = self.ui_config.serial.link_host.clone();
         self.link_port = self.ui_config.serial.link_port.clone();
 
-        self.serial_peripheral = match self.ui_config.serial.peripheral {
-            SerialPeripheralKind::None => SerialPeripheral::None,
-            SerialPeripheralKind::MobileAdapter => SerialPeripheral::MobileAdapter,
-            SerialPeripheralKind::LinkCable => SerialPeripheral::LinkCable,
-        };
+        self.serial_peripheral = self.ui_config.serial.peripheral;
 
         self.activate_serial_peripheral();
     }
 
     fn activate_serial_peripheral(&mut self) {
         // Network access always requires an explicit Listen or Connect.
-        if self.serial_peripheral == SerialPeripheral::MobileAdapter {
-            self.connect_mobile_adapter();
+        match self.serial_peripheral {
+            SerialPeripheral::Printer => self.connect_printer(),
+            SerialPeripheral::MobileAdapter => self.connect_mobile_adapter(),
+            SerialPeripheral::None | SerialPeripheral::LinkCable => {}
         }
     }
 
     fn persist_serial_settings(&mut self) {
-        self.ui_config.serial.peripheral = match self.serial_peripheral {
-            SerialPeripheral::None => SerialPeripheralKind::None,
-            SerialPeripheral::MobileAdapter => SerialPeripheralKind::MobileAdapter,
-            SerialPeripheral::LinkCable => SerialPeripheralKind::LinkCable,
-        };
+        self.ui_config.serial.peripheral = self.serial_peripheral;
         self.ui_config.serial.link_host = self.link_host.clone();
         self.ui_config.serial.link_port = self.link_port.clone();
         self.save_ui_config();
@@ -1337,10 +1326,11 @@ impl VibeEmuApp {
         if let Ok(mut gb) = self.gb.lock() {
             self.link
                 .disconnect(&mut gb, &mut self.link_clock.lock().unwrap());
-            if self.mobile_adapter.take().is_some() {
+            if self.mobile_adapter.take().is_some() || self.gallery.attached() {
                 gb.replace_link(Box::new(NullLinkPort::default()));
             }
         }
+        self.gallery.detached();
     }
 
     fn connect_mobile_adapter(&mut self) {
@@ -1412,6 +1402,7 @@ impl eframe::App for VibeEmuApp {
         let previous_dimensions = self.frame_dimensions();
         self.poll_rom_change(ctx);
         self.poll_state_operation();
+        self.gallery.poll(ctx);
         self.handle_close_request(ctx);
         self.analysis.poll(ctx, &mut self.debugger_state);
         self.refresh_inspectors(ctx);
@@ -1452,6 +1443,7 @@ impl eframe::App for VibeEmuApp {
         let ctx = ui.ctx().clone();
         let was_loading = self.loading.is_some();
         self.draw_save_states(&ctx);
+        self.draw_print_gallery(&ctx);
 
         let play = self.ui_config.preferences.workspace == Workspace::Play;
         let chrome = self.chrome();
@@ -1569,7 +1561,7 @@ fn main() {
         .clone()
         .unwrap_or_else(desktop::paths::mobile);
     if args.mobile {
-        ui_config.serial.peripheral = SerialPeripheralKind::MobileAdapter;
+        ui_config.serial.peripheral = SerialPeripheral::MobileAdapter;
         let settings = &mut ui_config.serial.mobile;
         if mobile_config_path.is_file()
             && let Ok(stored) =

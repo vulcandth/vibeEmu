@@ -33,6 +33,7 @@ impl VibeEmuApp {
                 &mut self.serial_peripheral,
                 &[
                     (SerialPeripheral::None, "None"),
+                    (SerialPeripheral::Printer, "Game Boy Printer"),
                     (SerialPeripheral::MobileAdapter, "Mobile Adapter"),
                     (SerialPeripheral::LinkCable, "Link Cable (Network)"),
                 ],
@@ -45,10 +46,9 @@ impl VibeEmuApp {
         }
         match self.serial_peripheral {
             SerialPeripheral::LinkCable => self.network_settings(ui, columns),
+            SerialPeripheral::Printer => self.printer_settings(ui),
             SerialPeripheral::MobileAdapter => self.adapter_settings(ui, columns),
-            SerialPeripheral::None => {
-                ui.weak("Select a device to connect through the Game Boy serial port.");
-            }
+            SerialPeripheral::None => {}
         }
     }
 
@@ -76,23 +76,21 @@ impl VibeEmuApp {
                 ui.label(name);
                 changed |= ui
                     .add_enabled(disconnected, desktop::entry(field).desired_width(width))
+                    .on_hover_text(if name == "Host" {
+                        "Address of the other player. Use 127.0.0.1 on the same computer."
+                    } else {
+                        "Use the same port on both devices."
+                    })
                     .changed();
                 ui.end_row();
             }
         });
         if !disconnected {
-            let (stop, help) = match status {
-                LinkStatus::Listening { .. } => (
-                    "Stop listening",
-                    "On the other device, enter this computer’s local IP address and the same port, then choose Connect.",
-                ),
-                LinkStatus::Connecting => ("Cancel connection", "Waiting for the other player…"),
-                _ => (
-                    "Disconnect",
-                    "Both players need to resume. Disconnect before using save states.",
-                ),
+            let stop = match status {
+                LinkStatus::Listening { .. } => "Stop listening",
+                LinkStatus::Connecting => "Cancel connection",
+                _ => "Disconnect",
             };
-            ui.weak(help);
             if ui.button(stop).clicked() {
                 self.disconnect_serial_peripheral();
             }
@@ -133,12 +131,14 @@ impl VibeEmuApp {
                 && number.is_some();
             let listen = ui
                 .add_enabled(enabled, egui::Button::new("Listen"))
+                .on_hover_text("Wait for another player on this port.")
                 .clicked();
             let connect = ui
                 .add_enabled(
                     enabled && connect_request.is_some(),
                     egui::Button::new("Connect"),
                 )
+                .on_hover_text("Join the player listening at this address.")
                 .clicked();
             if let Some(request) = if listen {
                 listen_request
@@ -151,8 +151,7 @@ impl VibeEmuApp {
                 self.link.start(request, paused);
             }
         });
-        ui.weak("On a trusted network, choose Listen on one device. On the other, enter its IP address and port, then choose Connect.");
-        ui.weak("Use 127.0.0.1 for two copies on this computer.");
+        ui.weak("Unencrypted connection. Use a trusted network.");
     }
 
     fn adapter_settings(&mut self, ui: &mut egui::Ui, columns: PropertyColumns) {

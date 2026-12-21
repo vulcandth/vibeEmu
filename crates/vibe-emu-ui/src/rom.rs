@@ -252,6 +252,11 @@ impl VibeEmuApp {
             self.screen.refresh(&gb);
         }
         self.clear_session();
+        // Keep a roll within one game. Closing the previous cartridge also
+        // releases the Mobile Adapter, so restore it on the next open.
+        if self.mobile_adapter.is_none() {
+            self.activate_serial_peripheral();
+        }
         self.active_load_config = config;
         self.remember_rom(path);
         self.debugger_state.resume();
