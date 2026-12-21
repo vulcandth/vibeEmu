@@ -20,12 +20,12 @@
   <a class="skip" href="#main">Skip to content</a>
   <header>
     <div class="wrap bar">
-      <a class="brand" href="../"><img src="../assets/mark.png" width="39" height="39" alt="">vibeEmu</a>
+      <a class="brand" href="../" aria-label="vibeEmu home"><img src="../assets/mark.png" width="39" height="39" alt="">vibeEmu</a>
       <nav id="navigation" aria-label="Main">
-        <a href="../">Home</a><a href="../guide/">User guide</a><a href="../debugger/">Debugger</a><a href="../technical/" aria-current="page">Technical</a><a href="../about/">About</a>
-        <a href="https://github.com/vulcandth/vibeEmu">GitHub <svg class="icon" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 18 18 6M7 6h11v11"/></svg></a>
+        <a href="../guide/">User guide</a><a href="../debugger/">Debugger</a><a href="../rom-hacking/">ROM hacking</a><a href="../accuracy/">Accuracy</a><a href="../technical/" aria-current="page">Technical</a><a href="../about/">About</a>
       </nav>
-      <a class="button small" href="../get/"><svg class="icon" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3v12m-5-5 5 5 5-5M4 15v5h16v-5"/></svg> Get vibeEmu</a>
+      <div class="community"><a class="social discord" href="https://discord.gg/nPUXg3PdcX" title="Discord" aria-label="Discord"><img src="../assets/discord.svg" width="20" height="20" alt=""><span>Discord</span></a><a class="social github" href="https://github.com/vulcandth/vibeEmu" title="GitHub" aria-label="GitHub"><img src="../assets/github.svg" width="20" height="20" alt=""><span>GitHub</span></a></div>
+      <a class="button small" href="../get/" aria-label="Get vibeEmu" title="Get vibeEmu"><svg class="icon" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3v12m-5-5 5 5 5-5M4 15v5h16v-5"/></svg> <span>Get vibeEmu</span></a>
       <button class="menu" hidden aria-expanded="false" aria-controls="navigation" aria-label="Menu"><svg class="icon" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 6h18M3 12h18M3 18h18"/></svg><svg class="icon" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m5 5 14 14M5 19 19 5"/></svg></button>
     </div>
   </header>
@@ -230,9 +230,13 @@ Disconnect both machines before saving or loading a state.</p>
 under the <a href="https://github.com/vulcandth/vibeEmu/blob/main/crates/vibe-emu-mobile/vendor/libmobile-0.2.2/COPYING.LESSER">LGPL v3</a>.
 See <a href="https://github.com/vulcandth/vibeEmu/blob/main/BUILD.md#build-configurations">build options</a> for system or modified
 copies and for builds without the adapter.</p>
-<p>Select <strong>Settings → Peripherals → Mobile Adapter</strong> on desktop or Android.
-Set the device color, metering, DNS servers,
-P2P port (default 1027) and optional relay. Numeric IPv4 and IPv6 addresses
+<p>Open <strong>Settings → Peripherals</strong>. For the serial device, choose
+<strong>Mobile Adapter</strong> on desktop or <strong>Mobile Adapter GB</strong> on Android.
+Use the adapter with a game that supports it. Set the device color,
+metering, DNS servers, P2P port (default 1027) and optional relay.
+On desktop, choose <strong>Apply and reconnect</strong> after editing these settings.</p>
+<p><a class="photo" href="../screens/mobile-adapter.png" aria-label="Enlarge image. Mobile Adapter GB settings on desktop"><img src="../screens/mobile-adapter.png" alt="Mobile Adapter GB settings on desktop" width="700" height="520" loading="lazy"><span><svg class="icon" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 4H4v5M15 4h5v5M4 15v5h5M20 15v5h-5"/></svg></span></a></p>
+<p>Numeric IPv4 and IPv6 addresses
 can include a port, such as <code>[::1]:31227</code>. The default ports are 53 for DNS
 and 31227 for the relay. Blank fields clear overrides.</p>
 <pre><code class="language-sh">vibe-emu-ui game.gbc --headless --mobile --mobile-relay 127.0.0.1:31227
@@ -286,6 +290,7 @@ and can filter by module.</p>
 <h2 id="rust-library">Rust library</h2>
 <p><a href="https://crates.io/crates/vibe-emu-core">vibe-emu-core</a> runs with the Rust standard library alone.
 The host application provides input, display, audio output and real-time pacing.
+<a href="../rom-hacking/">Try ROM hacking with an AI agent</a> or follow the example below.
 See the <a href="https://docs.rs/vibe-emu-core/">API documentation</a> and <a href="https://github.com/vulcandth/vibeEmu/blob/main/crates/vibe-emu-core/README.md">core guide</a>.</p>
 <pre><code class="language-toml">[dependencies]
 vibe-emu-core = &quot;0.1&quot;
@@ -309,7 +314,7 @@ fn main() -&gt; Result&lt;(), Box&lt;dyn std::error::Error&gt;&gt; {
 }
 </code></pre>
 <h2 id="testing-and-accuracy">Testing and accuracy</h2>
-<p>The <a href="https://github.com/vulcandth/vibeEmu/blob/main/TEST_STATUS.md">test report</a> describes which ROMs the emulator passes
+<p>The <a href="../accuracy/">ROM test results</a> describe which ROMs the emulator passes
 and where it still falls short. Even a passing test can miss hardware behavior.
 See <a href="https://github.com/vulcandth/vibeEmu/blob/main/BUILD.md#running-tests">how to run the tests</a> and <a href="https://github.com/vulcandth/vibeEmu/blob/main/docs/PERFORMANCE.md">performance measurements</a>.</p>
         <div class="source"><a class="arrow" href="https://github.com/vulcandth/vibeEmu/blob/main/docs/DESKTOP.md">Read the source on GitHub <svg class="icon" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12h14m-6-6 6 6-6 6"/></svg></a><a href="#top">Back to top ↑</a></div>
@@ -321,11 +326,10 @@ See <a href="https://github.com/vulcandth/vibeEmu/blob/main/BUILD.md#running-tes
       <a class="brand" href="../"><img src="../assets/mark.png" width="32" height="32" alt="">vibeEmu</a>
       <nav aria-label="Footer">
         <a href="../about/">About</a>
-        <a href="https://discord.gg/nPUXg3PdcX">Discord</a>
         <a href="https://github.com/vulcandth/vibeEmu/issues">Report a bug</a>
         <a href="https://docs.rs/vibe-emu-core/">Rust API</a>
         <a href="https://github.com/vulcandth/vibeEmu/blob/main/LICENSE">License</a>
-        <a href="https://github.com/vulcandth/vibeEmu">GitHub <svg class="icon" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 18 18 6M7 6h11v11"/></svg></a>
+        <a class="social discord" href="https://discord.gg/nPUXg3PdcX" title="Discord" aria-label="Discord"><img src="../assets/discord.svg" width="20" height="20" alt=""><span>Discord</span></a><a class="social github" href="https://github.com/vulcandth/vibeEmu" title="GitHub" aria-label="GitHub"><img src="../assets/github.svg" width="20" height="20" alt=""><span>GitHub</span></a>
       </nav>
     </div>
   </footer>

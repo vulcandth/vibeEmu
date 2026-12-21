@@ -35,6 +35,13 @@ The 404 page uses the production project prefix `/vibeEmu/`.
   `tools/build.py` and the pixel art in `tools/illustration.py`. CSS and
   JavaScript live directly in `docs/assets`. Remove unused images when
   replacing a gallery item. The checker flags orphaned files.
+- The Accuracy page reads the ROM section of `TEST_STATUS.md`, verifies
+  the counts against the case results and excludes other test categories.
+  When a new suite or failing case appears, add a plain-language explanation
+  in `tools/accuracy.py` before rebuilding. Keep the original report intact.
+- The ROM hacking walkthrough uses the published crate. Run
+  `python tools/check_probe.py` from this branch with Cargo on PATH to
+  test the exact Rust download against the demo and symbols served here.
 - The Get page queries the public GitHub releases API once per visit. It
   shows uploaded desktop packages from the newest eligible stable release
   among the last 100 entries. Keep the filenames in `docs/assets/downloads.js`
@@ -52,3 +59,9 @@ from `examples/cloudrise/balloon.asm`. The screenshots come from the
 DM Sans is bundled locally from
 [@fontsource-variable/dm-sans 5.3.1](https://www.npmjs.com/package/@fontsource-variable/dm-sans/v/5.3.1)
 under the [SIL Open Font License 1.1](docs/assets/DM-Sans-OFL.txt).
+
+
+The [Discord](https://icons.getbootstrap.com/icons/discord/) and
+[GitHub](https://icons.getbootstrap.com/icons/github/) marks are distributed
+with Bootstrap Icons 1.13.1, copyright 2019–2024 The Bootstrap Authors.
+See the [MIT license](docs/assets/Bootstrap-Icons-LICENSE.txt).

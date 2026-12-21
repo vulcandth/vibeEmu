@@ -20,12 +20,12 @@
   <a class="skip" href="#main">Skip to content</a>
   <header>
     <div class="wrap bar">
-      <a class="brand" href="./"><img src="./assets/mark.png" width="39" height="39" alt="">vibeEmu</a>
+      <a class="brand" href="./" aria-label="vibeEmu home"><img src="./assets/mark.png" width="39" height="39" alt="">vibeEmu</a>
       <nav id="navigation" aria-label="Main">
-        <a href="./" aria-current="page">Home</a><a href="./guide/">User guide</a><a href="./debugger/">Debugger</a><a href="./technical/">Technical</a><a href="./about/">About</a>
-        <a href="https://github.com/vulcandth/vibeEmu">GitHub <svg class="icon" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 18 18 6M7 6h11v11"/></svg></a>
+        <a href="./guide/">User guide</a><a href="./debugger/">Debugger</a><a href="./rom-hacking/">ROM hacking</a><a href="./accuracy/">Accuracy</a><a href="./technical/">Technical</a><a href="./about/">About</a>
       </nav>
-      <a class="button small" href="./get/"><svg class="icon" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3v12m-5-5 5 5 5-5M4 15v5h16v-5"/></svg> Get vibeEmu</a>
+      <div class="community"><a class="social discord" href="https://discord.gg/nPUXg3PdcX" title="Discord" aria-label="Discord"><img src="./assets/discord.svg" width="20" height="20" alt=""><span>Discord</span></a><a class="social github" href="https://github.com/vulcandth/vibeEmu" title="GitHub" aria-label="GitHub"><img src="./assets/github.svg" width="20" height="20" alt=""><span>GitHub</span></a></div>
+      <a class="button small" href="./get/" aria-label="Get vibeEmu" title="Get vibeEmu"><svg class="icon" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3v12m-5-5 5 5 5-5M4 15v5h16v-5"/></svg> <span>Get vibeEmu</span></a>
       <button class="menu" hidden aria-expanded="false" aria-controls="navigation" aria-label="Menu"><svg class="icon" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 6h18M3 12h18M3 18h18"/></svg><svg class="icon" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m5 5 14 14M5 19 19 5"/></svg></button>
     </div>
   </header>
@@ -43,11 +43,22 @@
     <section class="wrap showcase" id="screenshots" aria-labelledby="gallery-title">
       <div class="section-head">
         <h2 id="gallery-title">Screenshots</h2>
-        <nav class="choices" aria-label="Screenshot categories"><a href="#view-0" id="tab-0">Play</a><a href="#view-1" id="tab-1">Debugger</a><a href="#view-2" id="tab-2">Event Viewer</a><a href="#view-3" id="tab-3">Profiler</a><a href="#view-4" id="tab-4">Video</a><a href="#view-5" id="tab-5">Sound</a><a href="#view-6" id="tab-6">Save states</a></nav>
+        <nav class="choices" aria-label="Screenshot categories"><a href="#view-0" id="tab-0">Play</a><a href="#view-1" id="tab-1">Debugger</a><a href="#view-2" id="tab-2">Event Viewer</a><a href="#view-3" id="tab-3">Profiler</a><a href="#view-4" id="tab-4">Video</a><a href="#view-5" id="tab-5">Sound</a><a href="#view-6" id="tab-6">Save states</a><a href="#view-7" id="tab-7">Mobile Adapter</a></nav>
       </div>
 
         <section class="slide" id="view-0">
-          <div class="visual set-play"><a class="photo" href="screens/play.png" aria-label="Enlarge image. Cloudrise running in color"><img src="screens/play.png" alt="Cloudrise running in color" width="320" height="336"><span><svg class="icon" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 4H4v5M15 4h5v5M4 15v5h5M20 15v5h-5"/></svg></span></a><a class="photo" href="screens/play-dmg.png" aria-label="Enlarge image. Cloudrise on the original Game Boy"><img src="screens/play-dmg.png" alt="Cloudrise on the original Game Boy" width="320" height="336"><span><svg class="icon" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 4H4v5M15 4h5v5M4 15v5h5M20 15v5h-5"/></svg></span></a></div>
+          <div class="gallery set-play" role="group" aria-label="Play screenshots">
+            <div class="visual"><figure><a class="photo" href="screens/play.png" aria-label="Enlarge image. Cloudrise running in color"><img src="screens/play.png" alt="Cloudrise running in color" width="320" height="336"><span><svg class="icon" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 4H4v5M15 4h5v5M4 15v5h5M20 15v5h-5"/></svg></span></a><figcaption>Game Boy Color</figcaption></figure><figure><a class="photo" href="screens/play-dmg.png" aria-label="Enlarge image. Cloudrise on the original Game Boy"><img src="screens/play-dmg.png" alt="Cloudrise on the original Game Boy" width="320" height="336"><span><svg class="icon" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 4H4v5M15 4h5v5M4 15v5h5M20 15v5h-5"/></svg></span></a><figcaption>Game Boy</figcaption></figure><figure><a class="photo" href="screens/speed-menu.png" aria-label="Enlarge image. Choosing the playback speed during Cloudrise"><img src="screens/speed-menu.png" alt="Choosing the playback speed during Cloudrise" width="320" height="336" loading="lazy"><span><svg class="icon" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 4H4v5M15 4h5v5M4 15v5h5M20 15v5h-5"/></svg></span></a><figcaption>Speed</figcaption></figure><figure><a class="photo" href="screens/game-menu.png" aria-label="Enlarge image. Pause, save and screenshot controls over the game"><img src="screens/game-menu.png" alt="Pause, save and screenshot controls over the game" width="320" height="336" loading="lazy"><span><svg class="icon" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 4H4v5M15 4h5v5M4 15v5h5M20 15v5h-5"/></svg></span></a><figcaption>Game menu</figcaption></figure></div>
+            <div class="rail" hidden>
+              <span class="frame-title"></span>
+              <div class="dots"></div>
+              <div class="transport">
+                <button class="back" aria-label="Previous view" title="Previous view"><svg class="icon" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M19 12H5m6-6-6 6 6 6"/></svg></button>
+                <button class="rotate" aria-label="Pause slideshow"><svg class="icon" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M8 5v14M16 5v14"/></svg><svg class="icon" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M7 4l12 8-12 8z"/></svg></button>
+                <button class="forward" aria-label="Next view" title="Next view"><svg class="icon" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12h14m-6-6 6 6-6 6"/></svg></button>
+              </div>
+            </div>
+          </div>
           <div class="description">
             <h3>A window just for the game</h3>
             <p>Steer the balloon in Cloudrise. Switch between Game Boy Color and the four shades of the original Game Boy, or hide the menus for a picture-only window.</p>
@@ -55,7 +66,18 @@
           </div>
         </section>
         <section class="slide" id="view-1">
-          <div class="visual set-develop"><a class="photo" href="screens/develop.png" aria-label="Enlarge image. The debugger with Cloudrise paused in Flight, CPU registers, memory and game preview"><img src="screens/develop.png" alt="The debugger with Cloudrise paused in Flight, CPU registers, memory and game preview" width="1100" height="760" loading="lazy"><span><svg class="icon" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 4H4v5M15 4h5v5M4 15v5h5M20 15v5h-5"/></svg></span></a></div>
+          <div class="gallery set-develop" role="group" aria-label="Debugger screenshots">
+            <div class="visual"><figure><a class="photo" href="screens/develop.png" aria-label="Enlarge image. Cloudrise paused in Flight with registers, memory and the game preview"><img src="screens/develop.png" alt="Cloudrise paused in Flight with registers, memory and the game preview" width="1100" height="760" loading="lazy"><span><svg class="icon" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 4H4v5M15 4h5v5M4 15v5h5M20 15v5h-5"/></svg></span></a><figcaption>Develop</figcaption></figure><figure><a class="photo" href="screens/develop-running.png" aria-label="Enlarge image. Live registers beside the frozen instruction listing"><img src="screens/develop-running.png" alt="Live registers beside the frozen instruction listing" width="1100" height="760" loading="lazy"><span><svg class="icon" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 4H4v5M15 4h5v5M4 15v5h5M20 15v5h-5"/></svg></span></a><figcaption>Running</figcaption></figure><figure><a class="photo" href="screens/debugger-columns.png" aria-label="Enlarge image. A compact instruction listing with optional columns hidden"><img src="screens/debugger-columns.png" alt="A compact instruction listing with optional columns hidden" width="920" height="650" loading="lazy"><span><svg class="icon" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 4H4v5M15 4h5v5M4 15v5h5M20 15v5h-5"/></svg></span></a><figcaption>Columns</figcaption></figure><figure><a class="photo" href="screens/condition.png" aria-label="Enlarge image. A breakpoint checking the current scanline and register A"><img src="screens/condition.png" alt="A breakpoint checking the current scanline and register A" width="1100" height="760" loading="lazy"><span><svg class="icon" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 4H4v5M15 4h5v5M4 15v5h5M20 15v5h-5"/></svg></span></a><figcaption>Conditions</figcaption></figure><figure><a class="photo" href="screens/watchpoints.png" aria-label="Enlarge image. Read and write watchpoints in Cloudrise"><img src="screens/watchpoints.png" alt="Read and write watchpoints in Cloudrise" width="1100" height="760" loading="lazy"><span><svg class="icon" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 4H4v5M15 4h5v5M4 15v5h5M20 15v5h-5"/></svg></span></a><figcaption>Watchpoints</figcaption></figure><figure><a class="photo" href="screens/exceptions.png" aria-label="Enlarge image. Stops for CPU, memory, sprite and display events"><img src="screens/exceptions.png" alt="Stops for CPU, memory, sprite and display events" width="700" height="520" loading="lazy"><span><svg class="icon" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 4H4v5M15 4h5v5M4 15v5h5M20 15v5h-5"/></svg></span></a><figcaption>Exceptions</figcaption></figure></div>
+            <div class="rail" hidden>
+              <span class="frame-title"></span>
+              <div class="dots"></div>
+              <div class="transport">
+                <button class="back" aria-label="Previous view" title="Previous view"><svg class="icon" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M19 12H5m6-6-6 6 6 6"/></svg></button>
+                <button class="rotate" aria-label="Pause slideshow"><svg class="icon" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M8 5v14M16 5v14"/></svg><svg class="icon" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M7 4l12 8-12 8z"/></svg></button>
+                <button class="forward" aria-label="Next view" title="Next view"><svg class="icon" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12h14m-6-6 6 6-6 6"/></svg></button>
+              </div>
+            </div>
+          </div>
           <div class="description">
             <h3>Step through a frame</h3>
             <p>Pause on a named routine, follow a call or watch a byte change. Keep the game beside the code, or move an inspector to a second display.</p>
@@ -63,7 +85,18 @@
           </div>
         </section>
         <section class="slide" id="view-2">
-          <div class="visual set-event-scroll"><a class="photo" href="screens/event-scroll.png" aria-label="Enlarge image. The selected scroll write in the Event Viewer"><img src="screens/event-scroll.png" alt="The selected scroll write in the Event Viewer" width="1100" height="760" loading="lazy"><span><svg class="icon" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 4H4v5M15 4h5v5M4 15v5h5M20 15v5h-5"/></svg></span></a></div>
+          <div class="gallery set-event-scroll" role="group" aria-label="Event Viewer screenshots">
+            <div class="visual"><figure><a class="photo" href="screens/event-scroll.png" aria-label="Enlarge image. A scroll write selected on the Event Viewer timeline"><img src="screens/event-scroll.png" alt="A scroll write selected on the Event Viewer timeline" width="1100" height="760" loading="lazy"><span><svg class="icon" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 4H4v5M15 4h5v5M4 15v5h5M20 15v5h-5"/></svg></span></a><figcaption>Scroll write</figcaption></figure><figure><a class="photo" href="screens/event-interval.png" aria-label="Enlarge image. The time between two changes to the horizontal scroll register"><img src="screens/event-interval.png" alt="The time between two changes to the horizontal scroll register" width="1100" height="760" loading="lazy"><span><svg class="icon" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 4H4v5M15 4h5v5M4 15v5h5M20 15v5h-5"/></svg></span></a><figcaption>Interval</figcaption></figure><figure><a class="photo" href="screens/event-break.png" aria-label="Enlarge image. The watchpoint stop four dots after the scroll write"><img src="screens/event-break.png" alt="The watchpoint stop four dots after the scroll write" width="1100" height="760" loading="lazy"><span><svg class="icon" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 4H4v5M15 4h5v5M4 15v5h5M20 15v5h-5"/></svg></span></a><figcaption>Break</figcaption></figure></div>
+            <div class="rail" hidden>
+              <span class="frame-title"></span>
+              <div class="dots"></div>
+              <div class="transport">
+                <button class="back" aria-label="Previous view" title="Previous view"><svg class="icon" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M19 12H5m6-6-6 6 6 6"/></svg></button>
+                <button class="rotate" aria-label="Pause slideshow"><svg class="icon" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M8 5v14M16 5v14"/></svg><svg class="icon" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M7 4l12 8-12 8z"/></svg></button>
+                <button class="forward" aria-label="Next view" title="Next view"><svg class="icon" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12h14m-6-6 6 6-6 6"/></svg></button>
+              </div>
+            </div>
+          </div>
           <div class="description">
             <h3>Follow a ripple</h3>
             <p>Pick a line on the water to find the scroll write that moved it. Jump from the event to the instruction and stop there on the next frame.</p>
@@ -71,7 +104,18 @@
           </div>
         </section>
         <section class="slide" id="view-3">
-          <div class="visual set-profiler"><a class="photo" href="screens/profiler.png" aria-label="Enlarge image. Cloudrise routines ranked by time in the Profiler"><img src="screens/profiler.png" alt="Cloudrise routines ranked by time in the Profiler" width="1100" height="760" loading="lazy"><span><svg class="icon" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 4H4v5M15 4h5v5M4 15v5h5M20 15v5h-5"/></svg></span></a></div>
+          <div class="gallery set-profiler" role="group" aria-label="Profiler screenshots">
+            <div class="visual"><figure><a class="photo" href="screens/profiler.png" aria-label="Enlarge image. Cloudrise routines ranked by time in the Profiler"><img src="screens/profiler.png" alt="Cloudrise routines ranked by time in the Profiler" width="1100" height="760" loading="lazy"><span><svg class="icon" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 4H4v5M15 4h5v5M4 15v5h5M20 15v5h-5"/></svg></span></a><figcaption>Routines</figcaption></figure><figure><a class="photo" href="screens/routine.png" aria-label="Enlarge image. The individual instructions in Ripple"><img src="screens/routine.png" alt="The individual instructions in Ripple" width="1100" height="760" loading="lazy"><span><svg class="icon" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 4H4v5M15 4h5v5M4 15v5h5M20 15v5h-5"/></svg></span></a><figcaption>Instructions</figcaption></figure><figure><a class="photo" href="screens/call-tree.png" aria-label="Enlarge image. The Flight and Scanline routines and the functions they call"><img src="screens/call-tree.png" alt="The Flight and Scanline routines and the functions they call" width="1100" height="760" loading="lazy"><span><svg class="icon" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 4H4v5M15 4h5v5M4 15v5h5M20 15v5h-5"/></svg></span></a><figcaption>Call tree</figcaption></figure><figure><a class="photo" href="screens/timing.png" aria-label="Enlarge image. Timing an interval from Scanline to ScrollLayer.done"><img src="screens/timing.png" alt="Timing an interval from Scanline to ScrollLayer.done" width="1100" height="760" loading="lazy"><span><svg class="icon" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 4H4v5M15 4h5v5M4 15v5h5M20 15v5h-5"/></svg></span></a><figcaption>Timing</figcaption></figure></div>
+            <div class="rail" hidden>
+              <span class="frame-title"></span>
+              <div class="dots"></div>
+              <div class="transport">
+                <button class="back" aria-label="Previous view" title="Previous view"><svg class="icon" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M19 12H5m6-6-6 6 6 6"/></svg></button>
+                <button class="rotate" aria-label="Pause slideshow"><svg class="icon" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M8 5v14M16 5v14"/></svg><svg class="icon" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M7 4l12 8-12 8z"/></svg></button>
+                <button class="forward" aria-label="Next view" title="Next view"><svg class="icon" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12h14m-6-6 6 6-6 6"/></svg></button>
+              </div>
+            </div>
+          </div>
           <div class="description">
             <h3>Where did the frame go?</h3>
             <p>Record one frame, compare routine costs and see which instructions take the most time. The walkthrough measures each call to Cloudrise’s Ripple routine.</p>
@@ -79,7 +123,18 @@
           </div>
         </section>
         <section class="slide" id="view-4">
-          <div class="visual set-video-map"><a class="photo" href="screens/video-map.png" aria-label="Enlarge image. The lighthouse tile selected on the background map"><img src="screens/video-map.png" alt="The lighthouse tile selected on the background map" width="1100" height="760" loading="lazy"><span><svg class="icon" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 4H4v5M15 4h5v5M4 15v5h5M20 15v5h-5"/></svg></span></a></div>
+          <div class="gallery set-video-map" role="group" aria-label="Video screenshots">
+            <div class="visual"><figure><a class="photo" href="screens/video-map.png" aria-label="Enlarge image. The lighthouse selected on the background map grid"><img src="screens/video-map.png" alt="The lighthouse selected on the background map grid" width="1100" height="760" loading="lazy"><span><svg class="icon" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 4H4v5M15 4h5v5M4 15v5h5M20 15v5h-5"/></svg></span></a><figcaption>BG map</figcaption></figure><figure><a class="photo" href="screens/video-tiles.png" aria-label="Enlarge image. Tile $B9 in the VRAM grid and its reference at $9911"><img src="screens/video-tiles.png" alt="Tile $B9 in the VRAM grid and its reference at $9911" width="1232" height="760" loading="lazy"><span><svg class="icon" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 4H4v5M15 4h5v5M4 15v5h5M20 15v5h-5"/></svg></span></a><figcaption>Tiles</figcaption></figure><figure><a class="photo" href="screens/video-sprites.png" aria-label="Enlarge image. Sprite 17 and its position on the screen"><img src="screens/video-sprites.png" alt="Sprite 17 and its position on the screen" width="1100" height="760" loading="lazy"><span><svg class="icon" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 4H4v5M15 4h5v5M4 15v5h5M20 15v5h-5"/></svg></span></a><figcaption>OAM</figcaption></figure><figure><a class="photo" href="screens/video-palettes.png" aria-label="Enlarge image. Cloudrise background and sprite colors with their RGB555 values"><img src="screens/video-palettes.png" alt="Cloudrise background and sprite colors with their RGB555 values" width="1100" height="760" loading="lazy"><span><svg class="icon" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 4H4v5M15 4h5v5M4 15v5h5M20 15v5h-5"/></svg></span></a><figcaption>Palettes</figcaption></figure></div>
+            <div class="rail" hidden>
+              <span class="frame-title"></span>
+              <div class="dots"></div>
+              <div class="transport">
+                <button class="back" aria-label="Previous view" title="Previous view"><svg class="icon" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M19 12H5m6-6-6 6 6 6"/></svg></button>
+                <button class="rotate" aria-label="Pause slideshow"><svg class="icon" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M8 5v14M16 5v14"/></svg><svg class="icon" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M7 4l12 8-12 8z"/></svg></button>
+                <button class="forward" aria-label="Next view" title="Next view"><svg class="icon" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12h14m-6-6 6 6-6 6"/></svg></button>
+              </div>
+            </div>
+          </div>
           <div class="description">
             <h3>Find the lighthouse tile</h3>
             <p>Select a point on the map to find its tile and palette. Pick a sprite in the game preview to see its position, attributes and graphics.</p>
@@ -87,7 +142,18 @@
           </div>
         </section>
         <section class="slide" id="view-5">
-          <div class="visual set-sound"><a class="photo" href="screens/sound.png" aria-label="Enlarge image. The four sound channels while Cloudrise plays"><img src="screens/sound.png" alt="The four sound channels while Cloudrise plays" width="760" height="510" loading="lazy"><span><svg class="icon" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 4H4v5M15 4h5v5M4 15v5h5M20 15v5h-5"/></svg></span></a></div>
+          <div class="gallery set-sound" role="group" aria-label="Sound screenshots">
+            <div class="visual"><figure><a class="photo" href="screens/sound.png" aria-label="Enlarge image. The four sound channels while Cloudrise plays"><img src="screens/sound.png" alt="The four sound channels while Cloudrise plays" width="760" height="510" loading="lazy"><span><svg class="icon" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 4H4v5M15 4h5v5M4 15v5h5M20 15v5h-5"/></svg></span></a><figcaption>Live channels</figcaption></figure><figure><a class="photo" href="screens/sound-frozen.png" aria-label="Enlarge image. A single channel in the frozen Sound Viewer"><img src="screens/sound-frozen.png" alt="A single channel in the frozen Sound Viewer" width="760" height="510" loading="lazy"><span><svg class="icon" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 4H4v5M15 4h5v5M4 15v5h5M20 15v5h-5"/></svg></span></a><figcaption>Solo and freeze</figcaption></figure><figure><a class="photo" href="screens/sound-compact.png" aria-label="Enlarge image. The Sound Viewer in a small window"><img src="screens/sound-compact.png" alt="The Sound Viewer in a small window" width="320" height="240" loading="lazy"><span><svg class="icon" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 4H4v5M15 4h5v5M4 15v5h5M20 15v5h-5"/></svg></span></a><figcaption>Compact view</figcaption></figure></div>
+            <div class="rail" hidden>
+              <span class="frame-title"></span>
+              <div class="dots"></div>
+              <div class="transport">
+                <button class="back" aria-label="Previous view" title="Previous view"><svg class="icon" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M19 12H5m6-6-6 6 6 6"/></svg></button>
+                <button class="rotate" aria-label="Pause slideshow"><svg class="icon" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M8 5v14M16 5v14"/></svg><svg class="icon" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M7 4l12 8-12 8z"/></svg></button>
+                <button class="forward" aria-label="Next view" title="Next view"><svg class="icon" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12h14m-6-6 6 6-6 6"/></svg></button>
+              </div>
+            </div>
+          </div>
           <div class="description">
             <h3>Listen to one channel</h3>
             <p>Isolate the melody or the percussion. Freeze the four waveforms to compare samples while the game keeps playing.</p>
@@ -95,13 +161,55 @@
           </div>
         </section>
         <section class="slide" id="view-6">
-          <div class="visual set-save-states"><a class="photo" href="screens/save-states.png" aria-label="Enlarge image. Desktop save state slots"><img src="screens/save-states.png" alt="Desktop save state slots" width="584" height="510" loading="lazy"><span><svg class="icon" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 4H4v5M15 4h5v5M4 15v5h5M20 15v5h-5"/></svg></span></a><a class="photo" href="screens/save-states-android-resume.png" aria-label="Enlarge image. Resume options on Android"><img src="screens/save-states-android-resume.png" alt="Resume options on Android" width="1080" height="2400" loading="lazy"><span><svg class="icon" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 4H4v5M15 4h5v5M4 15v5h5M20 15v5h-5"/></svg></span></a></div>
+          <div class="gallery set-save-states" role="group" aria-label="Save states screenshots">
+            <div class="visual"><figure><a class="photo" href="screens/save-states.png" aria-label="Enlarge image. Desktop save state slots"><img src="screens/save-states.png" alt="Desktop save state slots" width="584" height="510" loading="lazy"><span><svg class="icon" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 4H4v5M15 4h5v5M4 15v5h5M20 15v5h-5"/></svg></span></a><figcaption>Desktop</figcaption></figure><figure><a class="photo" href="screens/save-states-android-menu.png" aria-label="Enlarge image. Quick actions in the Android pause menu"><img src="screens/save-states-android-menu.png" alt="Quick actions in the Android pause menu" width="1080" height="2400" loading="lazy"><span><svg class="icon" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 4H4v5M15 4h5v5M4 15v5h5M20 15v5h-5"/></svg></span></a><figcaption>Android menu</figcaption></figure><figure><a class="photo" href="screens/save-states-android-resume.png" aria-label="Enlarge image. Resume options on Android"><img src="screens/save-states-android-resume.png" alt="Resume options on Android" width="1080" height="2400" loading="lazy"><span><svg class="icon" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 4H4v5M15 4h5v5M4 15v5h5M20 15v5h-5"/></svg></span></a><figcaption>Resume</figcaption></figure></div>
+            <div class="rail" hidden>
+              <span class="frame-title"></span>
+              <div class="dots"></div>
+              <div class="transport">
+                <button class="back" aria-label="Previous view" title="Previous view"><svg class="icon" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M19 12H5m6-6-6 6 6 6"/></svg></button>
+                <button class="rotate" aria-label="Pause slideshow"><svg class="icon" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M8 5v14M16 5v14"/></svg><svg class="icon" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M7 4l12 8-12 8z"/></svg></button>
+                <button class="forward" aria-label="Next view" title="Next view"><svg class="icon" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12h14m-6-6 6 6-6 6"/></svg></button>
+              </div>
+            </div>
+          </div>
           <div class="description">
             <h3>Return to the same moment</h3>
             <p>Save a checkpoint, try a different route and undo a load if you change your mind. On Android, choose where to resume when you open the game.</p>
             <a class="arrow" href="saves/">Manage save states <svg class="icon" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12h14m-6-6 6 6-6 6"/></svg></a>
           </div>
         </section>
+        <section class="slide" id="view-7">
+          <div class="gallery set-mobile-adapter" role="group" aria-label="Mobile Adapter screenshots">
+            <div class="visual"><figure><a class="photo" href="screens/mobile-adapter.png" aria-label="Enlarge image. Mobile Adapter settings including device color, DNS servers and relay"><img src="screens/mobile-adapter.png" alt="Mobile Adapter settings including device color, DNS servers and relay" width="700" height="520" loading="lazy"><span><svg class="icon" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 4H4v5M15 4h5v5M4 15v5h5M20 15v5h-5"/></svg></span></a><figcaption>Peripherals</figcaption></figure></div>
+            <div class="rail" hidden>
+              <span class="frame-title"></span>
+              <div class="dots"></div>
+              <div class="transport">
+                <button class="back" aria-label="Previous view" title="Previous view"><svg class="icon" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M19 12H5m6-6-6 6 6 6"/></svg></button>
+                <button class="rotate" aria-label="Pause slideshow"><svg class="icon" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M8 5v14M16 5v14"/></svg><svg class="icon" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M7 4l12 8-12 8z"/></svg></button>
+                <button class="forward" aria-label="Next view" title="Next view"><svg class="icon" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12h14m-6-6 6 6-6 6"/></svg></button>
+              </div>
+            </div>
+          </div>
+          <div class="description">
+            <h3>Mobile Adapter GB</h3>
+            <p>Connect a compatible game on desktop or Android. Choose the device color, set up a direct connection or use a relay, and check the phone number assigned to the adapter.</p>
+            <a class="arrow" href="technical/#mobile-adapter-gb">Set up the adapter <svg class="icon" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12h14m-6-6 6 6-6 6"/></svg></a>
+          </div>
+        </section>
+    </section>
+    <section class="wrap discover" aria-label="Accuracy and development">
+      <div>
+        <h2>Emulation accuracy</h2>
+        <p>vibeEmu passes <strong>7,175 of 7,179</strong> ROM test cases across 19 suites. See how it handles sprite timing, sound, cartridge clocks and more.</p>
+        <a class="arrow" href="accuracy/">Explore the test results <svg class="icon" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12h14m-6-6 6 6-6 6"/></svg></a>
+      </div>
+      <div>
+        <h2>ROM hacking with AI</h2>
+        <p>Ask a coding agent to replay a tricky input, watch memory and find the instruction that moved your character. It can use the Rust library directly.</p>
+        <a class="arrow" href="rom-hacking/">Try a sample prompt <svg class="icon" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12h14m-6-6 6 6-6 6"/></svg></a>
+      </div>
     </section>
     <section class="story">
       <div class="wrap">
@@ -123,11 +231,10 @@
       <a class="brand" href="./"><img src="./assets/mark.png" width="32" height="32" alt="">vibeEmu</a>
       <nav aria-label="Footer">
         <a href="./about/">About</a>
-        <a href="https://discord.gg/nPUXg3PdcX">Discord</a>
         <a href="https://github.com/vulcandth/vibeEmu/issues">Report a bug</a>
         <a href="https://docs.rs/vibe-emu-core/">Rust API</a>
         <a href="https://github.com/vulcandth/vibeEmu/blob/main/LICENSE">License</a>
-        <a href="https://github.com/vulcandth/vibeEmu">GitHub <svg class="icon" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 18 18 6M7 6h11v11"/></svg></a>
+        <a class="social discord" href="https://discord.gg/nPUXg3PdcX" title="Discord" aria-label="Discord"><img src="./assets/discord.svg" width="20" height="20" alt=""><span>Discord</span></a><a class="social github" href="https://github.com/vulcandth/vibeEmu" title="GitHub" aria-label="GitHub"><img src="./assets/github.svg" width="20" height="20" alt=""><span>GitHub</span></a>
       </nav>
     </div>
   </footer>

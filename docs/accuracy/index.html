@@ -1,0 +1,183 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Emulation accuracy · vibeEmu</title>
+  <meta name="description" content="Explore Game Boy ROM test results by suite, see what they check and review the outstanding cases.">
+  <meta name="theme-color" content="#fffaf5">
+  <meta property="og:title" content="Emulation accuracy · vibeEmu">
+  <meta property="og:description" content="Explore Game Boy ROM test results by suite, see what they check and review the outstanding cases.">
+  <meta property="og:image" content="https://vulcandth.github.io/vibeEmu/screens/develop.png">
+  <link rel="canonical" href="https://vulcandth.github.io/vibeEmu/accuracy/">
+  <link rel="icon" type="image/png" href="../assets/favicon.png">
+  <link rel="preload" as="font" href="../assets/dm-sans.woff2" type="font/woff2" crossorigin>
+  <link rel="stylesheet" href="../assets/site.css">
+  <script src="../assets/site.js" defer></script>
+
+</head>
+<body id="top">
+  <a class="skip" href="#main">Skip to content</a>
+  <header>
+    <div class="wrap bar">
+      <a class="brand" href="../" aria-label="vibeEmu home"><img src="../assets/mark.png" width="39" height="39" alt="">vibeEmu</a>
+      <nav id="navigation" aria-label="Main">
+        <a href="../guide/">User guide</a><a href="../debugger/">Debugger</a><a href="../rom-hacking/">ROM hacking</a><a href="../accuracy/" aria-current="page">Accuracy</a><a href="../technical/">Technical</a><a href="../about/">About</a>
+      </nav>
+      <div class="community"><a class="social discord" href="https://discord.gg/nPUXg3PdcX" title="Discord" aria-label="Discord"><img src="../assets/discord.svg" width="20" height="20" alt=""><span>Discord</span></a><a class="social github" href="https://github.com/vulcandth/vibeEmu" title="GitHub" aria-label="GitHub"><img src="../assets/github.svg" width="20" height="20" alt=""><span>GitHub</span></a></div>
+      <a class="button small" href="../get/" aria-label="Get vibeEmu" title="Get vibeEmu"><svg class="icon" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3v12m-5-5 5 5 5-5M4 15v5h16v-5"/></svg> <span>Get vibeEmu</span></a>
+      <button class="menu" hidden aria-expanded="false" aria-controls="navigation" aria-label="Menu"><svg class="icon" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 6h18M3 12h18M3 18h18"/></svg><svg class="icon" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m5 5 14 14M5 19 19 5"/></svg></button>
+    </div>
+  </header>
+  <main id="main">
+    <article class="wrap results">
+      <div class="report-heading">
+        <div>
+          <h1>Emulation accuracy</h1>
+          <p>Test ROMs are small programs that check how an emulator behaves. They can catch a timer firing too early, a missing sprite or even a single pixel drawn in the wrong color.</p>
+        </div>
+        <div class="score">
+          <strong>99.9%</strong>
+          <p>7,175 of 7,179 ROM test cases passed</p>
+        </div>
+      </div>
+      <section id="suites">
+        <h2>Results by test suite</h2>
+        <p>These 19 suites include runs of the same ROM on different Game Boy models. Each listed case counts once. The pass rate describes the checks below. It can’t predict how many games will play perfectly.</p>
+        <div class="suite-table">
+          <table aria-label="ROM tests by suite">
+          <thead><tr><th scope="col">Suite</th><th scope="col">Passed / total</th><th scope="col">What it checks</th></tr></thead>
+          <tbody>
+          <tr>
+            <th scope="row">Gambatte</th>
+            <td>3,429 / 3,429</td>
+            <td>Overlapping sprites, interrupt timing and sound channels</td>
+          </tr>
+          <tr>
+            <th scope="row">Mooneye</th>
+            <td>1,420 / 1,420</td>
+            <td>Startup, timers, interrupts and cartridge bank switching</td>
+          </tr>
+          <tr>
+            <th scope="row">Wilbert Pol</th>
+            <td>1,387 / 1,387</td>
+            <td>Startup and instruction timing across hardware revisions</td>
+          </tr>
+          <tr>
+            <th scope="row">GB Microtest</th>
+            <td><a href="#exceptions" aria-label="GB Microtest, 510 / 513 passed. See exceptions">510 / 513</a></td>
+            <td>Small programs that isolate individual hardware quirks</td>
+          </tr>
+          <tr>
+            <th scope="row">AGE</th>
+            <td>119 / 119</td>
+            <td>When a scanline changes and how the CPU wakes from a halt</td>
+          </tr>
+          <tr>
+            <th scope="row">SameSuite</th>
+            <td>78 / 78</td>
+            <td>The four sound channels and their timing</td>
+          </tr>
+          <tr>
+            <th scope="row">Mealybug Tearoom</th>
+            <td>77 / 77</td>
+            <td>Graphics changes during a scanline, memory transfers and the clock</td>
+          </tr>
+          <tr>
+            <th scope="row">Blargg</th>
+            <td><a href="#exceptions" aria-label="Blargg, 58 / 59 passed. See exceptions">58 / 59</a></td>
+            <td>CPU instructions, memory timing, sound and sprite memory</td>
+          </tr>
+          <tr>
+            <th scope="row">vibe-gb-tests</th>
+            <td>26 / 26</td>
+            <td>How sprite data transfers affect the pixels the player sees</td>
+          </tr>
+          <tr>
+            <th scope="row">Shootout</th>
+            <td>20 / 20</td>
+            <td>Cartridge features, interrupt priority and Super Game Boy borders</td>
+          </tr>
+          <tr>
+            <th scope="row">Scribbltests</th>
+            <td>16 / 16</td>
+            <td>Scrolling, palette changes and the position of the window layer</td>
+          </tr>
+          <tr>
+            <th scope="row">Daid</th>
+            <td>8 / 8</td>
+            <td>Color speed changes, the STOP instruction and palette changes</td>
+          </tr>
+          <tr>
+            <th scope="row">RTC3test</th>
+            <td>6 / 6</td>
+            <td>How the cartridge clock keeps time</td>
+          </tr>
+          <tr>
+            <th scope="row">Ashiepaws</th>
+            <td>5 / 5</td>
+            <td>Memory reads and display behavior in Bully and Strikethrough</td>
+          </tr>
+          <tr>
+            <th scope="row">Pinobatch</th>
+            <td>5 / 5</td>
+            <td>Screen synchronization and waking from HALT</td>
+          </tr>
+          <tr>
+            <th scope="row">TurtleTests</th>
+            <td>4 / 4</td>
+            <td>When the window layer first appears on screen</td>
+          </tr>
+          <tr>
+            <th scope="row">Matt Currie</th>
+            <td>3 / 3</td>
+            <td>The pictures drawn by DMG Acid2, CGB Acid2 and CGB Acid Hell</td>
+          </tr>
+          <tr>
+            <th scope="row">CPP</th>
+            <td>2 / 2</td>
+            <td>Reading cartridge clocks and selecting invalid memory banks</td>
+          </tr>
+          <tr>
+            <th scope="row">MBC3 Bank Tester</th>
+            <td>2 / 2</td>
+            <td>Which part of a cartridge becomes visible after switching banks</td>
+          </tr>
+          </tbody>
+          </table>
+        </div>
+      </section>
+      <section id="exceptions">
+        <h2>What didn’t pass?</h2>
+        <p>All 4 cases count against the total, including tests that never reach a verdict.</p>
+        <ul><li><strong>Blargg</strong> <code>oam_bug/rom_singles/7-timing_effect.gb/dmg</code><p>The sprite memory dump overwrites the running test before it can give a verdict.</p></li><li><strong>GB Microtest</strong> <code>halt_op_dupe_delay.gb</code><p>The divider reads $01 where this test expects $55.</p></li><li><strong>GB Microtest</strong> <code>stat_write_glitch_l154_d.gb</code><p>A pending vertical blank interrupt leaves $E1 in the interrupt flags. The test expects $E0.</p></li><li><strong>GB Microtest</strong> <code>temp.gb</code><p>This unfinished ROM has one no-op instruction and no way to signal a pass.</p></li></ul>
+      </section>
+      <section>
+        <h2>How the checks work</h2>
+        <p>Some ROMs print a verdict, some leave values in memory or CPU registers, and others draw a picture. For example, the Scribbltests scrolling checks compare an entire frame with a reference image.</p>
+        <p>The figures come from the <a href="https://github.com/vulcandth/vibeEmu/blob/main/TEST_STATUS.md#rom-test-suites">project’s ROM report</a>, including cases skipped in a normal test run. See <a href="https://github.com/vulcandth/vibeEmu/blob/main/crates/vibe-emu-core/tests/rom_inventory.md">how the ROMs are checked</a> for the reference images, inputs and known limitations.</p>
+        <p>Many people spent years studying the hardware and writing these tests. Their work also helps other emulators. <a href="../about/">Read the author’s note</a> on what these results mean for vibeEmu.</p>
+        <div class="source"><a class="arrow" href="https://github.com/vulcandth/vibeEmu/blob/main/BUILD.md#running-tests">Run the tests <svg class="icon" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12h14m-6-6 6 6-6 6"/></svg></a><a class="arrow" href="https://github.com/vulcandth/vibeEmu/issues">Report a game issue <svg class="icon" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12h14m-6-6 6 6-6 6"/></svg></a></div>
+      </section>
+    </article>
+  </main>
+  <footer>
+    <div class="wrap">
+      <a class="brand" href="../"><img src="../assets/mark.png" width="32" height="32" alt="">vibeEmu</a>
+      <nav aria-label="Footer">
+        <a href="../about/">About</a>
+        <a href="https://github.com/vulcandth/vibeEmu/issues">Report a bug</a>
+        <a href="https://docs.rs/vibe-emu-core/">Rust API</a>
+        <a href="https://github.com/vulcandth/vibeEmu/blob/main/LICENSE">License</a>
+        <a class="social discord" href="https://discord.gg/nPUXg3PdcX" title="Discord" aria-label="Discord"><img src="../assets/discord.svg" width="20" height="20" alt=""><span>Discord</span></a><a class="social github" href="https://github.com/vulcandth/vibeEmu" title="GitHub" aria-label="GitHub"><img src="../assets/github.svg" width="20" height="20" alt=""><span>GitHub</span></a>
+      </nav>
+    </div>
+  </footer>
+  <dialog aria-labelledby="caption">
+    <div class="lightbox">
+      <div><p id="caption"></p><button aria-label="Previous screenshot" id="prev"><svg class="icon" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M19 12H5m6-6-6 6 6 6"/></svg></button><button aria-label="Next screenshot" id="next"><svg class="icon" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12h14m-6-6 6 6-6 6"/></svg></button><button aria-label="Close" id="close" autofocus><svg class="icon" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m5 5 14 14M5 19 19 5"/></svg></button></div>
+      <a id="full" title="Open original image"></a>
+    </div>
+  </dialog>
+</body>
+</html>

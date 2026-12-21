@@ -7,8 +7,9 @@ import shutil
 import struct
 
 import markdown
+import accuracy
 import illustration
-from pages import BUILD, DISCORD, REPO, WEB, about, arrow, get, home, icon
+from pages import BUILD, REPO, WEB, about, arrow, get, home, icon, rom_hacking, social
 
 OUT = Path(__file__).resolve().parents[1] / "docs"
 GUIDES = {
@@ -17,8 +18,8 @@ GUIDES = {
     "saves": ("Save states", "SAVE_STATES", "Quick save, load and undo on desktop and Android. Learn how save states differ from battery saves."),
     "technical": ("Technical reference", "DESKTOP", "Look up hardware models, keyboard shortcuts, link cable settings, file locations and the Rust API."),
 }
-TOP = [("", "Home"), ("guide", "User guide"), ("debugger", "Debugger"),
-       ("technical", "Technical"), ("about", "About")]
+TOP = [("guide", "User guide"), ("debugger", "Debugger"), ("rom-hacking", "ROM hacking"),
+       ("accuracy", "Accuracy"), ("technical", "Technical"), ("about", "About")]
 
 
 def link(url):
@@ -27,7 +28,7 @@ def link(url):
     for slug, (_, source, _) in GUIDES.items():
         if path == f"{source}.md":
             return f"../{slug}/" + sep + anchor
-    if path == "../get/":
+    if path in ("../get/", "../rom-hacking/", "../accuracy/"):
         return url
     if path.startswith("../"):
         dest = path.removeprefix("../")
@@ -94,14 +95,14 @@ def article(repo, slug, name, source):
 ## Rust library
 
 [vibe-emu-core](https://crates.io/crates/vibe-emu-core) runs with the Rust standard library alone.
-The host application provides input, display, audio output and real-time pacing.
+The host application provides input, display, audio output and real-time pacing.\n[Try ROM hacking with an AI agent](../rom-hacking/) or follow the example below.
 See the [API documentation](https://docs.rs/vibe-emu-core/) and [core guide](../crates/vibe-emu-core/README.md).
 
 {example}
 
 ## Testing and accuracy
 
-The [test report](../TEST_STATUS.md) describes which ROMs the emulator passes
+The [ROM test results](../accuracy/) describe which ROMs the emulator passes
 and where it still falls short. Even a passing test can miss hardware behavior.
 See [how to run the tests]({BUILD}#running-tests) and [performance measurements](../docs/PERFORMANCE.md).
 """
@@ -175,12 +176,12 @@ def page(slug, name, description, content):
   <a class="skip" href="#main">Skip to content</a>
   <header>
     <div class="wrap bar">
-      <a class="brand" href="{root}"><img src="{root}assets/mark.png" width="39" height="39" alt="">vibeEmu</a>
+      <a class="brand" href="{root}" aria-label="vibeEmu home"><img src="{root}assets/mark.png" width="39" height="39" alt="">vibeEmu</a>
       <nav id="navigation" aria-label="Main">
         {"".join(nav)}
-        <a href="{REPO}">GitHub {icon("away")}</a>
       </nav>
-      <a class="button small" href="{root}get/"{active}>{icon("save")} Get vibeEmu</a>
+      <div class="community">{social("Discord", root)}{social("GitHub", root)}</div>
+      <a class="button small" href="{root}get/"{active} aria-label="Get vibeEmu" title="Get vibeEmu">{icon("save")} <span>Get vibeEmu</span></a>
       <button class="menu" hidden aria-expanded="false" aria-controls="navigation" aria-label="Menu">{icon("menu")}{icon("close")}</button>
     </div>
   </header>
@@ -191,11 +192,10 @@ def page(slug, name, description, content):
       <a class="brand" href="{root}"><img src="{root}assets/mark.png" width="32" height="32" alt="">vibeEmu</a>
       <nav aria-label="Footer">
         <a href="{root}about/">About</a>
-        <a href="{DISCORD}">Discord</a>
         <a href="{REPO}/issues">Report a bug</a>
         <a href="https://docs.rs/vibe-emu-core/">Rust API</a>
         <a href="{REPO}/blob/main/LICENSE">License</a>
-        <a href="{REPO}">GitHub {icon("away")}</a>
+        {social("Discord", root)}{social("GitHub", root)}
       </nav>
     </div>
   </footer>
@@ -221,7 +221,10 @@ def build(repo):
     source = (repo / "README.md").read_text(encoding="utf-8")
     note = source.split("## About the project\n", 1)[1].split("<!-- about-page-excerpt:end -->", 1)[0]
     note = re.sub(r"^> ?", "", note, flags=re.M).replace("<!-- about-page-excerpt:start -->", "")
-    page("", "", "A Game Boy and Game Boy Color emulator for desktop and Android with a debugger, Event Viewer, profiler and original demo.", home(photo(repo, "")))
+    report = accuracy.load(repo)
+    page("accuracy", "Emulation accuracy", "Explore Game Boy ROM test results by suite, see what they check and review the outstanding cases.", accuracy.page(report))
+    page("rom-hacking", "ROM hacking with an AI agent", "A sample prompt and a Rust program that uses vibe-emu-core to follow an input to a memory write in Cloudrise.", rom_hacking())
+    page("", "", "A Game Boy and Game Boy Color emulator for desktop and Android with a debugger, Event Viewer, profiler and original demo.", home(photo(repo, ""), report))
     page("get", "Get vibeEmu", "Build vibeEmu for your platform and download Cloudrise, an original Game Boy demo with RGBDS symbols.", get(photo(repo, "../")))
     page("about", "About the project", "A note from Vulcandth about vibe coding, learning Rust and the people who inspired vibeEmu.", about(md(note)))
     for slug, (title, source, description) in GUIDES.items():

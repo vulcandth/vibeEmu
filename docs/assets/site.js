@@ -3,7 +3,7 @@
 // Navigation is expanded without JS, including on narrow displays.
 const menu = document.querySelector(".menu");
 const bar = document.querySelector(".bar");
-const compact = matchMedia("(max-width: 960px)");
+const compact = matchMedia("(max-width: 1090px)");
 function closeMenu() {
   menu.setAttribute("aria-expanded", "false");
   menu.hidden = !compact.matches;
@@ -23,6 +23,147 @@ document.addEventListener("click", event => {
   if (!bar.contains(event.target)) closeMenu();
 });
 
+// Only the selected category may run a timer. Keep its own position when
+// switching tabs and use groups of two native-size player windows when possible.
+const noMotion = matchMedia("(prefers-reduced-motion: reduce)");
+const hoverPointer = matchMedia("(hover: hover)");
+const dialog = document.querySelector("dialog");
+const decks = new Map();
+let rotations = !noMotion.matches;
+
+function buildDeck(gallery) {
+  const panel = gallery.closest(".slide");
+  const tray = gallery.querySelector(".visual");
+  const frames = [...tray.querySelectorAll("figure")];
+  const rail = gallery.querySelector(".rail");
+  const label = rail.querySelector(".frame-title");
+  const dots = rail.querySelector(".dots");
+  const rotate = rail.querySelector(".rotate");
+  const titles = frames.map(frame => frame.querySelector("figcaption").textContent);
+  const play = gallery.classList.contains("set-play");
+  let start = 0;
+  let span = 1;
+  let timer;
+  let visible = false;
+  let hold = false;
+  let playHere = false;
+
+  function render() {
+    const shown = titles.slice(start, start + span);
+    frames.forEach((frame, i) => { frame.hidden = i < start || i >= start + span; });
+    label.textContent = shown.join(" + ");
+    for (const [i, dot] of [...dots.children].entries()) {
+      dot.setAttribute("aria-current", String(i * span === start));
+    }
+    // Avoid a blank flash when a previously hidden tab rotates for the first time.
+    if (!panel.hidden) {
+      const next = (start + span) % frames.length;
+      for (const frame of frames.slice(next, next + span)) frame.querySelector("img").loading = "eager";
+    }
+  }
+
+  function schedule() {
+    clearTimeout(timer);
+    const enabled = rotations && !hold;
+    const title = enabled ? "Pause slideshow" : "Play slideshow";
+    rotate.title = title;
+    rotate.setAttribute("aria-label", title);
+    rotate.dataset.playing = String(enabled);
+    const interacting = gallery.contains(document.activeElement)
+      || (hoverPointer.matches && gallery.matches(":hover"));
+    if (frames.length <= span || !enabled || !visible || document.hidden || panel.hidden
+        || dialog.open || (interacting && !playHere)) {
+      label.setAttribute("aria-live", "polite");
+      return;
+    }
+    label.setAttribute("aria-live", "off");
+    timer = setTimeout(() => {
+      start = (start + span) % frames.length;
+      render();
+      schedule();
+    }, 6000);
+  }
+
+  function select(index) {
+    hold = true;
+    playHere = false;
+    const page = Math.floor(index / span);
+    const pages = Math.ceil(frames.length / span);
+    start = ((page + pages) % pages) * span;
+    render();
+    schedule();
+  }
+
+  function layout() {
+    if (panel.hidden) return;
+    // Allow 20px between windows and a minimum of 12px on each side.
+    const columns = play && tray.clientWidth >= 684 ? 2 : 1;
+    if (span !== columns || !dots.children.length) {
+      span = columns;
+      start -= start % span;
+      dots.replaceChildren();
+      for (let i = 0; i < frames.length; i += span) {
+        const button = document.createElement("button");
+        button.title = titles.slice(i, i + span).join(" + ");
+        button.setAttribute("aria-label", "Show " + button.title);
+        button.addEventListener("click", () => select(i));
+        dots.append(button);
+      }
+    }
+    rail.hidden = frames.length <= span;
+    render();
+    schedule();
+  }
+
+  gallery.dataset.ready = "";
+  gallery.setAttribute("aria-roledescription", "carousel");
+  rail.querySelector(".back").addEventListener("click", () => select(start - span));
+  rail.querySelector(".forward").addEventListener("click", () => select(start + span));
+  rotate.addEventListener("click", () => {
+    rotations = !(rotations && !hold);
+    hold = false;
+    playHere = rotations;
+    for (const deck of decks.values()) deck.schedule();
+  });
+  gallery.addEventListener("keydown", event => {
+    if (!["ArrowRight", "ArrowLeft", "Home", "End"].includes(event.key)) return;
+    event.preventDefault();
+    const focused = document.activeElement;
+    const next = {ArrowRight: start + span, ArrowLeft: start - span, Home: 0, End: frames.length - 1};
+    select(next[event.key]);
+    if (tray.contains(focused)) frames[start].querySelector("a").focus({ preventScroll: true });
+    if (dots.contains(focused)) dots.children[start / span].focus({ preventScroll: true });
+  });
+  for (const event of ["pointerenter", "pointerleave", "focusin", "focusout"]) {
+    gallery.addEventListener(event, () => {
+      playHere = false;
+      queueMicrotask(schedule);
+    });
+  }
+  new IntersectionObserver(([entry]) => {
+    visible = entry.isIntersecting && entry.intersectionRatio >= .4;
+    schedule();
+  }, { threshold: [0, .4] }).observe(tray);
+  new ResizeObserver(layout).observe(tray);
+  document.addEventListener("visibilitychange", schedule);
+  dialog.addEventListener("close", schedule);
+  return { layout, schedule, reveal(link) {
+    const index = frames.findIndex(frame => frame.contains(link));
+    if (index < 0) return;
+    if (index < start || index >= start + span) select(index);
+    link.focus({ preventScroll: true });
+    schedule();
+  } };
+}
+
+for (const gallery of document.querySelectorAll(".gallery")) {
+  decks.set(gallery, buildDeck(gallery));
+}
+noMotion.addEventListener("change", () => {
+  rotations = !noMotion.matches;
+  for (const deck of decks.values()) deck.schedule();
+});
+
 // All slides are ordinary linked sections until the tab controls are ready.
 function tour(nav) {
   const tabs = [...nav.querySelectorAll("a")];
@@ -35,6 +176,10 @@ function tour(nav) {
       tab.tabIndex = active ? 0 : -1;
       tab.setAttribute("aria-selected", String(active));
     });
+    for (const [gallery, deck] of decks) {
+      if (gallery.closest(".slide").hidden) deck.schedule();
+      else deck.layout();
+    }
     if (focus) tabs[selected].focus({ preventScroll: true });
   }
   tabs.forEach((tab, index) => {
@@ -88,13 +233,19 @@ function screenshots(dialog) {
     link.addEventListener("click", event => {
       if (event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
       event.preventDefault();
-      group = links.filter(el => !el.closest("[hidden]"));
+      const gallery = link.closest(".gallery");
+      group = gallery ? [...gallery.querySelectorAll(".photo")] : links;
       index = group.indexOf(link);
       for (const button of dialog.querySelectorAll("#prev, #next")) button.hidden = group.length <= 1;
       show(0);
       dialog.showModal();
+      decks.get(gallery)?.schedule();
     });
   }
+  dialog.addEventListener("close", () => {
+    const link = group[index];
+    decks.get(link.closest(".gallery"))?.reveal(link);
+  });
   dialog.querySelector("#close").addEventListener("click", () => dialog.close());
   dialog.querySelector("#prev").addEventListener("click", () => show(-1));
   dialog.querySelector("#next").addEventListener("click", () => show(1));
@@ -104,7 +255,6 @@ function screenshots(dialog) {
     if (event.key === "ArrowRight") show(1);
   });
 }
-const dialog = document.querySelector("dialog");
 if (dialog.showModal) screenshots(dialog);
 
 function contents(aside) {
@@ -161,7 +311,8 @@ if (navigator.clipboard?.writeText) {
     wrapper.className = "code";
     const copy = document.createElement("button");
     const label = text => { copy.title = text; copy.setAttribute("aria-label", text); };
-    label("Copy code");
+    const action = block.dataset.copy || "Copy code";
+    label(action);
     copy.innerHTML = '<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M8 8h12v13H8zM4 16V3h12"/></svg>';
     block.before(wrapper);
     wrapper.append(block, copy);
@@ -180,7 +331,7 @@ if (navigator.clipboard?.writeText) {
         label("Selected. Use your copy shortcut.");
         copy.textContent = "!";
       }
-      setTimeout(() => { copy.replaceChildren(icon); label("Copy code"); }, 1800);
+      setTimeout(() => { copy.replaceChildren(icon); label(action); }, 1800);
     });
   }
 }

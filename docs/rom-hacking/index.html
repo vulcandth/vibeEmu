@@ -1,0 +1,86 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>ROM hacking with an AI agent · vibeEmu</title>
+  <meta name="description" content="A sample prompt and a Rust program that uses vibe-emu-core to follow an input to a memory write in Cloudrise.">
+  <meta name="theme-color" content="#fffaf5">
+  <meta property="og:title" content="ROM hacking with an AI agent · vibeEmu">
+  <meta property="og:description" content="A sample prompt and a Rust program that uses vibe-emu-core to follow an input to a memory write in Cloudrise.">
+  <meta property="og:image" content="https://vulcandth.github.io/vibeEmu/screens/develop.png">
+  <link rel="canonical" href="https://vulcandth.github.io/vibeEmu/rom-hacking/">
+  <link rel="icon" type="image/png" href="../assets/favicon.png">
+  <link rel="preload" as="font" href="../assets/dm-sans.woff2" type="font/woff2" crossorigin>
+  <link rel="stylesheet" href="../assets/site.css">
+  <script src="../assets/site.js" defer></script>
+
+</head>
+<body id="top">
+  <a class="skip" href="#main">Skip to content</a>
+  <header>
+    <div class="wrap bar">
+      <a class="brand" href="../" aria-label="vibeEmu home"><img src="../assets/mark.png" width="39" height="39" alt="">vibeEmu</a>
+      <nav id="navigation" aria-label="Main">
+        <a href="../guide/">User guide</a><a href="../debugger/">Debugger</a><a href="../rom-hacking/" aria-current="page">ROM hacking</a><a href="../accuracy/">Accuracy</a><a href="../technical/">Technical</a><a href="../about/">About</a>
+      </nav>
+      <div class="community"><a class="social discord" href="https://discord.gg/nPUXg3PdcX" title="Discord" aria-label="Discord"><img src="../assets/discord.svg" width="20" height="20" alt=""><span>Discord</span></a><a class="social github" href="https://github.com/vulcandth/vibeEmu" title="GitHub" aria-label="GitHub"><img src="../assets/github.svg" width="20" height="20" alt=""><span>GitHub</span></a></div>
+      <a class="button small" href="../get/" aria-label="Get vibeEmu" title="Get vibeEmu"><svg class="icon" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3v12m-5-5 5 5 5-5M4 15v5h16v-5"/></svg> <span>Get vibeEmu</span></a>
+      <button class="menu" hidden aria-expanded="false" aria-controls="navigation" aria-label="Menu"><svg class="icon" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 6h18M3 12h18M3 18h18"/></svg><svg class="icon" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m5 5 14 14M5 19 19 5"/></svg></button>
+    </div>
+  </header>
+  <main id="main">
+    <article class="wrap narrow hacking">
+      <h1>ROM hacking with an AI agent</h1>
+      <p class="lead">Which instruction moved your character one pixel too far? An AI coding agent can use <a href="https://crates.io/crates/vibe-emu-core/0.1.0">vibe-emu-core</a> directly from Rust to replay an input, watch memory and find the write.</p>
+      <h2>A prompt to try</h2>
+      <p>Give your agent access to the project and a matching ROM and symbol file. Add the model, the names of any routines you know and the steps that trigger the bug.</p>
+      <pre data-copy="Copy prompt" class="prompt">Help me debug movement in my Game Boy ROM hack. Use the ROM and matching RGBDS .sym file in this project. Work locally and leave my ROM, source and saves untouched.
+
+Build a small Rust program with vibe-emu-core 0.1.0. Load the ROM with Cartridge::try_from_bytes, choose the target hardware and find the input routine and player X coordinate in the symbols. If a label is unclear, ask me.
+
+Save a checkpoint before the first controllable input poll. Replay it twice, once with no buttons and once holding Right. Watch writes to X and bound each run to 60 frames. Report the ROM bank and instruction address of the first differing write, the old and new values, and the matching source line if available. Give me the program and a command to repeat it. If you can’t reproduce the issue, show me where each run stopped.</pre>
+      <h2>Try it on Cloudrise</h2>
+      <p>The demo’s <code>Steer</code> routine reads the D-pad. The <a href="../examples/steering.rs" download="main.rs">Rust example</a> uses the symbols to stop just before that read on a Game Boy Color. It saves the machine, runs to <code>DrawBalloon</code> and then replays the same moment with Right held.</p>
+      <div class="probe" aria-label="Cloudrise balloon position">
+        <table>
+          <thead><tr><th scope="col">Input</th><th scope="col">Balloon X</th><th scope="col">First write</th></tr></thead>
+          <tbody>
+            <tr><th scope="row">Neutral</th><td>40 → 40</td><td>None</td></tr>
+            <tr><th scope="row">Right</th><td>40 → 41</td><td><code>00:0267</code></td></tr>
+          </tbody>
+        </table>
+      </div>
+      <p><a href="https://github.com/vulcandth/vibeEmu/blob/main/examples/cloudrise/cloudrise.asm#L197-L218">In the source</a>, <code>inc [hl]</code> adds one to <code>wX</code> at <code>$C0A3</code>. You can open the same ROM in the <a href="../debugger/">desktop debugger</a> and set a write watchpoint there to see it happen.</p>
+      <h2>Run it yourself</h2>
+      <ol>
+        <li>Use Rust 1.88 or newer. Run <code>cargo new cloudrise-check</code> and enter that directory.</li>
+        <li>Save <a href="../cloudrise/Cloudrise.gb" download>Cloudrise.gb</a> and <a href="../cloudrise/Cloudrise.sym" download>Cloudrise.sym</a> alongside <code>Cargo.toml</code>. Replace <code>src/main.rs</code> with the <a href="../examples/steering.rs" download="main.rs">example program</a>.</li>
+        <li>Run these commands in the directory with the ROM.</li>
+      </ol>
+      <pre><code>cargo add vibe-emu-core@=0.1.0
+cargo run</code></pre>
+      <p>The program reads the ROM and symbols into memory. It uses no window, audio device or battery save. If you adapt it for a different game, update the bank numbers and symbols together.</p>
+      <div class="source"><a class="arrow" href="https://docs.rs/vibe-emu-core/0.1.0/vibe_emu_core/">Explore the Rust API <svg class="icon" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12h14m-6-6 6 6-6 6"/></svg></a><a class="arrow" href="../technical/#rust-library">Run a frame <svg class="icon" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12h14m-6-6 6 6-6 6"/></svg></a></div>
+    </article>
+  </main>
+  <footer>
+    <div class="wrap">
+      <a class="brand" href="../"><img src="../assets/mark.png" width="32" height="32" alt="">vibeEmu</a>
+      <nav aria-label="Footer">
+        <a href="../about/">About</a>
+        <a href="https://github.com/vulcandth/vibeEmu/issues">Report a bug</a>
+        <a href="https://docs.rs/vibe-emu-core/">Rust API</a>
+        <a href="https://github.com/vulcandth/vibeEmu/blob/main/LICENSE">License</a>
+        <a class="social discord" href="https://discord.gg/nPUXg3PdcX" title="Discord" aria-label="Discord"><img src="../assets/discord.svg" width="20" height="20" alt=""><span>Discord</span></a><a class="social github" href="https://github.com/vulcandth/vibeEmu" title="GitHub" aria-label="GitHub"><img src="../assets/github.svg" width="20" height="20" alt=""><span>GitHub</span></a>
+      </nav>
+    </div>
+  </footer>
+  <dialog aria-labelledby="caption">
+    <div class="lightbox">
+      <div><p id="caption"></p><button aria-label="Previous screenshot" id="prev"><svg class="icon" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M19 12H5m6-6-6 6 6 6"/></svg></button><button aria-label="Next screenshot" id="next"><svg class="icon" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12h14m-6-6 6 6-6 6"/></svg></button><button aria-label="Close" id="close" autofocus><svg class="icon" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m5 5 14 14M5 19 19 5"/></svg></button></div>
+      <a id="full" title="Open original image"></a>
+    </div>
+  </dialog>
+</body>
+</html>

@@ -20,12 +20,12 @@
   <a class="skip" href="#main">Skip to content</a>
   <header>
     <div class="wrap bar">
-      <a class="brand" href="../"><img src="../assets/mark.png" width="39" height="39" alt="">vibeEmu</a>
+      <a class="brand" href="../" aria-label="vibeEmu home"><img src="../assets/mark.png" width="39" height="39" alt="">vibeEmu</a>
       <nav id="navigation" aria-label="Main">
-        <a href="../">Home</a><a href="../guide/">User guide</a><a href="../debugger/" aria-current="page">Debugger</a><a href="../technical/">Technical</a><a href="../about/">About</a>
-        <a href="https://github.com/vulcandth/vibeEmu">GitHub <svg class="icon" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 18 18 6M7 6h11v11"/></svg></a>
+        <a href="../guide/">User guide</a><a href="../debugger/" aria-current="page">Debugger</a><a href="../rom-hacking/">ROM hacking</a><a href="../accuracy/">Accuracy</a><a href="../technical/">Technical</a><a href="../about/">About</a>
       </nav>
-      <a class="button small" href="../get/"><svg class="icon" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3v12m-5-5 5 5 5-5M4 15v5h16v-5"/></svg> Get vibeEmu</a>
+      <div class="community"><a class="social discord" href="https://discord.gg/nPUXg3PdcX" title="Discord" aria-label="Discord"><img src="../assets/discord.svg" width="20" height="20" alt=""><span>Discord</span></a><a class="social github" href="https://github.com/vulcandth/vibeEmu" title="GitHub" aria-label="GitHub"><img src="../assets/github.svg" width="20" height="20" alt=""><span>GitHub</span></a></div>
+      <a class="button small" href="../get/" aria-label="Get vibeEmu" title="Get vibeEmu"><svg class="icon" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3v12m-5-5 5 5 5-5M4 15v5h16v-5"/></svg> <span>Get vibeEmu</span></a>
       <button class="menu" hidden aria-expanded="false" aria-controls="navigation" aria-label="Menu"><svg class="icon" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 6h18M3 12h18M3 18h18"/></svg><svg class="icon" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m5 5 14 14M5 19 19 5"/></svg></button>
     </div>
   </header>
@@ -273,8 +273,12 @@ the exception key or watchpoint ID in <code>break_rule</code>.</p>
 <li>Choose <strong>Palettes</strong> to see the other background and sprite colors.
    Try copying a color in hex or the Game Boy Color's RGB555 format.</li>
 </ol>
+<p>Enable <strong>Grid</strong> in both <strong>BG map</strong> and <strong>Tiles</strong> to see 8 × 8 cell
+boundaries. Each tab keeps its own setting.</p>
 <p><a class="photo" href="../screens/video-map.png" aria-label="Enlarge image. The selected tile and map address"><img src="../screens/video-map.png" alt="The selected tile and map address" width="1100" height="760" loading="lazy"><span><svg class="icon" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 4H4v5M15 4h5v5M4 15v5h5M20 15v5h-5"/></svg></span></a></p>
+<p><a class="photo" href="../screens/video-tiles.png" aria-label="Enlarge image. The lighthouse tile in the VRAM grid"><img src="../screens/video-tiles.png" alt="The lighthouse tile in the VRAM grid" width="1232" height="760" loading="lazy"><span><svg class="icon" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 4H4v5M15 4h5v5M4 15v5h5M20 15v5h-5"/></svg></span></a></p>
 <p><a class="photo" href="../screens/video-sprites.png" aria-label="Enlarge image. Sprite selection from the LCD preview"><img src="../screens/video-sprites.png" alt="Sprite selection from the LCD preview" width="1100" height="760" loading="lazy"><span><svg class="icon" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 4H4v5M15 4h5v5M4 15v5h5M20 15v5h-5"/></svg></span></a></p>
+<p><a class="photo" href="../screens/video-palettes.png" aria-label="Enlarge image. Background and sprite palette colors"><img src="../screens/video-palettes.png" alt="Background and sprite palette colors" width="1100" height="760" loading="lazy"><span><svg class="icon" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 4H4v5M15 4h5v5M4 15v5h5M20 15v5h-5"/></svg></span></a></p>
 <h2 id="listen-to-one-sound-channel">Listen to one sound channel</h2>
 <p>Choose <strong>Tools → Sound Viewer</strong> while Cloudrise plays. <strong>Solo</strong> Wave
 to hear the bass line, then press <strong>Solo</strong> again to return to your mix.
@@ -565,11 +569,10 @@ when comparing traces.</p>
       <a class="brand" href="../"><img src="../assets/mark.png" width="32" height="32" alt="">vibeEmu</a>
       <nav aria-label="Footer">
         <a href="../about/">About</a>
-        <a href="https://discord.gg/nPUXg3PdcX">Discord</a>
         <a href="https://github.com/vulcandth/vibeEmu/issues">Report a bug</a>
         <a href="https://docs.rs/vibe-emu-core/">Rust API</a>
         <a href="https://github.com/vulcandth/vibeEmu/blob/main/LICENSE">License</a>
-        <a href="https://github.com/vulcandth/vibeEmu">GitHub <svg class="icon" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 18 18 6M7 6h11v11"/></svg></a>
+        <a class="social discord" href="https://discord.gg/nPUXg3PdcX" title="Discord" aria-label="Discord"><img src="../assets/discord.svg" width="20" height="20" alt=""><span>Discord</span></a><a class="social github" href="https://github.com/vulcandth/vibeEmu" title="GitHub" aria-label="GitHub"><img src="../assets/github.svg" width="20" height="20" alt=""><span>GitHub</span></a>
       </nav>
     </div>
   </footer>

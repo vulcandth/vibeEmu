@@ -5,6 +5,10 @@ from pathlib import Path, PurePosixPath
 from urllib.parse import unquote, urljoin, urlsplit
 import re
 import sys
+import struct
+
+import accuracy
+from pages import DISCORD, REPO, TOUR
 
 PUBLIC = Path(__file__).resolve().parents[1] / "docs"
 BASE = "https://vulcandth.github.io/vibeEmu/"
@@ -14,6 +18,7 @@ class Document(HTMLParser):
     def __init__(self, path):
         super().__init__()
         self.links, self.ids, self.targets, self.headings = [], set(), set(), Counter()
+        self.photos = {}
         self.path = path
         data = path.read_text(encoding="utf-8")
         self.feed(data)
@@ -33,6 +38,10 @@ class Document(HTMLParser):
         if tag == "img":
             for key in ("width", "height", "alt"):
                 assert key in attrs, (self.path, attrs)
+            assert not urlsplit(attrs["src"]).netloc, (self.path, attrs)
+            if "screens/" in attrs["src"]:
+                assert attrs["alt"], (self.path, attrs)
+                self.photos[attrs["src"]] = int(attrs["width"]), int(attrs["height"])
         for key in ("aria-controls", "aria-labelledby"):
             if key in attrs:
                 self.targets.update(attrs[key].split())
@@ -41,9 +50,41 @@ class Document(HTMLParser):
                 self.links.append(attrs[key])
 
 
+def check_tour(documents):
+    home = documents["index.html"]
+    for i, (tab, _, _, _, _, frames) in enumerate(TOUR):
+        assert frames, tab
+        assert {f"tab-{i}", f"view-{i}"} <= home.ids
+        for name, title, alt in frames:
+            assert title and alt
+            src = f"screens/{name}.png"
+            assert src in home.photos
+            if tab == "Play":
+                assert home.photos[src] == (320, 336), src
+    for doc in documents.values():
+        assert DISCORD in doc.links and REPO in doc.links
+        for src, size in doc.photos.items():
+            path = doc.path.parent / src
+            expected = struct.unpack(">II", path.read_bytes()[16:24])
+            assert size == expected, (src, expected, size)
+
+
+def check_accuracy(repo):
+    report = accuracy.load(repo)
+    summary = f"{report.passed:,} of {report.total:,}"
+    assert summary in (PUBLIC / "index.html").read_text(encoding="utf-8")
+    content = (PUBLIC / "accuracy/index.html").read_text(encoding="utf-8")
+    assert accuracy.page(report).strip() in content
+    assert content.count('<th scope="row">') == len(report.suites)
+    assert all(name not in content for name in ("Unit Tests", "Integration Tests", "Doc Tests"))
+    print(f"Checked {summary} passes across {len(report.suites)} ROM suites.")
+
+
 def main(repo):
     files = {file.relative_to(PUBLIC).as_posix() for file in PUBLIC.rglob("*") if file.is_file()}
     documents = {name: Document(PUBLIC / name) for name in files if name.endswith(".html")}
+    check_tour(documents)
+    check_accuracy(repo)
     used = set()
     for slug, doc in documents.items():
         base = BASE + slug

@@ -71,11 +71,12 @@ a .icon { width: 1.1em; height: 1.1em }
 
 /* Navigation */
 header { border-bottom: 1px solid #28213f1a; background: var(--paper); position: relative; z-index: 2 }
+.bar .button.small, .bar .brand { flex-shrink: 0; white-space: nowrap }
 .bar, header nav, footer nav { display: flex; align-items: center }
 .bar { min-height: 78px; justify-content: space-between; gap: 1.25rem }
 .brand { gap: .4em; font-size: 1.52rem; font-weight: 830; letter-spacing: -.06em; color: var(--ink); white-space: nowrap }
-header nav, footer nav { gap: clamp(1rem, 2.2vw, 2.15rem); font-size: 1rem; line-height: 1.2 }
-header nav a, footer nav a { position: relative; color: var(--body); font-weight: 610; padding: .62rem 0 }
+header nav, footer nav { gap: clamp(1rem, 1.85vw, 1.75rem); font-size: 1rem; line-height: 1.2 }
+header nav a, footer nav a { white-space: nowrap; position: relative; color: var(--body); font-weight: 610; padding: .62rem 0 }
 header nav [aria-current] { font-weight: 780; color: var(--ink) }
 header nav [aria-current]::after {
   content: ""; position: absolute; bottom: 0; left: 0; right: 0; height: 3px; border-radius: 4px; background: var(--accent);
@@ -101,31 +102,77 @@ footer .brand { font-size: 1.25rem }
 .showcase { padding-block: clamp(3rem,4.4vw,4rem) 5rem }
 .section-head { justify-content: space-between; gap: 1.1rem 2rem; margin-bottom: 2rem }
 .choices { display: flex; gap: .25rem; flex-wrap: wrap }
-.choices a { padding: .55em .91em; border-radius: 2em; text-decoration: none; font-weight: 640; color: var(--body); font-size: .99rem }
+.choices a { padding: .55em .74em; border-radius: 2em; text-decoration: none; font-weight: 640; color: var(--body); font-size: .99rem }
 .choices a:hover { background: var(--tint) }
 .choices a[aria-selected=true] { background: var(--ink); color: white }
-.slide, .story .wrap, .download { display: grid; align-items: center; gap: 6% }
+.slide, .story .wrap, .discover, .download { display: grid; align-items: center; gap: 6% }
 .slide { grid-template-columns: 61fr 33fr; margin-bottom: 2rem }
 .slide[role=tabpanel] { margin: 0 }
+/* A 320 × 336 player stays at native size. A second window only joins
+   it when both can fit. The no-script gallery shows every screenshot. */
+.gallery { min-width: 0 }
 .visual {
-  display: flex; justify-content: center; align-items: center; gap: 5%;
-  min-width: 0; border-radius: 22px;
+  display: flex; flex-wrap: wrap; justify-content: center; align-items: center; gap: 20px;
+  min-width: 0; border-radius: 20px;
   background: radial-gradient(#8670b026 1px,transparent 1.5px) 2px 2px / 12px 12px, linear-gradient(135deg,#f0e8fa,#dddffa);
-  padding: 5%;
+  padding: 4%;
 }
-.visual.set-play { background-color: #ffe5d6; background-image: radial-gradient(#ad688738 1px,transparent 1.6px),linear-gradient(140deg,#ffebe0 10%,#f3def2);
-  background-size: 12px 12px,auto; padding: 7% 5% }
-.slide .visual { aspect-ratio: 1.38 }
-.visual .photo { min-width: 0; border-radius: 7px; background: var(--ink); box-shadow: 0 11px 20px -10px #34274a69,0 1px 2px #29233e60 }
-.set-play .photo { width: 47%; max-width: 320px }
-.set-play img { image-rendering: pixelated }
-.set-save-states .photo:first-child { width: 65% }
-.set-save-states .photo:last-child { width: 28% }
+.set-play .visual, .demo-play {
+  background-color: #ffe5d6;
+  background-image: radial-gradient(#ad688738 1px,transparent 1.6px),linear-gradient(140deg,#ffebe0 10%,#f3def2);
+  background-size: 12px 12px,auto;
+}
+.visual figure { margin: 0; min-width: 0 }
+.visual figcaption { text-align: center; margin-top: .75rem; font-weight: 660 }
+.visual .photo { margin: auto; border-radius: 7px; box-shadow: 0 9px 20px -10px #34274a69,0 1px 2px #29233e60 }
+/* Contain the height as well as the width. A portrait image otherwise
+   sizes its own flex item and can cover the controls below the slide. */
+.gallery[data-ready] .visual { container-type: size; aspect-ratio: 1.39; flex-wrap: nowrap; width: 100% }
+.gallery[data-ready] figcaption { display: none }
+.gallery[data-ready] figure, .gallery[data-ready] .photo {
+  min-height: 0; max-height: 100%; max-width: 100%; display: flex; justify-content: center; align-items: center;
+}
+.gallery[data-ready] figure { height: 100% }
+.gallery[data-ready] .photo img { max-height: 100%; max-height: 100cqh; width: auto }
+.gallery.set-save-states .visual { min-height: min(376px, 75svh) }
+.set-save-states:not([data-ready]) .photo img { max-height: 410px; width: auto }
+.gallery.set-play .visual, .demo-play { min-height: 376px; padding: 18px 0; overflow-x: auto; justify-content: safe center }
+.set-play figure, .set-play .photo, .demo-play .photo { flex: none; width: 320px }
+.gallery.set-play[data-ready] .photo, .gallery.set-play[data-ready] figure { max-width: none }
+.gallery.set-play .photo img, .demo-play img { width: 320px; height: 336px; max-width: none; max-height: none; image-rendering: pixelated }
+.rail { display: flex; gap: .5rem; align-items: center; padding-top: .75rem; min-height: 54px }
+.frame-title { font-size: 1rem; line-height: 1.3; font-weight: 710; color: var(--body) }
+.transport, .dots { display: flex; align-items: center }
+.transport { gap: .18rem }
+.dots { margin-inline: auto }
+.dots button { width: 24px; min-width: 24px; padding: 0 }
+.dots button::before { content: ""; background: #b6adbe; width: 8px; height: 8px; border-radius: 5px }
+.dots button:hover::before { background: var(--link) }
+.dots button[aria-current=true]::before { width: 17px; background: var(--ink) }
+.rotate svg { stroke-width: 3.25 }
+.rotate svg + svg { fill: currentColor; stroke-width: 1.4 }
+.rotate[data-playing=true] svg + svg, .rotate[data-playing=false] svg:first-child { display: none }
+.rail button:hover { background-color: var(--tint) }
+.transport button { border-radius: 50%; border: 1px solid var(--line) }
+.transport button svg { width: 19px; height: 19px }
+@media (min-width: 1180px) {
+  .slide { grid-template-columns: minmax(700px,62%) minmax(0,1fr); gap: 5% }
+}
+@media (max-width: 1120px) {
+  .dots { display: none }
+  .transport { margin-left: auto }
+}
+@media (max-width: 415px) {
+  .gallery.set-play { margin-inline: calc(-1 * var(--edge)) }
+  .gallery.set-play .visual { border-radius: 0 }
+  .gallery.set-play .rail { margin-inline: var(--edge) }
+}
+
 .description h3 { font-size: clamp(1.8rem, 2.55vw, 2.37rem); letter-spacing: -.04em }
 .description p { font-size: 1.14rem; margin: .87em 0 1.25em }
 .story { background: #f4eff6; padding: 4.5rem 0 }
-.story .wrap { grid-template-columns: 1fr 1fr; align-items: baseline; gap: 10% }
-.story p { margin: 1rem 0 1.35rem }
+.story .wrap, .discover { grid-template-columns: 1fr 1fr; align-items: baseline; gap: 10% }
+.story p, .discover p { margin: 1rem 0 1.35rem }
 
 /* Screenshots and full-size view */
 .photo { display: block; width: fit-content; position: relative; border-radius: 8px; cursor: zoom-in }
@@ -157,8 +204,7 @@ dialog::backdrop { background: #1c132fdb }
 .obtain .peers, .narrow .peers { margin-top: 1.2rem }
 .example { background: #f1ebf6; padding: clamp(1.3rem,3vw,2.2rem); border-radius: 1rem }
 .example pre { white-space: pre-wrap; overflow-wrap: anywhere }
-.demo .visual { padding: 2rem }
-.demo .photo { width: auto }
+.demo .photo { width: 320px }
 .narrow { max-width: 760px; font-size: 1.15rem }
 .narrow h2 { margin-top: 2.75rem }
 .narrow h1 { margin-bottom: 2rem }
@@ -211,13 +257,13 @@ td { border-top: 1px solid var(--line); color: var(--body) }
 @media (min-width: 2000px) {
   .hero { min-height: 28vw; padding-bottom: 6vw }
 }
-@media (max-width: 1100px) {
-  .bar { gap: 1.1rem }
+@media (max-width: 1180px) {
+  .bar { gap: 1rem }
   header nav { gap: 1rem; font-size: .94rem }
   .section-head { flex-direction: column; align-items: start }
   .description p { font-size: 1.05rem }
 }
-@media (max-width: 960px) {
+@media (max-width: 1090px) {
   .bar { min-height: 68px; gap: .85rem; flex-wrap: wrap; padding-block: .7rem }
   .brand { font-size: 1.38rem }
   .bar .brand { margin-right: auto }
@@ -232,7 +278,7 @@ td { border-top: 1px solid var(--line); color: var(--body) }
   .manual { grid-template-columns: minmax(195px, 27%) minmax(0, 1fr); gap: 4% }
   .choices a { font-size: .93rem; padding: .54em .8em }
   .slide { gap: 5%; grid-template-columns: 56fr 39fr }
-  .story .wrap { gap: 5% }
+  .story .wrap, .discover { gap: 5% }
   .download { gap: 4% }
 }
 @media (max-width: 760px) {
@@ -247,7 +293,7 @@ td { border-top: 1px solid var(--line); color: var(--body) }
   .choices { gap: .12rem; margin-left: -.25em; padding-block: .2rem; max-width: 100% }
   .choices a { font-size: .92rem; padding: .58em .73em; line-height: 1.5 }
   .section-head { margin-bottom: .9rem; gap: .8rem }
-  .slide, .story .wrap, .download, .manual { grid-template-columns: minmax(0,1fr); gap: 2rem }
+  .slide, .story .wrap, .discover, .download, .manual { grid-template-columns: minmax(0,1fr); gap: 2rem }
   .slide { gap: 1.6rem; margin-bottom: 3.5rem }
   .description h3 { font-size: 1.6rem }
   .description p { margin-block: .65em 1em }
@@ -285,4 +331,91 @@ td { border-top: 1px solid var(--line); color: var(--body) }
 }
 @media (forced-colors: active) {
   .choices a[aria-selected=true], [aria-current] { outline: 2px solid Highlight }
+}
+
+/* The two project links remain visible when the primary menu folds. */
+.community { display: flex; align-items: center; gap: 1.25rem; font-size: .96rem }
+.social { display: inline-flex; gap: .43rem; align-items: center; text-decoration: none; color: var(--body); font-weight: 650 }
+.social img { width: 20px; height: 20px }
+@supports (mask: url(discord.svg)) {
+  .discord img { background: #5865f2; padding-left: 20px; mask: url(discord.svg) center / contain no-repeat }
+}
+.social:hover { text-decoration: underline }
+@media (max-width: 1279px) {
+  .community { gap: .35rem }
+  .community .social { width: 38px; height: 40px; border-radius: 8px; justify-content: center }
+  .community .social:hover { background: var(--tint) }
+  .community .social img { width: 20px; height: 20px }
+  .community .social span { display: none }
+}
+@media (max-width: 550px) {
+  .bar .button.small { min-width: 40px; height: 40px; padding: 0 }
+  .bar .button.small span { display: none }
+  .bar .button.small .icon { display: block; width: 20px; height: 20px }
+  .community { gap: .08rem }
+  .bar { gap: .38rem }
+}
+@media (max-width: 356px) {
+  .community .social { width: 34px }
+  .bar { gap: .16rem }
+}
+
+/* From the screenshot tour to the reports and hands-on example. */
+.discover { border-top: 1px solid var(--line); padding-block: 4rem 4.5rem }
+.discover strong { color: var(--ink); white-space: nowrap }
+.results { max-width: 960px; padding-block: clamp(2.5rem,5vw,5rem) 6rem }
+.report-heading { display: grid; grid-template-columns: 1fr minmax(250px, 31%); gap: 6%; align-items: center }
+.report-heading h1 { font-size: clamp(2.35rem, 4.4vw, 3.6rem) }
+.results p { margin-top: 1rem; max-width: 70ch }
+.report-heading p { font-size: 1.15rem }
+.score { border-left: 1px solid var(--line); padding-left: clamp(1.6rem,4vw,3.75rem) }
+.score strong { font-size: clamp(3.2rem, 5.5vw, 4.8rem); letter-spacing: -.06em; line-height: 1.1; color: var(--link) }
+.score p { font-weight: 650; color: var(--ink); margin-top: .5rem; line-height: 1.35; text-wrap: balance }
+.results section { margin-top: 3.7rem }
+.results h2, .hacking h2 { font-size: clamp(1.7rem, 3vw, 2.15rem) }
+.suite-table, .probe { border: 1px solid var(--line); border-radius: .8rem; overflow: hidden; margin-top: 1.6rem }
+.suite-table table, .probe table { min-width: 0; font-variant-numeric: tabular-nums; font-size: 1rem }
+.suite-table th, .suite-table td { padding: .9rem 1rem }
+.suite-table th:first-child { width: 24% }
+.suite-table td:nth-child(2), .suite-table th:nth-child(2) { width: 10em; text-align: right; white-space: nowrap; padding-right: 1.6rem }
+.suite-table td:nth-child(2) { font-weight: 680; color: #17604d }
+.suite-table td a { font-weight: 690; color: #9e344a }
+tbody th { border-top: 1px solid var(--line); background: transparent }
+#exceptions ul { list-style: none; padding: .25rem 0 0 }
+#exceptions li { margin-top: 1.3rem }
+#exceptions code { margin-left: .35rem; overflow-wrap: anywhere }
+#exceptions li p { margin-top: .25rem }
+.hacking li + li { margin-top: .9rem }
+.hacking ol { padding-left: 1.4rem; color: var(--body) }
+.hacking .prompt {
+  font: inherit; font-size: 1.03rem; line-height: 1.6; white-space: pre-wrap;
+  padding: 1.6rem; overflow-wrap: anywhere;
+}
+.hacking .code .prompt { padding-right: 4rem }
+.hacking .source { row-gap: 1rem }
+.probe { margin-block: 1.5rem }
+.probe code { background: none; padding: 0 }
+@media (max-width: 760px) {
+  .report-heading { display: block }
+  .score { border: 0; padding: 0; margin-top: 1.5rem }
+  .score p { margin-top: .25rem }
+  .discover { padding-block: 2.75rem }
+  .results section { margin-top: 2.6rem }
+}
+@media (max-width: 655px) {
+  .suite-table { border: 0; border-radius: 0 }
+  .suite-table table { display: block }
+  .suite-table tbody, .suite-table thead { display: block }
+  .suite-table tr { display: grid; grid-template-columns: 1fr max-content; gap: .25rem .45rem; padding: .85rem 0; border-top: 1px solid var(--line) }
+  .suite-table thead tr { border: none; padding: 0 0 .55rem }
+  .suite-table th, .suite-table td, .suite-table th:first-child, .suite-table td:nth-child(2), .suite-table th:nth-child(2) {
+    width: auto; padding: 0; border: 0; background: none;
+  }
+  .suite-table thead th { color: var(--muted); font-weight: 580; font-size: .93rem }
+  .suite-table thead th:last-child { position: absolute; clip-path: inset(50%) }
+  .suite-table td:last-child { grid-column: 1/-1; font-size: .96rem }
+  .hacking .prompt { padding: 1rem }
+  .hacking .code .prompt { padding-right: 1rem; padding-top: 3.75rem }
+  .probe th, .probe td { font-size: .94rem; padding: .7rem .38rem }
+  #exceptions code { display: table; margin: .15rem 0 .35rem; table-layout: fixed; max-width: 100% }
 }
