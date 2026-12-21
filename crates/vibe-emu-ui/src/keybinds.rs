@@ -134,16 +134,44 @@ impl KeyBindings {
         }
     }
 
-    pub fn joypad_state(&self, input: &eframe::egui::InputState) -> u8 {
-        let mut state = 0xff;
+    fn joypad_mask(&self, matches: impl Fn(Key) -> bool) -> u8 {
+        let mut buttons = 0;
         for binding in &self.rows {
             if let RebindTarget::Joypad(mask) = binding.target
-                && binding.key.is_some_and(|key| input.key_down(key))
+                && binding.key.is_some_and(&matches)
             {
-                state &= !mask;
+                buttons |= mask;
             }
         }
-        state
+        buttons
+    }
+
+    pub fn joypad_state(&self, input: &eframe::egui::InputState) -> u8 {
+        !self.joypad_mask(|key| input.key_down(key))
+    }
+
+    /// A whole tap can arrive in one egui pass. Preserve its edges, including
+    /// keys shared between two game buttons in an older bindings file.
+    pub fn joypad_event(&self, state: u8, event: &eframe::egui::Event) -> u8 {
+        let eframe::egui::Event::Key {
+            key,
+            pressed,
+            modifiers,
+            repeat: false,
+            ..
+        } = event
+        else {
+            return state;
+        };
+        if crate::shortcuts::command_modified(*modifiers) {
+            return state;
+        }
+        let mask = self.joypad_mask(|k| k == *key);
+        if *pressed {
+            state & !mask
+        } else {
+            state | mask
+        }
     }
 
     pub fn escape_quits(&self) -> bool {

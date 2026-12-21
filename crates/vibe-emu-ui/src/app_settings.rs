@@ -139,6 +139,8 @@ impl VibeEmuApp {
             );
             if previous.speed_percent != self.ui_config.preferences.speed_percent
                 || previous.fast_forward_percent != self.ui_config.preferences.fast_forward_percent
+                || previous.fast_forward_unlimited
+                    != self.ui_config.preferences.fast_forward_unlimited
             {
                 self.apply_speed();
             }
@@ -231,7 +233,12 @@ impl VibeEmuApp {
                     ui.add(egui::Slider::new(&mut p.speed_percent, 1..=400).suffix("%"));
                     ui.end_row();
                     ui.label("Fast-forward");
-                    ui.add(egui::Slider::new(&mut p.fast_forward_percent, 100..=1000).suffix("%"));
+                    ui.horizontal(|ui| {
+                        ui.add_enabled(!p.fast_forward_unlimited,
+                            egui::Slider::new(&mut p.fast_forward_percent, 100..=1000).suffix("%"));
+                        ui.checkbox(&mut p.fast_forward_unlimited, "Unlimited")
+                            .on_hover_text("Run as fast as possible while holding fast-forward. Sound is muted.");
+                    });
                     ui.end_row();
                 });
                 ui.checkbox(
@@ -306,6 +313,10 @@ impl VibeEmuApp {
                 ui.weak("Pin a game or clear your history under File > Recent ROMs.");
             }
             OptionsTab::Developer => {
+                ui.horizontal(|ui| {
+                    ui.strong("Disassembly");
+                    self.disassembly_columns_button(ui);
+                });
                 let previous = self.ui_config.debugger_colors.clone();
                 ui.checkbox(
                     &mut self.ui_config.debugger_colors.enabled,
@@ -388,8 +399,12 @@ impl VibeEmuApp {
                 p.double_click_fullscreen = defaults.double_click_fullscreen;
                 p.speed_percent = defaults.speed_percent;
                 p.fast_forward_percent = defaults.fast_forward_percent;
+                p.fast_forward_unlimited = defaults.fast_forward_unlimited;
             }
-            OptionsTab::Developer => self.ui_config.debugger_colors = Default::default(),
+            OptionsTab::Developer => {
+                self.ui_config.debugger_colors = Default::default();
+                self.ui_config.disassembly_columns = Default::default();
+            }
             OptionsTab::Exceptions => {
                 self.ui_config.exceptions = Default::default();
                 self.apply_exceptions();
@@ -402,14 +417,7 @@ impl VibeEmuApp {
             OptionsTab::Video => {
                 self.ui_config.video_filter = VideoFilterConfig::default();
                 self.ui_config.show_sgb_border = true;
-                self.ui_config.dmg_palette = None;
-                if let Ok(mut gb) = self.gb.lock() {
-                    gb.set_dmg_palette(if self.dmg_neutral {
-                        [0xffffff, 0xaaaaaa, 0x555555, 0]
-                    } else {
-                        [0x9bbc0f, 0x8bac0f, 0x306230, 0x0f380f]
-                    });
-                }
+                self.set_monochrome_palette(None);
             }
             OptionsTab::Controls => {
                 self.save_bindings(KeyBindings::default());
@@ -424,10 +432,10 @@ impl VibeEmuApp {
         if self.keybinds.escape_quits() {
             ui.colored_label(
                 ui.visuals().warn_fg_color,
-                "Escape is bound to Quit. Right-click the game to open the menu.",
+                "Escape quits only in windowed mode. Right-click for the game menu.",
             );
         } else {
-            ui.weak("Escape opens the game menu.");
+            ui.weak("Escape leaves full screen or opens the game menu in a window.");
         }
         #[cfg(not(target_os = "android"))]
         if let Some(gamepad) = &self.gamepad {
@@ -610,13 +618,31 @@ impl VibeEmuApp {
         ui.weak("System and boot changes take effect the next time you load a ROM.");
     }
 
+    /// A settings window should remain draggable even if the worker is
+    /// busy. Keep the last sample during a frame, including after a restore.
+    pub(super) fn settings_sample(&mut self) -> Console {
+        if let Ok(gb) = self.gb.try_lock() {
+            self.console = Console::from_machine(&gb);
+        }
+        self.console
+    }
+
+    fn set_monochrome_palette(&mut self, palette: Option<[u32; 4]>) {
+        self.ui_config.dmg_palette = palette;
+        let colors = palette.unwrap_or(if self.dmg_neutral {
+            [0xffffff, 0xaaaaaa, 0x555555, 0]
+        } else {
+            [0x9bbc0f, 0x8bac0f, 0x306230, 0x0f380f]
+        });
+        if let Ok(mut gb) = self.gb.lock() {
+            gb.set_dmg_palette(colors);
+            self.console.dmg_palette = colors;
+        }
+    }
+
     fn draw_video_settings(&mut self, ui: &mut egui::Ui) {
         ui.strong("Monochrome palette");
-        let mut palette = self
-            .gb
-            .lock()
-            .map(|gb| gb.inspect().dmg_palette())
-            .unwrap_or([0xffffff, 0xaaaaaa, 0x555555, 0]);
+        let mut palette = self.settings_sample().dmg_palette;
         let original = palette;
         ui.horizontal(|ui| {
             if ui.button("Greyscale").clicked() {
@@ -652,10 +678,7 @@ impl VibeEmuApp {
             }
         });
         if original != palette {
-            self.ui_config.dmg_palette = Some(palette);
-            if let Ok(mut gb) = self.gb.lock() {
-                gb.set_dmg_palette(palette);
-            }
+            self.set_monochrome_palette(Some(palette));
             self.save_ui_config();
         }
         ui.weak("Games with CGB or SGB palettes keep their own colors.");

@@ -295,10 +295,7 @@ impl VibeEmuApp {
         }
         if self.ui_config.exceptions.0.contains("uninitialized_ram")
             && self.current_rom_path.is_some()
-            && self
-                .gb
-                .lock()
-                .is_ok_and(|gb| !gb.inspect().tracking_ram_writes())
+            && !self.settings_sample().tracking_ram_writes
         {
             ui.colored_label(
                 ui.visuals().warn_fg_color,

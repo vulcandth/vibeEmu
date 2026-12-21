@@ -129,8 +129,12 @@ impl VibeEmuApp {
         self.states.rows = reply.rows;
         if reply.restored {
             self.clear_debug_history();
-            self.debugger_state.request_scroll_to_pc();
-            self.discard_frames();
+            if self.paused {
+                self.debugger_state.repositioned();
+            } else {
+                self.debugger_state.request_scroll_to_pc();
+            }
+            self.frames.discard();
             if let Ok(mut gb) = self.gb.lock() {
                 // Host input must be reconciled after restoring historical input.
                 gb.restore_buttons(

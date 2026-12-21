@@ -2,6 +2,7 @@
 
 use std::{
     collections::VecDeque,
+    sync::mpsc,
     time::{Duration, Instant},
 };
 use vibe_emu_core::{
@@ -11,11 +12,76 @@ use vibe_emu_core::{
 
 const FRAME_DOTS: u128 = 70_224;
 
+pub(super) const fn frame_rate(clock_hz: u32) -> f64 {
+    clock_hz as f64 / FRAME_DOTS as f64
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(super) enum Speed {
+    Percent(u16),
+    Unlimited,
+}
+
+impl Speed {
+    pub fn accelerated(self) -> bool {
+        matches!(self, Self::Unlimited | Self::Percent(101..))
+    }
+}
+
 #[derive(Clone, Copy)]
 pub struct InputFrame {
     pub start: Instant,
     pub duration: Duration,
     pub fast: bool,
+}
+
+impl InputFrame {
+    pub fn new(start: Instant, clock_hz: u32, speed: Speed) -> Self {
+        let factor = match speed {
+            Speed::Percent(percent) => f64::from(percent) / 100.0,
+            Speed::Unlimited => 1.0,
+        };
+        Self {
+            start,
+            duration: Duration::from_secs_f64(1.0 / (frame_rate(clock_hz) * factor)),
+            fast: speed == Speed::Unlimited,
+        }
+    }
+
+    /// At 1% a frame is 1.67 s long. Service commands during the long part
+    /// without changing this frame's input timestamps. Use the high-resolution
+    /// sleep for the final interval, including all of normal and fast play.
+    pub fn wait<T>(self, rx: &mpsc::Receiver<T>) -> Result<Option<T>, mpsc::RecvError> {
+        if self.fast {
+            return Ok(None);
+        }
+        let deadline = self.start + self.duration;
+        let wait = deadline.saturating_duration_since(Instant::now());
+        if wait > super::FRAME_TIME {
+            match rx.recv_timeout(wait - super::FRAME_TIME) {
+                Ok(command) => return Ok(Some(command)),
+                Err(mpsc::RecvTimeoutError::Disconnected) => return Err(mpsc::RecvError),
+                Err(mpsc::RecvTimeoutError::Timeout) => {}
+            }
+        }
+        let remaining = deadline.saturating_duration_since(Instant::now());
+        if !remaining.is_zero() {
+            std::thread::sleep(remaining);
+        }
+        Ok(None)
+    }
+
+    /// Keep a fixed schedule across short delays. Do not play a backlog of
+    /// frames after a long suspension or jump in the host clock.
+    pub fn next(self, now: Instant) -> Self {
+        let scheduled = self.start + self.duration;
+        let start = if self.fast || now > scheduled + self.duration * 3 {
+            now
+        } else {
+            scheduled
+        };
+        Self { start, ..self }
+    }
 }
 
 #[derive(Default)]
@@ -48,10 +114,13 @@ impl InputQueue {
         }
     }
 
-    pub fn apply_all(&mut self, gb: &mut GameBoy) {
+    /// Returns whether any edges were delivered, including a complete tap.
+    pub fn apply_all(&mut self, gb: &mut GameBoy) -> bool {
+        let had_input = !self.events.is_empty();
         while let Some((_, state)) = self.events.pop_front() {
             gb.set_buttons(Player::One, Buttons::from_active_low(state));
         }
+        had_input
     }
 
     pub fn budget(&self, dots: u64, frame: InputFrame) -> u16 {
@@ -64,6 +133,33 @@ impl InputQueue {
 mod tests {
     use super::*;
     use vibe_emu_core::hardware::Model;
+
+    #[test]
+    fn playback_uses_the_machine_clock_and_catches_up_only_after_short_delays() {
+        let now = Instant::now();
+        let gb = InputFrame::new(now, 4_194_304, Speed::Percent(100));
+        assert_eq!(gb.duration, Duration::from_secs_f64(70_224.0 / 4_194_304.0));
+        let sgb = InputFrame::new(now, Model::Sgb.clock_hz(), Speed::Percent(100));
+        assert!(sgb.duration < gb.duration);
+        let ten = InputFrame::new(now, 4_194_304, Speed::Percent(1000));
+        assert!(ten.duration.abs_diff(gb.duration / 10) <= Duration::from_nanos(1));
+        assert_eq!(gb.next(now + gb.duration * 2).start, now + gb.duration);
+        let later = now + Duration::from_secs(2);
+        assert_eq!(gb.next(later).start, later);
+        let unlimited = InputFrame::new(now, 4_194_304, Speed::Unlimited);
+        assert_eq!(unlimited.next(now).start, now);
+        assert!(unlimited.fast);
+    }
+
+    #[test]
+    fn slow_playback_can_be_interrupted_before_the_frame_is_due() {
+        let (tx, rx) = mpsc::channel();
+        let frame = InputFrame::new(Instant::now(), 4_194_304, Speed::Percent(1));
+        tx.send("pause").unwrap();
+        assert_eq!(frame.wait(&rx), Ok(Some("pause")));
+        drop(tx);
+        assert_eq!(frame.wait(&rx), Err(mpsc::RecvError));
+    }
 
     fn frame() -> InputFrame {
         InputFrame {

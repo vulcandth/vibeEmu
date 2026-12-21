@@ -221,7 +221,8 @@ impl VibeEmuApp {
             self.action_entry("Play", Action::Play),
             self.action_entry("Develop", Action::Develop),
             Separator,
-            self.action_entry("Fullscreen", Action::ToggleFullscreen),
+            self.action_entry("Fullscreen", Action::ToggleFullscreen)
+                .checked(self.ui_config.window_size.is_fullscreen()),
         ];
         if preferences.workspace == Workspace::Play {
             items.push(self.action_entry("Picture only", Action::PictureOnly));

@@ -13,6 +13,47 @@ fn assert_menu_focus(s: &Desktop, label: &str) {
 }
 
 #[test]
+fn view_releases_sends_the_project_url_to_the_native_browser() {
+    // egui still emits these commands when the native backend silently
+    // drops them. The offscreen harness cannot open a real browser.
+    let manifest = include_str!("../../Cargo.toml")
+        .parse::<toml::Table>()
+        .unwrap();
+    let eframe = &manifest["dependencies"]["eframe"];
+    if eframe
+        .get("default-features")
+        .and_then(toml::Value::as_bool)
+        == Some(false)
+    {
+        let features = eframe["features"].as_array().unwrap();
+        for feature in ["links", "clipboard"] {
+            assert!(
+                features.iter().any(|f| f.as_str() == Some(feature)),
+                "eframe {feature}"
+            );
+        }
+    }
+    let mut s = Desktop::new();
+    s.settle();
+    s.click("Help");
+    s.click("View releases…");
+    let urls = s
+        .output
+        .platform_output
+        .commands
+        .iter()
+        .filter_map(|command| {
+            if let egui::OutputCommand::OpenUrl(link) = command {
+                Some(link.url.as_str())
+            } else {
+                None
+            }
+        })
+        .collect::<Vec<_>>();
+    assert_eq!(urls, ["https://github.com/vulcandth/vibeEmu/releases"]);
+}
+
+#[test]
 fn short_menus_follow_the_keyboard_and_wrap_after_pointer_or_key_open() {
     use egui::{Key, Modifiers};
     let mut s = Desktop::new();

@@ -2,6 +2,103 @@
 //! texture until the frame, crop or an active display filter changes.
 use super::*;
 
+/// The worker, mailbox and player each own one picture. Only swap vectors
+/// while holding the lock. A slow or hidden window can miss presentations,
+/// but its next paint must see the newest picture and the full frame count.
+#[derive(Default, Clone)]
+pub(super) struct Frames(Arc<Mutex<Pending>>);
+
+#[derive(Default)]
+struct Pending {
+    pixels: Vec<u32>,
+    count: u64,
+    stop: Option<DebuggerPauseReason>,
+    repaint: Option<egui::Context>,
+    next_present: Option<Instant>,
+}
+
+impl Pending {
+    fn wake_delay(&mut self, now: Instant, accelerated: bool) -> Duration {
+        if !accelerated {
+            self.next_present = None;
+            return Duration::ZERO;
+        }
+        // Use the intended presentation time, not the actual time the last
+        // repaint woke up. Timer jitter would otherwise accumulate every
+        // frame. Input-driven paints and long stalls rebase the schedule.
+        let due = self.next_present.unwrap_or(now);
+        self.next_present = Some(if due < now || due > now + FRAME_TIME {
+            now + FRAME_TIME
+        } else {
+            due + FRAME_TIME
+        });
+        due.saturating_duration_since(now).min(FRAME_TIME)
+    }
+}
+
+impl Frames {
+    pub fn connect(&self, ctx: &egui::Context) {
+        let mut pending = self.0.lock().unwrap();
+        // The machine may already have run during graphics initialization.
+        // The initial Screen reads those pixels directly. Do not attribute
+        // startup frames to the first half-second of interactive playback.
+        pending.count = 0;
+        pending.repaint = Some(ctx.clone());
+    }
+
+    pub fn publish(&self, pixels: &mut Vec<u32>, accelerated: bool) {
+        let mut pending = self.0.lock().unwrap();
+        std::mem::swap(pixels, &mut pending.pixels);
+        pending.count += 1;
+        // Coalesce redraws when the worker outruns the monitor. Never call
+        // egui while holding either the mailbox or the machine lock.
+        if pending.count == 1
+            && let Some(ctx) = pending.repaint.clone()
+        {
+            let delay = pending.wake_delay(Instant::now(), accelerated);
+            drop(pending);
+            // egui schedules two passes for an immediate request. A nonzero
+            // delay requests just one, even on high refresh rate displays.
+            ctx.request_repaint_after_for(
+                delay.max(Duration::from_micros(1)),
+                egui::ViewportId::ROOT,
+            );
+        }
+    }
+
+    pub fn stop(&self, reason: DebuggerPauseReason) {
+        // Never block the worker on a full presentation queue. In particular,
+        // a step or a breakpoint can finish while the player is minimized.
+        self.0.lock().unwrap().stop = Some(reason);
+        self.wake();
+    }
+
+    /// A stopped machine can still change without publishing a picture.
+    /// Release the mailbox before notifying egui, as in `publish`.
+    pub fn wake(&self) {
+        let ctx = self.0.lock().unwrap().repaint.clone();
+        if let Some(ctx) = ctx {
+            ctx.request_repaint_of(egui::ViewportId::ROOT);
+        }
+    }
+
+    pub fn receive(&self, screen: &mut Screen) -> (u64, Option<DebuggerPauseReason>) {
+        let mut pending = self.0.lock().unwrap();
+        let count = std::mem::take(&mut pending.count);
+        if count != 0 {
+            screen.swap(&mut pending.pixels);
+        }
+        (count, pending.stop.take())
+    }
+
+    pub fn discard(&self) {
+        let mut pending = self.0.lock().unwrap();
+        pending.count = 0;
+        pending.stop = None;
+        pending.next_present = None;
+    }
+}
+
 #[derive(Default)]
 pub(super) struct Screen {
     pixels: Vec<u32>,
@@ -105,12 +202,40 @@ impl VibeEmuApp {
                 scale,
             },
         );
-        ui.put(
+        let response = ui.put(
             egui::Rect::from_center_size(area.center(), size),
             egui::Image::new(texture)
                 .fit_to_exact_size(size)
                 .sense(egui::Sense::click()),
-        )
+        );
+        if self.paused
+            && self
+                .debugger_state
+                .pause_reason()
+                .is_some_and(DebuggerPauseReason::resume_on_picture_click)
+            && !self.commands_blocked()
+            && !self.show_game_menu
+            && self.action_enabled(Action::TogglePause)
+        {
+            // Use the same resume path as F9, including the one-instruction
+            // pass through a breakpoint and the link cable notification.
+            if response.clicked() {
+                self.dispatch_action(ui.ctx(), Action::TogglePause);
+            }
+            return response
+                .on_hover_cursor(egui::CursorIcon::PointingHand)
+                .on_hover_text("Click to resume");
+        }
+        // Play and the detached preview both fill a player window. A
+        // double click in the dock should not enlarge the entire debugger.
+        if response.double_clicked()
+            && self.ui_config.preferences.double_click_fullscreen
+            && (ui.ctx().viewport_id() != egui::ViewportId::ROOT
+                || self.ui_config.preferences.workspace == Workspace::Play)
+        {
+            self.dispatch_action(ui.ctx(), Action::ToggleFullscreen);
+        }
+        response
     }
 }
 
@@ -245,5 +370,33 @@ impl Picture<'_> {
                 Self::darken_rgb(rgb, factor)
             }
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn accelerated_presentations_recover_from_timer_jitter_and_window_stalls() {
+        let mut pending = Pending::default();
+        let start = Instant::now();
+        let overhead = Duration::from_millis(1);
+        assert_eq!(pending.wake_delay(start, true), Duration::ZERO);
+        for i in 0..120 {
+            let now = start + i * FRAME_TIME + overhead;
+            assert_eq!(pending.wake_delay(now, true), FRAME_TIME - overhead);
+        }
+        let late = start + Duration::from_secs(10);
+        assert_eq!(pending.wake_delay(late, true), Duration::ZERO);
+        assert_eq!(
+            pending.wake_delay(late + overhead, true),
+            FRAME_TIME - overhead
+        );
+        assert_eq!(
+            pending.wake_delay(late + overhead * 2, false),
+            Duration::ZERO
+        );
+        assert!(pending.next_present.is_none());
     }
 }

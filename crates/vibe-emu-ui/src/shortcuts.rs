@@ -224,6 +224,10 @@ fn consume_exact(input: &mut egui::InputState, shortcut: &KeyboardShortcut, repe
     consumed
 }
 
+pub(super) fn command_modified(m: Modifiers) -> bool {
+    m.command || m.ctrl || m.alt || m.mac_cmd
+}
+
 /// A key press belongs to one window even if the backend embeds several
 /// inspectors in a single input pass. Resolve shared profile bindings before
 /// consuming the event. Held joypad buttons use keys_down independently.
@@ -232,8 +236,7 @@ fn consume_bindings<const N: usize>(
     keys: [Option<Key>; N],
 ) -> [bool; N] {
     let mut pressed = [false; N];
-    let modified = |m: Modifiers| m.command || m.ctrl || m.alt || m.mac_cmd;
-    if modified(input.modifiers) {
+    if command_modified(input.modifiers) {
         return pressed;
     }
     input.events.retain(|event| {
@@ -247,7 +250,7 @@ fn consume_bindings<const N: usize>(
         else {
             return true;
         };
-        if modified(*modifiers) {
+        if command_modified(*modifiers) {
             return true;
         }
         let matches = keys.map(|binding| binding == Some(*key));
@@ -365,7 +368,7 @@ impl VibeEmuApp {
     }
 
     /// The player and inspector windows share Pause and Screenshot. Only
-    /// the player owns the optional single-key Quit binding and joypad.
+    /// the main player owns the optional single-key Quit binding.
     fn handle_bound_commands(&mut self, ctx: &egui::Context) {
         let widget = ctx.egui_wants_keyboard_input();
         let binding = |target| {

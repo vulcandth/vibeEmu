@@ -219,6 +219,250 @@ fn dragging_a_tool_rearranges_the_workspace_and_survives_restoration() {
 }
 
 #[test]
+fn a_running_listing_holds_its_instruction_image_while_graphics_and_registers_advance() {
+    for view in [
+        View::Desktop,
+        View::Debugger,
+        View::Tool(Panel::Disassembly),
+    ] {
+        let mut s = Desktop::new();
+        s.view = view;
+        s.size = desktop::DEVELOP;
+        s.app.ui_config.preferences.workspace = Workspace::Develop;
+        s.stop(DebuggerPauseReason::Manual);
+        s.settle();
+        let frozen = s.app.debugger_snapshot.clone().unwrap();
+        s.key(egui::Key::F9);
+        s.single_line("Running · Listing frozen");
+        s.single_line("Pause");
+        let viewer = s.view;
+        s.view = View::Tool(Panel::Video);
+        s.settle();
+        {
+            let mut gb = s.app.gb.lock().unwrap();
+            run_headless_frame(&mut gb).unwrap();
+            gb.edit().write(0xc000, 0xa5).unwrap();
+            gb.edit().set_register(RegisterId::PC, 0xc000);
+        }
+        s.app.refresh_inspectors(&s.ctx);
+        let live = s.app.debugger_snapshot.as_ref().unwrap();
+        assert!(live.ppu.frame_counter > frozen.ppu.frame_counter);
+        assert_eq!(live.cpu.pc, 0xc000);
+        assert!(!live.debugger.paused);
+        s.view = viewer;
+        s.settle();
+        assert!(Arc::ptr_eq(
+            s.app.inspection.listing.as_ref().unwrap(),
+            &frozen
+        ));
+        assert!(!s.app.action_enabled(Action::StepInto));
+        s.key(egui::Key::F9);
+        s.app.refresh_inspectors(&s.ctx);
+        s.settle();
+        assert!(s.app.paused);
+        assert!(s.app.action_enabled(Action::StepInto));
+        let latest = s.app.inspection.listing.as_ref().unwrap();
+        assert_eq!(latest.cpu.pc, 0xc000);
+        assert_eq!(latest.debugger.mem_image.as_ref().unwrap()[0xc000], 0xa5);
+    }
+}
+
+fn paused_with_directions_selected() -> Desktop {
+    let mut s = Desktop::new();
+    s.size = desktop::DEVELOP;
+    s.app.ui_config.preferences.workspace = Workspace::Develop;
+    {
+        let mut gb = s.app.gb.lock().unwrap();
+        gb.edit().write(0xff00, 0x20).unwrap();
+        gb.edit().write(0xff0f, 0).unwrap();
+    }
+    s.stop(DebuggerPauseReason::Manual);
+    s
+}
+
+fn observe_paused_worker(
+    s: &mut Desktop,
+) -> (thread::JoinHandle<()>, mpsc::Receiver<egui::ViewportId>) {
+    s.app.frames.connect(&s.ctx);
+    let (wake, repaints) = mpsc::channel();
+    s.ctx.set_repaint_observer(move |info| {
+        let _ = wake.send(info.viewport_id);
+    });
+    (s.spawn_worker(), repaints)
+}
+
+#[test]
+fn paused_inspectors_notice_a_tap_even_when_joyp_returns_to_its_original_value() {
+    let mut s = paused_with_directions_selected();
+    let before = s.app.debugger_snapshot.clone().unwrap();
+    let right = |pressed| Event::Key {
+        key: egui::Key::ArrowRight,
+        physical_key: None,
+        pressed,
+        repeat: false,
+        modifiers: egui::Modifiers::NONE,
+    };
+    // Enqueue both edges before the worker starts. It will apply them in
+    // one batch, so the interrupt is the only observable change.
+    s.pass(vec![right(true), right(false)]);
+    let (worker, repaints) = observe_paused_worker(&mut s);
+    repaints.recv_timeout(Duration::from_secs(5)).unwrap();
+    s.app.emu_tx.send(EmuCommand::Shutdown).unwrap();
+    worker.join().unwrap();
+    s.app.refresh_inspectors(&s.ctx);
+    let after = s.app.debugger_snapshot.clone().unwrap();
+    assert_eq!(before.cpu, after.cpu);
+    let image = after.debugger.mem_image.as_ref().unwrap();
+    assert_eq!(
+        image[0xff00],
+        before.debugger.mem_image.as_ref().unwrap()[0xff00]
+    );
+    assert_eq!(after.debugger.if_reg & 0x10, 0x10);
+    assert_eq!(image[0xff0f] & 0x10, 0x10);
+    s.app.refresh_inspectors(&s.ctx);
+    assert!(Arc::ptr_eq(
+        &after,
+        s.app.debugger_snapshot.as_ref().unwrap()
+    ));
+}
+
+#[test]
+fn paused_worker_wakes_inspectors_without_running_the_cpu() {
+    let mut s = paused_with_directions_selected();
+    let cpu = s.app.debugger_snapshot.as_ref().unwrap().cpu;
+    let (worker, repaints) = observe_paused_worker(&mut s);
+    let refresh = |s: &mut Desktop| {
+        // No frame will arrive while paused. The worker must wake the UI
+        // after applying the change even if it missed the input pass.
+        assert_eq!(
+            repaints.recv_timeout(Duration::from_secs(5)).unwrap(),
+            egui::ViewportId::ROOT
+        );
+        assert_eq!(s.app.poll_frames(), 0);
+        s.app.refresh_inspectors(&s.ctx);
+        let sample = s.app.debugger_snapshot.clone().unwrap();
+        assert_eq!(sample.cpu, cpu);
+        assert_eq!(
+            s.app.debugger_state.pause_reason(),
+            Some(DebuggerPauseReason::Manual)
+        );
+        sample
+    };
+    for state in [0xfe, 0xff] {
+        s.app
+            .set_gameplay_input(0xff, [state, 0xff, 0xff, 0xff], false);
+        let sample = refresh(&mut s);
+        assert_eq!(
+            sample.debugger.mem_image.as_ref().unwrap()[0xff00] & 15,
+            state & 15
+        );
+        assert_eq!(sample.debugger.if_reg & 0x10, 0x10);
+    }
+    // Additional controllers bypass the timestamped first-player queue.
+    let buttons = |s: &Desktop| {
+        let gb = s.app.gb.lock().unwrap();
+        [Player::Two, Player::Three, Player::Four].map(|p| gb.inspect().buttons(p).active_low())
+    };
+    s.app
+        .set_gameplay_input(0xff, [0xff, 0xef, 0xdc, 0x7f], false);
+    refresh(&mut s);
+    assert_eq!(buttons(&s), [0xef, 0xdf, 0x7f]); // left + right cancel
+    s.app.release_gameplay_input();
+    refresh(&mut s);
+    assert_eq!(buttons(&s), [0xff; 3]);
+
+    for mix in [Some([false; 4]), None] {
+        s.app.emu_tx.send(EmuCommand::AudioMonitor(mix)).unwrap();
+        assert_eq!(refresh(&mut s).sound.is_some(), mix.is_some());
+    }
+    s.app.emu_tx.send(EmuCommand::Shutdown).unwrap();
+    worker.join().unwrap();
+}
+
+#[test]
+fn settings_can_repaint_during_a_frame_and_palette_edits_refresh_a_paused_viewer() {
+    let mut s = Desktop::with_model(EmulationMode::ForceDmg);
+    s.app.ui_config.preferences.workspace = Workspace::Develop;
+    s.stop(DebuggerPauseReason::Manual);
+    let before = s.app.debugger_snapshot.clone().unwrap();
+    s.view = View::Settings;
+    s.size = vec2(760., 600.);
+    s.app.options_tab = OptionsTab::Video;
+    s.settle();
+    s.click("LCD green");
+    s.app.refresh_inspectors(&s.ctx);
+    let snapshot = s.app.debugger_snapshot.as_ref().unwrap();
+    assert_eq!(snapshot.cpu, before.cpu);
+    assert_ne!(snapshot.ppu.dmg_colors, before.ppu.dmg_colors);
+    assert_eq!(snapshot.ppu.dmg_colors, s.app.console.dmg_palette);
+    s.app.options_tab = OptionsTab::Exceptions;
+    s.settle();
+    s.click("Enable all");
+
+    // A settings redraw must finish while another thread owns the machine.
+    // The timeout keeps a regression from deadlocking the entire suite.
+    let gb = s.app.gb.clone();
+    let (acquired, ready) = mpsc::channel();
+    let (done, release) = mpsc::channel();
+    let worker = thread::spawn(move || {
+        let _guard = gb.lock().unwrap();
+        acquired.send(()).unwrap();
+        release.recv_timeout(Duration::from_secs(5)).unwrap();
+    });
+    ready.recv().unwrap();
+    s.settle();
+    s.label("Disable all");
+    s.app.options_tab = OptionsTab::Video;
+    s.settle();
+    s.label("LCD green");
+    done.send(()).unwrap();
+    worker.join().unwrap();
+}
+
+#[test]
+fn graphics_and_audio_only_inspection_skips_the_address_space_and_waits_without_blocking() {
+    let mut s = Desktop::new();
+    s.view = View::Tool(Panel::Video);
+    s.app.develop_layout.set_detached(Panel::Video, true);
+    s.size = vec2(860., 500.);
+    s.settle();
+    let machine = s.app.gb.clone();
+    let gb = machine.lock().unwrap();
+    s.app.refresh_inspectors(&s.ctx);
+    let mut requests = s.commands.try_iter().filter_map(|cmd| match cmd {
+        EmuCommand::Inspect { memory, reply } => Some((memory, reply)),
+        _ => None,
+    });
+    let (memory, reply) = requests.next().unwrap();
+    assert!(!memory);
+    s.app.refresh_inspectors(&s.ctx);
+    assert!(
+        requests.next().is_none(),
+        "only one worker sample may be outstanding"
+    );
+    reply.send(UiSnapshot::capture(&gb, false, memory)).unwrap();
+    drop(gb);
+    s.app.refresh_inspectors(&s.ctx);
+    let live = s.app.debugger_snapshot.as_ref().unwrap();
+    assert!(live.debugger.mem_image.is_none());
+    assert_eq!(live.ppu.vram0.len(), 8192);
+    s.settle();
+    s.app.develop_layout.set_detached(Panel::Memory, true);
+    s.view = View::Tool(Panel::Memory);
+    s.settle();
+    s.app.refresh_inspectors(&s.ctx);
+    assert!(
+        s.app
+            .debugger_snapshot
+            .as_ref()
+            .unwrap()
+            .debugger
+            .mem_image
+            .is_some()
+    );
+}
+
+#[test]
 fn address_shortcut_pauses_a_live_disassembly_and_focuses_the_field() {
     let mut s = Desktop::new();
     s.stop(DebuggerPauseReason::Manual);
@@ -290,6 +534,169 @@ fn debugger_links_keep_the_combined_window_and_select_invalid_input() {
     s.app.show_code(&s.ctx, point, &snapshot);
     assert!(s.app.paused);
     assert_eq!(s.app.develop_layout.pending_focus, Some(Panel::Disassembly));
+}
+
+#[test]
+fn hiding_disassembly_columns_compacts_each_row_without_changing_its_address() {
+    use egui::Key;
+    let mut s = Desktop::new();
+    s.view = View::Debugger;
+    s.app.show_debugger = true;
+    s.size = vec2(920., 650.);
+    s.stop(DebuggerPauseReason::Manual);
+    s.settle();
+    let complete = "> 00:0040  C3 CE 01  jp NewFrame";
+    s.single_line(complete);
+    let cursor = s.app.debugger_state.cursor().unwrap();
+    s.click("Columns");
+    s.click("Bank prefix");
+    s.single_line("> 0040  C3 CE 01  jp NewFrame");
+    s.click("Address");
+    s.single_line("> C3 CE 01  jp NewFrame");
+    s.click("Instruction bytes");
+    s.single_line("> jp NewFrame");
+    s.key(Key::Escape);
+    let saved = ui_config::load_from_file(&s.app.ui_config_path);
+    assert_eq!(
+        saved.disassembly_columns,
+        s.app.ui_config.disassembly_columns
+    );
+    assert_ne!(saved.disassembly_columns, Default::default());
+    assert_eq!(s.app.debugger_state.cursor(), Some(cursor));
+    s.click("> jp NewFrame");
+    s.key(Key::F2);
+    assert_eq!(s.app.debugger_state.has_breakpoint(&cursor), Some(true));
+    s.key(Key::ArrowRight);
+    assert_eq!(s.app.debugger_state.cursor().unwrap().addr, 0x01ce);
+    s.key(Key::ArrowLeft);
+
+    // A different viewport can change the same preferences during play.
+    s.key(Key::F9);
+    s.view = View::Tool(Panel::Disassembly);
+    s.settle();
+    s.single_line("> jp NewFrame");
+    s.click("Columns");
+    s.click("Address");
+    s.single_line("> 0040  jp NewFrame");
+    s.click("Show all");
+    s.key(Key::Escape);
+    s.single_line(complete);
+    assert_eq!(s.app.ui_config.disassembly_columns, Default::default());
+    assert!(!s.app.paused);
+}
+
+#[test]
+fn value_hints_and_developer_defaults_apply_to_every_listing() {
+    let mut s = Desktop::new();
+    s.app.ui_config.preferences.workspace = Workspace::Develop;
+    s.size = desktop::DEVELOP;
+    s.stop(DebuggerPauseReason::Manual);
+    s.settle();
+    assert!(
+        s.app
+            .debugger_state
+            .goto_address("Flight", s.app.debugger_snapshot.as_ref().unwrap())
+    );
+    s.settle();
+    let hints = |s: &Desktop| {
+        s.output.shapes.iter().any(|shape| {
+        matches!(&shape.shape, egui::Shape::Text(text) if text.galley.text().contains("; $FF40="))
+    })
+    };
+    assert!(hints(&s));
+    s.click("Columns");
+    s.click("Value hints");
+    s.key(egui::Key::Escape);
+    assert!(!hints(&s));
+    s.app.options_tab = OptionsTab::Developer;
+    s.view = View::Settings;
+    s.size = vec2(700., 520.);
+    s.settle();
+    s.single_line("Columns");
+    s.click("Restore defaults");
+    s.view = View::Desktop;
+    s.size = desktop::DEVELOP;
+    s.settle();
+    assert!(hints(&s));
+}
+
+#[test]
+fn disassembly_columns_fit_the_compact_toolbar() {
+    let check = |mut s: Desktop| {
+        s.app.ui_config.preferences.workspace = Workspace::Develop;
+        s.stop(DebuggerPauseReason::Manual);
+        for (view, size) in [
+            (View::Debugger, vec2(580., 430.)),
+            (View::Tool(Panel::Disassembly), vec2(320., 240.)),
+        ] {
+            s.view = view;
+            s.size = size;
+            s.settle();
+            s.label_in_row("Columns", Some(s.label("Back").y));
+            s.click("Columns");
+            for item in [
+                "Address",
+                "Bank prefix",
+                "Instruction bytes",
+                "Value hints",
+                "Show all",
+            ] {
+                s.single_line(item);
+            }
+            s.key(egui::Key::Escape);
+        }
+    };
+    check(Desktop::new());
+    Desktop::each_native_font(check);
+    check(Desktop::on_platform(egui::os::OperatingSystem::Mac));
+}
+
+#[test]
+fn global_labels_use_the_gutter_and_locals_indent_one_cell() {
+    for view in [
+        View::Desktop,
+        View::Debugger,
+        View::Tool(Panel::Disassembly),
+    ] {
+        let mut s = Desktop::new();
+        s.view = view;
+        s.app.ui_config.preferences.workspace = Workspace::Develop;
+        s.size = desktop::DEVELOP;
+        s.stop(DebuggerPauseReason::Manual);
+        s.settle();
+        assert!(
+            s.app
+                .debugger_state
+                .goto_address("01FC", s.app.debugger_snapshot.as_ref().unwrap())
+        );
+        s.settle();
+        let edge = s.button_rect("Back").left();
+        let label_x = |name: &str| {
+            s.output
+                .shapes
+                .iter()
+                .find_map(|shape| {
+                    if let egui::Shape::Text(text) = &shape.shape
+                        && text.galley.text() == name
+                    {
+                        Some(text.pos.x)
+                    } else {
+                        None
+                    }
+                })
+                .unwrap_or_else(|| panic!("missing {name}"))
+        };
+        let global = label_x("ScrollLayer:");
+        let local = label_x(".horizon:");
+        assert!((edge - global).abs() <= 1., "edge {edge}, global {global}");
+        assert!(
+            (6.0..=12.0).contains(&(local - global)),
+            "global {global}, local {local}"
+        );
+        let before = s.app.debugger_state.cursor();
+        s.click_at(s.label("ScrollLayer:"));
+        assert_eq!(s.app.debugger_state.cursor(), before);
+    }
 }
 
 #[test]

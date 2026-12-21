@@ -1,6 +1,8 @@
 use super::*;
 use ui::highlight::{Role, byte_role};
 
+mod columns;
+pub(crate) use columns::Columns;
 mod operand;
 use operand::Kind;
 
@@ -23,18 +25,48 @@ fn symbolicate(
 
 impl VibeEmuApp {
     pub(super) fn request_address_input(&mut self) {
-        // A live disassembly follows the CPU. Freeze it before handing
-        // navigation to the user, exactly as for a code link.
+        // Navigation needs the current mapping, including when opened
+        // from a frozen listing of a bank which has since switched out.
         if !self.paused {
-            self.pause();
+            self.pause_for(DebuggerPauseReason::Inspection);
         }
         self.debugger_state.focus_address = true;
     }
 
-    fn disassembly_controls(&mut self, ui: &mut egui::Ui, snapshot: &UiSnapshot, focus: egui::Id) {
-        ui.horizontal_wrapped(|ui| {
+    fn disassembly_controls(
+        &mut self,
+        ui: &mut egui::Ui,
+        snapshot: &UiSnapshot,
+        focus: egui::Id,
+        floating: bool,
+    ) {
+        let tight = desktop::width_in_ems(ui, ui.available_width()) < 30.0;
+        desktop::toolbar(ui, tight, |ui| {
             if !self.paused {
-                ui.weak("Live PC");
+                let state = if self.focus_paused {
+                    "Inactive"
+                } else {
+                    "Running"
+                };
+                let status = if tight && floating {
+                    "Listing frozen".to_owned()
+                } else {
+                    format!("{state} · Listing frozen")
+                };
+                ui.weak(status)
+                    .on_hover_text("Pause to see the current instruction and set breakpoints.");
+                // Develop and the combined debugger have their own toolbar.
+                if floating
+                    && ui
+                        .button("Pause")
+                        .on_hover_text(format!(
+                            "Pause at the current instruction ({})",
+                            self.shortcut_text(ui.ctx(), Action::TogglePause)
+                        ))
+                        .clicked()
+                {
+                    self.pause();
+                }
                 if ui
                     .button("Go to…")
                     .on_hover_text(format!(
@@ -46,7 +78,7 @@ impl VibeEmuApp {
                     self.request_address_input();
                     ui.ctx().request_repaint();
                 }
-                ui.weak("Pause to set breakpoints");
+                self.disassembly_columns_button(ui);
                 return;
             }
             if ui
@@ -55,10 +87,17 @@ impl VibeEmuApp {
             {
                 self.debugger_state.go_back(snapshot);
             }
+            let width =
+                desktop::room_before_buttons(ui, &["Go", "PC", "Columns"]).clamp(74.0, 158.0);
+            let hint = if width < 150.0 {
+                "Address"
+            } else {
+                "Address or symbol"
+            };
             let response = ui.add(
                 crate::desktop::entry(&mut self.goto_disasm_input)
-                    .desired_width(158.0)
-                    .hint_text("Address or symbol")
+                    .desired_width(width)
+                    .hint_text(hint)
                     .font(egui::TextStyle::Monospace),
             );
             if std::mem::take(&mut self.debugger_state.focus_address) {
@@ -92,7 +131,10 @@ impl VibeEmuApp {
                     snapshot,
                 );
             }
-            if ui.available_rect_before_wrap().width() > 96.0 {
+            self.disassembly_columns_button(ui);
+            if self.ui_config.disassembly_columns.bytes
+                && ui.available_rect_before_wrap().width() > 96.0
+            {
                 ui.separator();
                 ui.weak("Byte colors").on_hover_ui(|ui| {
                     for (label, role) in [
@@ -108,57 +150,46 @@ impl VibeEmuApp {
         });
     }
 
-    pub(super) fn draw_disassembly_pane(&mut self, ui: &mut egui::Ui, snapshot: &UiSnapshot) {
+    pub(super) fn draw_disassembly_pane(
+        &mut self,
+        ui: &mut egui::Ui,
+        snapshot: &UiSnapshot,
+        floating: bool,
+    ) {
+        // Keep both the instruction bytes and their bank mapping from the
+        // same stop. A live register, video or memory refresh must not move
+        // either copy of the listing while the game runs.
+        if (self.paused || self.inspection.listing.is_none())
+            && snapshot.debugger.mem_image.is_some()
+        {
+            self.inspection.listing = self.debugger_snapshot.clone();
+        }
+        let listing = self.inspection.listing.clone();
+        let snapshot = listing.as_deref().unwrap_or(snapshot);
         let Some(mem) = &snapshot.debugger.mem_image else {
-            ui.label("Waiting for the first memory snapshot…");
+            ui.weak("Waiting for the instruction listing…");
+            ui.ctx().request_repaint_after(FRAME_TIME);
             return;
         };
         let pc = snapshot.cpu.pc;
         let bank = snapshot.debugger.active_rom_bank;
         let focus = ui.make_persistent_id("instructions");
-        self.disassembly_controls(ui, snapshot, focus);
+        // A toolbar action may have just requested a pause. Do not consume
+        // the stop's navigation request until its fresh sample is available.
+        let frozen = !self.paused || !snapshot.debugger.paused;
+        self.disassembly_controls(ui, snapshot, focus, floating);
         ui.spacing_mut().item_spacing.y = 1.0;
         ui.spacing_mut().interact_size.y = 18.0;
         ui.spacing_mut().button_padding = egui::vec2(1.0, 0.0);
-        // Even a very short CALL can spend a UI pass in the live listing
-        // while the worker completes a step over or out.
-        let live = !self.paused || !snapshot.debugger.paused;
-        desktop::GridCursor::suspend_while(ui, focus, live);
-        if live {
-            let mut addr = pc;
-            let rows = (ui.available_height() / 19.0).max(1.0) as usize;
-            egui::ScrollArea::horizontal().show(ui, |ui| {
-                for i in 0..rows {
-                    let bytes = std::array::from_fn::<_, 3, _>(|n| {
-                        mem[addr.wrapping_add(n as u16) as usize]
-                    });
-                    let (mut text, len, target) = ui::disasm::decode_sm83(&bytes, addr);
-                    symbolicate(&mut text, target, snapshot, &self.debugger_state);
-                    let point = BreakpointSpec {
-                        addr,
-                        bank: snapshot.breakpoint_bank(addr),
-                    };
-                    let mut job = egui::text::LayoutJob::default();
-                    let colors = &self.ui_config.debugger_colors;
-                    let marker = if i == 0 { ">" } else { " " };
-                    colors.append(
-                        ui,
-                        &mut job,
-                        &format!("{marker} {:02X}:{addr:04X}  ", point.bank),
-                        Role::Plain,
-                    );
-                    colors.instruction(ui, &mut job, &text, bytes[0]);
-                    if let Some(name) = self
-                        .debugger_state
-                        .first_label_for_mapping(point.bank, addr)
-                    {
-                        colors.append(ui, &mut job, &format!("  {name}"), Role::Symbol);
-                    }
-                    ui.add(egui::Label::new(job).wrap_mode(egui::TextWrapMode::Extend));
-                    addr = addr.wrapping_add(len);
-                }
-            });
-            return;
+        // Keep the same scroll area, symbols, cursor and gutter when
+        // running. Yield navigation keys to the game and disable edits.
+        desktop::GridCursor::suspend_while(ui, focus, frozen);
+        if frozen {
+            // The text remains a useful reference. Keep its contrast even
+            // though the rows no longer accept edits or keyboard focus.
+            let opacity = ui.opacity();
+            ui.disable();
+            ui.set_opacity(opacity * 0.86);
         }
         let height = ui
             .text_style_height(&egui::TextStyle::Monospace)
@@ -176,7 +207,11 @@ impl VibeEmuApp {
             data.insert_temp(follow_id, (pc, bank));
             previous != Some((pc, bank))
         });
-        let pending = self.debugger_state.take_pending_scroll(snapshot);
+        let pending = if frozen {
+            None
+        } else {
+            self.debugger_state.take_pending_scroll(snapshot)
+        };
         if self.debugger_state.cursor().is_none() {
             self.debugger_state.set_cursor(BreakpointSpec {
                 addr: pc,
@@ -221,7 +256,8 @@ impl VibeEmuApp {
         let colors = self.ui_config.debugger_colors.clone();
         let mono = egui::TextStyle::Monospace.resolve(ui.style());
         let cell = ui.fonts_mut(|f| f.glyph_width(&mono, '0')).max(1.0);
-        let columns = ((ui.available_width()
+        let columns = self.ui_config.disassembly_columns;
+        let capacity = ((ui.available_width()
             - 16.0
             - ui.spacing().item_spacing.x
             - ui.spacing().scroll.bar_width
@@ -252,22 +288,17 @@ impl VibeEmuApp {
                     let (short_name, local) = label_name(name);
                     ui.horizontal(|ui| {
                         ui.set_min_height(height);
-                        // Match the breakpoint gutter and the two-character PC
-                        // marker before the bank:address column below.
-                        let font_size = egui::TextStyle::Monospace.resolve(ui.style()).size;
-                        let space = ui.fonts_mut(|fonts| {
-                            fonts.glyph_width(&egui::FontId::monospace(font_size), ' ')
-                        });
-                        ui.add_space(
-                            16.0 + ui.spacing().item_spacing.x
-                                + space * if local { 4.0 } else { 2.0 },
-                        );
+                        // Labels do not have a breakpoint target. Let global
+                        // names use the whole row and indent locals one cell.
+                        if local {
+                            ui.add_space(cell);
+                        }
                         ui.add(
                             egui::Label::new(
                                 egui::RichText::new(format!("{short_name}:"))
                                     .monospace()
                                     .strong()
-                                    .size(font_size)
+                                    .size(mono.size)
                                     .background_color(if local {
                                         egui::Color32::TRANSPARENT
                                     } else {
@@ -313,7 +344,6 @@ impl VibeEmuApp {
                 } else {
                     bp
                 };
-                let mut job = egui::text::LayoutJob::default();
                 let marker = if is_pc {
                     ">"
                 } else if origin == Some(addr) {
@@ -321,37 +351,10 @@ impl VibeEmuApp {
                 } else {
                     " "
                 };
-                colors.append(
-                    ui,
-                    &mut job,
-                    &format!(
-                        "{marker} {:02X}:{addr:04X}  ",
-                        if selected_any {
-                            BankMatch::Any
-                        } else {
-                            bp.bank
-                        }
-                    ),
-                    Role::Plain,
-                );
-                for (offset, byte) in bytes.iter().enumerate().take(len as usize) {
-                    colors.append(
-                        ui,
-                        &mut job,
-                        &format!("{byte:02X} "),
-                        if is_data {
-                            Role::Plain
-                        } else {
-                            byte_role(bytes[0], offset)
-                        },
-                    );
-                }
-                colors.append(
-                    ui,
-                    &mut job,
-                    &" ".repeat((3 - len as usize) * 3 + 1),
-                    Role::Plain,
-                );
+                let display_point = if selected_any { wildcard } else { bp };
+                let line_bytes = &bytes[..len as usize];
+                let mut job =
+                    columns.prefix(ui, &colors, marker, display_point, line_bytes, is_data);
                 if is_data {
                     colors.append(ui, &mut job, &text, Role::Symbol);
                 } else {
@@ -365,8 +368,9 @@ impl VibeEmuApp {
                     operand::hint(snapshot, addr, bytes[0], target)
                 };
                 let padding = 18_usize.saturating_sub(text.chars().count()).max(2);
-                if let Some(note) = &hint
-                    && job.text.chars().count() + padding + 2 + note.len() <= columns
+                if columns.hints
+                    && let Some(note) = &hint
+                    && job.text.chars().count() + padding + 2 + note.len() <= capacity
                 {
                     job.append(
                         &format!("{}; {note}", " ".repeat(padding)),
@@ -421,10 +425,19 @@ impl VibeEmuApp {
                         self.debugger_state.set_cursor(bp);
                         keyboard.focus(ui);
                     }
-                    if let Some(note) = hint {
-                        response
-                            .clone()
-                            .on_hover_text(format!("Current snapshot   {note}"));
+                    if columns.hidden_details() || hint.is_some() {
+                        response.clone().on_hover_ui(|ui| {
+                            if columns.hidden_details() {
+                                ui.monospace(format!(
+                                    "{:02X}:{addr:04X}  {}",
+                                    display_point.bank,
+                                    ui::disasm::format_bytes(line_bytes)
+                                ));
+                            }
+                            if let Some(note) = &hint {
+                                ui.label(format!("Current snapshot   {note}"));
+                            }
+                        });
                     }
                     let follow = target.map(|t| BreakpointSpec {
                         addr: t.address,
@@ -485,8 +498,7 @@ impl VibeEmuApp {
                                 Some(develop_layout::Panel::Profiler);
                         }
                         if ui.button("Copy bytes").clicked() {
-                            ui.ctx()
-                                .copy_text(ui::disasm::format_bytes(&bytes[..len as usize]));
+                            ui.ctx().copy_text(ui::disasm::format_bytes(line_bytes));
                         }
                         if ui
                             .button(if is_data {

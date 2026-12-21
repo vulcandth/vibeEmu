@@ -184,6 +184,26 @@ impl UiSnapshot {
 
     /// Capture passive inspection data; this must never perform CPU bus reads.
     pub fn from_gb(gb: &GameBoy, paused: bool) -> Self {
+        Self::capture(gb, paused, true)
+    }
+
+    /// Host input can change JOYP and request an interrupt without advancing
+    /// a single dot. A press and release between paints can change only IF.
+    pub(crate) fn matches_stopped(&self, gb: &GameBoy, paused: bool) -> bool {
+        let Some(image) = &self.debugger.mem_image else {
+            return false;
+        };
+        let view = gb.inspect();
+        self.debugger.paused == paused
+            && self.cpu.dots == gb.elapsed_dots()
+            && image[0xff00] == view.peek(0xff00)
+            && self.debugger.if_reg == view.timer().requested
+            && self.ppu.dmg_colors == view.dmg_palette()
+            && self.sound.is_some() == view.audio_monitor().is_some()
+    }
+
+    /// A graphics or sound inspector does not need a 64 KiB debugger read.
+    pub(crate) fn capture(gb: &GameBoy, paused: bool, memory: bool) -> Self {
         let view = gb.inspect();
         let cpu = view.cpu();
         let video = view.video();
@@ -228,11 +248,11 @@ impl UiSnapshot {
         let cgb_mode = gb.model().is_cgb();
         let vram_bank = video.bank;
         let wram_bank = view.wram_bank();
-        // Passive reads keep the running Memory and Disassembly panels in
-        // the same mapping and CPU step as Registers. Editing still needs pause.
-        let mut image = Box::new([0u8; 0x10000]);
-        view.read(0, &mut image[..]);
-        let mem_image = Some(image);
+        let mem_image = memory.then(|| {
+            let mut image = Box::new([0u8; 0x10000]);
+            view.read(0, &mut image[..]);
+            image
+        });
         let stack_base = cpu.sp;
         let mut stack_bytes = vec![0; 0x40];
         view.read(stack_base, &mut stack_bytes);

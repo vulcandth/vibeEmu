@@ -1,9 +1,17 @@
+mod inspection;
+pub(super) use inspection::Inspection;
 mod registers;
 mod tabs;
 
 use super::*;
 use develop_layout::Panel;
 use egui_dock::{DockArea, DockState, TabViewer};
+
+impl Panel {
+    pub(super) fn window_inset(self) -> i8 {
+        if self == Self::Game { 0 } else { 6 }
+    }
+}
 
 struct Viewer<'a> {
     app: &'a mut VibeEmuApp,
@@ -17,6 +25,25 @@ impl<'a> Viewer<'a> {
         egui::ScrollArea::new(self.scroll_bars(tab))
             .id_salt(*tab)
             .show(ui, |ui| self.ui(ui, tab));
+    }
+
+    fn floating_bar(&mut self, ui: &mut egui::Ui, tab: Panel) {
+        let preview = tab == Panel::Game;
+        let detail = !preview || ui.available_width() >= 440.0;
+        if preview {
+            ui.add_space(3.0);
+        }
+        if ui.button("Dock in Develop").clicked() {
+            self.app.develop_layout.pending_float = Some(tab);
+            self.app.develop_layout.pending_focus = Some(tab);
+        }
+        if preview {
+            self.app.draw_playback_state(ui, detail);
+        }
+        if detail {
+            self.app
+                .draw_debugger_status(ui, self.app.debugger_status());
+        }
     }
 
     fn new(app: &'a mut VibeEmuApp, snapshot: Option<&'a UiSnapshot>, floating: bool) -> Self {
@@ -52,38 +79,51 @@ impl TabViewer for Viewer<'_> {
     }
 
     fn ui(&mut self, ui: &mut egui::Ui, tab: &mut Panel) {
-        if self.floating {
-            ui.horizontal(|ui| {
-                if ui.button("Dock in Develop").clicked() {
-                    self.app.develop_layout.pending_float = Some(*tab);
-                    self.app.develop_layout.pending_focus = Some(*tab);
-                }
-                self.app
-                    .draw_debugger_status(ui, self.app.debugger_status());
-            });
-        }
-        let Some(snapshot) = self.snapshot else {
-            match *tab {
-                Panel::Game => self.app.draw_empty_game(ui),
-                Panel::Watchpoints => self.app.draw_watchpoints_content(ui),
-                _ => {
-                    ui.label("Open a ROM to inspect the machine.");
-                }
+        let preview = self.floating && *tab == Panel::Game;
+        let full = preview
+            && self.app.current_rom_path.is_some()
+            && ui.ctx().viewport_id() != egui::ViewportId::ROOT
+            && self.app.fullscreen(ui.ctx());
+        if preview {
+            if !full {
+                // Like Play, leave the exact remaining area for the LCD.
+                ui.spacing_mut().item_spacing.y = 0.;
+                ui.allocate_ui_with_layout(
+                    egui::vec2(ui.available_width(), desktop::BAR),
+                    egui::Layout::left_to_right(egui::Align::Center),
+                    |ui| self.floating_bar(ui, *tab),
+                );
             }
-            return;
-        };
-        match tab {
-            Panel::Disassembly => self.app.draw_disassembly_pane(ui, snapshot),
-            Panel::Registers => self.app.draw_state_panes(ui, snapshot),
-            Panel::Memory => self.app.draw_memory_viewer(ui, snapshot),
-            Panel::Events | Panel::Profiler => self.app.draw_analysis(ui, *tab, snapshot),
-            Panel::Video => self.app.draw_video(ui, snapshot),
-            Panel::Sound => self.app.draw_sound(ui, snapshot),
-            Panel::Watchpoints => self.app.draw_watchpoints_content(ui),
-            Panel::Game => {
-                let response = self.app.draw_picture(ui, false);
+        } else if self.floating {
+            ui.horizontal(|ui| self.floating_bar(ui, *tab));
+        }
+        self.app.inspection.draw(*tab);
+        // The game and stop rules do not depend on a debugger sample.
+        match (*tab, self.snapshot) {
+            (Panel::Game, _) if self.app.current_rom_path.is_some() => {
+                if preview {
+                    ui.painter().rect_filled(
+                        ui.available_rect_before_wrap(),
+                        0.,
+                        egui::Color32::BLACK,
+                    );
+                }
+                let response = self.app.draw_picture(ui, full);
                 crate::desktop::menu::context_menu(&response, |ui| self.app.draw_game_actions(ui));
             }
+            (Panel::Game, _) => self.app.draw_empty_game(ui),
+            (Panel::Watchpoints, _) => self.app.draw_watchpoints_content(ui),
+            (_, None) => self.app.wait_for_inspection(ui),
+            (Panel::Disassembly, Some(snapshot)) => {
+                self.app.draw_disassembly_pane(ui, snapshot, self.floating)
+            }
+            (Panel::Registers, Some(snapshot)) => self.app.draw_state_panes(ui, snapshot),
+            (Panel::Memory, Some(snapshot)) => self.app.draw_memory_viewer(ui, snapshot),
+            (Panel::Events | Panel::Profiler, Some(snapshot)) => {
+                self.app.draw_analysis(ui, *tab, snapshot)
+            }
+            (Panel::Video, Some(snapshot)) => self.app.draw_video(ui, snapshot),
+            (Panel::Sound, Some(snapshot)) => self.app.draw_sound(ui, snapshot),
         }
     }
 }
@@ -97,12 +137,22 @@ impl VibeEmuApp {
         self.stopwatch_start = None;
         self.value_editor = None;
         self.debugger_snapshot = None;
+        self.inspection = Default::default();
+    }
+
+    fn wait_for_inspection(&self, ui: &mut egui::Ui) {
+        if self.current_rom_path.is_some() {
+            ui.weak("Waiting for the next sample…");
+            ui.ctx().request_repaint_after(FRAME_TIME);
+        } else {
+            ui.label("Open a ROM to inspect the machine.");
+        }
     }
 
     pub(super) fn draw_debugger_window(&mut self, ctx: &egui::Context) {
         if desktop::Window::new(*VIEWPORT_DEBUGGER, "Debugger", [920.0, 650.0])
             .min([580.0, 430.0])
-            .tool()
+            .tool(6)
             .show(ctx, |ui| {
                 self.draw_debugger_content(ui);
                 self.draw_value_editor(ui.ctx());
@@ -118,7 +168,9 @@ impl VibeEmuApp {
         }
 
         let Some(snapshot) = self.debugger_snapshot.clone() else {
-            ui.label("Unable to access emulator state");
+            self.inspection.draw(Panel::Disassembly);
+            self.inspection.draw(Panel::Memory);
+            self.wait_for_inspection(ui);
             return;
         };
 
@@ -196,7 +248,7 @@ impl VibeEmuApp {
         // Invalid historical addresses should explain the bank mismatch
         // without interrupting a running game or a recording.
         if !self.paused && point.mapped(snapshot) {
-            self.pause();
+            self.pause_for(DebuggerPauseReason::Inspection);
         }
         if self.debugger_state.go_to(point, snapshot) {
             self.reveal_debug_panel(ctx, Panel::Disassembly);
@@ -353,7 +405,11 @@ impl VibeEmuApp {
     pub(super) fn draw_detached_tool(&mut self, ui: &mut egui::Ui, mut panel: Panel) {
         let ctx = ui.ctx().clone();
         if ctx.input(|i| i.focused) {
-            self.handle_shortcuts(&ctx);
+            if panel == Panel::Game && ctx.viewport_id() != egui::ViewportId::ROOT {
+                self.handle_player_input(&ctx);
+            } else {
+                self.handle_shortcuts(&ctx);
+            }
         }
         let snapshot = self
             .current_rom_path
@@ -362,9 +418,6 @@ impl VibeEmuApp {
         let mut viewer = Viewer::new(self, snapshot.as_deref(), true);
         viewer.pane(ui, &mut panel);
         self.draw_value_editor(&ctx);
-        if !self.paused && !self.focus_paused {
-            ctx.request_repaint_after(Duration::from_millis(16));
-        }
     }
 
     pub(super) fn draw_detached_panels(&mut self, ctx: &egui::Context) {
@@ -374,6 +427,9 @@ impl VibeEmuApp {
         }
         for panel in panels {
             let size = match panel {
+                Panel::Game => desktop::Chrome::PREVIEW
+                    .play_size(self.frame_dimensions(), self.ui_config.play_scale())
+                    .into(),
                 Panel::Events => [1000.0, 740.0],
                 Panel::Profiler => [1000.0, 580.0],
                 Panel::Video => [860.0, 500.0],
@@ -381,10 +437,15 @@ impl VibeEmuApp {
                 Panel::Watchpoints => [620.0, 300.0],
                 _ => [720.0, 520.0],
             };
+            let min = if panel == Panel::Game {
+                desktop::Chrome::PREVIEW.min_size().into()
+            } else {
+                [320.0, 240.0]
+            };
             let id = panel_viewport(panel);
             if desktop::Window::new(id, format!("{} - vibeEmu", panel.title()), size)
-                .min([320.0, 240.0])
-                .tool()
+                .min(min)
+                .tool(panel.window_inset())
                 .show(ctx, |ui| self.draw_detached_tool(ui, panel))
             {
                 // Closing a tool returns it to its previous dock.

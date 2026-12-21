@@ -2,7 +2,7 @@
 //! debugger. The normal runner installs no observer and does no profiling.
 pub mod profiler;
 use super::{
-    BankMatch, BreakpointSpec as Location, DebuggerPauseReason, EmuEvent, FrameSource, GameBoy,
+    BankMatch, BreakpointSpec as Location, DebuggerPauseReason, FrameSource, GameBoy,
     debug_run::StackEffect, execution::Execution,
 };
 use profiler::{Measurement, Node, Options, Profiler};
@@ -11,7 +11,7 @@ use std::{
     ops::RangeInclusive,
     sync::{
         Arc, Mutex,
-        atomic::{AtomicUsize, Ordering},
+        atomic::{AtomicBool, AtomicUsize, Ordering},
         mpsc,
     },
 };
@@ -56,7 +56,7 @@ pub enum Access {
     },
 }
 
-#[derive(Clone, Copy, Debug)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct Event {
     pub dot: u64,
     pub beam: Option<(u8, u16)>,
@@ -284,9 +284,33 @@ pub struct Recorder {
     report: Report,
     profile: Profiler,
     trace: Trace,
-    // The public observer is 'static. Only the emulation thread touches this
-    // scratch buffer. A step drains it before the next mapping can be selected.
-    buffer: Arc<Mutex<Vec<TraceEvent>>>,
+    buffer: Arc<Observations>,
+}
+
+/// The public callback is Send + 'static, but runs synchronously on the
+/// worker that drains it. Most live instructions have no visible events.
+/// Avoid taking the lock at every boundary just to find an empty vector.
+#[derive(Default)]
+struct Observations {
+    events: Mutex<Vec<TraceEvent>>,
+    ready: AtomicBool,
+    flow: AtomicBool,
+}
+
+impl Observations {
+    fn push(&self, event: TraceEvent) {
+        let mut events = self.events.lock().unwrap();
+        events.push(event);
+        self.ready.store(true, Ordering::Relaxed);
+    }
+
+    fn drain(&self, collect: impl FnMut(TraceEvent)) {
+        if self.ready.load(Ordering::Relaxed) {
+            let mut events = self.events.lock().unwrap();
+            self.ready.store(false, Ordering::Relaxed);
+            events.drain(..).for_each(collect);
+        }
+    }
 }
 
 fn location(gb: &GameBoy, addr: u16) -> Location {
@@ -329,7 +353,7 @@ impl Recorder {
             report: Report::default(),
             profile: Profiler::default(),
             trace: Trace::default(),
-            buffer: Arc::new(Mutex::new(Vec::with_capacity(12))),
+            buffer: Arc::default(),
         }
     }
 
@@ -351,7 +375,20 @@ impl Recorder {
             {
                 return;
             }
-            buffer.lock().unwrap().push(event);
+            // The live chart needs strobes, HALT changes and interrupt
+            // entry, including original bank and dot. Only a profile or
+            // a Step out uses instruction and branch events.
+            if matches!(
+                event,
+                TraceEvent::Cpu {
+                    event: CpuEvent::Instruction { .. } | CpuEvent::Branch { .. },
+                    ..
+                }
+            ) && !buffer.flow.load(Ordering::Relaxed)
+            {
+                return;
+            }
+            buffer.push(event);
         })));
     }
 
@@ -372,88 +409,84 @@ impl Recorder {
         let mut interrupt = None;
         let mut irq_start = None;
         let mut irq_entry = 0;
-        for event in self.buffer.lock().unwrap().drain(..) {
-            match event {
-                TraceEvent::Cpu {
-                    event: CpuEvent::Instruction { opcode: op, .. },
-                    ..
-                } => {
-                    opcode = Some(op);
-                }
-                TraceEvent::Cpu {
-                    event: CpuEvent::Branch { target, .. },
-                    ..
-                } => branch = Some(target),
-                TraceEvent::InterruptStart { dot, .. } => irq_start = Some(dot),
-                TraceEvent::Cpu {
-                    lcd_position,
-                    event:
-                        CpuEvent::Interrupt {
-                            dot,
-                            return_pc,
-                            vector,
-                        },
-                } => {
-                    interrupt = Some(vector);
-                    irq_entry = dot - irq_start.expect("interrupt completed without entry");
-                    self.trace.push(Event {
-                        dot,
-                        beam: lcd_position,
-                        source: Some(location(gb, vector)),
-                        address: vector,
-                        access: Access::Interrupt {
-                            return_pc,
-                            entry_dots: irq_entry as u16,
-                        },
-                        previous: None,
-                    });
-                }
-                TraceEvent::Cpu {
-                    lcd_position,
-                    event:
-                        CpuEvent::Bus {
-                            dot,
-                            pc: source,
-                            address,
-                            value,
-                            ..
-                        },
-                } => {
-                    self.trace.push(Event {
-                        dot,
-                        beam: lcd_position,
-                        source: source.map(|_| pc),
-                        address,
-                        access: Access::Read(value),
-                        previous: None,
-                    });
-                }
-                TraceEvent::Write(w) => {
-                    let (source, access) = match w.origin {
-                        WriteOrigin::Cpu { pc: issued } => {
-                            (issued.map(|_| pc), Access::Write(w.value))
-                        }
-                        WriteOrigin::OamDma(src) | WriteOrigin::VideoDma(src) => (
-                            None,
-                            Access::Dma {
-                                src,
-                                value: w.value,
-                            },
-                        ),
-                        _ => continue,
-                    };
-                    self.trace.push(Event {
-                        dot: w.dot,
-                        beam: w.lcd_position,
-                        source,
-                        address: w.address,
-                        access,
-                        previous: Some(w.previous),
-                    });
-                }
-                _ => {}
+        self.buffer.drain(|event| match event {
+            TraceEvent::Cpu {
+                event: CpuEvent::Instruction { opcode: op, .. },
+                ..
+            } => {
+                opcode = Some(op);
             }
-        }
+            TraceEvent::Cpu {
+                event: CpuEvent::Branch { target, .. },
+                ..
+            } => branch = Some(target),
+            TraceEvent::InterruptStart { dot, .. } => irq_start = Some(dot),
+            TraceEvent::Cpu {
+                lcd_position,
+                event:
+                    CpuEvent::Interrupt {
+                        dot,
+                        return_pc,
+                        vector,
+                    },
+            } => {
+                interrupt = Some(vector);
+                irq_entry = dot - irq_start.expect("interrupt completed without entry");
+                self.trace.push(Event {
+                    dot,
+                    beam: lcd_position,
+                    source: Some(location(gb, vector)),
+                    address: vector,
+                    access: Access::Interrupt {
+                        return_pc,
+                        entry_dots: irq_entry as u16,
+                    },
+                    previous: None,
+                });
+            }
+            TraceEvent::Cpu {
+                lcd_position,
+                event:
+                    CpuEvent::Bus {
+                        dot,
+                        pc: source,
+                        address,
+                        value,
+                        ..
+                    },
+            } => {
+                self.trace.push(Event {
+                    dot,
+                    beam: lcd_position,
+                    source: source.map(|_| pc),
+                    address,
+                    access: Access::Read(value),
+                    previous: None,
+                });
+            }
+            TraceEvent::Write(w) => {
+                let (source, access) = match w.origin {
+                    WriteOrigin::Cpu { pc: issued } => (issued.map(|_| pc), Access::Write(w.value)),
+                    WriteOrigin::OamDma(src) | WriteOrigin::VideoDma(src) => (
+                        None,
+                        Access::Dma {
+                            src,
+                            value: w.value,
+                        },
+                    ),
+                    _ => return,
+                };
+                self.trace.push(Event {
+                    dot: w.dot,
+                    beam: w.lcd_position,
+                    source,
+                    address: w.address,
+                    access,
+                    previous: Some(w.previous),
+                });
+            }
+            _ => {}
+        });
         let halted = gb.inspect().cpu().halted;
         if was_halted != halted {
             let dot = gb.elapsed_dots();
@@ -481,13 +514,16 @@ impl Recorder {
         gb: &mut GameBoy,
         execution: &mut Execution,
         budget: u64,
-    ) -> Option<EmuEvent> {
+    ) -> Option<DebuggerPauseReason> {
         let start = gb.elapsed_dots();
+        let recording = matches!(self.destination, Destination::Recording(_));
+        self.buffer
+            .flow
+            .store(recording || execution.stepping_out(), Ordering::Relaxed);
         while gb.elapsed_dots() - start < budget {
             let view = gb.inspect();
             let cpu = view.cpu();
             let pc = location(gb, cpu.pc);
-            let recording = matches!(self.destination, Destination::Recording(_));
             self.note_line(gb);
             let mut bytes = if recording {
                 [
@@ -512,7 +548,7 @@ impl Recorder {
                 ..Default::default()
             };
             let stop = execution.observed_stop(gb, &result, cpu.sp, effect);
-            if let Some(EmuEvent::Stopped(reason)) = &stop {
+            if let Some(reason) = &stop {
                 self.trace.mark_stop(gb, pc, *reason);
             }
             if !recording {
@@ -844,7 +880,7 @@ mod tests {
         rec.begin_frame(&mut gb);
         assert!(matches!(
             rec.slice(&mut gb, &mut run, 256),
-            Some(EmuEvent::Stopped(DebuggerPauseReason::Step))
+            Some(DebuggerPauseReason::Step)
         ));
         assert_eq!(gb.inspect().cpu().pc, 0x103);
         rec.end_frame(&mut gb, false);
@@ -937,10 +973,7 @@ mod tests {
         let mut run = Execution::default();
         run.update(vec![location(&gb, 0x120).into()]);
         rec.begin_frame(&mut gb);
-        assert!(matches!(
-            rec.slice(&mut gb, &mut run, 200),
-            Some(EmuEvent::Stopped(_))
-        ));
+        assert!(rec.slice(&mut gb, &mut run, 200).is_some());
         assert_eq!(gb.inspect().cpu().pc, 0x120);
         rec.end_frame(&mut gb, false);
         let weak = Arc::downgrade(&rec.buffer);

@@ -100,7 +100,9 @@ impl KeyCapture {
             }
             if self.binding.target == RebindTarget::Quit
                 && self.binding.key != Some(Key::Escape)
-                && ui.button("Use Escape to quit").clicked()
+                && ui.button("Use Escape to quit")
+                    .on_hover_text("In fullscreen or Picture only, Escape restores the window first.")
+                    .clicked()
             {
                 return Some(Choice::Assign(Some(Key::Escape)));
             }

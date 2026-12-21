@@ -45,6 +45,11 @@ In Play, open inspectors from **Tools** without resizing the player.
 Choose **View → Develop** to dock them together. Add `--debug` to the
 launch command to start in Develop before the first instruction.
 
+While the game runs, [the listing stays where you left it](docs/screenshots/develop-running.png).
+Registers, memory, video and sound keep updating. Press **F9** to pause
+at the current instruction. After a breakpoint, click the game picture
+in any window to continue. A manual pause stays put until you resume it.
+
 <p align="center">
   <a href="docs/screenshots/event-scroll.png"><img src="docs/screenshots/event-compact.png" alt="Event Viewer plotting a frame by scanline and dot" width="250" /></a>
   <a href="docs/screenshots/profiler.png"><img src="docs/screenshots/profiler-compact.png" alt="Profiler listing the routines that draw the balloon and water" width="250" /></a>
@@ -75,7 +80,8 @@ a package and choose **License text** to jump to its notice.
 | A, S | A, B |
 | Tab, Enter | Select, Start |
 | Space | Hold to fast-forward |
-| P, Escape | Pause or resume, open or close the game menu |
+| P | Pause or resume |
+| Escape | Close a menu, leave fullscreen or Picture only, or open the game menu |
 | Ctrl/Cmd+O, Ctrl/Cmd+Shift+R | Open ROM, reload ROM |
 | Ctrl/Cmd+1, Ctrl/Cmd+2 | Play, Develop |
 | Ctrl/Cmd+3 | Toggle Picture only in windowed Play |
@@ -93,9 +99,14 @@ a package and choose **License text** to jump to its notice.
 
 Change gameplay keys and review shortcuts in **Settings → Controls**.
 Select a binding to assign a key, swap two keys or unbind it. Escape
-cancels the change. An explicit Quit binding to Escape takes precedence
-over the game menu. Fast-forward defaults to 2×. At altered speeds the
-app mutes output while audio emulation continues.
+cancels the change. Escape can still be bound to Quit in an ordinary
+window. In fullscreen it returns to the window first.
+
+Fast-forward defaults to 2×. Set a limit up to 10× or choose **Unlimited**
+in **Settings → General**. Hold Space to use it and release to restore
+the normal speed. The FPS counter measures emulated frames, including
+frames between screen updates. At altered speeds the app mutes output
+while audio emulation continues.
 
 F12 saves the game at its original resolution, including a visible
 Super Game Boy border. Scaling, filters and menus stay out of the PNG.

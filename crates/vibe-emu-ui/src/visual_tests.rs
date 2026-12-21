@@ -54,7 +54,6 @@ struct Desktop {
     ctx: egui::Context,
     app: VibeEmuApp,
     commands: mpsc::Receiver<EmuCommand>,
-    replies: cb::Sender<EmuEvent>,
     size: Vec2,
     view: View,
     output: egui::FullOutput,
@@ -95,7 +94,6 @@ impl Desktop {
         let ctx = egui::Context::default();
         let cc = eframe::CreationContext::_new_kittest(ctx.clone());
         let (tx, commands) = mpsc::channel();
-        let (replies, rx) = cb::unbounded();
         let (gb, config) = cloudrise(mode);
         let root = workspace();
         let profile = test_profile();
@@ -103,8 +101,7 @@ impl Desktop {
             &cc,
             Arc::new(Mutex::new(gb)),
             tx,
-            rx,
-            cb::unbounded().0,
+            display::Frames::default(),
             Some(root.join("examples/cloudrise/Cloudrise.gb")),
             KeyBindings::default(),
             profile.path().join("keybinds.toml"),
@@ -127,12 +124,29 @@ impl Desktop {
             ctx,
             app,
             commands,
-            replies,
             view: View::Desktop,
             size,
             output: Default::default(),
             _profile: profile,
         }
+    }
+
+    fn spawn_worker(&mut self) -> thread::JoinHandle<()> {
+        let channels = EmuThreadChannels {
+            rx: std::mem::replace(&mut self.commands, mpsc::channel().1),
+            frames: self.app.frames.clone(),
+        };
+        let machine = Arc::clone(&self.app.gb);
+        let paused = self.app.paused;
+        thread::spawn(move || {
+            run_emulator_thread(
+                machine,
+                Speed::Percent(100),
+                paused,
+                channels,
+                Default::default(),
+            );
+        })
     }
 
     fn pass(&mut self, events: Vec<Event>) {
@@ -155,9 +169,9 @@ impl Desktop {
                 app.handle_input(ui.ctx());
                 app.ui(ui, &mut eframe::Frame::_new_kittest());
             }
-            View::Tool(panel) => {
-                desktop::window::panel(ui, 6, |ui| app.draw_detached_tool(ui, panel))
-            }
+            View::Tool(panel) => desktop::window::panel(ui, panel.window_inset(), |ui| {
+                app.draw_detached_tool(ui, panel)
+            }),
             View::Debugger => desktop::window::panel(ui, 6, |ui| app.draw_debugger_content(ui)),
             View::Settings => {
                 desktop::window::panel(ui, 12, |ui| app.draw_options_content(ui, &self.ctx));
@@ -378,7 +392,7 @@ impl Desktop {
     }
 
     fn stop(&mut self, reason: DebuggerPauseReason) {
-        self.replies.send(EmuEvent::Stopped(reason)).unwrap();
+        self.app.frames.stop(reason);
         self.app.poll_frames();
     }
 
@@ -451,8 +465,7 @@ impl Desktop {
                     assert_eq!(gb.elapsed_dots() - before, 70_224);
                     DebuggerPauseReason::Capture
                 }
-                Some(EmuEvent::Stopped(reason)) => reason,
-                _ => panic!("unexpected capture response"),
+                Some(reason) => reason,
             }
         };
         assert!(rec.finish());

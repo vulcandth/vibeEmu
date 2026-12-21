@@ -124,6 +124,8 @@ impl VibeEmuApp {
 
     pub(super) fn draw_memory_viewer(&mut self, ui: &mut egui::Ui, snapshot: &UiSnapshot) {
         let Some(mem) = snapshot.debugger.mem_image.as_ref() else {
+            ui.weak("Waiting for memory…");
+            ui.ctx().request_repaint_after(FRAME_TIME);
             return;
         };
         let focus_id = ui.make_persistent_id("memory-bytes");

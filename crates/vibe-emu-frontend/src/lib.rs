@@ -154,7 +154,7 @@ impl SettingsCategory {
     pub fn matches(self, query: &str) -> bool {
         let keywords = match self {
             Self::General => {
-                "theme appearance dark light focus pause status fullscreen speed fast forward fast-forward interface scale zoom background"
+                "theme appearance dark light focus pause status fullscreen speed fast forward fast-forward unlimited uncapped interface scale zoom background"
             }
             Self::System => "model hardware revision boot rom reset reload cgb dmg sgb agb mgb",
             Self::Video => {
@@ -170,7 +170,7 @@ impl SettingsCategory {
                 "recent pinned rom files directory settings configuration save states path folders"
             }
             Self::Developer => {
-                "debugger symbols watchpoint syntax color highlight instruction byte vram workspace"
+                "debugger symbols watchpoint syntax color highlight disassembly columns address bank prefix instruction bytes hex value hints vram workspace"
             }
             Self::Exceptions => {
                 "debugger break on breakpoint pause source ld b,b opcode halt bug cpu invalid inaccessible vram oam dma lcd vblank inc dec echo uninitialized wram hram locked ram mbc mapper cartridge sgb transfer packet"
@@ -208,6 +208,9 @@ pub struct Preferences {
     pub mono: bool,
     pub speed_percent: u16,
     pub fast_forward_percent: u16,
+    /// Run without a pacing deadline only while fast-forward is held.
+    /// The saved percentage remains available when the limit is restored.
+    pub fast_forward_unlimited: bool,
     pub show_status: bool,
     pub double_click_fullscreen: bool,
 }
@@ -225,6 +228,7 @@ impl Default for Preferences {
             mono: false,
             speed_percent: 100,
             fast_forward_percent: 200,
+            fast_forward_unlimited: false,
             show_status: true,
             double_click_fullscreen: true,
         }
@@ -275,6 +279,8 @@ mod tests {
             toml::from_str("volume = 250\nspeed_percent = 0\nui_scale = nan").unwrap();
         p.normalize();
         assert_eq!(p.workspace, Workspace::Play);
+        assert!(!p.fast_forward_unlimited);
+        p.fast_forward_unlimited = true;
         assert_eq!((p.volume, p.speed_percent, p.ui_scale), (100, 1, 1.0));
         assert_eq!(
             toml::from_str::<Preferences>(&toml::to_string(&p).unwrap()).unwrap(),

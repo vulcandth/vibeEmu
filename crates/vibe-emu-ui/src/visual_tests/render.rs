@@ -1,6 +1,7 @@
 //! Render into an offscreen wgpu attachment. No window server or desktop
 //! capture permissions are needed. Only the application content is exported.
 use super::*;
+use eframe::{egui_wgpu, wgpu};
 
 #[test]
 fn eframe_includes_the_desktop_graphics_backends() {
@@ -186,9 +187,7 @@ fn play_reuses_textures_until_a_frame_filter_or_crop_changes() {
     s.app.ui_config.video_filter = VideoFilterConfig::default();
     upload(&mut s, Some([160, 144]));
     s.key(egui::Key::P);
-    s.replies
-        .send(EmuEvent::Frame(vec![0xabcdef; 256 * 224]))
-        .unwrap();
+    s.app.frames.publish(&mut vec![0xabcdef; 256 * 224], false);
     s.app.poll_frames();
     upload(&mut s, Some([256, 224]));
     s.app.ui_config.show_sgb_border = false;
@@ -224,10 +223,7 @@ fn play_frame_preparation() {
         screen.image_rect(|r| r.size() == vec2(160.0, 144.0) * scale as f32);
         let mut draw = |frame: Option<&[u32]>| {
             if let Some(frame) = frame {
-                screen
-                    .replies
-                    .send(EmuEvent::Frame(frame.to_vec()))
-                    .unwrap();
+                screen.app.frames.publish(&mut frame.to_vec(), false);
                 screen.app.poll_frames();
             }
             screen.app.current_fps = GB_FPS;
@@ -262,5 +258,113 @@ fn play_frame_preparation() {
                 bytes / frames.len()
             );
         }
+    }
+}
+
+/// A repeatable integration measurement for headless machines. Sample the
+/// real worker at 60 Hz. Native event delivery, audio devices and GPU/vsync
+/// waits still require a separate desktop measurement.
+#[test]
+#[ignore = "manual desktop playback benchmark"]
+fn playback_throughput() {
+    let period = Duration::from_secs_f64(1. / 60.);
+    for (name, workspace, speed, panel) in [
+        ("Play", Workspace::Play, Speed::Percent(100), None),
+        ("Play", Workspace::Play, Speed::Percent(1000), None),
+        ("Play", Workspace::Play, Speed::Unlimited, None),
+        (
+            "Memory",
+            Workspace::Develop,
+            Speed::Unlimited,
+            Some(Panel::Memory),
+        ),
+        (
+            "Idle profiler",
+            Workspace::Develop,
+            Speed::Unlimited,
+            Some(Panel::Profiler),
+        ),
+        (
+            "Events",
+            Workspace::Develop,
+            Speed::Unlimited,
+            Some(Panel::Events),
+        ),
+    ] {
+        let mut s = Desktop::new();
+        s.app.ui_config.preferences.workspace = workspace;
+        if workspace == Workspace::Develop {
+            s.size = desktop::DEVELOP;
+        }
+        if let Some(panel) = panel {
+            s.app.develop_layout.focus(panel);
+        }
+        s.app.ui_config.preferences.fast_forward_percent = 1000;
+        s.app.ui_config.preferences.fast_forward_unlimited = speed == Speed::Unlimited;
+        s.settle();
+        if speed.accelerated() {
+            s.pass(vec![Event::Key {
+                key: egui::Key::Space,
+                physical_key: None,
+                pressed: true,
+                repeat: false,
+                modifiers: Default::default(),
+            }]);
+            assert!(s.app.fast_forward);
+        }
+        let worker = s.spawn_worker();
+        let mut draw = || {
+            let count = s.app.poll_frames();
+            assert!(!s.app.paused);
+            s.app.analysis.poll(&s.ctx, &mut s.app.debugger_state);
+            s.app.refresh_inspectors(&s.ctx);
+            s.pass(vec![]);
+            let mut output = std::mem::take(&mut s.output);
+            std::hint::black_box(s.ctx.tessellate(output.shapes, output.pixels_per_point));
+            output.textures_delta.clear();
+            count
+        };
+        let mut deadline = Instant::now();
+        let mut paints = Vec::new();
+        let mut frames = 0;
+        let mut fresh = 0;
+        let mut start = deadline;
+        for i in 0..240 {
+            deadline += period;
+            thread::sleep(deadline.saturating_duration_since(Instant::now()));
+            let before = Instant::now();
+            let count = draw();
+            if i < 60 {
+                start = before;
+            } else {
+                paints.push(before.elapsed());
+                frames += count;
+                fresh += usize::from(count > 0);
+            }
+        }
+        let elapsed = start.elapsed().as_secs_f64();
+        s.app.emu_tx.send(EmuCommand::Shutdown).unwrap();
+        worker.join().unwrap();
+        assert!(frames > 0 && fresh > 0);
+        assert_eq!(s.app.fast_forward, speed.accelerated());
+        if let Some(panel) = panel {
+            assert!(s.app.inspection.listing.is_some());
+            let snapshot = s.app.debugger_snapshot.as_ref().unwrap();
+            assert_eq!(
+                snapshot.debugger.mem_image.is_some(),
+                panel == Panel::Memory
+            );
+            if panel == Panel::Events {
+                s.pass(vec![]);
+                s.label("Live");
+            }
+        }
+        paints.sort_unstable();
+        println!(
+            "{name} {speed:?}: {:.1} emulated fps, {:.1} fresh pictures/s, p95 UI {} µs",
+            frames as f64 / elapsed,
+            fresh as f64 / elapsed,
+            paints[(paints.len() - 1) * 95 / 100].as_micros()
+        );
     }
 }

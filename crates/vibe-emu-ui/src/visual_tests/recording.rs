@@ -4,14 +4,10 @@ use super::*;
 fn focus_changes_preserve_an_in_progress_worker_recording() {
     let (gb, _) = cloudrise(EmulationMode::ForceCgb);
     let (commands, rx) = mpsc::channel();
-    // A zero-capacity display queue drops the first frame while we wait
-    // for the report. The same buffer must survive that and the final stop.
-    let (frame_tx, events) = cb::bounded(0);
-    let (frame_pool_tx, frame_pool_rx) = cb::bounded(1);
-    let buffer = Vec::with_capacity(256 * 224);
-    let capacity = buffer.capacity();
-    frame_pool_tx.send(buffer).unwrap();
-    let pool = frame_pool_rx.clone();
+    // Leave the player idle throughout the capture. A pending picture
+    // must not hide the final debugger stop or block the worker.
+    let frames = display::Frames::default();
+    let worker_frames = frames.clone();
     let (reply, reports) = mpsc::channel();
     let plan = recorder::Plan {
         frames: 2,
@@ -35,33 +31,25 @@ fn focus_changes_preserve_an_in_progress_worker_recording() {
         .spawn(move || {
             run_emulator_thread(
                 Arc::new(Mutex::new(gb)),
-                Speed {
-                    factor: 1.0,
-                    fast: true,
-                },
+                Speed::Unlimited,
                 true,
                 EmuThreadChannels {
                     rx,
-                    frame_tx,
-                    frame_pool_tx,
-                    frame_pool_rx,
+                    frames: worker_frames,
                 },
                 Default::default(),
             )
         })
         .unwrap();
     let report = reports.recv_timeout(Duration::from_secs(10));
-    let stopped = events.recv_timeout(Duration::from_secs(10));
     commands.send(EmuCommand::Shutdown).unwrap();
     worker.join().unwrap();
     let report = report.unwrap();
     assert_eq!(report.traces.len(), 2);
     assert_eq!(report.dots, 2 * 70_224);
-    assert!(matches!(
-        stopped,
-        Ok(EmuEvent::Stopped(DebuggerPauseReason::Capture))
-    ));
-    assert_eq!(pool.try_recv().unwrap().capacity(), capacity);
+    let (count, stopped) = frames.receive(&mut display::Screen::default());
+    assert_eq!(count, 1);
+    assert_eq!(stopped, Some(DebuggerPauseReason::Capture));
 }
 
 #[test]
@@ -85,10 +73,7 @@ fn a_conditional_stop_matches_in_a_recording_and_an_ordinary_run() {
     let stop = (0..100).find_map(|_| run.slice(&mut plain, 70_224).1);
     assert!(matches!(
         stop,
-        Some(EmuEvent::Stopped(DebuggerPauseReason::Breakpoint {
-            addr: 0x224,
-            ..
-        }))
+        Some(DebuggerPauseReason::Breakpoint { addr: 0x224, .. })
     ));
     assert_eq!(plain.inspect().peek(0xff44), 123);
     let elapsed = plain.elapsed_dots() - start;
@@ -106,10 +91,7 @@ fn a_conditional_stop_matches_in_a_recording_and_an_ordinary_run() {
     let stop = rec.slice(&mut observed, &mut prepare(), 70_224);
     assert!(matches!(
         stop,
-        Some(EmuEvent::Stopped(DebuggerPauseReason::Breakpoint {
-            addr: 0x224,
-            ..
-        }))
+        Some(DebuggerPauseReason::Breakpoint { addr: 0x224, .. })
     ));
     assert_eq!(observed.inspect().cpu(), plain.inspect().cpu());
     rec.end_frame(&mut observed, false);
@@ -155,6 +137,50 @@ fn cloudrise_loads_the_entire_bass_instrument_and_routes_both_sides() {
         assert_eq!(levels, std::array::from_fn(|i| i <= 7));
         assert!(tap.samples().any(|sample| sample[1] > 0));
         assert!(tap.samples().any(|sample| sample[3] > 0));
+    }
+}
+
+#[test]
+fn live_view_preserves_the_recorded_event_stream_and_all_scanline_timings() {
+    use recorder::{Live, Plan, Recorder, Report};
+    for model in [EmulationMode::ForceDmg, EmulationMode::ForceCgb] {
+        let (mut gb, _) = cloudrise(model);
+        let (mut reference, _) = cloudrise(model);
+        let feed = Live::default();
+        let mut live = Recorder::live(feed.clone());
+        let (reply, rx) = mpsc::channel();
+        let mut profile = Recorder::new(Plan {
+            frames: 1,
+            pause_after: true,
+            watch: None,
+            progress: Default::default(),
+            reply,
+            options: Default::default(),
+        });
+        for (recorder, machine) in [(&mut live, &mut gb), (&mut profile, &mut reference)] {
+            let mut run = execution::Execution::default();
+            let frame = machine.frame(FrameSource::Display).number();
+            recorder.begin_frame(machine);
+            while machine.frame(FrameSource::Display).number() == frame {
+                assert!(recorder.slice(machine, &mut run, 4096).is_none());
+            }
+            recorder.end_frame(machine, true);
+        }
+        profile.finish();
+        let recording = rx.recv().unwrap();
+        let mut recent = Report::default();
+        assert!(feed.drain(&mut recent));
+        let actual = &recent.traces[0];
+        let expected = &recording.traces[0];
+        assert_eq!(actual.lines.len(), 144);
+        assert_eq!(actual.lines, expected.lines);
+        assert_eq!(actual.dropped, 0);
+        assert_eq!(actual.events.len(), expected.events.len());
+        for (event, other) in actual.events.iter().zip(&expected.events) {
+            assert_eq!(event, other);
+        }
+        assert_eq!(actual.pixels, expected.pixels);
+        assert_eq!(gb.inspect().cpu(), reference.inspect().cpu());
     }
 }
 
