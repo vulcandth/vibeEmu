@@ -166,8 +166,20 @@ Click <strong>Screenshot saved</strong> in the status bar to copy the path. Open
 filtering, palettes and borders.</p>
 <h2 id="hardware-and-boot-roms">Hardware and boot ROMs</h2>
 <p>Choose <strong>Emulation → System &amp; Boot</strong> to change the hardware model or boot ROM.
-Select <strong>Apply and reload ROM</strong> to restart. You can also pass <code>--model</code> on the command line. Use <code>--bootrom &lt;path&gt;</code> to supply an image for that model. With boot
-skipped, Color and Advance still select palettes from the game header.</p>
+Each file you choose takes priority over the <strong>Empty slots</strong> setting.
+New profiles use the <a href="https://github.com/vulcandth/vibeEmu/tree/main/crates/vibe-emu-frontend/firmware/">built-in vibeEmu ROM</a>.
+Older profiles keep <strong>Skip boot</strong> so their existing save states can still
+load. Save your game before you select <strong>Apply and reload ROM</strong>.</p>
+<p>During the color startup animation, hold a direction to preview a
+monochrome game's colors. Hold A or B as well for two other palettes per
+direction. Release the controls before play. With no input, Color and
+Advance select colors from the header. Automatic colors also work when
+you skip boot.</p>
+<p><a class="photo" href="../screens/startup-palette.png" aria-label="Enlarge image. The built-in color startup and palette preview"><img src="../screens/startup-palette.png" alt="The built-in color startup and palette preview" width="480" height="432" loading="lazy"><span><svg class="icon" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 4H4v5M15 4h5v5M4 15v5h5M20 15v5h-5"/></svg></span></a></p>
+<p>Use <code>--model</code> to select hardware and <code>--bootrom &lt;path&gt;</code> for a personal image.
+<code>--skip-boot</code> bypasses all startup ROMs for one session, including the SGB
+border donor. It leaves your saved settings intact. Headless runs skip
+the built-in animation and still honor configured files.</p>
 <div class="table" role="region" aria-label="Reference table" tabindex="0"><table>
 <thead>
 <tr>

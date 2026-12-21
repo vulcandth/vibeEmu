@@ -82,6 +82,7 @@ def article(repo, slug, name, source):
                + raw
                .replace("### Picture size", "[All keyboard shortcuts](DESKTOP.md#default-controls)\n\n### Picture size")
                .replace("### Quick save and undo", "[More about save states](SAVE_STATES.md)\n\n### Quick save and undo")
+               .replace("### Connecting devices", "![System and boot settings for the built-in ROM](screenshots/system-boot.png)\n\n[Startup options and palettes](DESKTOP.md#hardware-and-boot-roms)\n\n### Connecting devices")
                .replace("## The debugger", "## The debugger\n\n[Try the Cloudrise walkthrough](DEBUGGER.md)"))
     if slug == "debugger":
         raw = raw.replace("### Running and paused views", "## Running and paused views")
