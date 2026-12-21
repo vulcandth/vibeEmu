@@ -42,18 +42,10 @@ enum Change {
 }
 
 impl Field {
-    fn title(&self) -> String {
+    fn title(&self, debugger: &DebuggerState) -> String {
         match *self {
             Self::Value(target) => target.title(),
-            Self::Breakpoint(bp) => format!("Breakpoint at {:02X}:{:04X}", bp.bank, bp.addr),
-        }
-    }
-
-    fn hint(&self, text: &str) -> &'static str {
-        match self {
-            Self::Value(target) => target.hint(),
-            Self::Breakpoint(_) if text.trim().is_empty() => "Break on every visit",
-            Self::Breakpoint(_) => "Hex by default. Prefix decimal values with #.",
+            Self::Breakpoint(bp) => format!("Breakpoint at {}", debugger.breakpoint_label(bp)),
         }
     }
 
@@ -79,7 +71,7 @@ impl Field {
         }
     }
 
-    fn input(&self, ui: &mut egui::Ui, text: &mut String) -> egui::Response {
+    fn input(&self, ui: &mut egui::Ui, text: &mut String, syntax: &mut bool) -> egui::Response {
         let edit = desktop::entry(text).font(egui::TextStyle::Monospace);
         match self {
             Self::Value(_) => {
@@ -90,10 +82,24 @@ impl Field {
                 .inner
             }
             Self::Breakpoint(_) => {
-                ui.label("Break if");
+                ui.horizontal(|ui| {
+                    ui.label("Break if");
+                    ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                        if ui
+                            .link(if *syntax {
+                                "Hide syntax"
+                            } else {
+                                "Condition syntax"
+                            })
+                            .clicked()
+                        {
+                            *syntax = !*syntax;
+                        }
+                    });
+                });
                 ui.add(
                     edit.desired_width(ui.available_width())
-                        .hint_text("e.g. LY = #123 && A & $03 = 1"),
+                        .hint_text("Break on every visit"),
                 )
             }
         }
@@ -105,6 +111,7 @@ pub(super) struct Editor {
     text: String,
     owner: egui::ViewportId,
     focus: bool,
+    syntax: bool,
     error: Option<String>,
 }
 
@@ -123,6 +130,7 @@ impl Editor {
             text,
             owner: desktop::window::active(ctx),
             focus: true,
+            syntax: false,
             error: None,
         }
     }
@@ -136,12 +144,20 @@ impl Editor {
             || ctx.input(|i| i.raw.viewports.contains_key(&self.owner))
     }
 
-    fn prompt(&mut self, ctx: &egui::Context) -> Option<Result<Change, ()>> {
+    fn prompt(
+        &mut self,
+        ctx: &egui::Context,
+        debugger: &DebuggerState,
+    ) -> Option<Result<Change, ()>> {
         let modal = desktop::modal(ctx, egui::Id::unique("edit_machine_value")).show(ctx, |ui| {
-            ui.set_width((ctx.content_rect().width() - 36.0).clamp(188.0, 304.0));
-            ui.strong(self.field.title());
+            let width = if self.syntax { 406.0 } else { 304.0 };
+            ui.set_width((ctx.content_rect().width() - 36.0).clamp(188.0, width));
+            ui.add(
+                egui::Label::new(egui::RichText::new(self.field.title(debugger)).strong())
+                    .truncate(),
+            );
             ui.add_space(2.0);
-            let response = self.field.input(ui, &mut self.text);
+            let response = self.field.input(ui, &mut self.text, &mut self.syntax);
             if std::mem::take(&mut self.focus) {
                 desktop::focus_and_select(&response, &self.text);
             }
@@ -159,8 +175,15 @@ impl Editor {
                 if enter {
                     response.request_focus();
                 }
-            } else {
-                ui.weak(self.field.hint(&self.text));
+            } else if let Field::Value(target) = self.field {
+                ui.weak(target.hint());
+            }
+            if self.syntax {
+                help::guide_topic(
+                    ui,
+                    help::CONDITION_SYNTAX,
+                    (ctx.content_rect().height() - 218.0).clamp(42.0, 290.0),
+                );
             }
             match desktop::actions(ui, "Apply", parsed.is_ok(), "Cancel") {
                 Some(false) => Some(Err(())),
@@ -169,10 +192,14 @@ impl Editor {
                 None => None,
             }
         });
-        if modal.should_close() {
-            Some(Err(()))
+        if !modal.should_close() {
+            return modal.inner;
+        }
+        if std::mem::take(&mut self.syntax) {
+            self.focus = true;
+            None
         } else {
-            modal.inner
+            Some(Err(()))
         }
     }
 }
@@ -198,7 +225,7 @@ impl VibeEmuApp {
         if !editor.belongs_to(ctx) {
             return;
         }
-        match editor.prompt(ctx) {
+        match editor.prompt(ctx, &self.debugger_state) {
             None => return,
             Some(Err(())) => {}
             Some(Ok(Change::Condition(bp, condition))) => {

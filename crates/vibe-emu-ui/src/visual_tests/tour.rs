@@ -170,7 +170,10 @@ pub(super) fn tour_with(mut screen: Desktop, mut take: impl FnMut(&mut Desktop, 
     assert_eq!(point.addr, 0x0224);
     screen.shortcut(egui::Modifiers::SHIFT, egui::Key::F2);
     screen.label("Break if");
-    screen.pass(vec![Event::Text("LY = #123 && A & $03 = 1".into())]);
+    screen.single_line("Breakpoint at 00:0224");
+    screen.single_line("Break on every visit");
+    screen.single_line("Condition syntax");
+    screen.pass(vec![Event::Text("LY = 123 && A & %11 = 1".into())]);
     screen.settle();
     let apply = screen.label("Apply");
     let cancel = screen.label_in_row("Cancel", Some(apply.y));
@@ -181,10 +184,15 @@ pub(super) fn tour_with(mut screen: Desktop, mut take: impl FnMut(&mut Desktop, 
         _ => assert!(apply.x < cancel.x),
     }
     take(&mut screen, "condition");
+    screen.click("Condition syntax");
+    screen.single_line("Breakpoint conditions");
+    screen.single_line("Hide syntax");
+    screen.key(egui::Key::Escape);
+    screen.single_line("Condition syntax");
     screen.key(egui::Key::Enter);
     assert_eq!(
         screen.app.debugger_state.condition(&point),
-        Some("LY = #123 && A & $03 = 1")
+        Some("LY = 123 && A & %11 = 1")
     );
     assert_eq!(screen.app.debugger_state.has_breakpoint(&point), Some(true));
     screen.key(egui::Key::F2);
@@ -193,13 +201,16 @@ pub(super) fn tour_with(mut screen: Desktop, mut take: impl FnMut(&mut Desktop, 
         Some(false)
     );
     screen.shortcut(egui::Modifiers::SHIFT, egui::Key::F2);
-    screen.pass(vec![Event::Text("LY = #256".into())]);
+    screen.pass(vec![Event::Text("LY = 256".into())]);
     screen.key(egui::Key::Enter);
+    screen.label("This value must fit in one byte.");
+    screen.click("Condition syntax");
+    screen.click("Hide syntax");
     screen.label("This value must fit in one byte.");
     screen.click("Cancel");
     assert_eq!(
         screen.app.debugger_state.condition(&point),
-        Some("LY = #123 && A & $03 = 1")
+        Some("LY = 123 && A & %11 = 1")
     );
     screen.key(egui::Key::F2);
     assert_eq!(screen.app.debugger_state.has_breakpoint(&point), Some(true));
@@ -208,6 +219,18 @@ pub(super) fn tour_with(mut screen: Desktop, mut take: impl FnMut(&mut Desktop, 
         screen.app.debugger_state.has_breakpoint(&point),
         Some(false)
     );
+    screen.app.edit_breakpoint(
+        &screen.ctx,
+        BreakpointSpec {
+            addr: 0x021d,
+            ..point
+        },
+    );
+    screen.settle();
+    screen.single_line("Breakpoint at 00:021D  ScrollLayer.wait");
+    screen.click("Condition syntax");
+    take(&mut screen, "condition-syntax");
+    screen.click("Cancel");
     screen.click("Profiler");
     screen.settle();
     screen.click("Routines");

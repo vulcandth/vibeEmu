@@ -1,6 +1,5 @@
 //! Compile a small, side-effect-free breakpoint predicate on the UI thread.
 //! The worker evaluates it only at a matching pre-instruction boundary.
-use super::address::hex_word;
 use super::ports;
 use vibe_emu_core::{GameBoy, debug::CpuSnapshot};
 
@@ -94,10 +93,10 @@ impl Source {
             if let Some(register) = Register::parse(operand).filter(|r| r.word()) {
                 return Ok(Self::Indirect(register));
             }
-            return hex_word(operand)
-                .or_else(|| ports::address(operand))
-                .map(Self::Address)
-                .ok_or("Use a hex address or a register pair inside brackets.");
+            if let Some(addr) = ports::address(operand) {
+                return Ok(Self::Address(addr));
+            }
+            return number(operand, u16::MAX).map(Self::Address);
         }
         Register::parse(&name)
             .map(Self::Register)
@@ -162,19 +161,40 @@ struct Test {
     value: u16,
 }
 
+// The editor evaluates unsigned integers, without a source file, charmap
+// or assembler settings. Use the integer prefixes from RGBASM 1.0.4:
+// https://rgbds.gbdev.io/docs/v1.0.4/rgbasm.5#Numeric_literals
 fn number(input: &str, limit: u16) -> Result<u16, &'static str> {
-    let s = input.trim();
-    let n = match s.strip_prefix('#') {
-        Some(decimal) if decimal.bytes().all(|b| b.is_ascii_digit()) => decimal.parse::<u16>().ok(),
-        _ => hex_word(s),
+    let input = input.trim();
+    let (base, digits) = match input.as_bytes() {
+        [b'$', ..] => (16, &input[1..]),
+        [b'%', ..] => (2, &input[1..]),
+        [b'&', ..] => (8, &input[1..]),
+        [b'0', b'x' | b'X', ..] => (16, &input[2..]),
+        [b'0', b'b' | b'B', ..] => (2, &input[2..]),
+        [b'0', b'o' | b'O', ..] => (8, &input[2..]),
+        _ => (10, input),
+    };
+    if digits.is_empty() || digits.starts_with('_') {
+        return Err("Expected a digit.");
     }
-    .ok_or("Enter a hex constant, or use # for decimal.")?;
-    if n > limit {
-        return Err(if limit == 1 {
-            "IME is 0 or 1."
-        } else {
-            "This value must fit in one byte."
-        });
+    let mut n = 0u16;
+    for c in digits.chars().filter(|&c| c != '_') {
+        let digit = c.to_digit(base).ok_or(match base {
+            2 => "Binary digits must be 0 or 1.",
+            8 => "Octal digits must be 0 through 7.",
+            16 => "Expected a hexadecimal digit.",
+            _ => "Expected a decimal digit. Use $ for hexadecimal.",
+        })? as u16;
+        n = n
+            .checked_mul(base as u16)
+            .and_then(|n| n.checked_add(digit))
+            .filter(|&n| n <= limit)
+            .ok_or(match limit {
+                1 => "IME is 0 or 1.",
+                255 => "This value must fit in one byte.",
+                _ => "This value must fit in two bytes.",
+            })?;
     }
     Ok(n)
 }
@@ -182,9 +202,12 @@ fn number(input: &str, limit: u16) -> Result<u16, &'static str> {
 impl Test {
     fn parse(s: &str) -> Result<Self, &'static str> {
         let (input, cmp, rhs) = Compare::split(s).ok_or("Compare with =, !=, <, <=, > or >=.")?;
-        let (name, mask) = input
-            .split_once('&')
-            .map_or((input, None), |(a, b)| (a, Some(b)));
+        // In [&123] & &17, only the first ampersand after ] is a mask.
+        let start = input.find(']').map_or(0, |i| i + 1);
+        let (name, mask) = match input[start..].find('&') {
+            Some(i) => (&input[..start + i], Some(&input[start + i + 1..])),
+            None => (input, None),
+        };
         let source = Source::parse(name)?;
         let max = source.limit();
         let mask = mask.map_or(Ok(max), |s| number(s, max))?;
@@ -246,16 +269,64 @@ mod tests {
         gb.edit().write(0xc001, 0x8c).unwrap();
         let line = gb.inspect().peek(0xff44);
         for c in [
-            "A = $3F && f & 80 != 0",
-            "AF == 3fa0 && HL >= 0xc001",
-            "[$c001] < 90 && [hl] <= #140",
-            " [HL] & 0f > 0b ",
-            &format!("LY == #{line} && [rLY] = ${line:02x}"),
+            "A = $3F && f & $80 != 0",
+            "AF == $3fa0 && HL >= 0xc001",
+            "[$c001] < $90 && [hl] <= 140",
+            " [HL] & $0f > $0b ",
+            "[49_153] = 140 && [&140001] & &17 = 12",
+            "[%1100_0000_0000_0001] = $8c",
+            &format!("LY == {line} && [rLY] = ${line:02x}"),
         ] {
             assert!(Condition::parse(c).unwrap().matches(&gb), "{c}");
         }
-        assert!(!Condition::parse("[hl] < 8c").unwrap().matches(&gb));
-        assert!(!Condition::parse("A = 3f && HL = 0").unwrap().matches(&gb));
+        assert!(!Condition::parse("[hl] < $8c").unwrap().matches(&gb));
+        assert!(!Condition::parse("A = $3f && HL = 0").unwrap().matches(&gb));
+    }
+
+    #[test]
+    fn documented_bases_masks_and_comparisons_are_unambiguous() {
+        let mut gb = GameBoy::default();
+        gb.edit().set_register(RegisterId::AF, 0x1380);
+        for expr in [
+            "A = 19",
+            "A == $13",
+            "A = 0x13",
+            "A = 019",
+            "A = %0001_0011",
+            "A = 0B10011",
+            "A = &23",
+            "A = 0o23",
+            "A != 13",
+            "A & %11 = 3 && F & $80 != 0",
+            "AF & $FF00 >= $1300",
+            "A < 20 && A <= 19 && A > 18 && A >= 19",
+        ] {
+            assert!(Condition::parse(expr).unwrap().matches(&gb), "{expr}");
+        }
+        assert!(!Condition::parse("A = 13").unwrap().matches(&gb));
+        assert!(!Condition::parse("A = 19 && F = 00").unwrap().matches(&gb));
+        gb.edit().set_register(RegisterId::AF, 0x0d00);
+        assert!(Condition::parse("A = 13 && A == $0D").unwrap().matches(&gb));
+    }
+
+    #[test]
+    fn integer_literals_have_the_same_meaning_in_addresses_masks_and_values() {
+        for text in ["13", "1_3", "$d", "0XD", "%1101", "0b11_01", "&15", "0O15"] {
+            let test = Test::parse(&format!("[{text}] & {text} = {text}")).unwrap();
+            assert_eq!(test.source, Source::Address(13));
+            assert_eq!((test.mask, test.value), (13, 13));
+        }
+        assert_eq!(
+            Test::parse("[1234]=0").unwrap().source,
+            Source::Address(1234)
+        );
+        assert_eq!(
+            Test::parse("[$1234]=0").unwrap().source,
+            Source::Address(0x1234)
+        );
+        assert_eq!(Test::parse("LY=123").unwrap().value, 123);
+        assert_eq!(Test::parse("PC=65535").unwrap().value, u16::MAX);
+        assert_eq!(Test::parse("A=255").unwrap().value, 255);
     }
 
     #[test]
@@ -265,17 +336,36 @@ mod tests {
             "foo==1",
             "A>=",
             "A&&B",
-            "A==100",
+            "A==256",
             "A=-1",
             "B=1 || C=2",
-            "[HL] & 1ff = 1",
+            "B | $80 = $80",
+            "[$ff44] = 1 + 2",
+            "[42a] = $01",
+            "[HL] & $1ff = 1",
             "[HL=4",
-            "[abcd] = #256",
+            "[$abcd] = 256",
             "IME=2",
             "[HL]==A+1",
-            "B=#2 &&",
-            "[10000]=0",
-            "LY=123",
+            "B=2 &&",
+            "A=#13",
+            "[65536]=0",
+            "[&123] & 256 = 0",
+            "LY=$123",
+            "A=ff",
+            "A=0x",
+            "A=$",
+            "A=%",
+            "A=#",
+            "A=0b2",
+            "A=&8",
+            "A=1.0",
+            "A=_13",
+            "A=0x_13",
+            "A=1 3",
+            "A=$ø",
+            "A=1_2_345_678_912",
+            "PC=$10000",
         ] {
             assert!(Condition::parse(s).is_err(), "{s}");
         }

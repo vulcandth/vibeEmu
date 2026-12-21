@@ -205,7 +205,11 @@ impl VibeEmuApp {
                 DebuggerPauseReason::Capture => self.analysis.capture_status(),
                 DebuggerPauseReason::Fault => "CPU locked  ·  Reset or jump to continue".to_owned(),
                 DebuggerPauseReason::Breakpoint { bank, addr } => {
-                    format!("Breakpoint {bank:02X}:{addr:04X}")
+                    format!(
+                        "Breakpoint {}",
+                        self.debugger_state
+                            .breakpoint_label(BreakpointSpec { bank, addr })
+                    )
                 }
                 DebuggerPauseReason::Watchpoint {
                     id,
@@ -300,7 +304,7 @@ impl VibeEmuApp {
         bp: BreakpointSpec,
         mut enabled: bool,
     ) {
-        let address = format!("{:02X}:{:04X}", bp.bank, bp.addr);
+        let label = self.debugger_state.breakpoint_label(bp);
         ui.spacing_mut().item_spacing.x = 4.0;
         let toggle = ui.add(egui::Checkbox::without_text(&mut enabled));
         toggle.widget_info(|| {
@@ -308,17 +312,13 @@ impl VibeEmuApp {
                 egui::Role::CheckBox,
                 true,
                 enabled,
-                format!("Enable {address}"),
+                format!("Enable {label}"),
             )
         });
         if toggle.on_hover_text("Enable breakpoint").changed() {
             self.debugger_state.toggle_breakpoint(bp);
         }
         let condition = self.debugger_state.condition(&bp);
-        let symbol = self
-            .debugger_state
-            .first_label_for_mapping(bp.bank, bp.addr);
-        let label = symbol.map_or_else(|| address.clone(), |n| format!("{address}  {n}"));
         let title = condition.map_or_else(|| label.clone(), |c| format!("{label}\nBreak if {c}"));
         let mut text = egui::RichText::new(&label).monospace();
         if !enabled {

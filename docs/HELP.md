@@ -207,17 +207,10 @@ address and jumps to it. A direct jump releases HALT, STOP or a lockup.
 
 ### Conditional breakpoints
 
-Select an instruction and press Shift+F2. The if button in the breakpoint
-list opens the same editor. A condition is evaluated before execution.
-For example, LY = #123 && A & $03 = 1 checks line 123 and two bits of A.
-Leave the field blank to stop on every visit. Editing a disabled
-breakpoint keeps it disabled.
-
-Compare an 8-bit register, a register pair, SP, PC, IME, an I/O name
-or a byte such as [$C000] or [HL] against a constant. Use =, ==, !=,
-<, <=, > or >=. A single & masks bits before comparison. Join tests
-with &&. Numbers are hexadecimal unless you start them with # for
-decimal. Reading a byte this way does not trigger a watchpoint.
+Select an instruction and press Shift+F2, or click the if button
+in the breakpoint list. Choose Condition syntax for examples.
+Clear the field to stop on every visit. Editing a disabled breakpoint
+keeps it disabled.
 
 ### Exceptions
 
@@ -255,7 +248,64 @@ move left to use the space. Hover over a paused instruction to check its
 address and bytes. Show all restores the defaults in every window.
 
 Keep a .sym file beside the ROM with the same base name. After rebuilding,
-use Debug > Reload symbols.
+use Debug > Reload symbols. If rgblink uses -w, a bank 00 symbol in
+$D000–DFFF refers to the first upper work RAM bank (01).
+
+## Breakpoint conditions
+
+    LY = 123 && A & %11 = 1
+
+Stop before the instruction on scanline 123 if the low two bits of
+A are 01. The & operator selects the bits to compare. The && operator
+requires both comparisons to be true.
+
+### Numbers
+
+Bare numbers are decimal. Each of these values means 13.
+
+    A = 13
+    A = $0D
+    A = %1101
+    A = &15
+
+Use $ or 0x for hexadecimal, % or 0b for binary and & or 0o
+for octal. You can separate digits with underscores.
+
+The same rules apply inside brackets. Use [$1234] for the byte at
+hexadecimal address 1234. Outside conditions, address fields such
+as 00:0224 still use hexadecimal.
+
+### Comparisons and masks
+
+Compare a source with an unsigned integer. Use = or == for equality,
+!= for inequality, or <, <=, > or >= for order.
+
+    F & $80 != 0
+
+This checks the zero flag. A mask goes before the comparison.
+Leave a space before an octal mask, as in A & &17 = 1.
+
+Join comparisons with &&. Conditions do not support OR (| or ||),
+arithmetic or parentheses.
+
+### Sources
+
+Read a byte from A, F, B, C, D, E, H or L, or a word from AF, BC,
+DE, HL, SP or PC. IME is 0 or 1.
+
+    SP < $D000
+
+Use an I/O name such as LY, rLY or SCX. Put an address or a word
+register in brackets to read one byte. LY, [LY] and [$FF44] read
+the same byte. These reads do not trigger watchpoints.
+
+    [HL] != 0 && [$C000] = 42
+
+### Limits
+
+Names and hexadecimal digits ignore case. Masks and comparison
+values must fit the source. The maximum is 255 for a byte, 65535 for
+a word and 1 for IME. Conditions can be up to 256 characters long.
 
 ## Memory and watchpoints
 

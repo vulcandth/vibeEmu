@@ -108,7 +108,7 @@ impl From<&WatchpointHit> for DebuggerPauseReason {
 #[derive(Clone, Debug)]
 struct DisassemblyIndex {
     image: Box<[u8]>,
-    mapping: (u16, u16, bool, bool),
+    mapping: (u16, u16, bool, bool, u8, u8, u8),
     anchors: [u16; 3],
     rows: std::sync::Arc<[(u16, bool)]>,
 }
@@ -349,12 +349,27 @@ impl DebuggerState {
         self.sym.as_ref()?.first_label_for(bank, addr)
     }
 
-    pub fn first_label_for_mapping(&self, bank: BankMatch, addr: u16) -> Option<&str> {
-        match bank {
-            BankMatch::Rom(n) => self.first_label_for(n, addr),
-            BankMatch::Any => self.first_label_for(0, addr),
-            BankMatch::Boot => None,
+    pub fn mapped_label(&self, snapshot: &UiSnapshot, addr: u16) -> Option<&str> {
+        let symbols = self.symbols()?;
+        snapshot
+            .symbol_banks(addr)
+            .find_map(|bank| symbols.first_label_for(bank, addr))
+    }
+
+    /// Every bank covered by the rule must refer to the same label.
+    /// A wildcard in a switchable region also matches other mappings.
+    pub fn breakpoint_label(&self, bp: BreakpointSpec) -> String {
+        let mut label = format!("{:02X}:{:04X}", bp.bank, bp.addr);
+        let bank = match (bp.bank, bp.addr) {
+            (BankMatch::Rom(bank), 0..=0x7fff) => Some(bank),
+            (BankMatch::Any, 0xc000..=0xcfff | 0xe000..=0xefff | 0xfe00..=0xffff) => Some(0),
+            _ => None,
+        };
+        if let Some(symbol) = bank.and_then(|n| self.first_label_for(n, bp.addr)) {
+            label.push_str("  ");
+            label.push_str(symbol);
         }
+        label
     }
 
     pub fn parse_breakpoint_input(
@@ -459,6 +474,9 @@ impl DebuggerState {
             dbg.active_rom_bank,
             dbg.boot_mapped,
             dbg.cgb_mode,
+            dbg.vram_bank,
+            dbg.sram_bank,
+            dbg.wram_bank,
         );
         if let Some(index) = &self.index
             && index.mapping == mapping
@@ -472,10 +490,7 @@ impl DebuggerState {
         });
         let mut rows = Vec::with_capacity(addresses.len());
         for addr in addresses {
-            if self
-                .first_label_for_mapping(snapshot.breakpoint_bank(addr), addr)
-                .is_some()
-            {
+            if self.mapped_label(snapshot, addr).is_some() {
                 rows.push((addr, true));
             }
             rows.push((addr, false));
@@ -536,27 +551,34 @@ fn parse_breakpoint_input(
         return None;
     }
 
-    if let Some((bank_str, addr_str)) = trimmed.split_once(':') {
-        let bank = match bank_str.trim() {
-            "*" => BankMatch::Any,
-            s if s.eq_ignore_ascii_case("boot") => BankMatch::Boot,
-            _ => BankMatch::Rom(super::address::hex_word(bank_str)?),
+    // The core can constrain code breakpoints to a ROM bank. In RAM it
+    // compares the CPU address only. Reject a different RAM mapping so a
+    // name cannot send the user to unrelated code in the current bank.
+    let banked = |bank: u16, addr: u16| {
+        let bank = if addr < 0x8000 {
+            BankMatch::Rom(bank)
+        } else if snapshot.symbol_banks(addr).any(|n| n == bank) {
+            BankMatch::Any
+        } else {
+            return None;
         };
-        let addr = super::address::address(addr_str)?;
+        Some(BreakpointSpec { bank, addr })
+    };
+
+    if let Some((bank, addr)) = trimmed.split_once(':') {
+        let addr = super::address::address(addr)?;
+        let bank = match bank.trim() {
+            "*" => BankMatch::Any,
+            s if s.eq_ignore_ascii_case("boot") && matches!(addr, 0..=0xff | 0x200..=0x8ff) => {
+                BankMatch::Boot
+            }
+            _ => return banked(super::address::hex_word(bank)?, addr),
+        };
         return Some(BreakpointSpec { bank, addr });
     }
 
-    if let Some(sym) = sym
-        && let Some((bank, addr)) = sym.lookup_name(trimmed)
-    {
-        return Some(BreakpointSpec {
-            bank: if addr < 0x8000 {
-                BankMatch::Rom(bank)
-            } else {
-                BankMatch::Any
-            },
-            addr,
-        });
+    if let Some((bank, addr)) = sym.and_then(|s| s.lookup_name(trimmed)) {
+        return banked(bank, addr);
     }
 
     let addr = super::address::address(trimmed)?;
@@ -623,6 +645,14 @@ impl RgbdsSymbols {
 
     pub fn labels_for(&self, bank: u16, addr: u16) -> Option<&[String]> {
         self.by_bank_addr.get(&(bank, addr)).map(|v| v.as_slice())
+    }
+
+    pub fn nearest_mapped_label(&self, snapshot: &UiSnapshot, addr: u16) -> Option<(&str, u16)> {
+        snapshot
+            .symbol_banks(addr)
+            .filter_map(|bank| self.nearest_label_for(bank, addr))
+            .filter(|&(_, offset)| (addr - offset) / 0x1000 == addr / 0x1000)
+            .min_by_key(|&(_, offset)| offset)
     }
 
     /// Find the nearest label at or before the given address within the same bank.
@@ -748,6 +778,73 @@ mod tests {
         assert_eq!(sym.lookup_name("Start"), Some((0x00, 0x0100)));
         assert_eq!(sym.lookup_name("Main"), Some((0x03, 0x4000)));
         assert_eq!(sym.first_label_for(0x00, 0x0100), Some("Start"));
+    }
+
+    #[test]
+    fn unbanked_rgbds_wram_resolves_only_on_the_default_upper_bank() {
+        let symbols =
+            "00:D35D wScene\n01:D35B wFirst\n02:D35C wSecond\n00:D360 wOld\n01:D360 wPreferred\n";
+        let mut state = DebuggerState {
+            sym: Some(RgbdsSymbols::parse(symbols).unwrap()),
+            ..Default::default()
+        };
+        let mut snap = UiSnapshot::default();
+        let image = vec![0; 0x10000];
+        let anchors = [0xd35d; 3];
+        assert_eq!(state.mapped_label(&snap, 0xd35d), Some("wScene"));
+        assert_eq!(state.mapped_label(&snap, 0xd360), Some("wPreferred"));
+        let nearest = |s: &UiSnapshot| state.symbols().unwrap().nearest_mapped_label(s, 0xd35e);
+        assert_eq!(nearest(&snap), Some(("wScene", 1)));
+        for input in ["00:D35D", "01:D35D", "wScene"] {
+            let bp = state.parse_breakpoint_input(input, &snap).unwrap();
+            assert_eq!(
+                bp,
+                BreakpointSpec {
+                    bank: BankMatch::Any,
+                    addr: 0xd35d
+                }
+            );
+            assert!(bp.mapped(&snap));
+            assert!(!state.breakpoint_label(bp).contains("wScene"));
+        }
+        assert!(state.parse_breakpoint_input("wSecond", &snap).is_none());
+        assert!(state.parse_breakpoint_input("BOOT:D35D", &snap).is_none());
+        let first = state.disassembly_rows(&snap, &image, anchors);
+        assert!(first.contains(&(0xd35d, true)));
+        snap.debugger.wram_bank = 2;
+        assert_eq!(state.mapped_label(&snap, 0xd35d), None);
+        assert!(state.parse_breakpoint_input("wScene", &snap).is_none());
+        assert!(state.parse_breakpoint_input("00:D35D", &snap).is_none());
+        assert!(state.parse_breakpoint_input("wSecond", &snap).is_some());
+        assert_eq!(
+            state.symbols().unwrap().nearest_mapped_label(&snap, 0xd35e),
+            Some(("wSecond", 2))
+        );
+        let second = state.disassembly_rows(&snap, &image, anchors);
+        assert!(!second.contains(&(0xd35d, true)));
+        assert!(second.contains(&(0xd35c, true)));
+        assert!(!second.contains(&(0xd35b, true)));
+    }
+
+    #[test]
+    fn breakpoint_names_require_an_exact_address_and_unambiguous_bank() {
+        let symbols = "00:0224 Update.wait\n00:0224 VBlankUpdateSound\n\
+                       02:4224 Map.loop\n00:FF80 hUpdate\n";
+        let state = DebuggerState {
+            sym: Some(RgbdsSymbols::parse(symbols).unwrap()),
+            ..Default::default()
+        };
+        let label = |bank, addr| state.breakpoint_label(BreakpointSpec { bank, addr });
+        assert_eq!(
+            label(BankMatch::Rom(0), 0x224),
+            "00:0224  VBlankUpdateSound"
+        );
+        assert_eq!(label(BankMatch::Rom(0), 0x225), "00:0225");
+        assert_eq!(label(BankMatch::Rom(2), 0x4224), "02:4224  Map.loop");
+        assert_eq!(label(BankMatch::Rom(1), 0x4224), "01:4224");
+        assert!(label(BankMatch::Boot, 0x224).ends_with(":0224"));
+        assert!(label(BankMatch::Any, 0x224).ends_with(":0224"));
+        assert!(label(BankMatch::Any, 0xff80).ends_with(":FF80  hUpdate"));
     }
 
     #[test]

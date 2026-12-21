@@ -78,9 +78,11 @@ impl Book {
                 for section in body.split("\n## ").skip(1) {
                     let (title, body) = section.split_once('\n').expect("a help topic has a body");
                     book.start(title);
-                    for text in body.trim().split("\n\n") {
+                    for text in body.trim_matches('\n').split("\n\n") {
                         book.push(if let Some(heading) = text.strip_prefix("### ") {
                             Block::new(Kind::Subheading, heading)
+                        } else if let Some(example) = text.strip_prefix("    ") {
+                            Block::new(Kind::Verbatim, example.replace("\n    ", "\n"))
                         } else {
                             Block::new(Kind::Prose, text.replace('\n', " "))
                         });
@@ -264,6 +266,26 @@ fn prose(text: &str) -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn every_example_in_the_condition_guide_parses() {
+        let book = Book::new(Document::Guide);
+        let topic = book
+            .pages
+            .iter()
+            .find(|page| page[0].text == super::super::CONDITION_SYNTAX)
+            .unwrap();
+        let mut examples = 0;
+        for block in topic.iter().filter(|block| block.kind == Kind::Verbatim) {
+            for line in block.text.lines() {
+                assert_eq!(line, line.trim());
+                crate::ui::condition::Condition::parse(line).expect(line);
+                examples += 1;
+            }
+        }
+        assert!(matches!(topic[1].kind, Kind::Verbatim));
+        assert!(examples >= 8);
+    }
 
     #[test]
     fn help_renders_with_the_bundled_fonts() {

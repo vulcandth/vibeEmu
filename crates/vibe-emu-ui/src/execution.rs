@@ -389,7 +389,7 @@ mod tests {
                 addr: 0x101,
                 bank: BankMatch::Any,
             },
-            condition: Some(Condition::parse("[$c000] != 10").unwrap()),
+            condition: Some(Condition::parse("[$c000] != $10").unwrap()),
         }]);
         let (result, event) = run.slice(&mut gb, 50);
         assert!(matches!(
