@@ -26,6 +26,7 @@ use vibe_emu_core::{
 use vibe_emu_frontend::{
     firmware::BootFallback,
     machine::{EmulationMode, Revisions},
+    network_link,
     palette::{self, Palette},
 };
 use vibe_emu_mobile::{MobileAdapter, MobileLinkPort, MobileSettings};
@@ -44,6 +45,8 @@ struct EmulatorHandle {
     frame: Vec<u32>,
     argb: Vec<i32>,
     state_previews: [Vec<jint>; 12],
+    cable: network_link::Cable,
+    link_clock: Option<network_link::Clock>,
     mobile: Option<Arc<Mutex<MobileAdapter>>>,
     emulation_mode: EmulationMode,
     dmg_palette: Palette,
@@ -65,6 +68,8 @@ impl EmulatorHandle {
             argb: vec![0; FB_PIXELS],
             state_previews: std::array::from_fn(|_| Vec::new()),
             mobile: None,
+            cable: Default::default(),
+            link_clock: None,
             emulation_mode,
             dmg_palette: palette::CLASSIC,
             boot_fallback: BootFallback::Skip,
@@ -74,7 +79,33 @@ impl EmulatorHandle {
         }
     }
 
+    fn start_link(&mut self, listen: bool, host: &str, port: u16) -> bool {
+        if self.gb.cartridge().is_none() || self.mobile.is_some() || self.cable.status().in_use() {
+            return false;
+        }
+        let Some(request) = network_link::Request::network(listen, host, port) else {
+            return false;
+        };
+        // Connecting is a menu action. The player will publish its actual
+        // foreground and playback state on the first poll.
+        self.cable.start(request, true);
+        self.cable.status().in_use()
+    }
+
+    fn poll_link(&mut self, paused: bool) -> &network_link::Status {
+        self.cable.set_paused(paused);
+        self.cable.poll(&mut self.gb, &mut self.link_clock);
+        self.cable.status()
+    }
+
+    fn disconnect_link(&mut self) {
+        self.cable.disconnect(&mut self.gb, &mut self.link_clock);
+    }
+
     fn enable_mobile_adapter(&mut self, config_path: PathBuf, settings: MobileSettings) -> bool {
+        if self.cable.status().in_use() {
+            return false;
+        }
         let Ok(config) = settings.config() else {
             return false;
         };
@@ -90,13 +121,12 @@ impl EmulatorHandle {
     }
 
     fn disable_mobile_adapter(&mut self) {
-        if let Some(adapter) = self.mobile.take()
-            && let Ok(mut locked) = adapter.lock()
-        {
-            let _ = locked.stop();
+        if let Some(adapter) = self.mobile.take() {
+            if let Ok(mut locked) = adapter.lock() {
+                let _ = locked.stop();
+            }
+            self.gb.replace_link(Box::new(NullLinkPort::default()));
         }
-
-        self.gb.replace_link(Box::new(NullLinkPort::default()));
     }
 
     fn boot_image(
@@ -116,6 +146,7 @@ impl EmulatorHandle {
         else {
             return false;
         };
+        self.disconnect_link();
         let port = self.gb.take_link();
         self.gb = startup.machine;
         self.audio = self.gb.enable_audio(44_100);
@@ -141,6 +172,7 @@ impl EmulatorHandle {
     }
 
     fn reset(&mut self) {
+        self.disconnect_link();
         if self.gb.has_boot_rom() {
             self.gb.reset_power_on();
         } else {
@@ -217,10 +249,22 @@ impl EmulatorHandle {
         true
     }
 
+    /// Return true only for a newly completed frame. An outstanding cable
+    /// request can keep the previous LCD image on screen for several ticks.
     fn advance_frame(&mut self) -> bool {
+        if self
+            .link_clock
+            .as_ref()
+            .is_some_and(network_link::Clock::waiting_for_reply)
+        {
+            return false;
+        }
         let mut remaining = 2 * 70_224;
         while remaining > 0 {
             let result = self.gb.run_until_frame(remaining);
+            if let Some(clock) = self.link_clock.as_mut() {
+                clock.advance(&mut self.gb, result.dots);
+            }
             match result.stop {
                 RunStop::Frame => return true,
                 RunStop::Serial => remaining = remaining.saturating_sub(result.dots),

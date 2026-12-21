@@ -10,7 +10,7 @@ use jni::{
     Env, EnvUnowned, Outcome,
     errors::Result,
     objects::{JByteArray, JIntArray, JObject, JShortArray, JString},
-    sys::{jboolean, jint, jintArray, jlong, jstring},
+    sys::{jboolean, jint, jintArray, jlong, jobject, jstring},
 };
 use std::{
     panic::{AssertUnwindSafe, catch_unwind},
@@ -181,6 +181,69 @@ pub extern "system" fn Java_com_example_vibeemua_NativeBridge_destroy(
 }
 
 #[unsafe(no_mangle)]
+pub extern "system" fn Java_com_example_vibeemua_NativeBridge_startLink(
+    env: EnvUnowned,
+    _this: JObject,
+    handle: jlong,
+    listen: jboolean,
+    host: JString,
+    port: jint,
+) -> jboolean {
+    with_env_handle(env, handle, |env, h| {
+        let host = host.mutf8_chars(env)?;
+        let Ok(port) = u16::try_from(port) else {
+            return Ok(false);
+        };
+        Ok(h.start_link(listen, &host.to_str(), port))
+    })
+}
+
+#[unsafe(no_mangle)]
+pub extern "system" fn Java_com_example_vibeemua_NativeBridge_pollLink(
+    env: EnvUnowned,
+    _this: JObject,
+    handle: jlong,
+    paused: jboolean,
+) -> jobject {
+    use jni::JValue;
+    use vibe_emu_frontend::network_link::Status;
+
+    with_env_handle(env, handle, |env, h| {
+        let status = h.poll_link(paused);
+        let port = match status {
+            Status::Listening { port } => i32::from(*port),
+            _ => 0,
+        };
+        let problem = env.new_string(match status {
+            Status::Error(message) => message.as_str(),
+            _ => "",
+        })?;
+        Ok(env
+            .new_object(
+                jni::jni_str!("com/example/vibeemua/LinkStatus"),
+                jni::jni_sig!("(ZIZZLjava/lang/String;)V"),
+                &[
+                    JValue::Bool(status.in_use()),
+                    JValue::Int(port),
+                    JValue::Bool(status.connected()),
+                    JValue::Bool(status.peer_paused()),
+                    JValue::Object(&problem),
+                ],
+            )?
+            .into_raw())
+    })
+}
+
+#[unsafe(no_mangle)]
+pub extern "system" fn Java_com_example_vibeemua_NativeBridge_disconnectLink(
+    _env: EnvUnowned,
+    _this: JObject,
+    handle: jlong,
+) {
+    with_handle(handle, EmulatorHandle::disconnect_link);
+}
+
+#[unsafe(no_mangle)]
 pub extern "system" fn Java_com_example_vibeemua_NativeBridge_enableMobileAdapter(
     env: EnvUnowned,
     _this: JObject,
@@ -253,8 +316,8 @@ pub extern "system" fn Java_com_example_vibeemua_NativeBridge_advanceFrame(
     _env: EnvUnowned,
     _this: JObject,
     handle: jlong,
-) {
-    with_handle(handle, EmulatorHandle::advance_frame);
+) -> jboolean {
+    with_handle(handle, EmulatorHandle::advance_frame)
 }
 
 #[unsafe(no_mangle)]

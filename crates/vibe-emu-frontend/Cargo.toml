@@ -7,6 +7,7 @@ license = "MIT"
 description = "Platform-neutral frontend settings and commands for vibeEmu"
 
 [dependencies]
+log = "0.4"
 vibe-emu-core.workspace = true
 serde = { version = "1", features = ["derive"] }
 

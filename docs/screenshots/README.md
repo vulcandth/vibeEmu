@@ -144,6 +144,11 @@ start at the cartridge so startup timing never changes the frames they compare.
 
 ![System and boot ROMs with a pending change to built-in startup](system-boot.png)
 
+![Listen or connect in the network link cable settings](link-cable.png)
+
+The [network link cable](../DESKTOP.md#network-link-cable) can pair the
+desktop app with [another player on Android](android-cable.png).
+
 ![Mobile Adapter GB device and connection settings](mobile-adapter.png)
 
 In **Settings → Peripherals**, select **Mobile Adapter** as the serial

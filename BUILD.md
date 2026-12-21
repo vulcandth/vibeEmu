@@ -204,6 +204,35 @@ separate `cargo run --release -p vibe-emu-frontend --example check_firmware`
 command checks startup with Cloudrise. The core ROM suites retain their
 own verified images and skip-boot settings.
 
+### Verify link play
+
+CI runs the shared protocol, desktop and Android bridge tests on
+Linux, macOS and Windows. To run those checks locally without an emulator
+or a physical device, use the following command.
+
+```sh
+cargo test --locked -p vibe-emu-ui -p vibe-emu-frontend -p vibe-emu-android
+```
+
+With RGBDS 1.0 on PATH, run `python3 scripts/check_link_cable.py` to
+assemble two [test cartridges](crates/vibe-emu-frontend/tests/fixtures/link.asm)
+and exchange eight bytes each way over loopback. The check builds the
+release player for the shared cable, swaps the clock roles, and compares
+both results with the cartridge data. It covers frame-spaced transfers,
+consecutive bytes and fast CGB transfers at both CPU speeds.
+
+- Add `--bgb path/to/bgb.exe` on Windows to include a local copy of
+  BGB 1.6.6 in both roles and a BGB-to-BGB comparison.
+- Add `--android emulator-5554` to run the same exchanges against a
+  [test AVD with both debug APKs installed](docs/ANDROID.md#verify-the-player).
+  Use its actual serial. The test connects to the emulator’s host loopback
+  and checks the game’s temporary battery save.
+- Add `--repeat 3` to repeat each pairing. `--stress` adds short or
+  zero gaps between fast transfers. A late receiver can miss a byte,
+  including in a BGB-to-BGB pair. The checker reports any mismatch as a
+  failure. These comparisons help investigate timing differences. A
+  hardware verdict would require measurements on a real pair of systems.
+
 ## Troubleshooting
 
 ### Windows

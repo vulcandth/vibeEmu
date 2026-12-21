@@ -140,13 +140,42 @@ image on the clipboard and **Share** opens Android’s chooser.
 
 [Screenshot options](screenshots/android-capture.png)
 
+## Network link cable
+
+Connect two games on Android or [desktop](DESKTOP.md#network-link-cable).
+Use a trusted network. The connection is unencrypted, and the first
+player to connect can join without a password.
+
+1. Open a compatible game on each device. Pause and open **Settings →
+   Peripherals**. Turn off **Use phone adapter** if it’s on.
+2. On one device, tap **Listen**. Android shows the TCP port (5000 by
+   default) and local IPv4 addresses when available.
+3. On the other device, enter the listener’s address and the same port.
+   Tap **Connect**. For a desktop player, use **Tools → Peripherals →
+   Link Cable (Network)**.
+4. Resume both games, then start multiplayer in the games themselves.
+
+Opening the game menu also pauses your partner. If you see **Partner
+paused**, wait for the other player to resume or tap the message to open
+your menu. Rotating the screen keeps the connection. On a slow network
+the picture can briefly hold while the game waits for a reply. You can
+still open the menu and disconnect.
+
+**Disconnect** ends the session. You can also stop listening or cancel
+a pending connection from the pause menu. Restarting or closing the game
+disconnects it. The app remembers your host and port and waits for you
+to start the next connection. While the cable is in use, save in the
+game itself. Save states become available when you disconnect.
+
+[Link cable and adapter controls](screenshots/android-cable.png)
+
 ## Mobile Adapter GB
 
-Open **Settings → Peripherals**. Set the device color, billing mode,
-DNS, relay or peer-to-peer port needed by your game and service.
-Choose **Apply adapter settings**, then turn on **Mobile Adapter GB**.
+Open **Settings → Peripherals → Adapter settings**. Set the device color,
+billing mode, DNS, relay or peer-to-peer port needed by your game and
+service. Tap **Apply adapter settings**, then turn on **Use phone adapter**.
 The phone number appears when a compatible game initializes the adapter.
-Disconnect the adapter before using save states.
+Turn off the adapter before using the link cable or save states.
 
 ## Help and credits
 
@@ -170,7 +199,7 @@ python scripts/build_android_gallery.py --serial emulator-5554 --install
 
 On Windows, use `.\android\gradlew.bat` in place of `bash android/gradlew`.
 The gallery command installs the two debug APKs, plays Cloudrise, exercises
-the controls and save flow and records full-size PNGs in
+the controls, link cable and save flow, and records 16 full-size PNGs in
 `target/android-gallery/`. Open `index.html` to review them. Pass `--docs`
 to refresh the phone images in `docs/screenshots/` from a portrait phone.
 Use `--tablet-docs` on a landscape tablet to refresh the two tablet editors
@@ -179,7 +208,8 @@ mode and 145% text. The command refuses physical devices and nonempty
 libraries.
 
 For the full device suite on that same isolated installation, run the
-instrumentation without the gallery filter.
+instrumentation without the gallery filter. The separate desktop pairing
+test needs a running partner. Run it with the [link cable checker](../BUILD.md#verify-link-play).
 
 ```sh
 adb -s emulator-5554 shell am instrument --no-window-animation -w com.example.vibeemua.test/androidx.test.runner.AndroidJUnitRunner

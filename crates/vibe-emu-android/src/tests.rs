@@ -21,6 +21,113 @@ fn rom(cgb: bool, sgb: bool) -> Vec<u8> {
 }
 
 #[test]
+fn network_sessions_reserve_the_port_and_end_only_on_successful_game_changes() {
+    let mut handle = EmulatorHandle::new(EmulationMode::Auto);
+    assert!(!handle.start_link(true, "", 5000));
+    assert!(handle.load_rom(rom(false, false)));
+    assert!(!handle.start_link(true, "", 0));
+    assert!(!handle.start_link(false, " ", 5000));
+    let root = std::env::temp_dir().join(format!("vibe-link-{}", std::process::id()));
+    for reset in [true, false] {
+        handle.cable.start(
+            network_link::Request::Listen("127.0.0.1:0".parse().unwrap()),
+            true,
+        );
+        assert!(!handle.start_link(false, "127.0.0.1", 5000));
+        assert!(!handle.enable_mobile_adapter(root.join("unused.cfg"), MobileSettings::default()));
+        handle.disable_mobile_adapter();
+        assert!(!handle.load_rom(vec![]));
+        assert!(handle.poll_link(true).in_use());
+        for operation in 0..=4 {
+            let result = handle.state_operation(&root, operation, 11, &root);
+            assert_eq!(result["ok"], false);
+            assert!(result["message"].as_str().unwrap().contains("link cable"));
+        }
+        assert!(handle.save());
+        if reset {
+            handle.reset();
+        } else {
+            assert!(handle.load_rom(rom(true, false)));
+        }
+        assert!(!handle.poll_link(true).in_use());
+        assert!(handle.link_clock.is_none());
+    }
+    assert!(!root.exists());
+}
+
+#[test]
+fn linked_android_frames_exchange_bytes_without_display_copies() {
+    use std::time::{Duration, Instant};
+    fn player(data: u8, control: u8) -> EmulatorHandle {
+        let mut h = EmulatorHandle::new(EmulationMode::Auto);
+        let mut bytes = rom(false, false);
+        bytes[0x100..0x10a]
+            .copy_from_slice(&[0x3e, data, 0xe0, 1, 0x3e, control, 0xe0, 2, 0x18, 0xfe]);
+        assert!(h.load_rom(bytes));
+        h
+    }
+    let mut external = player(0x5a, 0x80);
+    let mut internal = player(0xc3, 0x81);
+    external.cable.start(
+        network_link::Request::Listen("127.0.0.1:0".parse().unwrap()),
+        false,
+    );
+    let until = Instant::now() + Duration::from_secs(10);
+    let port = loop {
+        if let network_link::Status::Listening { port } = external.poll_link(false) {
+            break *port;
+        }
+        assert!(Instant::now() < until);
+        std::thread::sleep(Duration::from_millis(2));
+    };
+    assert!(internal.start_link(false, " 127.0.0.1 ", port));
+    while !internal.poll_link(false).connected() || !external.poll_link(false).connected() {
+        assert!(Instant::now() < until);
+        std::thread::sleep(Duration::from_millis(2));
+    }
+    // A redundant adapter-off command must never unplug the cable.
+    external.disable_mobile_adapter();
+    // Hold the first request in the send queue to simulate a delayed
+    // socket. A scheduled redraw must keep showing the previous frame.
+    internal.cable.set_paused(true);
+    assert!(internal.run_frame());
+    let dots = internal.gb.elapsed_dots();
+    let screen = internal.frame.clone();
+    assert!(
+        !internal.advance_frame(),
+        "a held frame must not increase playback speed"
+    );
+    assert!(!internal.run_frame());
+    assert_eq!(internal.gb.elapsed_dots(), dots);
+    assert_eq!(internal.frame, screen);
+    internal.cable.set_paused(false);
+    while external.gb.inspect().serial().data != 0xc3
+        || internal.gb.inspect().serial().data != 0x5a
+        || external.gb.inspect().serial().active
+        || internal.gb.inspect().serial().active
+    {
+        assert!(
+            Instant::now() < until,
+            "The Android player stopped clocking the link"
+        );
+        assert!(external.advance_frame());
+        // It can take several ticks for the sender to get the reply.
+        internal.run_frame();
+        std::thread::sleep(Duration::from_millis(1));
+    }
+    for h in [&internal, &external] {
+        assert_ne!(h.gb.inspect().peek(0xff0f) & 8, 0);
+    }
+    external.reset();
+    while internal.poll_link(false).in_use() {
+        assert!(Instant::now() < until);
+        std::thread::sleep(Duration::from_millis(2));
+    }
+    assert!(internal.link_clock.is_none());
+    assert!(external.link_clock.is_none());
+}
+
+#[test]
 fn model_selection_preserves_ids_and_checks_both_header_flags() {
     let dmg = Model::from_cgb_flag(false);
     let cgb = Model::from_cgb_flag(true);

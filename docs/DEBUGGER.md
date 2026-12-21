@@ -64,6 +64,11 @@ the undocked preview, which also accepts game keys when focused. Like
 again on the next visit. Right-click opens the menu.
 Manual pauses, link pauses and CPU lockups stay in place when you click.
 
+When your [link partner](DESKTOP.md#network-link-cable) pauses, a recording
+or a run to the cursor waits for them. **Step into** and **Step over**
+become available again when the other player resumes and your game is
+paused locally. Press **P** to set or clear your own pause while you wait.
+
 Right-click the **Game preview** tab and choose **Open in separate window**
 to put the game on a second monitor. The [floating preview](screenshots/game-preview.png)
 starts at your Play scale. Click **Paused** to resume a manual pause.

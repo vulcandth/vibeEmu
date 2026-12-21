@@ -34,6 +34,25 @@ pub fn label_width(ui: &Ui, labels: &[&str]) -> f32 {
         .fold(0.0, f32::max)
 }
 
+/// Share a label width across related settings, including when the
+/// user changes a selection and a different set of controls appears.
+#[derive(Clone, Copy)]
+pub struct PropertyColumns(f32);
+
+impl PropertyColumns {
+    pub fn new(ui: &Ui, labels: &[&str]) -> Self {
+        Self(label_width(ui, labels))
+    }
+
+    pub fn grid(self, id: &str) -> egui::Grid {
+        properties(id).min_col_width(self.0)
+    }
+
+    pub fn field_offset(self) -> f32 {
+        self.0 + PROPERTY_GAP
+    }
+}
+
 /// Consistent columns for labeled settings, device controls and information.
 pub fn properties(id: &str) -> egui::Grid {
     egui::Grid::new(id)

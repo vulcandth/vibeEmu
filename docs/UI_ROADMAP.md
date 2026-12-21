@@ -33,6 +33,9 @@
   game details, favorites, search, recent artwork and save backups.
 - [x] Validate cartridge capabilities, mobile adapter settings and battery
   files through the Android JNI bridge.
+- [x] Share [network link play](DESKTOP.md#network-link-cable) across
+  desktop and [Android](ANDROID.md#network-link-cable). Test clock roles,
+  peer pauses, transfer data and cancellation with original RGBDS cartridges.
 - [ ] Replace remaining numeric JNI commands and JSON replies with typed operations.
 - [ ] Check sustained frame pacing on physical displays at different
   refresh rates with audio enabled.
@@ -98,5 +101,4 @@
   cheats, and cheat search.
 - [ ] Add advanced display/color/audio effects, WAV/stem and PNG-sequence recording.
 - [ ] Add paired local machines, printer, camera, MBC7 motion/rumble, infrared,
-  and SGB PAL. Desktop already supports the
-  [network link cable](DESKTOP.md#network-link-cable).
+  and SGB PAL.

@@ -32,6 +32,7 @@ data class AppOptions(
     val emulationMode: EmulationMode = EmulationMode.Auto,
     val revisions: HardwareRevisions = HardwareRevisions(),
     val dmgPalette: DmgPalette = DmgPalette(),
+    val link: LinkEndpoint = LinkEndpoint(),
     val mobile: MobileSettings = MobileSettings(),
     val serialPeripheral: SerialPeripheral = SerialPeripheral.None,
     val builtInBoot: Boolean = true,
@@ -78,6 +79,8 @@ class OptionsRepository(context: Context) {
                     PaletteChoice.LcdGreen else PaletteChoice.Classic),
                 prefs.getString("dmg_custom_colors", null),
             ),
+            link = LinkEndpoint(prefs.getString("link_host", "").orEmpty(),
+                prefs.getInt("link_port", 5000).takeIf { it in 1..65535 } ?: 5000),
             mobile = MobileSettings(
                 device = prefs.getString("mobile_device", "blue") ?: "blue",
                 unmetered = prefs.getBoolean("mobile_unmetered", false),
@@ -128,6 +131,8 @@ class OptionsRepository(context: Context) {
             putString("mobile_dns1", options.mobile.dns1)
             putString("mobile_dns2", options.mobile.dns2)
             putString("mobile_relay", options.mobile.relay)
+            putString("link_host", options.link.host)
+            putInt("link_port", options.link.port)
             putInt("mobile_p2p_port", options.mobile.port)
             putInt("serial_peripheral", options.serialPeripheral.ordinal)
             putBoolean("built_in_boot", options.builtInBoot)

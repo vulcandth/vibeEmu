@@ -1,0 +1,96 @@
+package com.example.vibeemua
+
+import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.text.selection.SelectionContainer
+import androidx.compose.material3.*
+import androidx.compose.runtime.*
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalFocusManager
+import androidx.compose.ui.semantics.LiveRegionMode
+import androidx.compose.ui.semantics.liveRegion
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.unit.dp
+import java.net.Inet4Address
+import java.net.NetworkInterface
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
+
+internal class LinkControls(
+    val status: LinkStatus = LinkStatus(),
+    val loaded: Boolean = false,
+    val ready: Boolean = false,
+    val start: (Boolean, LinkEndpoint) -> Unit = { _, _ -> },
+    val stop: () -> Unit = {},
+)
+
+// Read only this device's addresses, and only while it is listening.
+// No discovery broadcasts or third-party address lookup services.
+private fun localAddresses(): String = runCatching {
+    NetworkInterface.getNetworkInterfaces()?.toList().orEmpty()
+        .filter { it.isUp && !it.isLoopback }
+        .flatMap { it.inetAddresses.toList() }
+        .filterIsInstance<Inet4Address>()
+        .filter { it.isSiteLocalAddress }
+        .mapNotNull { it.hostAddress }
+        .distinct().joinToString(", ")
+}.getOrDefault("")
+
+@Composable
+internal fun LinkSettings(saved: LinkEndpoint, mobile: Boolean, controls: LinkControls) {
+    val status = controls.status
+    var host by rememberSaveable { mutableStateOf(saved.host) }
+    var port by rememberSaveable { mutableStateOf(saved.port.toString()) }
+    val endpoint = LinkEndpoint(host.trim(), portNumber(port) ?: 0)
+    val focus = LocalFocusManager.current
+    val ready = controls.loaded && controls.ready && !mobile && endpoint.port != 0
+    fun start(listen: Boolean) {
+        focus.clearFocus()
+        controls.start(listen, endpoint)
+    }
+
+    SectionTitle("Link cable")
+    Panel {
+        Column(Modifier.fillMaxWidth().padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+            if (status.active) {
+                Text(status.label, Modifier.semantics { liveRegion = LiveRegionMode.Polite },
+                    style = MaterialTheme.typography.titleMedium)
+                if (status.listeningPort != 0) {
+                    val addresses by produceState("", status.listeningPort) {
+                        value = withContext(Dispatchers.IO) { localAddresses() }
+                    }
+                    Note("On the other device, enter this device’s IP address and the same port, then choose Connect.")
+                    if (addresses.isNotEmpty()) SelectionContainer {
+                        Text(addresses, color = MaterialTheme.colorScheme.primary, style = MaterialTheme.typography.titleMedium)
+                    }
+                } else if (status.connected) {
+                    Note("Both players need to resume. Opening the game menu pauses your partner too.")
+                } else {
+                    LinearProgressIndicator(Modifier.fillMaxWidth())
+                }
+                OutlinedButton(controls.stop, Modifier.fillMaxWidth().heightIn(min = 48.dp),
+                    enabled = controls.ready, shape = itemShape) { Text(status.stopLabel) }
+            } else {
+                Note(when {
+                    mobile -> "Turn off Mobile Adapter GB to use the link cable."
+                    !controls.loaded -> "Open a game first, then return here to connect another player."
+                    else -> "On a trusted network, choose Listen on one device. On the other, enter its IP address and port, then choose Connect."
+                })
+                Endpoint("Host or IP address", host, enabled = !mobile) { host = it }
+                Endpoint("Port", port, digits = true, enabled = !mobile) { port = it }
+                if (endpoint.port == 0) Note("Enter a port from 1 to 65535.", danger = true)
+                else if (endpoint.host.isNotEmpty() && !endpoint.canConnect)
+                    Note("Enter a host name or IP address without spaces.", danger = true)
+                else if (status.problem.isNotEmpty()) Note(status.problem, danger = true)
+                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                    FilledTonalButton({ start(true) }, Modifier.weight(1f).heightIn(min = 48.dp),
+                        enabled = ready, shape = itemShape, contentPadding = PaddingValues(8.dp)) { Text("Listen") }
+                    Button({ start(false) }, Modifier.weight(1f).heightIn(min = 48.dp),
+                        enabled = ready && endpoint.canConnect, shape = itemShape, contentPadding = PaddingValues(8.dp)) {
+                        Text("Connect")
+                    }
+                }
+            }
+        }
+    }
+}

@@ -113,10 +113,33 @@ options.
 
 ## Network link cable
 
-On desktop, select **Settings → Peripherals → Link Cable (Network)**.
-Choose **Listen** on one machine. On the other, enter the listener's host
-and port and choose **Connect**. The desktop uses the BGB link protocol.
-Disconnect both machines before saving or loading a state.
+Link two copies of vibeEmu on desktop or [Android](ANDROID.md#network-link-cable).
+The cable uses the [BGB 1.4 protocol](https://bgb.bircd.org/bgblink.html).
+Use a trusted network. The connection is unencrypted and accepts one
+player without a password.
+
+1. Open a compatible game on each device. On desktop choose **Tools →
+   Peripherals → Link Cable (Network)**.
+2. Choose **Listen** on one device. The default TCP port is 5000.
+3. On the other device enter the listener’s local IP address and the same
+   port, then choose **Connect**. Use `127.0.0.1` for two copies on the
+   same computer. Give each copy its own battery save.
+4. Resume both games and select their multiplayer modes. Either game can
+   supply the serial clock, regardless of who chose Listen.
+
+![Network link cable with the host, port and two connection actions](screenshots/link-cable.png)
+
+If the connection fails, check the address, port and whether the network
+permits devices to communicate with one another. **Partner paused** means
+the other player needs to resume. Press **P** to keep your game paused
+after they resume. Ending a connection leaves your own pause in place.
+On a slow connection, the picture can briefly hold while the game waits
+for a reply, even during fast-forward. The menus remain available.
+
+Use **Disconnect**, **Stop listening** or **Cancel connection** before using
+[save states](SAVE_STATES.md). In-game saves still work. Restarting,
+closing or replacing the game ends the connection. Stored host and port
+settings never start a session automatically.
 
 ## Mobile Adapter GB
 
@@ -126,7 +149,8 @@ See [build options](../BUILD.md#build-configurations) for system or modified
 copies and for builds without the adapter.
 
 Open **Settings → Peripherals**. For the serial device, choose
-**Mobile Adapter** on desktop or **Mobile Adapter GB** on Android.
+**Mobile Adapter** on desktop. On [Android](ANDROID.md#mobile-adapter-gb),
+turn on **Use phone adapter**.
 Use the adapter with a game that supports it. Set the device color,
 metering, DNS servers, P2P port (default 1027) and optional relay.
 On desktop, choose **Apply and reconnect** after editing these settings.

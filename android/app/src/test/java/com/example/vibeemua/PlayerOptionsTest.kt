@@ -16,6 +16,33 @@ class PlayerOptionsTest {
         for (invalid in listOf(-1, 6)) assertTrue(runCatching { defaults.copy(cgb = invalid) }.isFailure)
     }
 
+    @Test fun onlyExactValidPortsAndHostsCanConnect() {
+        assertEquals(LinkEndpoint("", 5000), AppOptions().link)
+        assertEquals(1, portNumber(" 1 "))
+        assertEquals(65535, portNumber("65535"))
+        listOf("", "0", "65536", "655351", "10.1", "1a2", "+1", "9".repeat(50)).forEach {
+            assertNull(it, portNumber(it))
+        }
+        for (host in listOf("", "a b", "host\nname", "a".repeat(254), "ä".repeat(127))) {
+            assertFalse(LinkEndpoint(host).canConnect)
+        }
+        assertFalse(LinkEndpoint("localhost", 0).canConnect)
+        for (host in listOf("localhost", "192.0.2.1", "[2001:db8::4]", "::1")) {
+            assertTrue(LinkEndpoint(host).canConnect)
+        }
+    }
+
+    @Test fun theCableNamesItsCurrentActionAndWhoPaused() {
+        val attempt = LinkStatus(active = true)
+        assertEquals("Cancel connection", attempt.stopLabel)
+        assertEquals("Stop listening", attempt.copy(listeningPort = 5000).stopLabel)
+        assertEquals("Connected", attempt.copy(connected = true).label)
+        val waiting = attempt.copy(connected = true, peerPaused = true)
+        assertEquals("Partner paused", waiting.label)
+        assertEquals("Disconnect", waiting.stopLabel)
+        assertEquals("Link failed", LinkStatus(problem = "Busy").label)
+    }
+
     @Test fun fittingPreservesTheScreenAndLetterboxesAtWholePixels() {
         val lcd = FrameSize(160, 144)
         assertEquals(DisplayBounds(0, 50, 1000, 900), lcd.fit(1000, 1000, false))

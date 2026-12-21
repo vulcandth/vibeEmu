@@ -82,13 +82,19 @@ internal class PlayerDisplay {
                 else LockSupport.parkNanos(wait)
                 continue
             }
-            if (rate in 1..100 || now >= nextDisplay) {
-                emulator.renderFrame(pixels)?.let { present(pixels, it) }
-                nextDisplay = now + 12_000_000L
+            val completed = if (rate in 1..100 || now >= nextDisplay) {
+                val size = emulator.renderFrame(pixels)
+                if (size != null) {
+                    present(pixels, size)
+                    nextDisplay = now + 12_000_000L
+                }
+                size != null
             } else {
                 emulator.advanceFrame()
             }
-            frames++
+            // Waiting for a link reply leaves the previous picture on screen.
+            // Count only new frames and avoid spinning at unlimited speed.
+            if (completed) frames++ else if (interval == 0L) delay(1)
             deadline += interval
             if (now - deadline > interval * 3L) deadline = now
             val elapsed = now - sampleStart

@@ -139,14 +139,9 @@ impl Desktop {
         };
         let machine = Arc::clone(&self.app.gb);
         let paused = self.app.paused;
+        let clock = self.app.link_clock.clone();
         thread::spawn(move || {
-            run_emulator_thread(
-                machine,
-                Speed::Percent(100),
-                paused,
-                channels,
-                Default::default(),
-            );
+            run_emulator_thread(machine, Speed::Percent(100), paused, channels, clock);
         })
     }
 

@@ -203,6 +203,11 @@ TOUR = {
             "A file chosen for one model takes priority over the default.",
         ),
         (
+            "link-cable", "Network link cable",
+            "Link two games over a trusted network. Listen on one device, then enter its "
+            "address and port on the other. Either player can use Android or desktop.",
+        ),
+        (
             "mobile-adapter", "Mobile Adapter GB",
             "Select Mobile Adapter in Peripherals to set the device color, DNS servers, "
             "peer-to-peer port and optional relay. Choose Apply and reconnect after editing.",

@@ -74,8 +74,13 @@ pub fn execute(
 }
 
 impl VibeEmuApp {
+    pub(super) fn serial_in_use(&self) -> bool {
+        self.mobile_adapter.is_some() || self.link.status().in_use()
+    }
+
     pub(super) fn start_state_operation(&mut self, request: Request) {
-        if self.states.pending.is_some()
+        if self.serial_in_use()
+            || self.states.pending.is_some()
             || self.loading.is_some()
             || self.current_rom_path.is_none()
         {
@@ -156,8 +161,7 @@ impl VibeEmuApp {
 
     pub(super) fn draw_save_states(&mut self, ctx: &egui::Context) {
         let enabled = self.loading.is_none() && self.current_rom_path.is_some();
-        let linked = self.serial_peripheral == SerialPeripheral::MobileAdapter
-            || self.link_cable_state != LinkCableState::Disconnected;
+        let linked = self.serial_in_use();
         if let Some(request) = self.states.draw(ctx, enabled, linked) {
             self.start_state_operation(request);
         }
@@ -292,7 +296,9 @@ impl StateUi {
                 "Loading replaces cartridge SRAM. Undo load restores the previous state and SRAM.",
             );
         }
-        if self.message.is_empty() {
+        if linked {
+            ui.weak("Battery saves are still available.");
+        } else if self.message.is_empty() {
             ui.weak("Choose a slot or import a .vstate file.");
         } else {
             ui.add(egui::Label::new(&self.message).truncate())

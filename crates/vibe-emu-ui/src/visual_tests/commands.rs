@@ -395,11 +395,10 @@ fn disassembly_navigation_survives_worker_steps_without_capturing_live_input() {
 }
 
 #[test]
-fn a_reset_keeps_the_source_of_a_pause_and_discards_the_old_breakpoint_location() {
+fn a_reset_keeps_local_pauses_and_discards_the_old_breakpoint_location() {
     use DebuggerPauseReason::*;
     for (reason, expected) in [
         (Manual, Manual),
-        (Remote, Remote),
         (Fault, Inspection),
         (
             Breakpoint {
@@ -427,8 +426,71 @@ fn a_reset_keeps_the_source_of_a_pause_and_discards_the_old_breakpoint_location(
         s.settle();
         let picture = s.image_rect(|r| r.width() >= 160.0 && r.height() >= 144.0);
         s.click_at(picture.center());
-        assert_eq!(s.app.paused, matches!(reason, Manual | Remote));
+        assert_eq!(s.app.paused, reason == Manual);
     }
+}
+
+#[test]
+fn peer_pause_preserves_the_workers_run_to_cursor_and_prevents_a_local_step() {
+    let mut session = Session::new("0161");
+    session.select("0180");
+    let s = &mut session.screen;
+    let peer = s.connect_peer(true);
+    for action in [Action::StepInto, Action::StepOver] {
+        assert!(!s.app.action_enabled(action));
+        s.app.dispatch_action(&s.ctx, action);
+        assert_eq!(s.app.gb.lock().unwrap().inspect().cpu().pc, 0x161);
+    }
+    s.app.dispatch_action(&s.ctx, Action::RunToCursor);
+    assert_eq!(
+        s.app.debugger_state.pause_reason(),
+        Some(DebuggerPauseReason::Remote)
+    );
+    let (reply, query) = mpsc::channel();
+    s.app
+        .emu_tx
+        .send(EmuCommand::Inspect {
+            memory: false,
+            reply,
+        })
+        .unwrap();
+    assert_eq!(
+        query.recv_timeout(Duration::from_secs(5)).unwrap().cpu.pc,
+        0x161
+    );
+    peer.set_paused(false);
+    s.wait_for_link(|status| status.connected() && !status.peer_paused());
+    assert!(!s.app.paused);
+    session.wait();
+    session.check("0180");
+}
+
+#[test]
+fn reset_releases_a_real_partner_pause_only_after_resetting_the_cartridge() {
+    let mut session = Session::new("0180");
+    let s = &mut session.screen;
+    let _peer = s.connect_peer(true);
+    s.app.dispatch_action(&s.ctx, Action::TogglePause);
+    assert_eq!(
+        s.app.debugger_state.pause_reason(),
+        Some(DebuggerPauseReason::Remote)
+    );
+    // The first fetch after the worker resumes must be the new entry point.
+    s.app
+        .emu_tx
+        .send(EmuCommand::UpdateBreakpoints(vec![
+            rule("0100"),
+            rule("0180"),
+        ]))
+        .unwrap();
+    s.app.dispatch_action(&s.ctx, Action::Reset);
+    assert_eq!(s.app.link.status(), &LinkStatus::Disconnected);
+    assert!(s.app.link_clock.lock().unwrap().is_none());
+    assert!(!s.app.paused);
+    assert!(matches!(
+        session.wait(),
+        DebuggerPauseReason::Breakpoint { addr: 0x100, .. }
+    ));
 }
 
 #[test]

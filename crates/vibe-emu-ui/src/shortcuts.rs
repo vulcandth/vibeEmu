@@ -303,6 +303,14 @@ impl VibeEmuApp {
         if !action.available(self.current_rom_path.is_some(), self.loading.is_some()) {
             return false;
         }
+        if self.serial_in_use()
+            && matches!(
+                action,
+                Action::QuickSave | Action::QuickLoad | Action::UndoLoad
+            )
+        {
+            return false;
+        }
         if action == Action::PictureOnly {
             return self.ui_config.preferences.workspace == Workspace::Play
                 && !self.ui_config.window_size.is_fullscreen();
@@ -311,6 +319,11 @@ impl VibeEmuApp {
             return true;
         }
         if !self.debug_menu_visible() {
+            return false;
+        }
+        // Single-step advances the CPU synchronously on this thread.
+        if self.link.status().peer_paused() && matches!(action, Action::StepInto | Action::StepOver)
+        {
             return false;
         }
         if !self.paused

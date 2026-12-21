@@ -22,6 +22,7 @@ class EmulatorViewModel(application: Application) : AndroidViewModel(application
         .newSingleThreadExecutor { r -> Thread(null, r, "EmuThread", 8L * 1024 * 1024).apply { isDaemon = true } }
         .asCoroutineDispatcher()
 
+    internal val link = LinkSession(emulator, emuDispatcher, viewModelScope)
     val states = SaveStateSession(emulator, emuDispatcher, viewModelScope)
     private val settings = MachineSettingsStore(app.filesDir)
     private val prefs = OptionsRepository(app)
@@ -101,6 +102,7 @@ class EmulatorViewModel(application: Application) : AndroidViewModel(application
         while (emulator.isReady()) {
             val target = requestedAdapter
             if (appliedAdapter == target) return
+            if (target != null && link.status.active) link.disconnect()
             val connected = withContext(emuDispatcher) {
                 val path = File(app.filesDir, "mobile_adapter.cfg").absolutePath
                 val ok = target != null && emulator.enableMobileAdapter(path, target)
@@ -131,12 +133,24 @@ class EmulatorViewModel(application: Application) : AndroidViewModel(application
         }
     }
 
+    internal fun startLink(listen: Boolean, endpoint: LinkEndpoint) {
+        if (!emulator.isReady() || states.busy || states.prepared != null || states.document != null ||
+            requestedAdapter != null || link.status.active) return
+        worker {
+            store(options.copy(link = endpoint))
+            link.start(listen, endpoint)
+        }
+    }
+
+    internal fun disconnectLink() = worker { link.disconnect() }
+
     fun open(instance: GameInstance) {
         if (machine.unreadable) showRecovery = true
         else if (!busy) states.prepare(app, instance, options, settings)
     }
 
     fun started(next: LaunchedGame) {
+        link.forget()
         game = next.instance
         boost = false
         machine = machine.copy(pending = false)
@@ -147,6 +161,7 @@ class EmulatorViewModel(application: Application) : AndroidViewModel(application
     }
 
     fun closed() {
+        link.forget()
         game = null
         boost = false
         appliedAdapter = null
@@ -155,6 +170,7 @@ class EmulatorViewModel(application: Application) : AndroidViewModel(application
 
     fun reset() = worker {
         withContext(emuDispatcher) { emulator.reset() }
+        link.forget()
         boost = false
         page = Destination.Play
     }
@@ -199,6 +215,7 @@ class EmulatorViewModel(application: Application) : AndroidViewModel(application
     }
 
     override fun onCleared() {
+        link.forget()
         states.close()
         emulator.close()
         emuDispatcher.close()
