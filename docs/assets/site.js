@@ -34,6 +34,8 @@ let rotations = !noMotion.matches;
 function buildDeck(gallery) {
   const panel = gallery.closest(".slide");
   const tray = gallery.querySelector(".visual");
+  const description = panel.querySelector(".description");
+  const notes = [...description.querySelectorAll("[data-view]")];
   const frames = [...tray.querySelectorAll("figure")];
   const rail = gallery.querySelector(".rail");
   const label = rail.querySelector(".frame-title");
@@ -52,6 +54,8 @@ function buildDeck(gallery) {
     const shown = titles.slice(start, start + span);
     frames.forEach((frame, i) => { frame.hidden = i < start || i >= start + span; });
     label.textContent = shown.join(" + ");
+    const key = frames.slice(start, start + span).map(frame => frame.dataset.screen).join("+");
+    for (const note of notes) note.hidden = note.dataset.view !== key;
     for (const [i, dot] of [...dots.children].entries()) {
       dot.setAttribute("aria-current", String(i * span === start));
     }
@@ -69,14 +73,14 @@ function buildDeck(gallery) {
     rotate.title = title;
     rotate.setAttribute("aria-label", title);
     rotate.dataset.playing = String(enabled);
-    const interacting = gallery.contains(document.activeElement)
-      || (hoverPointer.matches && gallery.matches(":hover"));
+    const interacting = panel.contains(document.activeElement)
+      || (hoverPointer.matches && panel.matches(":hover"));
     if (frames.length <= span || !enabled || !visible || document.hidden || panel.hidden
         || dialog.open || (interacting && !playHere)) {
-      label.setAttribute("aria-live", "polite");
+      description.setAttribute("aria-live", "polite");
       return;
     }
-    label.setAttribute("aria-live", "off");
+    description.setAttribute("aria-live", "off");
     timer = setTimeout(() => {
       start = (start + span) % frames.length;
       render();
@@ -135,7 +139,7 @@ function buildDeck(gallery) {
     if (dots.contains(focused)) dots.children[start / span].focus({ preventScroll: true });
   });
   for (const event of ["pointerenter", "pointerleave", "focusin", "focusout"]) {
-    gallery.addEventListener(event, () => {
+    panel.addEventListener(event, () => {
       playHere = false;
       queueMicrotask(schedule);
     });

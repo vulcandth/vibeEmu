@@ -8,61 +8,208 @@ DISCORD = "https://discord.gg/nPUXg3PdcX"
 BUILD = REPO + "/blob/main/BUILD.md"
 COMMAND = "cargo run --release -p vibe-emu-ui -- examples/cloudrise/Cloudrise.gb --model cgb"
 
-# Screenshot stems, captions and deep links into the same guides we publish.
-TOUR = [
-    ("Play", "A window just for the game",
-     "Steer the balloon in Cloudrise. Switch between Game Boy Color and the four shades of the original Game Boy, or hide the menus for a picture-only window.",
-     "Player controls", "guide/#default-controls",
-     [("play", "Game Boy Color", "Cloudrise running in color"),
-      ("play-dmg", "Game Boy", "Cloudrise on the original Game Boy"),
-      ("speed-menu", "Speed", "Choosing the playback speed during Cloudrise"),
-      ("game-menu", "Game menu", "Pause, save and screenshot controls over the game")]),
-    ("Debugger", "Step through a frame",
-     "Pause on a named routine, follow a call or watch a byte change. Keep the game beside the code, or move an inspector to a second display.",
-     "Open the debugger", "debugger/",
-     [("develop", "Develop", "Cloudrise paused in Flight with registers, memory and the game preview"),
-      ("develop-running", "Running", "Live registers beside the frozen instruction listing"),
-      ("debugger-columns", "Columns", "A compact instruction listing with optional columns hidden"),
-      ("condition", "Conditions", "A breakpoint checking the current scanline and register A"),
-      ("watchpoints", "Watchpoints", "Read and write watchpoints in Cloudrise"),
-      ("exceptions", "Exceptions", "Stops for CPU, memory, sprite and display events")]),
-    ("Event Viewer", "Follow a ripple",
-     "Pick a line on the water to find the scroll write that moved it. Jump from the event to the instruction and stop there on the next frame.",
-     "Trace the water effect", "debugger/#trace-the-water-effect",
-     [("event-scroll", "Scroll write", "A scroll write selected on the Event Viewer timeline"),
-      ("event-interval", "Interval", "The time between two changes to the horizontal scroll register"),
-      ("event-break", "Break", "The watchpoint stop four dots after the scroll write")]),
-    ("Profiler", "Where did the frame go?",
-     "Record one frame, compare routine costs and see which instructions take the most time. The walkthrough measures each call to Cloudrise’s Ripple routine.",
-     "Measure a routine", "debugger/#measure-a-routine",
-     [("profiler", "Routines", "Cloudrise routines ranked by time in the Profiler"),
-      ("routine", "Instructions", "The individual instructions in Ripple"),
-      ("call-tree", "Call tree", "The Flight and Scanline routines and the functions they call"),
-      ("timing", "Timing", "Timing an interval from Scanline to ScrollLayer.done")]),
-    ("Video", "Find the lighthouse tile",
-     "Select a point on the map to find its tile and palette. Pick a sprite in the game preview to see its position, attributes and graphics.",
-     "Inspect tiles and sprites", "debugger/#follow-a-tile-or-sprite",
-     [("video-map", "BG map", "The lighthouse selected on the background map grid"),
-      ("video-tiles", "Tiles", "Tile $B9 in the VRAM grid and its reference at $9911"),
-      ("video-sprites", "OAM", "Sprite 17 and its position on the screen"),
-      ("video-palettes", "Palettes", "Cloudrise background and sprite colors with their RGB555 values")]),
-    ("Sound", "Listen to one channel",
-     "Isolate the melody or the percussion. Freeze the four waveforms to compare samples while the game keeps playing.",
-     "Explore the Sound Viewer", "debugger/#listen-to-one-sound-channel",
-     [("sound", "Live channels", "The four sound channels while Cloudrise plays"),
-      ("sound-frozen", "Solo and freeze", "A single channel in the frozen Sound Viewer"),
-      ("sound-compact", "Compact view", "The Sound Viewer in a small window")]),
-    ("Save states", "Return to the same moment",
-     "Save a checkpoint, try a different route and undo a load if you change your mind. On Android, choose where to resume when you open the game.",
-     "Manage save states", "saves/",
-     [("save-states", "Desktop", "Desktop save state slots"),
-      ("save-states-android-menu", "Android menu", "Quick actions in the Android pause menu"),
-      ("save-states-android-resume", "Resume", "Resume options on Android")]),
-    ("Mobile Adapter", "Mobile Adapter GB",
-     "Connect a compatible game on desktop or Android. Choose the device color, set up a direct connection or use a relay, and check the phone number assigned to the adapter.",
-     "Set up the adapter", "technical/#mobile-adapter-gb",
-     [("mobile-adapter", "Peripherals", "Mobile Adapter settings including device color, DNS servers and relay")]),
-]
+# Each frame has a short navigation label and a description. Only Play
+# has a two-up layout. Its paired notes explain both visible images.
+TOUR = {
+    "Play": [
+        ("play", "Game Boy Color", "Cloudrise running in color"),
+        ("play-dmg", "Game Boy", "Cloudrise on the original Game Boy"),
+        ("speed-menu", "Speed", "Choosing the playback speed during Cloudrise"),
+        ("game-menu", "Game menu", "Pause, save and screenshot controls over the game"),
+    ],
+    "Debugger": [
+        ("develop", "Develop", "Cloudrise paused in Flight with registers, memory and the game preview"),
+        ("develop-running", "Running", "Live registers beside the frozen instruction listing"),
+        ("debugger-columns", "Columns", "A compact instruction listing with optional columns hidden"),
+        ("condition", "Conditions", "A breakpoint checking the current scanline and register A"),
+        ("watchpoints", "Watchpoints", "Read and write watchpoints in Cloudrise"),
+        ("exceptions", "Exceptions", "Stops for CPU, memory, sprite and display events"),
+    ],
+    "Event Viewer": [
+        ("event-scroll", "Scroll write", "A scroll write selected on the Event Viewer timeline"),
+        ("event-interval", "Interval", "The time between two changes to the horizontal scroll register"),
+        ("event-break", "Break", "The watchpoint stop four dots after the scroll write"),
+    ],
+    "Profiler": [
+        ("profiler", "Routines", "Cloudrise routines ranked by time in the Profiler"),
+        ("routine", "Instructions", "The individual instructions in Ripple"),
+        ("call-tree", "Call tree", "The Flight and Scanline routines and the functions they call"),
+        ("timing", "Timing", "Timing an interval from Scanline to ScrollLayer.done"),
+    ],
+    "Video": [
+        ("video-map", "BG map", "The lighthouse selected on the background map grid"),
+        ("video-tiles", "Tiles", "Tile $B9 in the VRAM grid and its reference at $9911"),
+        ("video-sprites", "OAM", "Sprite 17 and its position on the screen"),
+        ("video-palettes", "Palettes", "Cloudrise background and sprite colors with their RGB555 values"),
+    ],
+    "Sound": [
+        ("sound", "Live channels", "The four sound channels while Cloudrise plays"),
+        ("sound-frozen", "Solo and freeze", "A single channel in the frozen Sound Viewer"),
+        ("sound-compact", "Compact view", "The Sound Viewer in a small window"),
+    ],
+    "Save states": [
+        ("save-states", "Desktop", "Desktop save state slots"),
+        ("save-states-android-menu", "Android menu", "Quick actions in the Android pause menu"),
+        ("save-states-android-resume", "Resume", "Resume options on Android"),
+    ],
+    "Mobile Adapter": [
+        ("mobile-adapter", "Peripherals", "Mobile Adapter settings including device color, DNS servers and relay"),
+    ],
+}
+
+# Heading, explanation and guide link for each visible set of images.
+NOTES = {
+    "play": (
+        "Fly over the lighthouse",
+        "Use the arrow keys to steer the kitten’s balloon. The Color player shows the changing sky and the reflection of the sun on the water.",
+        "Player controls", "guide/#default-controls",
+    ),
+    "play-dmg": (
+        "Four shades of green",
+        "The same Cloudrise ROM draws the scene on the original Game Boy. Switch hardware models to see how the colors translate into four shades.",
+        "Choose a model", "guide/#choosing-hardware",
+    ),
+    "speed-menu": (
+        "Set the pace",
+        "Choose a speed from the Emulation menu or enter your own percentage. Hold Space to fast-forward, then release it to return to the selected speed.",
+        "Playback speed", "guide/#playback-speed",
+    ),
+    "game-menu": (
+        "Stay in the game",
+        "Press Escape during windowed play to pause, save a state or take a screenshot. Choose Develop to bring up the debugger.",
+        "Player controls", "guide/#default-controls",
+    ),
+    "develop": (
+        "Pause inside Flight",
+        "Cloudrise is waiting for the next update. Step through Flight with the game, registers, stack and memory beside the code.",
+        "Open the debugger", "debugger/",
+    ),
+    "develop-running": (
+        "Keep your place in the code",
+        "While the balloon flies, the registers and game preview update. The instruction listing stays where you left it until you pause again.",
+        "Inspect a running game", "debugger/#running-and-paused-views",
+    ),
+    "debugger-columns": (
+        "Make room for assembly",
+        "Hide addresses and instruction bytes to move the code left. Hover over a paused instruction to see the details you hid.",
+        "Choose the columns", "debugger/#running-and-paused-views",
+    ),
+    "condition": (
+        "Stop on line 123",
+        "This breakpoint at $0224 checks the scanline and the low two bits of register A. It catches one scroll change before the instruction runs.",
+        "Set a condition", "debugger/#stop-on-one-scanline",
+    ),
+    "watchpoints": (
+        "Catch a memory write",
+        "The Water scroll rule stops on a write of $01 to SCX. Give each rule a name so you know which access paused the game.",
+        "Add a watchpoint", "debugger/#stop-on-a-write",
+    ),
+    "exceptions": (
+        "Break on hardware events",
+        "Choose which unusual accesses should pause the game. The LD B,B option also lets you put a breakpoint marker in your own assembly.",
+        "Choose exceptions", "debugger/#break-on-a-hardware-exception",
+    ),
+    "event-scroll": (
+        "Follow a ripple",
+        "The highlighted write changes the horizontal scroll from $FD to $01. Double-click it to find the instruction that shifted the water.",
+        "Trace the water effect", "debugger/#trace-the-water-effect",
+    ),
+    "event-interval": (
+        "Measure two scanlines",
+        "The markers sit on scroll writes at lines 123 and 125. The gap is exactly 912 display dots, the time it takes to draw two full lines.",
+        "Measure an interval", "guide/#measuring-time-between-events",
+    ),
+    "event-break": (
+        "Find the write that stopped play",
+        "The diamond marks the scroll write. The CPU finishes the instruction four dots later, which explains the gap between the event and the stop.",
+        "Locate a stop", "debugger/#find-a-stop-in-the-event-viewer",
+    ),
+    "profiler": (
+        "Where did the frame go?",
+        "Rank Cloudrise’s routines by time spent in their own instructions. Ripple runs 25 times and takes 2,000 of the frame’s 70,224 dots.",
+        "Measure a routine", "debugger/#measure-a-routine",
+    ),
+    "routine": (
+        "Inside Ripple",
+        "The profiler breaks Ripple down into 11 instructions. Each call takes 80 dots, including 16 for the return at $024A.",
+        "Read the numbers", "debugger/#how-to-read-the-numbers",
+    ),
+    "call-tree": (
+        "Follow the call tree",
+        "Expand Flight to follow the calls that steer the balloon and animate the gulls. The Scanline branch shows what runs as the display draws each line.",
+        "Explore the call tree", "guide/#where-time-went",
+    ),
+    "timing": (
+        "Compare 27 trips through the code",
+        "The interval from Scanline to ScrollLayer.done takes between 344 and 388 dots. The timing table shows how much the cost changes from one call to the next.",
+        "Time a loop", "guide/#measuring-a-loop",
+    ),
+    "video-map": (
+        "Find the lighthouse",
+        "The background grid divides the coast into 8 × 8 tiles. Select cell (17, 8) to see its map address, $9911, and the palette used to draw it.",
+        "Explore the map", "debugger/#follow-a-tile-or-sprite",
+    ),
+    "video-tiles": (
+        "Follow tile $B9 into VRAM",
+        "The grid shows both banks of tile graphics. The selected tile comes from bank 0 at $8B90. Pick its reference at $9911 to jump back to the map.",
+        "Inspect a tile", "guide/#maps-and-tiles",
+    ),
+    "video-sprites": (
+        "Locate sprite 17",
+        "Choose a sprite in the game picture to find its entry in sprite memory (OAM). Its position and tile number explain what appears at that spot.",
+        "Inspect a sprite", "debugger/#follow-a-tile-or-sprite",
+    ),
+    "video-palettes": (
+        "Pick a color from the game",
+        "Compare background and sprite palettes. Select a swatch to copy its color as a hex value or in the Game Boy Color’s RGB555 format.",
+        "Explore palettes", "guide/#sprites-and-palettes",
+    ),
+    "sound": (
+        "Hear the four channels",
+        "The two pulse channels play the melody and arpeggio. Wave carries the bass and Noise supplies the drums. The four traces share a clock.",
+        "Open the Sound Viewer", "guide/#sound-viewer",
+    ),
+    "sound-frozen": (
+        "Isolate the melody",
+        "Solo Pulse 1 to hear it on its own. Freeze the waveforms to compare all four channels at the same instant while the game keeps playing.",
+        "Compare samples", "guide/#comparing-samples",
+    ),
+    "sound-compact": (
+        "Keep the music beside the game",
+        "All four channels fit in a small window. Open a channel’s menu to trace its register writes in the Event Viewer.",
+        "Follow a sound channel", "debugger/#listen-to-one-sound-channel",
+    ),
+    "save-states": (
+        "Return to a saved moment",
+        "Choose a numbered slot or use Quick save for a single checkpoint. Undo load brings you back to the moment before the last load.",
+        "Manage desktop saves", "saves/#save-load-and-undo",
+    ),
+    "save-states-android-menu": (
+        "Save from the pause menu",
+        "On Android, tap Quick save to capture the game where you are. Open Save states to choose a numbered slot instead.",
+        "Save and load on Android", "saves/#save-load-and-undo",
+    ),
+    "save-states-android-resume": (
+        "Pick up where you left off",
+        "When you reopen a game on Android, choose whether to resume a saved state or start the game normally.",
+        "Android startup", "saves/#android-startup",
+    ),
+    "mobile-adapter": (
+        "Mobile Adapter GB",
+        "Connect a compatible game on desktop or Android. Choose the device color, set a peer-to-peer port or enter a relay address.",
+        "Set up the adapter", "technical/#mobile-adapter-gb",
+    ),
+    "play+play-dmg": (
+        "One game, two screens",
+        "Cloudrise draws the same sunrise in full color and in the original Game Boy’s four shades. Both player windows are shown at their original size.",
+        "Choose a model", "guide/#choosing-hardware",
+    ),
+    "speed-menu+game-menu": (
+        "Controls within reach",
+        "Change the playback speed from the Emulation menu. Press Escape during windowed play for quick access to save states, screenshots and the debugger.",
+        "Player controls", "guide/#default-controls",
+    ),
+}
 
 PEERS = [
     ("SameBoy", "https://sameboy.github.io/"),
@@ -111,12 +258,24 @@ def peers():
         f'<li><a href="{url}">{label} {icon("away")}</a></li>' for label, url in PEERS) + '</ul>'
 
 
+def slide_note(names, *, visible=False):
+    key = "+".join(names)
+    title, text, action, dest = NOTES[key]
+    state = "" if visible else " hidden"
+    return (f'<div data-view="{key}"{state}>'
+            f'<h3>{escape(title)}</h3><p>{escape(text)}</p>{arrow(dest, action)}</div>')
+
+
 def home(shot, report):
     choices, slides = [], []
-    for i, (tab, title, caption, action, dest, shots) in enumerate(TOUR):
+    for i, (tab, shots) in enumerate(TOUR.items()):
+        notes = [slide_note([name], visible=(j == 0)) for j, (name, _, _) in enumerate(shots)]
+        if tab == "Play":
+            for j in range(0, len(shots) - 1, 2):
+                notes.append(slide_note([shots[j][0], shots[j + 1][0]]))
         choices.append(f'<a href="#view-{i}" id="tab-{i}">{tab}</a>')
         images = "".join(
-            f'<figure>{shot(name, alt, eager=(i == 0 and j < 2))}<figcaption>{label}</figcaption></figure>'
+            f'<figure data-screen="{name}">{shot(name, alt, eager=(i == 0 and j < 2))}<figcaption>{label}</figcaption></figure>'
             for j, (name, label, alt) in enumerate(shots)
         )
         slides.append(f"""
@@ -133,10 +292,8 @@ def home(shot, report):
               </div>
             </div>
           </div>
-          <div class="description">
-            <h3>{title}</h3>
-            <p>{caption}</p>
-            {arrow(dest, action)}
+          <div class="description" aria-live="off" aria-atomic="true">
+            {chr(10).join(notes)}
           </div>
         </section>""")
     return f"""

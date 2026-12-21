@@ -8,7 +8,7 @@ import sys
 import struct
 
 import accuracy
-from pages import DISCORD, REPO, TOUR
+from pages import DISCORD, NOTES, REPO, TOUR
 
 PUBLIC = Path(__file__).resolve().parents[1] / "docs"
 BASE = "https://vulcandth.github.io/vibeEmu/"
@@ -52,15 +52,23 @@ class Document(HTMLParser):
 
 def check_tour(documents):
     home = documents["index.html"]
-    for i, (tab, _, _, _, _, frames) in enumerate(TOUR):
+    keys = set()
+    for i, (tab, frames) in enumerate(TOUR.items()):
         assert frames, tab
         assert {f"tab-{i}", f"view-{i}"} <= home.ids
         for name, title, alt in frames:
+            keys.add(name)
             assert title and alt
             src = f"screens/{name}.png"
             assert src in home.photos
             if tab == "Play":
                 assert home.photos[src] == (320, 336), src
+    players = [name for name, _, _ in TOUR["Play"]]
+    keys.update(f"{a}+{b}" for a, b in zip(players[::2], players[1::2]))
+    html = (PUBLIC / "index.html").read_text(encoding="utf-8")
+    assert keys == NOTES.keys() and all(all(note) for note in NOTES.values())
+    assert len({note[0] for note in NOTES.values()}) == len(keys)
+    assert Counter(re.findall(r'data-view="([^"]+)"', html)) == Counter(keys)
     for doc in documents.values():
         assert DISCORD in doc.links and REPO in doc.links
         for src, size in doc.photos.items():
