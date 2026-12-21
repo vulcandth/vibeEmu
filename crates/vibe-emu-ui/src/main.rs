@@ -532,7 +532,7 @@ fn create_machine(cart: Option<Cartridge>, config: &LoadConfig) -> Result<Box<Ga
     }
     let mut gb = startup.machine;
     if config.dmg_neutral {
-        gb.set_dmg_palette([0xffffff, 0xaaaaaa, 0x555555, 0]);
+        gb.set_dmg_palette(vibe_emu_frontend::palette::GREYSCALE);
     }
     Ok(gb)
 }

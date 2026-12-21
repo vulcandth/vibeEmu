@@ -13,6 +13,9 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 import kotlin.math.roundToInt
@@ -68,6 +71,7 @@ internal fun RangeRow(
             Text(label(number), color = MaterialTheme.colorScheme.primary, style = MaterialTheme.typography.labelLarge)
         }
         Slider(number.toFloat(), { draft = it.roundToInt().also(preview) },
+            modifier = Modifier.semantics { contentDescription = title; stateDescription = label(number) },
             valueRange = range.first.toFloat()..range.last.toFloat(),
             onValueChangeFinished = { draft?.let(change); draft = null })
     }
@@ -132,9 +136,7 @@ internal fun VideoSettings(options: AppOptions, update: (AppOptions) -> Unit) {
         ToggleRow("Show SGB border", options.showSgbBorder, "Show the frame supplied by a Super Game Boy game.") {
             update(options.copy(showSgbBorder = it))
         }
-        ToggleRow("Neutral monochrome palette", options.dmgNeutralPalette, "Use a cooler shade of green on monochrome hardware.") {
-            update(options.copy(dmgNeutralPalette = it))
-        }
     }
     Note("Scanlines and the LCD grid appear when each Game Boy pixel can occupy at least three screen pixels.")
+    PaletteSettings(options.dmgPalette) { update(options.copy(dmgPalette = it)) }
 }

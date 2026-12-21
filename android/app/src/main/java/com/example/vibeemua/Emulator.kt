@@ -79,7 +79,8 @@ class NativeBridge {
     external fun drainAudio(handle: Long, buffer: ShortArray): Int
     external fun saveRam(handle: Long): Boolean
 
-    external fun setDmgNeutralPalette(handle: Long, enabled: Boolean)
+    external fun dmgPalette(choice: Int, light: Int, dark: Int): IntArray?
+    external fun setDmgPalette(handle: Long, colors: IntArray): Boolean
 
     external fun setRevisions(handle: Long, dmg: Int, cgb: Int): Boolean
     external fun setBuiltInBoot(handle: Long, enabled: Boolean)
@@ -167,11 +168,10 @@ class Emulator(private val native: NativeBridge = NativeBridge()) {
         }
     }
 
-    fun setDmgNeutralPalette(enabled: Boolean) {
+    fun setDmgPalette(palette: DmgPalette) {
+        val colors = palette.colors()
         synchronized(nativeLock) {
-            if (handle != 0L) {
-                native.setDmgNeutralPalette(handle, enabled)
-            }
+            if (handle != 0L) check(native.setDmgPalette(handle, colors))
         }
     }
 

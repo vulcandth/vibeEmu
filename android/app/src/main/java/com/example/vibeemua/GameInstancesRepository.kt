@@ -81,7 +81,7 @@ class GameInstancesRepository(
     fun demo(): GameInstance = synchronized(lock) {
         list().firstOrNull { it.demo } ?: add(
             GameInstance(nickname = "Cloudrise", romDisplayName = DEMO_ROM, demo = true),
-        ) { context.assets.open("demo/$DEMO_ROM") }
+        ) { context.openDemo() }
     }
 
     /** Keep the previous ROM until both the validated replacement and the index are durable. */

@@ -26,15 +26,13 @@ use vibe_emu_core::{
 use vibe_emu_frontend::{
     firmware::BootFallback,
     machine::{EmulationMode, Revisions},
+    palette::{self, Palette},
 };
 use vibe_emu_mobile::{MobileAdapter, MobileLinkPort, MobileSettings};
 
 const FB_WIDTH: usize = 160;
 const FB_HEIGHT: usize = 144;
 const FB_PIXELS: usize = FB_WIDTH * FB_HEIGHT;
-
-const NEUTRAL_DMG_PALETTE: [u32; 4] = [0x00E0F8D0, 0x0088C070, 0x00346856, 0x00081820];
-const DEFAULT_DMG_PALETTE: [u32; 4] = [0x009BBC0F, 0x008BAC0F, 0x00306230, 0x000F380F];
 
 fn opaque_pixel(pixel: u32) -> jint {
     (0xFF00_0000u32 | pixel) as jint
@@ -48,7 +46,7 @@ struct EmulatorHandle {
     state_previews: [Vec<jint>; 12],
     mobile: Option<Arc<Mutex<MobileAdapter>>>,
     emulation_mode: EmulationMode,
-    dmg_neutral_palette: bool,
+    dmg_palette: Palette,
     boot_fallback: BootFallback,
     bootroms: [Option<Vec<u8>>; 7],
     show_border: bool,
@@ -68,7 +66,7 @@ impl EmulatorHandle {
             state_previews: std::array::from_fn(|_| Vec::new()),
             mobile: None,
             emulation_mode,
-            dmg_neutral_palette: false,
+            dmg_palette: palette::CLASSIC,
             boot_fallback: BootFallback::Skip,
             bootroms: std::array::from_fn(|_| None),
             show_border: true,
@@ -122,7 +120,7 @@ impl EmulatorHandle {
         self.gb = startup.machine;
         self.audio = self.gb.enable_audio(44_100);
         self.gb.replace_link(port);
-        self.set_dmg_neutral_palette(self.dmg_neutral_palette);
+        self.set_dmg_palette(self.dmg_palette);
         self.copy_frame();
         true
     }
@@ -150,19 +148,14 @@ impl EmulatorHandle {
         }
 
         self.audio = self.gb.enable_audio(44_100);
-        self.set_dmg_neutral_palette(self.dmg_neutral_palette);
+        self.set_dmg_palette(self.dmg_palette);
         self.copy_frame();
     }
 
-    fn set_dmg_neutral_palette(&mut self, enabled: bool) {
-        self.dmg_neutral_palette = enabled;
-
+    fn set_dmg_palette(&mut self, colors: Palette) {
+        self.dmg_palette = colors;
         if !self.gb.model().is_cgb() {
-            self.gb.set_dmg_palette(if enabled {
-                NEUTRAL_DMG_PALETTE
-            } else {
-                DEFAULT_DMG_PALETTE
-            });
+            self.gb.set_dmg_palette(colors);
         }
     }
 

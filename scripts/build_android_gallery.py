@@ -20,6 +20,8 @@ SCENES = {
     "held": ("android-held", "Holding a diagonal and A + B together"),
     "sgb": ("android-sgb", "Super Game Boy border and palettes"),
     "controls": ("android-controls", "Touch layout editor"),
+    "palette": ("android-palette", "Editing four shades with a live Cloudrise preview"),
+    "hardware": ("android-hardware", "Hardware revisions and startup images"),
     "library": ("android-library", "First launch and the included demo"),
     "recent": ("android-recent", "Most recently played game"),
     "details": ("android-details", "Game files and battery saves"),
@@ -118,7 +120,9 @@ def guide_images(images: dict[str, bytes], tablet: bool) -> dict[str, bytes]:
     width, height = struct.unpack(">II", controls[16:24])
     if tablet != (width > height):
         raise ValueError("Start the phone in portrait for --docs or the tablet in landscape for --tablet-docs.")
-    return {"android-tablet-controls.png": controls} if tablet else images
+    if tablet:
+        return {"android-tablet-controls.png": controls, "android-tablet-palette.png": images["android-palette.png"]}
+    return images
 
 
 def main() -> None:
@@ -127,7 +131,7 @@ def main() -> None:
     parser.add_argument("--install", action="store_true", help="Install the two local debug APKs first")
     guide = parser.add_mutually_exclusive_group()
     guide.add_argument("--docs", action="store_true", help="Refresh the Android guide’s phone images")
-    guide.add_argument("--tablet-docs", action="store_true", help="Refresh the guide’s tablet layout editor")
+    guide.add_argument("--tablet-docs", action="store_true", help="Refresh the guide’s tablet controls and palette editors")
     parser.add_argument("--output", type=Path, help="Local gallery folder")
     args = parser.parse_args()
     images = capture(args.serial, args.install)

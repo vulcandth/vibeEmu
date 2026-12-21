@@ -395,6 +395,14 @@ fn settings_can_repaint_during_a_frame_and_palette_edits_refresh_a_paused_viewer
     assert_eq!(snapshot.cpu, before.cpu);
     assert_ne!(snapshot.ppu.dmg_colors, before.ppu.dmg_colors);
     assert_eq!(snapshot.ppu.dmg_colors, s.app.console.dmg_palette);
+    assert_eq!(
+        snapshot.ppu.dmg_colors,
+        vibe_emu_frontend::palette::LCD_GREEN
+    );
+    for (name, expected) in vibe_emu_frontend::palette::PRESETS {
+        s.click(name);
+        assert_eq!(s.app.console.dmg_palette, expected);
+    }
     s.app.options_tab = OptionsTab::Exceptions;
     s.settle();
     s.click("Enable all");

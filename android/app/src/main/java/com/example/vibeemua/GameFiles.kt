@@ -9,6 +9,8 @@ import java.io.FileOutputStream
 import java.io.InputStream
 
 internal const val DEMO_ROM = "Cloudrise.gb"
+internal fun Context.openDemo(): InputStream = assets.open("demo/$DEMO_ROM")
+
 // TPP1 supports up to 2 MiB of RAM. MBC3's 48-byte footer is the largest clock trailer.
 internal const val SAVE_LIMIT = 2 * 1024 * 1024 + 48
 internal const val ROM_LIMIT = 32 * 1024 * 1024

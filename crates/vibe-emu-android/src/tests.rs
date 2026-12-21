@@ -160,6 +160,21 @@ fn android_resolves_the_game_and_border_images_independently() {
 }
 
 #[test]
+fn custom_palette_follows_monochrome_loads_and_resets_without_recoloring_cgb() {
+    let mut handle = EmulatorHandle::new(EmulationMode::Auto);
+    handle.set_dmg_palette(palette::LCD_GREEN);
+    assert!(handle.load_rom(rom(false, false)));
+    assert_eq!(handle.gb.inspect().dmg_palette(), palette::LCD_GREEN);
+    handle.reset();
+    assert_eq!(handle.gb.inspect().dmg_palette(), palette::LCD_GREEN);
+    assert!(handle.load_rom(rom(true, false)));
+    handle.set_dmg_palette(palette::GREYSCALE);
+    assert_eq!(handle.gb.inspect().dmg_palette(), palette::CLASSIC);
+    assert!(handle.load_rom(rom(false, false)));
+    assert_eq!(handle.gb.inspect().dmg_palette(), palette::GREYSCALE);
+}
+
+#[test]
 fn native_frames_preserve_sgb_viewport_when_border_hidden() {
     for mode in [
         EmulationMode::ForceSgb,
@@ -340,7 +355,10 @@ fn running_android_states_validate_each_slot_before_offering_resume() {
     for _ in 0..4 {
         assert!(handle.run_frame());
     }
+    let colors = [0xddffff, 0xaa9922, 0x663311, 0x442200];
+    handle.set_dmg_palette(colors);
     assert_eq!(handle.state_operation(&root, 2, 11, &root)["ok"], true);
+    assert_eq!(handle.gb.inspect().dmg_palette(), colors);
     assert_eq!(handle.gb.elapsed_dots(), saved_cycles);
     assert_eq!(handle.frame, saved_frame);
     handle.copy_frame();

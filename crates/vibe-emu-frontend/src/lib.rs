@@ -2,6 +2,7 @@
 //! This crate deliberately owns no windows, devices, or emulation hardware.
 pub mod firmware;
 pub mod machine;
+pub mod palette;
 pub mod states;
 
 use serde::{Deserialize, Serialize};

@@ -10,7 +10,9 @@ import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.luminance
+import androidx.compose.ui.window.DialogWindowProvider
 import androidx.compose.ui.platform.*
 import androidx.compose.ui.unit.dp
 import androidx.core.view.WindowCompat
@@ -65,9 +67,7 @@ internal fun PlayerApp(
     val controls = options.showTouch && !tv &&
         !(options.hideTouchWithController && controllers.any { it != "No controller" })
     val boost = playing && (vm.boost || boostKey)
-    key(foregroundSession) {
-        Playback(vm, active, touch, pads, keyboard, boost, enableGameplay)
-    }
+    Playback(vm, active, touch, pads, keyboard, boost, enableGameplay)
 
     var handled by remember { mutableIntStateOf(0) }
     LaunchedEffect(menuRequest) {
@@ -105,7 +105,7 @@ internal fun PlayerApp(
         ThemeChoice.Light -> false
     }
     VibeEmuATheme(darkTheme = dark) {
-        Bars(playing && options.immersive)
+        PlayerBars(immersive = playing && options.immersive)
         val insets = if (playing && options.immersive) WindowInsets.displayCutout else WindowInsets.safeDrawing
         val background = if (playing) Shell else MaterialTheme.colorScheme.background
         Surface(Modifier.fillMaxSize(), color = background) {
@@ -161,10 +161,12 @@ internal fun PlayerApp(
 }
 
 @Composable
-private fun Bars(immersive: Boolean) {
+internal fun PlayerBars(immersive: Boolean = false, background: Color = MaterialTheme.colorScheme.background) {
     val view = LocalView.current
-    val window = LocalActivity.current?.window ?: return
-    val light = MaterialTheme.colorScheme.background.luminance() > .5f
+    // Full-screen editors have their own window and may use a different
+    // background from the underlying activity (for example, Test layout).
+    val window = (view.parent as? DialogWindowProvider)?.window ?: LocalActivity.current?.window ?: return
+    val light = background.luminance() > .5f
     DisposableEffect(window, immersive, light) {
         val controller = WindowCompat.getInsetsController(window, view)
         controller.isAppearanceLightStatusBars = light
@@ -191,7 +193,10 @@ private fun Playback(
     val emulator = vm.emulator
     val options = vm.options
     SideEffect { emulator.speedPercent = if (boost) options.fastForward else options.speedPercent }
-    DisposableEffect(active) {
+    // The touch session changes even if focus returns before the next frame.
+    // Restart just the player effects. A movable group keyed by nullable
+    // window focus can change the saveable keys of the screens that follow.
+    DisposableEffect(active, touch) {
         emulator.setPaused(!active)
         enableGameplay(active)
         if (!active) {
@@ -205,7 +210,7 @@ private fun Playback(
     }
     if (!active) return
     val input = touch.mask or keyboard
-    LaunchedEffect(input, pads, emulator.isSgbHost) {
+    LaunchedEffect(touch, input, pads, emulator.isSgbHost) {
         withContext(vm.emuDispatcher) {
             val sgb = emulator.isSgbHost
             val first = if (sgb) pads[0] else pads.fold(0, Int::or)
@@ -215,14 +220,14 @@ private fun Playback(
             }
         }
     }
-    LaunchedEffect(vm) { withContext(vm.emuDispatcher) { vm.display.play(emulator) } }
-    LaunchedEffect(vm) {
+    LaunchedEffect(vm, touch) { withContext(vm.emuDispatcher) { vm.display.play(emulator) } }
+    LaunchedEffect(vm, touch) {
         while (isActive) {
             delay(30_000)
             vm.flush(preview = false)
         }
     }
-    LaunchedEffect(vm, options.soundEnabled) {
+    LaunchedEffect(vm, touch, options.soundEnabled) {
         if (options.soundEnabled) {
             try { AudioPlayer(emulator).play() }
             catch (cancel: CancellationException) { throw cancel }

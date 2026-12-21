@@ -31,7 +31,7 @@ data class AppOptions(
     val hideTouchWithController: Boolean = true,
     val emulationMode: EmulationMode = EmulationMode.Auto,
     val revisions: HardwareRevisions = HardwareRevisions(),
-    val dmgNeutralPalette: Boolean = false,
+    val dmgPalette: DmgPalette = DmgPalette(),
     val mobile: MobileSettings = MobileSettings(),
     val serialPeripheral: SerialPeripheral = SerialPeripheral.None,
     val builtInBoot: Boolean = true,
@@ -73,7 +73,11 @@ class OptionsRepository(context: Context) {
                 prefs.getInt("dmg_revision", HardwareRevisions.DEFAULT_DMG).coerceIn(0, HardwareRevisions.DEFAULT_DMG),
                 prefs.getInt("cgb_revision", HardwareRevisions.DEFAULT_CGB).coerceIn(0, HardwareRevisions.DEFAULT_CGB),
             ),
-            dmgNeutralPalette = prefs.getBoolean("dmg_neutral_palette", false),
+            dmgPalette = DmgPalette.fromSettings(
+                prefs.choice("dmg_palette", if (prefs.getBoolean("dmg_neutral_palette", false))
+                    PaletteChoice.LcdGreen else PaletteChoice.Classic),
+                prefs.getString("dmg_custom_colors", null),
+            ),
             mobile = MobileSettings(
                 device = prefs.getString("mobile_device", "blue") ?: "blue",
                 unmetered = prefs.getBoolean("mobile_unmetered", false),
@@ -116,7 +120,9 @@ class OptionsRepository(context: Context) {
             putInt("emulation_mode", options.emulationMode.nativeId)
             putInt("dmg_revision", options.revisions.dmg)
             putInt("cgb_revision", options.revisions.cgb)
-            putBoolean("dmg_neutral_palette", options.dmgNeutralPalette)
+            putString("dmg_palette", options.dmgPalette.choice.name)
+            putString("dmg_custom_colors", options.dmgPalette.encoded())
+            putBoolean("dmg_neutral_palette", options.dmgPalette.choice == PaletteChoice.LcdGreen)
             putString("mobile_device", options.mobile.device)
             putBoolean("mobile_unmetered", options.mobile.unmetered)
             putString("mobile_dns1", options.mobile.dns1)

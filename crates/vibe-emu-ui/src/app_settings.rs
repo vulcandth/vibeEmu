@@ -4,6 +4,7 @@ use super::*;
 pub(crate) use controls::KeyCapture;
 
 use desktop::{choice, properties};
+use vibe_emu_frontend::palette::{CLASSIC, GREYSCALE, PRESETS, interpolate};
 
 impl VibeEmuApp {
     pub(super) fn draw_options_window(&mut self, ctx: &egui::Context) {
@@ -669,11 +670,7 @@ impl VibeEmuApp {
 
     fn set_monochrome_palette(&mut self, palette: Option<[u32; 4]>) {
         self.ui_config.dmg_palette = palette;
-        let colors = palette.unwrap_or(if self.dmg_neutral {
-            [0xffffff, 0xaaaaaa, 0x555555, 0]
-        } else {
-            [0x9bbc0f, 0x8bac0f, 0x306230, 0x0f380f]
-        });
+        let colors = palette.unwrap_or(if self.dmg_neutral { GREYSCALE } else { CLASSIC });
         if let Ok(mut gb) = self.gb.lock() {
             gb.set_dmg_palette(colors);
             self.console.dmg_palette = colors;
@@ -684,28 +681,18 @@ impl VibeEmuApp {
         ui.strong("Monochrome palette");
         let mut palette = self.settings_sample().dmg_palette;
         let original = palette;
-        ui.horizontal(|ui| {
-            if ui.button("Greyscale").clicked() {
-                palette = [0xffffff, 0xaaaaaa, 0x555555, 0];
-            }
-            if ui.button("LCD green").clicked() {
-                palette = [0xe0f8d0, 0x88c070, 0x346856, 0x081820];
+        ui.horizontal_wrapped(|ui| {
+            for (name, colors) in PRESETS {
+                if ui.button(name).clicked() {
+                    palette = colors;
+                }
             }
             if ui
                 .button("Interpolate")
                 .on_hover_text("Blend the two middle shades from the lightest and darkest colors")
                 .clicked()
             {
-                for i in 1..3 {
-                    palette[i] = [16, 8, 0]
-                        .into_iter()
-                        .map(|shift| {
-                            let a = (palette[0] >> shift) & 255;
-                            let b = (palette[3] >> shift) & 255;
-                            ((a * (3 - i as u32) + b * i as u32) / 3) << shift
-                        })
-                        .sum();
-                }
+                palette = interpolate(palette[0], palette[3]);
             }
         });
         ui.horizontal(|ui| {

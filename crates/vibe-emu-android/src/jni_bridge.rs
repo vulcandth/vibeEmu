@@ -10,7 +10,7 @@ use jni::{
     Env, EnvUnowned, Outcome,
     errors::Result,
     objects::{JByteArray, JIntArray, JObject, JShortArray, JString},
-    sys::{jboolean, jint, jlong, jstring},
+    sys::{jboolean, jint, jintArray, jlong, jstring},
 };
 use std::{
     panic::{AssertUnwindSafe, catch_unwind},
@@ -27,18 +27,25 @@ fn with_handle<T: Default>(id: jlong, f: impl FnOnce(&mut EmulatorHandle) -> T) 
 
 // with_env lends the JVM attachment for one call and catches unwinding. Preserve
 // the bridge's false/zero/null results on JNI errors or invalidated handles.
-fn with_env_handle<'local, T: Default>(
+fn with_java<'local, T: Default>(
     mut env: EnvUnowned<'local>,
+    f: impl FnOnce(&mut Env<'local>) -> Result<T>,
+) -> T {
+    match env.with_env(f).into_outcome() {
+        Outcome::Ok(value) => value,
+        _ => T::default(),
+    }
+}
+
+fn with_env_handle<'local, T: Default>(
+    env: EnvUnowned<'local>,
     id: jlong,
     f: impl FnOnce(&mut Env<'local>, &mut EmulatorHandle) -> Result<T>,
 ) -> T {
-    match env
-        .with_env(|env| handles::with(id, |handle| f(env, handle)).transpose())
-        .into_outcome()
-    {
-        Outcome::Ok(Some(value)) => value,
-        _ => T::default(),
-    }
+    with_java(env, |env| {
+        handles::with(id, |handle| f(env, handle)).transpose()
+    })
+    .unwrap_or_default()
 }
 
 #[unsafe(no_mangle)]
@@ -51,13 +58,51 @@ pub extern "system" fn Java_com_example_vibeemua_NativeBridge_create(
 }
 
 #[unsafe(no_mangle)]
-pub extern "system" fn Java_com_example_vibeemua_NativeBridge_setDmgNeutralPalette(
-    _env: EnvUnowned,
+pub extern "system" fn Java_com_example_vibeemua_NativeBridge_dmgPalette(
+    env: EnvUnowned,
+    _this: JObject,
+    choice: jint,
+    light: jint,
+    dark: jint,
+) -> jintArray {
+    use vibe_emu_frontend::palette::{PRESETS, interpolate};
+    with_java(env, |env| {
+        let colors = if choice == -1 && rgb(light) && rgb(dark) {
+            interpolate(light as u32, dark as u32)
+        } else if let Some((_, colors)) = PRESETS.get(choice as usize) {
+            *colors
+        } else {
+            return Ok(std::ptr::null_mut());
+        };
+        let result = env.new_int_array(colors.len())?;
+        result.set_region(env, 0, &colors.map(|c| c as jint))?;
+        Ok(result.into_raw())
+    })
+}
+
+fn rgb(value: jint) -> bool {
+    (0..=0xffffff).contains(&value)
+}
+
+#[unsafe(no_mangle)]
+pub extern "system" fn Java_com_example_vibeemua_NativeBridge_setDmgPalette(
+    env: EnvUnowned,
     _this: JObject,
     handle: jlong,
-    enabled: jboolean,
-) {
-    with_handle(handle, |h| h.set_dmg_neutral_palette(enabled));
+    colors: JIntArray,
+) -> jboolean {
+    with_env_handle(env, handle, |env, h| {
+        let mut values = [0; 4];
+        if colors.len(env)? != values.len() {
+            return Ok(false);
+        }
+        colors.get_region(env, 0, &mut values)?;
+        if !values.iter().copied().all(rgb) {
+            return Ok(false);
+        }
+        h.set_dmg_palette(values.map(|c| c as u32));
+        Ok(true)
+    })
 }
 
 #[unsafe(no_mangle)]
@@ -394,19 +439,13 @@ pub extern "system" fn Java_com_example_vibeemua_NativeBridge_stateOperation(
 // The library and the mobile settings sheet can validate a selection before
 // a machine exists. All validation runs without replacing the current handle.
 fn text_reply<'local>(
-    mut env: EnvUnowned<'local>,
+    env: EnvUnowned<'local>,
     reply: impl FnOnce(&mut Env<'local>) -> Result<String>,
 ) -> jstring {
-    match env
-        .with_env(|env| -> Result<jstring> {
-            let text = reply(env)?;
-            Ok(env.new_string(text)?.into_raw())
-        })
-        .into_outcome()
-    {
-        Outcome::Ok(value) => value,
-        _ => std::ptr::null_mut(),
-    }
+    with_java(env, |env| {
+        let text = reply(env)?;
+        Ok(env.new_string(text)?.into_raw())
+    })
 }
 
 #[unsafe(no_mangle)]
