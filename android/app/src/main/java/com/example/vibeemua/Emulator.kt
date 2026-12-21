@@ -63,6 +63,7 @@ class NativeBridge {
 
     external fun setDmgNeutralPalette(handle: Long, enabled: Boolean)
 
+    external fun setBuiltInBoot(handle: Long, enabled: Boolean)
     external fun setBootRom(handle: Long, mode: Int, data: ByteArray): Boolean
     external fun clearBootRom(handle: Long, mode: Int)
 
@@ -110,6 +111,7 @@ class Emulator(private val native: NativeBridge = NativeBridge()) {
         path: String,
         emulationMode: EmulationMode,
         bootRoms: Map<BootRomMode, ByteArray>,
+        builtInBoot: Boolean = false,
         beforeSwap: () -> Unit = {},
     ): Boolean {
         synchronized(nativeLock) {
@@ -119,6 +121,7 @@ class Emulator(private val native: NativeBridge = NativeBridge()) {
             if (candidate == 0L) return false
             var installed = false
             try {
+                native.setBuiltInBoot(candidate, builtInBoot)
                 for ((mode, bytes) in bootRoms) {
                     if (!native.setBootRom(candidate, mode.nativeId, bytes)) return false
                 }

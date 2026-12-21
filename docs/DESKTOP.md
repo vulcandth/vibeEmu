@@ -52,8 +52,23 @@ filtering, palettes and borders.
 ## Hardware and boot ROMs
 
 Choose **Emulation → System & Boot** to change the hardware model or boot ROM.
-Select **Apply and reload ROM** to restart. You can also pass `--model` on the command line. Use `--bootrom <path>` to supply an image for that model. With boot
-skipped, Color and Advance still select palettes from the game header.
+Each file you choose takes priority over the **Empty slots** setting.
+New profiles use the [built-in vibeEmu ROM](../crates/vibe-emu-frontend/firmware/).
+Older profiles keep **Skip boot** so their existing save states can still
+load. Save your game before you select **Apply and reload ROM**.
+
+During the color startup animation, hold a direction to preview a
+monochrome game's colors. Hold A or B as well for two other palettes per
+direction. Release the controls before play. With no input, Color and
+Advance select colors from the header. Automatic colors also work when
+you skip boot.
+
+![The built-in color startup and palette preview](screenshots/startup-palette.png)
+
+Use `--model` to select hardware and `--bootrom <path>` for a personal image.
+`--skip-boot` bypasses all startup ROMs for one session, including the SGB
+border donor. It leaves your saved settings intact. Headless runs skip
+the built-in animation and still honor configured files.
 
 | `--model` value | What it runs |
 | --- | --- |

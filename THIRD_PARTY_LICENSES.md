@@ -6,6 +6,10 @@
 
 ## SameBoy
 
+The desktop and Android startup firmware also uses the title keys and
+colors from `cgb_boot.rs` in the table below. The vibeEmu logo, sound
+and RGBDS startup routines are original to this project.
+
 The core adapts these parts of [SameBoy 1.0.2](https://github.com/LIJI32/SameBoy/tree/v1.0.2)
 under its [Expat license](https://github.com/LIJI32/SameBoy/blob/v1.0.2/LICENSE).
 

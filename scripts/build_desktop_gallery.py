@@ -198,6 +198,11 @@ TOUR = {
             "Search for a setting or browse by category. This is the light theme.",
         ),
         (
+            "system-boot", "System and startup",
+            "Choose the hardware and set the startup behavior for empty slots. "
+            "A file chosen for one model takes priority over the default.",
+        ),
+        (
             "mobile-adapter", "Mobile Adapter GB",
             "Select Mobile Adapter in Peripherals to set the device color, DNS servers, "
             "peer-to-peer port and optional relay. Choose Apply and reconnect after editing.",

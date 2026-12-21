@@ -24,11 +24,21 @@ pub fn count(n: impl std::fmt::Display + PartialEq + From<u8>, one: &str, many: 
     format!("{n} {unit}")
 }
 
+pub const PROPERTY_GAP: f32 = 16.0;
+
+/// Keep the control column aligned across grids separated by headings or help text.
+pub fn label_width(ui: &Ui, labels: &[&str]) -> f32 {
+    labels
+        .iter()
+        .map(|label| text_width(ui, TextStyle::Body, label).ceil())
+        .fold(0.0, f32::max)
+}
+
 /// Consistent columns for labeled settings, device controls and information.
 pub fn properties(id: &str) -> egui::Grid {
     egui::Grid::new(id)
         .num_columns(2)
-        .spacing([16.0, 6.0])
+        .spacing([PROPERTY_GAP, 6.0])
         .min_row_height(23.0)
 }
 

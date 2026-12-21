@@ -80,7 +80,7 @@ class SaveStateSession(private val emulator: Emulator, private val dispatcher: C
                     emulator.saveRam()
                     val repository = GameInstancesRepository(app)
                     check(candidate.loadRomFromFile(repository.romFile(instance.id).absolutePath,
-                        options.emulationMode, settings.readBootRoms(options))) { "Failed to load instance or boot ROM" }
+                        options.emulationMode, settings.readBootRoms(options), options.builtInBoot)) { "Failed to load instance or boot ROM" }
                     val directory = File(repository.instanceDir(instance.id), "states")
                     val slots = stateSlots(parse(candidate.stateOperation(directory.absolutePath, 0)))
                     PreparedLaunch(instance, options, candidate, directory, settings, slots)

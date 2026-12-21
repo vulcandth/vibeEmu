@@ -22,6 +22,7 @@ use vibe_emu_core::{
     hardware::Model,
     serial::NullLinkPort,
 };
+use vibe_emu_frontend::firmware::BootFallback;
 use vibe_emu_mobile::{MobileAdapter, MobileLinkPort, MobileSettings};
 
 const FB_WIDTH: usize = 160;
@@ -91,6 +92,7 @@ struct EmulatorHandle {
     mobile: Option<Arc<Mutex<MobileAdapter>>>,
     emulation_mode: EmulationMode,
     dmg_neutral_palette: bool,
+    boot_fallback: BootFallback,
     bootroms: [Option<Vec<u8>>; 7],
     show_border: bool,
     audio: AudioConsumer,
@@ -107,6 +109,7 @@ impl EmulatorHandle {
             mobile: None,
             emulation_mode,
             dmg_neutral_palette: false,
+            boot_fallback: BootFallback::Skip,
             bootroms: std::array::from_fn(|_| None),
             show_border: true,
             audio,
@@ -138,10 +141,20 @@ impl EmulatorHandle {
         self.gb.replace_link(Box::new(NullLinkPort::default()));
     }
 
+    fn boot_image(
+        &self,
+        model: Model,
+    ) -> Result<Option<Vec<u8>>, vibe_emu_core::gameboy::BootRomError> {
+        self.boot_fallback
+            .resolve(model, self.bootroms[bootrom_index(model)].clone())
+    }
+
     fn load_cart(&mut self, cart: Cartridge) -> bool {
         self.save();
         let model = self.emulation_mode.model(cart.rom());
-        let boot = self.bootroms[bootrom_index(model)].clone();
+        let Ok(boot) = self.boot_image(model) else {
+            return false;
+        };
 
         let Ok(mut machine) = GameBoy::with_cartridge(model, cart, boot) else {
             return false;
@@ -149,12 +162,14 @@ impl EmulatorHandle {
         if self.emulation_mode == EmulationMode::CgbSgb {
             machine.enable_sgb_extensions();
         }
+        if self.emulation_mode == EmulationMode::CgbInitialBorder {
+            let Ok(donor) = self.boot_image(Model::Sgb) else {
+                return false;
+            };
+            machine.borrow_sgb_border(donor.as_deref(), 600);
+        }
         let port = self.gb.take_link();
         self.gb = machine;
-        if self.emulation_mode == EmulationMode::CgbInitialBorder {
-            self.gb
-                .borrow_sgb_border(self.bootroms[bootrom_index(Model::Sgb)].as_deref(), 600);
-        }
         self.audio = self.gb.enable_audio(44_100);
         self.gb.replace_link(port);
         self.set_dmg_neutral_palette(self.dmg_neutral_palette);

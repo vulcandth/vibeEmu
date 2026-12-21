@@ -128,9 +128,21 @@ The Water scroll rule matches a write of $01 to SCX. In the captured
 frame the bus write occurs on line 123 at dot 322. The stop marker at
 dot 326 follows the completed instruction.
 
+## Startup
+
+These 3× LCD captures come from the [original startup programs](../../crates/vibe-emu-frontend/firmware/).
+The first shows Cloudrise in Color. The second uses a monochrome header
+and **Right + A** to preview four colors. The regular interface checks
+start at the cartridge so startup timing never changes the frames they compare.
+
+![Color startup](startup.png)
+![Palette preview](startup-palette.png)
+
 ## Settings, saves and credits
 
 ![Light theme showing general settings](settings.png)
+
+![System and boot ROMs with a pending change to built-in startup](system-boot.png)
 
 ![Mobile Adapter GB device and connection settings](mobile-adapter.png)
 

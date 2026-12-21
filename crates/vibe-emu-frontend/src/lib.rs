@@ -1,5 +1,7 @@
 //! Platform-neutral application preferences and action semantics.
 //! This crate deliberately owns no windows, devices, or emulation hardware.
+pub mod firmware;
+
 use serde::{Deserialize, Serialize};
 
 /// Desktop workspaces share one emulation session.
@@ -156,7 +158,9 @@ impl SettingsCategory {
             Self::General => {
                 "theme appearance dark light focus pause status fullscreen speed fast forward fast-forward unlimited uncapped interface scale zoom background"
             }
-            Self::System => "model hardware revision boot rom reset reload cgb dmg sgb agb mgb",
+            Self::System => {
+                "model hardware revision boot rom startup firmware animation built-in skip bios reset reload cgb dmg sgb agb mgb"
+            }
             Self::Video => {
                 "palette color sampling filter border lcd scanlines sgb nearest blur bilinear"
             }

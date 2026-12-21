@@ -34,7 +34,9 @@ mod video;
 mod visual_tests;
 mod window_sizing;
 mod workspace;
-use vibe_emu_frontend::{Action, SettingsCategory as OptionsTab, Workspace};
+use vibe_emu_frontend::{
+    Action, SettingsCategory as OptionsTab, Workspace, firmware::BootFallback,
+};
 mod input_timing;
 use input_timing::{InputFrame, Speed};
 mod keybinds;
@@ -268,6 +270,10 @@ struct Args {
     #[arg(long, value_parser = ["dmg", "mgb", "sgb", "sgb2", "cgb", "cgb-sgb", "sgb-cgb", "cgb-sgb-border", "auto-cgb", "auto-sgb", "agb0", "agb"], conflicts_with_all = ["dmg", "cgb"])]
     model: Option<String>,
 
+    /// Start at the cartridge entry, ignoring all boot ROMs for this session.
+    #[arg(long, conflicts_with_all = ["bootrom", "sgb_bootrom"])]
+    skip_boot: bool,
+
     /// Run this boot ROM for the selected hardware.
     #[arg(long)]
     bootrom: Option<std::path::PathBuf>,
@@ -443,15 +449,34 @@ enum LinkCableState {
     Connected,
 }
 
+/// Command-line choices never overwrite the saved boot settings.
+#[derive(Clone, Default, PartialEq, Eq)]
+struct BootOverrides {
+    skip: bool,
+    game: Option<Vec<u8>>,
+    donor: Option<Vec<u8>>,
+}
+
+impl Args {
+    fn boot_fallback(&self, saved: BootFallback) -> BootFallback {
+        // Keep frame counts and PC-based scripts stable in headless mode.
+        if self.headless {
+            BootFallback::Skip
+        } else {
+            saved
+        }
+    }
+}
+
 #[derive(Clone, PartialEq, Eq)]
 struct LoadConfig {
     dmg_revision: u8,
     cgb_revision: u8,
     emulation_mode: EmulationMode,
     dmg_neutral: bool,
-    bootrom_override: Option<Vec<u8>>,
+    boot: BootOverrides,
+    boot_fallback: BootFallback,
     bootrom_paths: [Option<std::path::PathBuf>; 7],
-    sgb_bootrom_override: Option<Vec<u8>>,
 }
 
 fn configured_bootrom_data(
@@ -459,10 +484,13 @@ fn configured_bootrom_data(
     model: Model,
     donor: bool,
 ) -> Result<Option<Vec<u8>>, String> {
+    if config.boot.skip {
+        return Ok(None);
+    }
     let override_data = if donor {
-        &config.sgb_bootrom_override
+        &config.boot.donor
     } else {
-        &config.bootrom_override
+        &config.boot.game
     };
     let data = if let Some(data) = override_data {
         Some(data.clone())
@@ -484,8 +512,9 @@ fn configured_bootrom_data(
             })
             .transpose()?
     };
-    data.map(|bytes| vibe_emu_core::gameboy::normalize_boot_rom(model, bytes))
-        .transpose()
+    config
+        .boot_fallback
+        .resolve(model, data)
         .map_err(|error| error.to_string())
 }
 
@@ -999,9 +1028,8 @@ struct VibeEmuApp {
 
     // Options window state
     emulation_mode: EmulationMode,
-    bootrom_override: Option<Vec<u8>>,
+    boot: BootOverrides,
     bootrom_paths: [String; 7],
-    sgb_bootrom_override: Option<Vec<u8>>,
     dmg_neutral: bool,
     loading: Option<rom::Pending>,
     quit: rom::Quit,
@@ -1088,9 +1116,9 @@ impl VibeEmuApp {
             cgb_revision: _,
             emulation_mode,
             dmg_neutral,
-            bootrom_override,
+            boot,
+            boot_fallback: _,
             bootrom_paths,
-            sgb_bootrom_override,
         } = load_config;
 
         let audio_controls = Arc::new(audio::OutputControls::default());
@@ -1169,12 +1197,11 @@ impl VibeEmuApp {
             show_about: false,
             reader: None,
             emulation_mode,
-            bootrom_override,
+            boot,
             bootrom_paths: bootrom_paths.map(|p| {
                 p.map(|p| p.to_string_lossy().into_owned())
                     .unwrap_or_default()
             }),
-            sgb_bootrom_override,
             dmg_neutral,
             loading: None,
             problem: None,
@@ -1254,8 +1281,8 @@ impl VibeEmuApp {
             cgb_revision: self.ui_config.cgb_revision,
             emulation_mode: self.emulation_mode,
             dmg_neutral: self.dmg_neutral,
-            bootrom_override: self.bootrom_override.clone(),
-            sgb_bootrom_override: self.sgb_bootrom_override.clone(),
+            boot: self.boot.clone(),
+            boot_fallback: self.ui_config.boot_fallback,
             bootrom_paths: self.ui_config.bootrom_paths(),
         }
     }
@@ -1700,8 +1727,12 @@ fn main() {
         cgb_revision: ui_config.cgb_revision,
         emulation_mode,
         dmg_neutral: args.dmg_neutral,
-        bootrom_override: read_override(&args.bootrom),
-        sgb_bootrom_override: read_override(&args.sgb_bootrom),
+        boot: BootOverrides {
+            skip: args.skip_boot,
+            game: read_override(&args.bootrom),
+            donor: read_override(&args.sgb_bootrom),
+        },
+        boot_fallback: args.boot_fallback(ui_config.boot_fallback),
         bootrom_paths: ui_config.bootrom_paths(),
     };
 
@@ -2003,6 +2034,25 @@ mod tests {
     }
 
     #[test]
+    fn headless_and_skip_boot_keep_startup_explicit() {
+        use super::*;
+        let saved = UiConfig::default().boot_fallback;
+        let args = Args::try_parse_from(["vibeemu"]).unwrap();
+        assert_eq!(args.boot_fallback(saved), BootFallback::BuiltIn);
+        assert_eq!(args.boot_fallback(BootFallback::Skip), BootFallback::Skip);
+        let headless = Args::try_parse_from(["vibeemu", "--headless", "demo.gb"]).unwrap();
+        assert_eq!(headless.boot_fallback(saved), BootFallback::Skip);
+        assert!(
+            Args::try_parse_from(["vibeemu", "--skip-boot"])
+                .unwrap()
+                .skip_boot
+        );
+        for flag in ["--bootrom", "--sgb-bootrom"] {
+            assert!(Args::try_parse_from(["vibeemu", "--skip-boot", flag, "rom.bin"]).is_err());
+        }
+    }
+
+    #[test]
     fn bootrom_selection_and_hybrid_load_paths() {
         use super::*;
         let profile = test_profile();
@@ -2018,8 +2068,8 @@ mod tests {
             cgb_revision: 5,
             emulation_mode: EmulationMode::ForceDmg,
             dmg_neutral: false,
-            bootrom_override: None,
-            sgb_bootrom_override: None,
+            boot: BootOverrides::default(),
+            boot_fallback: BootFallback::BuiltIn,
             bootrom_paths: paths,
         };
         for (mode, (label, model)) in [
@@ -2057,14 +2107,14 @@ mod tests {
                 .unwrap()
                 .command_host
         );
-        config.bootrom_override = Some(vec![0xa5; 0x800]);
+        config.boot.game = Some(vec![0xa5; 0x800]);
         let data = configured_bootrom_data(&config, Model::from_cgb_flag(true), false)
             .unwrap()
             .unwrap();
         assert_eq!(data.len(), 0x900);
         assert_eq!(data[0x100], 0);
         assert_eq!(data[0x200], 0xa5);
-        config.sgb_bootrom_override = Some(vec![0x37; 0x100]);
+        config.boot.donor = Some(vec![0x37; 0x100]);
         assert_eq!(
             configured_bootrom_data(&config, Model::Sgb, true)
                 .unwrap()
@@ -2072,11 +2122,23 @@ mod tests {
             0x37
         );
         assert!(configured_bootrom_data(&config, Model::Sgb, false).is_err());
-        config.bootrom_override = None;
-        config.sgb_bootrom_override = None;
+        config.boot.game = None;
+        config.boot.donor = None;
         config.bootrom_paths[2] = Some(directory.join("missing.bin"));
         assert!(configured_bootrom_data(&config, Model::Sgb, true).is_err());
         config.emulation_mode = EmulationMode::CgbInitialSgbBorder;
+        config.boot.skip = true;
+        assert!(
+            configured_bootrom_data(&config, Model::Sgb, true)
+                .unwrap()
+                .is_none()
+        );
+        assert!(
+            configured_bootrom_data(&config, Model::Mgb, false)
+                .unwrap()
+                .is_none()
+        );
+        config.boot.skip = false;
         // No SGB header: an unrelated missing donor ROM must not block CGB play.
         let gb = create_machine(Some(Cartridge::from_bytes(vec![0; 0x8000])), &config).unwrap();
         assert!(gb.inspect().sgb().is_none());

@@ -110,6 +110,14 @@ Use Emulation > System & Boot to choose a model and boot ROM. If a game
 is open, save your progress first and choose Apply and reload ROM.
 Discard changes returns to the settings the game started with.
 
+A file you choose for a model takes priority. For empty slots, choose
+Built-in vibeEmu ROM to see the sunset or Skip boot to start immediately.
+Older profiles keep Skip boot. If a save state needs different firmware,
+restore the setting you used when you made it.
+
+For a monochrome game on Color or Advance, hold a direction during the
+built-in sunset to preview a palette. Add A or B for more colors.
+
 ### Connecting devices
 
 Open Tools > Peripherals to select a serial device. For a network link,

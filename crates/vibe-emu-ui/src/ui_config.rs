@@ -1,6 +1,13 @@
 use log::warn;
 use serde::{Deserialize, Serialize};
 use std::path::PathBuf;
+use vibe_emu_frontend::firmware::BootFallback;
+
+// Older profiles skipped startup when no file was configured. Keep the
+// same firmware identity so their existing save states still load.
+fn legacy_boot_fallback() -> BootFallback {
+    BootFallback::Skip
+}
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, Default)]
 #[serde(rename_all = "kebab-case")]
@@ -173,6 +180,8 @@ pub struct UiConfig {
     pub preferences: vibe_emu_frontend::Preferences,
     pub pinned_roms: Vec<PathBuf>,
     pub screenshot_directory: Option<PathBuf>,
+    #[serde(default = "legacy_boot_fallback")]
+    pub boot_fallback: BootFallback,
     pub dmg_bootrom_path: Option<PathBuf>,
     pub cgb_bootrom_path: Option<PathBuf>,
     pub mgb_bootrom_path: Option<PathBuf>,
@@ -202,6 +211,7 @@ impl Default for UiConfig {
             preferences: vibe_emu_frontend::Preferences::default(),
             pinned_roms: Vec::new(),
             screenshot_directory: None,
+            boot_fallback: BootFallback::BuiltIn,
             dmg_bootrom_path: None,
             cgb_bootrom_path: None,
             mgb_bootrom_path: None,
@@ -345,6 +355,9 @@ mod tests {
         assert_eq!(cfg.preferences.volume, 100);
         assert!(cfg.dmg_palette.is_none());
         assert!(cfg.show_sgb_border);
+        assert_eq!(cfg.boot_fallback, BootFallback::Skip);
+        assert_eq!(UiConfig::default().boot_fallback, BootFallback::BuiltIn);
+        cfg.boot_fallback = BootFallback::BuiltIn;
         assert_eq!(cfg.bootrom_paths()[4], Some(PathBuf::from("old-cgb.bin")));
         assert!(cfg.sgb_bootrom_path.is_none());
         let paths = BOOT_MODELS.map(|(label, _)| Some(PathBuf::from(format!("{label}.bin"))));
@@ -353,6 +366,7 @@ mod tests {
         cfg.show_sgb_border = false;
         let restored: UiConfig = toml::from_str(&toml::to_string(&cfg).unwrap()).unwrap();
         assert_eq!(restored.bootrom_paths(), paths);
+        assert_eq!(restored.boot_fallback, BootFallback::BuiltIn);
         assert_eq!(restored.emulation_mode, cfg.emulation_mode);
         assert!(!restored.show_sgb_border);
     }
