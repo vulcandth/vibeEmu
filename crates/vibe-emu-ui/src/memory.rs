@@ -223,9 +223,8 @@ impl VibeEmuApp {
                 );
             } else if ui.available_rect_before_wrap().width() > 80.0
                 && let Some((label, offset)) = self.debugger_state.symbols().and_then(|sym| {
-                    sym.nearest_label_for(self.bank_for_address(addr, snapshot), addr)
+                    sym.nearest_mapped_label(snapshot, addr)
                 })
-                && (addr - offset) / 0x1000 == addr / 0x1000
             {
                 let name = if offset == 0 {
                     label.to_owned()
@@ -532,37 +531,20 @@ impl VibeEmuApp {
             return None;
         }
 
-        // Try parsing as bank:address format (e.g., 00:c000 or 05:4200)
-        if let Some((bank_str, addr_str)) = trimmed.split_once(':')
-            && let (Some(bank), Some(addr)) = (
-                ui::address::hex_word(bank_str),
-                ui::address::address(addr_str),
-            )
-        {
-            // The bytes shown belong to the CPU's active mapping.
-            if bank != self.bank_for_address(addr, snapshot) {
-                self.memory.error = Some("The memory viewer shows the currently mapped bank. Select an address in that bank.".into());
-                return None;
-            }
-            return Some(addr);
-        }
-
         if let Some(addr) = ui::address::address(trimmed) {
             return Some(addr);
         }
-
-        // Try symbol lookup
-        if let Some(sym) = self.debugger_state.symbols()
-            && let Some((bank, addr)) = sym.lookup_name(trimmed)
-        {
-            if bank != self.bank_for_address(addr, snapshot) {
-                self.memory.error = Some(format!("Bank {bank:02X} is not mapped at ${addr:04X}."));
-                return None;
-            }
-            return Some(addr);
+        let (bank, addr) = if let Some((bank, addr)) = trimmed.split_once(':') {
+            (ui::address::hex_word(bank)?, ui::address::address(addr)?)
+        } else {
+            self.debugger_state.lookup_symbol(trimmed)?
+        };
+        if snapshot.symbol_banks(addr).any(|mapped| mapped == bank) {
+            Some(addr)
+        } else {
+            self.memory.error = Some(format!("Bank {bank:02X} is not mapped at ${addr:04X}."));
+            None
         }
-
-        None
     }
 
     fn mem_region_prefix(&self, addr: u16, snapshot: &UiSnapshot) -> String {
@@ -586,18 +568,6 @@ impl VibeEmuApp {
             0xFF00..=0xFF7F => "I/O ".to_string(),
             0xFF80..=0xFFFE => "HRAM".to_string(),
             0xFFFF => "IE  ".to_string(),
-        }
-    }
-
-    fn bank_for_address(&self, addr: u16, snapshot: &UiSnapshot) -> u16 {
-        match addr {
-            0x0000..=0x3FFF => snapshot.debugger.lower_rom_bank,
-            0x4000..=0x7FFF => snapshot.debugger.active_rom_bank,
-            0x8000..=0x9FFF => snapshot.debugger.vram_bank.into(),
-            0xA000..=0xBFFF => snapshot.debugger.sram_bank.into(),
-            0xC000..=0xCFFF => 0,
-            0xD000..=0xDFFF => snapshot.debugger.wram_bank.into(),
-            _ => 0,
         }
     }
 }

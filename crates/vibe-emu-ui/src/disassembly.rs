@@ -14,8 +14,7 @@ fn symbolicate(
 ) {
     if let Some(addr) = target {
         let literal = format!("${addr:04X}");
-        if let Some(label) = debugger.first_label_for_mapping(snapshot.breakpoint_bank(addr), addr)
-        {
+        if let Some(label) = debugger.mapped_label(snapshot, addr) {
             *text = text.replace(&literal, label);
         } else if let Some(port) = ui::ports::name(addr) {
             *text = text.replace(&literal, &format!("r{port}"));
@@ -283,7 +282,7 @@ impl VibeEmuApp {
                 if label_row {
                     let name = self
                         .debugger_state
-                        .first_label_for_mapping(bp.bank, addr)
+                        .mapped_label(snapshot, addr)
                         .unwrap_or_default();
                     let (short_name, local) = label_name(name);
                     ui.horizontal(|ui| {

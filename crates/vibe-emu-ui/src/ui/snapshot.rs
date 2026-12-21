@@ -167,6 +167,25 @@ impl UiSnapshot {
         }
     }
 
+    /// RGBDS usually identifies $D000–DFFF as WRAMX, banks 1–7.
+    /// With rgblink -w, WRAM0 spans the full 8 KiB and uses bank 0
+    /// for the upper half too. Accept that alias only in physical bank 1.
+    /// Prefer the physical bank when a file has both spellings.
+    pub fn symbol_banks(&self, addr: u16) -> impl Iterator<Item = u16> {
+        let bank = match self.breakpoint_bank(addr) {
+            BankMatch::Boot => None,
+            BankMatch::Rom(bank) => Some(bank),
+            BankMatch::Any => Some(match addr {
+                0x8000..=0x9fff => self.debugger.vram_bank.into(),
+                0xa000..=0xbfff => self.debugger.sram_bank.into(),
+                0xd000..=0xdfff => self.debugger.wram_bank.max(1).into(),
+                _ => 0,
+            }),
+        };
+        let unbanked = bank == Some(1) && matches!(addr, 0xd000..=0xdfff);
+        bank.into_iter().chain(unbanked.then_some(0))
+    }
+
     pub fn rom_range_bank(&self, start: u16, end: u16) -> Option<u16> {
         if start > end || (start >> 14) != (end >> 14) {
             return None;

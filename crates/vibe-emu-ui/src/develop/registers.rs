@@ -131,7 +131,7 @@ impl VibeEmuApp {
                     };
                     let name = self
                         .debugger_state
-                        .first_label_for_mapping(point.bank, val)
+                        .mapped_label(snapshot, val)
                         .unwrap_or("");
                     let text = format!("{addr:04X}: {val:04X}  {name}");
                     let response = ui.add(
