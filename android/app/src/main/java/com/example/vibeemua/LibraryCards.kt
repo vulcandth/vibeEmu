@@ -67,11 +67,11 @@ internal fun FeaturedGame(
                         onClickLabel = label, onClick = play))
                 }) {
                     Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                        Text(if (demo) "INCLUDED GAME" else "LAST PLAYED", color = Sky,
+                        Text(if (demo) "DEMO ROM" else "LAST PLAYED", color = Sky,
                             style = MaterialTheme.typography.labelSmall)
                         Text(name, Modifier.clickable(role = Role.Button, onClickLabel = label, onClick = play),
                             maxLines = 3, overflow = TextOverflow.Ellipsis, style = MaterialTheme.typography.headlineSmall)
-                        Text(if (demo) "Steer a kitten’s balloon over the coast." else playedAt(game.lastPlayedMillis),
+                        Text(if (demo) "Fly with the D-pad." else playedAt(game.lastPlayedMillis),
                             style = MaterialTheme.typography.bodyMedium, color = Color(0xFFC8D4E5))
                     }
                 }
@@ -118,7 +118,6 @@ internal fun LibraryRow(
 
 @Composable
 internal fun FavoriteButton(game: GameInstance, favorite: () -> Unit) {
-    ToolButton(if (game.favorite) Icons.Default.Favorite else Icons.Default.FavoriteBorder,
-        if (game.favorite) "Remove from favorites" else "Add to favorites", favorite,
-        tint = if (game.favorite) MaterialTheme.colorScheme.secondary else MaterialTheme.colorScheme.onSurfaceVariant)
+    FavoriteButton(game.favorite, if (game.favorite) "Remove from favorites" else "Add to favorites",
+        enabled = true, toggle = favorite)
 }

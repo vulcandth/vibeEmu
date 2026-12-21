@@ -35,7 +35,6 @@ internal fun AboutMenuScreen(
                 Image(painterResource(R.mipmap.ic_launcher_foreground), null, Modifier.size(60.dp))
                 Column {
                     Text("vibeEmu ${BuildConfig.VERSION_NAME}", style = MaterialTheme.typography.headlineSmall)
-                    Note("Game Boy and Game Boy Color for Android")
                 }
             }
             SectionTitle("A note from Vulcandth")
@@ -60,11 +59,12 @@ internal fun AboutMenuScreen(
             }
             SectionTitle("Playing a game")
             Panel {
-                ItemRow("Library", detail = "Add a .gb or .gbc file or try Cloudrise. Open a game’s details to rename it, move a battery save or change the ROM.")
-                ItemRow("Controls", detail = "Slide between directions or press two buttons at once. Adjust the layout and test your controls in Settings.")
-                ItemRow("Fast-forward", detail = "Hold the speed button for a burst, or tap it to stay in fast-forward. Tap again to return to normal speed.")
-                ItemRow("Pause", detail = "Tap pause or press Back for save states, screenshots and settings. Returning to the library ends the session.")
-                ItemRow("Saves", detail = "Each game has its own battery save. Save states are separate snapshots. Use an in-game save before changing hardware or connecting an accessory.")
+                ItemRow("Library", detail = "Add a .gb or .gbc file. Open Game details to rename it, transfer saves or change the ROM.")
+                ItemRow("Controls", detail = "Adjust the layout and test buttons in Settings → Controls.")
+                ItemRow("Fast-forward", detail = "Tap to toggle or hold for a burst.")
+                ItemRow("Pause", detail = "Press Back to pause. Returning to the library ends the session.")
+                ItemRow("Saves", detail = "Each game has its own battery save. Save in the game before changing hardware or connecting an accessory.")
+                ItemRow("Printing", detail = "Turn on Game Boy Printer in Print gallery, then print from the game. In the demo ROM, press A.")
             }
             SectionTitle("Community")
             Panel {

@@ -28,6 +28,7 @@ internal fun LibraryScreen(
     settings: () -> Unit,
     about: () -> Unit,
     notify: (String) -> Unit,
+    prints: () -> Unit = {},
 ) {
     val browser = rememberSaveableStateHolder()
     var selectedId by rememberSaveable { mutableStateOf<String?>(null) }
@@ -85,7 +86,7 @@ internal fun LibraryScreen(
             }
         } else if (games != null) {
             browser.SaveableStateProvider("games") {
-                LibraryBrowser(games, model.repository, settings, about,
+                LibraryBrowser(games, model.repository, settings, about, prints,
                     { choose(LibraryAction.Add) }, model::runDemo, ::play, model::favorite) {
                     selectedId = it.id
                 }
@@ -115,6 +116,7 @@ private fun LibraryBrowser(
     repository: GameInstancesRepository,
     settings: () -> Unit,
     about: () -> Unit,
+    prints: () -> Unit,
     add: () -> Unit,
     demo: () -> Unit,
     play: (GameInstance) -> Unit,
@@ -138,6 +140,7 @@ private fun LibraryBrowser(
             Image(painterResource(R.mipmap.ic_launcher_foreground), null, Modifier.size(35.dp))
             Text("vibeEmu", Modifier.weight(1f).padding(start = 10.dp),
                 style = MaterialTheme.typography.titleLarge, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            ToolButton(PlayerIcons.Printer, "Print gallery", prints)
             ToolButton(Icons.Default.Info, "Help and about", about)
             ToolButton(Icons.Default.Settings, "Settings", settings)
         }
@@ -171,7 +174,7 @@ private fun LibraryBrowser(
                     Panel {
                         Column(Modifier.padding(20.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
                             Text("Add your first game", style = MaterialTheme.typography.titleLarge)
-                            Note("Choose a .gb or .gbc file. Each copy gets its own saves, so you can keep several playthroughs.")
+                            Note("Each copy has its own saves.")
                             Button(add, Modifier.fillMaxWidth().heightIn(min = 48.dp), shape = itemShape) {
                                 Icon(Icons.Default.Add, null)
                                 Spacer(Modifier.width(6.dp))
@@ -225,9 +228,6 @@ private fun SortControls(order: LibraryOrder, select: (LibraryOrder) -> Unit, st
                 }
             }
         }
-        IconToggleButton(checked = stars, onCheckedChange = { favorite() }) {
-            Icon(if (stars) Icons.Default.Favorite else Icons.Default.FavoriteBorder, "Favorites only",
-                tint = if (stars) MaterialTheme.colorScheme.secondary else LocalContentColor.current)
-        }
+        FavoriteButton(stars, "Favorites only", true, favorite)
     }
 }

@@ -21,6 +21,65 @@ fn rom(cgb: bool, sgb: bool) -> Vec<u8> {
 }
 
 #[test]
+fn printer_collects_a_demo_picture_and_releases_the_serial_port() {
+    use vibe_emu_core::gameboy::Button;
+    use vibe_emu_frontend::prints::Album;
+
+    let root = std::env::temp_dir().join(format!("vibe-prints-{}", std::process::id()));
+    let album = Album::new(root.join("prints"));
+    let mut handle = EmulatorHandle::new(EmulationMode::ForceCgb);
+    assert!(!handle.enable_printer(album.clone()));
+    assert!(handle.load_rom(include_bytes!("../../../examples/cloudrise/Cloudrise.gb").to_vec()));
+    std::fs::create_dir(&root).unwrap();
+    assert!(handle.enable_printer(album.clone()));
+    assert!(!handle.start_link(true, "", 5000));
+    assert!(!handle.enable_mobile_adapter(root.join("unused.cfg"), MobileSettings::default()));
+    assert!(!handle.load_rom(Vec::new()));
+    for op in 0..=4 {
+        assert_eq!(handle.state_operation(&root, op, 11, &root)["ok"], false);
+    }
+    assert!(handle.save());
+    for frame in 0..800 {
+        handle.set_input(
+            Buttons::default()
+                .with(Button::A, (50..53).contains(&frame))
+                .active_low(),
+        );
+        handle.advance_frame();
+    }
+    let events = handle.printer.as_ref().unwrap().clone();
+    handle.reset();
+    assert!(!handle.peripheral_attached());
+    let id = events.take().unwrap().unwrap();
+    let key = i64::try_from(id).unwrap();
+    let rows = prints::update(&album, 0, 0).unwrap();
+    assert_eq!(rows["items"][0]["id"], id);
+    assert_eq!(rows["items"][0]["favorite"], false);
+    let pixels = album.pixels(id).unwrap();
+    assert_eq!(pixels.len(), 160 * 144);
+    assert!([0, 85, 170, 255].iter().all(|color| pixels.contains(color)));
+    assert_eq!(
+        prints::update(&album, 1, key).unwrap()["items"][0]["favorite"],
+        true
+    );
+    assert_eq!(
+        prints::update(&album, 2, key).unwrap()["items"][0]["favorite"],
+        false
+    );
+    assert!(prints::update(&album, 3, -1).is_err());
+    assert!(prints::update(&album, 42, key).is_err());
+    assert_eq!(
+        prints::update(&album, 3, key).unwrap()["items"],
+        serde_json::json!([])
+    );
+    assert!(handle.enable_printer(album));
+    assert!(handle.load_rom(rom(true, false)));
+    assert!(!handle.peripheral_attached());
+    assert_eq!(handle.state_operation(&root, 1, 11, &root)["ok"], true);
+    std::fs::remove_dir_all(root).unwrap();
+}
+
+#[test]
 fn network_sessions_reserve_the_port_and_end_only_on_successful_game_changes() {
     let mut handle = EmulatorHandle::new(EmulationMode::Auto);
     assert!(!handle.start_link(true, "", 5000));
@@ -35,6 +94,7 @@ fn network_sessions_reserve_the_port_and_end_only_on_successful_game_changes() {
         );
         assert!(!handle.start_link(false, "127.0.0.1", 5000));
         assert!(!handle.enable_mobile_adapter(root.join("unused.cfg"), MobileSettings::default()));
+        assert!(!handle.enable_printer(vibe_emu_frontend::prints::Album::new(root.clone())));
         handle.disable_mobile_adapter();
         assert!(!handle.load_rom(vec![]));
         assert!(handle.poll_link(true).in_use());

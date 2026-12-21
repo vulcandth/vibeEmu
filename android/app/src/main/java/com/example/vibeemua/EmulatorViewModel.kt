@@ -10,7 +10,7 @@ import java.io.File
 import java.util.concurrent.Executors
 
 internal enum class Destination {
-    Library, Play, Pause, States, Screenshot, Settings, About, Licenses, Notices,
+    Library, Play, Pause, States, Screenshot, Prints, Settings, About, Licenses, Notices,
 }
 
 /** One loaded game per Activity task. The emulator, file jobs and navigation
@@ -40,9 +40,7 @@ class EmulatorViewModel(application: Application) : AndroidViewModel(application
     internal val display = PlayerDisplay()
     // Null represents a detached port. Editing endpoints while detached
     // should never launch a native operation.
-    private var appliedAdapter: MobileSettings? = null
-    private val requestedAdapter: MobileSettings?
-        get() = options.mobile.takeIf { options.serialPeripheral == SerialPeripheral.MobileAdapterGb }
+    private var appliedDevice: Attachment? = null
 
     private fun readSettings(): MachineProfile {
         val defaults = prefs.load()
@@ -93,28 +91,26 @@ class EmulatorViewModel(application: Application) : AndroidViewModel(application
         if (!emulator.isReady()) return
         if (current.dmgPalette != previous?.dmgPalette) emulator.setDmgPalette(current.dmgPalette)
         if (current.showSgbBorder != previous?.showSgbBorder) emulator.setShowBorder(current.showSgbBorder)
-        if (requestedAdapter != appliedAdapter) worker()
+        if (options.attachment != appliedDevice) worker()
     }
 
     /** Keep the worker busy until the native port matches the latest choice.
      * Re-read the request on the main thread after every suspension. */
-    private suspend fun syncAdapter() {
+    private suspend fun syncPeripheral() {
         while (emulator.isReady()) {
-            val target = requestedAdapter
-            if (appliedAdapter == target) return
+            val target = options.attachment
+            if (appliedDevice == target) return
             if (target != null && link.status.active) link.disconnect()
-            val connected = withContext(emuDispatcher) {
-                val path = File(app.filesDir, "mobile_adapter.cfg").absolutePath
-                val ok = target != null && emulator.enableMobileAdapter(path, target)
-                if (!ok) emulator.disableMobileAdapter()
-                ok
-            }
-            appliedAdapter = if (connected) target else null
-            if (target != null && !connected && target == requestedAdapter) {
+            val connected = withContext(emuDispatcher) { emulator.attach(target, app.filesDir) }
+            appliedDevice = if (connected) target else null
+            if (target != null && !connected && target == options.attachment) {
                 // A superseded failure must not erase a newer selection.
                 machine = machine.copy(options = options.copy(serialPeripheral = SerialPeripheral.None))
                 prefs.save(options)
-                error = "Could not connect the Mobile Adapter. Check the IP addresses and ports."
+                error = when (target) {
+                    Attachment.Printer -> "Could not open the print folder. Check available storage."
+                    is Attachment.Mobile -> "Could not connect the Mobile Adapter. Check the IP addresses and ports."
+                }
             }
         }
     }
@@ -125,7 +121,7 @@ class EmulatorViewModel(application: Application) : AndroidViewModel(application
         viewModelScope.launch {
             try {
                 action()
-                syncAdapter()
+                syncPeripheral()
             }
             catch (cancel: CancellationException) { throw cancel }
             catch (e: Exception) { error = e.message ?: "Could not complete this action." }
@@ -135,9 +131,9 @@ class EmulatorViewModel(application: Application) : AndroidViewModel(application
 
     internal fun startLink(listen: Boolean, endpoint: LinkEndpoint) {
         if (!emulator.isReady() || states.busy || states.prepared != null || states.document != null ||
-            requestedAdapter != null || link.status.active) return
+            options.attachment != null || link.status.active) return
         worker {
-            store(options.copy(link = endpoint))
+            store(options.copy(link = endpoint, serialPeripheral = SerialPeripheral.LinkCable))
             link.start(listen, endpoint)
         }
     }
@@ -154,7 +150,7 @@ class EmulatorViewModel(application: Application) : AndroidViewModel(application
         game = next.instance
         boost = false
         machine = machine.copy(pending = false)
-        appliedAdapter = null
+        appliedDevice = null
         applyRuntimeOptions()
         page = Destination.Play
         states.consumeLaunch()
@@ -164,12 +160,13 @@ class EmulatorViewModel(application: Application) : AndroidViewModel(application
         link.forget()
         game = null
         boost = false
-        appliedAdapter = null
+        appliedDevice = null
         page = Destination.Library
     }
 
     fun reset() = worker {
         withContext(emuDispatcher) { emulator.reset() }
+        if (appliedDevice == Attachment.Printer) appliedDevice = null
         link.forget()
         boost = false
         page = Destination.Play

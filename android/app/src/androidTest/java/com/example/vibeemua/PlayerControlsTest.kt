@@ -16,6 +16,19 @@ import org.junit.Test
 class PlayerControlsTest {
     @get:Rule val ui = createComposeRule()
 
+    @Test fun longPrintPreviewKeepsAllRowsIncludingTheLastShortStrip() {
+        val roll = Bitmap.createBitmap(160, 4608, Bitmap.Config.ARGB_8888)
+        roll.setPixel(0, 2047, Color.RED)
+        roll.setPixel(0, 2048, Color.GREEN)
+        roll.setPixel(159, 4607, Color.BLUE)
+        val strips = roll.previewStrips()
+        assertEquals(listOf(2048, 2048, 512), strips.map { it.height })
+        assertEquals(Color.RED, strips.first().getPixel(0, 2047))
+        assertEquals(Color.GREEN, strips[1].getPixel(0, 0))
+        assertEquals(Color.BLUE, strips.last().getPixel(159, 511))
+        assertSame(strips.first(), strips.first().previewStrips().single())
+    }
+
     @Test fun editSwapResetAndTestTouchControlsWithoutOpeningAGame() {
         var options by mutableStateOf(AppOptions())
         ui.setContent {

@@ -9,11 +9,12 @@
 [![docs.rs](https://img.shields.io/docsrs/vibe-emu-core)](https://docs.rs/vibe-emu-core)
 
 A Game Boy and Game Boy Color emulator for desktop and Android, written in Rust.
-Both players support a [network link cable](docs/DESKTOP.md#network-link-cable)
-and [Mobile Adapter GB](docs/DESKTOP.md#mobile-adapter-gb). The desktop app
-also includes a [debugger](docs/DEBUGGER.md) and a [print gallery](docs/DESKTOP.md#game-boy-printer). The
-[emulation core](crates/vibe-emu-core/) works on its own with just the Rust
-standard library.
+Both players support [link play](docs/DESKTOP.md#network-link-cable),
+[Mobile Adapter GB](docs/DESKTOP.md#mobile-adapter-gb) and a
+[Game Boy Printer gallery](docs/DESKTOP.md#game-boy-printer).
+The desktop app also includes a [debugger](docs/DEBUGGER.md).
+The [emulation core](crates/vibe-emu-core/) runs on its own with just
+the Rust standard library.
 
 [Website](https://vulcandth.github.io/vibeEmu/) · [Download preview](https://github.com/vulcandth/vibeEmu/releases/tag/app-v0.0.1-preview.1) · [Build](BUILD.md) · [User guide](https://vulcandth.github.io/vibeEmu/guide/) · [Debugger](https://vulcandth.github.io/vibeEmu/debugger/) · [Rust API](https://docs.rs/vibe-emu-core/)
 

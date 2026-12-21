@@ -10,12 +10,14 @@ use jni::{
     Env, EnvUnowned, Outcome,
     errors::Result,
     objects::{JByteArray, JIntArray, JObject, JShortArray, JString},
-    sys::{jboolean, jint, jintArray, jlong, jobject, jstring},
+    sys::{jboolean, jbyteArray, jint, jintArray, jlong, jobject, jstring},
 };
 use std::{
     panic::{AssertUnwindSafe, catch_unwind},
     path::PathBuf,
 };
+
+use vibe_emu_frontend::prints::Album;
 
 fn protect<T: Default>(f: impl FnOnce() -> T) -> T {
     catch_unwind(AssertUnwindSafe(f)).unwrap_or_default()
@@ -278,12 +280,79 @@ pub extern "system" fn Java_com_example_vibeemua_NativeBridge_mobilePhoneNumber(
 }
 
 #[unsafe(no_mangle)]
-pub extern "system" fn Java_com_example_vibeemua_NativeBridge_disableMobileAdapter(
+pub extern "system" fn Java_com_example_vibeemua_NativeBridge_enablePrinter(
+    env: EnvUnowned,
+    _this: JObject,
+    handle: jlong,
+    folder: JString,
+) -> jboolean {
+    with_env_handle(env, handle, |env, h| {
+        Ok(h.enable_printer(print_album(env, folder)?))
+    })
+}
+
+#[unsafe(no_mangle)]
+pub extern "system" fn Java_com_example_vibeemua_NativeBridge_pollPrinter(
+    env: EnvUnowned,
+    _this: JObject,
+    handle: jlong,
+) -> jstring {
+    with_env_handle(env, handle, |env, h| {
+        let Some(event) = h.printer.as_ref().and_then(|p| p.take()) else {
+            return Ok(std::ptr::null_mut());
+        };
+        let text = match event {
+            Ok(_) => String::new(),
+            Err(reason) => reason,
+        };
+        Ok(env.new_string(text)?.into_raw())
+    })
+}
+
+fn print_album(env: &mut Env<'_>, folder: JString) -> Result<Album> {
+    let path = folder.mutf8_chars(env)?.to_str().into_owned();
+    Ok(Album::new(PathBuf::from(path)))
+}
+
+#[unsafe(no_mangle)]
+pub extern "system" fn Java_com_example_vibeemua_NativeBridge_printOperation(
+    env: EnvUnowned,
+    _this: JObject,
+    folder: JString,
+    operation: jint,
+    id: jlong,
+) -> jstring {
+    text_reply(env, |env| {
+        let album = print_album(env, folder)?;
+        let result = super::prints::update(&album, operation, id)
+            .unwrap_or_else(|error| serde_json::json!({ "error": error.to_string() }));
+        Ok(result.to_string())
+    })
+}
+
+#[unsafe(no_mangle)]
+pub extern "system" fn Java_com_example_vibeemua_NativeBridge_printPng(
+    env: EnvUnowned,
+    _this: JObject,
+    folder: JString,
+    id: jlong,
+) -> jbyteArray {
+    with_java(env, |env| {
+        let album = print_album(env, folder)?;
+        let Some(png) = u64::try_from(id).ok().and_then(|id| album.png(id).ok()) else {
+            return Ok(std::ptr::null_mut());
+        };
+        Ok(env.byte_array_from_slice(&png)?.into_raw())
+    })
+}
+
+#[unsafe(no_mangle)]
+pub extern "system" fn Java_com_example_vibeemua_NativeBridge_detachPeripheral(
     _env: EnvUnowned,
     _this: JObject,
     handle: jlong,
 ) {
-    with_handle(handle, EmulatorHandle::disable_mobile_adapter);
+    with_handle(handle, EmulatorHandle::detach_peripheral);
 }
 
 #[unsafe(no_mangle)]

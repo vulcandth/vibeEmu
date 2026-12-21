@@ -43,11 +43,11 @@ internal fun ControlSettings(options: AppOptions, update: (AppOptions) -> Unit, 
     val connected = controllers.withIndex().filter { it.value != "No controller" }
     SectionTitle("Controllers")
     if (connected.isEmpty()) {
-        Note("No gamepad connected. Pair one in Android settings or plug it in with USB.")
+        Note("No gamepad connected.")
     } else {
         Panel { connected.forEach { (index, name) -> ItemRow("Player ${index + 1}", detail = name) } }
     }
-    Note("The keyboard and touchscreen control player 1. Super Game Boy supports up to four gamepads. Other modes combine them for one player.")
+    Note("Super Game Boy supports four gamepads. Touch and keyboard control player 1.")
 }
 
 @Composable

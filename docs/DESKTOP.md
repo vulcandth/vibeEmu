@@ -171,7 +171,7 @@ copies and for builds without the adapter.
 
 Open **Settings → Peripherals**. For the serial device, choose
 **Mobile Adapter** on desktop. On [Android](ANDROID.md#mobile-adapter-gb),
-turn on **Use phone adapter**.
+choose **Mobile Adapter GB** in **Serial device**.
 Use the adapter with a game that supports it. Set the device color,
 metering, DNS servers, P2P port (default 1027) and optional relay.
 On desktop, choose **Apply and reconnect** after editing these settings.

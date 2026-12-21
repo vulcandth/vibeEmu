@@ -40,7 +40,7 @@ fn remove(id: i64) -> Option<Box<EmulatorHandle>> {
 
 pub(super) fn destroy(id: i64) {
     if let Some(mut emulator) = remove(id) {
-        emulator.disable_mobile_adapter();
+        emulator.detach_peripheral();
         emulator.save();
     }
 }
@@ -49,7 +49,7 @@ pub(super) fn discard(id: i64) {
     // A canceled or already flushed machine must not write to the cartridge
     // file again. A live connection still needs its normal shutdown.
     if let Some(mut emulator) = remove(id) {
-        emulator.disable_mobile_adapter();
+        emulator.detach_peripheral();
     }
 }
 

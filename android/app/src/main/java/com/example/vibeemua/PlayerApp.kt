@@ -51,6 +51,19 @@ internal fun PlayerApp(
     var notice by remember { mutableStateOf<PlayerNotice?>(null) }
     val snackbar = remember(page) { SnackbarHostState() }
     fun notify(message: String) { notice = PlayerNotice(vm.page, message) }
+    var printRevision by remember { mutableLongStateOf(0) }
+    if (game != null && options.serialPeripheral == SerialPeripheral.Printer && foregroundSession != null) {
+        LaunchedEffect(game.id, foregroundSession) {
+            while (isActive) {
+                delay(400)
+                val error = withContext(vm.emuDispatcher) { vm.emulator.pollPrinter() } ?: continue
+                if (error.isEmpty()) {
+                    printRevision++
+                    if (vm.page == Destination.Play) notify("Print saved")
+                } else vm.error = "Could not save print. $error"
+            }
+        }
+    }
     LaunchedEffect(link.notice) {
         link.notice?.let {
             if (vm.page == Destination.Play || vm.page == Destination.Pause) notify(it)
@@ -121,7 +134,7 @@ internal fun PlayerApp(
             Box(Modifier.fillMaxSize().windowInsetsPadding(insets), contentAlignment = Alignment.TopCenter) {
                 when (page) {
                     Destination.Library -> LibraryScreen(library, vm::open,
-                        vm::showSettings, { vm.page = Destination.About }, ::notify)
+                        vm::showSettings, { vm.page = Destination.About }, ::notify) { vm.page = Destination.Prints }
                     Destination.Play -> if (game != null) {
                         PlayerLayout(game.nickname, vm.display.dimensions, touch, options.touch, controls, active,
                             ::pause, boost, { vm.boost = it }, if (options.showSpeed || boost) vm.display.speed else null) {
@@ -137,6 +150,7 @@ internal fun PlayerApp(
                     Destination.Pause -> if (game != null) PauseScreen(vm, game, ::resume)
                     Destination.States -> SaveStatesScreen(states, game?.nickname ?: "game") { vm.page = Destination.Pause }
                     Destination.Screenshot -> CaptureScreen(vm, ::parent, ::notify)
+                    Destination.Prints -> PrintGallery(vm, printRevision, ::parent, ::notify)
                     Destination.Settings -> {
                         OptionsScreen(options, vm::changeOptions, ::parent, controllers, game != null && ready,
                             onReload = { game?.let(vm::open) }, mobilePhoneNumber = vm.emulator::mobilePhoneNumber,

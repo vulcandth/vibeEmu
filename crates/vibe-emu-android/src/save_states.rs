@@ -32,6 +32,11 @@ impl EmulatorHandle {
                     "Disconnect the link cable before using save states.",
                 ));
             }
+            if self.peripheral_attached() {
+                return Err(std::io::Error::other(
+                    "Disconnect the serial device before using save states.",
+                ));
+            }
             if operation == 0 {
                 match std::fs::metadata(root) {
                     Ok(metadata) if !metadata.is_dir() => {

@@ -30,7 +30,7 @@ private enum class OptionsPage(
     Audio("Audio", "Volume and stereo output", PlayerIcons.Sound, "sound mono mute"),
     System("System & Boot", "Hardware model and startup ROMs", PlayerIcons.Hardware,
         "dmg mgb agb cgb gbc sgb bios boot revision hybrid reload"),
-    Serial("Peripherals", "Link cable and Mobile Adapter GB", PlayerIcons.Cable, "serial phone relay dns network host port bgb listen connect unmetered"),
+    Serial("Peripherals", "Printer, link cable and Mobile Adapter GB", PlayerIcons.Cable, "serial print gallery phone relay dns network host port bgb listen connect unmetered"),
 }
 
 @Composable
