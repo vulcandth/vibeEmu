@@ -46,6 +46,7 @@ enum View {
     Debugger,
     Settings,
     States,
+    Prints,
     About,
     Reader,
 }
@@ -111,6 +112,7 @@ impl Desktop {
             profile.path().join("mobile.config"),
             Default::default(),
         );
+        app.gallery = print_gallery::Gallery::new(profile.path().join("prints"));
         app.ui_config.boot_fallback = BootFallback::Skip;
         app.develop_layout.reset();
         // Keep glyph metrics independent of what is installed on the runner.
@@ -177,6 +179,9 @@ impl Desktop {
                     app.states.contents(ui, true, false);
                 });
             }
+            View::Prints => desktop::window::panel(ui, 12, |ui| {
+                app.gallery.contents(ui);
+            }),
             View::About => desktop::window::panel(ui, 12, |ui| app.draw_about_content(ui)),
             View::Reader => desktop::window::panel(ui, 12, |ui| {
                 app.reader.as_mut().unwrap().contents(ui);
@@ -473,11 +478,59 @@ impl Desktop {
         reason
     }
 
+    fn postcards(&mut self) {
+        use vibe_emu_core::gameboy::Button;
+        use vibe_emu_frontend::prints::Album;
+
+        let album = Album::new(self._profile.path().join("prints"));
+        // The debugger tour left active breakpoints and watchpoints.
+        // Start the flight as a player with a freshly opened cartridge.
+        *self.app.gb.lock().unwrap() = cloudrise(EmulationMode::ForceCgb).0;
+        self.app.serial_peripheral = SerialPeripheral::Printer;
+        self.app.activate_serial_peripheral();
+        assert!(self.app.gallery.attached());
+        assert!(!self.app.action_enabled(Action::QuickLoad));
+        {
+            let mut gb = self.app.gb.lock().unwrap();
+            let mut advance = |button, frames| {
+                gb.set_buttons(Player::One, button);
+                for _ in 0..frames {
+                    run_headless_frame(&mut gb).unwrap();
+                }
+            };
+            let none = Buttons::default();
+            for (dir, n) in [(Button::Left, 43), (Button::Right, 80), (Button::Left, 37)] {
+                advance(none.with(dir, true), n);
+                advance(none.with(Button::A, true), 3);
+                advance(none, 740);
+            }
+        }
+        self.app.disconnect_serial_peripheral();
+        self.app.serial_peripheral = SerialPeripheral::None;
+        assert!(self.app.action_enabled(Action::QuickLoad));
+        let list = album.entries().unwrap();
+        assert_eq!(list.len(), 3);
+        let mut last = None;
+        for (i, entry) in list.iter().enumerate() {
+            let pixels = album.pixels(entry.id).unwrap();
+            assert_eq!(pixels.len(), 160 * 144);
+            assert!([0, 85, 170, 255].iter().all(|shade| pixels.contains(shade)));
+            assert_ne!(last.as_ref(), Some(&pixels));
+            last = Some(pixels);
+            // Reproducible sample timestamps, even across time zones.
+            let stamp = 1_797_703_200_000_000 - i as u64 * 60_000_000;
+            std::fs::rename(album.path(entry.id), album.path(stamp)).unwrap();
+        }
+        self.app.gallery.open(&self.ctx);
+        self.view = View::Prints;
+        self.size = vec2(548.0, 708.0);
+        self.settle();
+    }
+
     fn slots(&mut self) {
         use vibe_emu_core::state_store::Slot;
         let (tx, rx) = mpsc::channel();
         self.app.states.pending = Some(rx);
-        let dots = self.app.gb.lock().unwrap().elapsed_dots();
         let rows = Slot::ALL
             .into_iter()
             .map(|slot| {
@@ -485,7 +538,7 @@ impl Desktop {
                 vibe_emu_frontend::states::SlotInfo {
                     slot,
                     description: if quick {
-                        format!("2026-12-19 18:00 UTC  ·  CGB-E  ·  {dots} dots")
+                        "2026-12-19 18:00 UTC  ·  CGB-E".into()
                     } else {
                         "Empty".into()
                     },

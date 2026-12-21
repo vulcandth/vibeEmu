@@ -41,6 +41,7 @@ const CURATED: &[&str] = &[
     "mobile-adapter",
     "link-cable",
     "save-states",
+    "print-gallery",
     "help-search",
     "about",
 ];

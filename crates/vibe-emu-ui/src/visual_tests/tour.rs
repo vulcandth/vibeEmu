@@ -394,6 +394,7 @@ pub(super) fn tour_with(mut screen: Desktop, mut take: impl FnMut(&mut Desktop, 
             "{label} moved"
         );
     }
+    screen.single_line("Unencrypted connection. Use a trusted network.");
     take(&mut screen, "link-cable");
     screen.app.serial_peripheral = SerialPeripheral::MobileAdapter;
     screen.settle();
@@ -438,8 +439,33 @@ pub(super) fn tour_with(mut screen: Desktop, mut take: impl FnMut(&mut Desktop, 
     screen.single_line("0 of 13 enabled");
     screen.slots();
     screen.label("Quick");
+    screen.single_line("Loading replaces in-game save data.");
+    screen.single_line("Undo load");
     take(&mut screen, "save-states");
 
+    screen.postcards();
+    screen.single_line("160 × 144 px");
+    screen.click("Favorite");
+    screen.single_line("Favorite");
+    take(&mut screen, "print-gallery");
+    screen.click("Older");
+    screen.single_line("2 / 3");
+    screen.click("Favorites");
+    screen.single_line("1 / 1");
+    screen.click("Delete…");
+    screen.label("Delete this print?");
+    screen.click("Cancel");
+    screen.label("Favorite");
+    screen.click("Delete…");
+    screen.click("Delete");
+    screen.label("No favorites yet");
+    screen.click("All prints");
+    screen.label("1 / 2");
+    screen.size = vec2(362.0, 334.0);
+    screen.settle();
+    for name in ["Refresh", "Export PNG…", "Peripherals…", "Close"] {
+        screen.single_line(name);
+    }
     screen.view = View::About;
     screen.size = vec2(504.0, 390.0);
     screen.app.dispatch_action(&screen.ctx, Action::About);
