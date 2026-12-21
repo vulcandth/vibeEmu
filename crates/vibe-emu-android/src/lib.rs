@@ -4,6 +4,7 @@ mod handles;
 #[allow(unsafe_code)] // Edition 2024 requires unsafe(no_mangle) on JNI exports.
 mod jni_bridge;
 mod library;
+mod prints;
 
 mod save_states;
 
@@ -48,6 +49,7 @@ struct EmulatorHandle {
     cable: network_link::Cable,
     link_clock: Option<network_link::Clock>,
     mobile: Option<Arc<Mutex<MobileAdapter>>>,
+    printer: Option<vibe_emu_frontend::prints::Notifications>,
     emulation_mode: EmulationMode,
     dmg_palette: Palette,
     boot_fallback: BootFallback,
@@ -68,6 +70,7 @@ impl EmulatorHandle {
             argb: vec![0; FB_PIXELS],
             state_previews: std::array::from_fn(|_| Vec::new()),
             mobile: None,
+            printer: None,
             cable: Default::default(),
             link_clock: None,
             emulation_mode,
@@ -80,7 +83,10 @@ impl EmulatorHandle {
     }
 
     fn start_link(&mut self, listen: bool, host: &str, port: u16) -> bool {
-        if self.gb.cartridge().is_none() || self.mobile.is_some() || self.cable.status().in_use() {
+        if self.gb.cartridge().is_none()
+            || self.peripheral_attached()
+            || self.cable.status().in_use()
+        {
             return false;
         }
         let Some(request) = network_link::Request::network(listen, host, port) else {
@@ -102,8 +108,17 @@ impl EmulatorHandle {
         self.cable.disconnect(&mut self.gb, &mut self.link_clock);
     }
 
+    fn peripheral_attached(&self) -> bool {
+        self.mobile.is_some() || self.printer.is_some()
+    }
+
+    fn detach_peripheral(&mut self) {
+        self.disable_printer();
+        self.disable_mobile_adapter();
+    }
+
     fn enable_mobile_adapter(&mut self, config_path: PathBuf, settings: MobileSettings) -> bool {
-        if self.cable.status().in_use() {
+        if self.printer.is_some() || self.cable.status().in_use() {
             return false;
         }
         let Ok(config) = settings.config() else {
@@ -147,6 +162,7 @@ impl EmulatorHandle {
             return false;
         };
         self.disconnect_link();
+        self.disable_printer();
         let port = self.gb.take_link();
         self.gb = startup.machine;
         self.audio = self.gb.enable_audio(44_100);
@@ -173,6 +189,8 @@ impl EmulatorHandle {
 
     fn reset(&mut self) {
         self.disconnect_link();
+        // Start with fresh paper on reset. The player reapplies its device.
+        self.disable_printer();
         if self.gb.has_boot_rom() {
             self.gb.reset_power_on();
         } else {
