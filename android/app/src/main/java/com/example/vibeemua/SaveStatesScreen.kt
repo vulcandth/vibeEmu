@@ -28,7 +28,7 @@ internal fun StateConfirmationDialog(session: SaveStateSession, quick: Boolean =
     }
     Prompt(title,
         if (saving) "This replaces the save from ${choice.slot.date.ifEmpty { "this slot" }}. It cannot be undone."
-        else "This restores the game and its battery save. Undo load will keep your current progress.",
+        else "Loading replaces in-game save data. You can undo this load.",
         if (saving) "Replace save" else "Load state",
         { session.confirmation = null }, modifier = Modifier.testTag("confirm-state"), destructive = saving,
     ) { session.operate(choice.operation, choice.slot.id, quick) }
@@ -104,7 +104,6 @@ internal fun SaveStatesScreen(session: SaveStateSession, game: String, onDismiss
                 SlotRow(session, quick, locked)
             }
             if (undo?.present == true) Panel { SlotRow(session, undo, locked) }
-            Note("Loading restores the game and its battery save. Undo load brings back the state from just before the last load.")
             SectionTitle("State files")
             Panel {
                 ItemRow("Import and load a state", enabled = !locked, action = { confirmImport = true })
@@ -124,7 +123,7 @@ internal fun SaveStatesScreen(session: SaveStateSession, game: String, onDismiss
         }
     }
     StateConfirmationDialog(session)
-    if (confirmImport) Prompt("Import and load?", "The selected file will replace the current game and battery save. Undo load keeps your progress from before the import.",
+    if (confirmImport) Prompt("Import and load?", "Importing replaces in-game save data. You can undo this load.",
         "Choose state file", { confirmImport = false }) {
         confirmImport = false
         if (session.beginDocument(true)) open()
@@ -145,7 +144,7 @@ internal fun ResumeStateDialog(session: SaveStateSession) {
                 if (session.busy) LinearProgressIndicator(Modifier.fillMaxWidth())
                 Column(Modifier.weight(1f, fill = false).verticalScroll(rememberScrollState()).selectableGroup(),
                     verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Note(session.error ?: "Resuming also restores the battery save from that moment.", danger = session.error != null)
+                    Note(session.error ?: "Resuming replaces in-game save data.", danger = session.error != null)
                     next.rows.filter { it.present }.forEach { row ->
                         val chosen = selected == row.id
                         val canLoad = enabled && row.available

@@ -44,6 +44,7 @@ internal fun GameDetails(
                             add(if (info.color) "Game Boy Color" else "Game Boy")
                             if (info.superGameBoy) add("SGB")
                             if (info.clock) add("RTC")
+                            if (!info.battery) add("No battery")
                         }
                         Text(hardware.joinToString(" · "), color = MaterialTheme.colorScheme.primary,
                             style = MaterialTheme.typography.labelMedium)
@@ -54,25 +55,23 @@ internal fun GameDetails(
                 Icon(Icons.Default.PlayArrow, null)
                 Text("Play")
             }
-            SectionTitle("Battery save")
-            Panel {
-                ItemRow("Last saved", detail = entry.lastWrite?.let(::playedAt) ?: "No save file yet")
-                ItemRow("Export .sav", detail = "Last export · ${playedAt(game.lastSavExportMillis)}",
-                    icon = Icons.Default.Share, enabled = entry.lastWrite != null, action = export)
-                ItemRow("Import .sav", detail = "Check a file before replacing your battery save.",
-                    icon = Icons.Default.Add, enabled = features?.battery != false, action = { choose(LibraryAction.Import) })
-                if (entry.hasBackup) {
-                    ItemRow("Restore previous save", detail = "Recover the battery file from before the last import.",
-                        icon = Icons.Default.Refresh, action = { choose(LibraryAction.Restore) })
+            if (features?.battery != false || entry.lastWrite != null || entry.hasBackup) {
+                SectionTitle("Battery save")
+                Panel {
+                    ItemRow("Last saved", detail = entry.lastWrite?.let(::playedAt) ?: "No save file yet")
+                    ItemRow("Export .sav", detail = "Last export · ${playedAt(game.lastSavExportMillis)}",
+                        icon = Icons.Default.Share, enabled = entry.lastWrite != null, action = export)
+                    ItemRow("Import .sav", icon = Icons.Default.Add, enabled = features?.battery != false, action = { choose(LibraryAction.Import) })
+                    if (entry.hasBackup) {
+                        ItemRow("Restore previous save", icon = Icons.Default.Refresh, action = { choose(LibraryAction.Restore) })
+                    }
                 }
             }
-            if (features?.battery == false) Note("This cartridge has no battery. You can still use save states from the pause menu.")
             SectionTitle("Game file")
             Panel {
                 ItemRow("Last played", detail = playedAt(game.lastPlayedMillis))
                 ItemRow("Rename", icon = Icons.Default.Edit, action = { choose(LibraryAction.Rename) })
-                ItemRow("Replace ROM", detail = "Keep your battery save when updating a game.",
-                    icon = Icons.Default.Refresh, action = { choose(LibraryAction.Replace) })
+                ItemRow("Replace ROM", icon = Icons.Default.Refresh, action = { choose(LibraryAction.Replace) })
                 ItemRow("Remove game", icon = Icons.Default.Delete, destructive = true,
                     action = { choose(LibraryAction.Delete) })
             }

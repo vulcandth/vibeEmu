@@ -17,6 +17,28 @@ internal fun PeripheralSettings(
     phone: () -> String,
     link: LinkControls,
 ) {
+    val selected = options.serialPeripheral
+    Panel {
+        ChoiceRow("Serial device", selected, listOf(SerialPeripheral.None, SerialPeripheral.Printer,
+            SerialPeripheral.MobileAdapterGb, SerialPeripheral.LinkCable), { it.label },
+            enabled = !link.status.active) { update(options.copy(serialPeripheral = it)) }
+    }
+    when (selected) {
+        SerialPeripheral.None -> Unit
+        SerialPeripheral.Printer -> Note("Open Print gallery from the library or game menu.")
+        SerialPeripheral.LinkCable -> LinkSettings(options.link, link)
+        SerialPeripheral.MobileAdapterGb -> AdapterSettings(options, update, phone, link.loaded)
+    }
+    if (link.status.active || options.attachment != null) Note("Disconnect to use save states.")
+}
+
+@Composable
+private fun AdapterSettings(
+    options: AppOptions,
+    update: (AppOptions) -> Unit,
+    phone: () -> String,
+    loaded: Boolean,
+) {
     val current = options.mobile
     var device by rememberSaveable { mutableStateOf(current.device) }
     var unmetered by rememberSaveable { mutableStateOf(current.unmetered) }
@@ -29,24 +51,17 @@ internal fun PeripheralSettings(
     val error = remember(candidate) {
         NativeBridge().validateMobile(candidate.json()) ?: "Could not validate the adapter settings."
     }
-    val connected = options.serialPeripheral == SerialPeripheral.MobileAdapterGb
-    LinkSettings(options.link, connected, link)
-    SectionTitle("Mobile Adapter GB")
     Panel {
-        ToggleRow("Use phone adapter", connected, if (link.status.active) "Disconnect the link cable first."
-            else "Connect games that use Mobile Adapter GB.", enabled = !link.status.active) {
-            update(options.copy(serialPeripheral = if (it) SerialPeripheral.MobileAdapterGb else SerialPeripheral.None))
-        }
-        if (connected) {
+        if (loaded) {
             val value by produceState("", options.mobile) {
                 while (isActive) {
                     value = withContext(Dispatchers.IO) { phone() }
                     delay(2000)
                 }
             }
-            ItemRow("Phone number", detail = value.ifEmpty { "Waiting for a game to initialize the adapter." })
+            ItemRow("Phone number", detail = value.ifEmpty { "Waiting for game…" })
+            HorizontalDivider(Modifier.padding(horizontal = 16.dp))
         }
-        HorizontalDivider(Modifier.padding(horizontal = 16.dp))
         Disclosure("Adapter settings", "Device, billing, DNS and relay") {
             ChoiceRow("Device", device, listOf("blue", "yellow", "green", "red"),
                 { it.replaceFirstChar(Char::uppercase) }) { device = it }
@@ -58,7 +73,7 @@ internal fun PeripheralSettings(
                 Endpoint("Relay IP", relay) { relay = it }
                 Endpoint("P2P port", port, true) { port = it }
                 if (error.isNotEmpty()) Note(error, danger = true)
-                else Note("Leave an endpoint blank to disable it. To specify a port, use 192.0.2.1:53 or [2001:db8::1]:53.")
+                else Note("Blank addresses are disabled.")
                 Button({ update(options.copy(mobile = candidate)) },
                     enabled = error.isEmpty() && candidate != current,
                     modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp), shape = itemShape) {
@@ -67,7 +82,6 @@ internal fun PeripheralSettings(
             }
         }
     }
-    Note("Save states are unavailable while linked or using the adapter. In-game saves still work.")
 }
 
 internal fun portNumber(text: String): Int? =

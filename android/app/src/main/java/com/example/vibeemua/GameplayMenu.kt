@@ -23,7 +23,7 @@ internal fun PauseScreen(vm: EmulatorViewModel, game: GameInstance, resume: () -
     val states = vm.states
     val quick = states.rows.firstOrNull { it.id == 11 }
     val cable = vm.link.status
-    val linked = vm.options.serialPeripheral != SerialPeripheral.None || cable.active
+    val linked = vm.options.attachment != null || cable.active
     var reset by rememberSaveable { mutableStateOf(false) }
     val preview by produceState<ImageBitmap?>(null, game.id, vm.options.showSgbBorder) {
         value = withContext(vm.emuDispatcher) { vm.emulator.snapshot()?.asImageBitmap() }
@@ -38,7 +38,7 @@ internal fun PauseScreen(vm: EmulatorViewModel, game: GameInstance, resume: () -
         enabled = !vm.busy && !states.busy,
         stateMessage = when {
             cable.active -> "Link cable · " + cable.label
-            linked -> "Disconnect the serial device to use save states."
+            linked -> "${vm.options.serialPeripheral.label} · Save states unavailable"
             else -> states.message
         },
         cable = cable,
@@ -47,11 +47,12 @@ internal fun PauseScreen(vm: EmulatorViewModel, game: GameInstance, resume: () -
         statesEnabled = !linked,
         canSave = quick != null,
         screenshot = { vm.page = Destination.Screenshot },
+        prints = { vm.page = Destination.Prints },
         mute = { vm.changeOptions(vm.options.copy(soundEnabled = !vm.options.soundEnabled)) },
         sound = vm.options.soundEnabled,
     )
     StateConfirmationDialog(states, quick = true)
-    if (reset) Prompt("Restart ${game.nickname}?", "Unsaved progress will be lost. Your battery save and save states stay on this device." +
+    if (reset) Prompt("Restart ${game.nickname}?", "Unsaved progress will be lost." +
         if (cable.active) " Restarting disconnects the cable." else "",
         "Restart", { reset = false }, destructive = true) { reset = false; vm.reset() }
 }
@@ -74,6 +75,7 @@ internal fun GameplayMenu(
     statesEnabled: Boolean = true,
     canSave: Boolean = true,
     screenshot: () -> Unit = {},
+    prints: () -> Unit = {},
     mute: () -> Unit = {},
     sound: Boolean = true,
     cable: LinkStatus = LinkStatus(),
@@ -119,6 +121,7 @@ internal fun GameplayMenu(
                     enabled = enabled, action = disconnect)
                 if (statesEnabled) ItemRow("Save states", icon = Icons.AutoMirrored.Filled.List, enabled = enabled, action = onStates)
                 ItemRow("Screenshot", icon = PlayerIcons.Screenshot, enabled = enabled, action = screenshot)
+                ItemRow("Print gallery", icon = PlayerIcons.Printer, enabled = enabled, action = prints)
                 ItemRow("Settings", icon = Icons.Default.Settings, enabled = enabled, action = onSettings)
                 HorizontalDivider(Modifier.padding(horizontal = 16.dp), color = MaterialTheme.colorScheme.outlineVariant)
                 ItemRow("Restart game", icon = Icons.Default.Refresh, enabled = enabled, action = onReset)

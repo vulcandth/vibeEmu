@@ -94,7 +94,11 @@ class NativeBridge {
 
     external fun mobilePhoneNumber(handle: Long): String?
     external fun enableMobileAdapter(handle: Long, configPath: String, settings: String): Boolean
-    external fun disableMobileAdapter(handle: Long)
+    external fun enablePrinter(handle: Long, folder: String): Boolean
+    external fun detachPeripheral(handle: Long)
+    external fun pollPrinter(handle: Long): String?
+    external fun printOperation(folder: String, operation: Int, id: Long): String?
+    external fun printPng(folder: String, id: Long): ByteArray?
 }
 
 class Emulator(private val native: NativeBridge = NativeBridge()) {
@@ -303,18 +307,19 @@ class Emulator(private val native: NativeBridge = NativeBridge()) {
         if (handle == 0L) "" else native.mobilePhoneNumber(handle).orEmpty()
     }
 
-    fun enableMobileAdapter(configPath: String, settings: MobileSettings): Boolean {
-        synchronized(nativeLock) {
-            if (handle == 0L) return false
-            return native.enableMobileAdapter(handle, configPath, settings.json())
+    internal fun attach(device: Attachment?, files: java.io.File): Boolean = synchronized(nativeLock) {
+        if (!isReady()) return false
+        native.detachPeripheral(handle)
+        when (device) {
+            null -> true
+            Attachment.Printer -> native.enablePrinter(handle, printDirectory(files).absolutePath)
+            is Attachment.Mobile -> native.enableMobileAdapter(handle,
+                java.io.File(files, "mobile_adapter.cfg").absolutePath, device.settings.json())
         }
     }
 
-    fun disableMobileAdapter() {
-        synchronized(nativeLock) {
-            if (handle != 0L) {
-                native.disableMobileAdapter(handle)
-            }
-        }
+    // Null means no event. A successful write has an empty error message.
+    internal fun pollPrinter(): String? = synchronized(nativeLock) {
+        if (isReady()) native.pollPrinter(handle) else null
     }
 }

@@ -35,22 +35,25 @@ internal fun screenshot(full: Bitmap, border: Boolean, filtered: Boolean, filter
     }
 }
 
-internal fun Bitmap.writePng(output: OutputStream) =
-    check(compress(Bitmap.CompressFormat.PNG, 100, output)) { "Could not encode this screenshot." }
+internal fun Bitmap.writePng(output: OutputStream, bytes: ByteArray? = null) {
+    // Printer PNGs have already been checked by the shared album. Export
+    // those exact grayscale bytes, avoiding a second color conversion.
+    if (bytes != null) output.write(bytes)
+    else check(compress(Bitmap.CompressFormat.PNG, 100, output)) { "Could not encode this image." }
+}
 
-internal fun Bitmap.shareUri(context: Context): Uri {
+internal fun Bitmap.shareUri(context: Context, bytes: ByteArray? = null): Uri {
     val dir = File(context.cacheDir, "screenshots")
     check(dir.isDirectory || dir.mkdirs())
     val now = System.currentTimeMillis()
     dir.listFiles()?.filter { it.isFile && now - it.lastModified() > 86_400_000L }?.forEach { it.delete() }
-    val target = File(dir, "vibeEmu-$now.png")
-    target.replaceContents { writePng(it) }
+    val target = File.createTempFile("vibeEmu-", ".png", dir)
+    target.replaceContents { writePng(it, bytes) }
     return FileProvider.getUriForFile(context, "${context.packageName}.screenshots", target)
 }
 
 @Composable
 internal fun CaptureScreen(vm: EmulatorViewModel, back: () -> Unit, notify: (String) -> Unit) {
-    val context = LocalContext.current
     val options = vm.options
     var border by rememberSaveable { mutableStateOf(options.showSgbBorder) }
     var filtered by rememberSaveable { mutableStateOf(false) }
@@ -63,6 +66,38 @@ internal fun CaptureScreen(vm: EmulatorViewModel, back: () -> Unit, notify: (Str
     val picture = remember(full, border, filtered, options.screenFilter) {
         full?.let { screenshot(it, border, filtered, options.screenFilter) }
     }
+    ImagePage(vm, "Screenshot", picture, back, notify, settings = { locked ->
+        Panel {
+            if (full?.width == 256) ToggleRow("Include border", border, enabled = !locked) { border = it }
+            ToggleRow("Apply display settings", filtered, "4× · ${options.screenFilter.label}", !locked) { filtered = it }
+        }
+    })
+}
+
+internal fun Bitmap.previewStrips(): List<Bitmap> {
+    val limit = 2048
+    if (height <= limit) return listOf(this)
+    return (0 until height step limit).map { y ->
+        Bitmap.createBitmap(this, 0, y, width, minOf(limit, height - y))
+    }
+}
+
+/** Shared picker, preview, clipboard and share sheet for screenshots and prints. */
+@Composable
+internal fun ImagePage(
+    vm: EmulatorViewModel,
+    title: String,
+    picture: Bitmap?,
+    back: () -> Unit,
+    notify: (String) -> Unit,
+    bytes: ByteArray? = null,
+    fileName: String? = null,
+    unavailable: Boolean = false,
+    working: Boolean = false,
+    actions: @Composable RowScope.(Boolean) -> Unit = {},
+    settings: @Composable (Boolean) -> Unit = {},
+) {
+    val context = LocalContext.current
     val scope = rememberCoroutineScope()
     var busy by remember { mutableStateOf(false) }
     var destination by rememberSaveable { mutableStateOf<Uri?>(null) }
@@ -80,11 +115,11 @@ internal fun CaptureScreen(vm: EmulatorViewModel, back: () -> Unit, notify: (Str
         val png = picture ?: return@LaunchedEffect
         try {
             withContext(Dispatchers.IO) {
-                context.contentResolver.openOutputStream(uri, "wt")?.use { png.writePng(it) }
+                context.contentResolver.openOutputStream(uri, "wt")?.use { png.writePng(it, bytes) }
                     ?: error("The destination could not be opened.")
             }
             destination = null
-            notify("Screenshot saved.")
+            notify("$title saved.")
         } catch (cancel: CancellationException) { throw cancel }
         catch (e: Exception) { destination = null; vm.error = e.message ?: "Could not save the image." }
     }
@@ -94,11 +129,11 @@ internal fun CaptureScreen(vm: EmulatorViewModel, back: () -> Unit, notify: (Str
         busy = true
         scope.launch {
             try {
-                val uri = withContext(Dispatchers.IO) { png.shareUri(context) }
-                val clip = ClipData.newUri(context.contentResolver, "vibeEmu screenshot", uri)
+                val uri = withContext(Dispatchers.IO) { png.shareUri(context, bytes) }
+                val clip = ClipData.newUri(context.contentResolver, "vibeEmu $title", uri)
                 if (copy) {
                     context.getSystemService(ClipboardManager::class.java).setPrimaryClip(clip)
-                    notify("Screenshot copied.")
+                    notify("$title copied.")
                 } else {
                     val intent = Intent(Intent.ACTION_SEND).apply {
                         type = "image/png"
@@ -106,7 +141,7 @@ internal fun CaptureScreen(vm: EmulatorViewModel, back: () -> Unit, notify: (Str
                         clipData = clip
                         addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
                     }
-                    context.startActivity(Intent.createChooser(intent, "Share screenshot"))
+                    context.startActivity(Intent.createChooser(intent, "Share image"))
                 }
             } catch (cancel: CancellationException) { throw cancel }
             catch (_: Exception) { vm.error = "Could not share the image. Try saving it to a file." }
@@ -114,21 +149,33 @@ internal fun CaptureScreen(vm: EmulatorViewModel, back: () -> Unit, notify: (Str
         }
     }
 
-    val locked = busy || choosing || destination != null
-    Page("Screenshot", { if (!locked) back() }) {
-        if (picture == null) LinearProgressIndicator(Modifier.fillMaxWidth())
+    val locked = working || busy || choosing || destination != null && !unavailable
+    Page(title, { if (!locked) back() }, { actions(locked) }) {
+        if (unavailable) {
+            Note("Could not read this image.", Modifier.padding(16.dp), danger = true)
+        } else if (picture == null) LinearProgressIndicator(Modifier.fillMaxWidth())
         else Column(Modifier.fillMaxWidth().verticalScroll(rememberScrollState()).padding(16.dp),
             horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(14.dp)) {
-            Image(picture.asImageBitmap(), "Screenshot preview", Modifier.widthIn(max = 380.dp).fillMaxWidth()
-                .aspectRatio(picture.width.toFloat() / picture.height), filterQuality = FilterQuality.None)
-            Note("PNG · ${picture.width} × ${picture.height} px")
-            Panel {
-                if (full?.width == 256) ToggleRow("Include border", border, enabled = !locked) { border = it }
-                ToggleRow("Apply display settings", filtered, "4× · ${options.screenFilter.label}", !locked) { filtered = it }
+            val preview: @Composable () -> Unit = {
+                // Keep every texture within the limits of older phone GPUs.
+                // The exported PNG always contains the original, uncut image.
+                val strips = remember(picture) { picture.previewStrips() }
+                Column(Modifier.widthIn(max = 380.dp).fillMaxWidth()) {
+                    strips.forEachIndexed { index, strip ->
+                        Image(strip.asImageBitmap(), if (index == 0) "$title preview" else null,
+                            Modifier.fillMaxWidth().aspectRatio(strip.width.toFloat() / strip.height),
+                            filterQuality = FilterQuality.None)
+                    }
+                }
             }
+            // Keep actions in reach on long rolls. Scroll the complete print below.
+            val longRoll = picture.height > picture.width * 2
+            if (!longRoll) preview()
+            Note("PNG · ${picture.width} × ${picture.height} px")
+            settings(locked)
             Button(onClick = {
                 choosing = true
-                picker("vibeEmu-${System.currentTimeMillis()}.png")
+                picker(fileName ?: "vibeEmu-${System.currentTimeMillis()}.png")
             }, enabled = !locked, modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp), shape = itemShape) {
                 Text("Save image")
             }
@@ -142,6 +189,7 @@ internal fun CaptureScreen(vm: EmulatorViewModel, back: () -> Unit, notify: (Str
                     Text("Share")
                 }
             }
+            if (longRoll) preview()
         }
     }
 }

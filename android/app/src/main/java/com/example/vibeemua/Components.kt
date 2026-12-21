@@ -7,6 +7,8 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.selection.toggleable
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Close
+import androidx.compose.material.icons.filled.Favorite
+import androidx.compose.material.icons.filled.FavoriteBorder
 import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
@@ -142,6 +144,14 @@ internal fun ToolButton(
 ) {
     IconButton(onClick, modifier.size(48.dp), enabled = enabled) {
         Icon(icon, label, tint = if (enabled) tint else tint.copy(alpha = .38f))
+    }
+}
+
+@Composable
+internal fun FavoriteButton(checked: Boolean, label: String, enabled: Boolean, toggle: () -> Unit) {
+    IconToggleButton(checked, { toggle() }, enabled = enabled) {
+        Icon(if (checked) Icons.Default.Favorite else Icons.Default.FavoriteBorder, label,
+            tint = if (checked) MaterialTheme.colorScheme.secondary else LocalContentColor.current)
     }
 }
 

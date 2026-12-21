@@ -28,13 +28,14 @@ internal fun <T> ChoiceRow(
     value: T,
     choices: List<T>,
     display: (T) -> String,
+    enabled: Boolean = true,
     changed: (T) -> Unit,
 ) {
     var visible by rememberSaveable { mutableStateOf(false) }
-    ItemRow(title, detail = display(value), action = { visible = true }) {
+    ItemRow(title, detail = display(value), enabled = enabled, action = { visible = true }) {
         Icon(Icons.Default.ArrowDropDown, null)
     }
-    if (visible) {
+    if (visible && enabled) {
         AlertDialog(onDismissRequest = { visible = false }, title = { Text(title) },
             text = {
                 Column(Modifier.verticalScroll(rememberScrollState())) {
@@ -82,16 +83,16 @@ internal fun AudioSettings(options: AppOptions, update: (AppOptions) -> Unit) {
     Panel {
         ToggleRow("Enable sound", options.soundEnabled) { update(options.copy(soundEnabled = it)) }
         RangeRow("Volume", options.volume, 0..100) { update(options.copy(volume = it)) }
-        ToggleRow("Mono output", options.mono, "Mix the left and right channels.") { update(options.copy(mono = it)) }
+        ToggleRow("Mono output", options.mono) { update(options.copy(mono = it)) }
     }
-    Note("Sound follows Android’s audio output and mutes at speeds other than 100%.")
+    Note("Audio plays at 100% speed.")
 }
 
 @Composable
 internal fun GeneralSettings(options: AppOptions, update: (AppOptions) -> Unit) {
     Panel {
         ChoiceRow("Appearance", options.theme, ThemeChoice.entries, { it.label }) { update(options.copy(theme = it)) }
-        ToggleRow("Full screen", options.immersive, "Hide the system bars while playing.") { update(options.copy(immersive = it)) }
+        ToggleRow("Full screen", options.immersive) { update(options.copy(immersive = it)) }
     }
     SectionTitle("Speed")
     Panel {
@@ -118,25 +119,24 @@ internal fun GeneralSettings(options: AppOptions, update: (AppOptions) -> Unit) 
         }
         ChoiceRow("Fast-forward", options.fastForward, listOf(200, 300, 400, 800, 0),
             { if (it == 0) "Unlimited" else "${it / 100}×" }) { update(options.copy(fastForward = it)) }
-        ToggleRow("Show speed", options.showSpeed, "Display actual speed as a percentage.") { update(options.copy(showSpeed = it)) }
+        ToggleRow("Show speed", options.showSpeed) { update(options.copy(showSpeed = it)) }
     }
-    Note("Tap fast-forward to toggle it or hold it for a short burst. Tab on a keyboard and R2 on a controller also work if they’re unassigned.")
-    Note("The game pauses when you leave the app or open a menu. Battery saves are written every 30 seconds and when you leave the game.")
+    Note("Tap fast-forward to toggle it. Hold for a short burst.")
 }
 
 @Composable
 internal fun VideoSettings(options: AppOptions, update: (AppOptions) -> Unit) {
     Panel {
-        ToggleRow("Integer scaling", options.integerScale, "Use whole pixels where the screen allows. Extra space stays black.") {
+        ToggleRow("Integer scaling", options.integerScale, "Scale in whole steps when possible.") {
             update(options.copy(integerScale = it))
         }
         ChoiceRow("Display filter", options.screenFilter, ScreenFilter.entries, { it.label }) {
             update(options.copy(screenFilter = it))
         }
-        ToggleRow("Show SGB border", options.showSgbBorder, "Show the frame supplied by a Super Game Boy game.") {
+        ToggleRow("Show SGB border", options.showSgbBorder) {
             update(options.copy(showSgbBorder = it))
         }
     }
-    Note("Scanlines and the LCD grid appear when each Game Boy pixel can occupy at least three screen pixels.")
+    Note("Scanlines and LCD grid need at least 3× scale.")
     PaletteSettings(options.dmgPalette) { update(options.copy(dmgPalette = it)) }
 }

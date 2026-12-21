@@ -17,7 +17,7 @@ private fun RevisionChoice(family: String, current: Int, default: Int, change: (
     ChoiceRow("$family revision", current, (0..default).toList(), { index ->
         val name = "$family-${HardwareRevisions.label(index)}"
         if (index == default) "$name (default)" else name
-    }, change)
+    }, changed = change)
 }
 
 @Composable
@@ -73,23 +73,21 @@ internal fun SystemSettings(
                 update(options.copy(revisions = revisions.copy(cgb = it)))
             }
         }
-        ToggleRow("Built-in startup", options.builtInBoot, "Play the vibeEmu startup when no custom file is enabled.") {
+        ToggleRow("Built-in startup", options.builtInBoot) {
             update(options.copy(builtInBoot = it))
         }
     }
     val description = when (options.emulationMode) {
-        EmulationMode.Auto -> "Automatic uses Game Boy Color for color games and Game Boy for other games."
-        EmulationMode.AutoPreferCgb -> "Choose color first, then Super Game Boy, then the original Game Boy."
-        EmulationMode.AutoPreferSgb -> "Choose Super Game Boy first, then color, then the original Game Boy."
-        EmulationMode.CgbSgb -> "Run color graphics and accept live Super Game Boy commands from the game."
-        EmulationMode.CgbInitialBorder -> "Capture the initial Super Game Boy border, then start the game in color. This uses both SGB and CGB startup settings."
-        EmulationMode.ForceSgb, EmulationMode.ForceSgb2 -> "Use the game’s Super Game Boy palettes, border and supported multiplayer commands."
-        EmulationMode.ForceAgb0, EmulationMode.ForceAgb -> "Use the Game Boy compatibility mode of the Game Boy Advance. Choose a .gb or .gbc game."
-        else -> "This hardware selection applies to all games the next time they open."
+        EmulationMode.AutoPreferCgb -> "Color → Super Game Boy → Game Boy"
+        EmulationMode.AutoPreferSgb -> "Super Game Boy → Color → Game Boy"
+        EmulationMode.CgbSgb -> "Color graphics with live Super Game Boy commands."
+        EmulationMode.CgbInitialBorder -> "Loads the Super Game Boy border before starting in color."
+        EmulationMode.ForceAgb0, EmulationMode.ForceAgb -> "Game Boy compatibility mode. Only .gb and .gbc files work."
+        else -> null
     }
-    Note(description)
+    description?.let { Note(it) }
     SectionTitle("Custom boot ROMs")
-    Note("An enabled file takes priority for its model. If you change the hardware or boot ROM, you may need the old settings to load earlier save states.")
+    Note("Custom files override built-in startup. Older save states may need the original settings.")
     BootRomMode.entries.forEach { mode ->
         val file = files[mode]
         val enabled = mode in options.enabledBootRoms

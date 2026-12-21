@@ -17,6 +17,26 @@ internal object PlayerIcons {
                 strokeLineCap = StrokeCap.Round, strokeLineJoin = StrokeJoin.Round, pathBuilder = draw)
         }.build()
 
+    val Printer = lineIcon("Printer") {
+        moveTo(6f, 8f)
+        lineTo(6f, 3f)
+        lineTo(18f, 3f)
+        lineTo(18f, 8f)
+        moveTo(6f, 17f)
+        lineTo(3f, 17f)
+        lineTo(3f, 8f)
+        lineTo(21f, 8f)
+        lineTo(21f, 17f)
+        lineTo(18f, 17f)
+        moveTo(18f, 11f)
+        lineTo(17f, 11f)
+        moveTo(6f, 14f)
+        lineTo(18f, 14f)
+        lineTo(18f, 21f)
+        lineTo(6f, 21f)
+        close()
+    }
+
     val Cable = lineIcon("Link cable") {
         moveTo(8f, 3f)
         lineTo(8f, 6f)
