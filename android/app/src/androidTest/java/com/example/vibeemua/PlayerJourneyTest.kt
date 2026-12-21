@@ -10,6 +10,7 @@ import androidx.compose.ui.test.junit4.createEmptyComposeRule
 import androidx.lifecycle.ViewModelProvider
 import androidx.test.core.app.ActivityScenario
 import androidx.test.platform.app.InstrumentationRegistry
+import kotlinx.coroutines.runBlocking
 import org.junit.Assert.*
 import org.junit.Rule
 import org.junit.Test
@@ -127,6 +128,7 @@ class PlayerJourneyTest {
 
     private fun linkGame(scenario: ActivityScenario<MainActivity>, vm: EmulatorViewModel) {
         val saved = vm.options.link
+        val original = vm.options.serialPeripheral
         val bridge = NativeBridge()
         val partner = bridge.create(0)
         fun peer(paused: Boolean) = checkNotNull(bridge.pollLink(partner, paused))
@@ -136,16 +138,20 @@ class PlayerJourneyTest {
         try {
             assertTrue(bridge.loadRom(partner, ByteArray(32768)))
             tap("Peripherals")
-            await(hasText("Listen") and isEnabled())
-            if (saved.host.isNotEmpty()) field("Host or IP address").performTextReplacement("")
-            ui.onNodeWithText("Connect").assertIsNotEnabled()
-            capture("cable")
+            tap("Serial device")
+            tap("Mobile Adapter GB")
             ui.onNodeWithText("P2P port").assertDoesNotExist()
             tap("Adapter settings")
             field("P2P port").performTextReplacement("70000")
             ui.onNodeWithText("Apply adapter settings").assertIsNotEnabled()
             tap("Adapter settings")
             ui.onNodeWithText("P2P port").assertDoesNotExist()
+            tap("Serial device")
+            tap("Link cable")
+            await(hasText("Listen") and isEnabled())
+            if (saved.host.isNotEmpty()) field("Host or IP address").performTextReplacement("")
+            ui.onNodeWithText("Connect").assertIsNotEnabled()
+            capture("cable")
             // An invalid paste must never be truncated to a different valid port.
             field("Port").performTextReplacement("655360")
             ui.onNodeWithText("Listen").assertIsNotEnabled()
@@ -153,7 +159,7 @@ class PlayerJourneyTest {
             field("Port").performTextReplacement(port.toString())
             tap("Listen")
             await(hasText("Listening on port $port"))
-            ui.onNodeWithText("Use phone adapter").assertIsNotEnabled()
+            ui.onNodeWithText("Serial device").assertIsNotEnabled()
             assertEquals(port, OptionsRepository(context).load().link.port)
             scenario.recreate()
             await(hasText("Listening on port $port"))
@@ -199,7 +205,85 @@ class PlayerJourneyTest {
             assertTrue(vm.emulator.isPaused())
         } finally {
             bridge.discard(partner)
-            scenario.onActivity { vm.changeOptions(vm.options.copy(link = saved)) }
+            scenario.onActivity { vm.changeOptions(vm.options.copy(link = saved, serialPeripheral = original)) }
+        }
+    }
+
+    /** Exercise the serial port, not a seeded bitmap. Only touch this test's private prints. */
+    private fun printPostcards(scenario: ActivityScenario<MainActivity>, vm: EmulatorViewModel) {
+        val album = PrintAlbum(context.filesDir)
+        fun entries() = runBlocking { album.entries() }
+        check(entries().isEmpty()) { "The print test requires an empty gallery." }
+        val original = vm.options.serialPeripheral
+        val created = mutableListOf<Paper>()
+        fun back() = ui.onNodeWithContentDescription("Back").performClick()
+        fun press(kind: PadKind, action: InputAction, millis: Long) {
+            val key = kind.keys.single { it.action == action }
+            val pad = ui.onNodeWithTag(kind.tag)
+            pad.performTouchInput { down(Offset(width * key.x, height * key.y)) }
+            try { Thread.sleep(millis) } finally { pad.performTouchInput { up() } }
+        }
+        try {
+            tap("Print gallery")
+            await(hasText("No prints yet"))
+            tap("Game Boy Printer")
+            ui.waitUntil(15_000) { vm.options.attachment == Attachment.Printer && !vm.busy }
+            back()
+            await(hasText("Print gallery"))
+            ui.onNodeWithText("Quick save").assertDoesNotExist()
+            tap("Resume")
+            ui.waitUntil(15_000) { !vm.emulator.isPaused() }
+            // Fill the documentation gallery with different views of the demo.
+            val moves = if (gallery) listOf(
+                InputAction.Left to 4100L, InputAction.Down to 2800L,
+                InputAction.Right to 2200L, InputAction.Up to 2600L,
+            ) else listOf(InputAction.Left to 800L, InputAction.Right to 800L)
+            for ((direction, duration) in moves) {
+                press(PadKind.Cross, direction, duration)
+                press(PadKind.Face, InputAction.A, 240)
+                ui.waitUntil(50_000) { entries().size > created.size }
+                val latest = entries().first()
+                created.add(latest)
+                val picture = checkNotNull(runBlocking { album.picture(latest.id) })
+                assertEquals(160, picture.pixels.width)
+                assertEquals(144, picture.pixels.height)
+                val uri = picture.pixels.shareUri(context, picture.png)
+                try {
+                    assertArrayEquals(picture.png, context.openDocument(uri).use { it.readBytes() })
+                } finally { context.contentResolver.delete(uri, null, null) }
+            }
+            openMenu()
+            tap("Print gallery")
+            await(hasContentDescription("Open print"))
+            ui.waitUntil(15_000) { ui.onAllNodesWithContentDescription("Open print").fetchSemanticsNodes().size == moves.size }
+            ui.onAllNodesWithContentDescription("Open print")[0].performClick()
+            await(hasContentDescription("Print preview"))
+            ui.onNodeWithContentDescription("Favorite").performClick()
+            ui.waitUntil(10_000) { entries().first().favorite }
+            scenario.recreate()
+            await(hasContentDescription("Print preview"))
+            ui.onNodeWithContentDescription("Favorite").assertIsOn()
+            capture("print")
+            back()
+            await(hasText("Print gallery"))
+            capture("prints")
+            ui.onNodeWithContentDescription("Favorites only").performClick()
+            ui.onAllNodesWithContentDescription("Open print").assertCountEquals(1)
+            ui.onNodeWithContentDescription("Open print").performClick()
+            ui.onNodeWithContentDescription("Delete print").performClick()
+            tap("Cancel")
+            assertEquals(moves.size, entries().size)
+            ui.onNodeWithContentDescription("Delete print").performClick()
+            tap("Delete")
+            await(hasText("No favorites yet"))
+            assertEquals(created.dropLast(1).map { it.id }.reversed(), entries().map { it.id })
+            tap("Game Boy Printer")
+            ui.waitUntil(15_000) { vm.options.attachment == null && !vm.busy }
+            back()
+            await(hasText("Quick save") and isEnabled())
+        } finally {
+            scenario.onActivity { vm.changeOptions(vm.options.copy(serialPeripheral = original)) }
+            for (entry in entries()) if (created.any { it.id == entry.id }) runBlocking { album.delete(entry) }
         }
     }
 
@@ -289,6 +373,9 @@ class PlayerJourneyTest {
                 try {
                     await(hasText("Play demo"))
                     capture("library")
+                    ui.onNodeWithContentDescription("Print gallery").performClick()
+                    await(hasText("No prints yet"))
+                    ui.onNodeWithContentDescription("Back").performClick()
                     tap("Play demo")
                     ui.waitUntil(30_000) { vm.game != null }
                     if (gallery) {
@@ -363,6 +450,7 @@ class PlayerJourneyTest {
                     ui.onNodeWithContentDescription("Back").performClick()
                     linkGame(scenario, vm)
                     await(hasText("Resume") and isEnabled())
+                    printPostcards(scenario, vm)
                     assertTrue(vm.emulator.isPaused())
                     tap("Screenshot")
                     await(hasText("Save image"))

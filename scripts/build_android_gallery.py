@@ -19,10 +19,12 @@ SCENES = {
     "controls": ("android-controls", "Touch layout editor"),
     "palette": ("android-palette", "Editing four shades with a live Cloudrise preview"),
     "hardware": ("android-hardware", "Hardware revisions and startup images"),
-    "cable": ("android-cable", "Network link cable and Mobile Adapter GB"),
+    "cable": ("android-cable", "Network link cable settings"),
+    "prints": ("android-prints", "Game Boy Printer album and favorites"),
+    "print": ("android-print", "Save, copy or share a printed postcard"),
     "library": ("android-library", "First launch and the included demo"),
     "recent": ("android-recent", "Most recently played game"),
-    "details": ("android-details", "Game files and battery saves"),
+    "details": ("android-details", "Game details and file actions"),
     "pause": ("save-states-android-menu", "Pause menu and quick actions"),
     "slots": ("save-states-android", "Save slots with previews"),
     "resume": ("save-states-android-resume", "Choosing a compatible state"),
@@ -38,7 +40,7 @@ def capture(serial: str, install: bool) -> dict[str, bytes]:
     result = run(
         "shell", "am", "instrument", "--user", "0", "--no-window-animation", "-w",
         "-e", "gallery", "true", "-e", "class", f"{APP}.PlayerJourneyTest",
-        f"{APP}.test/androidx.test.runner.AndroidJUnitRunner", timeout=360,
+        f"{APP}.test/androidx.test.runner.AndroidJUnitRunner", timeout=480,
     ).decode(errors="replace")
     print(result.strip())
     if not re.search(r"(?m)^OK \(1 test\)\s*$", result):

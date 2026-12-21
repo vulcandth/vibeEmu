@@ -54,22 +54,36 @@ class SerialChangesTest {
                     while (withContext(Dispatchers.Main) { vm.busy }) delay(10)
                 }
             }
-            suspend fun verify(connected: Boolean) {
-                val selected = if (connected) SerialPeripheral.MobileAdapterGb else SerialPeripheral.None
+            suspend fun verify(selected: SerialPeripheral) {
                 assertNull(vm.error)
                 assertEquals(selected, vm.options.serialPeripheral)
                 assertEquals(selected, OptionsRepository(app).load().serialPeripheral)
                 val reply = withContext(vm.emuDispatcher) {
                     JSONObject(vm.emulator.stateOperation(File(directory, "states").path, 1))
                 }
-                assertEquals(reply.toString(), !connected, reply.getBoolean("ok"))
+                assertEquals(reply.toString(), vm.options.attachment == null, reply.getBoolean("ok"))
             }
             queue { select(true); select(false) }
-            verify(false)
+            verify(SerialPeripheral.None)
             queue { select(true, MobileSettings(port = 0)); select(true) }
-            verify(true)
+            verify(SerialPeripheral.MobileAdapterGb)
+            queue { vm.changeOptions(vm.options.copy(serialPeripheral = SerialPeripheral.Printer)) }
+            verify(SerialPeripheral.Printer)
+            queue { vm.reset() }
+            verify(SerialPeripheral.Printer)
+            queue {
+                select(false)
+                vm.changeOptions(vm.options.copy(serialPeripheral = SerialPeripheral.Printer))
+                select(true)
+            }
+            verify(SerialPeripheral.MobileAdapterGb)
+            queue {
+                select(false)
+                vm.changeOptions(vm.options.copy(serialPeripheral = SerialPeripheral.Printer))
+            }
+            verify(SerialPeripheral.Printer)
             queue { select(false); select(true); select(false) }
-            verify(false)
+            verify(SerialPeripheral.None)
         } finally {
             withContext(Dispatchers.Main) { store.clear() }
             context.deleteSharedPreferences(key)

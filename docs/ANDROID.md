@@ -68,6 +68,9 @@ four gamepads. In other modes the gamepads control the same player.
 
 ## Keep or move your progress
 
+Games without a battery hide the .sav actions unless you have an existing
+save or backup.
+
 For a **battery save**, use the game’s save command. vibeEmu writes this
 data periodically during play and when you leave. Open **Game details →
 Export .sav** to keep a copy outside the app. **Import .sav** checks the
@@ -138,6 +141,31 @@ image on the clipboard and **Share** opens Android’s chooser.
 
 [Screenshot options](screenshots/android-capture.png)
 
+## Game Boy Printer
+
+Printer support requires a [source build](../BUILD.md#android-app).
+Preview 1 came out before this feature.
+
+1. Tap the printer in the library or open **Print gallery** from the game
+   menu. Turn on **Game Boy Printer**.
+2. Resume a compatible game and use its print command. In the demo ROM
+   from this version, press **A**. Wait for the game to finish printing.
+3. Open **Print gallery** and tap a picture to **Save image**, **Copy**
+   or **Share** the original 160-pixel-wide PNG. Tap the heart to keep
+   it in your favorites.
+
+[Print gallery](screenshots/android-prints.png) · [Print and share controls](screenshots/android-print.png)
+
+The gallery belongs to this installation. Removing a game keeps its prints.
+Export the pictures you want to keep before clearing app data or uninstalling.
+Deleting a print leaves exported copies alone.
+
+Adjacent sections join into one picture when the game leaves no gap.
+A roll can hold up to 4,608 rows. Paper feeds are omitted and motor timing is
+approximate. Turning off the printer, changing games or restarting starts
+a fresh roll. Use in-game saves while connected. Turn the printer off
+to use save states again.
+
 ## Network link cable
 
 Connect two games on Android or [desktop](DESKTOP.md#network-link-cable).
@@ -145,7 +173,7 @@ Use a trusted network. The connection is unencrypted, and the first
 player to connect can join without a password.
 
 1. Open a compatible game on each device. Pause and open **Settings →
-   Peripherals**. Turn off **Use phone adapter** if it’s on.
+   Peripherals → Serial device → Link cable**.
 2. On one device, tap **Listen**. Android shows the TCP port (5000 by
    default) and local IPv4 addresses when available.
 3. On the other device, enter the listener’s address and the same port.
@@ -165,15 +193,15 @@ disconnects it. The app remembers your host and port and waits for you
 to start the next connection. While the cable is in use, save in the
 game itself. Save states become available when you disconnect.
 
-[Link cable and adapter controls](screenshots/android-cable.png)
+[Link cable settings](screenshots/android-cable.png)
 
 ## Mobile Adapter GB
 
-Open **Settings → Peripherals → Adapter settings**. Set the device color,
-billing mode, DNS, relay or peer-to-peer port needed by your game and
-service. Tap **Apply adapter settings**, then turn on **Use phone adapter**.
-The phone number appears when a compatible game initializes the adapter.
-Turn off the adapter before using the link cable or save states.
+Open **Settings → Peripherals → Serial device → Mobile Adapter GB**.
+Under **Adapter settings**, choose the device color, billing mode,
+DNS, relay or peer-to-peer port needed by your game and service.
+Tap **Apply adapter settings**. The phone number appears when the game
+initializes the adapter. Choose **None** to use save states again.
 
 ## Help and credits
 
@@ -197,7 +225,7 @@ python scripts/build_android_gallery.py --serial emulator-5554 --install
 
 On Windows, use `.\android\gradlew.bat` in place of `bash android/gradlew`.
 The gallery command installs the two debug APKs, plays Cloudrise, exercises
-the controls, link cable and save flow, and records 16 full-size PNGs in
+the controls, link cable, printer and saves, and records 18 full-size PNGs in
 `target/android-gallery/`. Open `index.html` to review them. Pass `--docs`
 to refresh the phone images in `docs/screenshots/` from a portrait phone.
 Use `--tablet-docs` on a landscape tablet to refresh the two tablet editors

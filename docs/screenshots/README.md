@@ -35,6 +35,8 @@ These three postcards came from pressing **A** in Cloudrise with the
 
 ![Cloudrise postcards in the print gallery](print-gallery.png)
 
+[Android print gallery](android-prints.png) · [Save and share a print](android-print.png)
+
 ## Develop
 
 ![Disassembly, registers, stack, game and memory in Develop](develop.png)

@@ -24,10 +24,11 @@ from the Event Viewer to the instruction that moved it.
 
 ## Send a postcard
 
-On desktop, choose **Tools → Peripherals → Game Boy Printer**. Steer the
-balloon into position and press **A** once. A gull appears over the water
-for each strip of paper. When the flock leaves, open **Tools → Print gallery**
-to see the postcard. Try a few different positions and pick a favorite.
+On desktop, choose **Tools → Peripherals → Game Boy Printer**. On Android,
+open **Print gallery** from the pause menu and turn on **Game Boy Printer**.
+Steer the balloon into position and press **A** once. A gull appears over the water
+for each strip of paper. When the flock leaves, open **Print gallery** to see
+the postcard. Try a few different positions and pick a favorite.
 
 ![Cloudrise postcards from three points along the flight](../../docs/screenshots/print-gallery.png)
 
