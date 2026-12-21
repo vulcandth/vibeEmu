@@ -172,7 +172,7 @@ impl VibeEmuApp {
         let link = match self.serial_peripheral {
             SerialPeripheral::None => None,
             SerialPeripheral::MobileAdapter => Some("Mobile"),
-            SerialPeripheral::LinkCable => Some(self.link_label()),
+            SerialPeripheral::LinkCable | SerialPeripheral::FourPlayer => Some(self.link_label()),
             SerialPeripheral::Printer => Some(self.gallery.label(ui.ctx())),
         };
         let fps = if !self.paused && loaded && !loading && self.current_fps > 0.0 {

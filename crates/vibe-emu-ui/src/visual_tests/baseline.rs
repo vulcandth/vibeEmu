@@ -40,6 +40,7 @@ const CURATED: &[&str] = &[
     "system-boot",
     "mobile-adapter",
     "link-cable",
+    "four-player",
     "save-states",
     "print-gallery",
     "help-search",

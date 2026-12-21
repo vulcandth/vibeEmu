@@ -213,6 +213,11 @@ TOUR = {
             "address and port on the other. Either player can use Android or desktop.",
         ),
         (
+            "four-player", "Four Player Adapter",
+            "Host a room or join another player on the same network. The lobby shows "
+            "which games have answered the adapter and who has paused.",
+        ),
+        (
             "mobile-adapter", "Mobile Adapter GB",
             "Select Mobile Adapter in Peripherals to set the device color, DNS servers, "
             "peer-to-peer port and optional relay. Choose Apply and reconnect after editing.",

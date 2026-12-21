@@ -93,6 +93,42 @@ impl Desktop {
         }
     }
 
+    pub(super) fn join_room(&mut self) -> network_link::Cable {
+        let mut host = network_link::Cable::default();
+        host.start_room(
+            network_link::Request::Listen("127.0.0.1:0".parse().unwrap()),
+            false,
+        );
+        let mut console = Box::new(GameBoy::default());
+        let mut clock = None;
+        let until = Instant::now() + Duration::from_secs(5);
+        let port = loop {
+            host.poll(&mut console, &mut clock);
+            if let LinkStatus::Room(room) = host.status() {
+                break room.port;
+            }
+            assert!(
+                host.status().in_use() && Instant::now() < until,
+                "{:?}",
+                host.status()
+            );
+            thread::sleep(Duration::from_millis(2));
+        };
+        self.app.serial_peripheral = SerialPeripheral::FourPlayer;
+        self.app.link.start_room(
+            network_link::Request::Connect {
+                host: "127.0.0.1".into(),
+                port,
+            },
+            self.app.local_pause(),
+        );
+        self.wait_for_link(
+            |s| matches!(s,LinkStatus::Room(room) if room.number()==2 && room.members==3),
+        );
+        // Keep the host socket open but withhold its first console reply.
+        host
+    }
+
     pub(super) fn connect_peer(&mut self, paused: bool) -> network_link::Cable {
         self.app.serial_peripheral = SerialPeripheral::LinkCable;
         self.app.link.start(
@@ -115,6 +151,61 @@ impl Desktop {
         assert_eq!(self.app.link.status().peer_paused(), paused);
         peer
     }
+}
+
+#[test]
+fn a_room_waits_at_the_packet_boundary_and_preserves_local_pauses() {
+    let mut screen = Desktop::new();
+    let host = screen.join_room();
+    assert!(!screen.app.action_enabled(Action::QuickSave));
+    host.set_paused(true);
+    screen.wait_for_link(LinkStatus::peer_paused);
+    assert_eq!(screen.app.link_label(), "Room paused");
+    screen.app.pause();
+    host.set_paused(false);
+    screen.wait_for_link(|s| s.connected() && !s.peer_paused());
+    assert!(screen.app.paused);
+    assert_eq!(
+        screen.app.debugger_state.pause_reason(),
+        Some(DebuggerPauseReason::Manual)
+    );
+    screen.app.link.set_paused(false);
+    let gb = Arc::clone(&screen.app.gb);
+    let now = || gb.lock().unwrap().elapsed_dots();
+    let before = now();
+    screen
+        .app
+        .emu_tx
+        .send(EmuCommand::SetSpeed(Speed::Unlimited))
+        .unwrap();
+    screen
+        .app
+        .emu_tx
+        .send(EmuCommand::SetPaused(false))
+        .unwrap();
+    let worker = screen.spawn_worker();
+    let until = Instant::now() + Duration::from_secs(5);
+    while now() - before < 70_000 {
+        assert!(Instant::now() < until);
+        thread::sleep(Duration::from_millis(1));
+    }
+    thread::sleep(Duration::from_millis(25));
+    let (reply, rx) = mpsc::channel();
+    screen
+        .app
+        .emu_tx
+        .send(EmuCommand::Inspect {
+            memory: false,
+            reply,
+        })
+        .unwrap();
+    rx.recv_timeout(Duration::from_secs(3)).unwrap();
+    screen.app.emu_tx.send(EmuCommand::Shutdown).unwrap();
+    worker.join().unwrap();
+    assert!((70_000..72_000).contains(&(now() - before)));
+    drop(host);
+    screen.wait_for_link(|s| !s.in_use());
+    assert!(screen.app.action_enabled(Action::QuickSave));
 }
 
 #[test]

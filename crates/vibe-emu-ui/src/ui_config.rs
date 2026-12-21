@@ -16,6 +16,7 @@ pub enum SerialPeripheralKind {
     None,
     MobileAdapter,
     LinkCable,
+    FourPlayer,
     Printer,
 }
 
@@ -25,6 +26,8 @@ pub struct SerialConfig {
     pub peripheral: SerialPeripheralKind,
     pub link_host: String,
     pub link_port: String,
+    pub room_host: String,
+    pub room_port: String,
     #[serde(flatten)]
     pub mobile: vibe_emu_mobile::MobileSettings,
 }
@@ -35,6 +38,8 @@ impl Default for SerialConfig {
             peripheral: SerialPeripheralKind::None,
             link_host: "127.0.0.1".to_string(),
             link_port: "5000".to_string(),
+            room_host: String::new(),
+            room_port: "5001".to_string(),
             mobile: Default::default(),
         }
     }
@@ -319,6 +324,21 @@ mod tests {
         assert_eq!(restored.boot_fallback, BootFallback::BuiltIn);
         assert_eq!(restored.emulation_mode, cfg.emulation_mode);
         assert!(!restored.show_sgb_border);
+    }
+
+    #[test]
+    fn room_and_direct_cable_keep_independent_endpoints() {
+        let mut cfg: SerialConfig = toml::from_str("link_port = '1234'").unwrap();
+        assert_eq!(cfg.room_port, "5001");
+        cfg.peripheral = SerialPeripheralKind::FourPlayer;
+        cfg.room_host = "game-host".into();
+        cfg.room_port = "5509".into();
+        let saved: SerialConfig = toml::from_str(&toml::to_string(&cfg).unwrap()).unwrap();
+        assert_eq!(saved.peripheral, SerialPeripheralKind::FourPlayer);
+        assert_eq!(saved.link_host, "127.0.0.1");
+        assert_eq!(saved.link_port, "1234");
+        assert_eq!(saved.room_host, "game-host");
+        assert_eq!(saved.room_port, "5509");
     }
 
     #[test]

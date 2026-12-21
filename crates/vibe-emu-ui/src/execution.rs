@@ -161,15 +161,23 @@ impl VibeEmuApp {
 
     pub(super) fn step_instruction(&mut self, action: Action) {
         let Ok(mut gb) = self.gb.lock() else { return };
+        let mut clock = self.link_clock.lock().unwrap();
+        if clock
+            .as_mut()
+            .is_some_and(|link| !link.ready(Duration::ZERO))
+        {
+            return;
+        }
         crash_report::record(&mut gb, "before single step");
         let sp = gb.inspect().cpu().sp;
         let effect = (action == Action::StepOver).then(|| StackEffect::listen(&mut gb));
         let before = gb.elapsed_dots();
         let result = self.analysis.step(&mut gb);
-        if let Some(link) = self.link_clock.lock().unwrap().as_mut() {
+        if let Some(link) = clock.as_mut() {
             let elapsed = gb.elapsed_dots() - before;
             link.advance(&mut gb, elapsed);
         }
+        drop(clock);
         let target = effect.and_then(|observed| {
             gb.set_cpu_observer(None);
             observed.lock().unwrap().call_return(&gb)
