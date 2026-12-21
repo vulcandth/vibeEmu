@@ -486,20 +486,23 @@ impl Desktop {
         let rows = Slot::ALL
             .into_iter()
             .map(|slot| {
-                if slot == Slot::Quick {
-                    (
-                        slot,
-                        format!("2026-12-19 18:00 UTC  ·  CGB-E  ·  {dots} dots"),
-                        true,
-                    )
-                } else {
-                    (slot, "Empty".into(), false)
+                let quick = slot == Slot::Quick;
+                vibe_emu_frontend::states::SlotInfo {
+                    slot,
+                    description: if quick {
+                        format!("2026-12-19 18:00 UTC  ·  CGB-E  ·  {dots} dots")
+                    } else {
+                        "Empty".into()
+                    },
+                    available: quick,
+                    present: quick,
+                    created_unix: 0,
                 }
             })
             .collect();
         tx.send(save_states::Reply {
             message: String::new(),
-            rows,
+            rows: Some(rows),
             restored: false,
         })
         .unwrap();

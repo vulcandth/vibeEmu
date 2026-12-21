@@ -1,24 +1,20 @@
 use super::*;
 use vibe_emu_core::state_store::{Slot, StateStore};
 
-pub enum Request {
-    List,
-    Save(Slot),
-    Load(Slot),
-    Import(PathBuf),
-    Export(PathBuf),
-}
+pub use vibe_emu_frontend::states::Request;
+use vibe_emu_frontend::{machine::model_label, states::SlotInfo};
+
 pub struct Reply {
     pub message: String,
     pub restored: bool,
-    pub rows: Vec<(Slot, String, bool)>,
+    pub rows: Option<Vec<SlotInfo>>,
 }
 impl Reply {
     pub fn error(message: String) -> Self {
         Self {
             message,
             restored: false,
-            rows: Vec::new(),
+            rows: Some(Vec::new()),
         }
     }
 }
@@ -28,10 +24,15 @@ pub struct StateUi {
     pub pending: Option<mpsc::Receiver<Reply>>,
     message: String,
     notify_until: Option<Instant>,
-    rows: Vec<(Slot, String, bool)>,
+    rows: Vec<SlotInfo>,
 }
 
-pub fn execute(gb: &mut GameBoy, root: &std::path::Path, request: Request) -> Reply {
+pub fn execute(
+    gb: &mut GameBoy,
+    root: &std::path::Path,
+    request: Request,
+    refresh_slots: bool,
+) -> Reply {
     let store = match StateStore::new(root, gb) {
         Ok(s) => s,
         Err(e) => return Reply::error(e.to_string()),
@@ -42,44 +43,29 @@ pub fn execute(gb: &mut GameBoy, root: &std::path::Path, request: Request) -> Re
         Request::Export(_) => "State exported.".into(),
         Request::Load(_) | Request::Import(_) => "State loaded. Use Undo load to go back.".into(),
     };
-    let restores = matches!(request, Request::Load(_) | Request::Import(_));
-    let result = match request {
-        Request::List => Ok(()),
-        Request::Save(slot) => store.save(gb, slot),
-        Request::Load(slot) => store.load(gb, slot),
-        Request::Import(path) => store.import(gb, &path),
-        Request::Export(path) => store.export(gb, &path),
-    };
-    let restored = restores && result.is_ok();
+    let result = request.execute(&store, gb);
+    let restored = matches!(result, Ok(true));
     let message = match result {
-        Ok(()) => success,
+        Ok(_) => success,
         Err(e) => format!("State operation failed: {e}"),
     };
-    let rows = Slot::ALL
-        .into_iter()
-        .map(|slot| {
-            let (label, available) = match store.metadata(slot) {
-                Ok(Some(m)) => (
+    // Quick save and quick load while playing need no directory scan or
+    // decoding of the other eleven slots.
+    let rows = refresh_slots.then(|| {
+        Slot::ALL
+            .into_iter()
+            .map(|slot| {
+                SlotInfo::inspect(&store, slot, gb, |meta, _| {
                     format!(
                         "{}  ·  {}  ·  {} dots",
-                        state_time(m.created_unix),
-                        match m.model {
-                            Model::Dmg(rev) =>
-                                format!("DMG-{}", format!("{rev:?}").trim_start_matches("Rev")),
-                            Model::Cgb(rev) =>
-                                format!("CGB-{}", format!("{rev:?}").trim_start_matches("Rev")),
-                            other => format!("{other:?}").to_uppercase(),
-                        },
-                        m.cycles
-                    ),
-                    true,
-                ),
-                Ok(None) => ("Empty".into(), false),
-                Err(e) => (format!("Unavailable: {e}"), false),
-            };
-            (slot, label, available)
-        })
-        .collect();
+                        state_time(meta.created_unix),
+                        model_label(meta.model),
+                        meta.cycles
+                    )
+                })
+            })
+            .collect()
+    });
     Reply {
         message,
         restored,
@@ -102,7 +88,12 @@ impl VibeEmuApp {
         self.states.notify_until = Some(Instant::now() + Duration::from_secs(5));
         if self
             .emu_tx
-            .send(EmuCommand::State(request, root, tx))
+            .send(EmuCommand::State {
+                request,
+                root,
+                refresh_slots: self.states.open,
+                reply: tx,
+            })
             .is_ok()
         {
             self.states.pending = Some(rx);
@@ -126,7 +117,12 @@ impl VibeEmuApp {
         self.states.message = reply.message;
         self.states.notify_until = (!self.states.open && !self.states.message.is_empty())
             .then(|| Instant::now() + Duration::from_secs(4));
-        self.states.rows = reply.rows;
+        if let Some(rows) = reply.rows {
+            self.states.rows = rows;
+        } else if self.states.open {
+            // The browser opened during a keyboard quick save or load.
+            self.start_state_operation(Request::List);
+        }
         if reply.restored {
             self.clear_debug_history();
             if self.paused {
@@ -309,7 +305,13 @@ impl StateUi {
                 ui.spacing_mut().item_spacing.y = 2.0;
                 let load_width = desktop::button_width(ui, &["Load", "Undo load"], 80.0);
                 let save_width = desktop::button_width(ui, &["Save", "Overwrite"], 80.0);
-                for (index, (slot, metadata, available)) in self.rows.iter().enumerate() {
+                for (index, row) in self.rows.iter().enumerate() {
+                    let SlotInfo {
+                        slot,
+                        description: metadata,
+                        available,
+                        ..
+                    } = row;
                     egui::Frame::NONE
                         .fill(desktop::stripe(ui, index))
                         .inner_margin(egui::Margin::symmetric(5, 2))
@@ -352,7 +354,7 @@ impl StateUi {
                                         {
                                             request = Some(Request::Load(*slot));
                                         }
-                                        let save = if *available { "Overwrite" } else { "Save" };
+                                        let save = if row.present { "Overwrite" } else { "Save" };
                                         if !recovery
                                             && ui
                                                 .add_enabled(
@@ -392,7 +394,13 @@ mod tests {
             open: true,
             rows: Slot::ALL
                 .into_iter()
-                .map(|s| (s, "Empty".into(), false))
+                .map(|slot| SlotInfo {
+                    slot,
+                    description: "Empty".into(),
+                    present: false,
+                    available: false,
+                    created_unix: 0,
+                })
                 .collect(),
             ..Default::default()
         };
@@ -426,25 +434,60 @@ mod tests {
     }
 
     #[test]
+    fn wrong_revision_and_corrupt_slots_are_neither_empty_nor_loadable() {
+        use vibe_emu_core::hardware::DmgRevision;
+        let profile = crate::test_profile();
+        let root = profile.path().join("states");
+        let new_game = |rev| {
+            let mut gb = GameBoy::new(Model::Dmg(rev));
+            gb.load_cart(Cartridge::from_bytes(vec![0; 0x8000]));
+            gb
+        };
+        let mut gb = new_game(DmgRevision::RevC);
+        let store = StateStore::new(&root, &gb).unwrap();
+        store.save(&gb, Slot::Number(1)).unwrap();
+        std::fs::write(store.path(Slot::Number(2)).unwrap(), b"invalid").unwrap();
+        let here = execute(&mut gb, &root, Request::List, true).rows.unwrap();
+        assert!(here[0].available && here[0].description.contains("DMG-C"));
+        assert!(!here[1].available && here[1].present);
+        assert!(!here[2].available && !here[2].present);
+        let mut other = new_game(DmgRevision::RevB);
+        let there = execute(&mut other, &root, Request::List, true)
+            .rows
+            .unwrap();
+        assert!(!there[0].available && there[0].present);
+        assert_eq!(
+            there[0].description,
+            "Requires DMG-C · Current hardware is DMG-B"
+        );
+        assert_eq!(there[0].created_unix, here[0].created_unix);
+    }
+
+    #[test]
     fn repeated_load_undo_and_failed_import_preserve_machine_and_recovery() {
         let profile = crate::test_profile();
         let root = profile.path().join("states");
         let mut gb = GameBoy::new(Model::default());
         gb.load_cart(Cartridge::from_bytes(vec![0; 0x8000]));
-        let list = execute(&mut gb, &root, Request::List);
-        assert_eq!(list.rows.len(), 12);
+        let list = execute(&mut gb, &root, Request::List, true);
+        assert_eq!(list.rows.unwrap().len(), 12);
         gb.edit()
             .set_register(vibe_emu_core::debug::Register::AF, 17 << 8);
-        assert!(!execute(&mut gb, &root, Request::Save(Slot::Quick)).restored);
+        let saved = execute(&mut gb, &root, Request::Save(Slot::Quick), false);
+        assert!(!saved.restored);
+        assert!(saved.rows.is_none());
+        let palette = [0xf0f0ff, 0x8888ff, 0x5555ee, 0x111133];
+        gb.set_dmg_palette(palette);
         gb.edit()
             .set_register(vibe_emu_core::debug::Register::AF, 42 << 8);
-        assert!(execute(&mut gb, &root, Request::Load(Slot::Quick)).restored);
+        assert!(execute(&mut gb, &root, Request::Load(Slot::Quick), false).restored);
+        assert_eq!(gb.inspect().dmg_palette(), palette);
         assert_eq!(gb.inspect().cpu().a, 17);
-        assert!(execute(&mut gb, &root, Request::Load(Slot::Recovery)).restored);
+        assert!(execute(&mut gb, &root, Request::Load(Slot::Recovery), false).restored);
         assert_eq!(gb.inspect().cpu().a, 42);
-        assert!(execute(&mut gb, &root, Request::Load(Slot::Recovery)).restored);
+        assert!(execute(&mut gb, &root, Request::Load(Slot::Recovery), false).restored);
         assert_eq!(gb.inspect().cpu().a, 17);
-        let failed = execute(&mut gb, &root, Request::Import(root.join("missing")));
+        let failed = execute(&mut gb, &root, Request::Import(root.join("missing")), true);
         assert!(!failed.restored);
         assert!(failed.message.contains("failed"));
         assert_eq!(gb.inspect().cpu().a, 17);

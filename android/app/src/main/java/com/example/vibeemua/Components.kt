@@ -21,9 +21,27 @@ import androidx.compose.ui.semantics.*
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.window.Dialog
+import androidx.compose.ui.window.DialogProperties
 
 internal val panelShape = RoundedCornerShape(20.dp)
 internal val itemShape = RoundedCornerShape(13.dp)
+
+/** Full-screen settings editors share the same safe area and Back behavior. */
+@Composable
+internal fun EditorWindow(
+    close: () -> Unit,
+    color: Color = MaterialTheme.colorScheme.background,
+    content: @Composable BoxScope.() -> Unit,
+) {
+    Dialog(onDismissRequest = close, properties = DialogProperties(
+        usePlatformDefaultWidth = false, decorFitsSystemWindows = false,
+    )) {
+        PlayerBars(background = color)
+        Box(Modifier.fillMaxSize().background(color).windowInsetsPadding(WindowInsets.safeDrawing),
+            contentAlignment = Alignment.TopCenter, content = content)
+    }
+}
 
 /** Give the title its own line if the preview and trailing action would
  * squeeze it into a column narrower than a typical short game name. */

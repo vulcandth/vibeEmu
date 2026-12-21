@@ -23,81 +23,30 @@ use vibe_emu_core::{
     hardware::Model,
     serial::NullLinkPort,
 };
-use vibe_emu_frontend::firmware::BootFallback;
+use vibe_emu_frontend::{
+    firmware::BootFallback,
+    machine::{EmulationMode, Revisions},
+    palette::{self, Palette},
+};
 use vibe_emu_mobile::{MobileAdapter, MobileLinkPort, MobileSettings};
 
 const FB_WIDTH: usize = 160;
 const FB_HEIGHT: usize = 144;
 const FB_PIXELS: usize = FB_WIDTH * FB_HEIGHT;
 
-const NEUTRAL_DMG_PALETTE: [u32; 4] = [0x00E0F8D0, 0x0088C070, 0x00346856, 0x00081820];
-const DEFAULT_DMG_PALETTE: [u32; 4] = [0x009BBC0F, 0x008BAC0F, 0x00306230, 0x000F380F];
-
-#[repr(i32)]
-#[derive(Copy, Clone, Debug, Eq, PartialEq)]
-enum EmulationMode {
-    Auto = 0,
-    ForceDmg = 1,
-    ForceCgb = 2,
-    ForceMgb = 3,
-    ForceSgb = 4,
-    ForceSgb2 = 5,
-    ForceAgb0 = 6,
-    ForceAgb = 7,
-    CgbSgb = 8,
-    CgbInitialBorder = 9,
-    AutoPreferCgb = 10,
-    AutoPreferSgb = 11,
-}
-
-impl EmulationMode {
-    fn from_jint(value: jint) -> Self {
-        match value {
-            1 => Self::ForceDmg,
-            2 => Self::ForceCgb,
-            3 => Self::ForceMgb,
-            4 => Self::ForceSgb,
-            5 => Self::ForceSgb2,
-            6 => Self::ForceAgb0,
-            7 => Self::ForceAgb,
-            8 => Self::CgbSgb,
-            9 => Self::CgbInitialBorder,
-            10 => Self::AutoPreferCgb,
-            11 => Self::AutoPreferSgb,
-            _ => Self::Auto,
-        }
-    }
-
-    fn model(self, rom: &[u8]) -> Model {
-        let cgb = rom_prefers_cgb(rom);
-        let sgb = rom.get(0x146) == Some(&3) && rom.get(0x14b) == Some(&0x33);
-        match self {
-            Self::ForceDmg => Model::from_cgb_flag(false),
-            Self::ForceCgb | Self::CgbSgb | Self::CgbInitialBorder => Model::from_cgb_flag(true),
-            Self::ForceMgb => Model::Mgb,
-            Self::ForceSgb => Model::Sgb,
-            Self::ForceSgb2 => Model::Sgb2,
-            Self::ForceAgb0 => Model::Agb0,
-            Self::ForceAgb => Model::Agb,
-            Self::AutoPreferSgb if sgb => Model::Sgb,
-            Self::AutoPreferCgb if sgb && !cgb => Model::Sgb,
-            _ => Model::from_cgb_flag(cgb),
-        }
-    }
-}
-
 fn opaque_pixel(pixel: u32) -> jint {
     (0xFF00_0000u32 | pixel) as jint
 }
 
 struct EmulatorHandle {
-    gb: GameBoy,
+    gb: Box<GameBoy>,
+    revisions: Revisions,
     frame: Vec<u32>,
     argb: Vec<i32>,
     state_previews: [Vec<jint>; 12],
     mobile: Option<Arc<Mutex<MobileAdapter>>>,
     emulation_mode: EmulationMode,
-    dmg_neutral_palette: bool,
+    dmg_palette: Palette,
     boot_fallback: BootFallback,
     bootroms: [Option<Vec<u8>>; 7],
     show_border: bool,
@@ -106,16 +55,18 @@ struct EmulatorHandle {
 
 impl EmulatorHandle {
     fn new(emulation_mode: EmulationMode) -> Self {
-        let mut gb = GameBoy::new(emulation_mode.model(&[]));
+        let revisions = Revisions::default();
+        let mut gb = Box::new(GameBoy::new(emulation_mode.model(None, revisions)));
         let audio = gb.enable_audio(44_100);
         Self {
             gb,
+            revisions,
             frame: vec![0; FB_PIXELS],
             argb: vec![0; FB_PIXELS],
             state_previews: std::array::from_fn(|_| Vec::new()),
             mobile: None,
             emulation_mode,
-            dmg_neutral_palette: false,
+            dmg_palette: palette::CLASSIC,
             boot_fallback: BootFallback::Skip,
             bootroms: std::array::from_fn(|_| None),
             show_border: true,
@@ -157,28 +108,19 @@ impl EmulatorHandle {
     }
 
     fn load_cart(&mut self, cart: Cartridge) -> bool {
-        let model = self.emulation_mode.model(cart.rom());
-        let Ok(boot) = self.boot_image(model) else {
+        let Ok(startup) = self
+            .emulation_mode
+            .start(Some(cart), self.revisions, |model, _| {
+                self.boot_image(model).map_err(|error| error.to_string())
+            })
+        else {
             return false;
         };
-
-        let Ok(mut machine) = GameBoy::with_cartridge(model, cart, boot) else {
-            return false;
-        };
-        if self.emulation_mode == EmulationMode::CgbSgb {
-            machine.enable_sgb_extensions();
-        }
-        if self.emulation_mode == EmulationMode::CgbInitialBorder {
-            let Ok(donor) = self.boot_image(Model::Sgb) else {
-                return false;
-            };
-            machine.borrow_sgb_border(donor.as_deref(), 600);
-        }
         let port = self.gb.take_link();
-        self.gb = machine;
+        self.gb = startup.machine;
         self.audio = self.gb.enable_audio(44_100);
         self.gb.replace_link(port);
-        self.set_dmg_neutral_palette(self.dmg_neutral_palette);
+        self.set_dmg_palette(self.dmg_palette);
         self.copy_frame();
         true
     }
@@ -206,19 +148,14 @@ impl EmulatorHandle {
         }
 
         self.audio = self.gb.enable_audio(44_100);
-        self.set_dmg_neutral_palette(self.dmg_neutral_palette);
+        self.set_dmg_palette(self.dmg_palette);
         self.copy_frame();
     }
 
-    fn set_dmg_neutral_palette(&mut self, enabled: bool) {
-        self.dmg_neutral_palette = enabled;
-
+    fn set_dmg_palette(&mut self, colors: Palette) {
+        self.dmg_palette = colors;
         if !self.gb.model().is_cgb() {
-            self.gb.set_dmg_palette(if enabled {
-                NEUTRAL_DMG_PALETTE
-            } else {
-                DEFAULT_DMG_PALETTE
-            });
+            self.gb.set_dmg_palette(colors);
         }
     }
 
@@ -312,11 +249,4 @@ fn bootrom_index(model: Model) -> usize {
         Model::Agb0 => 5,
         Model::Agb => 6,
     }
-}
-
-fn rom_prefers_cgb(rom: &[u8]) -> bool {
-    if rom.len() <= 0x143 {
-        return false;
-    }
-    matches!(rom[0x143], 0x80 | 0xC0)
 }

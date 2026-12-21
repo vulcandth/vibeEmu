@@ -56,26 +56,22 @@ private fun TouchSettings(style: TouchStyle, change: (TouchStyle) -> Unit, close
     val touch = remember { TouchInput() }
     var boost by remember { mutableStateOf(false) }
     fun endTest() { touch.release(); testing = false; boost = false }
-    Dialog(onDismissRequest = { if (testing) endTest() else close() },
-        properties = androidx.compose.ui.window.DialogProperties(usePlatformDefaultWidth = false,
-            decorFitsSystemWindows = false)) {
-        Box(Modifier.fillMaxSize().background(if (testing) Shell else MaterialTheme.colorScheme.background)
-            .windowInsetsPadding(WindowInsets.safeDrawing), contentAlignment = Alignment.TopCenter) {
-            if (testing) {
-                PlayerLayout("Test controls", FrameSize(160, 144), touch, style, true, true, ::endTest, boost, { boost = it }, null) {
-                    Box(it, contentAlignment = Alignment.Center) {
-                        Image(ImageBitmap.imageResource(R.drawable.cloudrise), null,
-                            Modifier.fillMaxSize(), filterQuality = FilterQuality.None)
-                        Button(::endTest, Modifier.align(Alignment.BottomCenter).padding(8.dp)) { Text("Done testing") }
-                    }
+    EditorWindow({ if (testing) endTest() else close() },
+        if (testing) Shell else MaterialTheme.colorScheme.background) {
+        if (testing) {
+            PlayerLayout("Test controls", FrameSize(160, 144), touch, style, true, true, ::endTest, boost, { boost = it }, null) {
+                Box(it, contentAlignment = Alignment.Center) {
+                    Image(ImageBitmap.imageResource(R.drawable.cloudrise), null,
+                        Modifier.fillMaxSize(), filterQuality = FilterQuality.None)
+                    Button(::endTest, Modifier.align(Alignment.BottomCenter).padding(8.dp)) { Text("Done testing") }
                 }
-            } else {
-                Column(Modifier.widthIn(max = 1060.dp).fillMaxSize()) {
-                    AppBar("Edit controls", close) {
-                        TextButton({ testing = true; touch.release() }) { Text("Test layout") }
-                    }
-                    TouchEditor(style, change)
+            }
+        } else {
+            Column(Modifier.widthIn(max = 1060.dp).fillMaxSize()) {
+                AppBar("Edit controls", close) {
+                    TextButton({ testing = true; touch.release() }) { Text("Test layout") }
                 }
+                TouchEditor(style, change)
             }
         }
     }

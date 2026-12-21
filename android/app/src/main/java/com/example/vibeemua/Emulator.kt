@@ -16,6 +16,20 @@ enum class EmulationMode(val nativeId: Int, val label: String) {
     AutoPreferSgb(11, "Automatic, prefer SGB"),
 }
 
+/** Persisted indices match the desktop's revision selectors. Preserve the
+ * Android player's historical DMG-C and CGB-E defaults for old save states. */
+data class HardwareRevisions(val dmg: Int = DEFAULT_DMG, val cgb: Int = DEFAULT_CGB) {
+    init {
+        require(dmg in 0..DEFAULT_DMG && cgb in 0..DEFAULT_CGB) { "Unknown hardware revision" }
+    }
+
+    companion object {
+        const val DEFAULT_DMG = 3
+        const val DEFAULT_CGB = 5
+        fun label(index: Int) = if (index == 0) "0" else ('A' + (index - 1)).toString()
+    }
+}
+
 enum class BootRomMode(val nativeId: Int, val label: String, val color: Boolean = false) {
     Dmg(0, "DMG"), Cgb(1, "CGB", true), Mgb(2, "MGB"),
     Sgb(3, "SGB"), Sgb2(4, "SGB2"), Agb0(5, "AGB0", true), Agb(6, "AGB", true);
@@ -65,8 +79,10 @@ class NativeBridge {
     external fun drainAudio(handle: Long, buffer: ShortArray): Int
     external fun saveRam(handle: Long): Boolean
 
-    external fun setDmgNeutralPalette(handle: Long, enabled: Boolean)
+    external fun dmgPalette(choice: Int, light: Int, dark: Int): IntArray?
+    external fun setDmgPalette(handle: Long, colors: IntArray): Boolean
 
+    external fun setRevisions(handle: Long, dmg: Int, cgb: Int): Boolean
     external fun setBuiltInBoot(handle: Long, enabled: Boolean)
     external fun setBootRom(handle: Long, mode: Int, data: ByteArray): Boolean
     external fun clearBootRom(handle: Long, mode: Int)
@@ -120,6 +136,7 @@ class Emulator(private val native: NativeBridge = NativeBridge()) {
         emulationMode: EmulationMode,
         bootRoms: Map<BootRomMode, ByteArray>,
         builtInBoot: Boolean = false,
+        revisions: HardwareRevisions = HardwareRevisions(),
         beforeSwap: () -> Unit = {},
     ): Boolean {
         synchronized(nativeLock) {
@@ -129,6 +146,7 @@ class Emulator(private val native: NativeBridge = NativeBridge()) {
             if (candidate == 0L) return false
             var installed = false
             try {
+                if (!native.setRevisions(candidate, revisions.dmg, revisions.cgb)) return false
                 native.setBuiltInBoot(candidate, builtInBoot)
                 for ((mode, bytes) in bootRoms) {
                     if (!native.setBootRom(candidate, mode.nativeId, bytes)) return false
@@ -150,11 +168,10 @@ class Emulator(private val native: NativeBridge = NativeBridge()) {
         }
     }
 
-    fun setDmgNeutralPalette(enabled: Boolean) {
+    fun setDmgPalette(palette: DmgPalette) {
+        val colors = palette.colors()
         synchronized(nativeLock) {
-            if (handle != 0L) {
-                native.setDmgNeutralPalette(handle, enabled)
-            }
+            if (handle != 0L) check(native.setDmgPalette(handle, colors))
         }
     }
 

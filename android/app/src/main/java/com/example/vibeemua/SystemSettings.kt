@@ -13,6 +13,14 @@ import java.io.ByteArrayOutputStream
 import java.io.File
 
 @Composable
+private fun RevisionChoice(family: String, current: Int, default: Int, change: (Int) -> Unit) {
+    ChoiceRow("$family revision", current, (0..default).toList(), { index ->
+        val name = "$family-${HardwareRevisions.label(index)}"
+        if (index == default) "$name (default)" else name
+    }, change)
+}
+
+@Composable
 internal fun SystemSettings(
     options: AppOptions,
     update: (AppOptions) -> Unit,
@@ -49,6 +57,21 @@ internal fun SystemSettings(
     Panel {
         ChoiceRow("Hardware mode", options.emulationMode, EmulationMode.entries, { it.label }) {
             update(options.copy(emulationMode = it))
+        }
+        val mode = options.emulationMode
+        val automatic = mode == EmulationMode.Auto || mode == EmulationMode.AutoPreferCgb ||
+            mode == EmulationMode.AutoPreferSgb
+        val revisions = options.revisions
+        if (automatic || mode == EmulationMode.ForceDmg) {
+            RevisionChoice("DMG", revisions.dmg, HardwareRevisions.DEFAULT_DMG) {
+                update(options.copy(revisions = revisions.copy(dmg = it)))
+            }
+        }
+        if (automatic || mode == EmulationMode.ForceCgb || mode == EmulationMode.CgbSgb ||
+            mode == EmulationMode.CgbInitialBorder) {
+            RevisionChoice("CGB", revisions.cgb, HardwareRevisions.DEFAULT_CGB) {
+                update(options.copy(revisions = revisions.copy(cgb = it)))
+            }
         }
         ToggleRow("Built-in startup", options.builtInBoot, "Play the vibeEmu startup when no custom file is enabled.") {
             update(options.copy(builtInBoot = it))

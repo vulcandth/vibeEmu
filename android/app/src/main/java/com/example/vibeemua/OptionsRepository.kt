@@ -30,7 +30,8 @@ data class AppOptions(
     val speedPercent: Int = 100,
     val hideTouchWithController: Boolean = true,
     val emulationMode: EmulationMode = EmulationMode.Auto,
-    val dmgNeutralPalette: Boolean = false,
+    val revisions: HardwareRevisions = HardwareRevisions(),
+    val dmgPalette: DmgPalette = DmgPalette(),
     val mobile: MobileSettings = MobileSettings(),
     val serialPeripheral: SerialPeripheral = SerialPeripheral.None,
     val builtInBoot: Boolean = true,
@@ -68,7 +69,15 @@ class OptionsRepository(context: Context) {
             speedPercent = prefs.getInt("speed_percent", 100).coerceIn(1, 400),
             hideTouchWithController = prefs.getBoolean("hide_touch_with_controller", true),
             emulationMode = EmulationMode.entries.firstOrNull { it.nativeId == modeId } ?: EmulationMode.Auto,
-            dmgNeutralPalette = prefs.getBoolean("dmg_neutral_palette", false),
+            revisions = HardwareRevisions(
+                prefs.getInt("dmg_revision", HardwareRevisions.DEFAULT_DMG).coerceIn(0, HardwareRevisions.DEFAULT_DMG),
+                prefs.getInt("cgb_revision", HardwareRevisions.DEFAULT_CGB).coerceIn(0, HardwareRevisions.DEFAULT_CGB),
+            ),
+            dmgPalette = DmgPalette.fromSettings(
+                prefs.choice("dmg_palette", if (prefs.getBoolean("dmg_neutral_palette", false))
+                    PaletteChoice.LcdGreen else PaletteChoice.Classic),
+                prefs.getString("dmg_custom_colors", null),
+            ),
             mobile = MobileSettings(
                 device = prefs.getString("mobile_device", "blue") ?: "blue",
                 unmetered = prefs.getBoolean("mobile_unmetered", false),
@@ -109,7 +118,11 @@ class OptionsRepository(context: Context) {
             putInt("speed_percent", options.speedPercent.coerceIn(1, 400))
             putBoolean("hide_touch_with_controller", options.hideTouchWithController)
             putInt("emulation_mode", options.emulationMode.nativeId)
-            putBoolean("dmg_neutral_palette", options.dmgNeutralPalette)
+            putInt("dmg_revision", options.revisions.dmg)
+            putInt("cgb_revision", options.revisions.cgb)
+            putString("dmg_palette", options.dmgPalette.choice.name)
+            putString("dmg_custom_colors", options.dmgPalette.encoded())
+            putBoolean("dmg_neutral_palette", options.dmgPalette.choice == PaletteChoice.LcdGreen)
             putString("mobile_device", options.mobile.device)
             putBoolean("mobile_unmetered", options.mobile.unmetered)
             putString("mobile_dns1", options.mobile.dns1)

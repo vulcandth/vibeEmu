@@ -3,6 +3,7 @@ package com.example.vibeemua
 import androidx.test.platform.app.InstrumentationRegistry
 import java.io.File
 import java.util.UUID
+import org.json.JSONObject
 import org.junit.Assert.*
 import org.junit.Test
 
@@ -46,6 +47,58 @@ class MachineSettingsTest {
         store.stage(original, changed)
         store.commit()
         assertTrue(MachineSettingsStore(directory).load(original).builtInBoot)
+    }
+
+    @Test fun oldProfilesGainRevisionDefaultsWithoutAFalseReloadPrompt() = inDirectory { directory ->
+        File(directory, "machine-settings.properties").writeText("version=1\nmodel=0\nenabled=\n")
+        val store = MachineSettingsStore(directory)
+        val initial = store.load(AppOptions(revisions = HardwareRevisions(0, 0)))
+        assertEquals(HardwareRevisions(3, 5), initial.revisions)
+        val changed = initial.copy(revisions = HardwareRevisions(2, 4))
+        assertTrue(store.stage(initial, changed))
+        assertTrue(store.hasPendingChanges())
+        assertEquals(changed, MachineSettingsStore(directory).load(initial))
+        assertTrue(store.stage(changed, initial))
+        assertFalse(store.hasPendingChanges())
+        store.stage(initial, changed)
+        assertEquals(initial.revisions, store.discard(changed).revisions)
+        store.stage(initial, changed)
+        store.commit()
+        assertEquals(changed, MachineSettingsStore(directory).load(initial))
+    }
+
+    @Test fun saveSlotsRequireTheOriginalRevisionAndReturnWhenItIsRestored() = inDirectory { directory ->
+        val emulator = Emulator()
+        try {
+            for (color in listOf(false, true)) {
+                val game = File(directory, if (color) "color.gbc" else "mono.gb")
+                val bytes = ByteArray(32768)
+                bytes[0x100] = 0x18
+                bytes[0x101] = 0xfe.toByte()
+                if (color) bytes[0x143] = 0x80.toByte()
+                game.writeBytes(bytes)
+                val root = File(directory, game.nameWithoutExtension).path
+                fun open(revisions: HardwareRevisions) {
+                    assertTrue(emulator.loadRomFromFile(game.path, EmulationMode.Auto, emptyMap(), revisions = revisions))
+                }
+                fun state(operation: Int): JSONObject {
+                    val result = JSONObject(emulator.stateOperation(root, operation, 1))
+                    assertTrue(result.toString(), result.getBoolean("ok"))
+                    return result.getJSONArray("rows").getJSONObject(0)
+                }
+                open(HardwareRevisions())
+                assertTrue(state(1).getBoolean("available"))
+                open(if (color) HardwareRevisions(cgb = 4) else HardwareRevisions(dmg = 2))
+                val incompatible = state(0)
+                assertTrue(incompatible.getBoolean("present"))
+                assertFalse(incompatible.getBoolean("available"))
+                val required = if (color) "CGB-E" else "DMG-C"
+                assertTrue(incompatible.getString("description").contains(required))
+                assertFalse(JSONObject(emulator.stateOperation(root, 2, 1)).getBoolean("ok"))
+                open(HardwareRevisions())
+                assertTrue(state(2).getBoolean("available"))
+            }
+        } finally { emulator.close() }
     }
 
     @Test fun committedImportsAndClearsSurviveRestartAndDiscard() = inDirectory { directory ->

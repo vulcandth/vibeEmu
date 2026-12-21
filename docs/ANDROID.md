@@ -92,6 +92,11 @@ in its Super Game Boy colors, select **Force SGB**. **GBC + initial SGB
 border** combines the color version with the frame from the game.
 **SGB + GBC** lets a color game send live adapter commands.
 
+**DMG revision** and **CGB revision** appear for modes that use those
+systems. Android keeps its historical DMG-C and CGB-E defaults. Desktop
+defaults to DMG-B and CGB-E. Match the revision when moving a save state
+between devices. Older settings and custom startup files still work.
+
 The [built-in startup](../crates/vibe-emu-frontend/firmware/) runs by
 default on a new installation. Enabled custom files take priority for
 their models. To start immediately, turn off both the custom file and
@@ -104,14 +109,26 @@ backup and tries the last working settings. It falls back to automatic
 hardware with custom startup files disabled. Your saves and imported
 boot files stay in place.
 
-[Cloudrise with its Super Game Boy frame](screenshots/android-sgb.png)
+[Hardware settings](screenshots/android-hardware.png) · [Cloudrise with its Super Game Boy frame](screenshots/android-sgb.png) · [Phone palette editor](screenshots/android-palette.png)
 
 ## Picture, sound and screenshots
 
 In **Video & Colors**, choose sharp pixels, smoothing, scanlines or an LCD
 grid. Integer scaling uses whole pixels where space permits. Scanlines
-and the grid appear at 3× and larger. You can also hide the SGB border
-or choose a different monochrome palette.
+and the grid appear at 3× and larger. You can also hide the SGB border.
+
+For monochrome games, **Palette** offers Classic, LCD green,
+Greyscale and Sunset. Existing Neutral settings appear as LCD green. Choose
+**Edit colors** to try four shades on Cloudrise. Select a swatch and
+adjust red, green and blue or paste a six-digit hex color. **Blend middle
+shades** fills the two middle colors from the endpoints.
+
+**Apply** saves the result as **Custom**. Back leaves the previous palette
+in place. Rotating the device keeps your draft and selected swatch.
+You can try a preset and return to Custom later. The preview
+runs separately from your game. Color and SGB games keep their own colors.
+
+![Editing the Sunset palette on a tablet with large text](screenshots/android-tablet-palette.png)
 
 **Audio** controls sound, volume and mono output. Audio is muted at
 speeds other than 100%.
@@ -156,9 +173,9 @@ The gallery command installs the two debug APKs, plays Cloudrise, exercises
 the controls and save flow and records full-size PNGs in
 `target/android-gallery/`. Open `index.html` to review them. Pass `--docs`
 to refresh the phone images in `docs/screenshots/` from a portrait phone.
-Use `--tablet-docs` on a landscape tablet to refresh only the tablet
-editor and build `target/android-tablet-gallery/`. The tablet example uses
-dark mode and 145% text. The command refuses physical devices and nonempty
+Use `--tablet-docs` on a landscape tablet to refresh the two tablet editors
+and build `target/android-tablet-gallery/`. The tablet examples use dark
+mode and 145% text. The command refuses physical devices and nonempty
 libraries.
 
 For the full device suite on that same isolated installation, run the

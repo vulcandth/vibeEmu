@@ -125,6 +125,34 @@ class PlayerJourneyTest {
         }
     }
 
+    private fun editPalette(scenario: ActivityScenario<MainActivity>) {
+        tap("Video & Colors")
+        tap("Edit colors")
+        await(hasContentDescription("Cloudrise preview"))
+        // Use the real editor without committing the gallery's sunset colors.
+        val hex = ui.onNodeWithTag("shade-hex")
+        DmgPalette(PaletteChoice.Sunset).colors().forEachIndexed { index, color ->
+            val swatch = ui.onNodeWithTag("shade-$index")
+            swatch.performScrollTo().performClick().assertIsSelected()
+            hex.performTextReplacement(DmgPalette.hex(color))
+            swatch.assertContentDescriptionEquals("Shade ${index + 1}, #${DmgPalette.hex(color)}")
+        }
+        ui.onNodeWithTag("shade-1").performScrollTo().performClick().assertIsSelected()
+        hex.assertTextContains("F48B79")
+        capture("palette")
+        // Activity recreation must preserve both the draft and the selected
+        // swatch. Back should discard it without touching the live game.
+        scenario.recreate()
+        await(hasContentDescription("Cloudrise preview"))
+        ui.onNodeWithTag("shade-1").assertIsSelected()
+        ui.onNodeWithTag("shade-hex").assertTextContains("F48B79")
+        instrumentation.sendKeyDownUpSync(KeyEvent.KEYCODE_BACK)
+        ui.waitUntil(15_000) {
+            ui.onAllNodesWithTag("shade-hex").fetchSemanticsNodes(atLeastOneRootRequired = false).isEmpty()
+        }
+        ui.onNodeWithContentDescription("Back").performClick()
+    }
+
     private fun editControls() {
         tap("Controls")
         tap("Edit controls")
@@ -241,6 +269,13 @@ class PlayerJourneyTest {
                     await(hasText("Audio"))
                     capture("settings")
                     editControls()
+                    val original = vm.options.dmgPalette
+                    editPalette(scenario)
+                    assertEquals(original, vm.options.dmgPalette)
+                    tap("System & Boot")
+                    await(hasText("Hardware mode"))
+                    capture("hardware")
+                    ui.onNodeWithContentDescription("Back").performClick()
                     ui.onNodeWithContentDescription("Back").performClick()
                     await(hasText("Resume") and isEnabled())
                     assertTrue(vm.emulator.isPaused())

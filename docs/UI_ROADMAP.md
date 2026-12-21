@@ -43,6 +43,10 @@
 - [x] Capture Android screenshots with optional display filtering and SGB
   borders, copy and share them, and preview compatible save slots.
 - [ ] Add controller profiles, manual player assignment, rapid fire and motion sources.
+- [x] Share hardware selection, revision checks and save compatibility across
+  desktop and Android. Keep each player's existing revision defaults.
+- [x] Choose monochrome presets or edit four colors on desktop and Android.
+  Preview Android colors on a standalone Cloudrise frame.
 - [ ] Finish palette import/export, LCD-off colors, additional scaling and
   border policies and remaining desktop screenshot options.
 - [ ] Add memory and register edit history, expressions beyond the existing

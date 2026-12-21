@@ -90,7 +90,7 @@ class EmulatorViewModel(application: Application) : AndroidViewModel(application
         emulator.outputVolume = if (current.soundEnabled) current.volume else 0
         emulator.monoOutput = current.mono
         if (!emulator.isReady()) return
-        if (current.dmgNeutralPalette != previous?.dmgNeutralPalette) emulator.setDmgNeutralPalette(current.dmgNeutralPalette)
+        if (current.dmgPalette != previous?.dmgPalette) emulator.setDmgPalette(current.dmgPalette)
         if (current.showSgbBorder != previous?.showSgbBorder) emulator.setShowBorder(current.showSgbBorder)
         if (requestedAdapter != appliedAdapter) worker()
     }

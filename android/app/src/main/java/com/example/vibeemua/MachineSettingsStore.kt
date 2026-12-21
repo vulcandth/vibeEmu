@@ -44,6 +44,8 @@ class MachineSettingsStore(private val directory: File) {
     private fun properties(options: AppOptions) = Properties().apply {
         setProperty("version", "1")
         setProperty("model", options.emulationMode.nativeId.toString())
+        setProperty("dmgRevision", options.revisions.dmg.toString())
+        setProperty("cgbRevision", options.revisions.cgb.toString())
         setProperty("builtInBoot", options.builtInBoot.toString())
         setProperty("enabled", options.enabledBootRoms.sortedBy { it.nativeId }.joinToString(",") { it.nativeId.toString() })
     }
@@ -58,7 +60,11 @@ class MachineSettingsStore(private val directory: File) {
             BootRomMode.entries.firstOrNull { it.nativeId.toString() == id } ?: error("Invalid boot ROM slot")
         }.toSet()
         val builtIn = properties.getProperty("builtInBoot", "false").toBooleanStrict()
-        return options.copy(emulationMode = model, enabledBootRoms = enabled, builtInBoot = builtIn)
+        val revisions = HardwareRevisions(
+            properties.getProperty("dmgRevision", HardwareRevisions.DEFAULT_DMG.toString()).toInt(),
+            properties.getProperty("cgbRevision", HardwareRevisions.DEFAULT_CGB.toString()).toInt(),
+        )
+        return options.copy(emulationMode = model, enabledBootRoms = enabled, builtInBoot = builtIn, revisions = revisions)
     }
 
     private fun profile(base: AppOptions, data: Properties?, pending: Boolean): MachineProfile {
@@ -81,14 +87,23 @@ class MachineSettingsStore(private val directory: File) {
         if (read(committed) == null) write(committed, properties(options))
     }
 
+    /** Returning to the active machine by hand clears the reload prompt. */
+    private fun updatePending(options: AppOptions, next: Properties) {
+        val saved = read(committed) ?: properties(options)
+        // Normalize missing keys from older versions before comparing. Boot
+        // file references remain part of the comparison, including replacements.
+        saved.putAll(properties(apply(saved, options)))
+        if (next == saved) draft.delete() else write(draft, next)
+    }
+
     fun stage(before: AppOptions, after: AppOptions): Boolean {
-        if (before.emulationMode == after.emulationMode &&
+        if (before.emulationMode == after.emulationMode && before.revisions == after.revisions &&
             before.enabledBootRoms == after.enabledBootRoms && before.builtInBoot == after.builtInBoot
         ) return false
         preserveCommitted(before)
         val next = selected(before)
         next.putAll(properties(after))
-        write(draft, next)
+        updatePending(before, next)
         return true
     }
 
@@ -109,7 +124,7 @@ class MachineSettingsStore(private val directory: File) {
         next.setProperty("boot.${mode.nativeId}", name)
         val updated = options.copy(enabledBootRoms = if (bytes == null) options.enabledBootRoms - mode else options.enabledBootRoms + mode)
         next.putAll(properties(updated))
-        write(draft, next)
+        updatePending(options, next)
         return updated
     }
 
@@ -137,7 +152,7 @@ class MachineSettingsStore(private val directory: File) {
     /** Called only on explicit confirmation. Keep unreadable settings and every
      * boot blob, including ones in a newer format. Prefer the last usable profile. */
     internal fun recover(options: AppOptions): MachineProfile {
-        val defaults = options.copy(emulationMode = EmulationMode.Auto, enabledBootRoms = emptySet())
+        val defaults = options.copy(emulationMode = EmulationMode.Auto, enabledBootRoms = emptySet(), revisions = HardwareRevisions())
         val previous = try { profile(defaults, read(committed), false) }
         catch (_: IllegalArgumentException) { null }
         catch (_: IllegalStateException) { null }

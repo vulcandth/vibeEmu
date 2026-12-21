@@ -26,7 +26,7 @@ private enum class OptionsPage(
     Controls("Controls", "Touch layout, keyboard and gamepads", PlayerIcons.Controller,
         "haptic vibration size opacity height mirror player controller input keys buttons remap"),
     Video("Video & Colors", "Screen size, filters and palettes", PlayerIcons.Screen,
-        "display color border sgb grid lcd pixel scanline full screen immersive gray grayscale integer"),
+        "display color border sgb grid lcd pixel scanline full screen immersive gray grayscale grey greyscale classic green sunset custom palette shades hex rgb dmg integer"),
     Audio("Audio", "Volume and stereo output", PlayerIcons.Sound, "sound mono mute"),
     System("System & Boot", "Hardware model and startup ROMs", PlayerIcons.Hardware,
         "dmg mgb agb cgb gbc sgb bios boot revision hybrid reload"),

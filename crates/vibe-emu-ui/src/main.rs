@@ -520,57 +520,19 @@ fn configured_bootrom_data(
 
 /// Shared by command-line startup and interactive loads so both paths use identical models and BIOSes.
 fn create_machine(cart: Option<Cartridge>, config: &LoadConfig) -> Result<Box<GameBoy>, String> {
-    let model = cart.as_ref().map_or_else(
-        || config.emulation_mode.model(false),
-        |cart| config.emulation_mode.model_for_cart(cart),
-    );
-    use vibe_emu_core::hardware::{CgbRevision, DmgRevision};
-    let model = match model {
-        Model::Dmg(_) => Model::Dmg(
-            [
-                DmgRevision::Rev0,
-                DmgRevision::RevA,
-                DmgRevision::RevB,
-                DmgRevision::RevC,
-            ][usize::from(config.dmg_revision.min(3))],
-        ),
-        Model::Cgb(_) => Model::Cgb(
-            [
-                CgbRevision::Rev0,
-                CgbRevision::RevA,
-                CgbRevision::RevB,
-                CgbRevision::RevC,
-                CgbRevision::RevD,
-                CgbRevision::RevE,
-            ][usize::from(config.cgb_revision.min(5))],
-        ),
-        model => model,
-    };
-    let boot = configured_bootrom_data(config, model, false)?;
-    // Keep machine ownership on the heap across startup, loader messages and
-    // UI replacement. Returning GameBoy by value creates several large stack
-    // temporaries, overflowing the Windows main thread before the window opens.
-    let mut gb = match cart {
-        Some(cart) => {
-            Box::new(GameBoy::with_cartridge(model, cart, boot).map_err(|error| error.to_string())?)
-        }
-        None => Box::new(GameBoy::from_boot_rom(model, boot).map_err(|error| error.to_string())?),
-    };
-    if config.emulation_mode == EmulationMode::ForceCgbSgb {
-        gb.enable_sgb_extensions();
+    use vibe_emu_frontend::machine::{BootTarget, Revisions};
+    let revisions = Revisions::from_indices(config.dmg_revision, config.cgb_revision);
+    let startup = config
+        .emulation_mode
+        .start(cart, revisions, |model, target| {
+            configured_bootrom_data(config, model, target == BootTarget::Border)
+        })?;
+    if startup.border_missing {
+        info!("No initial SGB border supplied within 600 frames, continuing in CGB mode");
     }
-    if config.emulation_mode == EmulationMode::CgbInitialSgbBorder
-        && gb
-            .cartridge()
-            .is_some_and(|c| c.supports_cgb() && c.supports_sgb())
-    {
-        let boot = configured_bootrom_data(config, Model::Sgb, true)?;
-        if !gb.borrow_sgb_border(boot.as_deref(), 600) {
-            info!("No initial SGB border supplied within 600 frames; continuing in CGB mode");
-        }
-    }
+    let mut gb = startup.machine;
     if config.dmg_neutral {
-        gb.set_dmg_palette([0xffffff, 0xaaaaaa, 0x555555, 0]);
+        gb.set_dmg_palette(vibe_emu_frontend::palette::GREYSCALE);
     }
     Ok(gb)
 }
@@ -605,11 +567,12 @@ impl Console {
 
 enum EmuCommand {
     FlushBattery(mpsc::Sender<Result<(), String>>),
-    State(
-        save_states::Request,
-        PathBuf,
-        mpsc::Sender<save_states::Reply>,
-    ),
+    State {
+        request: save_states::Request,
+        root: PathBuf,
+        refresh_slots: bool,
+        reply: mpsc::Sender<save_states::Reply>,
+    },
     SetPaused(bool),
     /// Temporarily stop advancing the machine without ending a debugger run.
     SuspendForFocus(bool),
@@ -741,21 +704,21 @@ fn run_emulator_thread(
                         inspector_changed = true;
                     }
                 }
-                EmuCommand::State(request, root, reply) => {
+                EmuCommand::State {
+                    request,
+                    root,
+                    refresh_slots,
+                    reply,
+                } => {
                     let result = match gb.lock() {
                         Ok(mut gb) => {
                             inspector_changed |= input_queue.apply_all(&mut gb);
-                            let result = save_states::execute(&mut gb, &root, request);
+                            let result =
+                                save_states::execute(&mut gb, &root, request, refresh_slots);
                             if result.restored {
                                 capture = None;
                                 live = None;
                                 execution.cancel();
-                                for player in 0..4 {
-                                    gb.restore_buttons(
-                                        Player::from_index(player).unwrap(),
-                                        Buttons::default(),
-                                    );
-                                }
                                 input_queue = input_timing::InputQueue::default();
                                 schedule = None;
                             }
