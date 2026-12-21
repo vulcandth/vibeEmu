@@ -109,6 +109,7 @@ pub mod watchpoints;
 /// Pixel Processing Unit (PPU) emulation.
 mod ppu;
 
+pub mod four_player;
 pub mod printer;
 
 /// Serial unit and link cable plumbing.
