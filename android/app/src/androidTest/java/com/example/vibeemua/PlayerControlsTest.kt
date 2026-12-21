@@ -1,0 +1,83 @@
+package com.example.vibeemua
+
+import android.graphics.Bitmap
+import android.graphics.BitmapFactory
+import android.graphics.Color
+import androidx.compose.runtime.*
+import androidx.compose.ui.semantics.SemanticsActions
+import androidx.compose.ui.test.*
+import androidx.compose.ui.test.junit4.createComposeRule
+import androidx.test.platform.app.InstrumentationRegistry
+import com.example.vibeemua.ui.theme.VibeEmuATheme
+import org.junit.Assert.*
+import org.junit.Rule
+import org.junit.Test
+
+class PlayerControlsTest {
+    @get:Rule val ui = createComposeRule()
+
+    @Test fun editSwapResetAndTestTouchControlsWithoutOpeningAGame() {
+        var options by mutableStateOf(AppOptions())
+        ui.setContent {
+            VibeEmuATheme(true) {
+                OptionsScreen(options, { options = it }, {}, emptyList(), false, {})
+            }
+        }
+        ui.onNodeWithText("Controls").performScrollTo().performClick()
+        ui.onNodeWithText("Edit controls").performScrollTo().performClick()
+        ui.onNodeWithText("Swap sides").performScrollTo().performClick().assertIsOn()
+        ui.onNodeWithText("Haptic feedback").performScrollTo().performClick().assertIsOff()
+        ui.onAllNodes(SemanticsMatcher.keyIsDefined(SemanticsActions.SetProgress))[0].performScrollTo()
+            .performSemanticsAction(SemanticsActions.SetProgress) { it(80f) }
+        ui.runOnIdle {
+            assertTrue(options.touch.mirror)
+            assertFalse(options.touch.haptics)
+            assertEquals(80, options.touch.size)
+        }
+        ui.onNodeWithText("Test layout").performClick()
+        val cross = ui.onNodeWithTag("touch-dpad").assertIsDisplayed().fetchSemanticsNode().boundsInRoot
+        val face = ui.onNodeWithTag("touch-actions").assertIsDisplayed().fetchSemanticsNode().boundsInRoot
+        assertTrue(face.right < cross.left)
+        ui.onNodeWithTag("touch-actions").performTouchInput { down(center) }
+        ui.onAllNodes(hasStateDescription("Pressed")).assertCountEquals(2)
+        ui.onNodeWithTag("touch-actions").performTouchInput { cancel() }
+        ui.onAllNodes(hasStateDescription("Pressed")).assertCountEquals(0)
+        ui.onNodeWithText("Done testing").performClick()
+        ui.onNodeWithText("Restore defaults").performScrollTo().performClick()
+        ui.runOnIdle { assertEquals(TouchStyle(), options.touch) }
+    }
+
+    @Test fun validateAdapterWithoutOpeningAnActiveConnection() {
+        val native = NativeBridge()
+        assertEquals("", native.validateMobile(MobileSettings().json()))
+        assertEquals("", native.validateMobile(MobileSettings(relay = "[2001:db8::1]:3000").json()))
+        assertTrue(native.validateMobile(MobileSettings(dns1 = "domain.invalid").json())!!.contains("primary DNS"))
+        assertTrue(native.validateMobile(MobileSettings(port = 0).json())!!.contains("port"))
+        assertTrue(native.validateMobile(MobileSettings(device = "unknown").json())!!.isNotBlank())
+    }
+
+    @Test fun screenshotShareFileContainsTheChosenPixelsAndBorder() {
+        val context = InstrumentationRegistry.getInstrumentation().targetContext
+        val full = Bitmap.createBitmap(256, 224, Bitmap.Config.ARGB_8888).apply {
+            eraseColor(Color.BLUE)
+            setPixel(48, 40, Color.YELLOW)
+            setPixel(207, 183, Color.GREEN)
+        }
+        val area = screenshot(full, border = false, filtered = false, ScreenFilter.Scanlines)
+        assertEquals(160, area.width)
+        assertEquals(144, area.height)
+        assertEquals(Color.YELLOW, area.getPixel(0, 0))
+        assertEquals(Color.GREEN, area.getPixel(159, 143))
+        assertEquals(full, screenshot(full, true, false, ScreenFilter.Grid))
+        val large = screenshot(full, border = true, filtered = true, ScreenFilter.Grid)
+        assertEquals(1024, large.width)
+        assertEquals(896, large.height)
+        val uri = large.shareUri(context)
+        assertEquals("content", uri.scheme)
+        assertEquals("image/png", context.contentResolver.getType(uri))
+        try {
+            val decoded = context.openDocument(uri).use { BitmapFactory.decodeStream(it) }!!
+            assertTrue(large.sameAs(decoded))
+        } finally { context.contentResolver.delete(uri, null, null) }
+    }
+}

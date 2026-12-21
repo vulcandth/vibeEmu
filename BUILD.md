@@ -18,11 +18,7 @@ the platform tools below.
   - Download from [Visual Studio Downloads](https://visualstudio.microsoft.com/downloads/)
   - Select "Desktop development with C++" workload
   - This provides the MSVC compiler that Rust's `cc` crate uses to compile the bundled `libmobile` C library
-- **Android Studio** with the Android SDK, SDK Command-line Tools, and NDK if you want to build the Android app
-- **Rust Android targets** if you want to build the Android app:
-  ```bash
-  rustup target add aarch64-linux-android armv7-linux-androideabi x86_64-linux-android i686-linux-android
-  ```
+- For the Android SDK and Rust targets, see [Android app](#android-app).
 
 ### Linux
 
@@ -96,30 +92,47 @@ cargo build --release
 
 ### Android App
 
-The repository includes an Android app under `android/` plus an in-repo JNI bridge crate at `crates/vibe-emu-android`.
+The [Android player](docs/ANDROID.md) runs on Android 7.0 (API 24) or later.
+The Gradle wrapper builds the Rust bridge for arm64-v8a, armeabi-v7a,
+x86_64 and x86. Run these commands from the repository root after installing
+Rust and the [platform tools](#prerequisites).
 
-On Windows, make sure these components are installed first:
-
-- Android SDK platform `android-36`
-- Android SDK Build-Tools `36.1.0`
-- Android NDK `29.0.14206865`
-- Android SDK Command-line Tools
-- `cargo-ndk`:
-  ```bash
-  cargo install cargo-ndk
-  ```
-
-If Android Studio installed the SDK into the default location, the wrapper build should work once `JAVA_HOME` points at the bundled JBR:
-
-```powershell
-$env:JAVA_HOME="C:\Program Files\Android\Android Studio\jbr"
-$env:ANDROID_SDK_ROOT="$env:LOCALAPPDATA\Android\Sdk"
-$env:PATH="$env:USERPROFILE\.cargo\bin;$env:PATH"
-cd android
-.\gradlew.bat assembleDebug
+```sh
+rustup target add aarch64-linux-android armv7-linux-androideabi x86_64-linux-android i686-linux-android
+cargo install cargo-ndk --locked
 ```
 
-The debug APK is written to `android/app/build/outputs/apk/debug/app-debug.apk`.
+Install JDK 17 or 21. Use Android Studio’s SDK Manager to install SDK
+Platform 36, Build-Tools 36.1.0, NDK 29.0.14206865, Platform-Tools and
+Command-line Tools. Accept the SDK licenses. Set `ANDROID_HOME` to the SDK
+directory. If you also set `ANDROID_SDK_ROOT`, use the same directory.
+The Gradle 8.13 wrapper needs a compatible JDK even if Android Studio
+ships with a newer runtime.
+
+On Windows, adjust these example paths for your installation.
+
+```powershell
+$env:JAVA_HOME = "C:\Program Files\Java\jdk-17"
+$env:ANDROID_HOME = "$env:LOCALAPPDATA\Android\Sdk"
+$env:PATH = "$env:USERPROFILE\.cargo\bin;$env:ANDROID_HOME\platform-tools;$env:PATH"
+.\android\gradlew.bat --project-dir android :app:assembleDebug
+```
+
+On macOS or Linux, set `JAVA_HOME` and `ANDROID_HOME` in your shell and
+ensure `cargo` and `cargo-ndk` are on `PATH`.
+
+```sh
+bash android/gradlew --project-dir android :app:assembleDebug
+```
+
+Install `android/app/build/outputs/apk/debug/app-debug.apk` on your device.
+The debug build includes the original Cloudrise demo and offline licenses.
+`:app:assembleRelease` produces an **unsigned** APK for release signing.
+
+For the same Android checks as CI, add `:app:testDebugUnitTest`,
+`:app:assembleDebugAndroidTest` and `:app:lintDebug` to the build command.
+See [Android verification](docs/ANDROID.md#verify-the-player) to exercise
+the app and capture screenshots on a disposable emulator.
 
 ### Building Individual Crates
 

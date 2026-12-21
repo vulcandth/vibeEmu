@@ -1,87 +1,43 @@
 package com.example.vibeemua.ui.theme
 
-import android.app.Activity
-import android.os.Build
 import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.darkColorScheme
-import androidx.compose.material3.dynamicDarkColorScheme
-import androidx.compose.material3.dynamicLightColorScheme
 import androidx.compose.material3.lightColorScheme
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.platform.LocalContext
 
-private val DarkColorScheme = darkColorScheme(
-    primary = VibeCyan,
-    onPrimary = Color.Black,
-    primaryContainer = VibeCyanDark,
-    onPrimaryContainer = Color.Black,
-    secondary = VibePink,
-    onSecondary = Color.Black,
-    secondaryContainer = VibePinkDark,
-    onSecondaryContainer = Color.Black,
-    tertiary = VibeCyan,
-    onTertiary = Color.Black,
-    background = VibeBgDark,
-    onBackground = Color(0xFFFFE6EE),
-    surface = VibeSurfaceDark,
-    onSurface = Color(0xFFFFE6EE),
-    surfaceVariant = Color(0xFF2A141C),
-    onSurfaceVariant = Color(0xFFF3C3D2),
-    outline = Color(0xFF6D4A57),
+private val Dark = darkColorScheme(
+    primary = Sky, onPrimary = Color(0xFF042735),
+    primaryContainer = Color(0xFF173D4C), onPrimaryContainer = Color(0xFFB2F1FF),
+    secondary = Sunset, onSecondary = Color(0xFF4E0E26),
+    secondaryContainer = Color(0xFF4F283E), onSecondaryContainer = Color(0xFFFFDAE1),
+    tertiary = Color(0xFFFFBD90), onTertiary = Color(0xFF4B270F),
+    background = Color(0xFF101623), onBackground = Paper,
+    surface = Shell, onSurface = Paper, surfaceTint = Color.Transparent,
+    surfaceContainer = Color(0xFF1C2539), surfaceContainerLow = Color(0xFF182235),
+    surfaceContainerHigh = Color(0xFF232F46), surfaceContainerHighest = Color(0xFF2B3851),
+    surfaceVariant = Color(0xFF27334A), onSurfaceVariant = Color(0xFFB7C4D9),
+    outline = Color(0xFF899AB7), outlineVariant = Color(0xFF334057),
+    inverseSurface = Paper, inverseOnSurface = Ink,
 )
 
-private val LightColorScheme = lightColorScheme(
-    primary = VibeCyanDark,
-    onPrimary = Color.White,
-    primaryContainer = VibeCyan,
-    onPrimaryContainer = Color(0xFF001F26),
-    secondary = VibePinkDark,
-    onSecondary = Color.White,
-    secondaryContainer = VibePink,
-    onSecondaryContainer = Color(0xFF3F0018),
-    tertiary = VibePinkDark,
-    onTertiary = Color.White,
-    background = VibeBgLight,
-    onBackground = Color(0xFF201A1C),
-    surface = VibeSurfaceLight,
-    onSurface = Color(0xFF201A1C),
-    surfaceVariant = Color(0xFFFFE1E9),
-    onSurfaceVariant = Color(0xFF514349),
-    outline = Color(0xFF84737A),
-
-    /* Other default colors to override
-    background = Color(0xFFFFFBFE),
-    surface = Color(0xFFFFFBFE),
-    onPrimary = Color.White,
-    onSecondary = Color.White,
-    onTertiary = Color.White,
-    onBackground = Color(0xFF1C1B1F),
-    onSurface = Color(0xFF1C1B1F),
-    */
+private val Light = lightColorScheme(
+    primary = Color(0xFF006881), onPrimary = Color.White,
+    primaryContainer = Color(0xFFD0F3FA), onPrimaryContainer = Color(0xFF004E61),
+    secondary = Color(0xFFB22451), onSecondary = Color.White,
+    secondaryContainer = Color(0xFFFFDBE6), onSecondaryContainer = Color(0xFF801538),
+    tertiary = Color(0xFF834419), onTertiary = Color.White,
+    background = Paper, onBackground = Ink,
+    surface = Color.White, onSurface = Ink, surfaceTint = Color.Transparent,
+    surfaceContainer = Color.White, surfaceContainerLow = Color(0xFFF8FAFE),
+    surfaceContainerHigh = Color(0xFFE7EDF6), surfaceContainerHighest = Color(0xFFDFE8F4),
+    surfaceVariant = Color(0xFFE1E9F4), onSurfaceVariant = Color(0xFF485871),
+    outline = Color(0xFF718198), outlineVariant = Color(0xFFD5DFEC),
+    inverseSurface = Ink, inverseOnSurface = Paper,
 )
 
 @Composable
-fun VibeEmuATheme(
-    darkTheme: Boolean = isSystemInDarkTheme(),
-    // Dynamic color is available on Android 12+
-    dynamicColor: Boolean = false,
-    content: @Composable () -> Unit
-) {
-    val colorScheme = when {
-        dynamicColor && Build.VERSION.SDK_INT >= Build.VERSION_CODES.S -> {
-            val context = LocalContext.current
-            if (darkTheme) dynamicDarkColorScheme(context) else dynamicLightColorScheme(context)
-        }
-
-        darkTheme -> DarkColorScheme
-        else -> LightColorScheme
-    }
-
-    MaterialTheme(
-        colorScheme = colorScheme,
-        typography = Typography,
-        content = content
-    )
+fun VibeEmuATheme(darkTheme: Boolean = isSystemInDarkTheme(), content: @Composable () -> Unit) {
+    MaterialTheme(colorScheme = if (darkTheme) Dark else Light, typography = Typography, content = content)
 }

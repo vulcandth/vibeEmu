@@ -12,7 +12,7 @@ spent on disk adds nothing to the clock in a save state.
 ## Save, load and undo
 
 On desktop, open **States → Save states** in either workspace. On Android,
-open the pause menu. Disconnect external link cables and Mobile Adapter
+open **Pause → Save states**. Disconnect external link cables and Mobile Adapter
 sessions first. Disconnected and loopback transfers work with save states.
 
 | Action | Desktop shortcut | What happens |
@@ -22,7 +22,7 @@ sessions first. Disconnected and loopback transfers work with save states.
 | Undo load | Ctrl/Cmd+F5 | Swap the running machine with Recovery. Repeat to switch back. |
 
 Each game has ten numbered slots in addition to Quick and Recovery.
-On desktop, **Export current state** captures the running machine and
+**Export current state** captures the running machine and
 **Import and load** restores a file. Canceling a picker leaves the machine
 and slots alone.
 
@@ -41,19 +41,22 @@ instance, even if two instances use the same ROM.
 
 A load requires the same ROM, hardware revision, boot image and SGB mode.
 States exclude ROM images, file paths, external devices, host audio queues
-and debugger settings. The browser shows the hardware, capture time and
-elapsed LCD dots. Reading that information alone cannot establish whether
-a state is compatible.
+and debugger settings. Both apps show the hardware and capture time.
+Desktop gives the elapsed LCD dots. [Android](ANDROID.md) converts them
+to elapsed emulation time and shows a preview for each compatible state.
+The loader checks the full state before restoring the game.
 
 ## Android startup
 
 **Resume saved game** suggests the newest compatible Quick or numbered
 save. Same-second ties favor Quick, then the lowest slot number. You can
-select Recovery explicitly. **Start without loading** uses the current
-battery save and keeps all slots. **Cancel** leaves the active game alone.
+select **Before last load** (Recovery) explicitly. **Start without loading**
+uses the current battery save and keeps all slots. **Cancel** leaves the
+active game alone.
 
-The app checks the selected file again before loading it. An error leaves
-the chooser open. Rotation preserves a pending choice or document picker.
+The app checks the selected file again before loading it. If the file is
+missing or incompatible, the chooser stays open. Rotation preserves a
+pending choice or document picker.
 If Android terminates the process, reopen the instance and choose a saved
 state. Exiting does not create a state automatically.
 
@@ -80,6 +83,8 @@ export. See [the codec](../crates/vibe-emu-core/src/save_state.rs) and
 
 ![Desktop slot browser with a Quick save and an empty Recovery slot](screenshots/save-states.png)
 
-![Android pause menu with Quick actions](screenshots/save-states-android-menu.png)
+![Android pause menu with quick actions](screenshots/save-states-android-menu.png)
+
+![Android save slots showing a Cloudrise preview](screenshots/save-states-android.png)
 
 ![Android instance resume chooser](screenshots/save-states-android-resume.png)

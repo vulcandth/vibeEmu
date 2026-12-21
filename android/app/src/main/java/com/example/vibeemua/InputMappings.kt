@@ -1,6 +1,7 @@
 package com.example.vibeemua
 
 import android.content.Context
+import androidx.core.content.edit
 import android.view.InputDevice
 import android.view.KeyEvent
 
@@ -19,8 +20,22 @@ data class InputMappings(
     val keyboard: Map<InputAction, Int>,
     val controller: Map<InputAction, Int>,
 ) {
+    fun bindings(pad: Boolean) = if (pad) controller else keyboard
+
+    fun conflicting(action: InputAction, pad: Boolean, code: Int): InputAction? =
+        bindings(pad).entries.firstOrNull { it.key != action && it.value == code }?.key
+
+    /** Swap with the existing action so accepting a conflict never strands a button. */
+    fun assign(action: InputAction, pad: Boolean, code: Int): InputMappings {
+        val updated = bindings(pad).toMutableMap()
+        val previous = updated.getValue(action)
+        conflicting(action, pad, code)?.let { updated[it] = previous }
+        updated[action] = code
+        return if (pad) copy(controller = updated) else copy(keyboard = updated)
+    }
+
     fun maskForKeyEvent(event: KeyEvent, isController: Boolean): Int {
-        val map = if (isController) controller else keyboard
+        val map = bindings(isController)
         val keyCode = event.keyCode
         val action = map.entries.firstOrNull { it.value == keyCode }?.key
         return action?.mask ?: 0
@@ -41,11 +56,16 @@ class InputMappingsRepository(context: Context) {
     }
 
     fun save(mappings: InputMappings) {
-        val editor = prefs.edit()
-        mappings.keyboard.forEach { (a, code) -> editor.putInt("kb_${a.name}", code) }
-        mappings.controller.forEach { (a, code) -> editor.putInt("pad_${a.name}", code) }
-        editor.apply()
+        prefs.edit {
+            mappings.keyboard.forEach { (a, code) -> putInt("kb_${a.name}", code) }
+            mappings.controller.forEach { (a, code) -> putInt("pad_${a.name}", code) }
+        }
     }
+
+    fun defaults() = InputMappings(
+        InputAction.entries.associateWith(::defaultKeyboard),
+        InputAction.entries.associateWith(::defaultController),
+    )
 
     private fun defaultController(a: InputAction): Int {
         return when (a) {
@@ -90,42 +110,6 @@ object InputMappingStore {
     fun set(context: Context, mappings: InputMappings) {
         current = mappings
         InputMappingsRepository(context).save(mappings)
-    }
-}
-
-data class PendingKeyCapture(
-    val action: InputAction,
-    val forController: Boolean,
-    val onCaptured: (Int) -> Unit,
-)
-
-object KeyCapture {
-    @Volatile
-    var pending: PendingKeyCapture? = null
-        private set
-
-    fun request(action: InputAction, forController: Boolean, onCaptured: (Int) -> Unit) {
-        pending = PendingKeyCapture(action, forController, onCaptured)
-    }
-
-    fun cancel() {
-        pending = null
-    }
-
-    fun isCapturing(): Boolean = pending != null
-
-    fun maybeConsumeKeyDown(event: KeyEvent): Boolean {
-        val p = pending ?: return false
-        if (event.action != KeyEvent.ACTION_DOWN) return true
-
-        val code = event.keyCode
-        if (code == KeyEvent.KEYCODE_BACK || code == KeyEvent.KEYCODE_MENU) {
-            return false
-        }
-
-        pending = null
-        p.onCaptured(code)
-        return true
     }
 }
 

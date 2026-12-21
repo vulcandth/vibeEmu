@@ -43,6 +43,9 @@ class NativeBridge {
         }
     }
 
+    external fun validateMobile(settings: String): String?
+    external fun inspectCartridge(rom: String, save: String): String?
+    external fun statePreview(handle: Long, slot: Int, buffer: IntArray): Boolean
     external fun stateOperation(handle: Long, root: String, operation: Int, slot: Int, path: String): String?
 
     external fun create(emulationMode: Int): Long
@@ -51,6 +54,7 @@ class NativeBridge {
     external fun loadRom(handle: Long, rom: ByteArray): Boolean
     external fun loadRomFile(handle: Long, path: String): Boolean
     external fun runFrame(handle: Long, buffer: IntArray): Int
+    external fun advanceFrame(handle: Long)
     external fun copyFrame(handle: Long, buffer: IntArray): Int
     external fun setInput(handle: Long, state: Int)
     external fun setPlayerInput(handle: Long, player: Int, state: Int)
@@ -93,6 +97,10 @@ class Emulator(private val native: NativeBridge = NativeBridge()) {
     fun stateOperation(root: String, operation: Int, slot: Int = 11, path: String = ""): String = synchronized(nativeLock) {
         check(isReady()) { "No game loaded" }
         native.stateOperation(handle, root, operation, slot, path) ?: error("State operation failed")
+    }
+
+    internal fun statePreview(slot: Int, buffer: IntArray): Boolean = synchronized(nativeLock) {
+        isReady() && native.statePreview(handle, slot, buffer)
     }
 
     fun isReady(): Boolean = handle != 0L && romLoaded
@@ -176,6 +184,11 @@ class Emulator(private val native: NativeBridge = NativeBridge()) {
             if (!isReady() || isPaused()) return null
             return FrameSize.fromPacked(native.runFrame(handle, out))
         }
+    }
+
+    /** Skip only the display copy while catching up or fast-forwarding. */
+    internal fun advanceFrame() = synchronized(nativeLock) {
+        if (isReady() && !isPaused()) native.advanceFrame(handle)
     }
 
     fun updateInput(state: Int, player: Int = 0) {

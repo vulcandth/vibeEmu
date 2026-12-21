@@ -69,19 +69,7 @@ class SaveStateWorkflowTest {
                     }
                 }
             }
-            fun capture(name: String) {
-                compose.waitForIdle()
-                Thread.sleep(250)
-                InstrumentationRegistry.getInstrumentation().uiAutomation.takeScreenshot().let { bitmap ->
-                    val values = android.content.ContentValues().apply {
-                        put(android.provider.MediaStore.Images.Media.DISPLAY_NAME, name)
-                        put(android.provider.MediaStore.Images.Media.MIME_TYPE, "image/png")
-                        put(android.provider.MediaStore.Images.Media.RELATIVE_PATH, "Pictures/vibeemu-tests")
-                    }
-                    val uri = context.contentResolver.insert(android.provider.MediaStore.Images.Media.EXTERNAL_CONTENT_URI, values)!!
-                    context.contentResolver.openOutputStream(uri)!!.use { bitmap.compress(Bitmap.CompressFormat.PNG, 100, it) }
-                }
-            }
+            compose.waitUntil(20_000) { compose.onAllNodesWithText("State workflow test").fetchSemanticsNodes().isNotEmpty() }
             compose.onNodeWithText("State workflow test").performClick()
             compose.waitUntil(20_000) { vm.emulator.isReady() }
             compose.onNodeWithContentDescription("Menu").performClick()
@@ -92,7 +80,6 @@ class SaveStateWorkflowTest {
             val savedCycles = exportCycles()
             compose.onNodeWithText("Done").performClick()
             compose.onNodeWithText("Resume").performClick()
-            capture("quick-load-before-resume.png")
             compose.waitUntil(10_000) { !vm.emulator.isPaused() }
             Thread.sleep(1500)
             compose.onNodeWithContentDescription("Menu").performClick()
@@ -104,7 +91,6 @@ class SaveStateWorkflowTest {
             compose.onNodeWithTag("confirm-state").performClick()
             compose.waitUntil(20_000) { vm.states.completedLoad == 1 && !vm.states.busy }
             val restoredCycles = exportCycles()
-            capture("quick-load-baseline.png")
             assertTrue("Load must rewind the running machine: saved=$savedCycles loaded=$restoredCycles later=$laterCycles", restoredCycles < laterCycles)
             // A successful Load must visibly return to the restored game, not
             // leave an off-screen status message behind the same paused dialog.
@@ -112,19 +98,22 @@ class SaveStateWorkflowTest {
             compose.waitUntil(5_000) { !vm.emulator.isPaused() }
             fun menu() {
                 compose.onNodeWithContentDescription("Menu").performClick()
-                compose.waitUntil(20_000) { !vm.states.busy && vm.states.rows.isNotEmpty() }
+                compose.waitUntil(20_000) {
+                    compose.onAllNodes(hasText("Save states") and isEnabled())
+                        .fetchSemanticsNodes(atLeastOneRootRequired = false).isNotEmpty()
+                }
+                assertTrue(vm.states.rows.isNotEmpty())
             }
             fun menuItem(label: String) { compose.onNodeWithText(label).performScrollTo().performClick() }
             fun instances() {
                 menu()
-                menuItem("Return to instances")
+                menuItem("Return to library")
                 compose.waitUntil(20_000) { !vm.emulator.isReady() && vm.states.instanceId == null }
                 compose.onNodeWithText("State workflow test").assertIsDisplayed()
             }
             val quickFile = states.walkTopDown().first { it.name == "quick.vstate" }
             var quickBytes = quickFile.readBytes()
             menu()
-            capture("save-states-android-menu.png")
             menuItem("Quick save")
             compose.onNodeWithText("Cancel").performClick()
             assertArrayEquals("Cancel must preserve Quick", quickBytes, quickFile.readBytes())
@@ -155,20 +144,26 @@ class SaveStateWorkflowTest {
 
             menuItem("Save states")
             ready("save-state-1")
-            compose.onNodeWithTag("save-state-1").performScrollTo().performClick()
+            // The quick-save notification used to follow us into this page
+            // and swallow the tap on the last visible row of a tablet.
+            compose.onNodeWithText("Quick save complete.").assertDoesNotExist()
+            compose.onNodeWithTag("save-state-1").performScrollTo().assertIsDisplayed().performTouchInput { click() }
             ready("load-state-1")
             activity.recreate()
             ready("load-state-11")
             assertArrayEquals(quickBytes, quickFile.readBytes())
-            capture("save-states-android-slots.png")
             compose.onNodeWithText("Export current state").performScrollTo().performClick()
             compose.waitUntil(10_000) { vm.states.document != null }
+            val initialOrientation = context.resources.configuration.orientation
             InstrumentationRegistry.getInstrumentation().uiAutomation.setRotation(android.app.UiAutomation.ROTATION_FREEZE_90)
             Thread.sleep(500)
             cancelPicker()
             compose.onNodeWithText("Export canceled.").assertIsDisplayed()
             InstrumentationRegistry.getInstrumentation().uiAutomation.setRotation(android.app.UiAutomation.ROTATION_FREEZE_0)
-            compose.waitForIdle()
+            compose.waitUntil(20_000) {
+                context.resources.configuration.orientation == initialOrientation &&
+                    compose.onAllNodesWithText("Import and load a state").fetchSemanticsNodes().isNotEmpty()
+            }
             compose.onNodeWithText("Import and load a state").performScrollTo().performClick()
             compose.onNodeWithText("Choose state file").performClick()
             compose.waitUntil(10_000) { vm.states.document != null }
@@ -191,7 +186,6 @@ class SaveStateWorkflowTest {
             compose.onNodeWithText("State workflow test").performClick()
             compose.waitUntil(20_000) { vm.states.prepared != null && !vm.states.busy }
             compose.onNodeWithText("Resume State workflow test?").assertIsDisplayed()
-            capture("save-states-android-resume.png")
             activity.recreate()
             compose.onNodeWithText("Resume State workflow test?").assertIsDisplayed()
             compose.onNodeWithText("Cancel").performClick()
@@ -230,18 +224,17 @@ class SaveStateWorkflowTest {
             compose.onNodeWithText("Resume saved game").performClick()
             compose.waitUntil(20_000) { vm.emulator.isReady() && vm.states.prepared == null && !vm.states.busy }
             compose.waitUntil(5_000) { !vm.emulator.isPaused() }
-            capture("save-states-android-restored.png")
 
         } catch (failure: Throwable) {
             runCatching { println(compose.onAllNodes(isRoot(), useUnmergedTree = true).printToString()) }
             println("FILES: " + dir.walkTopDown().filter { it.isFile }.map { "${it.relativeTo(dir)}=${it.length()}" }.toList())
             println("SLOTS: " + runBlocking { withContext(vm.emuDispatcher) { vm.emulator.stateOperation(File(dir, "states").absolutePath, 0) } })
-            InstrumentationRegistry.getInstrumentation().uiAutomation.takeScreenshot().let { bitmap ->
+            runCatching { InstrumentationRegistry.getInstrumentation().uiAutomation.takeScreenshot()?.let { bitmap ->
                 File(context.getExternalFilesDir(null), "quick-load-failure.png").outputStream().use { bitmap.compress(Bitmap.CompressFormat.PNG, 100, it) }
-            }
+            } }
             throw failure
         } finally {
-            InstrumentationRegistry.getInstrumentation().uiAutomation.setRotation(android.app.UiAutomation.ROTATION_UNFREEZE)
+            runCatching { InstrumentationRegistry.getInstrumentation().uiAutomation.setRotation(android.app.UiAutomation.ROTATION_UNFREEZE) }
             activity?.close()
             if (previousIndex == null) index.delete() else index.writeBytes(previousIndex)
             dir.deleteRecursively()

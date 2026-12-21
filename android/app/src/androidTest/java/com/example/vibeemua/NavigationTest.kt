@@ -66,8 +66,10 @@ class NavigationTest {
         }
         compose.onNodeWithText("Search settings").performTextInput("volume")
         compose.onNode(hasText("Audio") and hasClickAction()).assertIsDisplayed().performClick()
-        compose.onNodeWithText("Volume: 100%").assertIsDisplayed()
+        compose.onNodeWithText("Volume").assertIsDisplayed()
+        compose.onNodeWithText("100%").assertIsDisplayed()
         compose.onNodeWithText("Apply and reload").performClick()
+        compose.onNodeWithText("Reload").performClick()
         compose.onNodeWithText("Discard pending changes").performClick()
         compose.runOnIdle { assertEquals(1, reloaded); assertEquals(1, discarded) }
     }

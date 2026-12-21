@@ -10,4 +10,15 @@ data class GameInstance(
     val lastSavExportMillis: Long? = null,
     val favorite: Boolean = false,
     val lastPlayedMillis: Long? = null,
+    val demo: Boolean = false,
+    val features: CartridgeFeatures? = null,
+)
+
+data class CartridgeFeatures(
+    val title: String,
+    val color: Boolean,
+    val superGameBoy: Boolean,
+    val battery: Boolean,
+    val clock: Boolean,
+    val ramBytes: Int,
 )

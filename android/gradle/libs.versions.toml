@@ -7,7 +7,18 @@ activityCompose = "1.12.1"
 composeBom = "2024.09.00"
 aboutLibraries = "13.2.1"
 
+runner = "1.6.2"
+junit = "4.13.2"
+coroutines = "1.9.0"
+
 [libraries]
+androidx-compose-foundation = { module = "androidx.compose.foundation:foundation" }
+androidx-compose-icons = { module = "androidx.compose.material:material-icons-core" }
+androidx-compose-testing = { module = "androidx.compose.ui:ui-test-junit4" }
+androidx-compose-manifest = { module = "androidx.compose.ui:ui-test-manifest" }
+androidx-test-runner = { module = "androidx.test:runner", version.ref = "runner" }
+junit = { module = "junit:junit", version.ref = "junit" }
+kotlinx-coroutines-android = { module = "org.jetbrains.kotlinx:kotlinx-coroutines-android", version.ref = "coroutines" }
 androidx-core-ktx = { group = "androidx.core", name = "core-ktx", version.ref = "coreKtx" }
 androidx-lifecycle-runtime-ktx = { group = "androidx.lifecycle", name = "lifecycle-runtime-ktx", version.ref = "lifecycleRuntimeKtx" }
 androidx-activity-compose = { group = "androidx.activity", name = "activity-compose", version.ref = "activityCompose" }

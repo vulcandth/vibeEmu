@@ -64,7 +64,9 @@ cargo run --release -p vibe-emu-ui -- examples/cloudrise/Cloudrise.gb --model cg
 ```
 
 Drop a `.gb` or `.gbc` file onto the player to open your own game.
-See the [desktop reference](docs/DESKTOP.md) or [Android build instructions](BUILD.md#android-app).
+On [Android](docs/ANDROID.md), choose **Play demo** in the library.
+
+[Desktop guide](docs/DESKTOP.md) · [Android guide](docs/ANDROID.md) · [Build the APK](BUILD.md#android-app)
 
 ## Contributing
 

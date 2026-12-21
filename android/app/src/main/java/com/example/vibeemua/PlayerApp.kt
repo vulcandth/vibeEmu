@@ -1,0 +1,241 @@
+package com.example.vibeemua
+
+import androidx.activity.compose.LocalActivity
+import android.content.res.Configuration
+import androidx.activity.compose.BackHandler
+import androidx.compose.foundation.*
+import androidx.compose.foundation.layout.*
+import androidx.compose.material3.*
+import androidx.compose.runtime.*
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.luminance
+import androidx.compose.ui.platform.*
+import androidx.compose.ui.unit.dp
+import androidx.core.view.WindowCompat
+import androidx.core.view.WindowInsetsCompat
+import androidx.core.view.WindowInsetsControllerCompat
+import com.example.vibeemua.ui.theme.Shell
+import com.example.vibeemua.ui.theme.VibeEmuATheme
+import kotlinx.coroutines.*
+
+private class PlayerNotice(val page: Destination, val message: String)
+
+@Composable
+internal fun PlayerApp(
+    vm: EmulatorViewModel,
+    library: LibraryModel,
+    foregroundSession: Int?,
+    controllers: List<String>,
+    pads: List<Int>,
+    keyboard: Int,
+    boostKey: Boolean,
+    menuRequest: Int,
+    enableGameplay: (Boolean) -> Unit,
+) {
+    val options = vm.options
+    val states = vm.states
+    val page = vm.page
+    val game = vm.game
+    val playing = page == Destination.Play && game != null
+    val ready = !vm.busy && !states.busy && states.prepared == null && states.document == null
+    val active = playing && foregroundSession != null && ready && vm.error == null && states.error == null
+    // Keep each notification on its originating screen. The transition after
+    // a quick save can change page and post a notice in a single frame.
+    var notice by remember { mutableStateOf<PlayerNotice?>(null) }
+    val snackbar = remember(page) { SnackbarHostState() }
+    fun notify(message: String) { notice = PlayerNotice(vm.page, message) }
+    LaunchedEffect(page, notice) {
+        val current = notice ?: return@LaunchedEffect
+        if (current.page == page) snackbar.showSnackbar(current.message, duration = SnackbarDuration.Short)
+        if (notice === current) notice = null
+    }
+    fun parent() { vm.page = if (game == null) Destination.Library else Destination.Pause }
+    fun pause() { if (ready) vm.page = Destination.Pause }
+    fun resume() {
+        if (ready) {
+            states.clearMessage()
+            vm.page = Destination.Play
+        }
+    }
+
+    val touch = remember(foregroundSession) { TouchInput() }
+    val tv = LocalConfiguration.current.uiMode and Configuration.UI_MODE_TYPE_MASK == Configuration.UI_MODE_TYPE_TELEVISION
+    val controls = options.showTouch && !tv &&
+        !(options.hideTouchWithController && controllers.any { it != "No controller" })
+    val boost = playing && (vm.boost || boostKey)
+    key(foregroundSession) {
+        Playback(vm, active, touch, pads, keyboard, boost, enableGameplay)
+    }
+
+    var handled by remember { mutableIntStateOf(0) }
+    LaunchedEffect(menuRequest) {
+        if (menuRequest == handled) return@LaunchedEffect
+        handled = menuRequest
+        if (states.confirmation == null) when (vm.page) {
+            Destination.Play -> pause()
+            Destination.Pause -> resume()
+            else -> Unit
+        }
+    }
+    BackHandler(playing || page == Destination.Pause) {
+        if (playing) pause() else resume()
+    }
+    LaunchedEffect(states.launched) { states.launched?.let(vm::started) }
+    LaunchedEffect(states.instanceId) {
+        if (states.instanceId == null && vm.game != null) vm.closed()
+    }
+
+    var loads by rememberSaveable { mutableIntStateOf(0) }
+    var saves by rememberSaveable { mutableIntStateOf(0) }
+    LaunchedEffect(states.completedLoad, states.completedQuickSave) {
+        if (states.completedLoad != loads || states.completedQuickSave != saves) {
+            loads = states.completedLoad
+            saves = states.completedQuickSave
+            vm.page = Destination.Play
+            notify(states.message)
+            states.clearMessage()
+        }
+    }
+
+    val dark = playing || when (options.theme) {
+        ThemeChoice.System -> isSystemInDarkTheme()
+        ThemeChoice.Dark -> true
+        ThemeChoice.Light -> false
+    }
+    VibeEmuATheme(darkTheme = dark) {
+        Bars(playing && options.immersive)
+        val insets = if (playing && options.immersive) WindowInsets.displayCutout else WindowInsets.safeDrawing
+        val background = if (playing) Shell else MaterialTheme.colorScheme.background
+        Surface(Modifier.fillMaxSize(), color = background) {
+            Box(Modifier.fillMaxSize().windowInsetsPadding(insets), contentAlignment = Alignment.TopCenter) {
+                when (page) {
+                    Destination.Library -> LibraryScreen(library, vm::open,
+                        vm::showSettings, { vm.page = Destination.About }, ::notify)
+                    Destination.Play -> if (game != null) {
+                        PlayerLayout(game.nickname, vm.display.dimensions, touch, options.touch, controls, active,
+                            ::pause, boost, { vm.boost = it }, if (options.showSpeed || boost) vm.display.speed else null) {
+                            Lcd(vm.display, options, it)
+                        }
+                    }
+                    Destination.Pause -> if (game != null) PauseScreen(vm, game, ::resume)
+                    Destination.States -> SaveStatesScreen(states, game?.nickname ?: "game") { vm.page = Destination.Pause }
+                    Destination.Screenshot -> CaptureScreen(vm, ::parent, ::notify)
+                    Destination.Settings -> {
+                        OptionsScreen(options, vm::changeOptions, ::parent, controllers, game != null && ready,
+                            onReload = { game?.let(vm::open) }, mobilePhoneNumber = vm.emulator::mobilePhoneNumber,
+                            pendingMachineChanges = vm.machine.pending,
+                            onDiscardMachineChanges = vm::discardSettings,
+                            bootRomFiles = vm.machine.files,
+                            onImportBootRom = vm::importBoot)
+                    }
+                    Destination.About -> AboutMenuScreen(::parent, ::notify, { vm.page = Destination.Licenses },
+                        { vm.page = Destination.Notices })
+                    Destination.Licenses -> LicensesScreen { vm.page = Destination.About }
+                    Destination.Notices -> NoticesScreen { vm.page = Destination.About }
+                }
+                // The standard Surface consumes touches across the entire
+                // banner. These messages have no actions, so let taps through.
+                SnackbarHost(snackbar, Modifier.align(Alignment.BottomCenter)) { item ->
+                    Text(item.visuals.message, Modifier.padding(12.dp).widthIn(max = 440.dp)
+                        .background(MaterialTheme.colorScheme.inverseSurface, itemShape)
+                        .padding(horizontal = 16.dp, vertical = 12.dp),
+                        color = MaterialTheme.colorScheme.inverseOnSurface, style = MaterialTheme.typography.bodyMedium)
+                }
+            }
+        }
+        if (states.prepared?.rows?.any { it.present } == true) ResumeStateDialog(states)
+        else if (states.preparing || states.prepared != null) {
+            AlertDialog(onDismissRequest = {}, confirmButton = {},
+                title = { Text("Opening game") }, text = { LinearProgressIndicator(Modifier.fillMaxWidth()) })
+        } else states.error?.let { message -> ErrorDialog("Unable to open game", message) { states.error = null } }
+        if (vm.showRecovery) Prompt(
+            "Recover startup settings?",
+            "The hardware settings could not be read. Keep a backup and restore the last working settings, " +
+                "or use automatic hardware if those are unreadable too. Your games, saves and boot files stay in place.",
+            "Recover", { vm.showRecovery = false }, onConfirm = vm::recoverSettings,
+        )
+        vm.error?.let { message -> ErrorDialog("vibeEmu", message) { vm.error = null } }
+    }
+}
+
+@Composable
+private fun Bars(immersive: Boolean) {
+    val view = LocalView.current
+    val window = LocalActivity.current?.window ?: return
+    val light = MaterialTheme.colorScheme.background.luminance() > .5f
+    DisposableEffect(window, immersive, light) {
+        val controller = WindowCompat.getInsetsController(window, view)
+        controller.isAppearanceLightStatusBars = light
+        controller.isAppearanceLightNavigationBars = light
+        val bars = WindowInsetsCompat.Type.systemBars()
+        if (immersive) {
+            controller.systemBarsBehavior = WindowInsetsControllerCompat.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE
+            controller.hide(bars)
+        } else controller.show(bars)
+        onDispose { if (immersive) controller.show(bars) }
+    }
+}
+
+@Composable
+private fun Playback(
+    vm: EmulatorViewModel,
+    active: Boolean,
+    touch: TouchInput,
+    pads: List<Int>,
+    keyboard: Int,
+    boost: Boolean,
+    enableGameplay: (Boolean) -> Unit,
+) {
+    val emulator = vm.emulator
+    val options = vm.options
+    SideEffect { emulator.speedPercent = if (boost) options.fastForward else options.speedPercent }
+    DisposableEffect(active) {
+        emulator.setPaused(!active)
+        enableGameplay(active)
+        if (!active) {
+            touch.release()
+            vm.releaseButtons()
+        }
+        onDispose {
+            emulator.setPaused(true)
+            enableGameplay(false)
+        }
+    }
+    if (!active) return
+    val input = touch.mask or keyboard
+    LaunchedEffect(input, pads, emulator.isSgbHost) {
+        withContext(vm.emuDispatcher) {
+            val sgb = emulator.isSgbHost
+            val first = if (sgb) pads[0] else pads.fold(0, Int::or)
+            emulator.updateInput(playableMask(input or first) xor 0xff)
+            for (player in 1..3) {
+                emulator.updateInput(if (sgb) playableMask(pads[player]) xor 0xff else 0xff, player)
+            }
+        }
+    }
+    LaunchedEffect(vm) { withContext(vm.emuDispatcher) { vm.display.play(emulator) } }
+    LaunchedEffect(vm) {
+        while (isActive) {
+            delay(30_000)
+            vm.flush(preview = false)
+        }
+    }
+    LaunchedEffect(vm, options.soundEnabled) {
+        if (options.soundEnabled) {
+            try { AudioPlayer(emulator).play() }
+            catch (cancel: CancellationException) { throw cancel }
+            catch (_: Exception) {
+                vm.changeOptions(vm.options.copy(soundEnabled = false))
+                vm.error = "Couldn't start audio. Playback is muted. You can try again in Audio settings."
+            }
+        } else withContext(Dispatchers.Default) {
+            val scratch = ShortArray(4096)
+            while (isActive) {
+                emulator.drainAudio(scratch)
+                delay(15)
+            }
+        }
+    }
+}

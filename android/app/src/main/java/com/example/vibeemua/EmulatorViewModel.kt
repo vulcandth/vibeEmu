@@ -1,32 +1,212 @@
 package com.example.vibeemua
 
-import androidx.lifecycle.ViewModel
-import kotlinx.coroutines.ExecutorCoroutineDispatcher
-import kotlinx.coroutines.asCoroutineDispatcher
-import kotlinx.coroutines.CoroutineScope
-import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.SupervisorJob
-import kotlinx.coroutines.cancel
+import android.app.Application
+import android.graphics.Bitmap
+import androidx.compose.runtime.*
+import androidx.lifecycle.AndroidViewModel
+import androidx.lifecycle.viewModelScope
+import kotlinx.coroutines.*
+import java.io.File
 import java.util.concurrent.Executors
 
-class EmulatorViewModel : ViewModel() {
-    val emulator: Emulator = Emulator()
+internal enum class Destination {
+    Library, Play, Pause, States, Screenshot, Settings, About, Licenses, Notices,
+}
 
+/** One loaded game per Activity task. The emulator, file jobs and navigation
+ * survive configuration changes. A cold start always returns to the library. */
+class EmulatorViewModel(application: Application) : AndroidViewModel(application) {
+    private val app = application
+    val emulator = Emulator()
     val emuDispatcher: ExecutorCoroutineDispatcher = Executors
         .newSingleThreadExecutor { r -> Thread(null, r, "EmuThread", 8L * 1024 * 1024).apply { isDaemon = true } }
         .asCoroutineDispatcher()
 
-    private val sessionScope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
-    val states = SaveStateSession(emulator, emuDispatcher, sessionScope)
+    val states = SaveStateSession(emulator, emuDispatcher, viewModelScope)
+    private val settings = MachineSettingsStore(app.filesDir)
+    private val prefs = OptionsRepository(app)
+    internal var machine by mutableStateOf(readSettings())
+        private set
+    val options get() = machine.options
+    internal var showRecovery by mutableStateOf(false)
+    var busy by mutableStateOf(false)
+        private set
+    var error by mutableStateOf<String?>(null)
+    var game by mutableStateOf<GameInstance?>(null)
+        private set
+    internal var page by mutableStateOf(Destination.Library)
+    internal var boost by mutableStateOf(false)
+    internal val display = PlayerDisplay()
+    // Null represents a detached port. Editing endpoints while detached
+    // should never launch a native operation.
+    private var appliedAdapter: MobileSettings? = null
+    private val requestedAdapter: MobileSettings?
+        get() = options.mobile.takeIf { options.serialPeripheral == SerialPeripheral.MobileAdapterGb }
+
+    private fun readSettings(): MachineProfile {
+        val defaults = prefs.load()
+        return try { settings.profile(defaults) }
+        catch (_: Exception) { MachineProfile(defaults, unreadable = true) }
+    }
+
+    internal fun showSettings() {
+        if (machine.unreadable) showRecovery = true else page = Destination.Settings
+    }
+
+    internal fun recoverSettings() {
+        showRecovery = false
+        try {
+            machine = settings.recover(options)
+            prefs.save(options)
+            page = Destination.Settings
+        } catch (e: Exception) { error = e.message ?: "Could not recover startup settings." }
+    }
+
+    fun changeOptions(next: AppOptions) {
+        try {
+            val changed = settings.stage(options, next)
+            store(next, changed)
+        } catch (e: Exception) { error = e.message ?: "Could not save settings." }
+    }
+
+    private fun store(next: AppOptions, refresh: Boolean = false) {
+        val previous = options
+        machine = if (refresh) settings.profile(next) else machine.copy(options = next)
+        prefs.save(options)
+        applyRuntimeOptions(previous)
+    }
+
+    fun importBoot(mode: BootRomMode, data: ByteArray?) {
+        store(settings.stageBoot(options, mode, data), refresh = true)
+    }
+
+    fun discardSettings() {
+        try { store(settings.discard(options), refresh = true) }
+        catch (e: Exception) { error = e.message ?: "Could not discard changes." }
+    }
+
+    private fun applyRuntimeOptions(previous: AppOptions? = null) {
+        val current = options
+        emulator.outputVolume = if (current.soundEnabled) current.volume else 0
+        emulator.monoOutput = current.mono
+        if (!emulator.isReady()) return
+        if (current.dmgNeutralPalette != previous?.dmgNeutralPalette) emulator.setDmgNeutralPalette(current.dmgNeutralPalette)
+        if (current.showSgbBorder != previous?.showSgbBorder) emulator.setShowBorder(current.showSgbBorder)
+        if (requestedAdapter != appliedAdapter) worker()
+    }
+
+    /** Keep the worker busy until the native port matches the latest choice.
+     * Re-read the request on the main thread after every suspension. */
+    private suspend fun syncAdapter() {
+        while (emulator.isReady()) {
+            val target = requestedAdapter
+            if (appliedAdapter == target) return
+            val connected = withContext(emuDispatcher) {
+                val path = File(app.filesDir, "mobile_adapter.cfg").absolutePath
+                val ok = target != null && emulator.enableMobileAdapter(path, target)
+                if (!ok) emulator.disableMobileAdapter()
+                ok
+            }
+            appliedAdapter = if (connected) target else null
+            if (target != null && !connected && target == requestedAdapter) {
+                // A superseded failure must not erase a newer selection.
+                machine = machine.copy(options = options.copy(serialPeripheral = SerialPeripheral.None))
+                prefs.save(options)
+                error = "Could not connect the Mobile Adapter. Check the IP addresses and ports."
+            }
+        }
+    }
+
+    private fun worker(action: suspend () -> Unit = {}) {
+        if (busy) return
+        busy = true
+        viewModelScope.launch {
+            try {
+                action()
+                syncAdapter()
+            }
+            catch (cancel: CancellationException) { throw cancel }
+            catch (e: Exception) { error = e.message ?: "Could not complete this action." }
+            finally { busy = false }
+        }
+    }
+
+    fun open(instance: GameInstance) {
+        if (machine.unreadable) showRecovery = true
+        else if (!busy) states.prepare(app, instance, options, settings)
+    }
+
+    fun started(next: LaunchedGame) {
+        game = next.instance
+        boost = false
+        machine = machine.copy(pending = false)
+        appliedAdapter = null
+        applyRuntimeOptions()
+        page = Destination.Play
+        states.consumeLaunch()
+    }
+
+    fun closed() {
+        game = null
+        boost = false
+        appliedAdapter = null
+        page = Destination.Library
+    }
+
+    fun reset() = worker {
+        withContext(emuDispatcher) { emulator.reset() }
+        boost = false
+        page = Destination.Play
+    }
+
+    fun releaseButtons() {
+        viewModelScope.launch(emuDispatcher) {
+            for (player in 0..3) emulator.updateInput(0xff, player)
+        }
+    }
+
+    /** Flush on the same serial worker as loads and file operations. */
+    fun flush(preview: Boolean = true) {
+        val id = states.instanceId ?: return
+        viewModelScope.launch {
+            val success = withContext(emuDispatcher) {
+                if (states.instanceId != id || !emulator.isReady()) return@withContext true
+                val saved = emulator.saveRam()
+                if (preview) storePreview(id)
+                saved
+            }
+            if (!success) error = "Could not write the battery save. Check available storage and try again."
+        }
+    }
+
+    private fun storePreview(id: String) {
+        // Thumbnails are optional. An unwritable image must never block a battery save.
+        try {
+            val image = emulator.snapshot() ?: return
+            GameInstancesRepository(app).previewFile(id).replaceContents { output ->
+                check(image.compress(Bitmap.CompressFormat.PNG, 100, output))
+            }
+        } catch (_: Exception) { /* Fall back to the cartridge label. */ }
+    }
+
+    fun returnToLibrary() {
+        if (states.busy || busy) return
+        val id = states.instanceId ?: return
+        worker {
+            withContext(emuDispatcher) { storePreview(id) }
+            states.returnToLibrary()
+        }
+    }
 
     override fun onCleared() {
-        sessionScope.cancel()
         states.close()
-        try {
-            // Closing a live handle already flushes its battery once.
-            emulator.close()
-        } catch (_: Throwable) {
-        }
+        emulator.close()
         emuDispatcher.close()
     }
+}
+
+internal fun Emulator.snapshot(): Bitmap? {
+    val pixels = IntArray(FrameSize.MAX_PIXELS)
+    val size = copyFrame(pixels) ?: return null
+    return Bitmap.createBitmap(pixels, size.width, size.height, Bitmap.Config.ARGB_8888)
 }

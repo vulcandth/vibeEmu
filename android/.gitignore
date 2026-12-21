@@ -16,6 +16,7 @@
 local.properties
 
 # Kotlin/Java
+/.kotlin/
 *.class
 
 # Android build output

@@ -5,6 +5,14 @@ import java.io.File
 import java.security.MessageDigest
 import java.util.Properties
 
+/** A single consistent read for the player and System & Boot page. */
+internal data class MachineProfile(
+    val options: AppOptions,
+    val pending: Boolean = false,
+    val files: Map<BootRomMode, File> = emptyMap(),
+    val unreadable: Boolean = false,
+)
+
 /** Machine changes are durable drafts. Existing boot files and battery saves stay in place. */
 class MachineSettingsStore(private val directory: File) {
     private val committed = AtomicFile(File(directory, "machine-settings.properties"))
@@ -17,7 +25,10 @@ class MachineSettingsStore(private val directory: File) {
                 require(getProperty("version") == "1") { "Unsupported machine settings version" }
             }
         }
-    } catch (_: java.io.FileNotFoundException) { null }
+    } catch (error: java.io.FileNotFoundException) {
+        if (file.baseFile.exists()) throw error
+        null
+    }
 
     private fun write(file: AtomicFile, properties: Properties) {
         val stream = file.startWrite()
@@ -50,21 +61,35 @@ class MachineSettingsStore(private val directory: File) {
         return options.copy(emulationMode = model, enabledBootRoms = enabled, builtInBoot = builtIn)
     }
 
-    fun load(options: AppOptions): AppOptions = apply(read(draft) ?: read(committed), options)
+    private fun profile(base: AppOptions, data: Properties?, pending: Boolean): MachineProfile {
+        val options = apply(data, base)
+        val files = BootRomMode.entries.mapNotNull { mode ->
+            resolve(data, mode)?.let { mode to it }
+        }.toMap()
+        return MachineProfile(options, pending, files)
+    }
+
+    internal fun profile(options: AppOptions): MachineProfile {
+        val changes = read(draft)
+        return profile(options, changes ?: read(committed), changes != null)
+    }
+
+    fun load(options: AppOptions): AppOptions = profile(options).options
     fun hasPendingChanges(): Boolean = read(draft) != null
 
     private fun preserveCommitted(options: AppOptions) {
         if (read(committed) == null) write(committed, properties(options))
     }
 
-    fun stage(before: AppOptions, after: AppOptions) {
+    fun stage(before: AppOptions, after: AppOptions): Boolean {
         if (before.emulationMode == after.emulationMode &&
             before.enabledBootRoms == after.enabledBootRoms && before.builtInBoot == after.builtInBoot
-        ) return
+        ) return false
         preserveCommitted(before)
         val next = selected(before)
         next.putAll(properties(after))
         write(draft, next)
+        return true
     }
 
     /** Immutable, content-addressed imports let Discard recover even a replaced boot image. */
@@ -88,8 +113,10 @@ class MachineSettingsStore(private val directory: File) {
         return updated
     }
 
-    fun bootFile(options: AppOptions, mode: BootRomMode): File? {
-        val name = selected(options).getProperty("boot.${mode.nativeId}") ?: mode.fileName
+    fun bootFile(options: AppOptions, mode: BootRomMode): File? = resolve(selected(options), mode)
+
+    private fun resolve(data: Properties?, mode: BootRomMode): File? {
+        val name = data?.getProperty("boot.${mode.nativeId}") ?: mode.fileName
         if (name == "cleared") return null
         require(name == mode.fileName || Regex("boot-[0-9a-f]{64}\\.bin").matches(name)) { "Invalid boot ROM reference" }
         return File(directory, name).takeIf { it.isFile }
@@ -102,9 +129,31 @@ class MachineSettingsStore(private val directory: File) {
     }
 
     fun discard(options: AppOptions): AppOptions {
-        val restored = apply(read(committed), options)
+        val restored = profile(options, read(committed), false).options
         draft.delete()
         return restored
+    }
+
+    /** Called only on explicit confirmation. Keep unreadable settings and every
+     * boot blob, including ones in a newer format. Prefer the last usable profile. */
+    internal fun recover(options: AppOptions): MachineProfile {
+        val defaults = options.copy(emulationMode = EmulationMode.Auto, enabledBootRoms = emptySet())
+        val previous = try { profile(defaults, read(committed), false) }
+        catch (_: IllegalArgumentException) { null }
+        catch (_: IllegalStateException) { null }
+        fun preserve(file: AtomicFile) {
+            val source = file.baseFile
+            if (!source.isFile) return
+            val copy = File.createTempFile("unreadable-", ".properties", directory)
+            copy.replaceContents { output -> file.openRead().use { it.copyTo(output) } }
+        }
+        preserve(draft)
+        if (previous == null) {
+            preserve(committed)
+            write(committed, properties(defaults))
+        }
+        draft.delete()
+        return profile(defaults)
     }
 
     /** Called only after a replacement machine has successfully loaded. */

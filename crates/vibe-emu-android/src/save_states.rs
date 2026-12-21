@@ -1,6 +1,24 @@
 use super::*;
 use vibe_emu_core::state_store::{Slot, StateStore};
 
+fn snapshot_label(model: Model, dots: u64) -> String {
+    let system = match model {
+        Model::Dmg(_) => "Game Boy",
+        Model::Cgb(_) => "Game Boy Color",
+        Model::Mgb => "Game Boy Pocket",
+        Model::Sgb => "Super Game Boy",
+        Model::Sgb2 => "Super Game Boy 2",
+        Model::Agb0 | Model::Agb => "Game Boy Advance",
+    };
+    let seconds = dots / u64::from(model.clock_hz());
+    format!(
+        "{system} · {}:{:02}:{:02}",
+        seconds / 3600,
+        seconds / 60 % 60,
+        seconds % 60,
+    )
+}
+
 impl EmulatorHandle {
     pub(crate) fn state_operation(
         &mut self,
@@ -9,6 +27,8 @@ impl EmulatorHandle {
         slot: i32,
         path: &std::path::Path,
     ) -> serde_json::Value {
+        // Never show an old image for a deleted, unreadable or incompatible slot.
+        self.state_previews.iter_mut().for_each(Vec::clear);
         let result = (|| -> std::io::Result<_> {
             if operation == 0 {
                 match std::fs::metadata(root) {
@@ -55,7 +75,16 @@ impl EmulatorHandle {
                         // A header alone cannot establish machine/boot compatibility.
                         match vibe_emu_core::state_store::read(&store.path(s)?)
                             .and_then(|bytes| self.gb.prepare_state(&bytes)) {
-                            Ok(_) => (format!("{:?} · {} LCD dots", m.model, m.cycles), true),
+                            Ok(snapshot) => {
+                                // We already decode for validation. Reuse that frame, without advancing
+                                // either game, opening a second copy or writing sidecar files.
+                                let preview = &mut self.state_previews[usize::from(id) - 1];
+                                let frame = snapshot.frame(FrameSource::GameArea);
+                                for row in frame.rows() {
+                                    preview.extend(row.iter().copied().map(super::opaque_pixel));
+                                }
+                                (snapshot_label(m.model, m.cycles), true)
+                            }
                             Err(e) => (format!("Unavailable: {e}"), false),
                         }
                     }

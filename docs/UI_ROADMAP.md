@@ -29,16 +29,22 @@
 ## Implementation follow-ups
 
 - [ ] Complete customizable application/controller bindings and keyboard-only navigation.
-- [ ] Add typed Android JNI frontend operations and capability metadata.
-- [ ] Make Android instance details responsive across window sizes.
+- [x] Build a responsive [Android player](ANDROID.md) with an offline demo,
+  game details, favorites, search, recent artwork and save backups.
+- [x] Validate cartridge capabilities, mobile adapter settings and battery
+  files through the Android JNI bridge.
+- [ ] Replace remaining numeric JNI commands and JSON replies with typed operations.
 - [ ] Check sustained frame pacing on physical displays at different
   refresh rates with audio enabled.
 - [ ] Add content-derived ROM identities, global/game overrides, inherited-value UI,
   migrations, and defaults for the remaining settings categories.
-- [ ] Add controller profiles, player assignment/remapping, rapid fire, motion
-  sources, and editable Android touch layouts/haptics.
-- [ ] Finish palette import/export, LCD-off colors, aspect/scaling/border policies,
-  screenshot raw/filtered/border/copy/share choices, and Android thumbnails.
+- [x] Add editable touch controls, haptics, gamepad and keyboard remapping
+  and a test layout on Android.
+- [x] Capture Android screenshots with optional display filtering and SGB
+  borders, copy and share them, and preview compatible save slots.
+- [ ] Add controller profiles, manual player assignment, rapid fire and motion sources.
+- [ ] Finish palette import/export, LCD-off colors, additional scaling and
+  border policies and remaining desktop screenshot options.
 - [ ] Add memory and register edit history, expressions beyond the existing
   watchpoint value filter and a diagnostic console.
 - [ ] Add audio device, rate and latency controls and dirty-aware periodic saves.
@@ -74,8 +80,10 @@
   headless Wayland display (Sway, floating windows) at 100% and 200%.
 - [ ] Check live AppKit menus and the Dock on macOS and exercise docking,
   keyboard navigation and multiple physical monitors on macOS and Wayland.
-- [ ] Finish Android lifecycle/controller/TV checks, including process recreation,
-  large text, rotation, split windows, controller reconnects, and picker cancellation.
+- [x] Exercise Android activity recreation, quick focus changes, rotation,
+  multi-touch, save previews, undo and picker cancellation on a virtual phone.
+- [ ] Check Android process termination, split windows, controller reconnects,
+  physical haptics and TV navigation on supported devices.
 - [ ] Complete release smoke tests on supported desktop and Android devices.
 - [ ] If the SGB2 TRN Stress crash recurs, provide its crash report and reproduction
   steps. The prior title-screen and controller-input probes did not reproduce it.
