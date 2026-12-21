@@ -82,15 +82,7 @@ impl VibeEmuApp {
         }
 
         if let Ok(gb) = self.gb.try_lock() {
-            if stopped
-                && snapshot.is_some_and(|s| {
-                    s.debugger.paused == self.paused
-                        && s.cpu.dots == gb.elapsed_dots()
-                        && s.debugger.mem_image.is_some()
-                        && s.ppu.dmg_colors == gb.inspect().dmg_palette()
-                        && s.sound.is_some() == gb.inspect().audio_monitor().is_some()
-                })
-            {
+            if stopped && snapshot.is_some_and(|s| s.matches_stopped(&gb, self.paused)) {
                 return;
             }
             self.debugger_snapshot = Some(Arc::new(UiSnapshot::capture(&gb, self.paused, memory)));

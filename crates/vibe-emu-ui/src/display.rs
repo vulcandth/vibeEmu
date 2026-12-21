@@ -69,10 +69,14 @@ impl Frames {
     pub fn stop(&self, reason: DebuggerPauseReason) {
         // Never block the worker on a full presentation queue. In particular,
         // a step or a breakpoint can finish while the player is minimized.
-        let mut pending = self.0.lock().unwrap();
-        pending.stop = Some(reason);
-        let ctx = pending.repaint.clone();
-        drop(pending);
+        self.0.lock().unwrap().stop = Some(reason);
+        self.wake();
+    }
+
+    /// A stopped machine can still change without publishing a picture.
+    /// Release the mailbox before notifying egui, as in `publish`.
+    pub fn wake(&self) {
+        let ctx = self.0.lock().unwrap().repaint.clone();
         if let Some(ctx) = ctx {
             ctx.request_repaint_of(egui::ViewportId::ROOT);
         }

@@ -114,10 +114,13 @@ impl InputQueue {
         }
     }
 
-    pub fn apply_all(&mut self, gb: &mut GameBoy) {
+    /// Returns whether any edges were delivered, including a complete tap.
+    pub fn apply_all(&mut self, gb: &mut GameBoy) -> bool {
+        let had_input = !self.events.is_empty();
         while let Some((_, state)) = self.events.pop_front() {
             gb.set_buttons(Player::One, Buttons::from_active_low(state));
         }
+        had_input
     }
 
     pub fn budget(&self, dots: u64, frame: InputFrame) -> u16 {

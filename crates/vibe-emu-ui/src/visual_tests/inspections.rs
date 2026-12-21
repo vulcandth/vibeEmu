@@ -267,6 +267,100 @@ fn a_running_listing_holds_its_instruction_image_while_graphics_and_registers_ad
     }
 }
 
+fn paused_with_directions_selected() -> Desktop {
+    let mut s = Desktop::new();
+    s.app.ui_config.preferences.workspace = Workspace::Develop;
+    {
+        let mut gb = s.app.gb.lock().unwrap();
+        gb.edit().write(0xff00, 0x20).unwrap();
+        gb.edit().write(0xff0f, 0).unwrap();
+    }
+    s.stop(DebuggerPauseReason::Manual);
+    s
+}
+
+#[test]
+fn paused_inspectors_notice_a_tap_even_when_joyp_returns_to_its_original_value() {
+    let mut s = paused_with_directions_selected();
+    let before = s.app.debugger_snapshot.clone().unwrap();
+    {
+        let mut gb = s.app.gb.lock().unwrap();
+        gb.set_buttons(Player::One, Buttons::from_active_low(0xfe));
+        gb.set_buttons(Player::One, Buttons::default());
+    }
+    s.app.refresh_inspectors(&s.ctx);
+    let after = s.app.debugger_snapshot.clone().unwrap();
+    assert_eq!(before.cpu, after.cpu);
+    let image = after.debugger.mem_image.as_ref().unwrap();
+    assert_eq!(
+        image[0xff00],
+        before.debugger.mem_image.as_ref().unwrap()[0xff00]
+    );
+    assert_eq!(after.debugger.if_reg & 0x10, 0x10);
+    assert_eq!(image[0xff0f] & 0x10, 0x10);
+    s.app.refresh_inspectors(&s.ctx);
+    assert!(Arc::ptr_eq(
+        &after,
+        s.app.debugger_snapshot.as_ref().unwrap()
+    ));
+}
+
+#[test]
+fn paused_worker_wakes_inspectors_without_running_the_cpu() {
+    let mut s = paused_with_directions_selected();
+    let cpu = s.app.debugger_snapshot.as_ref().unwrap().cpu;
+    s.app.frames.connect(&s.ctx);
+    let (wake, repaints) = mpsc::channel();
+    s.ctx.set_repaint_observer(move |info| {
+        let _ = wake.send(info.viewport_id);
+    });
+    let worker = s.spawn_worker();
+    let refresh = |s: &mut Desktop| {
+        // No frame will arrive while paused. The worker must wake the UI
+        // after applying the change even if it missed the input pass.
+        assert_eq!(
+            repaints.recv_timeout(Duration::from_secs(5)).unwrap(),
+            egui::ViewportId::ROOT
+        );
+        assert_eq!(s.app.poll_frames(), 0);
+        s.app.refresh_inspectors(&s.ctx);
+        let sample = s.app.debugger_snapshot.clone().unwrap();
+        assert_eq!(sample.cpu, cpu);
+        assert_eq!(
+            s.app.debugger_state.pause_reason(),
+            Some(DebuggerPauseReason::Manual)
+        );
+        sample
+    };
+    for state in [0xfe, 0xff] {
+        s.app.set_gameplay_input([state, 0xff, 0xff, 0xff], false);
+        let sample = refresh(&mut s);
+        assert_eq!(
+            sample.debugger.mem_image.as_ref().unwrap()[0xff00] & 15,
+            state & 15
+        );
+        assert_eq!(sample.debugger.if_reg & 0x10, 0x10);
+    }
+    // Additional controllers bypass the timestamped first-player queue.
+    let buttons = |s: &Desktop| {
+        let gb = s.app.gb.lock().unwrap();
+        [Player::Two, Player::Three, Player::Four].map(|p| gb.inspect().buttons(p).active_low())
+    };
+    s.app.set_gameplay_input([0xff, 0xef, 0xdc, 0x7f], false);
+    refresh(&mut s);
+    assert_eq!(buttons(&s), [0xef, 0xdf, 0x7f]); // left + right cancel
+    s.app.release_gameplay_input();
+    refresh(&mut s);
+    assert_eq!(buttons(&s), [0xff; 3]);
+
+    for mix in [Some([false; 4]), None] {
+        s.app.emu_tx.send(EmuCommand::AudioMonitor(mix)).unwrap();
+        assert_eq!(refresh(&mut s).sound.is_some(), mix.is_some());
+    }
+    s.app.emu_tx.send(EmuCommand::Shutdown).unwrap();
+    worker.join().unwrap();
+}
+
 #[test]
 fn settings_can_repaint_during_a_frame_and_palette_edits_refresh_a_paused_viewer() {
     let mut s = Desktop::with_model(EmulationMode::ForceDmg);

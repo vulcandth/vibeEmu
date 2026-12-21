@@ -71,6 +71,7 @@ use ui_config::{
 const MAX_RECENT_ROMS: usize = 10;
 const GB_FPS: f64 = input_timing::frame_rate(4_194_304);
 const FRAME_TIME: Duration = Duration::from_nanos((1e9_f64 / GB_FPS) as u64);
+const INPUT_POLL_INTERVAL: Duration = Duration::from_millis(50);
 const APP_NAME: &str = "vibeEmu";
 const APP_VERSION: &str = env!("CARGO_PKG_VERSION");
 const APP_LICENSE: &str = env!("CARGO_PKG_LICENSE");
@@ -653,6 +654,7 @@ fn run_emulator_thread(
     let mut deferred_commands = std::collections::VecDeque::new();
 
     loop {
+        let mut inspector_changed = false;
         while let Some(cmd) = deferred_commands.pop_front().or_else(|| rx.try_recv().ok()) {
             match cmd {
                 EmuCommand::FlushBattery(reply) => {
@@ -704,12 +706,13 @@ fn run_emulator_thread(
                 EmuCommand::AudioMonitor(muted) => {
                     if let Ok(mut gb) = gb.lock() {
                         gb.set_audio_monitor(muted);
+                        inspector_changed = true;
                     }
                 }
                 EmuCommand::State(request, root, reply) => {
                     let result = match gb.lock() {
                         Ok(mut gb) => {
-                            input_queue.apply_all(&mut gb);
+                            inspector_changed |= input_queue.apply_all(&mut gb);
                             let result = save_states::execute(&mut gb, &root, request);
                             if result.restored {
                                 capture = None;
@@ -767,6 +770,7 @@ fn run_emulator_thread(
                                 Buttons::from_active_low(state),
                             );
                         }
+                        inspector_changed = true;
                     }
                 }
                 EmuCommand::UpdateBreakpoints(bps) => execution.update(bps),
@@ -778,7 +782,12 @@ fn run_emulator_thread(
 
         if paused || suspended {
             if let Ok(mut gb) = gb.lock() {
-                input_queue.apply_all(&mut gb);
+                inspector_changed |= input_queue.apply_all(&mut gb);
+            }
+            // The UI may have sampled the machine before we processed its
+            // commands. Wake it after the last change and outside the lock.
+            if inspector_changed {
+                frames.wake();
             }
             // While idle there is no deadline. Wake on the next command,
             // including resume, input, save, reset and shutdown.
@@ -1497,7 +1506,7 @@ impl eframe::App for VibeEmuApp {
             // A link peer can resume us even when the CPU is stopped.
             // Frames wake the player. Keep polling controllers and link
             // commands when playing slowly or restoring a hidden window.
-            ctx.request_repaint_after(Duration::from_millis(50));
+            ctx.request_repaint_after(INPUT_POLL_INTERVAL);
         }
     }
 

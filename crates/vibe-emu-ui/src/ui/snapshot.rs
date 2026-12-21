@@ -187,6 +187,21 @@ impl UiSnapshot {
         Self::capture(gb, paused, true)
     }
 
+    /// Host input can change JOYP and request an interrupt without advancing
+    /// a single dot. A press and release between paints can change only IF.
+    pub(crate) fn matches_stopped(&self, gb: &GameBoy, paused: bool) -> bool {
+        let Some(image) = &self.debugger.mem_image else {
+            return false;
+        };
+        let view = gb.inspect();
+        self.debugger.paused == paused
+            && self.cpu.dots == gb.elapsed_dots()
+            && image[0xff00] == view.peek(0xff00)
+            && self.debugger.if_reg == view.timer().requested
+            && self.ppu.dmg_colors == view.dmg_palette()
+            && self.sound.is_some() == view.audio_monitor().is_some()
+    }
+
     /// A graphics or sound inspector does not need a 64 KiB debugger read.
     pub(crate) fn capture(gb: &GameBoy, paused: bool, memory: bool) -> Self {
         let view = gb.inspect();

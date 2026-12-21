@@ -459,24 +459,6 @@ impl VibeEmuApp {
         self.apply_window_scale(ctx);
     }
 
-    pub(super) fn release_gameplay_input(&mut self) {
-        if self.joypad_state != 0xff {
-            self.joypad_state = 0xff;
-            let _ = self.emu_tx.send(EmuCommand::UpdateInput {
-                state: 0xff,
-                at: Instant::now(),
-            });
-        }
-        if self.sgb_joypad_states != [0xff; 3] {
-            self.sgb_joypad_states = [0xff; 3];
-            let _ = self.emu_tx.send(EmuCommand::UpdateSgbInput([0xff; 3]));
-        }
-        if self.fast_forward {
-            self.fast_forward = false;
-            self.apply_speed();
-        }
-    }
-
     fn target_speed(&self) -> Speed {
         let prefs = &self.ui_config.preferences;
         if !self.fast_forward {

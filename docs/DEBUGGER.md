@@ -53,6 +53,10 @@ map, VRAM and palettes, can follow every displayed frame. Sound Viewer
 and the live Event Viewer have their own freeze controls. Press **F9**
 to see the stopped CPU and its current instructions together.
 
+To check input while paused, watch **JOYP** at `$FF00` in Memory and
+**IF** in Registers. A button in a selected row can request a joypad
+interrupt even while the CPU and dot counter stay still.
+
 After a breakpoint, watchpoint, step or automatic recording stop, click
 the game picture in Play or **Game preview** to run again. This includes
 the undocked preview, which also accepts game keys when focused. Like
