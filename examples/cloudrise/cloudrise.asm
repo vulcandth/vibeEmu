@@ -98,7 +98,7 @@ Flight:
     ld [wReady], a
     call Steer
     call DrawBalloon
-    call AnimateAndPlay
+    call PlayAndPost
     jr Flight
 
 NewFrame:
@@ -432,3 +432,4 @@ INCLUDE "landscape.asm"
 INCLUDE "music.asm"
 INCLUDE "adapter.asm"
 INCLUDE "border.asm"
+INCLUDE "postcard.asm"

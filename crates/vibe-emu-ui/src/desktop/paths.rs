@@ -75,6 +75,10 @@ impl SavedFile {
 pub fn config(name: &str) -> PathBuf {
     base(false).join(name)
 }
+pub fn prints() -> PathBuf {
+    base(true).join("prints")
+}
+
 pub fn mobile() -> PathBuf {
     base(true).join("mobile.config")
 }
@@ -123,6 +127,48 @@ fn resolve(
     } else {
         unix
     }
+}
+
+/// Display file timestamps uniformly across platforms and time zones.
+pub fn utc_time(seconds: u64) -> String {
+    let mut days = seconds / 86400;
+    if days >= 2932897 {
+        // 10000-01-01
+        return "Unknown date".into();
+    }
+    let mut year = 1970_u64;
+    let leap = |y: u64| y.is_multiple_of(4) && (!y.is_multiple_of(100) || y.is_multiple_of(400));
+    while days >= 365 + u64::from(leap(year)) {
+        days -= 365 + u64::from(leap(year));
+        year += 1;
+    }
+    let mut month = 1;
+    for n in [
+        31,
+        28 + u64::from(leap(year)),
+        31,
+        30,
+        31,
+        30,
+        31,
+        31,
+        30,
+        31,
+        30,
+        31,
+    ] {
+        if days < n {
+            break;
+        }
+        days -= n;
+        month += 1;
+    }
+    format!(
+        "{year}-{month:02}-{:02} {:02}:{:02} UTC",
+        days + 1,
+        seconds / 3600 % 24,
+        seconds / 60 % 60
+    )
 }
 
 #[cfg(test)]

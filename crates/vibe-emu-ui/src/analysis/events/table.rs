@@ -69,7 +69,7 @@ impl Viewer {
     ) {
         self.cursor_bar(ui, trace, indices, intent);
         if indices.is_empty() {
-            ui.label("No matching events. Try enabling reads or changing the filter.");
+            ui.label("No matching events");
             return;
         }
         ui.spacing_mut().item_spacing.y = 0.0;

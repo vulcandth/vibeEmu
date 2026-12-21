@@ -29,6 +29,12 @@ full Game Boy Color scene.
 **View → Picture only** hides both bars for a 160 × 144 client area
 at 1×. Right-click the game to bring them back.
 
+Open **Tools → Print gallery** to browse pictures printed by your games.
+These three postcards came from pressing **A** in Cloudrise with the
+[printer](../DESKTOP.md#game-boy-printer) connected.
+
+![Cloudrise postcards in the print gallery](print-gallery.png)
+
 ## Develop
 
 ![Disassembly, registers, stack, game and memory in Develop](develop.png)

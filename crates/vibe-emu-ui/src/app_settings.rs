@@ -275,7 +275,6 @@ impl VibeEmuApp {
                         &[(false, "Stereo"), (true, "Mono")],
                     );
                 });
-                ui.weak("Uses the system output device and sample rate.");
             }
             OptionsTab::Capture => {
                 desktop::paths::row(ui, "Screenshot folder", &self.screenshot_output_dir());
@@ -311,11 +310,10 @@ impl VibeEmuApp {
                     ("Settings", self.ui_config_path.clone()),
                     ("Key bindings", self.keybinds_path.clone()),
                     ("Save states", self.ui_config_path.with_file_name("states")),
+                    ("Prints", desktop::paths::prints()),
                 ] {
                     desktop::paths::row(ui, name, &path);
-                    ui.separator();
                 }
-                ui.weak("Pin a game or clear your history under File > Recent ROMs.");
             }
             OptionsTab::Developer => {
                 ui.horizontal(|ui| {
@@ -437,10 +435,8 @@ impl VibeEmuApp {
         if self.keybinds.escape_quits() {
             ui.colored_label(
                 ui.visuals().warn_fg_color,
-                "Escape quits only in windowed mode. Right-click for the game menu.",
+                "Escape quits in windowed mode. Right-click for the menu.",
             );
-        } else {
-            ui.weak("Escape leaves full screen or opens the game menu in a window.");
         }
         #[cfg(not(target_os = "android"))]
         if let Some(gamepad) = &self.gamepad {
@@ -459,9 +455,6 @@ impl VibeEmuApp {
                     }
                 }
             }
-            ui.weak(
-                "Keyboard input goes to player 1. SGB assigns controllers in connection order.",
-            );
         }
     }
 
@@ -519,9 +512,9 @@ impl VibeEmuApp {
             self.persist_runtime_settings();
         }
         if self.emulation_mode == CgbInitialSgbBorder {
-            ui.weak("Captures the initial SGB border, then runs in CGB mode without SGB multiplayer or border updates.");
+            ui.weak("Static border only. SGB multiplayer is unavailable.");
         } else if self.emulation_mode == ForceCgbSgb {
-            ui.weak("Both command sets stay active. SGB audio commands and uploaded SNES programs are unsupported.");
+            ui.weak("SGB audio and uploaded SNES programs are unsupported.");
         }
         ui.separator();
         ui.strong("Boot ROMs");
@@ -627,8 +620,8 @@ impl VibeEmuApp {
         for error in errors {
             ui.colored_label(ui.visuals().error_fg_color, error);
         }
-        ui.separator();
         if self.current_rom_path.is_some() && self.load_config() != self.active_load_config {
+            ui.separator();
             ui.horizontal_wrapped(|ui| {
                 if ui
                     .add_enabled(
@@ -657,7 +650,6 @@ impl VibeEmuApp {
                 }
             });
         }
-        ui.weak("System and boot changes take effect the next time you load a ROM.");
     }
 
     /// A settings window should remain draggable even if the worker is

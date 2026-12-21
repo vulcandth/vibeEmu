@@ -49,12 +49,11 @@ impl Field {
         }
     }
 
-    fn hint(&self) -> &'static str {
+    fn hint(&self, text: &str) -> &'static str {
         match self {
             Self::Value(target) => target.hint(),
-            Self::Breakpoint(_) => {
-                "Use hex or # for decimal. Join tests with &&. Leave blank to break on every visit."
-            }
+            Self::Breakpoint(_) if text.trim().is_empty() => "Break on every visit",
+            Self::Breakpoint(_) => "Hex by default. Prefix decimal values with #.",
         }
     }
 
@@ -161,7 +160,7 @@ impl Editor {
                     response.request_focus();
                 }
             } else {
-                ui.weak(self.field.hint());
+                ui.weak(self.field.hint(&self.text));
             }
             match desktop::actions(ui, "Apply", parsed.is_ok(), "Cancel") {
                 Some(false) => Some(Err(())),

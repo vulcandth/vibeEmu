@@ -1,9 +1,11 @@
 //! Shared frontend preferences, firmware, save states and network link play.
 //! Applications own the windows and machines, and opt in to each service.
 pub mod firmware;
+pub mod image;
 pub mod machine;
 pub mod network_link;
 pub mod palette;
+pub mod prints;
 pub mod states;
 
 use serde::{Deserialize, Serialize};
@@ -173,7 +175,9 @@ impl SettingsCategory {
                 "keyboard controller gamepad keybind shortcut input binding rebind joypad"
             }
             Self::Capture => "screenshot png capture directory folder",
-            Self::Peripherals => "serial link cable mobile adapter network dns relay",
+            Self::Peripherals => {
+                "serial printer gallery link cable mobile adapter network dns relay"
+            }
             Self::Files => {
                 "recent pinned rom files directory settings configuration save states path folders"
             }

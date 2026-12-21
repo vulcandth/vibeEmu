@@ -1,21 +1,19 @@
 # Playing on Android
 
-[Build the APK](../BUILD.md#android-app), open vibeEmu and tap **Play demo**.
-[Cloudrise](../examples/cloudrise/) is a little game made for vibeEmu.
-Steer the balloon over the coast with the direction pad. The demo works
-offline, including on Super Game Boy.
+Install the [preview APK](https://github.com/vulcandth/vibeEmu/releases/tag/app-v0.0.1-preview.1)
+or [build from source](../BUILD.md#android-app). Tap **Add game** and choose
+a `.gb` or `.gbc` file. Preview and development builds have separate libraries.
 
 ![Cloudrise in landscape with the controls beside the game](screenshots/android-wide.png)
 
 ## Your library
 
-Choose **Add game** or **Add** and pick a `.gb` or `.gbc` file. Give the
-copy a name. Import the same game twice to keep separate playthroughs.
+Name the game when you add it. Import it twice to keep separate playthroughs.
 Each copy has its own battery save, save states and last-played picture.
 
 Tap a game to play. Use the heart to mark favorites and the magnifying
 glass to search by name or original filename. Sort by name, last played
-or when you added the game.
+or when you added the game. **Play demo** opens the included [demo ROM](../examples/cloudrise/).
 
 The **⋮** button opens **Game details**. Rename the entry, export a save
 or replace a ROM here. Replacing the ROM keeps the battery file. A changed
@@ -87,9 +85,9 @@ without loading** if the game offers to resume an older state.
 ## Hardware and startup
 
 **Settings → System & Boot** selects the hardware. Automatic mode uses
-Game Boy Color for color games and Game Boy otherwise. To see Cloudrise
-in its Super Game Boy colors, select **Force SGB**. **GBC + initial SGB
-border** combines the color version with the frame from the game.
+Game Boy Color for color games and Game Boy otherwise. **Force SGB**
+enables Super Game Boy palettes and borders in compatible games.
+**GBC + initial SGB border** keeps the border during Game Boy Color play.
 **SGB + GBC** lets a color game send live adapter commands.
 
 **DMG revision** and **CGB revision** appear for modes that use those
@@ -109,7 +107,7 @@ backup and tries the last working settings. It falls back to automatic
 hardware with custom startup files disabled. Your saves and imported
 boot files stay in place.
 
-[Hardware settings](screenshots/android-hardware.png) · [Cloudrise with its Super Game Boy frame](screenshots/android-sgb.png) · [Phone palette editor](screenshots/android-palette.png)
+[Hardware settings](screenshots/android-hardware.png) · [Super Game Boy border](screenshots/android-sgb.png) · [Phone palette editor](screenshots/android-palette.png)
 
 ## Picture, sound and screenshots
 
@@ -119,7 +117,7 @@ and the grid appear at 3× and larger. You can also hide the SGB border.
 
 For monochrome games, **Palette** offers Classic, LCD green,
 Greyscale and Sunset. Existing Neutral settings appear as LCD green. Choose
-**Edit colors** to try four shades on Cloudrise. Select a swatch and
+**Edit colors** to preview a four-color palette. Select a swatch and
 adjust red, green and blue or paste a six-digit hex color. **Blend middle
 shades** fills the two middle colors from the endpoints.
 

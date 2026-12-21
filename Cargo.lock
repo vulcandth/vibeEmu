@@ -3603,7 +3603,9 @@ name = "vibe-emu-frontend"
 version = "0.0.1"
 dependencies = [
  "log",
+ "png",
  "serde",
+ "tempfile",
  "toml 1.2.3+spec-1.1.0",
  "vibe-emu-core",
 ]

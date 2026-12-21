@@ -1,6 +1,20 @@
 use super::*;
 
 #[test]
+fn exit_finishes_a_print_while_the_worker_still_owns_the_machine() {
+    let mut s = Desktop::new();
+    let worker = Arc::clone(&s.app.gb);
+    let album = s.send_postcards(1);
+    assert!(worker.lock().unwrap().save_state().is_err());
+    eframe::App::on_exit(&mut s.app, None);
+    assert!(!s.app.gallery.attached());
+    assert!(worker.lock().unwrap().save_state().is_ok());
+    let pictures = album.entries().unwrap();
+    assert_eq!(pictures.len(), 1);
+    assert_eq!(album.pixels(pictures[0].id).unwrap().len(), 160 * 144);
+}
+
+#[test]
 fn link_resume_only_releases_the_link_partners_pause() {
     let mut s = Desktop::new();
     let peer = s.connect_peer(true);

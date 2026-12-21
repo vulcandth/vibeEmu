@@ -173,6 +173,7 @@ impl VibeEmuApp {
             SerialPeripheral::None => None,
             SerialPeripheral::MobileAdapter => Some("Mobile"),
             SerialPeripheral::LinkCable => Some(self.link_label()),
+            SerialPeripheral::Printer => Some(self.gallery.label(ui.ctx())),
         };
         let fps = if !self.paused && loaded && !loading && self.current_fps > 0.0 {
             format!("{:.1} FPS", self.current_fps)
@@ -185,7 +186,13 @@ impl VibeEmuApp {
             self.draw_playback_state(ui, show_detail);
             if let Some(link) = link {
                 ui.separator();
-                ui.label(link);
+                if self.serial_peripheral == SerialPeripheral::Printer {
+                    if ui.button(link).on_hover_text("Open print gallery").clicked() {
+                        self.gallery.open(ui.ctx());
+                    }
+                } else {
+                    ui.label(link);
+                }
             }
             if show_detail {
                 let status = self.debugger_status();
@@ -328,6 +335,8 @@ impl VibeEmuApp {
             Action::Reset => {
                 if self.link.status().in_use() {
                     self.detach_serial_peripheral();
+                } else if self.serial_peripheral == SerialPeripheral::Printer {
+                    self.connect_printer();
                 }
                 self.clear_debug_history();
                 let _ = self.emu_tx.send(EmuCommand::Reset {

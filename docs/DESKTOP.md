@@ -81,9 +81,8 @@ the built-in animation and still honor configured files.
 | `sgb-cgb`, `cgb-sgb` | Color with live SGB commands. Some games only upload their border at SGB startup. |
 | `cgb-sgb-border` | Capture the first border during a separate SGB startup, then play in ordinary Color mode. Use `--sgb-bootrom` for this startup. |
 
-Try **Super Game Boy** with Cloudrise to see the harbor and steer through
-the sky’s color bands. **CGB + initial SGB border** keeps the frame around
-the full Game Boy Color scene. Both modes use the same ROM.
+A compatible cartridge supplies its own Super Game Boy border and palettes.
+**CGB + initial SGB border** keeps that border during Game Boy Color play.
 
 Soft reset keeps the cartridge's mapper settings. Power-on reset restores
 the startup banks and mapper controls. Both preserve battery RAM and the clock.
@@ -110,6 +109,28 @@ cargo run --release -p vibe-emu-ui -- game.gb --headless --frames 120
 The default is 600 frames. `--seconds` takes precedence over `--frames` and
 rounds up to a whole frame. See `cargo run -p vibe-emu-ui -- --help` for all
 options.
+
+## Game Boy Printer
+
+1. Open **Tools → Peripherals** and choose **Game Boy Printer**.
+2. Use the print command in a compatible game. To try it with
+   the [demo ROM](../examples/cloudrise/), press **A**.
+3. Click **Print saved** in the status bar or open **Tools → Print gallery**.
+   Browse with the arrow keys, choose **Favorite** to collect a picture, or
+   **Export PNG** to save it at its full 160-pixel width.
+
+![Three original Cloudrise postcards in the desktop print gallery](screenshots/print-gallery.png)
+
+Prints live in the **Print folder** shown in Peripherals. Multi-part prints
+can grow while you watch. Let the game finish before copying or exporting.
+The print area omits blank paper feeds. Density adjusts the gray levels and
+motor timing is approximate. A new roll starts after 4,608 rows or when you
+switch games, reset, or disconnect. Deleting a print also removes its PNG
+from the gallery folder. Copies you exported elsewhere stay intact.
+
+Choose **None** in Peripherals to disconnect. The gallery stays available
+with the printer off and even with no game loaded. In-game saves work
+while printing. Disconnect before using [save states](SAVE_STATES.md).
 
 ## Network link cable
 

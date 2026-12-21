@@ -77,7 +77,9 @@ impl Timing {
         ui.horizontal_wrapped(|ui| {
             let cursor = debugger.cursor();
             let start = endpoint(ui, "Start", &mut self.start, cursor);
-            let end = endpoint(ui, "End", &mut self.end, cursor);
+            let end = endpoint(ui, "End", &mut self.end, cursor).on_hover_text(
+                "Stops before this instruction. Use the start address here to time a loop.",
+            );
             let enter = crate::desktop::submitted(&end);
             if crate::desktop::submitted(&start) {
                 crate::desktop::focus_and_select(&end, &self.end);
@@ -132,7 +134,6 @@ impl Viewer {
             .show(ui, |ui| {
                 self.timing
                     .configure(ui, debugger, snapshot, &mut self.options.intervals);
-                ui.weak("Record from Start up to, but excluding, End. Use the same address twice to time a loop.");
                 egui::ScrollArea::horizontal()
                     .id_salt("profile-results")
                     .auto_shrink([false, true])

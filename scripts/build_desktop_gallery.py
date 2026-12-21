@@ -17,9 +17,8 @@ TEMPLATE = Path(__file__).with_name("desktop_gallery.html")
 TOUR = {
     "Play": [
         (
-            "play", "Cloudrise",
-            "Steer the kitten’s balloon with the arrow keys. The 2× player fits a 320 × "
-            "288 picture between the menus and the status bar.",
+            "play", "Game Boy Color",
+            "At 2×, the game occupies 320 × 288 pixels. The screenshots use the included demo ROM.",
         ),
         (
             "play-dmg", "Original Game Boy",
@@ -28,8 +27,7 @@ TOUR = {
         ),
         (
             "play-sgb", "Super Game Boy",
-            "Cloudrise sends the coastal border and four palettes to the adapter. "
-            "Steer through the bands of sunrise to see the balloon change color.",
+            "Compatible cartridges supply their own borders and can assign colors to regions of the picture.",
         ),
         (
             "play-sgb-color", "Color with a Super Game Boy border",
@@ -42,7 +40,7 @@ TOUR = {
             "144 pixels. Right-click the picture to restore the menus.",
         ),
         (
-            "play-6x", "Cloudrise at 6×",
+            "play-6x", "Window scale at 6×",
             "View → Window scale expands each Game Boy pixel to a 6 × 6 square. "
             "Use Actual size to inspect the 960 × 864 picture.",
         ),
@@ -62,8 +60,11 @@ TOUR = {
         ),
         (
             "save-states", "Save states",
-            "Check the date, system and emulated time for an occupied slot. Undo load "
-            "returns you to the moment before your last load.",
+            "Check the date and system for each slot. Undo load restores the previous machine and cartridge memory.",
+        ),
+        (
+            "print-gallery", "Game Boy Printer",
+            "Print from a compatible game. Mark favorites in the gallery, copy a picture or export a PNG.",
         ),
     ],
     "Debug": [
@@ -111,7 +112,7 @@ TOUR = {
     ],
     "Event Viewer": [
         (
-            "event-scroll", "Water ripples",
+            "event-scroll", "Register writes",
             "The selected write to SCX changes the horizontal scroll from $FD to $01. "
             "Double-click it to visit the responsible instruction in ScrollLayer.wait.",
         ),
@@ -159,9 +160,8 @@ TOUR = {
     ],
     "Sound and video": [
         (
-            "sound", "Playing Headwind",
-            "The two pulse channels play the melody and the arpeggio. Wave carries the "
-            "bass and Noise plays drums. All four traces share one clock.",
+            "sound", "Sound channels",
+            "Inspect the two pulse channels, wave and noise on the same time scale.",
         ),
         (
             "sound-frozen", "Solo and freeze",

@@ -16,6 +16,7 @@ pub enum SerialPeripheralKind {
     None,
     MobileAdapter,
     LinkCable,
+    Printer,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]

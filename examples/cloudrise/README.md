@@ -22,6 +22,20 @@ Keep `Cloudrise.sym` beside the ROM to see routine and data names in the
 debugger. The [walkthrough](../../docs/DEBUGGER.md) follows a ripple
 from the Event Viewer to the instruction that moved it.
 
+## Send a postcard
+
+On desktop, choose **Tools → Peripherals → Game Boy Printer**. Steer the
+balloon into position and press **A** once. A gull appears over the water
+for each strip of paper. When the flock leaves, open **Tools → Print gallery**
+to see the postcard. Try a few different positions and pick a favorite.
+
+![Cloudrise postcards from three points along the flight](../../docs/screenshots/print-gallery.png)
+
+The [post office](postcard.asm) composes a 160 × 144 scene in working RAM,
+rounds the balloon to the nearest tile and sends nine strips over the
+serial port. Set a breakpoint at `PrinterPacket` to inspect the command
+in A, the length in BC and the data at HL.
+
 ## Super Game Boy
 
 In **Emulation → System & Boot**, choose **Super Game Boy** or **Super Game Boy 2**

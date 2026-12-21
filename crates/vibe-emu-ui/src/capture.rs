@@ -3,22 +3,7 @@
 use super::*;
 use std::{fs::File, io, path::Path};
 
-pub(super) fn write_png(
-    output: impl io::Write,
-    width: u32,
-    height: u32,
-    color: png::ColorType,
-    bytes: &[u8],
-) -> io::Result<()> {
-    let mut encoder = png::Encoder::new(output, width, height);
-    encoder.set_color(color);
-    encoder.set_depth(png::BitDepth::Eight);
-    let mut writer = encoder.write_header()?;
-    writer.write_image_data(bytes)?;
-    // Dropping the writer would discard errors flushing the final chunk.
-    writer.finish()?;
-    Ok(())
-}
+pub(super) use vibe_emu_frontend::image::write_png;
 
 // Two windows can capture the same ROM during one clock tick. Reserve each
 // name atomically, including when an old screenshot has the same timestamp.

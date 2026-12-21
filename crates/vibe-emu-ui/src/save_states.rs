@@ -57,10 +57,9 @@ pub fn execute(
             .map(|slot| {
                 SlotInfo::inspect(&store, slot, gb, |meta, _| {
                     format!(
-                        "{}  ·  {}  ·  {} dots",
-                        state_time(meta.created_unix),
-                        model_label(meta.model),
-                        meta.cycles
+                        "{}  ·  {}",
+                        desktop::paths::utc_time(meta.created_unix),
+                        model_label(meta.model)
                     )
                 })
             })
@@ -75,7 +74,7 @@ pub fn execute(
 
 impl VibeEmuApp {
     pub(super) fn serial_in_use(&self) -> bool {
-        self.mobile_adapter.is_some() || self.link.status().in_use()
+        self.mobile_adapter.is_some() || self.gallery.attached() || self.link.status().in_use()
     }
 
     pub(super) fn start_state_operation(&mut self, request: Request) {
@@ -168,49 +167,6 @@ impl VibeEmuApp {
     }
 }
 
-// State files store Unix seconds. Show the same UTC time on all platforms,
-// including for states imported from another machine.
-fn state_time(seconds: u64) -> String {
-    let mut days = seconds / 86400;
-    if days >= 2932897 {
-        // 10000-01-01
-        return "Unknown date".into();
-    }
-    let mut year = 1970_u64;
-    let leap = |y: u64| y.is_multiple_of(4) && (!y.is_multiple_of(100) || y.is_multiple_of(400));
-    while days >= 365 + u64::from(leap(year)) {
-        days -= 365 + u64::from(leap(year));
-        year += 1;
-    }
-    let mut month = 1;
-    for n in [
-        31,
-        28 + u64::from(leap(year)),
-        31,
-        30,
-        31,
-        30,
-        31,
-        31,
-        30,
-        31,
-        30,
-        31,
-    ] {
-        if days < n {
-            break;
-        }
-        days -= n;
-        month += 1;
-    }
-    format!(
-        "{year}-{month:02}-{:02} {:02}:{:02} UTC",
-        days + 1,
-        seconds / 3600 % 24,
-        seconds / 60 % 60
-    )
-}
-
 impl StateUi {
     fn draw(&mut self, ctx: &egui::Context, enabled: bool, linked: bool) -> Option<Request> {
         if !self.open {
@@ -289,18 +245,13 @@ impl StateUi {
         if linked {
             ui.colored_label(
                 ui.visuals().warn_fg_color,
-                "Disconnect the link cable or Mobile Adapter to save or load.",
+                "Disconnect the serial device to use save states.",
             );
         } else {
-            ui.label(
-                "Loading replaces cartridge SRAM. Undo load restores the previous state and SRAM.",
-            );
+            ui.label("Loading replaces in-game save data.")
+                .on_hover_text("Undo load restores the previous state and cartridge RAM.");
         }
-        if linked {
-            ui.weak("Battery saves are still available.");
-        } else if self.message.is_empty() {
-            ui.weak("Choose a slot or import a .vstate file.");
-        } else {
+        if !linked && !self.message.is_empty() {
             ui.add(egui::Label::new(&self.message).truncate())
                 .on_hover_text(&self.message);
         }
@@ -387,10 +338,16 @@ mod tests {
     use super::*;
     #[test]
     fn slot_times_use_calendar_dates_and_handle_invalid_metadata() {
-        assert_eq!(state_time(0), "1970-01-01 00:00 UTC");
-        assert_eq!(state_time(951_827_696), "2000-02-29 12:34 UTC");
-        assert_eq!(state_time(4_107_542_400), "2100-03-01 00:00 UTC");
-        assert_eq!(state_time(u64::MAX), "Unknown date");
+        assert_eq!(desktop::paths::utc_time(0), "1970-01-01 00:00 UTC");
+        assert_eq!(
+            desktop::paths::utc_time(951_827_696),
+            "2000-02-29 12:34 UTC"
+        );
+        assert_eq!(
+            desktop::paths::utc_time(4_107_542_400),
+            "2100-03-01 00:00 UTC"
+        );
+        assert_eq!(desktop::paths::utc_time(u64::MAX), "Unknown date");
     }
 
     #[test]
