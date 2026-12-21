@@ -1,10 +1,24 @@
 # Downloaded ROM coverage
 
-The suites under `tests/roms/` use ROMs from the pinned c-sp v7.0 bundle.
+Most suites under `tests/roms/` use ROMs from the pinned c-sp v7.0 bundle.
 Run a developer's static and discovered cases together with a suite filter,
 for example `cargo test -p vibe-emu-core blargg::`. Add `-- --ignored` to
 rerun its documented exceptions. The Comments column in `TEST_STATUS.md`
 records the reason for each exception.
+
+## Game Boy Printer
+
+`cargo test -p vibe-emu-core --test roms mmuszkow` downloads the MIT-licensed
+[gbprinter ROM](https://github.com/mmuszkow/gbprinter/tree/8309ce701628d679bdaf53734171c8cb942a53c7)
+and verifies its digest. It types `PAT`, presses Start, checks all 17,920
+printed dots against the chart, checks the paper feed and density, then
+waits for the cartridge to acknowledge success. The upstream project
+[confirmed a successful print on hardware](https://github.com/mmuszkow/gbprinter/issues/1).
+
+Separate protocol tests cover the status sequences in the Game Boy Camera
+and Pokémon Crystal [printer recordings](https://github.com/mofosyne/GameboyPrinterSniffer/tree/master/RealCapture).
+The tests use synthetic image bytes. The motor speed and paper feed time
+are estimates. Short last strips end in white instead of stale printer RAM.
 
 ## Added cases
 
