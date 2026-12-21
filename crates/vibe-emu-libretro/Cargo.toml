@@ -1,0 +1,16 @@
+[package]
+name = "vibe-emu-libretro"
+version = "0.0.1"
+edition = "2024"
+license = "MIT"
+repository = "https://github.com/vulcandth/vibeEmu"
+description = "Game Boy and Game Boy Color core for libretro frontends"
+publish = false
+
+[lib]
+name = "vibeemu_libretro"
+crate-type = ["cdylib"]
+
+[dependencies]
+vibe-emu-core.workspace = true
+vibe-emu-frontend = { path = "../vibe-emu-frontend" }

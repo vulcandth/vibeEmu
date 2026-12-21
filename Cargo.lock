@@ -3611,6 +3611,14 @@ dependencies = [
 ]
 
 [[package]]
+name = "vibe-emu-libretro"
+version = "0.0.1"
+dependencies = [
+ "vibe-emu-core",
+ "vibe-emu-frontend",
+]
+
+[[package]]
 name = "vibe-emu-mobile"
 version = "0.0.1"
 dependencies = [
