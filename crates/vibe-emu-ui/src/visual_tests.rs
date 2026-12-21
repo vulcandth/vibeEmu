@@ -117,9 +117,9 @@ impl Desktop {
         app.ui_config.preferences.theme = Theme::Dark;
         app.ui_config.preferences.workspace = Workspace::Play;
         app.ui_config.preferences.show_status = true;
-        app.current_fps = GB_FPS;
+        app.current_fps = app.console.fps;
         app.apply_appearance(&ctx);
-        let size = app.chrome().play_size((160, 144), 2);
+        let size = app.chrome().play_size(app.frame_dimensions(), 2);
         Self {
             ctx,
             app,
@@ -523,9 +523,15 @@ fn screenshots() {
     let mut gallery = render::Gallery::new(dir.clone());
     tour(|screen, name| gallery.capture(screen, name));
     tour::compact(|screen, name| gallery.capture(screen, name));
-    let mut dmg = Desktop::with_model(EmulationMode::ForceDmg);
-    dmg.settle();
-    gallery.capture(&mut dmg, "play-dmg");
+    for (mode, name) in [
+        (EmulationMode::ForceDmg, "play-dmg"),
+        (EmulationMode::ForceSgb, "play-sgb"),
+        (EmulationMode::CgbInitialSgbBorder, "play-sgb-color"),
+    ] {
+        let mut screen = Desktop::with_model(mode);
+        screen.settle();
+        gallery.capture(&mut screen, name);
+    }
     if std::env::var_os("VIBE_UI_COMPARE").is_some() {
         baseline::compare(&dir);
     }

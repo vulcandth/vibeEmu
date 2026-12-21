@@ -49,7 +49,7 @@ LoadScene:
     ldh [rNR50], a
     ld a, $D7             ; pan the drums left and the arpeggio right
     ldh [rNR51], a
-    jp LoadPicture
+    jp PrepareScene
 
 AnimateAndPlay:
     call AnimateGulls

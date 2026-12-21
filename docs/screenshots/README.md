@@ -1,8 +1,8 @@
 # Desktop gallery
 
-These pictures use [Cloudrise](../../examples/cloudrise/), a Game Boy
-and Game Boy Color demo built with RGBDS. The gallery renders the user
-interface and the game together. Click any image to open the full-size
+These pictures use [Cloudrise](../../examples/cloudrise/), a Game Boy,
+Game Boy Color and Super Game Boy demo built with RGBDS. The gallery
+shows gameplay and the interface together. Click any picture for the full
 capture. For just the game, use [F12 in the player](../HELP.md#screenshots).
 
 ## Play
@@ -16,6 +16,13 @@ The player starts at 2×. **View → Window scale** offers 1× through 6×.
 
 ![The 2× player showing a kitten flying over the coast in color](play.png)
 ![The same frame on the original Game Boy in four shades](play-dmg.png)
+
+The Super Game Boy adds a 256 × 224 seaside frame. The two captures below
+show the adapter’s four screen palettes and the same border around the
+full Game Boy Color scene.
+
+![Cloudrise on Super Game Boy](play-sgb.png)
+![Game Boy Color with the initial SGB border](play-sgb-color.png)
 
 ![The 1× picture-only player](picture-only.png)
 

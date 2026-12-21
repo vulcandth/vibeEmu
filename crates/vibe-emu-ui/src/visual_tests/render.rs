@@ -122,8 +122,10 @@ impl Gallery {
         );
         let frame = desktop.app.picture();
         match name {
-            "play" | "play-dmg" | "play-3x" | "play-4x" | "play-5x" | "play-6x" => {
-                assert_game_pixels(&image, frame, width as usize / 160, 24);
+            "play" | "play-dmg" | "play-sgb" | "play-sgb-color" | "play-3x" | "play-4x"
+            | "play-5x" | "play-6x" => {
+                let scale = width as usize / frame.dimensions().0;
+                assert_game_pixels(&image, frame, scale, 24);
             }
             "picture-only" => assert_game_pixels(&image, frame, 1, 0),
             _ => {}

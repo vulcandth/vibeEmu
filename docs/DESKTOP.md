@@ -64,6 +64,10 @@ skipped, Color and Advance still select palettes from the game header.
 | `sgb-cgb`, `cgb-sgb` | Color with live SGB commands. Some games only upload their border at SGB startup. |
 | `cgb-sgb-border` | Capture the first border during a separate SGB startup, then play in ordinary Color mode. Use `--sgb-bootrom` for this startup. |
 
+Try **Super Game Boy** with Cloudrise to see the harbor and steer through
+the sky’s color bands. **CGB + initial SGB border** keeps the frame around
+the full Game Boy Color scene. Both modes use the same ROM.
+
 Soft reset keeps the cartridge's mapper settings. Power-on reset restores
 the startup banks and mapper controls. Both preserve battery RAM and the clock.
 

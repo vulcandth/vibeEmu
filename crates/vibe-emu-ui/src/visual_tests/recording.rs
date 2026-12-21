@@ -112,6 +112,66 @@ fn a_conditional_stop_matches_in_a_recording_and_an_ordinary_run() {
 }
 
 #[test]
+fn cloudrise_draws_a_border_and_returns_control_to_the_first_pad() {
+    use EmulationMode::*;
+    use std::collections::HashSet;
+    use vibe_emu_core::gameboy::Button;
+
+    let (reference, _) = cloudrise(ForceCgb);
+    let mut border = None;
+    for mode in [AutoPreferSgb, ForceSgb2, ForceCgbSgb, CgbInitialSgbBorder] {
+        let (mut gb, _) = cloudrise(mode);
+        let hybrid = matches!(mode, ForceCgbSgb | CgbInitialSgbBorder);
+        assert_eq!(gb.inspect().video().native_color, hybrid);
+        let sgb = gb.inspect().sgb().expect("SGB screen");
+        assert_eq!(sgb.command_host, mode != CgbInitialSgbBorder);
+        assert_eq!((sgb.players, sgb.current_player), (1, 0));
+        assert_eq!(sgb.unsupported_commands, 0);
+
+        // Compare the entire SNES surround across two models, a live
+        // color host and the one-time border import. The middle 20 × 18
+        // cells must stay transparent to the game.
+        let screen = gb.frame(FrameSource::Display);
+        assert_eq!(screen.dimensions(), (256, 224));
+        let mut surround = Vec::new();
+        for (y, row) in screen.rows().enumerate() {
+            if (40..184).contains(&y) {
+                surround.extend_from_slice(&row[..48]);
+                surround.extend_from_slice(&row[208..]);
+            } else {
+                surround.extend_from_slice(row);
+            }
+        }
+        assert!(
+            surround.iter().collect::<HashSet<_>>().len() >= 20,
+            "{mode:?}"
+        );
+        if let Some(expected) = &border {
+            assert!(&surround == expected, "border changed on {mode:?}");
+        } else {
+            border = Some(surround);
+        }
+        let game = gb.frame(FrameSource::GameArea);
+        if hybrid {
+            assert!(game.rows().eq(gb.frame(FrameSource::Lcd).rows()));
+        } else {
+            let colors = game.rows().flatten().collect::<HashSet<_>>();
+            assert!((10..=13).contains(&colors.len()), "{mode:?}: {colors:?}");
+        }
+        if mode == CgbInitialSgbBorder {
+            assert!(game.rows().eq(reference.frame(FrameSource::Lcd).rows()));
+        }
+
+        let x = gb.inspect().peek(0xc0a3);
+        gb.set_buttons(Player::One, Buttons::default().with(Button::Right, true));
+        for _ in 0..3 {
+            run_headless_frame(&mut gb).unwrap();
+        }
+        assert_eq!(gb.inspect().peek(0xc0a3), x + 3, "{mode:?}");
+    }
+}
+
+#[test]
 fn cloudrise_loads_the_entire_bass_instrument_and_routes_both_sides() {
     let symbols = ui::debugger::RgbdsSymbols::parse(include_str!(
         "../../../../examples/cloudrise/Cloudrise.sym"

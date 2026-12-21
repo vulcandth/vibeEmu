@@ -1,4 +1,4 @@
-; Cloudrise • a small, original Game Boy Color / DMG program for vibeEmu.
+; Cloudrise • an original DMG / CGB / Super Game Boy program for vibeEmu.
 ; One background, two scrolling cloud layers, a wavy reflection and a
 ; steerable balloon. No libraries, cartridge RAM, boot ROM or timer needed.
 
@@ -430,3 +430,5 @@ ENDM
 INCLUDE "balloon.asm"
 INCLUDE "landscape.asm"
 INCLUDE "music.asm"
+INCLUDE "adapter.asm"
+INCLUDE "border.asm"

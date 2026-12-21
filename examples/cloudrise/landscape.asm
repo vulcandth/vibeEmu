@@ -489,7 +489,7 @@ Attributes:
     ASSERT .end - Attributes == 32 * 18
 
 MACRO colors
-    REPT 4
+    REPT _NARG
         dw ((\1 >> 19) & 31) | ((\1 >> 6) & $3E0) | ((\1 << 7) & $7C00)
         SHIFT
     ENDR
