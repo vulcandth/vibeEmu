@@ -44,7 +44,11 @@ States exclude ROM images, file paths, external devices, host audio queues
 and debugger settings. Both apps show the hardware and capture time.
 Desktop gives the elapsed LCD dots. [Android](ANDROID.md) converts them
 to elapsed emulation time and shows a preview for each compatible state.
-The loader checks the full state before restoring the game.
+Both browsers check a state before offering Load. If the revision
+differs, the slot names the hardware it needs. Switch to that revision
+and reload the game to try again. An unavailable slot is still occupied.
+Loading restores the saved frame. The next frames use your current
+monochrome palette.
 
 ## Android startup
 

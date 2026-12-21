@@ -47,7 +47,9 @@ Super Game Boy border. Scaling, filters and menus stay out of the PNG.
 Click **Screenshot saved** in the status bar to copy the path. Open
 **Settings → Capture** to see the last path or change the default
 `screenshots/` folder beside the ROM. **Video & Colors** controls
-filtering, palettes and borders.
+filtering, palettes and borders. For monochrome games, start with
+Classic, LCD green, Greyscale or Sunset, then adjust the four shades.
+[Android](ANDROID.md#picture-sound-and-screenshots) has the same presets.
 
 ## Hardware and boot ROMs
 
