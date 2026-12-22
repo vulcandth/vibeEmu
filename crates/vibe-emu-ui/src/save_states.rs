@@ -29,6 +29,7 @@ pub struct StateUi {
 
 pub fn execute(
     gb: &mut GameBoy,
+    session: &mut vibe_emu_achievements::Session,
     root: &std::path::Path,
     request: Request,
     refresh_slots: bool,
@@ -43,7 +44,7 @@ pub fn execute(
         Request::Export(_) => "State exported.".into(),
         Request::Load(_) | Request::Import(_) => "State loaded. Use Undo load to go back.".into(),
     };
-    let result = request.execute(&store, gb);
+    let result = session.state_operation(&request, &store, gb);
     let restored = matches!(result, Ok(true));
     let message = match result {
         Ok(_) => success,
@@ -396,6 +397,10 @@ mod tests {
         }
     }
 
+    fn offline(gb: &mut GameBoy, root: &std::path::Path, request: Request, refresh: bool) -> Reply {
+        execute(gb, &mut Default::default(), root, request, refresh)
+    }
+
     #[test]
     fn wrong_revision_and_corrupt_slots_are_neither_empty_nor_loadable() {
         use vibe_emu_core::hardware::DmgRevision;
@@ -410,12 +415,12 @@ mod tests {
         let store = StateStore::new(&root, &gb).unwrap();
         store.save(&gb, Slot::Number(1)).unwrap();
         std::fs::write(store.path(Slot::Number(2)).unwrap(), b"invalid").unwrap();
-        let here = execute(&mut gb, &root, Request::List, true).rows.unwrap();
+        let here = offline(&mut gb, &root, Request::List, true).rows.unwrap();
         assert!(here[0].available && here[0].description.contains("DMG-C"));
         assert!(!here[1].available && here[1].present);
         assert!(!here[2].available && !here[2].present);
         let mut other = new_game(DmgRevision::RevB);
-        let there = execute(&mut other, &root, Request::List, true)
+        let there = offline(&mut other, &root, Request::List, true)
             .rows
             .unwrap();
         assert!(!there[0].available && there[0].present);
@@ -432,25 +437,25 @@ mod tests {
         let root = profile.path().join("states");
         let mut gb = GameBoy::new(Model::default());
         gb.load_cart(Cartridge::from_bytes(vec![0; 0x8000]));
-        let list = execute(&mut gb, &root, Request::List, true);
+        let list = offline(&mut gb, &root, Request::List, true);
         assert_eq!(list.rows.unwrap().len(), 12);
         gb.edit()
             .set_register(vibe_emu_core::debug::Register::AF, 17 << 8);
-        let saved = execute(&mut gb, &root, Request::Save(Slot::Quick), false);
+        let saved = offline(&mut gb, &root, Request::Save(Slot::Quick), false);
         assert!(!saved.restored);
         assert!(saved.rows.is_none());
         let palette = [0xf0f0ff, 0x8888ff, 0x5555ee, 0x111133];
         gb.set_dmg_palette(palette);
         gb.edit()
             .set_register(vibe_emu_core::debug::Register::AF, 42 << 8);
-        assert!(execute(&mut gb, &root, Request::Load(Slot::Quick), false).restored);
+        assert!(offline(&mut gb, &root, Request::Load(Slot::Quick), false).restored);
         assert_eq!(gb.inspect().dmg_palette(), palette);
         assert_eq!(gb.inspect().cpu().a, 17);
-        assert!(execute(&mut gb, &root, Request::Load(Slot::Recovery), false).restored);
+        assert!(offline(&mut gb, &root, Request::Load(Slot::Recovery), false).restored);
         assert_eq!(gb.inspect().cpu().a, 42);
-        assert!(execute(&mut gb, &root, Request::Load(Slot::Recovery), false).restored);
+        assert!(offline(&mut gb, &root, Request::Load(Slot::Recovery), false).restored);
         assert_eq!(gb.inspect().cpu().a, 17);
-        let failed = execute(&mut gb, &root, Request::Import(root.join("missing")), true);
+        let failed = offline(&mut gb, &root, Request::Import(root.join("missing")), true);
         assert!(!failed.restored);
         assert!(failed.message.contains("failed"));
         assert_eq!(gb.inspect().cpu().a, 17);

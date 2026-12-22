@@ -702,10 +702,14 @@ fn run_emulator_thread(
                     let result = match gb.lock() {
                         Ok(mut gb) => {
                             inspector_changed |= input_queue.apply_all(&mut gb);
-                            let result =
-                                save_states::execute(&mut gb, &root, request, refresh_slots);
+                            let result = save_states::execute(
+                                &mut gb,
+                                achievements.state_session(),
+                                &root,
+                                request,
+                                refresh_slots,
+                            );
                             if result.restored {
-                                achievements.reset();
                                 capture = None;
                                 live = None;
                                 execution.cancel();

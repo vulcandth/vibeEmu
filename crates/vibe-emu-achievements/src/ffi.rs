@@ -50,6 +50,9 @@ unsafe extern "C" {
     fn rc_client_do_frame(client: Handle);
     fn rc_client_idle(client: Handle);
     fn rc_client_reset(client: Handle);
+    fn rc_client_progress_size(client: Handle) -> usize;
+    fn rc_client_serialize_progress_sized(client: Handle, out: *mut u8, size: usize) -> c_int;
+    fn rc_client_deserialize_progress_sized(client: Handle, data: *const u8, size: usize) -> c_int;
     fn rc_client_destroy(client: Handle);
     #[cfg(test)]
     fn rc_client_get_hardcore_enabled(client: Handle) -> c_int;
@@ -161,7 +164,29 @@ impl Client {
         unsafe { rc_client_reset(self.handle.as_ptr()) }
     }
 
-    pub fn poll(&self, machine: &GameBoy, frame: bool) {
+    pub fn progress(&self, limit: usize) -> Option<Vec<u8>> {
+        // SAFETY: only the emulation thread can use this handle. No frame
+        // or server callback can change the required size between calls.
+        let client = self.handle.as_ptr();
+        let size = unsafe { rc_client_progress_size(client) };
+        if size == 0 || size > limit {
+            return None;
+        }
+        let mut data = vec![0; size];
+        // SAFETY: the destination has exactly the advertised writable size.
+        let result = unsafe { rc_client_serialize_progress_sized(client, data.as_mut_ptr(), size) };
+        (result == 0).then_some(data)
+    }
+
+    pub fn restore(&self, data: Option<&[u8]>) -> bool {
+        // Passing NULL is the client's documented reset for machine-only states.
+        let (buffer, size) = data.map_or((ptr::null(), 0), |s| (s.as_ptr(), s.len()));
+        // SAFETY: use the length-aware API with a live borrowed slice or
+        // NULL and zero. The runtime retains no input pointer.
+        unsafe { rc_client_deserialize_progress_sized(self.handle.as_ptr(), buffer, size) == 0 }
+    }
+
+    pub fn poll(&self) {
         // Requests may enqueue more requests. Never hold a RefCell borrow
         // while calling back into the runtime.
         let count = self.context.requests.borrow().len();
@@ -178,6 +203,9 @@ impl Client {
                 None => pending.finish(Reply::failed(false)),
             }
         }
+    }
+
+    pub fn evaluate(&self, machine: &GameBoy, frame: bool) {
         // SAFETY: background reads are disabled. Only these two calls
         // see a machine, and neither can outlive this immutable borrow.
         self.context.memory.set(ptr::from_ref(machine));

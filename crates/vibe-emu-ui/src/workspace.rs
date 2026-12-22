@@ -92,6 +92,7 @@ impl VibeEmuApp {
                 }
             }
         });
+        self.achievements.draw_notice(ui, area);
     }
 
     /// Keep the playback button, pause reason and stop menu consistent

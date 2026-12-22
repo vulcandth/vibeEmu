@@ -63,6 +63,15 @@ impl Worker {
         self.refresh = None;
     }
 
+    pub fn state_session(&mut self) -> &mut Session {
+        // Never attach an old game's progress to a replacement cartridge.
+        if self.feed.strong_count() == 0 {
+            *self = Self::default();
+        }
+        self.refresh = None;
+        &mut self.session
+    }
+
     pub fn tick(&mut self, gb: &GameBoy, complete: bool, frames: &display::Frames) {
         if !self.active() {
             return;
@@ -169,7 +178,7 @@ impl Panel {
 
     fn close(&mut self) {
         self.form = Credentials::default();
-        if self.feed.is_none() {
+        if self.progress.phase != Phase::SigningIn {
             self.remember_me = false;
         }
         self.open = false;
@@ -238,8 +247,20 @@ impl Panel {
     }
 
     fn receive(&mut self, ctx: &egui::Context) {
-        let Some(feed) = &self.feed else { return };
+        // A keyring warning can arrive after sign-out or before a cartridge
+        // is open, when there is no emulation feed to advance the notices.
         let now = Instant::now();
+        if self.notice.as_ref().is_some_and(|(_, until)| *until <= now) {
+            self.notice = None;
+        }
+        self.collect_changes(ctx, now);
+        if let Some((_, until)) = &self.notice {
+            ctx.request_repaint_after(until.saturating_duration_since(now));
+        }
+    }
+
+    fn collect_changes(&mut self, ctx: &egui::Context, now: Instant) {
+        let Some(feed) = &self.feed else { return };
         let mut changes = feed.changes.lock().unwrap();
         if let Some(token) = changes.token.take() {
             self.account
@@ -263,15 +284,11 @@ impl Panel {
             }
             self.progress = progress;
         }
-        if self.notice.as_ref().is_none_or(|(_, until)| *until <= now) {
+        if self.notice.is_none() {
             self.notice = changes
                 .notices
                 .pop_front()
                 .map(|text| (text, now + NOTICE_TIME));
-        }
-        drop(changes);
-        if let Some((_, until)) = &self.notice {
-            ctx.request_repaint_after(until.saturating_duration_since(now));
         }
     }
 
@@ -392,6 +409,9 @@ impl Panel {
             let in_game = self.in_game;
             self.detach(tx);
             self.open = in_game;
+            if !in_game && let Some(message) = self.account.warning {
+                self.notice = Some((message.into(), Instant::now() + NOTICE_TIME));
+            }
             ui.ctx().request_repaint();
             return;
         }
@@ -684,6 +704,19 @@ mod tests {
         panel.notice.as_mut().unwrap().1 = Instant::now();
         panel.receive(&ctx);
         assert_eq!(panel.notice.unwrap().0, "Second");
+    }
+
+    #[test]
+    fn account_warnings_expire_even_without_a_cartridge() {
+        let mut panel = Panel {
+            notice: Some(("Locked".into(), Instant::now())),
+            ..Default::default()
+        };
+        let ctx = egui::Context::default();
+        let (tx, rx) = mpsc::channel();
+        panel.poll(&ctx, &tx, false);
+        assert!(panel.notice.is_none());
+        assert!(rx.try_recv().is_err());
     }
 
     #[test]

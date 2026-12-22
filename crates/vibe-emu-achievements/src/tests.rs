@@ -22,7 +22,11 @@ fn opening_without_a_game_never_starts_a_request() {
 
 use std::sync::mpsc::{self, Receiver, Sender};
 use transport::{Body, Reply};
-use vibe_emu_core::{Cartridge, Model};
+use vibe_emu_core::{
+    Cartridge, Model,
+    state_store::{Slot, StateStore},
+};
+use vibe_emu_frontend::states::Request;
 
 struct Local(Sender<(Body, Sender<Reply>)>);
 struct Server(Receiver<(Body, Sender<Reply>)>);
@@ -155,7 +159,7 @@ fn local_server_drives_login_memory_unlock_and_sign_out() {
 }
 
 #[test]
-fn state_restore_resets_partial_hit_counts_and_idle_never_earns() {
+fn machine_reset_clears_partial_hit_counts_and_idle_never_earns() {
     let (mut gb, mut session, server) = start();
     gb.edit().write(0xc002, 9).unwrap();
     session.frame(&gb);
@@ -433,4 +437,192 @@ fn pending_unlock_retries_while_paused_or_is_cancelled_on_sign_out() {
         assert!(session.take_notice().is_none());
         server.quiet();
     }
+}
+
+fn two_hits() -> (GameBoy, Session, Server) {
+    let (mut gb, mut session, server) = start();
+    gb.edit().write(0xc002, 9).unwrap();
+    session.frame(&gb);
+    session.frame(&gb);
+    server.quiet();
+    (gb, session, server)
+}
+
+fn earned_inventor(server: &Server) {
+    let response = AWARD.replace("502", "503");
+    assert!(
+        server
+            .ok("awardachievement", &response)
+            .contains("&a=503&h=0&")
+    );
+}
+
+#[test]
+fn quick_load_and_undo_restore_the_correct_attempt_but_never_revoke_an_unlock() {
+    let (mut gb, mut session, server) = start();
+    let dir = tempfile::tempdir().unwrap();
+    let store = StateStore::new(dir.path(), &gb).unwrap();
+    gb.edit().write(0xc002, 9).unwrap();
+    session.frame(&gb);
+    assert!(
+        !session
+            .state_operation(&Request::Save(Slot::Quick), &store, &mut gb)
+            .unwrap()
+    );
+    session.frame(&gb);
+    assert!(
+        session
+            .state_operation(&Request::Load(Slot::Quick), &store, &mut gb)
+            .unwrap()
+    );
+    session.idle(&gb);
+    server.quiet();
+    assert!(
+        session
+            .state_operation(&Request::Load(Slot::Recovery), &store, &mut gb)
+            .unwrap()
+    );
+    session.frame(&gb);
+    earned_inventor(&server);
+    session.idle(&gb);
+    assert_eq!(
+        session.take_notice().as_deref(),
+        Some("Unlocked Inventor · 4 pts")
+    );
+    session
+        .state_operation(&Request::Load(Slot::Quick), &store, &mut gb)
+        .unwrap();
+    for _ in 0..4 {
+        session.frame(&gb);
+    }
+    server.quiet();
+    assert!(
+        session
+            .snapshot()
+            .achievements
+            .iter()
+            .any(|a| a.id == 503 && a.earned)
+    );
+}
+
+#[test]
+fn exported_progress_survives_a_fresh_session_and_waits_for_game_identification() {
+    let (mut gb, mut session, _server) = two_hits();
+    let dir = tempfile::tempdir().unwrap();
+    let store = StateStore::new(dir.path(), &gb).unwrap();
+    let file = dir.path().join("export.vstate");
+    session
+        .state_operation(&Request::Export(file.clone()), &store, &mut gb)
+        .unwrap();
+    let bytes = std::fs::read(&file).unwrap();
+    let json: serde_json::Value = serde_json::from_slice(&bytes[44..]).unwrap();
+    let record: Vec<u8> = serde_json::from_value(json["frontend"].clone()).unwrap();
+    assert!(!record.is_empty());
+    for secret in ["guest", "Lark", "test_token", "a&?=Z"] {
+        assert!(!record.windows(secret.len()).any(|w| w == secret.as_bytes()));
+    }
+    session.sign_out();
+    session
+        .state_operation(&Request::Import(file.clone()), &store, &mut gb)
+        .unwrap();
+    assert!(!session.active());
+    assert_eq!(session.phase(), Phase::SignedOut);
+    assert!(session.take_token().is_none());
+    session.sign_out();
+    assert!(session.pending_progress.is_none());
+    let (mut gb, mut session, server) = sign_in();
+    session
+        .state_operation(&Request::Import(file), &store, &mut gb)
+        .unwrap();
+    server.ok("login2", LOGIN);
+    session.idle(&gb);
+    server.ok("achievementsets", SET);
+    session.idle(&gb);
+    server.ok("startsession", START);
+    session.frame(&gb);
+    earned_inventor(&server);
+    assert!(session.pending_progress.is_none());
+}
+
+#[test]
+fn a_failed_import_cannot_reset_an_attempt() {
+    let (mut gb, mut session, server) = two_hits();
+    let dir = tempfile::tempdir().unwrap();
+    let store = StateStore::new(dir.path(), &gb).unwrap();
+    let file = dir.path().join("bad.vstate");
+    std::fs::write(&file, b"incomplete").unwrap();
+    assert!(
+        session
+            .state_operation(&Request::Import(file), &store, &mut gb)
+            .is_err()
+    );
+    session.frame(&gb);
+    earned_inventor(&server);
+}
+
+#[test]
+fn plain_incompatible_and_incomplete_progress_start_a_new_attempt() {
+    for record in [
+        Vec::new(),
+        b"VRA\x01\x29\0\0\0RAP\n".to_vec(),
+        b"VRA\x01\x2a\0\0\0RAP\nDONE\x10\0\0\0".to_vec(),
+    ] {
+        let (mut gb, mut session, server) = two_hits();
+        let dir = tempfile::tempdir().unwrap();
+        let store = StateStore::new(dir.path(), &gb).unwrap();
+        gb.edit().write(0xc002, 0).unwrap();
+        store
+            .with_frontend_data(&record)
+            .save(&gb, Slot::Number(1))
+            .unwrap();
+        session
+            .state_operation(&Request::Load(Slot::Number(1)), &store, &mut gb)
+            .unwrap();
+        assert_eq!(session.take_notice().is_some(), !record.is_empty());
+        session.frame(&gb);
+        gb.edit().write(0xc002, 9).unwrap();
+        session.frame(&gb);
+        session.frame(&gb);
+        server.quiet();
+        session.frame(&gb);
+        earned_inventor(&server);
+    }
+}
+
+#[test]
+fn android_startup_can_restore_a_slot_before_the_saved_token_is_available() {
+    let (mut gb, mut session, _) = two_hits();
+    let token = session.take_token().unwrap();
+    let dir = tempfile::tempdir().unwrap();
+    let store = StateStore::new(dir.path(), &gb).unwrap();
+    session
+        .state_operation(&Request::Save(Slot::Quick), &store, &mut gb)
+        .unwrap();
+    session.sign_out();
+
+    let mut startup = Session::default();
+    startup
+        .state_operation(&Request::Load(Slot::Quick), &store, &mut gb)
+        .unwrap();
+    assert!(!startup.active());
+    // A save made while signed out must not copy the old record.
+    startup
+        .state_operation(&Request::Save(Slot::Number(2)), &store, &mut gb)
+        .unwrap();
+    let mut other = gb.prepare_state(&gb.save_state().unwrap()).unwrap();
+    assert!(
+        store
+            .with_frontend_data(&[])
+            .load(&mut other, Slot::Number(2))
+            .unwrap()
+            .is_empty()
+    );
+    let server = use_token(&gb, &mut startup, token);
+    server.ok("login2", LOGIN);
+    startup.idle(&gb);
+    server.ok("achievementsets", SET);
+    startup.idle(&gb);
+    server.ok("startsession", START);
+    startup.frame(&gb);
+    earned_inventor(&server);
 }

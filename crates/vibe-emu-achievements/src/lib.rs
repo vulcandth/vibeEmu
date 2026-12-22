@@ -8,6 +8,7 @@
 
 mod ffi;
 mod login;
+mod progress;
 mod transport;
 
 use ffi::{Client, Event};
@@ -63,6 +64,7 @@ pub struct Session {
     token: Option<LoginToken>,
     status: Snapshot,
     notices: VecDeque<String>,
+    pending_progress: Option<Vec<u8>>,
 }
 
 impl Session {
@@ -81,12 +83,16 @@ impl Session {
         credentials: impl Into<Login>,
         connect: impl FnOnce() -> Option<Box<dyn Transport>>,
     ) {
+        // Android can install a resume slot before its saved account is
+        // available. Only an automatic token login inherits that checkpoint.
+        let startup = self.pending_progress.take();
+        let login = credentials.into();
+        let resume = matches!(login, Login::Token(_)) && self.phase() == Phase::SignedOut;
         self.sign_out();
         if machine.cartridge().is_none() {
             self.fail("Open a game first.");
             return;
         }
-        let login = credentials.into();
         let Some((user, secret)) = login.fields() else {
             self.fail("Enter your RetroAchievements username and password.");
             return;
@@ -95,6 +101,9 @@ impl Session {
             self.fail("Could not start RetroAchievements.");
             return;
         };
+        if resume {
+            self.pending_progress = startup;
+        }
         self.status.phase = Phase::SigningIn;
         self.renewing = matches!(login, Login::Token(_));
         client.login(user, secret, self.renewing);
@@ -105,6 +114,7 @@ impl Session {
         // A failure after login (such as a failed game lookup) does not
         // invalidate a token the player has yet to collect.
         self.client = None;
+        self.pending_progress = None;
         self.status.phase = Phase::Failed;
         self.status.message = error.to_owned();
     }
@@ -138,9 +148,10 @@ impl Session {
         self.tick(machine, false);
     }
 
-    /// Start new challenge attempts after a reset, a successful state load
-    /// or an undo. Keep previously earned achievements.
+    /// Start new attempts on machine reset. Previously earned achievements
+    /// remain unlocked. For a checkpoint, use [`Self::state_operation`].
     pub fn reset(&mut self) {
+        self.pending_progress = None;
         if let Some(client) = &self.client {
             client.reset();
         }
@@ -180,7 +191,24 @@ impl Session {
         let Some(client) = self.client.as_ref() else {
             return;
         };
-        client.poll(machine, frame);
+        let playing = self.status.phase == Phase::Playing;
+        client.poll();
+        // With background memory reads disabled, rcheevos schedules game
+        // activation for its next idle call. During loading, run that call
+        // first so we can restore the counters before sampling this frame.
+        client.evaluate(machine, frame && playing);
+        self.process_events(machine);
+        if frame
+            && !playing
+            && self.status.phase == Phase::Playing
+            && let Some(client) = &self.client
+        {
+            client.evaluate(machine, true);
+            self.process_events(machine);
+        }
+    }
+
+    fn process_events(&mut self, machine: &GameBoy) {
         while let Some(event) = self.client.as_ref().and_then(Client::event) {
             match event {
                 Event::Rejected if self.renewing => {
@@ -205,10 +233,14 @@ impl Session {
                     self.status.phase = Phase::Playing;
                     self.status.game = title;
                     self.status.game_id = id;
+                    if let Some(data) = self.pending_progress.take() {
+                        self.restore_progress(&data);
+                    }
                 }
                 Event::Unknown => {
                     // There is no loaded game or retry to service.
                     self.client = None;
+                    self.pending_progress = None;
                     self.status.phase = Phase::Unknown;
                     self.status.message = "No achievement set found for this ROM.".into();
                 }
