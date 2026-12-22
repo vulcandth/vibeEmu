@@ -575,9 +575,10 @@ def get():
     <div class="wrap obtain">
       <h1>Get vibeEmu</h1>
       <p class="lead" id="availability"><a href="#preview">Preview 1</a> · <a href="#build">Source</a> · <a href="#cloudrise">Demo ROM</a></p>
-      <section hidden id="binaries" aria-labelledby="packages">
+      <section hidden class="preview" id="binaries" aria-labelledby="packages">
         <h2 id="packages">Desktop downloads</h2>
-        <p></p><ul class="peers"></ul>
+        <p><a class="release"></a> · <a href="../manual/#install-the-desktop-player">Installation and updates</a></p>
+        <ul></ul>
       </section>
       <section class="preview" id="preview">
         <h2>Preview 1</h2>

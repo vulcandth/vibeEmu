@@ -37,7 +37,9 @@
           <nav aria-label="Page sections">
             <label class="filter" hidden><svg class="icon" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M10 3a7 7 0 1 0 0 14 7 7 0 1 0 0-14m5 12 6 6"/></svg><input type="search" aria-label="Search this page" placeholder="Search this page"></label>
             <p class="empty" role="status" hidden>No matching topics</p>
-            <ul class="topics"><li class="level-2"><a href="#default-controls">Default controls</a></li>
+            <ul class="topics"><li class="level-2"><a href="#install-or-run-from-a-folder">Install or run from a folder</a></li>
+<li class="level-2"><a href="#check-for-updates">Check for updates</a></li>
+<li class="level-2"><a href="#default-controls">Default controls</a></li>
 <li class="level-2"><a href="#hardware-and-boot-roms">Hardware and boot ROMs</a></li>
 <li class="level-2"><a href="#moving-saves-between-emulators">Moving saves between emulators</a></li>
 <li class="level-2"><a href="#headless-runs">Headless runs</a></li>
@@ -64,6 +66,50 @@
 <p>Open a <code>.gb</code> or <code>.gbc</code> file in <strong>File → Open ROM</strong> or drop it onto the player.
 Add <code>--debug</code> to the launch command to pause before the first instruction.
 Use <code>cargo run --release -p vibe-emu-ui -- --help</code> for the full list of options.</p>
+<h2 id="install-or-run-from-a-folder">Install or run from a folder<a class="permalink" href="#install-or-run-from-a-folder" aria-label="Link to Install or run from a folder">#</a></h2>
+<p>Download a <a href="https://github.com/vulcandth/vibeEmu/releases">desktop release</a>
+for your operating system and processor. The installer and portable versions
+use the same <a href="#configuration-logs-and-crash-reports">settings</a> and game files.</p>
+<div class="table" role="region" aria-label="Reference table" tabindex="0"><table>
+<thead>
+<tr>
+<th>System</th>
+<th>Install</th>
+<th>Portable</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Windows</td>
+<td>Run the setup EXE. Use the Start menu to open vibeEmu. The desktop shortcut is optional.</td>
+<td>Extract the ZIP. Run <code>vibeEmu.exe</code>.</td>
+</tr>
+<tr>
+<td>macOS</td>
+<td>Open the DMG. Drag vibeEmu to Applications and eject the disk image.</td>
+<td>Extract the app ZIP and open <code>vibeEmu.app</code>.</td>
+</tr>
+<tr>
+<td>Linux</td>
+<td>On a compatible Debian or Ubuntu system, open the DEB in your package manager.</td>
+<td>Extract the tarball and run <code>./vibeEmu</code>.</td>
+</tr>
+</tbody>
+</table></div>
+<p>Keep the ROM in a writable folder so the player can save your game.
+To remove an installation, use <strong>Installed apps</strong> in Windows, move the
+app to the Trash on macOS, or remove the <code>vibeemu</code> package on Linux.</p>
+<h2 id="check-for-updates">Check for updates<a class="permalink" href="#check-for-updates" aria-label="Link to Check for updates">#</a></h2>
+<p>Select <strong>Help → Check for updates</strong> on Windows or Linux. On macOS,
+select <strong>vibeEmu → Check for Updates</strong>. The player requests the public
+GitHub release list only when you run this command. It sends no ROM or
+account data.</p>
+<p>Select <strong>Include preview builds</strong> to see prereleases. This starts enabled
+in preview and development builds. A development build shows the latest
+published version without comparing it to your checkout.</p>
+<p>Select <strong>View release</strong> to open the download page. Close the player before
+you run the new installer or replace the portable application. Updates
+leave your settings, battery saves and save states in place.</p>
 <h2 id="default-controls">Default controls<a class="permalink" href="#default-controls" aria-label="Link to Default controls">#</a></h2>
 <div class="table" role="region" aria-label="Reference table" tabindex="0"><table>
 <thead>

@@ -4,7 +4,7 @@ You can also use the [demo ROM](../get/#cloudrise).
 
 ## Desktop
 
-1. Extract the archive for your computer.
+1. [Install the player or extract the portable archive](../manual/#install-the-desktop-player).
 2. Open **vibeEmu**.
 3. Drag the ROM file into the window.
 

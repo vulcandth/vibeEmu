@@ -60,7 +60,7 @@ The 404 page uses the production project prefix `/vibeEmu/`.
   `python tools/check_probe.py` from this branch with Cargo on PATH to
   test the exact Rust download against the demo and symbols served here.
 - The Get page queries the public GitHub releases API once per visit. It
-  shows uploaded desktop packages from the newest eligible stable release
+  shows installers and portable archives from the highest stable `app-vX.Y.Z` release with desktop files
   among the last 100 entries. Keep the filenames in `docs/assets/downloads.js`
   in sync with the release workflows. Core releases, draft builds and
   prereleases are excluded from automatic selection. Update `PREVIEW_TAG` and

@@ -38,6 +38,8 @@
             <label class="filter" hidden><svg class="icon" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M10 3a7 7 0 1 0 0 14 7 7 0 1 0 0-14m5 12 6 6"/></svg><input type="search" aria-label="Search this page" placeholder="Search this page"></label>
             <p class="empty" role="status" hidden>No matching topics</p>
             <ul class="topics"><li class="level-2"><a href="#games-and-controls">Games and controls</a></li>
+<li class="level-3"><a href="#install-the-desktop-player">Install the desktop player</a></li>
+<li class="level-3"><a href="#check-for-updates">Check for updates</a></li>
 <li class="level-3"><a href="#open-a-rom">Open a ROM</a></li>
 <li class="level-3"><a href="#android-library">Android library</a></li>
 <li class="level-3"><a href="#desktop-controls">Desktop controls</a></li>
@@ -117,6 +119,54 @@
 <p>A ROM file contains the program and data from one cartridge.
 Use a <code>.gb</code> or <code>.gbc</code> file.
 The player reads the cartridge header to select a memory controller, battery type and hardware model.</p>
+<h3 id="install-the-desktop-player">Install the desktop player<a class="permalink" href="#install-the-desktop-player" aria-label="Link to Install the desktop player">#</a></h3>
+<p>You can <a href="../get/">download the player</a> as an installer or a portable archive.
+Select the file for your operating system and processor.
+Both formats use the same <a href="#desktop-profile">settings</a> and saves.</p>
+<div class="table" role="region" aria-label="Reference table" tabindex="0"><table>
+<thead>
+<tr>
+<th>System</th>
+<th>Install</th>
+<th>Use a portable copy</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Windows</td>
+<td>Run the setup program. Open vibeEmu from the Start menu.</td>
+<td>Extract the ZIP. Open <code>vibeEmu.exe</code>.</td>
+</tr>
+<tr>
+<td>macOS</td>
+<td>Open the disk image. Drag vibeEmu to Applications and eject the image.</td>
+<td>Extract the ZIP. Open <code>vibeEmu.app</code>.</td>
+</tr>
+<tr>
+<td>Linux</td>
+<td>Open the DEB with the package manager on a compatible Debian or Ubuntu system.</td>
+<td>Extract the <code>.tar.gz</code> file. Run <code>./vibeEmu</code> in that folder.</td>
+</tr>
+</tbody>
+</table></div>
+<p>On Windows, Setup installs the player for your account.
+The desktop shortcut is optional.
+To remove the player, use <strong>Installed apps</strong>.
+On macOS, move the app to the Trash.
+On Linux, use the package manager to remove <code>vibeemu</code>.</p>
+<h3 id="check-for-updates">Check for updates<a class="permalink" href="#check-for-updates" aria-label="Link to Check for updates">#</a></h3>
+<ol>
+<li>On Windows or Linux, select <strong>Help → Check for updates</strong>.
+   On macOS, select <strong>vibeEmu → Check for Updates</strong>.</li>
+<li>To see prereleases, select <strong>Include preview builds</strong>.</li>
+<li>Select <strong>View release</strong> to open the download page in your browser.</li>
+<li>Download the file and close the player.</li>
+<li>Run the new installer or replace the portable copy.</li>
+</ol>
+<p>The player checks the public GitHub release list only when you use this command.
+It sends no game or account data with the request.
+Preview and development builds include prereleases by default.
+A source build shows the latest published version without comparing it to your source code.</p>
 <h3 id="open-a-rom">Open a ROM<a class="permalink" href="#open-a-rom" aria-label="Link to Open a ROM">#</a></h3>
 <p><strong>Desktop.</strong> Select <strong>File → Open ROM</strong> or drag the file into the player.
 To keep a game in the recent list, select <strong>File → Recent ROMs → Pin ROM</strong>.
@@ -1574,6 +1624,8 @@ A local Cargo build produces <code>vibe-emu-ui</code>.</p>
 <dl>
 <dt><code>--help</code> or <code>-h</code></dt>
 <dd>Lists the command options.</dd>
+<dt><code>--version</code> or <code>-V</code></dt>
+<dd>Shows the player version and exits.</dd>
 <dt><code>--model NAME</code></dt>
 <dd>Selects a <a href="#models">hardware model</a>.</dd>
 <dt><code>--dmg</code></dt>

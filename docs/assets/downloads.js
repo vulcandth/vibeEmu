@@ -1,28 +1,56 @@
-// Release workflows on main define these five desktop package names.
-// Do not present crate releases, workflow artifacts or source archives as apps.
-const packages = new Map([
-  ["vibeEmu-windows-x86_64-pc-windows-msvc.zip", "Windows x64"],
-  ["vibeEmu-windows-aarch64-pc-windows-msvc.zip", "Windows ARM64"],
-  ["vibeEmu-linux-x86_64-unknown-linux-gnu.tar.gz", "Linux x64"],
-  ["vibeEmu-linux-aarch64-unknown-linux-gnu.tar.gz", "Linux ARM64"],
-  ["vibeEmu.app.zip", "macOS Universal"],
-]);
+// Names follow the desktop workflows. Show only published files on this repository.
+const packages = [];
+for (const [arch, label] of [["x86_64", "x64"], ["aarch64", "ARM64"]]) {
+  const windows = "vibeEmu-windows-" + arch + "-pc-windows-msvc";
+  const linux = "vibeEmu-linux-" + arch + "-unknown-linux-gnu";
+  packages.push(
+    [windows + "-setup.exe", "Windows", label, "Setup"],
+    [windows + ".zip", "Windows", label, "Portable ZIP"],
+    [linux + ".deb", "Linux", label, "Debian package"],
+    [linux + ".tar.gz", "Linux", label, "Portable tar.gz"],
+  );
+}
+packages.push(
+  ["vibeEmu.dmg", "macOS", "Apple silicon and Intel", "Disk image"],
+  ["vibeEmu.app.zip", "macOS", "Apple silicon and Intel", "App ZIP"],
+);
+
+const releasesUrl = "https://github.com/vulcandth/vibeEmu/releases/";
+const stable = /^app-v(0|[1-9]\d*)\.(0|[1-9]\d*)\.(0|[1-9]\d*)$/;
+
+function newer(version, best) {
+  for (let i = 0; i < version.length; i++) {
+    if (version[i] !== best[i]) return version[i] > best[i];
+  }
+  return false;
+}
 
 export function desktopRelease(releases) {
   if (!Array.isArray(releases)) return;
+  let best;
   for (const release of releases) {
     const tag = release?.tag_name;
-    if (!tag || release.draft || release.prerelease || /^core[-/]/i.test(tag) || !Array.isArray(release.assets)) continue;
-    const base = "https://github.com/vulcandth/vibeEmu/releases/download/" + encodeURIComponent(tag) + "/";
+    const match = typeof tag === "string" && tag.match(stable);
+    if (!match || release.draft || release.prerelease || !Array.isArray(release.assets)) continue;
+    const version = match.slice(1).map(Number);
+    if (!version.every(Number.isSafeInteger) || (best && !newer(version, best.version))) continue;
     const files = [];
-    for (const [name, label] of packages) {
-      const url = base + name;
-      if (release.assets.some(a => a.name === name && a.state === "uploaded" && a.browser_download_url === url)) {
-        files.push({ url, label });
+    for (const [name, system, arch, kind] of packages) {
+      const url = releasesUrl + "download/" + tag + "/" + name;
+      if (release.assets.some(a => a?.name === name && a.state === "uploaded" && a.size > 0 && a.browser_download_url === url)) {
+        files.push({ url, system, arch, kind });
       }
     }
-    if (files.length) return { tag, files };
+    if (files.length) best = { tag, version, files };
   }
+  return best;
+}
+
+function link(label, href) {
+  const node = document.createElement("a");
+  node.href = href;
+  node.textContent = label;
+  return node;
 }
 
 async function displayReleases() {
@@ -31,18 +59,28 @@ async function displayReleases() {
   if (!response.ok) return;
   const result = desktopRelease(await response.json());
   if (!result) return;
+
   const section = document.querySelector("#binaries");
+  const heading = section.querySelector(".release");
+  heading.href = releasesUrl + "tag/" + result.tag;
+  heading.textContent = "Release " + result.version.join(".");
   const list = section.querySelector("ul");
-  section.querySelector("p").textContent = "Release " + result.tag;
-  for (const file of result.files) {
-    const anchor = document.createElement("a");
-    anchor.href = file.url;
-    anchor.textContent = file.label;
-    const item = document.createElement("li");
-    item.append(anchor);
-    list.append(item);
+  for (const system of ["Windows", "macOS", "Linux"]) {
+    const files = result.files.filter(f => f.system === system);
+    if (!files.length) continue;
+    const row = document.createElement("li");
+    const title = document.createElement("strong");
+    title.textContent = system;
+    const downloads = document.createElement("div");
+    for (const file of files) {
+      const anchor = link(file.kind + " (" + file.arch + ")", file.url);
+      anchor.setAttribute("aria-label", "Download for " + system + ", " + anchor.textContent);
+      downloads.append(anchor);
+    }
+    row.append(title, downloads);
+    list.append(row);
   }
-  document.querySelector("#availability").textContent = "Download a desktop build or build the app from source.";
+  document.querySelector("#availability").prepend(link("Desktop", "#binaries"), " · ");
   section.hidden = false;
 }
 

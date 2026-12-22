@@ -16,6 +16,9 @@ A local Cargo build produces `vibe-emu-ui`.
 `--help` or `-h`
 :   Lists the command options.
 
+`--version` or `-V`
+:   Shows the player version and exits.
+
 `--model NAME`
 :   Selects a [hardware model](#models).
 

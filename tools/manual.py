@@ -77,7 +77,7 @@ def check(repo, documents):
     manual = documents["manual/index.html"]
     assert {"desktop", "android", "save-a-game"} <= started.ids
     required = {
-        "desktop-controls", "android-library", "models", "retroachievements", "save-states", "game-boy-printer",
+        "install-the-desktop-player", "check-for-updates", "desktop-controls", "android-library", "models", "retroachievements", "save-states", "game-boy-printer",
         "network-link-cable", "four-player-adapter", "mobile-adapter-gb", "execution-commands", "addresses-and-symbols", "breakpoint-conditions",
         "watchpoints", "event-viewer", "timing-intervals", "video-memory", "sound-viewer",
         "command-line", "state-file-format", "troubleshooting", "technical-terms",
@@ -90,6 +90,8 @@ def check(repo, documents):
     assert flags and len(flags) == args.count("#[arg(long"), "Check the clap option layout"
     reference = read("reference")
     documented = set(re.findall(r"^`--([a-z0-9-]+)", reference, re.M))
+    if re.search(r"#\[command\([^\]]*\bversion\s*=", ui):
+        flags.add("version")
     assert flags | {"help"} == documented, (flags | {"help"}) ^ documented
     for model in re.search(r"value_parser = \[([^\]]+)\]", args)[1].split(","):
         assert "`" + model.strip(' "') + "`" in read("hardware"), model

@@ -6,6 +6,38 @@ A ROM file contains the program and data from one cartridge.
 Use a `.gb` or `.gbc` file.
 The player reads the cartridge header to select a memory controller, battery type and hardware model.
 
+### Install the desktop player
+
+You can [download the player](../get/) as an installer or a portable archive.
+Select the file for your operating system and processor.
+Both formats use the same [settings](#desktop-profile) and saves.
+
+| System | Install | Use a portable copy |
+| --- | --- | --- |
+| Windows | Run the setup program. Open vibeEmu from the Start menu. | Extract the ZIP. Open `vibeEmu.exe`. |
+| macOS | Open the disk image. Drag vibeEmu to Applications and eject the image. | Extract the ZIP. Open `vibeEmu.app`. |
+| Linux | Open the DEB with the package manager on a compatible Debian or Ubuntu system. | Extract the `.tar.gz` file. Run `./vibeEmu` in that folder. |
+
+On Windows, Setup installs the player for your account.
+The desktop shortcut is optional.
+To remove the player, use **Installed apps**.
+On macOS, move the app to the Trash.
+On Linux, use the package manager to remove `vibeemu`.
+
+### Check for updates
+
+1. On Windows or Linux, select **Help → Check for updates**.
+   On macOS, select **vibeEmu → Check for Updates**.
+2. To see prereleases, select **Include preview builds**.
+3. Select **View release** to open the download page in your browser.
+4. Download the file and close the player.
+5. Run the new installer or replace the portable copy.
+
+The player checks the public GitHub release list only when you use this command.
+It sends no game or account data with the request.
+Preview and development builds include prereleases by default.
+A source build shows the latest published version without comparing it to your source code.
+
 ### Open a ROM
 
 **Desktop.** Select **File → Open ROM** or drag the file into the player.
