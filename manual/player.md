@@ -8,9 +8,9 @@ The player reads the cartridge header to select a memory controller, battery typ
 
 ### Install the desktop player
 
-You can [download the player](../get/) as an installer or a portable archive.
-Select the file for your operating system and processor.
-Both formats use the same [settings](#desktop-profile) and saves.
+Open [Downloads](../get/) to see the files available for each release.
+Select a file for your operating system and processor.
+Installed and portable copies use the same [settings](#desktop-profile) and saves.
 
 | System | Install | Use a portable copy |
 | --- | --- | --- |
