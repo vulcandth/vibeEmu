@@ -46,7 +46,9 @@ The gallery never signs in to a real account.
 ![Desktop sign-in](achievement-login.png)
 ![Locked and unlocked achievements with a progress counter](achievements.png)
 
-[Android sign-in](android-achievements.png) · [Player guide](../DESKTOP.md#retroachievements)
+[Android sign-in](android-achievements.png) ·
+[Android sample list](android-achievement-list.png) ·
+[Player guide](../DESKTOP.md#retroachievements)
 
 ## Develop
 

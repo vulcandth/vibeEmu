@@ -149,7 +149,8 @@ image on the clipboard and **Share** opens Android’s chooser.
 4. Tap **Sign in**. Check the game title and the list of challenges.
 5. Go back and tap **Resume**.
 
-[RetroAchievements sign-in](screenshots/android-achievements.png)
+[RetroAchievements sign-in](screenshots/android-achievements.png) ·
+[Sample achievement list](screenshots/android-achievement-list.png)
 
 While signed in, the player sends each game's ROM hash, gameplay status
 and unlocks to RetroAchievements. The ROM stays on your device.
@@ -277,10 +278,11 @@ python scripts/build_android_gallery.py --serial emulator-5554 --install
 ```
 
 On Windows, use `.\android\gradlew.bat` in place of `bash android/gradlew`.
-The gallery command installs the two debug APKs, plays Cloudrise, exercises
-the controls, link cable, four-player lobby, achievement sign-in, printer
-and saves, and records 20 full-size PNGs in
-`target/android-gallery/`. Open `index.html` to review them. Pass `--docs`
+The gallery command installs both debug APKs and plays the demo ROM.
+It checks controls, links, printer output and saves. The achievement list
+uses test data and does not connect to RetroAchievements.
+Review all 21 full-size screenshots in `target/android-gallery/index.html`.
+Pass `--docs`
 to refresh the phone images in `docs/screenshots/` from a portrait phone.
 Use `--tablet-docs` on a landscape tablet to refresh the two tablet editors
 and build `target/android-tablet-gallery/`. The tablet examples use dark

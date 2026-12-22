@@ -1,7 +1,9 @@
 package com.example.vibeemua
 
-import androidx.compose.material3.MaterialTheme
+import androidx.compose.foundation.layout.*
+import androidx.compose.material3.Surface
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.ui.Modifier
 import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.text.TextLayoutResult
@@ -9,6 +11,7 @@ import androidx.compose.ui.test.*
 import androidx.compose.ui.test.junit4.StateRestorationTester
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.test.platform.app.InstrumentationRegistry
+import com.example.vibeemua.ui.theme.VibeEmuATheme
 import kotlinx.coroutines.*
 import org.junit.Assert.*
 import org.junit.Rule
@@ -29,14 +32,17 @@ class AchievementsTest {
         val restoration = StateRestorationTester(ui)
         var submitted = false
         restoration.setContent {
-            MaterialTheme {
-                AchievementScreen(state.value, { name, pass, remember ->
-                    assertTrue(remember)
-                    assertEquals("local", name)
-                    assertEquals("fixture", pass)
-                    submitted = true
-                    state.value = sample
-                }, { state.value = AchievementProgress() }, {}, {})
+            VibeEmuATheme {
+                PlayerBars()
+                Surface(Modifier.fillMaxSize().safeDrawingPadding()) {
+                    AchievementScreen(state.value, { name, pass, remember ->
+                        assertTrue(remember)
+                        assertEquals("local", name)
+                        assertEquals("fixture", pass)
+                        submitted = true
+                        state.value = sample
+                    }, { state.value = AchievementProgress() }, {}, {})
+                }
             }
         }
         fun enter() {
@@ -66,6 +72,7 @@ class AchievementsTest {
         ui.onNodeWithText("2 of 6 unlocked").assertExists()
         assertTrue(submitted)
         ui.onNodeWithText("10 / 45 pts").assertExists()
+        ui.captureGallery("achievement-list")
         fun filter(name: String) = ui.onNode(hasText(name) and hasClickAction()).performClick()
         filter("Unlocked")
         ui.onNodeWithText("Round trip").assertExists()
