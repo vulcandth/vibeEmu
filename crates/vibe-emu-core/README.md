@@ -162,6 +162,11 @@ save path. With the default `state-store` feature, `state_store` also handles
 filesystem slots and recovery. Set `default-features = false` to use just
 the buffer API for checkpoints.
 
+Use `StateStore::with_frontend_data` to save up to 1 MiB of application
+data alongside the machine. Each load returns the saved bytes and writes
+the previous bytes to Recovery. Validate data before use. Keep secrets
+out of state files. The machine-only methods discard application data.
+
 | State | `reset()` | `reset_power_on()` | Successful `load_state()` |
 | --- | --- | --- | --- |
 | CPU and devices | Model-specific post-boot values | Power-on values, PC zero | Saved boundary and clock |

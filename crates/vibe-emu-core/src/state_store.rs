@@ -109,6 +109,79 @@ impl StateStore {
         }
     }
 
+    /// Include opaque frontend data in a single save, export or undo transaction.
+    ///
+    /// Supply data from the same instant as the current machine. When loading,
+    /// it goes to [`Slot::Recovery`] with the current machine. The load returns
+    /// the incoming data, or an empty vector for a machine-only checkpoint.
+    /// Discard the view after the operation. Plain [`StateStore`] operations
+    /// use no frontend data and discard any returned data.
+    ///
+    /// The data is readable by anyone with the file. Store no credentials.
+    /// Validate imported data before use. The checksum detects corruption,
+    /// and does not authenticate the writer. Both [`save_state::MAX_FRONTEND_BYTES`]
+    /// and [`MAX_STATE_BYTES`] apply.
+    ///
+    /// ```
+    /// use vibe_emu_core::{Cartridge, GameBoy, Model, state_store::{Slot, StateStore}};
+    /// # fn main() -> std::io::Result<()> {
+    /// # let dir = tempfile::tempdir()?;
+    /// let mut gb = GameBoy::new(Model::default());
+    /// gb.load_cart(Cartridge::from_bytes(vec![0; 32 * 1024]));
+    /// let store = StateStore::new(dir.path(), &gb)?;
+    /// store.with_frontend_data(b"lap 1").save(&gb, Slot::Quick)?;
+    /// gb.step();
+    /// let first = store.with_frontend_data(b"lap 2").load(&mut gb, Slot::Quick)?;
+    /// assert_eq!(first, b"lap 1");
+    /// let second = store.with_frontend_data(&first).load(&mut gb, Slot::Recovery)?;
+    /// assert_eq!(second, b"lap 2");
+    /// # Ok(())
+    /// # }
+    /// ```
+    pub fn with_frontend_data<'a>(&'a self, data: &'a [u8]) -> FrontendStates<'a> {
+        FrontendStates { store: self, data }
+    }
+
+    /// Atomically save a numbered or Quick slot, replacing its previous
+    /// contents. [`Slot::Recovery`] is reserved for the load operations.
+    pub fn save(&self, gb: &GameBoy, slot: Slot) -> io::Result<()> {
+        self.with_frontend_data(&[]).save(gb, slot)
+    }
+
+    /// Load a slot after persisting the pre-load machine in Recovery.
+    pub fn load(&self, gb: &mut GameBoy, slot: Slot) -> io::Result<()> {
+        self.with_frontend_data(&[]).load(gb, slot).map(drop)
+    }
+
+    /// A failed decode or recovery write leaves both machine and SRAM unchanged.
+    /// Loading Recovery swaps it with the current state, permitting repeated undo.
+    pub fn load_bytes(&self, gb: &mut GameBoy, bytes: &[u8]) -> io::Result<()> {
+        self.with_frontend_data(&[]).load_bytes(gb, bytes).map(drop)
+    }
+
+    /// Load an external state with the same validation and recovery guarantees.
+    pub fn import(&self, gb: &mut GameBoy, path: &Path) -> io::Result<()> {
+        self.with_frontend_data(&[]).import(gb, path).map(drop)
+    }
+
+    /// Export the current machine to an atomic state file.
+    pub fn export(&self, gb: &GameBoy, path: &Path) -> io::Result<()> {
+        self.with_frontend_data(&[]).export(gb, path)
+    }
+}
+
+/// A store operation with a matching frontend checkpoint.
+/// See [`StateStore::with_frontend_data`] for an example.
+pub struct FrontendStates<'a> {
+    store: &'a StateStore,
+    data: &'a [u8],
+}
+
+impl FrontendStates<'_> {
+    fn encode(&self, gb: &GameBoy) -> io::Result<Vec<u8>> {
+        gb.encode_snapshot(std::time::SystemTime::now(), self.data)
+    }
+
     /// Atomically save a numbered or Quick slot, replacing its previous
     /// contents. [`Slot::Recovery`] is reserved for the load operations.
     pub fn save(&self, gb: &GameBoy, slot: Slot) -> io::Result<()> {
@@ -117,32 +190,34 @@ impl StateStore {
                 "Recovery is written only before a load",
             ));
         }
-        write_atomic(&self.path(slot)?, &gb.save_state()?)
+        write_atomic(&self.store.path(slot)?, &self.encode(gb)?)
     }
 
-    /// Load a slot after persisting the pre-load machine in Recovery.
-    pub fn load(&self, gb: &mut GameBoy, slot: Slot) -> io::Result<()> {
-        self.load_bytes(gb, &read(&self.path(slot)?)?)
+    /// Load a slot and return its frontend data. See [`Self::load_bytes`].
+    pub fn load(&self, gb: &mut GameBoy, slot: Slot) -> io::Result<Vec<u8>> {
+        self.load_bytes(gb, &read(&self.store.path(slot)?)?)
     }
 
+    /// Load a checked machine and return the frontend data or an empty vector.
+    /// First write the old machine and its frontend data to [`Slot::Recovery`].
     /// A failed decode or recovery write leaves both machine and SRAM unchanged.
     /// Loading Recovery swaps it with the current state, permitting repeated undo.
-    pub fn load_bytes(&self, gb: &mut GameBoy, bytes: &[u8]) -> io::Result<()> {
-        let candidate = gb.prepare_state(bytes)?;
-        let recovery = gb.save_state()?;
-        write_atomic(&self.path(Slot::Recovery)?, &recovery)?;
+    pub fn load_bytes(&self, gb: &mut GameBoy, bytes: &[u8]) -> io::Result<Vec<u8>> {
+        let (candidate, frontend) = gb.prepare_snapshot(bytes)?;
+        let recovery = self.encode(gb)?;
+        write_atomic(&self.store.path(Slot::Recovery)?, &recovery)?;
         gb.install_state(*candidate);
-        Ok(())
+        Ok(frontend)
     }
 
-    /// Load an external state with the same validation and recovery guarantees.
-    pub fn import(&self, gb: &mut GameBoy, path: &Path) -> io::Result<()> {
+    /// Load an external file and return its frontend data. See [`Self::load_bytes`].
+    pub fn import(&self, gb: &mut GameBoy, path: &Path) -> io::Result<Vec<u8>> {
         self.load_bytes(gb, &read(path)?)
     }
 
-    /// Export the current machine to an atomic state file.
+    /// Atomically export the current machine and its frontend data.
     pub fn export(&self, gb: &GameBoy, path: &Path) -> io::Result<()> {
-        write_atomic(path, &gb.save_state()?)
+        write_atomic(path, &self.encode(gb)?)
     }
 }
 
