@@ -6,6 +6,48 @@ cover the core on Linux x86-64. **Console speed is unverified.**
 For the Windows player, frame counter and input measurements, see
 [desktop playback](screenshots/#measure-desktop-playback).
 
+## Disconnected serial waits on TAS replays
+
+When a game starts an externally clocked transfer without a cable,
+the byte can remain pending for thousands of frames. During standalone
+playback, `GameBoy::run_unlinked` skips repeated stops for the waiting byte.
+It supplies no clocks and rechecks the transfer on each SB or SC write.
+Hosts that supply clocks retain the existing run APIs.
+
+We compared `ecee9df` with `f101910` on Linux x86-64 (Core i7-4790,
+rustc 1.100.1, optimization level 3, thin LTO, one codegen unit, 48 kHz stereo).
+Stop counts cover full replays where both builds were instrumented.
+Times cover **5,000 inputs per route** starting at the first external wait,
+or at input 10,001 on the three comparison routes without serial stops.
+Each pair loaded the same
+baseline checkpoint. We alternated build order over three pairs on one
+logical CPU and report median thread CPU seconds in the emulation loop.
+The [raw results](benchmarks/2026-12-22-serial.json) include input hashes,
+output signatures and individual timings.
+
+| TAS | Serial stops before → after | Input range | Before | After | Speed ratio |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| Yellow · short | 98,125,475 → 75 | 29,517–34,516 | 10.167 s | 1.968 s | 5.17× |
+| Yellow · glitchless | 3,360,116,596 → 225 | 72,492–77,491 | 9.391 s | 1.801 s | 5.21× |
+| Blue | 3,241,738,333 → 141 | 67,237–72,236 | 10.500 s | 2.161 s | 4.86× |
+| Crystal | — | 10,001–15,000 | 2.453 s | 2.423 s | 1.01× |
+| Wario Land 3 | — | 10,001–15,000 | 2.400 s | 2.401 s | 1.00× |
+| Silver | — | 10,001–15,000 | 2.489 s | 2.504 s | 0.99× |
+
+Across 12 routes and four control runs, all 2,953,377 input intervals
+matched the baseline for elapsed dots, frame count, LCD checksum, PC
+and stereo sample count. Final PCM checksums matched on all 16 runs.
+The three affected routes also matched the pending external clock flag
+and cumulative PCM checksum after every input. The other 13 replays
+had no serial stops on the candidate. Median CPU time fell by 1.2% in
+Crystal and rose by 0.6% in Silver and less than 0.1% in Wario Land 3.
+These timings apply only to the measured sections on this host.
+
+On the short Yellow route, 11 of 17 save-state pairs differed in deferred
+APU timing fields. After loading both states into the baseline, outputs
+agreed and the serialized states became byte-identical within 32 steps.
+The scheduling flag is excluded from save states.
+
 ## December 2026 release preparation
 
 We built both the merge of #478 (`2cc66c0`) and the dependency-free core
