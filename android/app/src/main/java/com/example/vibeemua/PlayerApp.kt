@@ -51,6 +51,23 @@ internal fun PlayerApp(
     var notice by remember { mutableStateOf<PlayerNotice?>(null) }
     val snackbar = remember(page) { SnackbarHostState() }
     fun notify(message: String) { notice = PlayerNotice(vm.page, message) }
+    val achievements = vm.achievements
+    if (game != null && foregroundSession != null && achievements.polling) {
+        LaunchedEffect(game.id, foregroundSession, page, achievements.connection) {
+            achievements.observe(page == Destination.Achievements) { message ->
+                if (page == Destination.Play || page == Destination.Pause) notify(message)
+            }
+        }
+    }
+    LaunchedEffect(achievements.warning) {
+        if (page != Destination.Achievements) achievements.warning?.let(::notify)
+    }
+    LaunchedEffect(achievements.progress.phase) {
+        if (page == Destination.Play && achievements.progress.phase in
+            listOf(AchievementPhase.Expired, AchievementPhase.Account, AchievementPhase.Failed)) {
+            notify(achievements.progress.message)
+        }
+    }
     var printRevision by remember { mutableLongStateOf(0) }
     if (game != null && options.serialPeripheral == SerialPeripheral.Printer && foregroundSession != null) {
         LaunchedEffect(game.id, foregroundSession) {
@@ -134,7 +151,9 @@ internal fun PlayerApp(
             Box(Modifier.fillMaxSize().windowInsetsPadding(insets), contentAlignment = Alignment.TopCenter) {
                 when (page) {
                     Destination.Library -> LibraryScreen(library, vm::open,
-                        vm::showSettings, { vm.page = Destination.About }, ::notify) { vm.page = Destination.Prints }
+                        vm::showSettings, { vm.page = Destination.About }, ::notify,
+                        achievements = if (achievements.hasAccount) ({ vm.page = Destination.Achievements }) else null
+                    ) { vm.page = Destination.Prints }
                     Destination.Play -> if (game != null) {
                         PlayerLayout(game.nickname, vm.display.dimensions, touch, options.touch, controls, active,
                             ::pause, boost, { vm.boost = it }, if (options.showSpeed || boost) vm.display.speed else null) {
@@ -150,6 +169,13 @@ internal fun PlayerApp(
                     Destination.Pause -> if (game != null) PauseScreen(vm, game, ::resume)
                     Destination.States -> SaveStatesScreen(states, game?.nickname ?: "game") { vm.page = Destination.Pause }
                     Destination.Screenshot -> CaptureScreen(vm, ::parent, ::notify)
+                    Destination.Achievements -> AchievementScreen(
+                        achievements.progress, achievements::signIn, {
+                            achievements.signOut()
+                            if (game == null) parent()
+                        }, ::parent, ::notify,
+                        retry = if (game == null) null else achievements::retry,
+                        warning = achievements.warning, hasAccount = achievements.hasAccount)
                     Destination.Prints -> PrintGallery(vm, printRevision, ::parent, ::notify)
                     Destination.Settings -> {
                         OptionsScreen(options, vm::changeOptions, ::parent, controllers, game != null && ready,

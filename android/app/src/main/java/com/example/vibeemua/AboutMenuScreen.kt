@@ -8,7 +8,6 @@ import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.platform.LocalUriHandler
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.unit.dp
 
@@ -19,14 +18,7 @@ internal fun AboutMenuScreen(
     androidLicenses: () -> Unit,
     notices: () -> Unit,
 ) {
-    val uri = LocalUriHandler.current
-    fun visit(url: String) {
-        try {
-            uri.openUri(url)
-        } catch (_: IllegalArgumentException) {
-            notify("No browser available to open $url")
-        }
-    }
+    val visit = browserLink(notify)
     var expanded by rememberSaveable { mutableStateOf(false) }
     Page("Help and about", back) {
         Column(Modifier.verticalScroll(rememberScrollState()).padding(16.dp),

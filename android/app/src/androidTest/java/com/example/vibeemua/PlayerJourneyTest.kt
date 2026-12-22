@@ -477,6 +477,13 @@ class PlayerJourneyTest {
                     await(hasText("Resume") and isEnabled())
                     ui.waitUntil(30_000) { vm.emulator.isPaused() && !vm.states.busy }
                     capture("pause")
+                    tap("Achievements")
+                    await(hasText("RetroAchievements"))
+                    ui.onNodeWithText("Sign in").assertIsNotEnabled()
+                    capture("achievements")
+                    ui.onNodeWithContentDescription("Back").performClick()
+                    await(hasText("Resume") and isEnabled())
+                    assertTrue(vm.emulator.isPaused())
                     tap("Settings")
                     await(hasText("Audio"))
                     capture("settings")

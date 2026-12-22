@@ -25,6 +25,7 @@ import androidx.compose.ui.draw.rotate
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalUriHandler
 import androidx.compose.ui.semantics.*
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
@@ -98,6 +99,18 @@ internal fun AppBar(
         Text(title, Modifier.weight(1f).padding(horizontal = if (back == null) 0.dp else 4.dp).semantics { heading() },
             style = MaterialTheme.typography.titleLarge, maxLines = 2, overflow = TextOverflow.Ellipsis)
         actions()
+    }
+}
+
+@Composable
+internal fun browserLink(notify: (String) -> Unit): (String) -> Unit {
+    val uri = LocalUriHandler.current
+    return { url ->
+        try {
+            uri.openUri(url)
+        } catch (_: IllegalArgumentException) {
+            notify("No browser available to open $url")
+        }
     }
 }
 

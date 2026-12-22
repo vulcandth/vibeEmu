@@ -94,6 +94,12 @@ class NativeBridge {
 
     external fun mobilePhoneNumber(handle: Long): String?
     external fun enableMobileAdapter(handle: Long, configPath: String, settings: String): Boolean
+    external fun signInAchievements(handle: Long, username: String, password: String): Boolean
+    external fun resumeAchievements(handle: Long, token: ByteArray): Boolean
+    external fun takeAchievementToken(handle: Long): ByteArray?
+    external fun signOutAchievements(handle: Long)
+    external fun achievements(handle: Long): String?
+    external fun pollAchievementNotice(handle: Long): String?
     external fun enablePrinter(handle: Long, folder: String): Boolean
     external fun detachPeripheral(handle: Long)
     external fun pollPrinter(handle: Long): String?
@@ -285,6 +291,38 @@ class Emulator(private val native: NativeBridge = NativeBridge()) {
         if (!saveRam()) return false
         close(save = false)
         true
+    }
+
+    /** Bind to the current native ID. A queued sign-in must never identify a
+     * replacement cartridge, even if the same title was opened again. */
+    internal fun achievementPort(): AchievementPort? = synchronized(nativeLock) {
+        if (!isReady()) return null
+        val game = handle
+        object : AchievementPort {
+            override fun signIn(user: String, password: String) = synchronized(nativeLock) {
+                game == handle && native.signInAchievements(game, user, password)
+            }
+
+            override fun resume(token: ByteArray) = synchronized(nativeLock) {
+                game == handle && native.resumeAchievements(game, token)
+            }
+
+            override fun takeToken() = synchronized(nativeLock) {
+                if (game == handle) native.takeAchievementToken(game) else null
+            }
+
+            override fun signOut() = synchronized(nativeLock) {
+                if (game == handle) native.signOutAchievements(game)
+            }
+
+            override fun progress() = synchronized(nativeLock) {
+                if (game == handle) native.achievements(game) else null
+            }
+
+            override fun notice() = synchronized(nativeLock) {
+                if (game == handle) native.pollAchievementNotice(game) else null
+            }
+        }
     }
 
     internal fun startLink(listen: Boolean, endpoint: LinkEndpoint, four: Boolean): Boolean = synchronized(nativeLock) {
