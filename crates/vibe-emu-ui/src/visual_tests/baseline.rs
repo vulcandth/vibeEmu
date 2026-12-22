@@ -17,6 +17,7 @@ const CURATED: &[&str] = &[
     "game-preview",
     "debugger",
     "debugger-columns",
+    "symbol-suggestions",
     "condition",
     "event-compact",
     "profiler-compact",

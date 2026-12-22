@@ -1166,3 +1166,175 @@ fn condition_help_keeps_long_names_and_input_inside_the_dialog() {
     s.click("Apply");
     assert_eq!(s.app.debugger_state.condition(&bp), Some("A = 19"));
 }
+
+#[test]
+fn symbol_suggestions_navigate_close_and_complete_before_a_single_jump() {
+    use egui::{Key, Modifiers};
+    let mut s = Desktop::new();
+    s.stop(DebuggerPauseReason::Manual);
+    s.app.ui_config.preferences.workspace = Workspace::Develop;
+    s.size = desktop::DEVELOP;
+    s.settle();
+    s.shortcut(Modifiers::COMMAND, Key::G);
+    s.pass(vec![Event::Text("scrolll".into())]);
+    s.settle();
+    let original = s.app.debugger_state.cursor();
+    s.single_line("ScrollLayer.horizon");
+    s.single_line("00:0206");
+    s.key(Key::ArrowDown);
+    s.key(Key::Escape);
+    assert_eq!(s.app.goto_disasm_input, "scrolll");
+    assert_eq!(s.app.debugger_state.cursor(), original);
+    assert!(!s.app.show_game_menu && s.ctx.egui_wants_keyboard_input());
+    s.key(Key::ArrowDown);
+    s.key(Key::ArrowDown);
+    s.key(Key::Tab);
+    assert_eq!(s.app.goto_disasm_input, "ScrollLayer.done");
+    assert_eq!(s.app.debugger_state.cursor(), original);
+    s.key(Key::Enter);
+    assert!(s.app.goto_disasm_input.is_empty());
+    assert_eq!(s.app.debugger_state.cursor().unwrap().addr, 0x238);
+}
+
+#[test]
+fn symbol_suggestions_click_a_case_variant_in_a_narrow_memory_tool() {
+    let mut s = Desktop::new();
+    let path = s._profile.path().join("labels.sym");
+    std::fs::write(
+        &path,
+        "00:C123 wMapName\n00:C234 wMapNAME\n00:C345 wMapEntry\n",
+    )
+    .unwrap();
+    s.app.debugger_state.load_symbols_for_rom_path(Some(&path));
+    s.stop(DebuggerPauseReason::Manual);
+    s.app.develop_layout.set_detached(Panel::Memory, true);
+    s.view = View::Tool(Panel::Memory);
+    s.size = vec2(320.0, 242.0);
+    s.settle();
+    s.click("Address or symbol");
+    s.pass(vec![Event::Text("wmapname".into())]);
+    s.settle();
+    for name in ["wMapName", "wMapNAME", "00:C123", "00:C234"] {
+        s.single_line(name);
+    }
+    s.key(egui::Key::Enter);
+    assert_ne!(s.app.memory.selection.cursor, 0xc123);
+    assert_ne!(s.app.memory.selection.cursor, 0xc234);
+    s.single_line("wMapNAME");
+    s.click("wMapName");
+    s.single_line("wMapName");
+    s.key(egui::Key::Enter);
+    assert_eq!(s.app.memory.selection.cursor, 0xc123);
+    s.single_line("Address or symbol");
+}
+
+#[test]
+fn symbol_suggestions_handle_long_lists_and_reloaded_symbols() {
+    let mut s = Desktop::new();
+    let path = s._profile.path().join("many.sym");
+    let names = (0..1500)
+        .map(|n| format!("00:{:04X} Check{n:04}\n", n + 0x100))
+        .collect::<String>();
+    std::fs::write(&path, names).unwrap();
+    s.app.debugger_state.load_symbols_for_rom_path(Some(&path));
+    s.stop(DebuggerPauseReason::Manual);
+    s.app.show_debugger = true;
+    s.view = View::Debugger;
+    s.size = vec2(610.0, 430.0);
+    s.settle();
+    s.shortcut(egui::Modifiers::COMMAND, egui::Key::G);
+    s.pass(vec![Event::Text("check".into())]);
+    s.settle();
+    s.key(egui::Key::ArrowUp);
+    s.single_line("Check1499");
+    std::fs::write(&path, "00:0421 CheckVBlank\n").unwrap();
+    s.app.debugger_state.load_symbols_for_rom_path(Some(&path));
+    s.settle();
+    s.single_line("CheckVBlank");
+    s.key(egui::Key::ArrowDown);
+    std::fs::write(&path, "00:0422 CheckHBlank\n").unwrap();
+    s.app.debugger_state.reload_symbols();
+    s.settle();
+    s.single_line("CheckHBlank");
+    let original = s.app.debugger_state.cursor();
+    s.key(egui::Key::Enter);
+    assert_eq!(s.app.debugger_state.cursor(), original);
+    assert_eq!(s.app.goto_disasm_input, "check");
+    s.key(egui::Key::ArrowDown);
+    s.key(egui::Key::Enter);
+    assert_eq!(s.app.debugger_state.cursor().unwrap().addr, 0x422);
+}
+
+#[test]
+fn symbol_suggestions_set_breakpoints_and_watchpoints_in_their_own_fields() {
+    let mut s = Desktop::on_platform(egui::os::OperatingSystem::Mac);
+    s.stop(DebuggerPauseReason::Manual);
+    s.app.ui_config.preferences.workspace = Workspace::Develop;
+    s.size = desktop::DEVELOP;
+    s.settle();
+    let entry = s.label_in_row("Address or symbol", Some(s.label("Add").y));
+    s.click_at(entry);
+    s.pass(vec![Event::Text("sCaNlInE".into())]);
+    s.settle();
+    s.single_line("Scanline");
+    s.key(egui::Key::Enter);
+    let points = s
+        .app
+        .debugger_state
+        .all_breakpoints()
+        .map(|(p, _)| p.addr)
+        .collect::<Vec<_>>();
+    assert_eq!(points, [0x48]);
+
+    s.app.inspect_panel(&s.ctx, Panel::Watchpoints);
+    s.settle();
+    s.click("Range or symbol");
+    s.pass(vec![Event::Text("wreA".into())]);
+    s.settle();
+    s.single_line("wReady");
+    s.key(egui::Key::Tab);
+    assert!(s.app.watchpoints.points().is_empty());
+    s.key(egui::Key::Enter);
+    assert_eq!(s.app.watchpoints.points()[0].range, 0xc0a2..=0xc0a2);
+}
+
+#[test]
+fn symbol_suggestions_keep_the_bank_visible_beside_long_names() {
+    let mut s = Desktop::new();
+    let path = s._profile.path().join("long.sym");
+    let name = format!("Compute{}.loop", "LongName".repeat(12));
+    std::fs::write(&path, format!("104:4312 {name}\n00:C124 ComputeOffset\n")).unwrap();
+    s.app.debugger_state.load_symbols_for_rom_path(Some(&path));
+    s.stop(DebuggerPauseReason::Manual);
+    s.app.develop_layout.set_detached(Panel::Memory, true);
+    s.view = View::Tool(Panel::Memory);
+    s.size = vec2(320.0, 200.0);
+    s.settle();
+    s.click("Address or symbol");
+    s.pass(vec![Event::Text("comp".into())]);
+    s.settle();
+    s.single_line("104:4312");
+    s.single_line("00:C124");
+    s.single_line("ComputeOffset");
+    s.click("104:4312");
+    s.key(egui::Key::Enter);
+    s.label("Bank 104 is not mapped at $4312.");
+}
+
+#[test]
+fn symbol_suggestions_keep_generated_watchpoint_addresses_numeric() {
+    let mut s = Desktop::new();
+    let path = s._profile.path().join("collision.sym");
+    std::fs::write(&path, "00:0100 CAFE\n").unwrap();
+    s.app.debugger_state.load_symbols_for_rom_path(Some(&path));
+    s.stop(DebuggerPauseReason::Manual);
+    s.app.ui_config.preferences.workspace = Workspace::Develop;
+    s.size = desktop::DEVELOP;
+    s.app.watchpoints.prepare(0xcafe..=0xcafe, true);
+    s.app.inspect_panel(&s.ctx, Panel::Watchpoints);
+    s.settle();
+    s.click("Add");
+    s.click("Read");
+    s.click("Update");
+    assert_eq!(s.app.watchpoints.points()[0].range, 0xcafe..=0xcafe);
+}

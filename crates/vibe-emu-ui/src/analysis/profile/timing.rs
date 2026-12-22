@@ -30,14 +30,11 @@ fn endpoint(
     ui: &mut egui::Ui,
     name: &str,
     field: &mut String,
-    cursor: Option<BreakpointSpec>,
+    debugger: &DebuggerState,
 ) -> egui::Response {
+    let cursor = debugger.cursor();
     let input = desktop::labeled_column(ui, name, 34.0, 140.0, |ui| {
-        ui.add(
-            crate::desktop::entry(field)
-                .hint_text("Address or symbol")
-                .desired_width(140.0),
-        )
+        crate::ui::symbol_input::entry(ui, debugger, field, 140.0, "Address or symbol")
     })
     .on_hover_text(
         "Hex address, bank:address or RGBDS symbol. A bare address uses the current ROM mapping.",
@@ -75,9 +72,8 @@ impl Timing {
         intervals: &mut Vec<Interval>,
     ) {
         ui.horizontal_wrapped(|ui| {
-            let cursor = debugger.cursor();
-            let start = endpoint(ui, "Start", &mut self.start, cursor);
-            let end = endpoint(ui, "End", &mut self.end, cursor).on_hover_text(
+            let start = endpoint(ui, "Start", &mut self.start, debugger);
+            let end = endpoint(ui, "End", &mut self.end, debugger).on_hover_text(
                 "Stops before this instruction. Use the start address here to time a loop.",
             );
             let enter = crate::desktop::submitted(&end);
@@ -101,7 +97,12 @@ impl Timing {
                 ui.weak(format!("{LIMIT} intervals configured"));
             } else if duplicate {
                 ui.weak("Already added");
-            } else if candidate.is_none() && !self.start.is_empty() && !self.end.is_empty() {
+            } else if candidate.is_none()
+                && !self.start.is_empty()
+                && !self.end.is_empty()
+                && !start.has_focus()
+                && !end.has_focus()
+            {
                 ui.colored_label(ui.visuals().error_fg_color, "Unknown address or symbol");
             }
         });

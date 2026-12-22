@@ -52,10 +52,20 @@ impl Default for Draft {
     }
 }
 
+// A generated address must still refer to the same byte when the .sym
+// file also contains a label like CAFE. Ranges are always numeric.
+fn draft_address(range: &std::ops::RangeInclusive<u16>) -> String {
+    if range.start() == range.end() {
+        format!("${:04X}", range.start())
+    } else {
+        address_label(range)
+    }
+}
+
 impl From<&Watchpoint> for Draft {
     fn from(wp: &Watchpoint) -> Self {
         Self {
-            address: address_label(&wp.range),
+            address: draft_address(&wp.range),
             byte: wp
                 .value_match
                 .map(|v| format!("{v:02X}"))
@@ -94,14 +104,15 @@ pub(crate) struct Changes {
 }
 
 impl Draft {
-    fn fields(&mut self, ui: &mut egui::Ui, focus: bool) -> bool {
-        let mut submit = false;
+    fn fields(&mut self, ui: &mut egui::Ui, debugger: &DebuggerState, focus: bool) -> (bool, bool) {
         ui.horizontal_wrapped(|ui| {
             let address = desktop::labeled(ui, "Address", 136.0, |ui| {
-                ui.add(
-                    desktop::entry(&mut self.address)
-                        .desired_width(136.0)
-                        .hint_text("Range or symbol"),
+                super::symbol_input::entry(
+                    ui,
+                    debugger,
+                    &mut self.address,
+                    136.0,
+                    "Range or symbol",
                 )
             })
             .on_hover_text("Hex address, inclusive range or symbol. Matches all banks.");
@@ -116,7 +127,7 @@ impl Draft {
                 )
             })
             .on_hover_text("Optional hex byte. Execute matches the instruction opcode.");
-            submit = desktop::submitted(&address) || desktop::submitted(&byte);
+            let submit = desktop::submitted(&address) || desktop::submitted(&byte);
             if ui.available_rect_before_wrap().width() < 255.0 {
                 ui.end_row();
             } else {
@@ -127,14 +138,17 @@ impl Draft {
             ui.checkbox(&mut self.execute, "Execute");
             ui.checkbox(&mut self.jump, "Jump")
                 .on_hover_text("Break on a branch to this address");
-        });
-        submit
+            (submit, address.has_focus())
+        })
+        .inner
     }
 
     fn parse(&self, id: u32, debugger: &DebuggerState) -> Result<Watchpoint, &'static str> {
         let input = self.address.trim();
-        let range = address_range(input)
-            .or_else(|| debugger.lookup_symbol(input).map(|(_, a)| a..=a))
+        let range = debugger
+            .lookup_symbol(input)
+            .map(|(_, a)| a..=a)
+            .or_else(|| address_range(input))
             .ok_or("Enter a hex address, symbol or ascending range.")?;
         if !(self.read || self.write || self.execute || self.jump) {
             return Err("Choose at least one access type.");
@@ -211,7 +225,7 @@ impl WatchpointsState {
     pub fn prepare(&mut self, range: std::ops::RangeInclusive<u16>, write: bool) {
         self.selected = None;
         self.draft = Draft {
-            address: address_label(&range),
+            address: draft_address(&range),
             read: !write,
             write,
             ..Default::default()
@@ -243,9 +257,9 @@ impl WatchpointsState {
     }
 
     fn editor(&mut self, ui: &mut egui::Ui, debugger: &DebuggerState) -> bool {
-        let mut submit = self
-            .draft
-            .fields(ui, std::mem::take(&mut self.focus_address));
+        let (mut submit, editing_address) =
+            self.draft
+                .fields(ui, debugger, std::mem::take(&mut self.focus_address));
         let selected = self.selected.is_some();
         let mut changed = false;
         let mut warning = None;
@@ -273,7 +287,9 @@ impl WatchpointsState {
                     .clicked();
             match candidate {
                 Ok(point) if submit || copy => changed |= self.commit(point, selected && !copy),
-                Err(error) if submit || !self.draft.address.trim().is_empty() => {
+                Err(error)
+                    if submit || (!editing_address && !self.draft.address.trim().is_empty()) =>
+                {
                     warning = Some(error)
                 }
                 _ => {}

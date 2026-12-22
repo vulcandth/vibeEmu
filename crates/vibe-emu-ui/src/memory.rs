@@ -150,11 +150,8 @@ impl VibeEmuApp {
         focus_id: egui::Id,
     ) {
         ui.horizontal_wrapped(|ui| {
-            let goto_resp = ui.add(
-                crate::desktop::entry(&mut self.memory.goto)
-                    .hint_text("Address or symbol")
-                    .desired_width(140.0)
-                    .font(egui::TextStyle::Monospace),
+            let goto_resp = ui::symbol_input::entry(
+                ui, &self.debugger_state, &mut self.memory.goto, 140.0, "Address or symbol",
             );
             let submitted = crate::desktop::submitted(&goto_resp);
             if ui.button("Go").clicked() || submitted {
@@ -531,13 +528,12 @@ impl VibeEmuApp {
             return None;
         }
 
-        if let Some(addr) = ui::address::address(trimmed) {
-            return Some(addr);
-        }
         let (bank, addr) = if let Some((bank, addr)) = trimmed.split_once(':') {
             (ui::address::hex_word(bank)?, ui::address::address(addr)?)
+        } else if let Some(symbol) = self.debugger_state.lookup_symbol(trimmed) {
+            symbol
         } else {
-            self.debugger_state.lookup_symbol(trimmed)?
+            return ui::address::address(trimmed);
         };
         if snapshot.symbol_banks(addr).any(|mapped| mapped == bank) {
             Some(addr)

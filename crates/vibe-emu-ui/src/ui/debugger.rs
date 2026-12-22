@@ -342,7 +342,7 @@ impl DebuggerState {
     }
 
     pub fn lookup_symbol(&self, name: &str) -> Option<(u16, u16)> {
-        self.sym.as_ref()?.lookup_name(name)
+        self.sym.as_ref()?.resolve_input(name)
     }
 
     pub fn first_label_for(&self, bank: u16, addr: u16) -> Option<&str> {
@@ -577,7 +577,7 @@ fn parse_breakpoint_input(
         return Some(BreakpointSpec { bank, addr });
     }
 
-    if let Some((bank, addr)) = sym.and_then(|s| s.lookup_name(trimmed)) {
+    if let Some((bank, addr)) = sym.and_then(|s| s.resolve_input(trimmed)) {
         return banked(bank, addr);
     }
 
@@ -586,15 +586,37 @@ fn parse_breakpoint_input(
     Some(BreakpointSpec { bank, addr })
 }
 
+#[derive(Debug, Clone, Eq, PartialEq)]
+pub(crate) struct Symbol {
+    pub name: String,
+    pub bank: u16,
+    pub addr: u16,
+}
+
+impl Symbol {
+    pub(crate) fn exact_index(rows: &[Self], name: &str) -> Option<usize> {
+        rows.iter()
+            .take_while(|s| s.name.len() == name.len())
+            .position(|s| s.name == name)
+    }
+}
+
 #[derive(Debug, Default, Clone)]
 pub struct RgbdsSymbols {
     by_bank_addr: BTreeMap<(u16, u16), Vec<String>>,
-    by_name: HashMap<String, (u16, u16)>,
+    // Sorted at load time. All case variants and longer prefixes form
+    // one contiguous slice, even for a large disassembly's .sym file.
+    by_name: Vec<Symbol>,
+}
+
+fn folded(text: &str) -> impl Iterator<Item = u8> {
+    text.bytes().map(|b| b.to_ascii_lowercase())
 }
 
 impl RgbdsSymbols {
     pub fn parse(text: &str) -> Result<Self, String> {
         let mut out = Self::default();
+        let mut names = HashMap::new();
 
         for (line_no, raw) in text.lines().enumerate() {
             let line = raw.trim();
@@ -602,7 +624,8 @@ impl RgbdsSymbols {
                 continue;
             }
 
-            let Some((lhs, name)) = line.split_once(' ') else {
+            let mut fields = line.split_whitespace();
+            let (Some(lhs), Some(name)) = (fields.next(), fields.next()) else {
                 continue;
             };
             let Some((bank_s, addr_s)) = lhs.split_once(':') else {
@@ -614,8 +637,7 @@ impl RgbdsSymbols {
             let addr = u16::from_str_radix(addr_s, 16)
                 .map_err(|e| format!("line {}: invalid addr '{addr_s}': {e}", line_no + 1))?;
 
-            let name = name.trim();
-            if name.is_empty() {
+            if name.starts_with(';') {
                 continue;
             }
 
@@ -623,9 +645,22 @@ impl RgbdsSymbols {
                 .entry((bank, addr))
                 .or_default()
                 .push(name.to_string());
-            out.by_name.insert(name.to_string(), (bank, addr));
+            names.insert(name, (bank, addr));
         }
 
+        out.by_name = names
+            .into_iter()
+            .map(|(name, (bank, addr))| Symbol {
+                name: name.to_owned(),
+                bank,
+                addr,
+            })
+            .collect();
+        out.by_name.sort_unstable_by(|a, b| {
+            folded(&a.name)
+                .cmp(folded(&b.name))
+                .then_with(|| a.name.cmp(&b.name))
+        });
         Ok(out)
     }
 
@@ -639,8 +674,34 @@ impl RgbdsSymbols {
             .map(|s| s.as_str())
     }
 
+    /// All spelling variants first, then longer names with the same prefix.
+    pub(crate) fn suggestions(&self, prefix: &str) -> &[Symbol] {
+        if prefix.is_empty() {
+            return &[];
+        }
+        let compare = |name: &str| folded(name).take(prefix.len()).cmp(folded(prefix));
+        let first = self.by_name.partition_point(|s| compare(&s.name).is_lt());
+        let tail = &self.by_name[first..];
+        &tail[..tail.partition_point(|s| compare(&s.name).is_eq())]
+    }
+
+    /// RGBDS itself distinguishes case. Exact lookup stays strict.
     pub fn lookup_name(&self, name: &str) -> Option<(u16, u16)> {
-        self.by_name.get(name).copied()
+        let rows = self.suggestions(name);
+        let symbol = &rows[Symbol::exact_index(rows, name)?];
+        Some((symbol.bank, symbol.addr))
+    }
+
+    /// Accept a complete name with the wrong case only when unambiguous.
+    /// Never reinterpret a valid hex address or port as a near match.
+    fn resolve_input(&self, name: &str) -> Option<(u16, u16)> {
+        let rows = self.suggestions(name);
+        let first = rows.first().filter(|s| s.name.len() == name.len())?;
+        if rows.get(1).is_some_and(|s| s.name.len() == name.len()) {
+            return self.lookup_name(name);
+        }
+        (first.name == name || super::address::address(name).is_none())
+            .then_some((first.bank, first.addr))
     }
 
     pub fn labels_for(&self, bank: u16, addr: u16) -> Option<&[String]> {
@@ -778,6 +839,57 @@ mod tests {
         assert_eq!(sym.lookup_name("Start"), Some((0x00, 0x0100)));
         assert_eq!(sym.lookup_name("Main"), Some((0x03, 0x4000)));
         assert_eq!(sym.first_label_for(0x00, 0x0100), Some("Start"));
+    }
+
+    #[test]
+    fn symbol_suggestions_keep_rgbds_case_variants_and_banks_separate() {
+        let table = RgbdsSymbols::parse(concat!(
+            "00:0100 UpdateSound\n00:0101 updatesound\n00:0102 UpdateSOUND\n",
+            "00:0103 UpdateSound.play\n104:4567 UpdateSong\n00:0180 Other\n",
+            "00:0160 Update\n00:0200\tOther.loop  ; local\n",
+        ))
+        .unwrap();
+        let collect = |name: &str| {
+            table
+                .suggestions(name)
+                .iter()
+                .map(|s| (s.name.as_str(), s.bank, s.addr))
+                .collect::<Vec<_>>()
+        };
+        assert_eq!(
+            collect("uPdaTes"),
+            [
+                ("UpdateSong", 0x104, 0x4567),
+                ("UpdateSOUND", 0, 0x102),
+                ("UpdateSound", 0, 0x100),
+                ("updatesound", 0, 0x101),
+                ("UpdateSound.play", 0, 0x103)
+            ]
+        );
+        for query in ["", "none", "01:4000", "UpdateSoundx", "Update."] {
+            assert!(table.suggestions(query).is_empty());
+        }
+        assert_eq!(table.lookup_name("updatesound"), Some((0, 0x101)));
+        assert_eq!(table.lookup_name("updaTE"), None);
+        assert_eq!(table.resolve_input("updaTE"), Some((0, 0x160)));
+        assert_eq!(table.resolve_input("updaTESound"), None);
+        assert_eq!(table.resolve_input("UpdateSOUND"), Some((0, 0x102)));
+        assert_eq!(table.resolve_input("other.LOOP"), Some((0, 0x200)));
+        assert_eq!(table.resolve_input("OTH"), None);
+    }
+
+    #[test]
+    fn symbol_suggestions_never_turn_hex_or_port_names_into_near_matches() {
+        let table = RgbdsSymbols::parse("00:0300 Cafe\n00:0400 rScX\n02:D000 wMap\n").unwrap();
+        let snapshot = UiSnapshot::default();
+        let addr = |s| parse_breakpoint_input(s, &snapshot, Some(&table)).map(|bp| bp.addr);
+        assert_eq!(addr("Cafe"), Some(0x0300));
+        assert_eq!(addr("CAFE"), Some(0xcafe));
+        assert_eq!(addr("$Cafe"), Some(0xcafe));
+        assert_eq!(addr("rSCX"), Some(0xff43));
+        assert_eq!(addr("rScX"), Some(0x0400));
+        assert_eq!(addr("00:0224"), Some(0x0224));
+        assert_eq!(addr("wmap"), None);
     }
 
     #[test]
