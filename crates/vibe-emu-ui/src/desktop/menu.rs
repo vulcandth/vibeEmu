@@ -71,11 +71,11 @@ pub fn fit_rows(ui: &mut egui::Ui, rows: usize, separators: usize) {
             4.0
         };
     }
-    // On Windows the Segoe UI line box is taller than the bundled
-    // font's. Reclaim vertical padding before sacrificing a whole row.
+    // egui rounds each button margin to whole points. Round down first so
+    // a fractional line height cannot add an extra point to every row.
     let line = ui.text_style_height(&egui::TextStyle::Button);
     let padding = ((room / rows as f32).floor() - line) * 0.5;
-    ui.spacing_mut().button_padding.y = padding.clamp(0.0, 1.0);
+    ui.spacing_mut().button_padding.y = padding.floor().clamp(0.0, 1.0);
     let minimum = (line + 2.0 * ui.spacing().button_padding.y).max(19.0);
     let visible = rows.min((room / minimum).floor() as usize).max(1);
     ui.spacing_mut().interact_size.y = (room / visible as f32)

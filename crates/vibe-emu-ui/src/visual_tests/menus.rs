@@ -182,18 +182,29 @@ fn access_the_menu_bar_and_a_submenu_entirely_from_the_keyboard() {
     );
 }
 
+fn check_compact_view_menu(mut screen: Desktop) {
+    screen.size = vec2(320.0, 192.0);
+    screen.settle();
+    screen.click("View");
+    screen.click("Window scale");
+    screen.check_cascade("Picture only", "1×");
+    screen.single_line("Status bar");
+    screen.click("Picture only");
+    assert!(screen.app.picture_only);
+}
+
 #[test]
 fn native_fonts_keep_the_menu_and_its_neighboring_items_reachable() {
-    Desktop::each_native_font(|mut screen| {
-        screen.size = vec2(320.0, 192.0);
-        screen.settle();
-        screen.click("View");
-        screen.click("Window scale");
-        screen.check_cascade("Picture only", "1×");
-        screen.single_line("Status bar");
-        screen.click("Picture only");
-        assert!(screen.app.picture_only);
-    });
+    Desktop::each_native_font(check_compact_view_menu);
+}
+
+#[test]
+fn a_fractional_line_height_keeps_the_last_view_command_visible() {
+    // The bundled font at this size has an approximately 17.7 pt line box,
+    // like Noto Sans at 13 pt on Linux. Both must fit in 19 pt menu rows.
+    let screen = Desktop::new();
+    screen.ctx.all_styles_mut(|s| desktop::typography(s, 15.4));
+    check_compact_view_menu(screen);
 }
 
 #[test]
@@ -386,6 +397,7 @@ fn application_menu_mirrors_action_availability_and_native_menu_placement() {
     };
     for (menu, cmd) in [
         (MainMenu::Help, Command::Action(Action::About)),
+        (MainMenu::Help, Command::CheckUpdates),
         (MainMenu::Tools, Command::Action(Action::Settings)),
         (MainMenu::File, Command::Action(Action::Quit)),
     ] {
@@ -475,4 +487,35 @@ fn native_key_equivalents_yield_to_text_inputs_and_binding_capture() {
         })
     }
     assert!(all_disabled(&file));
+}
+
+#[test]
+fn update_check_filters_previews_locally_and_links_only_to_the_project_tag() {
+    let mut screen = Desktop::new();
+    screen.view = View::Updates;
+    screen.size = vec2(336.0, 158.0);
+    screen.app.updates = help::Updates::sample();
+    screen.settle();
+    screen.single_line("Latest release  ·  0.0.1-preview.1");
+    screen.single_line("View release…");
+    screen.single_line("Close");
+    screen.click("Include preview builds");
+    screen.single_line("No stable release for this platform.");
+    screen.single_line("All releases");
+    screen.click("Include preview builds");
+    screen.click("View release…");
+    let urls = screen
+        .output
+        .platform_output
+        .commands
+        .iter()
+        .filter_map(|command| match command {
+            egui::OutputCommand::OpenUrl(url) => Some(url.url.as_str()),
+            _ => None,
+        })
+        .collect::<Vec<_>>();
+    assert_eq!(
+        urls,
+        ["https://github.com/vulcandth/vibeEmu/releases/tag/app-v0.0.1-preview.1"]
+    );
 }
