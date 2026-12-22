@@ -6,4 +6,5 @@ pub mod disasm;
 pub mod highlight;
 pub mod ports;
 pub mod snapshot;
+pub(crate) mod symbol_input;
 pub mod watchpoints;

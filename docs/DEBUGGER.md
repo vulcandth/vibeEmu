@@ -336,10 +336,30 @@ sort order. **Back** restores your selection, filter and tree expansion.
 
 ## Inspect or change the machine
 
-The address fields accept RGBDS symbols and hexadecimal addresses.
-After a rebuild, use **Debug → Reload symbols**. In **Memory**, select a
-byte, then **Watch** to prepare a write watchpoint. Adjust the range or
-access type in Watchpoints. To experiment with the byte itself, pause,
+### Find a symbol
+
+After a rebuild, use **Debug → Reload symbols**. Type the start of a
+label in Disassembly, Memory, Breakpoints, Watchpoints or **Profiler →
+Timing**. For example, `drawb` lists `DrawBalloon` and its local labels.
+Each row shows the bank and address.
+
+![Matching RGBDS names and their addresses](screenshots/symbol-suggestions.png)
+
+- Use **↑** or **↓** to select a row. **Enter** uses it immediately.
+- Click a row or press **Tab** to complete the name without submitting it.
+- Press **Escape** to close the list and keep the text.
+
+RGBDS distinguishes case. If `UpdateSound` is the only matching name,
+you can type `updatesound` and press **Enter**. If the file also defines
+`UpdateSOUND`, choose a row or type the exact name. An exact spelling
+takes priority over a hex address or I/O name. Use `$CAFE` for the
+address when `CAFE` is a label.
+
+### Edit a byte
+
+In **Memory**, select a byte, then **Watch** to prepare a write
+watchpoint. Adjust the range or access type in Watchpoints.
+To experiment with the byte itself, pause,
 double-click it and enter the new value. Enter applies it and Escape
 cancels. Consider making a [save state](SAVE_STATES.md) first.
 

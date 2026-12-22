@@ -269,7 +269,17 @@ the code and jump back to the instruction to try it again.
 With a debugger tool open, press Ctrl+G (Command+G on Mac) to pause
 and go to an address or RGBDS symbol. Press Enter to visit it.
 Use 02:4005 for a particular ROM bank or *:4005 for any bank.
-Use Up and Down to select instructions. Enter or Right follows a code or
+
+Type part of a label in Disassembly, Memory, Breakpoints, Watchpoints
+or Profiler > Timing. Suggestions ignore case and show the bank and
+address. Use Up or Down to select a label. Click it or press Tab to
+complete the name. Enter submits the selection. Escape closes the list.
+
+An exact RGBDS name takes priority. If only the case differs, a full
+name also works when it identifies one label. Use $CAFE to specify a
+hex address even if the ROM defines a label called CAFE.
+
+In the listing, use Up and Down to select instructions. Enter or Right follows a code or
 data operand. Left returns to the previous address. Home and End jump
 to the ends of the listing. Escape releases the keyboard.
 
