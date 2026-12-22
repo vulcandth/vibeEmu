@@ -137,9 +137,11 @@ description. Some challenges show a counter. An unlock appears over
 the picture for a few seconds. The example above uses simulated data.
 
 The player supports [Casual mode](https://docs.retroachievements.org/general/glossary#casual).
-You can use fast-forward, save states and the debugger. A reset, state
-load or undo clears unfinished attempts. Achievements already on your
-account stay unlocked. Hardcore mode and leaderboard submissions are unavailable.
+You can use fast-forward, [save states](SAVE_STATES.md#achievement-progress)
+and the debugger. **Load** and **Undo load** restore unfinished attempts.
+Restarting the game or loading a state without progress starts a new attempt.
+Earned achievements stay unlocked. Hardcore mode and leaderboard submissions
+are unavailable.
 
 - **No achievement set found** — Check **Supported Game Files** on the
   game's RetroAchievements page. Different regions, revisions and patches

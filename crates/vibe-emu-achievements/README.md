@@ -29,9 +29,15 @@ Only the emulator owner can supply a response to the native client.
 
 `Session::frame` evaluates memory after a completed frame, including
 frames skipped for display. `Session::idle` handles pending replies and
-retries while paused. A reset or successful state restore clears partial
-attempts. Pending network submissions last until sign-out or game closure.
-The sign-in token goes to the account owner separately from display data.
+retries while paused. A reset starts new attempts. Pending network
+submissions last until sign-out or game closure. The sign-in token goes
+to the account owner separately from display data.
+
+`Session::state_operation` uses the [sized progress APIs](https://github.com/RetroAchievements/rcheevos/wiki/rc_client-integration#managing-save-states)
+to capture attempts with the [machine and recovery file](../../docs/SAVE_STATES.md#achievement-progress).
+After a successful load, the runtime restores the counters for the same
+game. With an absent or incompatible record, it starts new attempts.
+A failed load leaves the runtime untouched.
 
 ## Optional client registration
 

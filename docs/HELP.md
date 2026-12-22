@@ -74,9 +74,9 @@ Use Locked or Unlocked to filter the list. Find an achievement searches
 titles and descriptions. Close the window to play. New unlocks appear
 over the game.
 
-Casual mode lets you use save states. Loading a state or restarting the
-game resets unfinished attempts. Wait for pending unlocks to sync before
-you sign out.
+In Casual mode, save states include progress on unfinished challenges.
+Loading a state without progress starts a new attempt. Earned achievements
+stay unlocked. Wait for pending unlocks to sync before closing the game.
 
 ### Finding help
 

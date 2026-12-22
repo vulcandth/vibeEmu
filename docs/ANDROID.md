@@ -165,7 +165,9 @@ to **Pause → Achievements**. Tap **Locked** or **Unlocked** to filter the
 list. Tap the search icon to find a title or description.
 
 The player uses [Casual mode](https://docs.retroachievements.org/general/glossary#casual).
-Restarting a game or loading a state clears unfinished attempts.
+[Save states](SAVE_STATES.md#achievement-progress) include progress on
+unfinished challenges. A restart or a state without this data starts
+a new attempt. Earned achievements stay unlocked.
 If you see **Waiting to sync**, keep the app in the foreground and
 the game open until the connection returns. Pending unlocks are lost
 when you sign out.
