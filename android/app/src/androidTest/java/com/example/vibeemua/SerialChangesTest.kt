@@ -23,6 +23,7 @@ class SerialChangesTest {
         val directory = File(context.cacheDir, key).apply { check(mkdirs()) }
         val app = object : Application() {
             override fun getFilesDir() = directory
+            override fun getNoBackupFilesDir() = File(directory, "no_backup").apply { mkdirs() }
             override fun getSharedPreferences(name: String, mode: Int): SharedPreferences =
                 context.getSharedPreferences(key, Context.MODE_PRIVATE)
         }
