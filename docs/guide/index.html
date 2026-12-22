@@ -50,6 +50,7 @@
 <li class="level-3"><a href="#choosing-hardware">Choosing hardware</a></li>
 <li class="level-3"><a href="#printing-a-picture">Printing a picture</a></li>
 <li class="level-3"><a href="#connecting-devices">Connecting devices</a></li>
+<li class="level-3"><a href="#four-player-adapter">Four Player Adapter</a></li>
 <li class="level-2"><a href="#the-debugger">The debugger</a></li>
 <li class="level-3"><a href="#inspecting-a-running-game">Inspecting a running game</a></li>
 <li class="level-3"><a href="#stepping-and-breakpoints">Stepping and breakpoints</a></li>
@@ -82,7 +83,7 @@
 <li class="level-3"><a href="#measuring-a-loop">Measuring a loop</a></li>
 </ul>
           </nav>
-          <nav aria-label="Related documentation"><ul><li><a href="../start/">Getting started</a></li><li><a href="../manual/">Technical manual</a></li><li><a href="../android/">Playing on Android</a></li><li><a href="../debugger/">Debugger</a></li><li><a href="../saves/">Save states</a></li><li><a href="../libretro/">RetroArch</a></li><li><a href="../technical/">Desktop reference</a></li></ul></nav>
+          <nav aria-label="Related documentation"><ul><li><a href="../start/">Getting started</a></li><li><a href="../manual/">Technical manual</a></li><li><a href="../android/">Playing on Android</a></li><li><a href="../debugger/">Debugger</a></li><li><a href="../saves/">Save states</a></li><li><a href="../libretro/">RetroArch</a></li><li><a href="../dmg07/">Four Player Adapter</a></li><li><a href="../technical/">Desktop reference</a></li></ul></nav>
         </details>
       </aside>
       <article class="text article-guide">
@@ -195,6 +196,16 @@ Use 127.0.0.1 only for two copies on the same computer.</p>
 Partner paused, the other player needs to resume. Press P to keep your
 own game paused when they resume. Choose Disconnect to end the session.
 See <a href="../technical/#mobile-adapter-gb">Mobile Adapter GB and REON projects</a> for games that use a phone.</p>
+<h3 id="four-player-adapter">Four Player Adapter<a class="permalink" href="#four-player-adapter" aria-label="Link to Four Player Adapter">#</a></h3>
+<p>Open a game with Four Player Adapter support on each device. Choose
+Four Player Adapter in Peripherals. Use a trusted network.</p>
+<p>Choose Host room on one device. Give the other players your local IP
+address and TCP port (5001 by default). Use Copy IP address on desktop.
+Each guest enters that address and port and chooses Join room.</p>
+<p>Resume all games and select multiplayer in each. Ready means the game
+has answered the adapter. Start the match after everyone joins. If play
+stops, check the lobby for paused players. Use Leave room to disconnect.
+Only the host can close the room.</p>
 <h2 id="the-debugger">The debugger<a class="permalink" href="#the-debugger" aria-label="Link to The debugger">#</a></h2>
 <p><a href="../debugger/">Debugger walkthrough</a></p>
 <p>Choose View → Develop for a docked workspace. Drag a tab onto a tab

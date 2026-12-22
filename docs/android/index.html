@@ -45,11 +45,12 @@
 <li class="level-2"><a href="#picture-sound-and-screenshots">Picture, sound and screenshots</a></li>
 <li class="level-2"><a href="#game-boy-printer">Game Boy Printer</a></li>
 <li class="level-2"><a href="#network-link-cable">Network link cable</a></li>
+<li class="level-2"><a href="#four-player-adapter">Four Player Adapter</a></li>
 <li class="level-2"><a href="#mobile-adapter-gb">Mobile Adapter GB</a></li>
 <li class="level-2"><a href="#help-and-credits">Help and credits</a></li>
 </ul>
           </nav>
-          <nav aria-label="Related documentation"><ul><li><a href="../start/">Getting started</a></li><li><a href="../manual/">Technical manual</a></li><li><a href="../guide/">Desktop help</a></li><li><a href="../debugger/">Debugger</a></li><li><a href="../saves/">Save states</a></li><li><a href="../libretro/">RetroArch</a></li><li><a href="../technical/">Desktop reference</a></li></ul></nav>
+          <nav aria-label="Related documentation"><ul><li><a href="../start/">Getting started</a></li><li><a href="../manual/">Technical manual</a></li><li><a href="../guide/">Desktop help</a></li><li><a href="../debugger/">Debugger</a></li><li><a href="../saves/">Save states</a></li><li><a href="../libretro/">RetroArch</a></li><li><a href="../dmg07/">Four Player Adapter</a></li><li><a href="../technical/">Desktop reference</a></li></ul></nav>
         </details>
       </aside>
       <article class="text article-android">
@@ -237,6 +238,26 @@ disconnects it. The app remembers your host and port and waits for you
 to start the next connection. While the cable is in use, save in the
 game itself. Save states become available when you disconnect.</p>
 <div class="phone-shots"><figure><a class="photo" href="../screens/android-cable.png" aria-label="Enlarge image. Link cable settings"><img src="../screens/android-cable.png" alt="Link cable settings" width="1080" height="2400" loading="lazy"><span><svg class="icon" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 4H4v5M15 4h5v5M4 15v5h5M20 15v5h-5"/></svg></span></a><figcaption>Link cable settings</figcaption></figure></div>
+<h2 id="four-player-adapter">Four Player Adapter<a class="permalink" href="#four-player-adapter" aria-label="Link to Four Player Adapter">#</a></h2>
+<p>Each player needs a copy of a game that supports the
+<a href="../dmg07/">Four Player Adapter</a>. You can play with up to three other
+players on Android or <a href="../technical/#four-player-adapter">desktop</a>.
+Use a trusted network. The room has no password or encryption.</p>
+<ol>
+<li>Open the game. Pause and choose <strong>Settings → Peripherals →
+   Serial device → Four Player Adapter</strong>.</li>
+<li>On one device, tap <strong>Host room</strong>. Give the other players your
+   local IPv4 address and TCP port (5001 by default).</li>
+<li>On each other device, enter that address and port. Tap <strong>Join room</strong>.</li>
+<li>Check the player numbers in the lobby.
+   The host is Player 1. Resume all games and select multiplayer in each.
+   Start the match after all players join.</li>
+</ol>
+<p>Opening the pause menu stops the room. <strong>Room paused</strong> means another
+player must resume. Tap the message to open your menu. The roster shows
+who paused. Use <strong>Leave room</strong> to disconnect. The host can tap <strong>Close
+room</strong> to end the session for everyone. Use in-game saves while connected.</p>
+<div class="phone-shots"><figure><a class="photo" href="../screens/android-room.png" aria-label="Enlarge image. Four Player Adapter lobby"><img src="../screens/android-room.png" alt="Four Player Adapter lobby" width="1080" height="2400" loading="lazy"><span><svg class="icon" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 4H4v5M15 4h5v5M4 15v5h5M20 15v5h-5"/></svg></span></a><figcaption>Four Player Adapter lobby</figcaption></figure></div>
 <h2 id="mobile-adapter-gb">Mobile Adapter GB<a class="permalink" href="#mobile-adapter-gb" aria-label="Link to Mobile Adapter GB">#</a></h2>
 <p><a href="../technical/#mobile-adapter-gb">Original hardware and REON projects</a></p>
 <p>Open <strong>Settings → Peripherals → Serial device → Mobile Adapter GB</strong>.

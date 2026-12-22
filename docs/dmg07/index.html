@@ -1,0 +1,294 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Four Player Adapter · vibeEmu</title>
+  <meta name="description" content="Connect up to four Game Boys. See the DMG-07 protocol, clock measurements and limits.">
+  <meta name="theme-color" content="#fffaf5">
+  <meta property="og:title" content="Four Player Adapter · vibeEmu">
+  <meta property="og:description" content="Connect up to four Game Boys. See the DMG-07 protocol, clock measurements and limits.">
+  <meta property="og:image" content="https://vulcandth.github.io/vibeEmu/screens/develop.png">
+  <link rel="canonical" href="https://vulcandth.github.io/vibeEmu/dmg07/">
+  <link rel="icon" type="image/png" href="../assets/favicon.png">
+  <link rel="preload" as="font" href="../assets/dm-sans.woff2" type="font/woff2" crossorigin>
+  <link rel="stylesheet" href="../assets/site.css">
+  <script src="../assets/site.js" defer></script>
+
+</head>
+<body id="top">
+  <a class="skip" href="#main">Skip to content</a>
+  <header>
+    <div class="wrap bar">
+      <a class="brand" href="../" aria-label="vibeEmu home"><img src="../assets/mark.png" width="39" height="39" alt="">vibeEmu</a>
+      <nav id="navigation" aria-label="Main">
+        <a href="../start/">Getting started</a><a href="../manual/">Manual</a><a href="../debugger/">Debugger</a><a href="../accuracy/">Accuracy</a><a href="../about/">About</a>
+      </nav>
+      <div class="community"><a class="social discord" href="https://discord.gg/nPUXg3PdcX" title="Discord" aria-label="Discord"><img src="../assets/discord.svg" width="20" height="20" alt=""><span>Discord</span></a><a class="social github" href="https://github.com/vulcandth/vibeEmu" title="GitHub" aria-label="GitHub"><img src="../assets/github.svg" width="20" height="20" alt=""><span>GitHub</span></a></div>
+      <a class="button small" href="../get/" aria-label="Get vibeEmu" title="Get vibeEmu"><svg class="icon" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3v12m-5-5 5 5 5-5M4 15v5h16v-5"/></svg> <span>Get vibeEmu</span></a>
+      <button class="menu" hidden aria-expanded="false" aria-controls="navigation" aria-label="Menu"><svg class="icon" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 6h18M3 12h18M3 18h18"/></svg><svg class="icon" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m5 5 14 14M5 19 19 5"/></svg></button>
+    </div>
+  </header>
+  <main id="main">
+    <div class="wrap manual">
+      <aside>
+        <details open>
+          <summary>On this page <svg class="icon" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg></summary>
+          <nav aria-label="Page sections">
+            <label class="filter" hidden><svg class="icon" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M10 3a7 7 0 1 0 0 14 7 7 0 1 0 0-14m5 12 6 6"/></svg><input type="search" aria-label="Search this page" placeholder="Search this page"></label>
+            <p class="empty" role="status" hidden>No matching topics</p>
+            <ul class="topics"><li class="level-2"><a href="#connect-the-consoles">Connect the consoles</a></li>
+<li class="level-2"><a href="#serial-protocol">Serial protocol</a></li>
+<li class="level-2"><a href="#timing">Timing</a></li>
+<li class="level-2"><a href="#check-the-measurements">Check the measurements</a></li>
+<li class="level-2"><a href="#limits">Limits</a></li>
+<li class="level-2"><a href="#network-rooms">Network rooms</a></li>
+</ul>
+          </nav>
+          <nav aria-label="Related documentation"><ul><li><a href="../start/">Getting started</a></li><li><a href="../manual/">Technical manual</a></li><li><a href="../guide/">Desktop help</a></li><li><a href="../android/">Playing on Android</a></li><li><a href="../debugger/">Debugger</a></li><li><a href="../saves/">Save states</a></li><li><a href="../libretro/">RetroArch</a></li><li><a href="../technical/">Desktop reference</a></li></ul></nav>
+        </details>
+      </aside>
+      <article class="text article-dmg07">
+        <h1>Four Player Adapter</h1>
+        <p>The adapter connects up to four Game Boys. Each player needs a console
+and a copy of a game with DMG-07 support. The adapter supplies the serial
+clock. Player 1 supplies power to the adapter.</p>
+<p>A Super Game Boy with multiple controllers runs one copy of a game.
+Use <code>GameBoy::set_buttons</code> for that configuration.</p>
+<p>For network play, see the <a href="../technical/#four-player-adapter">desktop</a>
+or <a href="../android/#four-player-adapter">Android</a> instructions.</p>
+<h2 id="connect-the-consoles">Connect the consoles<a class="permalink" href="#connect-the-consoles" aria-label="Link to Connect the consoles">#</a></h2>
+<p>The <a href="https://github.com/vulcandth/vibeEmu/blob/main/crates/vibe-emu-core/src/four_player.rs">four_player module</a>
+contains the clock and packet logic. The host transports packets.</p>
+<ol>
+<li>Create one <code>Adapter::default()</code>. Keep the same player numbers until
+   the players disconnect.</li>
+<li>Call <code>Port::attach</code> once for each <code>GameBoy</code>.</li>
+<li>When <code>Port::needs_packet</code> returns true, call <code>Port::begin</code> with
+   <code>adapter.packet(player)</code>. Wait for that packet before you run the console.</li>
+<li>Run a step or a slice. Pass its actual dot count to <code>Port::advance</code>.
+   Do this for every stop reason, including a frame boundary.</li>
+<li>Collect the one <code>Reply</code> from each port. Continue to run that console
+   until the port needs the next packet.</li>
+<li>Call <code>Adapter::advance</code> once with all replies in port order. Use
+   <code>[0; 5]</code> for an empty port. Repeat from step 3.</li>
+</ol>
+<p>The reply can arrive before the end of a packet. Send it as soon as it
+arrives. A slow network can delay the next packet in real time. It must
+not change the serial bit rate in emulated time.</p>
+<p>Call <code>GameBoy::take_link</code> to disconnect a console. Discard the adapter
+when player 1 disconnects. Detach external links before you save a state.</p>
+<h2 id="serial-protocol">Serial protocol<a class="permalink" href="#serial-protocol" aria-label="Link to Serial protocol">#</a></h2>
+<p>Set SC bit 7 and clear bit 0 to receive an external clock. A transfer
+shifts out the previous contents of SB while it shifts in a new byte.
+Read the table from left to right. Values with a <code>$</code> prefix are hexadecimal.</p>
+<div class="table" role="region" aria-label="Reference table" tabindex="0"><table>
+<thead>
+<tr>
+<th>Phase</th>
+<th>Adapter output</th>
+<th>Console output on the same clocks</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Ping</td>
+<td><code>$FE</code>, status 1, status 2, status 3</td>
+<td>Previous SIZE, <code>$88</code>, <code>$88</code>, RATE</td>
+</tr>
+<tr>
+<td>Start request</td>
+<td>Same as ping</td>
+<td>Previous SIZE, <code>$AA</code>, <code>$AA</code>, <code>$AA</code></td>
+</tr>
+<tr>
+<td>Confirmation</td>
+<td>Four <code>$CC</code> bytes</td>
+<td>Final <code>$AA</code> from the requesting player on the first byte</td>
+</tr>
+<tr>
+<td>Data</td>
+<td>Four groups of SIZE bytes, in port order</td>
+<td>Previous byte, then SIZE new bytes</td>
+</tr>
+<tr>
+<td>Restart</td>
+<td>SIZE × 4 bytes of <code>$FF</code></td>
+<td>The next packet starts with <code>$FE</code></td>
+</tr>
+</tbody>
+</table></div>
+<p>The low nibble of each status byte identifies the port (1–4).
+Bits 4 through 7 show which games answered the ping. Bit 4 is player 1.
+The first <code>$88</code> goes into SB <strong>after</strong> the game receives <code>$FE</code>.
+The local port can acknowledge that game in status 3. Other consoles
+see the new mask in the next packet.</p>
+<p>SIZE selects 1 to 4 bytes per player. RATE zero keeps the previous
+setting. A participating game can request the start of data transfer.
+The first packet contains residue from the handshake. Each subsequent
+packet broadcasts the bytes the consoles sent in the preceding packet.</p>
+<p>To return to ping mode, send <code>$FF</code> four times after the first clocked
+byte of a data packet. The model checks the first three aligned bytes.
+With SIZE 1 or 2, the next packet is the restart packet. With SIZE 3
+or 4, one more data packet precedes the restart.</p>
+<h2 id="timing">Timing<a class="permalink" href="#timing" aria-label="Link to Timing">#</a></h2>
+<p>The model uses <a href="https://gbdev.io/pandocs/Four_Player_Adapter.html">Pan Docs</a>
+and <a href="https://github.com/bbbbbr/gbdk-gb-4-player/tree/44296d1fcd76b7d991189a5cdee3cdc3512e8c03/hardware_data_and_notes">bbbbbr's hardware measurements and notes</a>.
+The intervals below are fits to those recordings. They measure the time
+between <strong>starts</strong>, including the time to shift a byte.</p>
+<p>The first rising edge is 8.64 µs after the first falling edge.
+Successive bits are 15.96 µs apart. One byte takes about 128 µs.
+Ping bytes start 1.549 ms apart. Confirmation bytes start 1.5404 ms apart.</p>
+<p>For data packets, let <code>N</code> be SIZE and <code>R</code> be RATE.
+All results in these equations are in nanoseconds.</p>
+<pre><code class="language-text">stride  = base + 105085 × (R &gt;&gt; 4)
+minimum = 16992000 + 997600 × (R &amp; 15)
+full    = 4 × N × stride + tail
+period  = max(minimum, full)
+</code></pre>
+<div class="table" role="region" aria-label="Reference table" tabindex="0"><table>
+<thead>
+<tr>
+<th>N</th>
+<th style="text-align: right;">Base</th>
+<th style="text-align: right;">Tail</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>1 or 2</td>
+<td style="text-align: right;">1,001,640</td>
+<td style="text-align: right;">371,300</td>
+</tr>
+<tr>
+<td>3 or 4</td>
+<td style="text-align: right;">1,000,980</td>
+<td style="text-align: right;">376,400</td>
+</tr>
+</tbody>
+</table></div>
+<p>A ping uses <code>minimum</code>. The final ping before confirmation is 22,800 ns
+shorter. The confirmation packet takes 67,000 ns longer than <code>minimum</code>.
+The last data packet and the restart packet use different delays.
+See <code>Packet::period_before</code> for those intervals. <code>Port</code> carries fractional
+dots between packets and uses the clock of the attached model.</p>
+<h2 id="check-the-measurements">Check the measurements<a class="permalink" href="#check-the-measurements" aria-label="Link to Check the measurements">#</a></h2>
+<p>Download the four <code>.sal</code> files from the <a href="https://github.com/bbbbbr/gbdk-gb-4-player/tree/44296d1fcd76b7d991189a5cdee3cdc3512e8c03/hardware_data_and_notes/logic_analyzer_captures">pinned capture directory</a>.
+Pass their directory to the checker. It uses the Python standard library
+and checks each file's SHA-256 digest before it reads the capture.</p>
+<pre><code class="language-sh">python3 scripts/check_dmg07_timing.py path/to/logic_analyzer_captures
+cargo test -p vibe-emu-core --lib four_player
+</code></pre>
+<p>The checker samples channels 4 and 6 on rising edges of clock channel 5
+at 25 MHz. It checks the first port's payload and the command boundaries.
+For each run, it measures the median intervals between data bytes and
+between data packets. It excludes the transition to the restart packet
+from those medians.</p>
+<div class="table" role="region" aria-label="Reference table" tabindex="0"><table>
+<thead>
+<tr>
+<th style="text-align: right;">SIZE</th>
+<th style="text-align: right;">Serial bytes</th>
+<th style="text-align: right;">Runs</th>
+<th style="text-align: right;">Restarts requested on port 1</th>
+<th style="text-align: right;">Max byte median error</th>
+<th style="text-align: right;">Max packet median error</th>
+<th style="text-align: right;">Max transition error</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td style="text-align: right;">1</td>
+<td style="text-align: right;">91,356</td>
+<td style="text-align: right;">511</td>
+<td style="text-align: right;">465</td>
+<td style="text-align: right;">65 ns</td>
+<td style="text-align: right;">400 ns</td>
+<td style="text-align: right;">500 ns</td>
+</tr>
+<tr>
+<td style="text-align: right;">2</td>
+<td style="text-align: right;">67,826</td>
+<td style="text-align: right;">510</td>
+<td style="text-align: right;">505</td>
+<td style="text-align: right;">60 ns</td>
+<td style="text-align: right;">920 ns</td>
+<td style="text-align: right;">8,140 ns</td>
+</tr>
+<tr>
+<td style="text-align: right;">3</td>
+<td style="text-align: right;">46,012</td>
+<td style="text-align: right;">272</td>
+<td style="text-align: right;">272</td>
+<td style="text-align: right;">45 ns</td>
+<td style="text-align: right;">980 ns</td>
+<td style="text-align: right;">1,780 ns</td>
+</tr>
+<tr>
+<td style="text-align: right;">4</td>
+<td style="text-align: right;">133,708</td>
+<td style="text-align: right;">511</td>
+<td style="text-align: right;">430</td>
+<td style="text-align: right;">30 ns</td>
+<td style="text-align: right;">560 ns</td>
+<td style="text-align: right;">600 ns</td>
+</tr>
+</tbody>
+</table></div>
+<p>These are errors against the same recordings used to fit the model.
+The measurements do not establish the error on other units.</p>
+<h2 id="limits">Limits<a class="permalink" href="#limits" aria-label="Link to Limits">#</a></h2>
+<ul>
+<li>In 132 runs, the adapter restarted without a matching command on
+  the recorded console. The unused fourth slot also carried variable
+  data. The model returns zeroes on empty ports and omits spontaneous
+  restarts.</li>
+<li>The recordings show one active console. Simultaneous changes from
+  different consoles, unaligned commands and electrical effects on
+  unplugged ports need more hardware measurements.</li>
+<li>The model approximates the first data packet and status changes within
+  a ping. It services serial edges at instruction boundaries.</li>
+</ul>
+<p>For a game-level check, four emulated consoles ran
+<a href="https://bbbbbr.itch.io/den-of-snakes-four-player">Den of Snakes</a>.
+Player 4 started the game. The consoles agreed on the board through
+pause, resume and game over, then returned to the lobby.</p>
+<h2 id="network-rooms">Network rooms<a class="permalink" href="#network-rooms" aria-label="Link to Network rooms">#</a></h2>
+<p>The host runs one adapter. Each device emulates its own cartridge,
+serial port and CPU. The host sends a packet to each member, waits for
+one reply per port and advances the adapter. If a reply is late, a
+console stops before the next packet. Network delay can slow play.
+The adapter still clocks each bit at its emulated rate.</p>
+<p>The host assigns the lowest available port in the lobby. A guest that
+disconnects leaves an empty port. An active game can react to the missing
+player just as it can on a physical adapter. A pause stops advancement
+until all players resume. A disconnected host ends the room.</p>
+<p>The <a href="https://github.com/vulcandth/vibeEmu/blob/main/BUILD.md#verify-link-play">RGBDS room check</a> compares the payload
+on all four consoles. In a separate loopback check, four processes ran
+Den of Snakes for 2,450 frames. The game boards agreed on every frame
+through 82 distinct board states.</p>
+        <div class="source"><a class="arrow" href="https://github.com/vulcandth/vibeEmu/blob/main/docs/DMG07.md">Page source <svg class="icon" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12h14m-6-6 6 6-6 6"/></svg></a><a href="#top">Back to top ↑</a></div>
+      </article>
+    </div>
+  </main>
+  <footer>
+    <div class="wrap">
+      <a class="brand" href="../"><img src="../assets/mark.png" width="32" height="32" alt="">vibeEmu</a>
+      <nav aria-label="Footer">
+        <a href="../manual/">Technical manual</a>
+        <a href="../about/">About</a>
+        <a href="https://github.com/vulcandth/vibeEmu/issues">Report a bug</a>
+        <a href="https://docs.rs/vibe-emu-core/">Rust API</a>
+        <a href="https://github.com/vulcandth/vibeEmu/blob/main/LICENSE">License</a>
+        <a class="social discord" href="https://discord.gg/nPUXg3PdcX" title="Discord" aria-label="Discord"><img src="../assets/discord.svg" width="20" height="20" alt=""><span>Discord</span></a><a class="social github" href="https://github.com/vulcandth/vibeEmu" title="GitHub" aria-label="GitHub"><img src="../assets/github.svg" width="20" height="20" alt=""><span>GitHub</span></a>
+      </nav>
+    </div>
+  </footer>
+  <dialog aria-labelledby="caption">
+    <div class="lightbox">
+      <div><p id="caption"></p><button aria-label="Previous screenshot" id="prev"><svg class="icon" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M19 12H5m6-6-6 6 6 6"/></svg></button><button aria-label="Next screenshot" id="next"><svg class="icon" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12h14m-6-6 6 6-6 6"/></svg></button><button aria-label="Close" id="close" autofocus><svg class="icon" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m5 5 14 14M5 19 19 5"/></svg></button></div>
+      <a id="full" title="Open original image"></a>
+    </div>
+  </dialog>
+</body>
+</html>

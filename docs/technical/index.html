@@ -43,6 +43,7 @@
 <li class="level-2"><a href="#headless-runs">Headless runs</a></li>
 <li class="level-2"><a href="#game-boy-printer">Game Boy Printer</a></li>
 <li class="level-2"><a href="#network-link-cable">Network link cable</a></li>
+<li class="level-2"><a href="#four-player-adapter">Four Player Adapter</a></li>
 <li class="level-2"><a href="#mobile-adapter-gb">Mobile Adapter GB</a></li>
 <li class="level-3"><a href="#using-the-adapter-today">Using the adapter today</a></li>
 <li class="level-3"><a href="#reon-projects">REON projects</a></li>
@@ -53,7 +54,7 @@
 <li class="level-2"><a href="#testing-and-accuracy">Testing and accuracy</a></li>
 </ul>
           </nav>
-          <nav aria-label="Related documentation"><ul><li><a href="../start/">Getting started</a></li><li><a href="../manual/">Technical manual</a></li><li><a href="../guide/">Desktop help</a></li><li><a href="../android/">Playing on Android</a></li><li><a href="../debugger/">Debugger</a></li><li><a href="../saves/">Save states</a></li><li><a href="../libretro/">RetroArch</a></li></ul></nav>
+          <nav aria-label="Related documentation"><ul><li><a href="../start/">Getting started</a></li><li><a href="../manual/">Technical manual</a></li><li><a href="../guide/">Desktop help</a></li><li><a href="../android/">Playing on Android</a></li><li><a href="../debugger/">Debugger</a></li><li><a href="../saves/">Save states</a></li><li><a href="../libretro/">RetroArch</a></li><li><a href="../dmg07/">Four Player Adapter</a></li></ul></nav>
         </details>
       </aside>
       <article class="text article-technical">
@@ -267,7 +268,8 @@ player without a password.</p>
 <ol>
 <li>Open a compatible game on each device. On desktop choose <strong>Tools →
    Peripherals → Link Cable (Network)</strong>.</li>
-<li>Choose <strong>Listen</strong> on one device. The default TCP port is 5000.</li>
+<li>Choose <strong>Listen</strong> on one device. The default TCP port is 5000.
+   Choose <strong>Copy IP address</strong> to copy its private IPv4 address.</li>
 <li>On the other device enter the listener’s local IP address and the same
    port, then choose <strong>Connect</strong>. Use <code>127.0.0.1</code> for two copies on the
    same computer. Give each copy its own battery save.</li>
@@ -285,6 +287,33 @@ for a reply, even during fast-forward. The menus remain available.</p>
 <a href="../saves/">save states</a>. In-game saves still work. Restarting,
 closing or replacing the game ends the connection. Stored host and port
 settings never start a session automatically.</p>
+<h2 id="four-player-adapter">Four Player Adapter<a class="permalink" href="#four-player-adapter" aria-label="Link to Four Player Adapter">#</a></h2>
+<p>Use a game that supports the <a href="../dmg07/">Four Player Adapter (DMG-07)</a>.
+Each player runs a separate copy on desktop or <a href="../android/#four-player-adapter">Android</a>.
+Use a trusted network. Anyone who can reach the port can join an open
+room. The connection is unencrypted.</p>
+<ol>
+<li>Open the game on each device. Choose <strong>Tools → Peripherals →
+   Four Player Adapter</strong>.</li>
+<li>On one device, choose <strong>Host room</strong>. The host is Player 1.
+   Choose <strong>Copy IP address</strong> and select the address on your shared
+   network. Give the other players that address and the TCP port
+   (5001 by default).</li>
+<li>On each other device, enter the host address and port. Choose
+   <strong>Join room</strong>. Check your player number in the lobby.</li>
+<li>Resume all copies. Select the game's multiplayer mode. Wait for the
+   other games to join before you start the match.</li>
+</ol>
+<p><a class="photo" href="../screens/four-player.png" aria-label="Enlarge image. A guest in the four-player lobby"><img src="../screens/four-player.png" alt="A guest in the four-player lobby" width="700" height="520" loading="lazy"><span><svg class="icon" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 4H4v5M15 4h5v5M4 15v5h5M20 15v5h-5"/></svg></span></a></p>
+<p><strong>Connected</strong> means the player has joined the room. <strong>Ready</strong> means
+their game has answered the adapter. The game controls the minimum
+number of players and when play starts. To add players during a match,
+return to the game's lobby first.</p>
+<p>A pause stops all players. The lobby shows who must resume.
+Use in-game saves. <strong>Leave room</strong> frees your port on the adapter.
+<strong>Close room</strong> disconnects everyone. Restarting or replacing the game
+also disconnects that player. The cable and adapter remember their host
+and port settings separately.</p>
 <h2 id="mobile-adapter-gb">Mobile Adapter GB<a class="permalink" href="#mobile-adapter-gb" aria-label="Link to Mobile Adapter GB">#</a></h2>
 <p><a href="https://www.nintendo.co.jp/kessan/annual0603e.pdf#page=13">Nintendo released the Mobile Adapter GB in Japan in 2001</a>.
 One end plugged into a Game Boy Color or Game Boy Advance. The other

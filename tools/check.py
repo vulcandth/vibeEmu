@@ -100,9 +100,11 @@ def check_tour(documents):
         width, height = guide.photos[f"../screens/android-tablet-{editor}.png"]
         assert width > height >= 480
     assert all(f"../screens/{name}.png" in guide.photos for name, _, _ in TOUR["Android"])
-    for page, image in (("android", "android-cable"), ("technical", "link-cable")):
+    for page, cable, room in (("android", "android-cable", "android-room"), ("technical", "link-cable", "four-player")):
         doc = documents[f"{page}/index.html"]
-        assert "network-link-cable" in doc.ids and f"../screens/{image}.png" in doc.photos
+        for anchor, image in (("network-link-cable", cable), ("four-player-adapter", room)):
+            assert anchor in doc.ids and f"../screens/{image}.png" in doc.photos
+    assert "network-rooms" in documents["dmg07/index.html"].ids
     for name, _, _ in TOUR["Printer"]:
         page = "android" if name.startswith("android-") else "technical"
         doc = documents[f"{page}/index.html"]

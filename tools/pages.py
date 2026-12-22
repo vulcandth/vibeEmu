@@ -106,9 +106,11 @@ TOUR = {
         ("android-library", "Library", "First launch with Add game and Play demo"),
         ("android-recent", "Last played", "A Cloudrise snapshot on the library’s most recent game"),
     ],
-    "Link cable": [
+    "Link play": [
         ("link-cable", "Desktop", "Network link host, port and connection controls on desktop"),
         ("android-cable", "Android", "Host, port and connection controls for link play on Android"),
+        ("four-player", "Four players", "A desktop guest in the Four Player Adapter lobby with two open ports"),
+        ("android-room", "Join a room", "Player numbers, pause status and the Leave room button on Android"),
     ],
 }
 
@@ -348,6 +350,16 @@ NOTES = {
         "Link play on Android",
         "Host on your phone or join by IP address. Pausing either game pauses both.",
         "Android link settings", "android/#network-link-cable",
+    ),
+    "four-player": (
+        "Four Player Adapter",
+        "Up to four players can join a game that supports the DMG-07. Each player runs a separate copy on desktop or Android.",
+        "Host a room", "technical/#four-player-adapter",
+    ),
+    "android-room": (
+        "Join a room on Android",
+        "Enter the host’s IP address and port. The lobby shows your player number and which players have paused.",
+        "Join from your phone", "android/#four-player-adapter",
     ),
     "mobile-system": (
         "Mobile Adapter GB",

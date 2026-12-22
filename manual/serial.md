@@ -1,7 +1,7 @@
 ## Serial devices
 
 The emulated console has one serial port.
-The link cable, printer and Mobile Adapter GB use that port.
+The link cable, Four Player Adapter, printer and Mobile Adapter GB use that port.
 Select one device at a time.
 
 On desktop, open **Tools → Peripherals**.
@@ -37,6 +37,43 @@ A delayed reply can stop the picture temporarily. The menus remain available.
 **Disconnect** ends the session.
 **Stop listening** and **Cancel connection** stop pending requests.
 Closing, replacing or restarting the game also disconnects the cable.
+
+### Four Player Adapter
+
+The [DMG-07](DMG07.md) connects up to four Game Boys.
+Each player needs a copy of a game that supports this adapter.
+For a two-player game that requires a link cable, use [Network link cable](#network-link-cable).
+
+**Caution.** Use a trusted network. Anyone who can reach the port can join the lobby.
+The connection has no encryption.
+
+1. Open the game on all devices.
+2. Select **Four Player Adapter** in **Peripherals**.
+3. Select **Host room** on one device.
+4. Give the other players the host’s local IP address and TCP port.
+5. On each other device, enter the address and port.
+6. Select **Join room**.
+7. Resume all games.
+8. Select the multiplayer mode in each game.
+9. Start the match after all players join.
+
+The default TCP port is 5001. The host is Player 1.
+On desktop, select **Copy IP address** to see the private IPv4 addresses.
+Android shows these addresses under the player list.
+If the host has several addresses, use the address for your shared network.
+
+| Lobby status | Meaning |
+| --- | --- |
+| Open | A player can join at this port. |
+| Connected | A player joined. The game has yet to answer the adapter. |
+| Ready | The game answered the adapter. |
+| Paused | This player must resume before play can continue. |
+| Playing | The game is exchanging data with the other games. |
+| Empty | The port is unused. New players must wait for the lobby. |
+
+A slow connection can delay all the consoles.
+To leave, select **Leave room**. The host can select **Close room** to disconnect everyone.
+Restarting a game also disconnects that console.
 
 ### Game Boy Printer
 

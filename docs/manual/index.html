@@ -62,6 +62,7 @@
 <li class="level-3"><a href="#state-file-format">State file format</a></li>
 <li class="level-2"><a href="#serial-devices">Serial devices</a></li>
 <li class="level-3"><a href="#network-link-cable">Network link cable</a></li>
+<li class="level-3"><a href="#four-player-adapter">Four Player Adapter</a></li>
 <li class="level-3"><a href="#game-boy-printer">Game Boy Printer</a></li>
 <li class="level-3"><a href="#print-gallery">Print gallery</a></li>
 <li class="level-3"><a href="#mobile-adapter-gb">Mobile Adapter GB</a></li>
@@ -105,7 +106,7 @@
 <li class="level-2"><a href="#technical-terms">Technical terms</a></li>
 </ul>
           </nav>
-          <nav aria-label="Related documentation"><ul><li><a href="../start/">Getting started</a></li><li><a href="../guide/">Desktop help</a></li><li><a href="../android/">Playing on Android</a></li><li><a href="../debugger/">Debugger</a></li><li><a href="../saves/">Save states</a></li><li><a href="../libretro/">RetroArch</a></li><li><a href="../technical/">Desktop reference</a></li></ul></nav>
+          <nav aria-label="Related documentation"><ul><li><a href="../start/">Getting started</a></li><li><a href="../guide/">Desktop help</a></li><li><a href="../android/">Playing on Android</a></li><li><a href="../debugger/">Debugger</a></li><li><a href="../saves/">Save states</a></li><li><a href="../libretro/">RetroArch</a></li><li><a href="../dmg07/">Four Player Adapter</a></li><li><a href="../technical/">Desktop reference</a></li></ul></nav>
         </details>
       </aside>
       <article class="text article-manual">
@@ -560,7 +561,7 @@ The entire file can contain up to 16 MiB.</p>
 See the <a href="https://github.com/vulcandth/vibeEmu/blob/main/crates/vibe-emu-core/src/save_state.rs">state codec</a> and <a href="https://github.com/vulcandth/vibeEmu/blob/main/crates/vibe-emu-core/src/state_store.rs">slot storage</a>.</p>
 <h2 id="serial-devices">Serial devices<a class="permalink" href="#serial-devices" aria-label="Link to Serial devices">#</a></h2>
 <p>The emulated console has one serial port.
-The link cable, printer and Mobile Adapter GB use that port.
+The link cable, Four Player Adapter, printer and Mobile Adapter GB use that port.
 Select one device at a time.</p>
 <p>On desktop, open <strong>Tools → Peripherals</strong>.
 On Android, open <strong>Settings → Peripherals → Serial device</strong>.
@@ -590,6 +591,64 @@ A delayed reply can stop the picture temporarily. The menus remain available.</p
 <p><strong>Disconnect</strong> ends the session.
 <strong>Stop listening</strong> and <strong>Cancel connection</strong> stop pending requests.
 Closing, replacing or restarting the game also disconnects the cable.</p>
+<h3 id="four-player-adapter">Four Player Adapter<a class="permalink" href="#four-player-adapter" aria-label="Link to Four Player Adapter">#</a></h3>
+<p>The <a href="../dmg07/">DMG-07</a> connects up to four Game Boys.
+Each player needs a copy of a game that supports this adapter.
+For a two-player game that requires a link cable, use <a href="#network-link-cable">Network link cable</a>.</p>
+<p><strong>Caution.</strong> Use a trusted network. Anyone who can reach the port can join the lobby.
+The connection has no encryption.</p>
+<ol>
+<li>Open the game on all devices.</li>
+<li>Select <strong>Four Player Adapter</strong> in <strong>Peripherals</strong>.</li>
+<li>Select <strong>Host room</strong> on one device.</li>
+<li>Give the other players the host’s local IP address and TCP port.</li>
+<li>On each other device, enter the address and port.</li>
+<li>Select <strong>Join room</strong>.</li>
+<li>Resume all games.</li>
+<li>Select the multiplayer mode in each game.</li>
+<li>Start the match after all players join.</li>
+</ol>
+<p>The default TCP port is 5001. The host is Player 1.
+On desktop, select <strong>Copy IP address</strong> to see the private IPv4 addresses.
+Android shows these addresses under the player list.
+If the host has several addresses, use the address for your shared network.</p>
+<div class="table" role="region" aria-label="Reference table" tabindex="0"><table>
+<thead>
+<tr>
+<th>Lobby status</th>
+<th>Meaning</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Open</td>
+<td>A player can join at this port.</td>
+</tr>
+<tr>
+<td>Connected</td>
+<td>A player joined. The game has yet to answer the adapter.</td>
+</tr>
+<tr>
+<td>Ready</td>
+<td>The game answered the adapter.</td>
+</tr>
+<tr>
+<td>Paused</td>
+<td>This player must resume before play can continue.</td>
+</tr>
+<tr>
+<td>Playing</td>
+<td>The game is exchanging data with the other games.</td>
+</tr>
+<tr>
+<td>Empty</td>
+<td>The port is unused. New players must wait for the lobby.</td>
+</tr>
+</tbody>
+</table></div>
+<p>A slow connection can delay all the consoles.
+To leave, select <strong>Leave room</strong>. The host can select <strong>Close room</strong> to disconnect everyone.
+Restarting a game also disconnects that console.</p>
 <h3 id="game-boy-printer">Game Boy Printer<a class="permalink" href="#game-boy-printer" aria-label="Link to Game Boy Printer">#</a></h3>
 <p>On desktop, select <strong>Game Boy Printer</strong> in <strong>Peripherals</strong>.
 On Android, open <strong>Print gallery</strong> and turn on <strong>Game Boy Printer</strong>.</p>
