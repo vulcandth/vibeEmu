@@ -1336,6 +1336,36 @@ fn unlinked_wait_is_scoped_and_preserves_partial_bytes() {
 }
 
 #[test]
+fn unlinked_runs_still_yield_to_an_attached_device_that_batches_idle_time() {
+    struct Device;
+    impl LinkPort for Device {
+        fn requires_instruction_polling(&self) -> bool {
+            false
+        }
+
+        fn transfer(&mut self, byte: u8) -> u8 {
+            !byte
+        }
+    }
+
+    let mut gb = machine(&[0x18, 0xfe]); // JR to self, 12 dots per instruction.
+    gb.replace_link(Box::new(Device));
+    assert_eq!(gb.run_unlinked(48).stop, RunStop::Budget);
+    gb.edit().write(0xff01, 0x96).unwrap();
+    gb.edit().write(0xff02, 0x80).unwrap();
+    for pulses in [3, 5] {
+        let wait = gb.run_unlinked(48);
+        assert_eq!(wait.stop, RunStop::Serial);
+        assert_eq!(wait.dots, 12);
+        assert_eq!(gb.pending_external_byte(), Some(0x96));
+        gb.clock_link(pulses);
+    }
+    assert_eq!(gb.inspect().serial().data, 0x69);
+    assert!(!gb.inspect().serial().active);
+    assert_eq!(gb.run_unlinked(48).stop, RunStop::Budget);
+}
+
+#[test]
 fn unlinked_runs_recheck_serial_writes_and_internal_clocks() {
     let mut gb = machine(&[
         0x3e, 0x80, 0xe0, 2, // arm external
