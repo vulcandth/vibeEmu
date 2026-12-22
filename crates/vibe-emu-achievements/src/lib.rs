@@ -1,0 +1,238 @@
+//! RetroAchievements for a single game in the desktop and Android players.
+//!
+//! Create a fresh [Session] for each loaded game. Only [Session::sign_in]
+//! starts network activity. Call [Session::frame] after each emulated frame,
+//! including skipped display frames. Use [Session::idle] when paused.
+//! This service always runs in Casual mode. Libretro leaves achievements to
+//! its host and does not link this crate.
+
+mod ffi;
+mod login;
+mod transport;
+
+use ffi::{Client, Event};
+pub use login::{Credentials, Login, LoginToken};
+use serde::{Deserialize, Serialize};
+use std::collections::VecDeque;
+use transport::{Online, Transport};
+use vibe_emu_core::GameBoy;
+
+/// The current player's progress. All fields are safe to show in the UI.
+#[derive(Clone, Default, PartialEq, Eq, Debug, Deserialize, Serialize)]
+pub struct Snapshot {
+    pub phase: Phase,
+    pub user: String,
+    pub game: String,
+    pub game_id: u32,
+    pub message: String,
+    pub disconnected: bool,
+    pub achievements: Vec<Achievement>,
+}
+
+#[derive(Clone, Copy, Default, PartialEq, Eq, Debug, Deserialize, Serialize)]
+pub enum Phase {
+    #[default]
+    SignedOut,
+    SigningIn,
+    Loading,
+    Playing,
+    Unknown,
+    /// A token was rejected. Remove the saved credential and request a password.
+    Expired,
+    Failed,
+}
+
+#[derive(Clone, PartialEq, Eq, Debug, Deserialize, Serialize)]
+pub struct Achievement {
+    pub id: u32,
+    pub title: String,
+    pub description: String,
+    pub points: u32,
+    pub measured: String,
+    pub earned: bool,
+    pub unsupported: bool,
+    pub unsynced: bool,
+}
+
+/// Owned by the emulation thread. Dropping a session signs out and cancels
+/// outstanding work. Credentials and tokens never enter a save state.
+#[derive(Default)]
+pub struct Session {
+    client: Option<Client>,
+    renewing: bool,
+    token: Option<LoginToken>,
+    status: Snapshot,
+    notices: VecDeque<String>,
+}
+
+impl Session {
+    /// Sign in and identify the running game. Nothing is sent before this call.
+    pub fn sign_in(&mut self, machine: &GameBoy, credentials: impl Into<Login>) {
+        self.begin(machine, credentials, || {
+            Online::open(ffi::user_agent())
+                .ok()
+                .map(|t| Box::new(t) as Box<dyn Transport>)
+        });
+    }
+
+    fn begin(
+        &mut self,
+        machine: &GameBoy,
+        credentials: impl Into<Login>,
+        connect: impl FnOnce() -> Option<Box<dyn Transport>>,
+    ) {
+        self.sign_out();
+        if machine.cartridge().is_none() {
+            self.fail("Open a game first.");
+            return;
+        }
+        let login = credentials.into();
+        let Some((user, secret)) = login.fields() else {
+            self.fail("Enter your RetroAchievements username and password.");
+            return;
+        };
+        let Some(client) = connect().and_then(Client::new) else {
+            self.fail("Could not start RetroAchievements.");
+            return;
+        };
+        self.status.phase = Phase::SigningIn;
+        self.renewing = matches!(login, Login::Token(_));
+        client.login(user, secret, self.renewing);
+        self.client = Some(client);
+    }
+
+    fn fail(&mut self, error: &str) {
+        // A failure after login (such as a failed game lookup) does not
+        // invalidate a token the player has yet to collect.
+        self.client = None;
+        self.status.phase = Phase::Failed;
+        self.status.message = error.to_owned();
+    }
+
+    pub fn sign_out(&mut self) {
+        *self = Self::default();
+    }
+
+    /// Transfer the latest successful login to the player's account.
+    /// Call after processing responses, even if the game has no set.
+    pub fn take_token(&mut self) -> Option<LoginToken> {
+        self.token.take()
+    }
+
+    /// Whether the player must continue servicing requests while paused.
+    pub fn active(&self) -> bool {
+        self.client.is_some()
+    }
+
+    /// Evaluate the new frame once. Display scaling, presentation and
+    /// host refresh rate do not determine the achievement clock.
+    #[inline]
+    pub fn frame(&mut self, machine: &GameBoy) {
+        if self.active() {
+            self.tick(machine, true);
+        }
+    }
+
+    /// Deliver server responses and service retries without counting a frame.
+    pub fn idle(&mut self, machine: &GameBoy) {
+        self.tick(machine, false);
+    }
+
+    /// Start new challenge attempts after a reset, a successful state load
+    /// or an undo. Keep previously earned achievements.
+    pub fn reset(&mut self) {
+        if let Some(client) = &self.client {
+            client.reset();
+        }
+    }
+
+    /// Inspect the connection state without building a list of achievements.
+    pub fn phase(&self) -> Phase {
+        self.status.phase
+    }
+
+    /// Copy progress only on demand, for the achievements window.
+    pub fn snapshot(&self) -> Snapshot {
+        let mut snapshot = self.status.clone();
+        if snapshot.phase == Phase::Playing
+            && let Some(client) = &self.client
+        {
+            match client.list() {
+                Some(items) => snapshot.achievements = items,
+                None => snapshot.message = "Could not read the achievement list.".to_owned(),
+            }
+        }
+        snapshot
+    }
+
+    pub fn take_notice(&mut self) -> Option<String> {
+        self.notices.pop_front()
+    }
+
+    fn notice(&mut self, text: String) {
+        if self.notices.len() >= 16 {
+            self.notices.pop_front();
+        }
+        self.notices.push_back(text);
+    }
+
+    fn tick(&mut self, machine: &GameBoy, frame: bool) {
+        let Some(client) = self.client.as_ref() else {
+            return;
+        };
+        client.poll(machine, frame);
+        while let Some(event) = self.client.as_ref().and_then(Client::event) {
+            match event {
+                Event::Rejected if self.renewing => {
+                    self.sign_out();
+                    self.status.phase = Phase::Expired;
+                    self.status.message = "Sign in again to use RetroAchievements.".into();
+                }
+                Event::Rejected => self.fail("Check your username and password."),
+                Event::SignedIn(name, token) => {
+                    self.token = Some(token);
+                    self.status.user = name;
+                    self.status.phase = Phase::Loading;
+                    let Some(cart) = machine.cartridge() else {
+                        self.sign_out();
+                        return;
+                    };
+                    if let Some(client) = &self.client {
+                        client.load(cart.rom());
+                    }
+                }
+                Event::Loaded(title, id) => {
+                    self.status.phase = Phase::Playing;
+                    self.status.game = title;
+                    self.status.game_id = id;
+                }
+                Event::Unknown => {
+                    // There is no loaded game or retry to service.
+                    self.client = None;
+                    self.status.phase = Phase::Unknown;
+                    self.status.message = "No achievement set found for this ROM.".into();
+                }
+                Event::Failed(message) => self.fail(&message),
+                Event::Earned(title, points) => {
+                    self.notice(format!("Unlocked {title} · {points} pts"))
+                }
+                Event::Disconnected => {
+                    self.status.disconnected = true;
+                    self.notice("RetroAchievements disconnected. Retrying…".into());
+                }
+                Event::Reconnected => {
+                    self.status.disconnected = false;
+                    self.notice("RetroAchievements reconnected".into());
+                }
+                Event::ServerError => {
+                    self.status.message = "RetroAchievements could not sync progress.".into();
+                    self.notice(self.status.message.clone());
+                }
+                Event::Completed => self.notice(format!("Completed {}", self.status.game)),
+            }
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests;

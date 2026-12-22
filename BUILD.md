@@ -1,8 +1,10 @@
 # Building vibeEmu
 
 To build just the emulator library, run `cargo build --locked -p vibe-emu-core`.
-The core uses only the Rust standard library. Desktop and Android builds need
-the platform tools below.
+The core uses only the Rust standard library. Desktop and Android builds use
+a C compiler for libmobile, [rcheevos](crates/vibe-emu-achievements/vendor/)
+and the TLS library. The Rust API and RetroArch core have no dependency on
+the standalone players' network client.
 
 ## Prerequisites
 
@@ -17,7 +19,9 @@ the platform tools below.
 - **Visual Studio Build Tools** or **Visual Studio** with C++ build tools
   - Download from [Visual Studio Downloads](https://visualstudio.microsoft.com/downloads/)
   - Select "Desktop development with C++" workload
-  - This provides the MSVC compiler that Rust's `cc` crate uses to compile the bundled `libmobile` C library
+  - For x64, the TLS library uses NASM if available and bundled assembly
+    objects otherwise. For Windows on Arm, install the LLVM clang-cl tools.
+    See the [AWS-LC build requirements](https://aws.github.io/aws-lc-rs/requirements/windows.html).
 - For the Android SDK and Rust targets, see [Android app](#android-app).
 
 ### Linux
@@ -31,6 +35,7 @@ sudo apt-get install -y \
     build-essential \
     libx11-dev \
     libgtk-3-dev \
+    libdbus-1-dev \
     libasound2-dev \
     libfontconfig1-dev \
     libudev-dev \
@@ -44,6 +49,7 @@ sudo dnf install -y \
     gcc-c++ \
     libX11-devel \
     gtk3-devel \
+    dbus-devel \
     alsa-lib-devel \
     fontconfig-devel \
     systemd-devel \
@@ -56,6 +62,7 @@ sudo pacman -S \
     base-devel \
     libx11 \
     gtk3 \
+    dbus \
     alsa-lib \
     fontconfig \
     systemd \
@@ -216,6 +223,17 @@ Verify their RGBDS builds with `python3 scripts/check_boot_roms.py`. The
 separate `cargo run --release -p vibe-emu-frontend --example check_firmware`
 command checks startup with Cloudrise. The core ROM suites retain their
 own verified images and skip-boot settings.
+
+### Verify achievements
+
+Run `cargo test --locked -p vibe-emu-achievements` for the offline client tests.
+The tests exercise login, cartridge identification, memory reads and awards
+against local responses. The desktop and Android UI tests use the same
+[sample list](crates/vibe-emu-achievements/tests/fixtures/achievements.json).
+They require no account, password or public game data.
+
+See [RetroAchievements integration](crates/vibe-emu-achievements/) for
+network behavior, optional client registration and manual checks.
 
 ### Verify link play
 

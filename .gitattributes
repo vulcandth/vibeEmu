@@ -1,3 +1,6 @@
 # Enforce LF line endings for text files to ensure cross-platform consistency
 * text=auto eol=lf
 *.bat text eol=crlf
+
+# Keep the pinned upstream sources byte-identical, including whitespace.
+crates/vibe-emu-achievements/vendor/rcheevos-12.5.0/** -text -whitespace linguist-vendored

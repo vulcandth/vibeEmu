@@ -114,6 +114,7 @@ confidence-threshold = 0.8
 exceptions = [
     # Ubuntu-Light.ttf ships alongside the OFL and MIT fonts in this crate.
     { allow = ["Ubuntu-font-1.0"], crate = "epaint_default_fonts" },
+    { allow = ["CDLA-Permissive-2.0"], crate = "webpki-roots" },
 ]
 
 [licenses.private]

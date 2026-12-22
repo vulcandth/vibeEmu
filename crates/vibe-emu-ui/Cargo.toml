@@ -18,6 +18,7 @@ default = ["mobile-bundled"]
 [dependencies]
 vibe-emu-frontend = { path = "../vibe-emu-frontend" }
 vibe-emu-core.workspace = true
+vibe-emu-achievements = { path = "../vibe-emu-achievements" }
 vibe-emu-mobile = { path = "../vibe-emu-mobile" }
 clap = { version = "4.6.0", features = ["derive"] }
 # Use eframe::wgpu. Its wgpu feature already includes the native backends.
@@ -40,13 +41,21 @@ toml = "1.1.6"
 gilrs = "0.11"
 if-addrs = "0.16"
 
+[target.'cfg(any(target_os = "linux", target_os = "macos", target_os = "windows"))'.dependencies]
+keyring-core = "1.1"
+
+[target.'cfg(target_os = "windows")'.dependencies]
+windows-native-keyring-store = "1.1"
+
 [target.'cfg(target_os = "linux")'.dependencies]
+dbus-secret-service-keyring-store = { version = "1.1", features = ["crypto-rust"] }
 rfd = { version = "0.18.0", default-features = false, features = ["gtk3"] }
 
 [target.'cfg(any(target_os = "windows", target_os = "macos"))'.dependencies]
 rfd = { version = "0.18.0" }
 
 [target.'cfg(target_os = "macos")'.dependencies]
+apple-native-keyring-store = { version = "1.0.3", features = ["keychain"] }
 objc2 = "0.6.5"
 objc2-foundation = { version = "0.3.2", default-features = false, features = ["std", "NSString"] }
 objc2-app-kit = { version = "0.3.2", default-features = false, features = [
