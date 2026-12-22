@@ -67,6 +67,9 @@ and instruction bytes leaves the breakpoint gutter and stop marker intact.
 
 ![Disassembly with addresses and instruction bytes hidden](debugger-columns.png)
 
+[Symbol suggestions](symbol-suggestions.png) show the bank and address
+of each matching RGBDS label. Type a prefix in any letter case.
+
 Select an instruction and press **Shift+F2** to add a condition. Here
 the debugger checks line 123 and the low two bits of A.
 

@@ -95,6 +95,11 @@ TOUR = {
             "Hover over a paused line to see the hidden details.",
         ),
         (
+            "symbol-suggestions", "RGBDS symbols",
+            "Type part of a label in an address field. Check the bank and address "
+            "beside each match. Click a name or press Tab to complete it.",
+        ),
+        (
             "condition", "Breakpoint condition",
             "At $0224 this expression checks line 123 and the two low bits of A. It stops "
             "before the instruction changes the scroll register.",

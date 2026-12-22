@@ -124,8 +124,13 @@ pub(super) fn tour_with(mut screen: Desktop, mut take: impl FnMut(&mut Desktop, 
     screen.click("Profiler");
     screen.click("Timing");
     screen.click("Address or symbol");
-    for name in ["Scanline", "ScrollLayer.done"] {
-        screen.pass(vec![Event::Text(name.to_owned())]);
+    for (prefix, key) in [
+        ("scanl", egui::Key::Tab),
+        ("scrolllayer.d", egui::Key::ArrowDown),
+    ] {
+        screen.pass(vec![Event::Text(prefix.into())]);
+        screen.settle();
+        screen.key(key);
         screen.key(egui::Key::Enter);
     }
     screen.label("Next recording");
@@ -688,6 +693,19 @@ pub(super) fn compact_with(mut s: Desktop, mut take: impl FnMut(&mut Desktop, &s
             s.key(egui::Key::Escape);
         }
     }
+    s.size = vec2(920.0, 650.0);
+    s.settle();
+    s.shortcut(egui::Modifiers::COMMAND, egui::Key::G);
+    s.pass(vec![Event::Text("drawb".into())]);
+    s.settle();
+    s.key(egui::Key::ArrowDown);
+    s.key(egui::Key::ArrowDown);
+    s.single_line("DrawBalloon.column");
+    s.single_line("00:02A2");
+    take(&mut s, "symbol-suggestions");
+    s.key(egui::Key::Tab);
+    assert_eq!(s.app.goto_disasm_input, "DrawBalloon.column");
+    s.key(egui::Key::Enter);
     s.app.show_debugger = false;
     s.view = View::Tool(Panel::Sound);
     s.size = vec2(760.0, 510.0);

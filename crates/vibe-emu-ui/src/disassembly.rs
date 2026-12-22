@@ -93,11 +93,12 @@ impl VibeEmuApp {
             } else {
                 "Address or symbol"
             };
-            let response = ui.add(
-                crate::desktop::entry(&mut self.goto_disasm_input)
-                    .desired_width(width)
-                    .hint_text(hint)
-                    .font(egui::TextStyle::Monospace),
+            let response = crate::ui::symbol_input::entry(
+                ui,
+                &self.debugger_state,
+                &mut self.goto_disasm_input,
+                width,
+                hint,
             );
             if std::mem::take(&mut self.debugger_state.focus_address) {
                 desktop::focus_and_select(&response, &self.goto_disasm_input);

@@ -254,14 +254,14 @@ impl VibeEmuApp {
         });
         let invalid = ui
             .horizontal(|ui| {
-                let edit = ui
-                    .add(
-                        crate::desktop::entry(&mut self.add_breakpoint_input)
-                            .hint_text("Address or symbol")
-                            .desired_width(139.0)
-                            .font(egui::TextStyle::Monospace),
-                    )
-                    .on_hover_text("Hex address, bank:address, *:address or an RGBDS symbol");
+                let edit = crate::ui::symbol_input::entry(
+                    ui,
+                    &self.debugger_state,
+                    &mut self.add_breakpoint_input,
+                    139.0,
+                    "Address or symbol",
+                )
+                .on_hover_text("Hex address, bank:address, *:address or an RGBDS symbol");
                 let point = self
                     .debugger_state
                     .parse_breakpoint_input(&self.add_breakpoint_input, snapshot);
@@ -272,7 +272,7 @@ impl VibeEmuApp {
                     self.debugger_state.add_breakpoint(bp);
                     self.add_breakpoint_input.clear();
                 }
-                point.is_none()
+                point.is_none() && !edit.has_focus()
             })
             .inner;
         if invalid && !self.add_breakpoint_input.is_empty() {
