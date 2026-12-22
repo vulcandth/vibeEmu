@@ -417,7 +417,7 @@ impl Mmu {
         if self.dma_active()
             || self.hdma.active
             || self.gdma_active()
-            || self.serial.transfer_active()
+            || self.serial.needs_service()
         {
             return 0;
         }
