@@ -63,6 +63,10 @@ TOUR = {
             "Check the date and system for each slot. Undo load restores the previous machine and cartridge memory.",
         ),
         (
+            "achievements", "RetroAchievements",
+            "Filter by lock status or search for a challenge. This example uses a local sample set.",
+        ),
+        (
             "print-gallery", "Game Boy Printer",
             "Print from a compatible game. Mark favorites in the gallery, copy a picture or export a PNG.",
         ),

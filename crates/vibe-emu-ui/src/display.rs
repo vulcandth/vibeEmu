@@ -208,6 +208,7 @@ impl VibeEmuApp {
                 .fit_to_exact_size(size)
                 .sense(egui::Sense::click()),
         );
+        self.achievements.draw_notice(ui, response.rect);
         if self.paused
             && self
                 .debugger_state

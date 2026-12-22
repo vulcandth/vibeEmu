@@ -192,6 +192,7 @@ impl VibeEmuApp {
         self._audio_stream = None;
         // Release the old cartridge and save path even when the player stays open.
         if let Ok(mut gb) = self.gb.lock() {
+            self.achievements.detach(&self.emu_tx);
             **gb = GameBoy::default();
         }
         self.screen = Default::default();
@@ -235,6 +236,9 @@ impl VibeEmuApp {
             machine.set_watchpoints(self.watchpoints.points());
             self.ui_config.exceptions.install(&mut machine);
             self.console = Console::from_machine(&machine);
+            // Drop the old achievement mailbox under the machine lock.
+            // Even an in-flight sign-in can no longer see the new cartridge.
+            self.achievements.detach(&self.emu_tx);
             *gb = machine;
             self._audio_stream = audio::start_stream(
                 &mut gb,

@@ -67,6 +67,9 @@ pub(super) fn tour_with(mut screen: Desktop, mut take: impl FnMut(&mut Desktop, 
     screen.single_line("Status bar");
     screen.click("1×");
     assert_eq!(screen.app.ui_config.window_size, WindowSize::X1);
+    screen.click("Emulation");
+    screen.single_line("Achievements…");
+    screen.key(egui::Key::Escape);
     screen.click("Tools");
     take(&mut screen, "tools-menu");
     screen.single_line("Capture screenshot");
@@ -511,6 +514,50 @@ pub(super) fn tour_with(mut screen: Desktop, mut take: impl FnMut(&mut Desktop, 
     for name in ["Refresh", "Export PNG…", "Peripherals…", "Close"] {
         screen.single_line(name);
     }
+    screen.view = View::Achievements;
+    screen.size = vec2(418.0, 218.0);
+    screen.settle();
+    for name in [
+        "RetroAchievements",
+        "Username",
+        "Password",
+        "Remember me",
+        "Sign in",
+        "Create account",
+    ] {
+        screen.single_line(name);
+    }
+    take(&mut screen, "achievement-login");
+    screen.app.achievements.preview(
+        serde_json::from_str(include_str!(
+            "../../../vibe-emu-achievements/tests/fixtures/achievements.json"
+        ))
+        .unwrap(),
+    );
+    screen.size = vec2(460.0, 456.0);
+    screen.settle();
+    for name in [
+        "Cloudrise (sample set)",
+        "Sign out",
+        "2 of 6 unlocked",
+        "10 / 45 pts",
+        "3/5",
+    ] {
+        screen.single_line(name);
+    }
+    take(&mut screen, "achievements");
+    screen.click("Unlocked");
+    screen.single_line("Round trip");
+    screen.click("Locked");
+    screen.click("Find an achievement");
+    screen.pass(vec![Event::Text("lighthouse".into())]);
+    screen.settle();
+    screen.single_line("Light keeper");
+    screen.click("Sign out");
+    screen.size = vec2(334.0, 204.0);
+    screen.settle();
+    screen.single_line("Username");
+    screen.single_line("Create account");
     screen.view = View::About;
     screen.size = vec2(504.0, 390.0);
     screen.app.dispatch_action(&screen.ctx, Action::About);

@@ -465,6 +465,7 @@ pub enum Icon {
     Breakpoint,
     Events,
     Profile,
+    Trophy,
     Check,
     Save,
     Camera,
@@ -474,6 +475,12 @@ pub enum Icon {
 
 impl Icon {
     const SIZE: f32 = 16.0;
+
+    /// A decorative icon next to a label without a second click target.
+    pub fn show(self, ui: &mut Ui) {
+        let (rect, _) = ui.allocate_exact_size(egui::Vec2::splat(Self::SIZE), egui::Sense::hover());
+        self.paint(ui, rect, ui.visuals().text_color());
+    }
 
     pub fn atom(self) -> Atom<'static> {
         Atom::paint(egui::Vec2::splat(Self::SIZE), move |ui, args| {
@@ -630,6 +637,27 @@ impl Icon {
                     line(pt(1.0, y), pt(15.0, y), ui.visuals().window_stroke.color);
                     block([3.0, 9.0, 6.0][i], y - 2.0, 4.0, 4.0, c);
                 }
+            }
+            Self::Trophy => {
+                for x in [1.5, 14.5] {
+                    let side = if x < 8.0 { 4.5 } else { 11.5 };
+                    p.add(Shape::line(
+                        vec![pt(side, 3.5), pt(x, 3.5), pt(x, 6.0), pt(side, 8.0)],
+                        Stroke::new(1.25, amber),
+                    ));
+                }
+                polygon(
+                    vec![
+                        pt(3.5, 1.5),
+                        pt(12.5, 1.5),
+                        pt(11.5, 7.5),
+                        pt(8.0, 10.5),
+                        pt(4.5, 7.5),
+                    ],
+                    amber,
+                );
+                block(7.0, 9.0, 2.0, 4.0, amber);
+                block(4.0, 12.5, 8.0, 2.0, amber);
             }
             Self::Profile => {
                 block(1.0, 8.5, 3.8, 5.5, blue);
