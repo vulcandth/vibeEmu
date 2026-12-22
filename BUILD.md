@@ -467,42 +467,58 @@ change would start a new line such as `0.2.0`.
 
 ## Manual Release Binary Workflows (GitHub Actions)
 
-The repository includes manually triggered workflows for release binaries:
-
-- **Build Windows Release Binaries** (`.github/workflows/build-release-windows.yml`)
-- **Build Linux Release Binaries** (`.github/workflows/build-release-linux.yml`)
-- **Build macOS Release Binaries** (`.github/workflows/build-mac-release.yml`)
-- **Build All Release Binaries** (`.github/workflows/build-release-all.yml`)
+The **Build All Release Binaries** workflow runs the Windows, Linux and
+macOS desktop workflows. You can also run any of them separately.
+These jobs produce artifacts for review. Publishing a release is a separate step.
 
 ### Running a Single Platform Workflow
 
-1. Open the repository **Actions** tab.
-2. Select the platform workflow.
-3. Click **Run workflow**.
-4. Download artifacts from the workflow run summary.
+1. Open **Actions** and select a desktop build workflow.
+2. Select **Run workflow** and choose a branch or tag.
+3. For a test build, leave **App tag** empty. A branch build then uses
+   `<version>-dev.<run number>`. A tag build uses the checked-out app tag.
+4. For release packages from a branch, enter the intended tag. Use
+   `app-vX.Y.Z` or `app-vX.Y.Z-preview.N`. The numeric version must match
+   [the desktop crate](crates/vibe-emu-ui/Cargo.toml). Start preview numbers at 1.
+5. Run the workflow. Download the artifacts from the run summary.
+
+[The version script](scripts/desktop_release.py) sets `VIBEEMU_APP_VERSION`
+before Cargo compiles the player. Check the version in **About** or use
+`--version`. Publish the files from inside each artifact under the same tag.
+Mark previews as prereleases. Keep the asset names below so
+[Check for updates](docs/DESKTOP.md#check-for-updates) can identify desktop
+packages for the current operating system and processor.
+
+To verify a release against the public GitHub API from a supported desktop
+target, run the following network test. The regular test suite uses local
+release data.
+
+```sh
+cargo test --locked -p vibe-emu-ui --bin vibe-emu-ui public_desktop_feed -- --ignored --nocapture
+```
 
 ### Output Artifacts and Paths
 
-- **Windows**
-  - Targets: `x86_64-pc-windows-msvc`, `aarch64-pc-windows-msvc`
-  - Build output: `target/<target>/release/vibe-emu-ui.exe`
-  - Uploaded artifact: `vibeEmu-windows-<target>` as `dist/vibeEmu-windows-<target>.zip`
-    containing `vibeEmu.exe`, `LICENSE`, and `THIRD_PARTY_LICENSES.md`
-- **Linux**
-  - Targets: `x86_64-unknown-linux-gnu`, `aarch64-unknown-linux-gnu`
-  - ARM64 builds require the GitHub-hosted `ubuntu-24.04-arm` runner (public-repo ARM runner availability required)
-  - Build output: `target/<target>/release/vibe-emu-ui`
-  - Uploaded artifact: `vibeEmu-linux-<target>` as `dist/vibeEmu-linux-<target>.tar.gz`
-    containing `vibeEmu`, `LICENSE`, `THIRD_PARTY_LICENSES.md`, a desktop launcher
-    and hicolor icons. To install locally, place `vibeEmu` in a directory on
-    `PATH` such as `~/.local/bin` and merge the archive’s `share/` into
-    `~/.local/share/` (or `$XDG_DATA_HOME/` if set).
-- **macOS**
-  - Targets: `x86_64-apple-darwin`, `aarch64-apple-darwin` (combined into a universal app)
-  - Build output: `vibeEmu.app/Contents/MacOS/vibeEmu`
-  - Uploaded artifact: `vibeEmu-macos-universal` as `dist/macos/vibeEmu.app.zip`
-    with legal files embedded at
-    `vibeEmu.app/Contents/MacOS/{LICENSE,THIRD_PARTY_LICENSES.md}`
+| Platform | Targets | Files under `dist/` |
+| --- | --- | --- |
+| Windows | `x86_64-pc-windows-msvc`, `aarch64-pc-windows-msvc` | `vibeEmu-windows-<target>-setup.exe`, `vibeEmu-windows-<target>.zip` |
+| Linux | `x86_64-unknown-linux-gnu`, `aarch64-unknown-linux-gnu` | `vibeEmu-linux-<target>.deb`, `vibeEmu-linux-<target>.tar.gz` |
+| macOS | Universal Intel and Apple silicon | `macos/vibeEmu.dmg`, `macos/vibeEmu.app.zip` |
+
+- [Windows](.github/workflows/build-release-windows.yml) builds an
+  [Inno Setup](https://jrsoftware.org/inno-setup) installer from the portable
+  files. Both architectures have installation, upgrade and removal checks on
+  disposable runners. The EXE files have no publisher signature.
+- [Linux](.github/workflows/build-release-linux.yml) runs on Ubuntu 24.04
+  for both architectures. `dpkg-shlibdeps` determines the runtime requirements.
+  The workflow installs the DEB, checks the launcher and removes the package.
+  For a local install from the tarball, put `vibeEmu` in `~/.local/bin` on
+  your `PATH`. Merge `share/` into `${XDG_DATA_HOME:-$HOME/.local/share}`.
+- [macOS](.github/workflows/build-mac-release.yml) includes the icon and
+  license files in `vibeEmu.app/Contents/Resources/`. The workflow checks
+  the ad hoc signature and mounts the DMG to verify the application and
+  Applications shortcut. Public distribution still needs Developer ID
+  signing and notarization for Gatekeeper to recognize the publisher.
 
 ### Icon Updates for Release Packaging
 

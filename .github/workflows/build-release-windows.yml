@@ -2,7 +2,16 @@ name: Build Windows Release Binaries
 
 on:
   workflow_dispatch:
+    inputs:
+      app_tag:
+        description: "App tag, e.g. app-v0.0.1-preview.2 (leave blank for a development build)"
+        type: string
+        required: false
   workflow_call:
+    inputs:
+      app_tag:
+        type: string
+        required: false
 
 permissions:
   contents: read
@@ -18,6 +27,9 @@ jobs:
 
     steps:
       - uses: actions/checkout@v4
+      - uses: ./.github/actions/desktop-version
+        with:
+          app_tag: ${{ inputs.app_tag }}
 
       - name: Install Rust toolchain
         uses: dtolnay/rust-toolchain@stable
@@ -25,7 +37,7 @@ jobs:
           targets: ${{ matrix.target }}
 
       - name: Build release binary
-        run: cargo build --release -p vibe-emu-ui --target ${{ matrix.target }}
+        run: cargo build --locked --release -p vibe-emu-ui --target ${{ matrix.target }}
 
       - name: Prepare artifact folder
         shell: pwsh
@@ -42,7 +54,6 @@ jobs:
         shell: pwsh
         run: |
           $extract = Join-Path $env:RUNNER_TEMP "vibeEmu-windows-${{ matrix.target }}"
-          Remove-Item -Recurse -Force -ErrorAction SilentlyContinue $extract
           Expand-Archive "dist/vibeEmu-windows-${{ matrix.target }}.zip" -DestinationPath $extract
           foreach ($file in @("vibeEmu.exe", "LICENSE", "THIRD_PARTY_LICENSES.md")) {
             if (-not (Test-Path (Join-Path $extract $file))) {
@@ -50,10 +61,39 @@ jobs:
             }
           }
 
+      - name: Build per-user installer
+        shell: pwsh
+        run: ./packaging/windows/build-setup.ps1 -Target ${{ matrix.target }}
+
       - name: Upload artifact
         uses: actions/upload-artifact@v4
         with:
           name: vibeEmu-windows-${{ matrix.target }}
-          path: dist/vibeEmu-windows-${{ matrix.target }}.zip
+          path: |
+            dist/vibeEmu-windows-${{ matrix.target }}.zip
+            dist/vibeEmu-windows-${{ matrix.target }}-setup.exe
           if-no-files-found: error
           retention-days: 30
+
+  test-setup:
+    name: install-${{ matrix.target }}
+    needs: build-windows
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - runner: windows-latest
+            target: x86_64-pc-windows-msvc
+          - runner: windows-11-arm
+            target: aarch64-pc-windows-msvc
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          name: vibeEmu-windows-${{ matrix.target }}
+          path: dist
+      - name: Check install, reinstall and uninstall
+        shell: pwsh
+        run: ./packaging/windows/check-install.ps1 -Target ${{ matrix.target }}

@@ -2,7 +2,16 @@ name: Build macOS Release Binaries
 
 on:
   workflow_dispatch:
+    inputs:
+      app_tag:
+        description: "App tag, e.g. app-v0.0.1-preview.2 (leave blank for a development build)"
+        type: string
+        required: false
   workflow_call:
+    inputs:
+      app_tag:
+        type: string
+        required: false
 
 permissions:
   contents: read
@@ -13,6 +22,9 @@ jobs:
     runs-on: macos-latest
     steps:
       - uses: actions/checkout@v4
+      - uses: ./.github/actions/desktop-version
+        with:
+          app_tag: ${{ inputs.app_tag }}
 
       - name: Install Rust toolchain
         uses: dtolnay/rust-toolchain@stable
@@ -38,23 +50,10 @@ jobs:
           restore-keys: macos-target-release-
 
       - name: Build release (x86_64)
-        run: cargo build --release -p vibe-emu-ui --target x86_64-apple-darwin
+        run: cargo build --locked --release -p vibe-emu-ui --target x86_64-apple-darwin
 
       - name: Build release (arm64)
-        run: cargo build --release -p vibe-emu-ui --target aarch64-apple-darwin
-
-      - name: Read UI version
-        id: version
-        shell: bash
-        run: |
-          version=$(grep '^version = ' crates/vibe-emu-ui/Cargo.toml | head -1 | cut -d '"' -f 2)
-          if [ -z "$version" ]; then
-            echo "Failed to read vibe-emu-ui version" >&2
-            exit 1
-          fi
-          build_version="${version}.${GITHUB_RUN_NUMBER}"
-          echo "ui_version=$version" >> "$GITHUB_OUTPUT"
-          echo "bundle_version=$build_version" >> "$GITHUB_OUTPUT"
+        run: cargo build --locked --release -p vibe-emu-ui --target aarch64-apple-darwin
 
       - name: Create app bundle
         run: |
@@ -64,8 +63,8 @@ jobs:
             target/x86_64-apple-darwin/release/vibe-emu-ui \
             target/aarch64-apple-darwin/release/vibe-emu-ui \
             -output vibeEmu.app/Contents/MacOS/vibeEmu
-          cp "$release/LICENSE" vibeEmu.app/Contents/MacOS/LICENSE
-          cp "$release/THIRD_PARTY_LICENSES.md" vibeEmu.app/Contents/MacOS/THIRD_PARTY_LICENSES.md
+          cp "$release/LICENSE" vibeEmu.app/Contents/Resources/LICENSE
+          cp "$release/THIRD_PARTY_LICENSES.md" vibeEmu.app/Contents/Resources/THIRD_PARTY_LICENSES.md
 
           mkdir -p /tmp/iconset.iconset
           cp gfx/vibeEmu_512px.png /tmp/iconset.iconset/icon_512x512.png
@@ -103,9 +102,9 @@ jobs:
             <key>CFBundlePackageType</key>
             <string>APPL</string>
             <key>CFBundleShortVersionString</key>
-            <string>${{ steps.version.outputs.ui_version }}</string>
+            <string>$VIBEEMU_VERSION_NUMBER</string>
             <key>CFBundleVersion</key>
-            <string>${{ steps.version.outputs.bundle_version }}</string>
+            <string>$GITHUB_RUN_NUMBER</string>
             <key>LSMinimumSystemVersion</key>
             <string>10.13</string>
           </dict>
@@ -113,6 +112,9 @@ jobs:
           PLIST
 
           chmod +x vibeEmu.app/Contents/MacOS/vibeEmu
+          # Seal the final universal bundle locally. No Developer ID is configured.
+          codesign --force --sign - --timestamp=none vibeEmu.app
+          codesign --verify --strict vibeEmu.app
 
       - name: Verify universal binary, application identity and Dock icon
         run: |
@@ -134,13 +136,18 @@ jobs:
         run: |
           unzip -l dist/macos/vibeEmu.app.zip | grep -F "vibeEmu.app/Contents/MacOS/vibeEmu"
           unzip -l dist/macos/vibeEmu.app.zip | grep -F "vibeEmu.app/Contents/Resources/vibeEmu.icns"
-          unzip -l dist/macos/vibeEmu.app.zip | grep -F "vibeEmu.app/Contents/MacOS/LICENSE"
-          unzip -l dist/macos/vibeEmu.app.zip | grep -F "vibeEmu.app/Contents/MacOS/THIRD_PARTY_LICENSES.md"
-          
+          unzip -l dist/macos/vibeEmu.app.zip | grep -F "vibeEmu.app/Contents/Resources/LICENSE"
+          unzip -l dist/macos/vibeEmu.app.zip | grep -F "vibeEmu.app/Contents/Resources/THIRD_PARTY_LICENSES.md"
+
+      - name: Create and verify disk image
+        run: bash packaging/macos/build-dmg.sh
+
       - name: Upload artifact
         uses: actions/upload-artifact@v4
         with:
           name: vibeEmu-macos-universal
-          path: dist/macos/vibeEmu.app.zip
+          path: |
+            dist/macos/vibeEmu.app.zip
+            dist/macos/vibeEmu.dmg
           if-no-files-found: error
           retention-days: 30

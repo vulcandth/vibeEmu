@@ -2,6 +2,11 @@ name: Build All Release Binaries
 
 on:
   workflow_dispatch:
+    inputs:
+      app_tag:
+        description: "App tag, e.g. app-v0.0.1-preview.2 (leave blank for a development build)"
+        type: string
+        required: false
 
 permissions:
   contents: read
@@ -9,9 +14,15 @@ permissions:
 jobs:
   windows:
     uses: ./.github/workflows/build-release-windows.yml
+    with:
+      app_tag: ${{ inputs.app_tag }}
 
   linux:
     uses: ./.github/workflows/build-release-linux.yml
+    with:
+      app_tag: ${{ inputs.app_tag }}
 
   macos:
     uses: ./.github/workflows/build-mac-release.yml
+    with:
+      app_tag: ${{ inputs.app_tag }}
