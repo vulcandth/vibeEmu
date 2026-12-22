@@ -44,6 +44,7 @@
 <li class="level-3"><a href="#touch-controls">Touch controls</a></li>
 <li class="level-3"><a href="#android-keyboard-and-gamepad">Android keyboard and gamepad</a></li>
 <li class="level-3"><a href="#pause-and-speed">Pause and speed</a></li>
+<li class="level-3"><a href="#retroachievements">RetroAchievements</a></li>
 <li class="level-2"><a href="#hardware-and-startup">Hardware and startup</a></li>
 <li class="level-3"><a href="#models">Models</a></li>
 <li class="level-3"><a href="#boot-roms">Boot ROMs</a></li>
@@ -301,6 +302,57 @@ On Android, tap the fast-forward button to switch speeds or hold it for a short 
 Point to <strong>FPS</strong> to see the measured speed.
 The count includes emulated frames between screen updates.
 At altered speeds, the player mutes output while the sound hardware continues to run.</p>
+<h3 id="retroachievements">RetroAchievements<a class="permalink" href="#retroachievements" aria-label="Link to RetroAchievements">#</a></h3>
+<p>The desktop and Android players support <a href="https://retroachievements.org/">RetroAchievements</a> in Casual mode.
+You can use save states, the debugger and fast-forward.
+The players do not submit leaderboard scores or support Hardcore mode.
+RetroArch has its own achievement settings.</p>
+<p>While you are signed in, vibeEmu sends the service a hash of each ROM you open, game status and unlocks.
+The ROM stays on your device.</p>
+<ol>
+<li>Open a game.</li>
+<li>On desktop, select <strong>Emulation → Achievements</strong>. On Android, tap <strong>Pause → Achievements</strong>.</li>
+<li>Enter your RetroAchievements username and password.</li>
+<li>To stay signed in after you close the app, select <strong>Remember me</strong>.</li>
+<li>Select <strong>Sign in</strong>.</li>
+<li>Check the game title before you play.</li>
+</ol>
+<p>By default, the session ends when you quit the player.
+<strong>Remember me</strong> stores your username and a login token.
+The player never saves your password.
+Windows Credential Manager, macOS Keychain or Linux Secret Service protects the desktop record.
+Android uses an Android Keystore key.
+If the token expires, sign in again.</p>
+<p>Open <strong>Achievements</strong> to see each challenge.
+Select <strong>Locked</strong> or <strong>Unlocked</strong> to filter the list.
+Use <strong>Find an achievement</strong> to search titles and descriptions.
+A notice appears over the game when you earn an achievement.
+<a href="#save-states">Save states</a> can restore unfinished attempts.
+Earned achievements stay unlocked.</p>
+<div class="table" role="region" aria-label="Reference table" tabindex="0"><table>
+<thead>
+<tr>
+<th>Status</th>
+<th>Action</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><strong>No achievement set found</strong></td>
+<td>Check <strong>Supported Game Files</strong> on the game's RetroAchievements page. Check the region, revision and patches.</td>
+</tr>
+<tr>
+<td><strong>Waiting to sync</strong></td>
+<td>Keep the game open and stay signed in until the connection returns. Pending submissions exist only in memory.</td>
+</tr>
+<tr>
+<td><strong>Unsupported</strong></td>
+<td>The current client cannot evaluate this challenge.</td>
+</tr>
+</tbody>
+</table></div>
+<p>Select <strong>Sign out</strong> in <strong>Achievements</strong> to remove the token.
+On Android, you can also open <strong>Achievements</strong> from the library.</p>
 <h2 id="hardware-and-startup">Hardware and startup<a class="permalink" href="#hardware-and-startup" aria-label="Link to Hardware and startup">#</a></h2>
 <p>The model selects the emulated hardware.
 The boot ROM initializes it before the game starts.
@@ -514,6 +566,9 @@ If either operation fails, the game stays in its current state.
 Recovery survives a restart. The next successful load replaces it.</p>
 <p>Time in storage does not advance the clock in a state.
 The state does not contain the ROM, host paths, external devices or debugger settings.</p>
+<p>When <a href="#retroachievements">RetroAchievements</a> is active, a state includes progress on unfinished challenges.
+<strong>Undo load</strong> also restores the previous counters.
+A state without matching progress starts a new attempt.</p>
 <h3 id="state-selection">State selection<a class="permalink" href="#state-selection" aria-label="Link to State selection">#</a></h3>
 <p>The ROM bytes, hardware revision, boot image and Super Game Boy mode must match.
 A different filename alone does not change the desktop slots.
@@ -553,10 +608,13 @@ The entire file can contain up to 16 MiB.</p>
 <tr>
 <td>44</td>
 <td>Variable</td>
-<td>Machine state and identity data</td>
+<td>Machine state, identity data and optional player data</td>
 </tr>
 </tbody>
 </table></div>
+<p>The optional <code>frontend</code> field holds up to 1 MiB of bytes before JSON encoding.
+Achievement records contain <code>VRA</code>, the version byte <code>01</code>, a 32-bit game ID in little-endian order and the rcheevos runtime data.
+The player keeps sign-in information separate from save states.</p>
 <p>The loader checks the checksum, sizes, game identity and device state before it replaces the machine.
 See the <a href="https://github.com/vulcandth/vibeEmu/blob/main/crates/vibe-emu-core/src/save_state.rs">state codec</a> and <a href="https://github.com/vulcandth/vibeEmu/blob/main/crates/vibe-emu-core/src/state_store.rs">slot storage</a>.</p>
 <h2 id="serial-devices">Serial devices<a class="permalink" href="#serial-devices" aria-label="Link to Serial devices">#</a></h2>
@@ -1605,6 +1663,7 @@ Use the <a href="#mobile-adapter-gb">service operator's settings</a> for a remot
 </tbody>
 </table></div>
 <p>The profile contains <code>ui.toml</code>, <code>keybinds.toml</code>, <code>states/</code> and <code>crashes/</code>.
+An empty <code>retroachievements.enabled</code> file tells the player to check the system credential store for a <a href="#retroachievements">saved sign-in</a>.
 The game folder normally contains the battery save, the symbol file and <code>screenshots/</code>.</p>
 <p>On Linux, <code>XDG_CONFIG_HOME</code> selects the configuration root.
 <code>XDG_DATA_HOME</code> selects the data root for <code>mobile.config</code>.

@@ -41,6 +41,7 @@
 <li class="level-2"><a href="#hardware-and-boot-roms">Hardware and boot ROMs</a></li>
 <li class="level-2"><a href="#moving-saves-between-emulators">Moving saves between emulators</a></li>
 <li class="level-2"><a href="#headless-runs">Headless runs</a></li>
+<li class="level-2"><a href="#retroachievements">RetroAchievements</a></li>
 <li class="level-2"><a href="#game-boy-printer">Game Boy Printer</a></li>
 <li class="level-2"><a href="#network-link-cable">Network link cable</a></li>
 <li class="level-2"><a href="#four-player-adapter">Four Player Adapter</a></li>
@@ -241,6 +242,42 @@ state if you want to retain both.</p>
 <p>The default is 600 frames. <code>--seconds</code> takes precedence over <code>--frames</code> and
 rounds up to a whole frame. See <code>cargo run -p vibe-emu-ui -- --help</code> for all
 options.</p>
+<h2 id="retroachievements">RetroAchievements<a class="permalink" href="#retroachievements" aria-label="Link to RetroAchievements">#</a></h2>
+<ol>
+<li>Open a game. To start at the first instruction, open it with <code>--debug</code>.</li>
+<li>Choose <strong>Emulation → Achievements</strong>.</li>
+<li>Enter your <a href="https://retroachievements.org/">RetroAchievements</a> username and password.</li>
+<li>To stay signed in after you quit, select <strong>Remember me</strong>.</li>
+<li>Choose <strong>Sign in</strong>. Check the game title before you play.</li>
+</ol>
+<p>While signed in, the player sends each game's ROM hash, gameplay status
+and unlocks to RetroAchievements. The ROM stays on your computer.
+You can close the window while you play.</p>
+<p>By default, you stay signed in until you quit vibeEmu. <strong>Remember me</strong>
+stores your username and a login token in Windows Credential Manager,
+macOS Keychain or a Linux Secret Service. The player never saves your
+password. If the token expires, sign in again.</p>
+<p>To remove the sign-in, choose <strong>Emulation → Achievements → Sign out</strong>.
+You can do this before you open another game.</p>
+<p><a class="photo" href="../screens/achievements.png" aria-label="Enlarge image. RetroAchievements list with a local sample set"><img src="../screens/achievements.png" alt="RetroAchievements list with a local sample set" width="460" height="456" loading="lazy"><span><svg class="icon" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 4H4v5M15 4h5v5M4 15v5h5M20 15v5h-5"/></svg></span></a></p>
+<p>Choose <strong>Locked</strong> to see unfinished challenges. Search by title or
+description. Some challenges show a counter. An unlock appears over
+the picture for a few seconds. The example above uses simulated data.</p>
+<p>The player supports <a href="https://docs.retroachievements.org/general/glossary#casual">Casual mode</a>.
+You can use fast-forward, <a href="../saves/#achievement-progress">save states</a>
+and the debugger. <strong>Load</strong> and <strong>Undo load</strong> restore unfinished attempts.
+Restarting the game or loading a state without progress starts a new attempt.
+Earned achievements stay unlocked. Hardcore mode and leaderboard submissions
+are unavailable.</p>
+<ul>
+<li><strong>No achievement set found</strong> — Check <strong>Supported Game Files</strong> on the
+  game's RetroAchievements page. Different regions, revisions and patches
+  can have different hashes.</li>
+<li><strong>Waiting to sync</strong> — Keep the game open and signed in until the
+  connection returns. Pending unlocks exist only in memory.</li>
+<li><strong>Unsupported</strong> — The current runtime cannot evaluate this challenge.</li>
+</ul>
+<p><a href="../android/#retroachievements">Android setup</a> · <a href="../libretro/#achievements-and-other-devices">RetroArch setup</a></p>
 <h2 id="game-boy-printer">Game Boy Printer<a class="permalink" href="#game-boy-printer" aria-label="Link to Game Boy Printer">#</a></h2>
 <ol>
 <li>Open <strong>Tools → Peripherals</strong> and choose <strong>Game Boy Printer</strong>.</li>

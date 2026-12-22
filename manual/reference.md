@@ -118,6 +118,7 @@ Use the [service operator's settings](#mobile-adapter-gb) for a remote relay.
 | Linux | `~/.config/vibeemu` |
 
 The profile contains `ui.toml`, `keybinds.toml`, `states/` and `crashes/`.
+An empty `retroachievements.enabled` file tells the player to check the system credential store for a [saved sign-in](#retroachievements).
 The game folder normally contains the battery save, the symbol file and `screenshots/`.
 
 On Linux, `XDG_CONFIG_HOME` selects the configuration root.

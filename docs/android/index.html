@@ -43,6 +43,7 @@
 <li class="level-2"><a href="#keep-or-move-your-progress">Keep or move your progress</a></li>
 <li class="level-2"><a href="#hardware-and-startup">Hardware and startup</a></li>
 <li class="level-2"><a href="#picture-sound-and-screenshots">Picture, sound and screenshots</a></li>
+<li class="level-2"><a href="#retroachievements">RetroAchievements</a></li>
 <li class="level-2"><a href="#game-boy-printer">Game Boy Printer</a></li>
 <li class="level-2"><a href="#network-link-cable">Network link cable</a></li>
 <li class="level-2"><a href="#four-player-adapter">Four Player Adapter</a></li>
@@ -194,6 +195,34 @@ pixels, include a 256 × 224 border when available, or apply the current
 display filter at 4×. <strong>Save image</strong> writes a file, <strong>Copy</strong> puts the
 image on the clipboard and <strong>Share</strong> opens Android’s chooser.</p>
 <div class="phone-shots"><figure><a class="photo" href="../screens/android-capture.png" aria-label="Enlarge image. Screenshot options"><img src="../screens/android-capture.png" alt="Screenshot options" width="1080" height="2400" loading="lazy"><span><svg class="icon" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 4H4v5M15 4h5v5M4 15v5h5M20 15v5h-5"/></svg></span></a><figcaption>Screenshot options</figcaption></figure></div>
+<h2 id="retroachievements">RetroAchievements<a class="permalink" href="#retroachievements" aria-label="Link to RetroAchievements">#</a></h2>
+<ol>
+<li>Open a game. Pause it and tap <strong>Achievements</strong>.</li>
+<li>Enter your <a href="https://retroachievements.org/">RetroAchievements</a> username and password.</li>
+<li>To stay signed in after you quit, select <strong>Remember me</strong>.</li>
+<li>Tap <strong>Sign in</strong>. Check the game title and the list of challenges.</li>
+<li>Go back and tap <strong>Resume</strong>.</li>
+</ol>
+<p><a class="inspect" href="../screens/android-achievements.png">RetroAchievements sign-in</a> ·
+<a class="inspect" href="../screens/android-achievement-list.png">Sample achievement list</a></p>
+<p>While signed in, the player sends each game's ROM hash, gameplay status
+and unlocks to RetroAchievements. The ROM stays on your device.</p>
+<p>By default, the player keeps your sign-in in memory until the app closes.
+<strong>Remember me</strong> saves your username and a login token with Android Keystore
+protection. The player never saves your password. If the token expires, sign
+in again. To remove the sign-in, open <strong>Achievements</strong> from the library
+or pause menu and tap <strong>Sign out</strong>.</p>
+<p>An unlock appears briefly over the game. To check your progress, return
+to <strong>Pause → Achievements</strong>. Tap <strong>Locked</strong> or <strong>Unlocked</strong> to filter the
+list. Tap the search icon to find a title or description.</p>
+<p>The player uses <a href="https://docs.retroachievements.org/general/glossary#casual">Casual mode</a>.
+<a href="../saves/#achievement-progress">Save states</a> include progress on
+unfinished challenges. A restart or a state without this data starts
+a new attempt. Earned achievements stay unlocked.
+If you see <strong>Waiting to sync</strong>, keep the app in the foreground and
+the game open until the connection returns. Pending unlocks are lost
+when you sign out.</p>
+<p><a href="../technical/#retroachievements">Supported games and status messages</a></p>
 <h2 id="game-boy-printer">Game Boy Printer<a class="permalink" href="#game-boy-printer" aria-label="Link to Game Boy Printer">#</a></h2>
 <ol>
 <li>Tap the printer in the library or open <strong>Print gallery</strong> from the game

@@ -77,7 +77,7 @@ def check(repo, documents):
     manual = documents["manual/index.html"]
     assert {"desktop", "android", "save-a-game"} <= started.ids
     required = {
-        "desktop-controls", "android-library", "models", "save-states", "game-boy-printer",
+        "desktop-controls", "android-library", "models", "retroachievements", "save-states", "game-boy-printer",
         "network-link-cable", "four-player-adapter", "mobile-adapter-gb", "execution-commands", "addresses-and-symbols", "breakpoint-conditions",
         "watchpoints", "event-viewer", "timing-intervals", "video-memory", "sound-viewer",
         "command-line", "state-file-format", "troubleshooting", "technical-terms",

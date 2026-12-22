@@ -39,6 +39,7 @@
             <p class="empty" role="status" hidden>No matching topics</p>
             <ul class="topics"><li class="level-2"><a href="#save-load-and-undo">Save, load and undo</a></li>
 <li class="level-2"><a href="#finding-compatible-states">Finding compatible states</a></li>
+<li class="level-2"><a href="#achievement-progress">Achievement progress</a></li>
 <li class="level-2"><a href="#android-startup">Android startup</a></li>
 <li class="level-2"><a href="#format-and-storage">Format and storage</a></li>
 <li class="level-2"><a href="#screenshots">Screenshots</a></li>
@@ -112,6 +113,15 @@ differs, the slot names the hardware it needs. Switch to that revision
 and reload the game to try again. An unavailable slot is still occupied.
 Loading restores the saved frame. The next frames use your current
 monochrome palette.</p>
+<h2 id="achievement-progress">Achievement progress<a class="permalink" href="#achievement-progress" aria-label="Link to Achievement progress">#</a></h2>
+<p>While <a href="../technical/#retroachievements">RetroAchievements</a> tracks the game,
+the players save partial challenge progress with each checkpoint.
+For example, if a challenge counts ten items, a state made at six
+items restores the counter to six. <strong>Undo load</strong> restores the previous
+counter. A state without matching progress starts a new attempt.</p>
+<p>A load cannot remove an earned achievement. Pending network submissions
+exist only in memory. Wait for them to sync before you close the game.
+Loading a state on its own cannot sign you in.</p>
 <h2 id="android-startup">Android startup<a class="permalink" href="#android-startup" aria-label="Link to Android startup">#</a></h2>
 <p><strong>Resume saved game</strong> suggests the newest compatible Quick or numbered
 save. Same-second ties favor Quick, then the lowest slot number. You can
@@ -133,6 +143,10 @@ Resuming an older state also restores its older battery data.</p>
 eight bytes <code>VIBESTAT</code>, a little-endian 32-bit version and a 32-byte SHA-256
 digest of the following JSON payload. The loader checks the header, checksum,
 array lengths, hardware state and game identity before installing the machine.</p>
+<p>The optional <code>frontend</code> byte array holds up to 1 MiB before JSON encoding.
+For RetroAchievements, it contains <code>VRA</code>, a version byte of 1, the
+little-endian 32-bit game ID and the rcheevos runtime record. The player
+stores no username, password or sign-in token in this record.</p>
 <p>The core writes private slots to a temporary file in the same directory,
 syncs the file and atomically replaces the destination. On Unix it also syncs
 the directory. An Android document provider controls the durability of an

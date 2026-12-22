@@ -81,6 +81,10 @@ Recovery survives a restart. The next successful load replaces it.
 Time in storage does not advance the clock in a state.
 The state does not contain the ROM, host paths, external devices or debugger settings.
 
+When [RetroAchievements](#retroachievements) is active, a state includes progress on unfinished challenges.
+**Undo load** also restores the previous counters.
+A state without matching progress starts a new attempt.
+
 ### State selection
 
 The ROM bytes, hardware revision, boot image and Super Game Boy mode must match.
@@ -103,7 +107,11 @@ The entire file can contain up to 16 MiB.
 | 0 | 8 | ASCII signature `VIBESTAT` |
 | 8 | 4 | Unsigned version number, least significant byte first |
 | 12 | 32 | SHA-256 digest of the payload |
-| 44 | Variable | Machine state and identity data |
+| 44 | Variable | Machine state, identity data and optional player data |
+
+The optional `frontend` field holds up to 1 MiB of bytes before JSON encoding.
+Achievement records contain `VRA`, the version byte `01`, a 32-bit game ID in little-endian order and the rcheevos runtime data.
+The player keeps sign-in information separate from save states.
 
 The loader checks the checksum, sizes, game identity and device state before it replaces the machine.
 See the [state codec](../crates/vibe-emu-core/src/save_state.rs) and [slot storage](../crates/vibe-emu-core/src/state_store.rs).

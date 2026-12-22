@@ -115,3 +115,43 @@ The desktop status bar shows the target speed.
 Point to **FPS** to see the measured speed.
 The count includes emulated frames between screen updates.
 At altered speeds, the player mutes output while the sound hardware continues to run.
+
+### RetroAchievements
+
+The desktop and Android players support [RetroAchievements](https://retroachievements.org/) in Casual mode.
+You can use save states, the debugger and fast-forward.
+The players do not submit leaderboard scores or support Hardcore mode.
+RetroArch has its own achievement settings.
+
+While you are signed in, vibeEmu sends the service a hash of each ROM you open, game status and unlocks.
+The ROM stays on your device.
+
+1. Open a game.
+2. On desktop, select **Emulation → Achievements**. On Android, tap **Pause → Achievements**.
+3. Enter your RetroAchievements username and password.
+4. To stay signed in after you close the app, select **Remember me**.
+5. Select **Sign in**.
+6. Check the game title before you play.
+
+By default, the session ends when you quit the player.
+**Remember me** stores your username and a login token.
+The player never saves your password.
+Windows Credential Manager, macOS Keychain or Linux Secret Service protects the desktop record.
+Android uses an Android Keystore key.
+If the token expires, sign in again.
+
+Open **Achievements** to see each challenge.
+Select **Locked** or **Unlocked** to filter the list.
+Use **Find an achievement** to search titles and descriptions.
+A notice appears over the game when you earn an achievement.
+[Save states](#save-states) can restore unfinished attempts.
+Earned achievements stay unlocked.
+
+| Status | Action |
+| --- | --- |
+| **No achievement set found** | Check **Supported Game Files** on the game's RetroAchievements page. Check the region, revision and patches. |
+| **Waiting to sync** | Keep the game open and stay signed in until the connection returns. Pending submissions exist only in memory. |
+| **Unsupported** | The current client cannot evaluate this challenge. |
+
+Select **Sign out** in **Achievements** to remove the token.
+On Android, you can also open **Achievements** from the library.

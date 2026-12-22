@@ -87,6 +87,11 @@ TOUR = {
         ("save-states-android-menu", "Android menu", "Quick actions in the Android pause menu"),
         ("save-states-android-resume", "Resume", "Resume options on Android"),
     ],
+    "Achievements": [
+        ("achievements", "Desktop", "A sample set with unlocked achievements and progress counters"),
+        ("android-achievement-list", "Android", "A sample achievement set with search and status filters"),
+        ("android-achievements", "Sign in", "The RetroAchievements sign-in form with Remember me off"),
+    ],
     "Printer": [
         ("print-gallery", "Desktop", "Favorite postcards and PNG export in the print gallery"),
         ("android-prints", "Android", "The Android print gallery with one postcard marked as a favorite"),
@@ -331,6 +336,21 @@ NOTES = {
         "Resuming a game",
         "Choose whether to resume a save state or start the game from the beginning.",
         "Startup options", "saves/#android-startup",
+    ),
+    "achievements": (
+        "RetroAchievements",
+        "Track Casual achievements on desktop and Android. Filter by title or unlock status. This example uses a sample set.",
+        "Supported features", "manual/#retroachievements",
+    ),
+    "android-achievement-list": (
+        "Search the list",
+        "Tap Locked to see which challenges remain. Search by title or description. The counters in this sample show partial progress.",
+        "Check your progress", "manual/#retroachievements",
+    ),
+    "android-achievements": (
+        "Sign in on Android",
+        "Open Achievements from the pause menu. Choose Remember me to stay signed in after you close the app.",
+        "Sign in and manage your account", "manual/#retroachievements",
     ),
     "print-gallery": (
         "Game Boy Printer",
