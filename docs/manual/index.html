@@ -890,8 +890,42 @@ Use the same base name, such as <code>game.sym</code> and <code>game.gb</code>.
 The following linker command creates both files from <code>game.o</code>.</p>
 <pre><code class="language-sh">rgblink -n game.sym -o game.gb game.o
 </code></pre>
-<p>After a rebuild, select <strong>Debug → Reload symbols</strong>.
-The debugger can set a breakpoint in an inactive ROM bank.
+<p>After a rebuild, select <strong>Debug → Reload symbols</strong>.</p>
+<p>Type the start of a label in Disassembly, Memory, Breakpoints, Watchpoints or <strong>Profiler → Timing</strong>.
+<a href="../debugger/#find-a-symbol">Symbol suggestions</a> show the bank and address of each match.
+For example, <code>drawb</code> finds <code>DrawBalloon</code> and <code>DrawBalloon.column</code> in the demo ROM.</p>
+<div class="table" role="region" aria-label="Reference table" tabindex="0"><table>
+<thead>
+<tr>
+<th>Key or action</th>
+<th>Result</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Up or Down</td>
+<td>Select a label.</td>
+</tr>
+<tr>
+<td>Tab or click a label</td>
+<td>Insert the label with its original spelling.</td>
+</tr>
+<tr>
+<td>Enter</td>
+<td>Use the selected label or submit the text in the field.</td>
+</tr>
+<tr>
+<td>Escape</td>
+<td>Close the list and keep the text.</td>
+</tr>
+</tbody>
+</table></div>
+<p>RGBDS distinguishes upper and lower case.
+The debugger accepts a different case for a complete name if only one label matches.
+If two names differ only in case, select one from the list or type its exact spelling.
+An exact label takes priority over an address or register name.
+Use <code>$CAFE</code> for the address if the file contains a label named <code>CAFE</code>.</p>
+<p>The debugger can set a breakpoint in an inactive ROM bank.
 Memory and Disassembly show only the active mapping.</p>
 <p><a href="https://rgbds.gbdev.io/docs/v1.0.4/rgblink.1">RGBLINK with <code>-w</code></a> places all 8 KiB of work RAM in WRAM0.
 For addresses <code>$D000</code> through <code>$DFFF</code>, vibeEmu accepts bank <code>00</code> symbols when physical bank <code>01</code> is active.

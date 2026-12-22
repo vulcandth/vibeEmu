@@ -118,6 +118,24 @@ rgblink -n game.sym -o game.gb game.o
 ```
 
 After a rebuild, select **Debug → Reload symbols**.
+
+Type the start of a label in Disassembly, Memory, Breakpoints, Watchpoints or **Profiler → Timing**.
+[Symbol suggestions](../debugger/#find-a-symbol) show the bank and address of each match.
+For example, `drawb` finds `DrawBalloon` and `DrawBalloon.column` in the demo ROM.
+
+| Key or action | Result |
+| --- | --- |
+| Up or Down | Select a label. |
+| Tab or click a label | Insert the label with its original spelling. |
+| Enter | Use the selected label or submit the text in the field. |
+| Escape | Close the list and keep the text. |
+
+RGBDS distinguishes upper and lower case.
+The debugger accepts a different case for a complete name if only one label matches.
+If two names differ only in case, select one from the list or type its exact spelling.
+An exact label takes priority over an address or register name.
+Use `$CAFE` for the address if the file contains a label named `CAFE`.
+
 The debugger can set a breakpoint in an inactive ROM bank.
 Memory and Disassembly show only the active mapping.
 

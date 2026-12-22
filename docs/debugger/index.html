@@ -50,6 +50,8 @@
 <li class="level-2"><a href="#measure-a-routine">Measure a routine</a></li>
 <li class="level-3"><a href="#how-to-read-the-numbers">How to read the numbers</a></li>
 <li class="level-2"><a href="#inspect-or-change-the-machine">Inspect or change the machine</a></li>
+<li class="level-3"><a href="#find-a-symbol">Find a symbol</a></li>
+<li class="level-3"><a href="#edit-a-byte">Edit a byte</a></li>
 <li class="level-3"><a href="#inspect-a-range">Inspect a range</a></li>
 <li class="level-3"><a href="#what-a-step-does">What a step does</a></li>
 <li class="level-3"><a href="#check-the-debugger-against-bgb">Check the debugger against BGB</a></li>
@@ -359,10 +361,26 @@ sort order. <strong>Back</strong> restores your selection, filter and tree expan
   the instruction counts and interval timings alongside the tree.</li>
 </ul>
 <h2 id="inspect-or-change-the-machine">Inspect or change the machine<a class="permalink" href="#inspect-or-change-the-machine" aria-label="Link to Inspect or change the machine">#</a></h2>
-<p>The address fields accept RGBDS symbols and hexadecimal addresses.
-After a rebuild, use <strong>Debug → Reload symbols</strong>. In <strong>Memory</strong>, select a
-byte, then <strong>Watch</strong> to prepare a write watchpoint. Adjust the range or
-access type in Watchpoints. To experiment with the byte itself, pause,
+<h3 id="find-a-symbol">Find a symbol<a class="permalink" href="#find-a-symbol" aria-label="Link to Find a symbol">#</a></h3>
+<p>After a rebuild, use <strong>Debug → Reload symbols</strong>. Type the start of a
+label in Disassembly, Memory, Breakpoints, Watchpoints or <strong>Profiler →
+Timing</strong>. For example, <code>drawb</code> lists <code>DrawBalloon</code> and its local labels.
+Each row shows the bank and address.</p>
+<p><a class="photo" href="../screens/symbol-suggestions.png" aria-label="Enlarge image. Matching RGBDS names and their addresses"><img src="../screens/symbol-suggestions.png" alt="Matching RGBDS names and their addresses" width="920" height="650" loading="lazy"><span><svg class="icon" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 4H4v5M15 4h5v5M4 15v5h5M20 15v5h-5"/></svg></span></a></p>
+<ul>
+<li>Use <strong>↑</strong> or <strong>↓</strong> to select a row. <strong>Enter</strong> uses it immediately.</li>
+<li>Click a row or press <strong>Tab</strong> to complete the name without submitting it.</li>
+<li>Press <strong>Escape</strong> to close the list and keep the text.</li>
+</ul>
+<p>RGBDS distinguishes case. If <code>UpdateSound</code> is the only matching name,
+you can type <code>updatesound</code> and press <strong>Enter</strong>. If the file also defines
+<code>UpdateSOUND</code>, choose a row or type the exact name. An exact spelling
+takes priority over a hex address or I/O name. Use <code>$CAFE</code> for the
+address when <code>CAFE</code> is a label.</p>
+<h3 id="edit-a-byte">Edit a byte<a class="permalink" href="#edit-a-byte" aria-label="Link to Edit a byte">#</a></h3>
+<p>In <strong>Memory</strong>, select a byte, then <strong>Watch</strong> to prepare a write
+watchpoint. Adjust the range or access type in Watchpoints.
+To experiment with the byte itself, pause,
 double-click it and enter the new value. Enter applies it and Escape
 cancels. Consider making a <a href="../saves/">save state</a> first.</p>
 <h3 id="inspect-a-range">Inspect a range<a class="permalink" href="#inspect-a-range" aria-label="Link to Inspect a range">#</a></h3>

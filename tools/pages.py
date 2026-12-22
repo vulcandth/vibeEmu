@@ -54,6 +54,7 @@ TOUR = {
         ("develop", "Develop", "Cloudrise paused in Flight with registers, memory and the game preview"),
         ("develop-running", "Running", "Live registers beside the frozen instruction listing"),
         ("debugger-columns", "Columns", "A compact instruction listing with optional columns hidden"),
+        ("symbol-suggestions", "Symbols", "The label DrawBalloon and its local labels beside their bank and address"),
         ("condition", "Conditions", "A breakpoint checking the current scanline and register A"),
         ("condition-syntax", "Syntax", "Condition editor at an RGBDS symbol with its syntax reference open"),
         ("watchpoints", "Watchpoints", "Read and write watchpoints in Cloudrise"),
@@ -220,6 +221,11 @@ NOTES = {
         "Disassembly columns",
         "Hide addresses or instruction bytes. Hover over a paused instruction to see both.",
         "Customize the listing", "debugger/#running-and-paused-views",
+    ),
+    "symbol-suggestions": (
+        "Find a label",
+        "Type the first letters in any case. Check the bank and address beside each RGBDS label before you jump.",
+        "Find a symbol", "manual/#addresses-and-symbols",
     ),
     "condition": (
         "Conditional breakpoints",
