@@ -110,6 +110,46 @@ The default is 600 frames. `--seconds` takes precedence over `--frames` and
 rounds up to a whole frame. See `cargo run -p vibe-emu-ui -- --help` for all
 options.
 
+## RetroAchievements
+
+1. Open a game. To start at the first instruction, open it with `--debug`.
+2. Choose **Emulation → Achievements**.
+3. Enter your [RetroAchievements](https://retroachievements.org/) username and password.
+4. To stay signed in after you quit, select **Remember me**.
+5. Choose **Sign in**. Check the game title before you play.
+
+While signed in, the player sends each game's ROM hash, gameplay status
+and unlocks to RetroAchievements. The ROM stays on your computer.
+You can close the window while you play.
+
+By default, you stay signed in until you quit vibeEmu. **Remember me**
+stores your username and a login token in Windows Credential Manager,
+macOS Keychain or a Linux Secret Service. The player never saves your
+password. If the token expires, sign in again.
+
+To remove the sign-in, choose **Emulation → Achievements → Sign out**.
+You can do this before you open another game.
+
+![RetroAchievements list with a local sample set](screenshots/achievements.png)
+
+Choose **Locked** to see unfinished challenges. Search by title or
+description. Some challenges show a counter. An unlock appears over
+the picture for a few seconds. The example above uses simulated data.
+
+The player supports [Casual mode](https://docs.retroachievements.org/general/glossary#casual).
+You can use fast-forward, save states and the debugger. A reset, state
+load or undo clears unfinished attempts. Achievements already on your
+account stay unlocked. Hardcore mode and leaderboard submissions are unavailable.
+
+- **No achievement set found** — Check **Supported Game Files** on the
+  game's RetroAchievements page. Different regions, revisions and patches
+  can have different hashes.
+- **Waiting to sync** — Keep the game open and signed in until the
+  connection returns. Pending unlocks exist only in memory.
+- **Unsupported** — The current runtime cannot evaluate this challenge.
+
+[Android setup](ANDROID.md#retroachievements) · [RetroArch setup](LIBRETRO.md#achievements-and-other-devices)
+
 ## Game Boy Printer
 
 1. Open **Tools → Peripherals** and choose **Game Boy Printer**.

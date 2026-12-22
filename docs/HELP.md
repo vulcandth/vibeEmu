@@ -61,6 +61,23 @@ it to copy the path. Settings > Capture shows the most recent path for
 this game and lets you choose another folder. Picture only stays clear
 while you take a screenshot.
 
+### RetroAchievements
+
+Open a game and choose Emulation > Achievements. Sign in with your
+RetroAchievements account. While signed in, vibeEmu sends each game's
+ROM hash and your progress to RetroAchievements.
+
+You stay signed in until you quit. Remember me saves a login token in
+the system credential store. Sign out removes the saved sign-in.
+
+Use Locked or Unlocked to filter the list. Find an achievement searches
+titles and descriptions. Close the window to play. New unlocks appear
+over the game.
+
+Casual mode lets you use save states. Loading a state or restarting the
+game resets unfinished attempts. Wait for pending unlocks to sync before
+you sign out.
+
 ### Finding help
 
 Use the topic list above to browse. Find searches every topic. Press

@@ -36,6 +36,8 @@
 - [x] Share [network link play](DESKTOP.md#network-link-cable) across
   desktop and [Android](ANDROID.md#network-link-cable). Test clock roles,
   peer pauses, transfer data and cancellation with original RGBDS cartridges.
+- [x] Track [RetroAchievements in Casual mode](DESKTOP.md#retroachievements)
+  on desktop and [Android](ANDROID.md#retroachievements).
 - [x] Host and join [DMG-07 rooms](DMG07.md) from desktop and Android.
 - [x] Collect [Game Boy Printer](DESKTOP.md#game-boy-printer) prints and
   export PNG files on desktop and Android.

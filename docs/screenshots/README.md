@@ -37,6 +37,17 @@ These three postcards came from pressing **A** in Cloudrise with the
 
 [Android print gallery](android-prints.png) · [Save and share a print](android-print.png)
 
+## RetroAchievements
+
+Open **Emulation → Achievements** or **Pause → Achievements** on Android.
+The list uses a [local sample](../../crates/vibe-emu-achievements/tests/fixtures/achievements.json).
+The gallery never signs in to a real account.
+
+![Desktop sign-in](achievement-login.png)
+![Locked and unlocked achievements with a progress counter](achievements.png)
+
+[Android sign-in](android-achievements.png) · [Player guide](../DESKTOP.md#retroachievements)
+
 ## Develop
 
 ![Disassembly, registers, stack, game and memory in Develop](develop.png)

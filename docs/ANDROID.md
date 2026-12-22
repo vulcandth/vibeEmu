@@ -141,6 +141,37 @@ image on the clipboard and **Share** opens Android’s chooser.
 
 [Screenshot options](screenshots/android-capture.png)
 
+## RetroAchievements
+
+1. Open a game. Pause it and tap **Achievements**.
+2. Enter your [RetroAchievements](https://retroachievements.org/) username and password.
+3. To stay signed in after you quit, select **Remember me**.
+4. Tap **Sign in**. Check the game title and the list of challenges.
+5. Go back and tap **Resume**.
+
+[RetroAchievements sign-in](screenshots/android-achievements.png)
+
+While signed in, the player sends each game's ROM hash, gameplay status
+and unlocks to RetroAchievements. The ROM stays on your device.
+
+By default, the player keeps your sign-in in memory until the app closes.
+**Remember me** saves your username and a login token with Android Keystore
+protection. The player never saves your password. If the token expires, sign
+in again. To remove the sign-in, open **Achievements** from the library
+or pause menu and tap **Sign out**.
+
+An unlock appears briefly over the game. To check your progress, return
+to **Pause → Achievements**. Tap **Locked** or **Unlocked** to filter the
+list. Tap the search icon to find a title or description.
+
+The player uses [Casual mode](https://docs.retroachievements.org/general/glossary#casual).
+Restarting a game or loading a state clears unfinished attempts.
+If you see **Waiting to sync**, keep the app in the foreground and
+the game open until the connection returns. Pending unlocks are lost
+when you sign out.
+
+[Supported games and status messages](DESKTOP.md#retroachievements)
+
 ## Game Boy Printer
 
 1. Tap the printer in the library or open **Print gallery** from the game
@@ -245,8 +276,8 @@ python scripts/build_android_gallery.py --serial emulator-5554 --install
 
 On Windows, use `.\android\gradlew.bat` in place of `bash android/gradlew`.
 The gallery command installs the two debug APKs, plays Cloudrise, exercises
-the controls, link cable, four-player lobby, printer and saves, and records
-19 full-size PNGs in
+the controls, link cable, four-player lobby, achievement sign-in, printer
+and saves, and records 20 full-size PNGs in
 `target/android-gallery/`. Open `index.html` to review them. Pass `--docs`
 to refresh the phone images in `docs/screenshots/` from a portrait phone.
 Use `--tablet-docs` on a landscape tablet to refresh the two tablet editors
