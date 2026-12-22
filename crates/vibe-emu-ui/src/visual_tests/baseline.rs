@@ -46,6 +46,7 @@ const CURATED: &[&str] = &[
     "print-gallery",
     "achievement-login",
     "achievements",
+    "updates",
     "help-search",
     "about",
 ];

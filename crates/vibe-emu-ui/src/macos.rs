@@ -229,6 +229,12 @@ impl MenuBar {
             "About vibeEmu",
             Event::Invoke(Command::Action(Action::About)),
         );
+        actions.add(
+            &application,
+            &mut fixed,
+            "Check for Updates…",
+            Event::Invoke(Command::CheckUpdates),
+        );
         application.addItem(&NSMenuItem::separatorItem(mtm));
         actions.add(
             &application,

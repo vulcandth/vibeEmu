@@ -10,7 +10,7 @@ description = "Optional RetroAchievements sessions for the vibeEmu players"
 
 [dependencies]
 serde = { version = "1", features = ["derive"] }
-ureq = { version = "3.6", default-features = false, features = ["rustls"] }
+ureq.workspace = true
 vibe-emu-core.workspace = true
 vibe-emu-frontend = { path = "../vibe-emu-frontend" }
 zeroize = "1.9"

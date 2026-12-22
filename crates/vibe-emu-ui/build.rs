@@ -6,6 +6,7 @@ const README_ABOUT_EXCERPT_START: &str = "<!-- about-page-excerpt:start -->";
 const README_ABOUT_EXCERPT_END: &str = "<!-- about-page-excerpt:end -->";
 
 fn main() {
+    println!("cargo:rerun-if-env-changed=VIBEEMU_APP_VERSION");
     println!("cargo:rerun-if-changed=../../gfx/vibeEmu.ico");
     println!("cargo:rerun-if-changed=../../README.md");
     println!("cargo:rerun-if-changed=LICENSE");
@@ -17,6 +18,12 @@ fn main() {
     if env::var("CARGO_CFG_TARGET_OS").as_deref() == Ok("windows") {
         let mut res = winres::WindowsResource::new();
         res.set_icon("../../gfx/vibeEmu.ico");
+        res.set("ProductName", "vibeEmu");
+        res.set("FileDescription", "vibeEmu");
+        if let Ok(version) = env::var("VIBEEMU_APP_VERSION") {
+            res.set("ProductVersion", &version);
+            res.set("FileVersion", &version);
+        }
         res.compile().expect("failed to embed Windows icon");
     }
 

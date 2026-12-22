@@ -68,6 +68,7 @@ pub(crate) enum Command {
     ToggleDebugger,
     PrintGallery,
     Achievements,
+    CheckUpdates,
     Read(help::Document),
     OpenUrl(&'static str),
 }
@@ -264,7 +265,7 @@ impl VibeEmuApp {
         items
     }
 
-    /// Native menus move Settings, About and Quit to the application menu.
+    /// AppKit puts Settings, About, Check for updates and Quit in the application menu.
     pub(crate) fn entries(&self, menu: MainMenu, native: bool) -> Vec<Entry> {
         use Entry::{Branch, Separator};
         let action = |name: &str, a| self.action_entry(name, a);
@@ -371,6 +372,11 @@ impl VibeEmuApp {
                     action("vibeEmu Help", Action::Help),
                     Entry::item("Controls…", Command::Settings(OptionsTab::Controls)),
                     Separator,
+                ];
+                if !native {
+                    items.push(Entry::item("Check for updates…", Command::CheckUpdates));
+                }
+                items.extend([
                     Entry::item("Project website…", Command::OpenUrl(APP_WEBSITE_URL)),
                     Entry::item("View releases…", Command::OpenUrl(APP_RELEASES_URL)),
                     Entry::item("Discord community…", Command::OpenUrl(APP_DISCORD_URL)),
@@ -380,7 +386,7 @@ impl VibeEmuApp {
                         "Third-party licenses…",
                         Command::Read(help::Document::Notices),
                     ),
-                ];
+                ]);
                 if !native {
                     items.push(action("About vibeEmu…", Action::About));
                 }
@@ -524,6 +530,7 @@ impl VibeEmuApp {
                     self.achievements.open(ctx);
                 }
             }
+            Command::CheckUpdates => self.updates.open(ctx),
             Command::Read(doc) => self.open_document(ctx, doc),
             Command::OpenUrl(url) => ctx.open_url(egui::OpenUrl::new_tab(url)),
         }
