@@ -106,8 +106,10 @@ pub fn install(config_path: &std::path::Path) {
             .as_nanos();
         let thread = std::thread::current();
         let report = format!(
-            "vibeEmu {}\nThread: {}\n{info}\n\n{}\n",
-            env!("CARGO_PKG_VERSION"),
+            "vibeEmu {} ({} {})\nThread: {}\n{info}\n\n{}\n",
+            crate::APP_VERSION,
+            std::env::consts::OS,
+            std::env::consts::ARCH,
             thread.name().unwrap_or("unnamed"),
             format_args!("{}\n{}", diagnostics(), Backtrace::force_capture())
         );
@@ -171,6 +173,12 @@ mod tests {
         for path in paths {
             let path = path.unwrap().path();
             let text = std::fs::read_to_string(&path).unwrap();
+            assert!(text.starts_with(&format!(
+                "vibeEmu {} ({} {})\n",
+                crate::APP_VERSION,
+                std::env::consts::OS,
+                std::env::consts::ARCH,
+            )));
             assert!(text.contains("intentional panic probe"));
             assert!(text.contains("diagnostic-test.gb"));
             assert!(text.contains("Sgb2"));
