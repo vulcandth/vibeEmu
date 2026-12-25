@@ -149,6 +149,8 @@ Installed and portable copies use the same <a href="#desktop-profile">settings</
 </tr>
 </tbody>
 </table></div>
+<p>The same Mac download works on Intel and Apple silicon.
+The player uses OpenGL on Intel and prefers Metal on Apple silicon.</p>
 <p>On Windows, Setup installs the player for your account.
 The desktop shortcut is optional.
 To remove the player, use <strong>Installed apps</strong>.
@@ -1737,7 +1739,12 @@ On macOS, an existing profile in the Unix configuration folder stays in use.</p>
 The <code>RUST_LOG</code> environment variable takes priority over <code>--log-level</code>.</p>
 <pre><code class="language-sh">vibeEmu game.gb --headless --frames 60 --log-level info
 </code></pre>
+<p>If the Mac app closes at startup, run the installed player from Terminal.
+The log shows which renderer the player selected.</p>
+<pre><code class="language-sh">/Applications/vibeEmu.app/Contents/MacOS/vibeEmu --log-level info
+</code></pre>
 <p>After a desktop crash, check <code>crashes/</code> for a text report.
+The report includes the app version, operating system and processor architecture.
 If the app cannot write there, check <code>vibeemu-crashes</code> in the system temporary directory.
 Review paths and personal information before you share a report.</p>
 <h3 id="troubleshooting">Troubleshooting<a class="permalink" href="#troubleshooting" aria-label="Link to Troubleshooting">#</a></h3>

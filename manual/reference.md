@@ -138,7 +138,15 @@ The `RUST_LOG` environment variable takes priority over `--log-level`.
 vibeEmu game.gb --headless --frames 60 --log-level info
 ```
 
+If the Mac app closes at startup, run the installed player from Terminal.
+The log shows which renderer the player selected.
+
+```sh
+/Applications/vibeEmu.app/Contents/MacOS/vibeEmu --log-level info
+```
+
 After a desktop crash, check `crashes/` for a text report.
+The report includes the app version, operating system and processor architecture.
 If the app cannot write there, check `vibeemu-crashes` in the system temporary directory.
 Review paths and personal information before you share a report.
 

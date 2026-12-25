@@ -18,6 +18,9 @@ Installed and portable copies use the same [settings](#desktop-profile) and save
 | macOS | Open the disk image. Drag vibeEmu to Applications and eject the image. | Extract the ZIP. Open `vibeEmu.app`. |
 | Linux | Open the DEB with the package manager on a compatible Debian or Ubuntu system. | Extract the `.tar.gz` file. Run `./vibeEmu` in that folder. |
 
+The same Mac download works on Intel and Apple silicon.
+The player uses OpenGL on Intel and prefers Metal on Apple silicon.
+
 On Windows, Setup installs the player for your account.
 The desktop shortcut is optional.
 To remove the player, use **Installed apps**.

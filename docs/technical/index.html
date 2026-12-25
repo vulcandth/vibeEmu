@@ -96,6 +96,7 @@ use the same <a href="#configuration-logs-and-crash-reports">settings</a> and ga
 </tr>
 </tbody>
 </table></div>
+<p>The universal Mac app uses OpenGL on Intel and prefers Metal on Apple silicon.</p>
 <p>Keep the ROM in a writable folder so the player can save your game.
 To remove an installation, use <strong>Installed apps</strong> in Windows, move the
 app to the Trash on macOS, or remove the <code>vibeemu</code> package on Linux.</p>
@@ -484,10 +485,11 @@ commands are unavailable.</p>
 <p>Linux honors <code>XDG_CONFIG_HOME</code> for configuration and <code>XDG_DATA_HOME</code>
 for <code>mobile.config</code> (default <code>~/.local/share/vibeemu</code>). On macOS, existing
 profiles in the earlier Unix locations remain in use.</p>
-<p>Desktop crashes write timestamped text reports in <code>crashes/</code> beside <code>ui.toml</code>
+<p>Rust panics write timestamped text reports in <code>crashes/</code> beside <code>ui.toml</code>
 (<code>%APPDATA%\vibeemu\crashes</code> on Windows). If unavailable, check <code>vibeemu-crashes</code>
 in your system temporary directory. Open a report in any text editor to read
-the error and backtrace.</p>
+the app version, operating system, processor architecture, error and backtrace.
+If the player cannot open a window, include the error message in your bug report.</p>
 <p>Debug builds default to <code>info</code> and release builds to <code>off</code>. Use
 <code>--log-level info</code> to override the default. <code>RUST_LOG</code> takes precedence
 and can filter by module.</p>
