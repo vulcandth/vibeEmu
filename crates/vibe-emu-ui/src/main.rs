@@ -1548,7 +1548,7 @@ impl eframe::App for VibeEmuApp {
 fn run_headless_frame(gb: &mut GameBoy) -> Result<(), &'static str> {
     let mut remaining = 2 * 70_224;
     while remaining > 0 {
-        let result = gb.run_until_frame(remaining);
+        let result = gb.run_unlinked(remaining);
         remaining = remaining.saturating_sub(result.dots);
         match result.stop {
             RunStop::Frame => return Ok(()),

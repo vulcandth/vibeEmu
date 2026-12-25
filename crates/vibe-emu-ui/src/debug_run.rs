@@ -232,7 +232,13 @@ impl DebugRun {
         budget: u64,
         points: &Breakpoints,
     ) -> RunResult {
-        let mut result = gb.run_until(budget, &points.active);
+        // Only an open line can batch external waits. The core keeps
+        // instruction-level service for attached cables and observers.
+        let mut result = if points.active.is_empty() && budget > 1 {
+            gb.run_unlinked(budget)
+        } else {
+            gb.run_until(budget, &points.active)
+        };
         let previous = self.resume_from.take();
         let RunStop::Breakpoint(hit) = result.stop else {
             return result;

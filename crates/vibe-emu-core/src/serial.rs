@@ -69,6 +69,14 @@ pub trait LinkPort: Send {
         true
     }
 
+    /// Whether this is an open line with no peripheral or peer. Only an open
+    /// line can skip external-clock service points in
+    /// [`GameBoy::run_unlinked`](crate::GameBoy::run_unlinked). A cable that
+    /// can batch idle time still needs every active transfer notification.
+    fn is_disconnected(&self) -> bool {
+        false
+    }
+
     /// Transfer a byte over the link. Returns the byte received from the
     /// partner. Implementations may perform the transfer immediately.
     fn transfer(&mut self, byte: u8) -> u8;
@@ -130,6 +138,10 @@ impl NullLinkPort {
 }
 
 impl LinkPort for NullLinkPort {
+    fn is_disconnected(&self) -> bool {
+        !self.loopback
+    }
+
     fn save_state_stub(&self) -> Option<bool> {
         Some(self.loopback)
     }
@@ -167,6 +179,8 @@ pub(crate) struct Serial {
     pub(crate) observer: Option<SerialObserver>,
     port: Box<dyn LinkPort + Send>,
     transfer: Option<TransferState>,
+    // Permission for one unlinked run, never part of the emulated byte.
+    batch_external_wait: bool,
     model: Model,
     dmg_compat: bool,
     // DIV clocks this second divider stage; SC writes restart it low.
@@ -177,7 +191,7 @@ state_fields!(Serial {
     sb, stub_loopback = default, sc, out_buf = default, sb_out_buf = default,
     transfer = default, model, dmg_compat, master_clock,
 } skip {
-    observer: Default::default(), port: default_port(),
+    observer: Default::default(), port: default_port(), batch_external_wait: false,
 });
 
 #[derive(Default)]
@@ -291,6 +305,7 @@ impl Serial {
             observer: None,
             port: Box::new(NullLinkPort::default()),
             transfer: None,
+            batch_external_wait: false,
             model,
             dmg_compat: false,
             master_clock: false,
@@ -338,6 +353,9 @@ impl Serial {
 
     /// Writes the SB/SC registers.
     pub fn write(&mut self, addr: u16, val: u8) {
+        // Even an identical SC write restarts the transfer. Reconsider the
+        // clock before the last M-cycle of the write can clock a new byte.
+        self.batch_external_wait = false;
         match addr {
             0xFF01 => {
                 self.sb = val;
@@ -420,9 +438,26 @@ impl Serial {
         );
     }
 
-    /// Whether HALT must keep polling a serial transfer at M-cycle granularity.
+    /// A byte remains active even if no external clocks can arrive.
     pub(crate) fn transfer_active(&self) -> bool {
         self.transfer.is_some()
+    }
+
+    pub(crate) fn begin_unlinked_run(&mut self) {
+        self.batch_external_wait = self.pending_external_clock_outgoing().is_some()
+            && self.observer.is_none()
+            && self.port.is_disconnected()
+            && !self.requires_instruction_polling();
+    }
+
+    pub(crate) fn end_unlinked_run(&mut self) {
+        self.batch_external_wait = false;
+    }
+
+    /// Keep the runner, HALT and device clock queues on the same boundary.
+    #[inline]
+    pub(crate) fn needs_service(&self) -> bool {
+        self.transfer_active() && !self.batch_external_wait
     }
 
     pub(crate) fn requires_instruction_polling(&self) -> bool {

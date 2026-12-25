@@ -76,7 +76,11 @@ def main():
     example = "profile_polished_room.rs" if args.workload == "polished-room" else "profile_core.rs"
     harness = (repo / "crates/vibe-emu-core/examples" / example).read_text()
     revision += "\nworkload: " + args.workload
-    if (core / "src/gameboy/run.rs").is_file():
+    runner = core / "src/gameboy/run.rs"
+    if runner.is_file() and "pub fn run_unlinked(" in runner.read_text():
+        revision += "\nharness CPU API: GameBoy::run_unlinked"
+    elif runner.is_file():
+        harness = harness.replace("gb.run_unlinked(", "gb.run_for_dots(")
         revision += "\nharness CPU API: GameBoy::run_for_dots"
     else:
         # Preserve the workload and hash policy when profiling pre-0.1 cores.
@@ -91,7 +95,7 @@ def main():
              "gb.mmu.input.update_state(buttons, &mut gb.mmu.if_reg);"),
         ]:
             harness = harness.replace(current, historical)
-        call = "gb.run_for_dots((target - gb.cpu.cycles).min(4096));"
+        call = "gb.run_unlinked((target - gb.cpu.cycles).min(4096));"
         if harness.count(call) != 1:
             raise SystemExit("profiling harness changed; review the historical API adaptation")
         if "pub fn run_for_dots(" in (core / "src/cpu.rs").read_text():

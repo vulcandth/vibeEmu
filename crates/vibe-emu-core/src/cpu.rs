@@ -894,8 +894,8 @@ impl Cpu {
         }
     }
 
-    /// Execute instructions for a dot budget, stopping at a frame or active
-    /// serial transfer. The final instruction may exceed the budget. A zero
+    /// Execute instructions for a dot budget, stopping at a frame or serial
+    /// service point. The final instruction may exceed the budget. A zero
     /// budget does nothing; STOP/faults return after at most one step.
     ///
     /// CPU and bus accesses retain their normal timing. Peripheral clocks are
@@ -930,7 +930,7 @@ impl Cpu {
                 self.step_instruction::<false>(mmu);
             }
             if mmu.ppu.frame_ready()
-                || mmu.serial.transfer_active()
+                || mmu.serial.needs_service()
                 || self.faulted
                 || self.stopped
                 || self.cycles == before
@@ -974,7 +974,7 @@ impl Cpu {
             && !mmu.dma_active()
             && !mmu.hdma_armed()
             && !mmu.gdma_active()
-            && !mmu.serial.transfer_active()
+            && !mmu.serial.needs_service()
         {
             let m_dots = if self.double_speed { 2 } else { 4 };
             let dots = max_idle_dots
