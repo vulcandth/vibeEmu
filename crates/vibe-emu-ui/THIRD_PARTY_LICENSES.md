@@ -1010,7 +1010,7 @@ Copyright (C) 1999, 2000, 2002 Aladdin Enterprises.  All rights reserved.
 Each entry lists the packages that share a license text. Test-only dependencies
 are excluded.
 
-- [Apache License 2.0](#Apache-2.0) (337)
+- [Apache License 2.0](#Apache-2.0) (336)
 - [MIT License](#MIT) (95)
 - [Unicode License v3](#Unicode-3.0) (20)
 - [ISC License](#ISC) (7)
@@ -5736,7 +5736,6 @@ limitations under the License.
 - [core-graphics-types 0.1.3](https://github.com/servo/core-foundation-rs)
 - [core-graphics 0.23.2](https://github.com/servo/core-foundation-rs)
 - [coreaudio-rs 0.14.2](https://github.com/RustAudio/coreaudio-rs.git)
-- [crossbeam-channel 0.5.17](https://github.com/crossbeam-rs/crossbeam)
 - [crossbeam-utils 0.8.23](https://github.com/crossbeam-rs/crossbeam)
 - [dbus-secret-service 4.2.1](https://github.com/open-source-cooperative/dbus-secret-service.git)
 - [displaydoc 0.2.7](https://github.com/yaahc/displaydoc)

@@ -6,60 +6,6 @@ use vibe_emu_core::{
     gameboy::{BankMatch, FrameSource},
 };
 
-#[cfg(test)]
-mod tests {
-    use super::*;
-    use vibe_emu_core::{cartridge::Cartridge, hardware::Model, watchpoints::Watchpoint};
-
-    #[test]
-    fn repeated_inspection_does_not_change_execution_or_fire_watchpoints() {
-        for model in [Model::default(), Model::Cgb(Default::default())] {
-            let make_machine = || {
-                let mut gb = GameBoy::new(model);
-                let mut rom = vec![0; 0x8000];
-                rom[0x143] = 0x80;
-                // Repeatedly increment WRAM while video/audio hardware runs.
-                rom[0x100..0x109]
-                    .copy_from_slice(&[0xFA, 0x00, 0xC0, 0x3C, 0xEA, 0x00, 0xC0, 0x18, 0xF7]);
-                gb.load_cart(Cartridge::from_bytes(rom));
-                gb.set_watchpoints(vec![Watchpoint {
-                    id: 1,
-                    enabled: true,
-                    range: 0xFE00..=0xFFFF,
-                    on_read: true,
-                    on_write: false,
-                    on_execute: false,
-                    on_jump: false,
-                    value_match: None,
-                    message: None,
-                }]);
-                gb
-            };
-            let mut inspected = make_machine();
-            let mut reference = make_machine();
-            for step in 0..5000 {
-                assert_eq!(inspected.step(), reference.step());
-                if step % 97 == 0 {
-                    UiSnapshot::from_gb(&inspected, step % 2 == 0);
-                }
-            }
-            // Compare private device and bus state as well as displayed registers.
-            let time = std::time::UNIX_EPOCH;
-            assert_eq!(
-                inspected.save_state_at(time).unwrap(),
-                reference.save_state_at(time).unwrap()
-            );
-            for addr in 0xFF00..=0xFFFF {
-                assert_eq!(
-                    inspected.inspect().peek(addr),
-                    reference.inspect().peek(addr),
-                    "register {addr:04X}"
-                );
-            }
-        }
-    }
-}
-
 #[derive(Clone, Debug, Default)]
 pub struct PpuSnapshot {
     pub frame_counter: u64,
@@ -298,6 +244,60 @@ impl UiSnapshot {
             sound: crate::sound::Snapshot::capture(gb).map(std::sync::Arc::new),
             ppu: ppu_snap,
             debugger: dbg,
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use vibe_emu_core::{cartridge::Cartridge, hardware::Model, watchpoints::Watchpoint};
+
+    #[test]
+    fn repeated_inspection_does_not_change_execution_or_fire_watchpoints() {
+        for model in [Model::default(), Model::Cgb(Default::default())] {
+            let make_machine = || {
+                let mut gb = GameBoy::new(model);
+                let mut rom = vec![0; 0x8000];
+                rom[0x143] = 0x80;
+                // Repeatedly increment WRAM while video/audio hardware runs.
+                rom[0x100..0x109]
+                    .copy_from_slice(&[0xFA, 0x00, 0xC0, 0x3C, 0xEA, 0x00, 0xC0, 0x18, 0xF7]);
+                gb.load_cart(Cartridge::from_bytes(rom));
+                gb.set_watchpoints(vec![Watchpoint {
+                    id: 1,
+                    enabled: true,
+                    range: 0xFE00..=0xFFFF,
+                    on_read: true,
+                    on_write: false,
+                    on_execute: false,
+                    on_jump: false,
+                    value_match: None,
+                    message: None,
+                }]);
+                gb
+            };
+            let mut inspected = make_machine();
+            let mut reference = make_machine();
+            for step in 0..5000 {
+                assert_eq!(inspected.step(), reference.step());
+                if step % 97 == 0 {
+                    UiSnapshot::from_gb(&inspected, step % 2 == 0);
+                }
+            }
+            // Compare private device and bus state as well as displayed registers.
+            let time = std::time::UNIX_EPOCH;
+            assert_eq!(
+                inspected.save_state_at(time).unwrap(),
+                reference.save_state_at(time).unwrap()
+            );
+            for addr in 0xFF00..=0xFFFF {
+                assert_eq!(
+                    inspected.inspect().peek(addr),
+                    reference.inspect().peek(addr),
+                    "register {addr:04X}"
+                );
+            }
         }
     }
 }
