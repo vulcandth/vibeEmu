@@ -1,5 +1,6 @@
 package com.example.vibeemua
 
+import android.os.SystemClock
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
@@ -106,7 +107,8 @@ internal class AchievementSession(
     private var token: ByteArray? = null
     private var remember = false
     private var start: Job? = null
-    private var dismiss: Job? = null
+    private var remainingMs = 0L
+    private var readingNotice = false
     var unlock by mutableStateOf<AchievementUnlock?>(null)
         private set
 
@@ -201,11 +203,11 @@ internal class AchievementSession(
 
     /** An open list needs full snapshots. The native client processes
      * challenges with every completed frame, including fast-forward. */
-    suspend fun observe(visible: Boolean, notify: (String) -> Unit) {
+    suspend fun observe(page: Destination, notify: (String) -> Unit) {
         val game = connection ?: return
         start?.join()
         while (currentCoroutineContext().isActive && polling && connection === game) {
-            if (progress.pending || visible) {
+            if (progress.pending || page == Destination.Achievements) {
                 val next = withContext(dispatcher) { AchievementProgress.read(game.progress()) }
                 if (connection !== game) return
                 if (progress.phase == AchievementPhase.SigningIn && next.phase != AchievementPhase.SigningIn) {
@@ -228,29 +230,53 @@ internal class AchievementSession(
                     if (next.login) withContext(dispatcher) { game.signOut() }
                     return
                 }
-            } else if (unlock == null) {
-                // Only remove the next native event when the previous one
-                // has finished. A page change must not lose a popped unlock.
-                var plain = false
-                withContext(NonCancellable) {
-                    val notice = withContext(dispatcher) { AchievementNotice.read(game.notice()) }
-                    if (connection === game && notice != null) {
-                        if (notice.unlock != null) {
-                            unlock = notice.unlock
-                            dismiss = scope.launch {
-                                delay(4000)
-                                unlock = null
-                            }
-                        } else {
-                            plain = true
-                            notify(notice.message)
+            } else if (page != Destination.Play) {
+                // A pending sign-in can finish in a menu. Leave the native queue
+                // alone until a foreground player can actually show its banner.
+                return
+            } else if (!readingNotice) {
+                if (unlock == null) readNotice(game, notify)
+                val shown = unlock
+                if (shown != null && connection === game && currentCoroutineContext().isActive) {
+                    val started = SystemClock.elapsedRealtime()
+                    try {
+                        delay(remainingMs)
+                    } finally {
+                        // Leaving play cancels this observer. Resume the same
+                        // banner with just its unspent display time.
+                        if (unlock === shown) {
+                            remainingMs -= SystemClock.elapsedRealtime() - started
+                            if (remainingMs <= 0L) unlock = null
                         }
                     }
                 }
-                if (plain) delay(4000)
             }
             delay(250)
         }
+    }
+
+    private suspend fun readNotice(game: AchievementPort, notify: (String) -> Unit) {
+        // The emulation thread may already have removed a notice when the page
+        // changes. Finish that handoff before another observer can dequeue one.
+        var plainNoticeShown = false
+        readingNotice = true
+        try {
+            withContext(NonCancellable) {
+                val notice = withContext(dispatcher) { AchievementNotice.read(game.notice()) }
+                if (connection === game && notice != null) {
+                    if (notice.unlock != null) {
+                        remainingMs = 4000L
+                        unlock = notice.unlock
+                    } else {
+                        plainNoticeShown = true
+                        notify(notice.message)
+                    }
+                }
+            }
+        } finally {
+            readingNotice = false
+        }
+        if (plainNoticeShown) delay(4000)
     }
 
     fun signOut() {
@@ -270,8 +296,7 @@ internal class AchievementSession(
     }
 
     fun detach() {
-        dismiss?.cancel()
-        dismiss = null
+        remainingMs = 0L
         unlock = null
         start?.cancel()
         start = null

@@ -155,12 +155,12 @@ class AchievementsTest {
         session.signIn("test", "local")
         yield()
         val notice = CompletableDeferred<String>()
-        val observe = launch { session.observe(false) { notice.complete(it) } }
+        val observe = launch { session.observe(Destination.Play) { notice.complete(it) } }
         assertEquals("Unlocked", withTimeout(5000) { notice.await() })
         observe.cancelAndJoin()
         assertEquals(1, lists)
         assertEquals(AchievementPhase.Playing, session.progress.phase)
-        val visible = launch { session.observe(true) {} }
+        val visible = launch { session.observe(Destination.Achievements) {} }
         yield()
         visible.cancelAndJoin()
         assertTrue(lists > 1)
@@ -222,11 +222,24 @@ class AchievementsTest {
         }
         val session = AchievementSession({ port }, Dispatchers.Unconfined, this)
         session.signIn("test", "local")
-        val poll = launch { session.observe(false) { fail("Unlock also reached the snackbar") } }
+        // Pause before the next poll, then again while a banner is visible.
+        session.observe(Destination.Pause) { fail(it) }
+        assertNull(session.unlock)
+        assertEquals(2, queue.size)
+        fun playing() = launch { session.observe(Destination.Play) { fail("Unlock also reached the snackbar") } }
+        val first = playing()
         withTimeout(2500) { while (session.unlock == null) delay(50) }
-        assertEquals(AchievementUnlock("First", 5, "0502.png"), session.unlock)
+        val expected = AchievementUnlock("First", 5, "0502.png")
+        assertEquals(expected, session.unlock)
         delay(400)
+        first.cancelAndJoin()
+        session.observe(Destination.Pause) { fail(it) }
+        delay(4100)
+        assertEquals(expected, session.unlock)
         assertEquals(1, queue.size)
+        val poll = playing()
+        delay(300)
+        assertEquals(expected, session.unlock)
         withTimeout(5500) { while (session.unlock?.title != "Second") delay(50) }
         session.detach()
         assertNull(session.unlock)
@@ -328,17 +341,17 @@ class AchievementsTest {
         first.opened()
         assertFalse(first.hasAccount)
         first.signIn("local", "fixture")
-        first.observe(false) {}
+        first.observe(Destination.Play) {}
         assertTrue(first.hasAccount)
         first.opened()
-        first.observe(false) {}
+        first.observe(Destination.Play) {}
         assertEquals(1, game.passwords)
         assertEquals(1, game.resumes)
         assertEquals(0, store.writes + store.reads + store.clears)
         first.signOut()
         assertFalse(first.hasAccount)
         first.signIn("local", "fixture", true)
-        first.observe(false) {}
+        first.observe(Destination.Play) {}
         first.close()
         assertTrue(store.exists())
         assertEquals(1, store.writes)
@@ -347,17 +360,17 @@ class AchievementsTest {
         assertEquals(0, store.reads)
         game.phase = "Failed"
         second.opened()
-        second.observe(false) {}
+        second.observe(Destination.Play) {}
         assertEquals(1, store.reads)
         assertTrue(store.exists())
         assertEquals(AchievementPhase.Account, second.progress.phase)
         game.phase = "Unknown"
         second.retry()
-        second.observe(false) {}
+        second.observe(Destination.Play) {}
         assertEquals(1, store.writes)
         game.phase = "Expired"
         second.opened()
-        second.observe(false) {}
+        second.observe(Destination.Play) {}
         assertFalse(store.exists())
         assertFalse(second.hasAccount)
         assertTrue(second.progress.login)
@@ -369,12 +382,12 @@ class AchievementsTest {
         val store = Storage().apply { locked = true }
         val session = AchievementSession({ game }, Dispatchers.Unconfined, this, store, Dispatchers.Unconfined)
         session.signIn("local", "fixture", true)
-        session.observe(false) {}
+        session.observe(Destination.Play) {}
         assertTrue(session.hasAccount)
         assertNotNull(session.warning)
         assertFalse(store.exists())
         session.opened()
-        session.observe(false) {}
+        session.observe(Destination.Play) {}
         assertEquals(1, game.resumes)
         session.detach()
         assertEquals(AchievementPhase.Account, session.progress.phase)
