@@ -77,7 +77,7 @@ const FRAME_TIME: Duration = Duration::from_nanos((1e9_f64 / GB_FPS) as u64);
 const INPUT_POLL_INTERVAL: Duration = Duration::from_millis(50);
 const APP_NAME: &str = "vibeEmu";
 // The release workflows stamp the same version into the portable and installed builds.
-const APP_VERSION: &str = match option_env!("VIBEEMU_APP_VERSION") {
+const APP_VERSION: &str = match vibe_emu_frontend::PACKAGED_VERSION {
     Some(version) => version,
     None => env!("CARGO_PKG_VERSION"),
 };

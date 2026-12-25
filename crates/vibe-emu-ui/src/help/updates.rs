@@ -52,7 +52,7 @@ pub(crate) struct Updates {
 
 impl Default for Updates {
     fn default() -> Self {
-        let installed = option_env!("VIBEEMU_APP_VERSION")
+        let installed = vibe_emu_frontend::PACKAGED_VERSION
             .and_then(|v| Version::parse(v).ok())
             .filter(|v| !v.pre.starts_with("dev."));
         let previews = installed.as_ref().is_none_or(|v| !v.pre.is_empty());
@@ -93,7 +93,7 @@ impl Updates {
     pub(crate) fn sample() -> Self {
         let list = Catalog {
             stable: None,
-            preview: Some(Version::parse("0.0.1-preview.1").unwrap()),
+            preview: Some(Version::parse("0.0.1-preview.2").unwrap()),
         };
         Self {
             check: Some(Check::Done(Ok(list))),

@@ -496,7 +496,7 @@ fn update_check_filters_previews_locally_and_links_only_to_the_project_tag() {
     screen.size = vec2(336.0, 158.0);
     screen.app.updates = help::Updates::sample();
     screen.settle();
-    screen.single_line("Latest release  ·  0.0.1-preview.1");
+    screen.single_line("Latest release  ·  0.0.1-preview.2");
     screen.single_line("View release…");
     screen.single_line("Close");
     screen.click("Include preview builds");
@@ -516,6 +516,6 @@ fn update_check_filters_previews_locally_and_links_only_to_the_project_tag() {
         .collect::<Vec<_>>();
     assert_eq!(
         urls,
-        ["https://github.com/vulcandth/vibeEmu/releases/tag/app-v0.0.1-preview.1"]
+        ["https://github.com/vulcandth/vibeEmu/releases/tag/app-v0.0.1-preview.2"]
     );
 }
