@@ -3,8 +3,9 @@ use super::*;
 #[test]
 fn fixed_agent_identifies_the_player_and_runtime() {
     let tag = ffi::user_agent();
-    assert!(tag.starts_with("vibeEmu/"));
-    assert!(tag.ends_with(" rcheevos/12.5"));
+    let version = option_env!("VIBEEMU_APP_VERSION").unwrap_or(env!("CARGO_PKG_VERSION"));
+    let platform = std::env::consts::OS;
+    assert_eq!(tag, format!("vibeEmu/{version} ({platform}) rcheevos/12.5"));
 }
 
 #[test]

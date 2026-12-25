@@ -11,6 +11,10 @@ pub mod states;
 
 use serde::{Deserialize, Serialize};
 
+/// Player version supplied by a packaging workflow or the Android app.
+/// Local Cargo builds fall back to the calling crate's version.
+pub const PACKAGED_VERSION: Option<&str> = option_env!("VIBEEMU_APP_VERSION");
+
 /// Desktop workspaces share one emulation session.
 #[derive(Debug, Default, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "kebab-case")]

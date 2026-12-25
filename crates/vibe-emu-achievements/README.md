@@ -48,8 +48,9 @@ current `User-Agent`. Request a Casual-only entry.
 
 The header has the form `vibeEmu/0.0.1 (windows) rcheevos/12.5`.
 The operating system field is `windows`, `macos`, `linux` or `android`.
-[The client](src/ffi.rs) reads the first version from this package and the
-second from rcheevos. Keep the client version in step with player releases.
+[The client](src/ffi.rs) uses the packaged player version and the rcheevos
+runtime version. Android supplies its `versionName` from Gradle. Local Cargo
+builds use the crate version unless you set `VIBEEMU_APP_VERSION`.
 Never put account data in a release, issue or test fixture.
 
 ## Verification

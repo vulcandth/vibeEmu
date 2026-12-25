@@ -110,7 +110,7 @@ pub(super) fn user_agent() -> String {
     let clause = unsafe { text(bytes.as_ptr()) };
     format!(
         "vibeEmu/{} ({}) {clause}",
-        env!("CARGO_PKG_VERSION"),
+        vibe_emu_frontend::PACKAGED_VERSION.unwrap_or(env!("CARGO_PKG_VERSION")),
         std::env::consts::OS
     )
 }

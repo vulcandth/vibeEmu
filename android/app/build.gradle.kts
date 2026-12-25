@@ -134,6 +134,8 @@ tasks.register<Exec>("cargoBuildAndroid") {
     description = "Build the monorepo Android JNI crate via cargo-ndk"
     workingDir = monorepoRoot.asFile
 
+    val playerVersion = requireNotNull(android.defaultConfig.versionName)
+    inputs.property("playerVersion", playerVersion)
     inputs.property("cargoAbis", cargoAbis)
 
     inputs.file(monorepoRoot.file("Cargo.toml"))
@@ -157,6 +159,7 @@ tasks.register<Exec>("cargoBuildAndroid") {
     inputs.dir(monorepoRoot.dir("crates/vibe-emu-mobile/vendor/libmobile-0.2.2"))
     outputs.dir(generatedJniLibsDir)
 
+    environment("VIBEEMU_APP_VERSION", playerVersion)
     environment("CARGO_TARGET_DIR", cargoTargetDir.get().asFile.absolutePath)
     environment("ANDROID_NDK_HOME", ndkHome)
     environment("NDK_HOME", ndkHome)
