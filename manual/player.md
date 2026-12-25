@@ -175,12 +175,20 @@ If the token expires, sign in again.
 Open **Achievements** to see each challenge.
 Select **Locked** or **Unlocked** to filter the list.
 Use **Find an achievement** to search titles and descriptions.
-A notice appears over the game when you earn an achievement.
+The player loads a badge for each visible challenge.
+The badge changes when you earn the achievement.
+An unlock notification lasts four seconds.
+
+- On desktop, look in the status bar. If it is hidden, check the margin around the picture or the window title.
+- On Android, look above the picture or beside the controls.
+
+If there is no space outside the picture, open **Achievements** to check the list.
 [Save states](#save-states) can restore unfinished attempts.
 Earned achievements stay unlocked.
 
 | Status | Action |
 | --- | --- |
+| **Access denied** | Sign in on the RetroAchievements website. Verify your email address. Sign in again in vibeEmu. |
 | **No achievement set found** | Check **Supported Game Files** on the game's RetroAchievements page. Check the region, revision and patches. |
 | **Waiting to sync** | Keep the game open and stay signed in until the connection returns. Pending submissions exist only in memory. |
 | **Unsupported** | The current client cannot evaluate this challenge. |

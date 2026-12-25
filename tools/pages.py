@@ -6,19 +6,24 @@ REPO = "https://github.com/vulcandth/vibeEmu"
 WEB = "https://vulcandth.github.io/vibeEmu/"
 DISCORD = "https://discord.gg/nPUXg3PdcX"
 BUILD = REPO + "/blob/main/BUILD.md"
-PREVIEW_TAG = "app-v0.0.1-preview.1"
+PREVIEW_TAG = "app-v0.0.1-preview.2"
+PREVIEW_LABEL = "Preview " + PREVIEW_TAG.rsplit(".", 1)[1]
 PREVIEW = REPO + "/releases/tag/" + PREVIEW_TAG
 ARTIFACTS = REPO + "/releases/download/" + PREVIEW_TAG + "/"
 PACKAGES = (
-    ("macOS", (("Apple silicon and Intel", "vibeEmu.app.zip"),),
-     'No Developer ID signature or notarization. '
+    ("macOS", (("Disk image", "vibeEmu.dmg"), ("App ZIP", "vibeEmu.app.zip")),
+     'For Apple silicon and Intel. No Developer ID signature or notarization. '
      '<a href="https://support.apple.com/en-us/102445">macOS may block the app.</a>'),
-    ("Windows", (("x64", "vibeEmu-windows-x86_64-pc-windows-msvc.zip"),
-                 ("ARM64", "vibeEmu-windows-aarch64-pc-windows-msvc.zip")),
-     'Extract the ZIP and run <code>vibeEmu.exe</code>. SmartScreen may warn you about the unsigned file.'),
-    ("Linux", (("x64", "vibeEmu-linux-x86_64-unknown-linux-gnu.tar.gz"),
-               ("ARM64", "vibeEmu-linux-aarch64-unknown-linux-gnu.tar.gz")),
-     'Requires GTK 3, ALSA, udev and glibc 2.35 or later on x64, or 2.39 or later on ARM64.'),
+    ("Windows", (("x64 Setup", "vibeEmu-windows-x86_64-pc-windows-msvc-setup.exe"),
+                 ("x64 ZIP", "vibeEmu-windows-x86_64-pc-windows-msvc.zip"),
+                 ("ARM64 Setup", "vibeEmu-windows-aarch64-pc-windows-msvc-setup.exe"),
+                 ("ARM64 ZIP", "vibeEmu-windows-aarch64-pc-windows-msvc.zip")),
+     'Run Setup or extract the portable ZIP. SmartScreen may warn you about the unsigned files.'),
+    ("Linux", (("x64 DEB", "vibeEmu-linux-x86_64-unknown-linux-gnu.deb"),
+               ("x64 tar.gz", "vibeEmu-linux-x86_64-unknown-linux-gnu.tar.gz"),
+               ("ARM64 DEB", "vibeEmu-linux-aarch64-unknown-linux-gnu.deb"),
+               ("ARM64 tar.gz", "vibeEmu-linux-aarch64-unknown-linux-gnu.tar.gz")),
+     'Built for Ubuntu 24.04. Install the DEB or extract the portable archive.'),
     ("Android", (("APK", "vibeEmu-android-preview.apk"),),
      'Requires Android 7.0 or later. Open the APK on your phone or tablet.'),
 )
@@ -89,6 +94,7 @@ TOUR = {
     ],
     "Achievements": [
         ("achievements", "Desktop", "A sample set with unlocked achievements and progress counters"),
+        ("achievement-unlock", "Unlock", "A badge, title and points in the status bar below the game"),
         ("android-achievement-list", "Android", "A sample achievement set with search and status filters"),
         ("android-achievements", "Sign in", "The RetroAchievements sign-in form with Remember me off"),
     ],
@@ -342,6 +348,11 @@ NOTES = {
         "Track Casual achievements on desktop and Android. Filter by title or unlock status. This example uses a sample set.",
         "Supported features", "manual/#retroachievements",
     ),
+    "achievement-unlock": (
+        "Unlock notifications",
+        "An unlock appears for four seconds. On the desktop, the badge fits below the picture. On Android it takes the place of the game title or speed readout.",
+        "Notification placement", "manual/#retroachievements",
+    ),
     "android-achievement-list": (
         "Search the list",
         "Tap Locked to see which challenges remain. Search by title or description. The counters in this sample show partial progress.",
@@ -574,21 +585,22 @@ def get():
     return f"""
     <div class="wrap obtain">
       <h1>Get vibeEmu</h1>
-      <p class="lead" id="availability"><a href="#preview">Preview 1</a> · <a href="#build">Source</a> · <a href="#cloudrise">Demo ROM</a></p>
+      <p class="lead" id="availability"><a href="#preview">{PREVIEW_LABEL}</a> · <a href="#build">Source</a> · <a href="#cloudrise">Demo ROM</a></p>
       <section hidden class="preview" id="binaries" aria-labelledby="packages">
         <h2 id="packages">Desktop downloads</h2>
         <p><a class="release"></a> · <a href="../manual/#install-the-desktop-player">Installation and updates</a></p>
         <ul></ul>
       </section>
       <section class="preview" id="preview">
-        <h2>Preview 1</h2>
+        <h2>{PREVIEW_LABEL}</h2>
         <p>Back up your saves before you install this test build.</p>
         <ul>{"".join(previews)}</ul>
-        <div class="references">{arrow(PREVIEW, "Release notes")}{arrow(ARTIFACTS + "SHA256SUMS.txt", "SHA-256 checksums")}</div>
+        <div class="references">{arrow("../manual/#install-the-desktop-player", "Installation and updates")}{arrow(PREVIEW, "Release notes")}{arrow(ARTIFACTS + "SHA256SUMS.txt", "SHA-256 checksums")}</div>
       </section>
       <section id="build" class="download">
         <div>
           <h2>Build from source</h2>
+          <p>The manual and screenshots follow the <a href="{REPO}/tree/main">main branch</a>.</p>
           <ul class="peers">{platform}</ul>
           <div class="actions">
             <a class="button" href="{REPO}/archive/refs/heads/main.zip">{icon("save")} Source ZIP</a>

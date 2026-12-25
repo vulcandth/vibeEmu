@@ -305,10 +305,15 @@ macOS Keychain or a Linux Secret Service. The player never saves your
 password. If the token expires, sign in again.</p>
 <p>To remove the sign-in, choose <strong>Emulation → Achievements → Sign out</strong>.
 You can do this before you open another game.</p>
-<p><a class="photo" href="../screens/achievements.png" aria-label="Enlarge image. RetroAchievements list with a local sample set"><img src="../screens/achievements.png" alt="RetroAchievements list with a local sample set" width="460" height="456" loading="lazy"><span><svg class="icon" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 4H4v5M15 4h5v5M4 15v5h5M20 15v5h-5"/></svg></span></a></p>
+<p><a class="photo" href="../screens/achievements.png" aria-label="Enlarge image. RetroAchievements list with a local sample set"><img src="../screens/achievements.png" alt="RetroAchievements list with a local sample set" width="460" height="496" loading="lazy"><span><svg class="icon" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 4H4v5M15 4h5v5M4 15v5h5M20 15v5h-5"/></svg></span></a></p>
 <p>Choose <strong>Locked</strong> to see unfinished challenges. Search by title or
-description. Some challenges show a counter. An unlock appears over
-the picture for a few seconds. The example above uses simulated data.</p>
+description. Some challenges show a counter. The list loads badge images
+from RetroAchievements as you scroll. A trophy takes the place of a missing image.</p>
+<p><a class="photo" href="../screens/achievement-unlock.png" aria-label="Enlarge image. An unlock in the status bar below the game"><img src="../screens/achievement-unlock.png" alt="An unlock in the status bar below the game" width="320" height="336" loading="lazy"><span><svg class="icon" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 4H4v5M15 4h5v5M4 15v5h5M20 15v5h-5"/></svg></span></a></p>
+<p>A new unlock shows for four seconds in the status bar. With the bar hidden,
+look in the margin around the picture or in the window title. If the picture
+fills a borderless screen, check <strong>Achievements</strong> after play. Unlocks never
+cover or resize the picture. Both examples use a local sample set.</p>
 <p>The player supports <a href="https://docs.retroachievements.org/general/glossary#casual">Casual mode</a>.
 You can use fast-forward, <a href="../saves/#achievement-progress">save states</a>
 and the debugger. <strong>Load</strong> and <strong>Undo load</strong> restore unfinished attempts.
@@ -316,6 +321,8 @@ Restarting the game or loading a state without progress starts a new attempt.
 Earned achievements stay unlocked. Hardcore mode and leaderboard submissions
 are unavailable.</p>
 <ul>
+<li><strong>Access denied</strong> — Sign in at <a href="https://retroachievements.org/">RetroAchievements</a>
+  and check that you verified your email address. Then sign in again in vibeEmu.</li>
 <li><strong>No achievement set found</strong> — Check <strong>Supported Game Files</strong> on the
   game's RetroAchievements page. Different regions, revisions and patches
   can have different hashes.</li>

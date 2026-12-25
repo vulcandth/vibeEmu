@@ -153,7 +153,10 @@ def main(repo):
     check_tour(documents)
     manual.check(repo, documents)
     apps = {ARTIFACTS + filename for _, packages, _ in PACKAGES for _, filename in packages}
-    assert len(apps) == 6
+    assert len(apps) == 11
+    assert {label: len(files) for label, files, _ in PACKAGES} == {
+        "macOS": 2, "Windows": 4, "Linux": 4, "Android": 1,
+    }
     assert apps | {ARTIFACTS + "SHA256SUMS.txt"} <= set(documents["get/index.html"].links)
     check_accuracy(repo)
     used = set()
