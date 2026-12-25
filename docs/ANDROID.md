@@ -162,7 +162,8 @@ in again. To remove the sign-in, open **Achievements** from the library
 or pause menu and tap **Sign out**.
 
 A new unlock appears for four seconds in the title bar or beside the game.
-The picture and touch controls stay in place. Open **Pause → Achievements**
+Pausing the game also pauses the notification timer. The picture and touch
+controls stay in place. Open **Pause → Achievements**
 to see the badges. Tap **Locked** or **Unlocked** to filter the list.
 Tap the search icon to find a title or description.
 
