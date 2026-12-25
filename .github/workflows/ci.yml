@@ -376,6 +376,22 @@ jobs:
     steps:
       - uses: actions/checkout@v4
 
+      - name: Check out the upstream C client (rcheevos 12.5.0)
+        uses: actions/checkout@v4
+        with:
+          repository: RetroAchievements/rcheevos
+          ref: 1433173220a7eaede6a9ed7a18e94117be1821e0
+          path: target/upstream-rcheevos
+          persist-credentials: false
+
+      - name: Compare the selected C sources and license with upstream
+        working-directory: crates/vibe-emu-achievements/vendor/rcheevos-12.5.0
+        shell: bash
+        run: |
+          git ls-files -z | while IFS= read -r -d '' file; do
+            cmp -- "$file" "$GITHUB_WORKSPACE/target/upstream-rcheevos/$file"
+          done
+
       - name: Set up Rust
         uses: dtolnay/rust-toolchain@stable
 
