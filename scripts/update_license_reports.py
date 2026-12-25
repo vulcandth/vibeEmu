@@ -12,6 +12,7 @@ ROOT = Path(__file__).resolve().parents[1]
 CRATES = ROOT / "crates"
 TESTS = CRATES / "vibe-emu-core/tests"
 MOBILE = CRATES / "vibe-emu-mobile/vendor/libmobile-0.2.2"
+RCHEEVOS = CRATES / "vibe-emu-achievements/vendor/rcheevos-12.5.0"
 REPORT = "THIRD_PARTY_LICENSES.md"
 
 
@@ -19,6 +20,7 @@ def prepare_templates(directory):
     """cargo-about registers each .hbs file in this directory as a partial."""
     shutil.copytree(ROOT / "scripts/licenses", directory, dirs_exist_ok=True)
     for name, path in {
+        "rc_license": RCHEEVOS / "LICENSE",
         "lgpl": MOBILE / "COPYING.LESSER",
         "gpl": MOBILE / "COPYING",
         "vibe_tests": TESTS / "reference_data/vibe-gb-tests-LICENSE.txt",
@@ -26,6 +28,13 @@ def prepare_templates(directory):
         "scribbltests": TESTS / "reference_screenshots/scribbltests/LICENSE",
     }.items():
         shutil.copyfile(path, directory / f"{name}.hbs")
+
+    # The MD5 implementation retains its own copyright and permission notice.
+    md5 = (RCHEEVOS / "src/rhash/md5.c").read_text(encoding="utf-8")
+    notice, end, _ = md5.partition("*/")
+    if not end or not notice.startswith("/*") or "Aladdin Enterprises" not in notice:
+        raise ValueError("Check the notice in rcheevos' md5.c")
+    (directory / "rc_md5.hbs").write_text(notice[2:].strip("\n ") + "\n", encoding="utf-8")
 
     # Both the glibc and ISC notices precede the first include.
     source = (MOBILE / "inet_pton.c").read_text(encoding="utf-8")

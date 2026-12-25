@@ -895,7 +895,7 @@ fn png_capture_uses_the_visible_sgb_crop_before_screen_effects() {
         s.app.ui_config.show_sgb_border = border;
         s.key(egui::Key::F12);
         let path = &s.app.last_screenshot.as_ref().unwrap().path;
-        let png = png::Decoder::new(Cursor::new(std::fs::read(path).unwrap()));
+        let png = png::Decoder::new(std::io::Cursor::new(std::fs::read(path).unwrap()));
         let mut reader = png.read_info().unwrap();
         let mut pixels = vec![0; reader.output_buffer_size().unwrap()];
         let info = reader.next_frame(&mut pixels).unwrap();

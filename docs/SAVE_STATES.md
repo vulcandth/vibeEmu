@@ -52,6 +52,18 @@ and reload the game to try again. An unavailable slot is still occupied.
 Loading restores the saved frame. The next frames use your current
 monochrome palette.
 
+## Achievement progress
+
+While [RetroAchievements](DESKTOP.md#retroachievements) tracks the game,
+the players save partial challenge progress with each checkpoint.
+For example, if a challenge counts ten items, a state made at six
+items restores the counter to six. **Undo load** restores the previous
+counter. A state without matching progress starts a new attempt.
+
+A load cannot remove an earned achievement. Pending network submissions
+exist only in memory. Wait for them to sync before you close the game.
+Loading a state on its own cannot sign you in.
+
 ## Android startup
 
 **Resume saved game** suggests the newest compatible Quick or numbered
@@ -78,6 +90,11 @@ Version 1 limits the **whole file** to 16 MiB. Its 44-byte header holds the
 eight bytes `VIBESTAT`, a little-endian 32-bit version and a 32-byte SHA-256
 digest of the following JSON payload. The loader checks the header, checksum,
 array lengths, hardware state and game identity before installing the machine.
+
+The optional `frontend` byte array holds up to 1 MiB before JSON encoding.
+For RetroAchievements, it contains `VRA`, a version byte of 1, the
+little-endian 32-bit game ID and the rcheevos runtime record. The player
+stores no username, password or sign-in token in this record.
 
 The core writes private slots to a temporary file in the same directory,
 syncs the file and atomically replaces the destination. On Unix it also syncs

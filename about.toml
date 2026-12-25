@@ -6,6 +6,7 @@ accepted = [
     "BSL-1.0",
     "bzip2-1.0.6",
     "CC0-1.0",
+    "CDLA-Permissive-2.0", # webpki-roots trust data
     "ISC",
     "MIT",
     "OFL-1.1",
@@ -40,6 +41,16 @@ checksum = "b9d2c1d909aa149996fd4c91dcb92b2362a04431640c1d200959da94caf8cde1"
 path = "fonts/Hack-Regular.txt"
 license = "MIT"
 checksum = "47c0cccbeec7e8614548cc485588b28149e7874188df5f41b36efebcee285c87"
+
+# Linux links the system D-Bus library. Only the Rust bindings ship.
+# Do not scan the optional, unbuilt copy of libdbus under vendor/.
+[libdbus-sys.clarify]
+license = "Apache-2.0"
+
+[[libdbus-sys.clarify.files]]
+path = "LICENSE-APACHE"
+license = "Apache-2.0"
+checksum = "453745410e3be8cf25d56872ea2aec975a78e6c9f217443d0bf908a5bce7c8ff"
 
 # rfd bundles a second MIT notice for its portal window-identifier code.
 # Explicitly retain both notices; automatic harvesting can select a different

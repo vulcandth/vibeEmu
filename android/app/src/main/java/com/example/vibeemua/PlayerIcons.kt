@@ -17,6 +17,24 @@ internal object PlayerIcons {
                 strokeLineCap = StrokeCap.Round, strokeLineJoin = StrokeJoin.Round, pathBuilder = draw)
         }.build()
 
+    val Trophy = lineIcon("Achievements") {
+        moveTo(6f, 3f)
+        lineTo(18f, 3f)
+        lineTo(18f, 8f)
+        curveTo(18f, 17f, 6f, 17f, 6f, 8f)
+        close()
+        moveTo(6f, 5f)
+        lineTo(2f, 5f)
+        curveTo(2f, 10f, 4f, 11f, 6.5f, 11f)
+        moveTo(18f, 5f)
+        lineTo(22f, 5f)
+        curveTo(22f, 10f, 20f, 11f, 17.5f, 11f)
+        moveTo(12f, 15f)
+        lineTo(12f, 20f)
+        moveTo(7f, 21f)
+        lineTo(17f, 21f)
+    }
+
     val Printer = lineIcon("Printer") {
         moveTo(6f, 8f)
         lineTo(6f, 3f)

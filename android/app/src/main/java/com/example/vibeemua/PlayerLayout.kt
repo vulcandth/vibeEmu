@@ -1,7 +1,9 @@
 package com.example.vibeemua
 
 import androidx.compose.foundation.*
-import androidx.compose.foundation.gestures.detectTapGestures
+import androidx.compose.foundation.gestures.awaitEachGesture
+import androidx.compose.foundation.gestures.awaitFirstDown
+import androidx.compose.foundation.gestures.waitForUpOrCancellation
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -73,6 +75,7 @@ internal fun PlayerLayout(
     onBoost: (Boolean) -> Unit,
     speed: Int?,
     modifier: Modifier = Modifier,
+    unlock: AchievementUnlock? = null,
     screen: @Composable (Modifier) -> Unit,
 ) {
     BoxWithConstraints(modifier.fillMaxSize().background(Shell), contentAlignment = AbsoluteAlignment.TopLeft) {
@@ -100,7 +103,9 @@ internal fun PlayerLayout(
                     Modifier.absoluteOffset(width - (area + metaWidth) / 2, height - 51.dp).size(metaWidth, 50.dp))
                 PauseButton(onPause, Modifier.absoluteOffset((area - 48.dp) / 2, 0.dp))
                 SpeedButton(boost, onBoost, Modifier.absoluteOffset(width - (area + 48.dp) / 2, 0.dp))
-                if (speed != null) SpeedLabel(speed, Modifier.width(area).align(AbsoluteAlignment.BottomLeft).padding(bottom = 16.dp))
+                if (unlock != null) {
+                    UnlockBanner(unlock, Modifier.width(area).align(AbsoluteAlignment.BottomLeft).padding(4.dp))
+                } else if (speed != null) SpeedLabel(speed, Modifier.width(area).align(AbsoluteAlignment.BottomLeft).padding(bottom = 16.dp))
             }
         } else if (showTouch) {
             val top = 52.dp
@@ -113,7 +118,7 @@ internal fun PlayerLayout(
             val margin = minOf((width / 2 - padSize) / 2, 64.dp)
             val start = top + slack * .13f
             val gameWidth = maxGame * frame.aspect
-            PlayBar(name, onPause, boost, onBoost, speed)
+            PlayBar(name, onPause, boost, onBoost, speed, unlock)
             Box(Modifier.absoluteOffset((width - gameWidth) / 2 - 7.dp, start - 7.dp)
                 .size(gameWidth + 14.dp, maxGame + 14.dp).background(Bezel, RoundedCornerShape(11.dp)))
             screen(Modifier.absoluteOffset((width - gameWidth) / 2, start).size(gameWidth, maxGame)
@@ -138,21 +143,27 @@ internal fun PlayerLayout(
             if (toolsAtSides) {
                 PauseButton(onPause, Modifier.align(Alignment.TopStart).padding(4.dp))
                 SpeedButton(boost, onBoost, Modifier.align(Alignment.TopEnd).padding(4.dp))
-                if (speed != null) SpeedLabel(speed, Modifier.width((width - w) / 2)
-                    .align(Alignment.BottomStart).padding(horizontal = 3.dp, vertical = 10.dp))
-            } else PlayBar(name, onPause, boost, onBoost, speed)
+                val rail = Modifier.width((width - w) / 2).align(Alignment.BottomStart)
+                if (unlock != null) UnlockBanner(unlock, rail.padding(4.dp))
+                else if (speed != null) SpeedLabel(speed, rail.padding(horizontal = 3.dp, vertical = 10.dp))
+            } else PlayBar(name, onPause, boost, onBoost, speed, unlock)
         }
     }
 }
 
 @Composable
-private fun PlayBar(name: String, pause: () -> Unit, boost: Boolean, change: (Boolean) -> Unit, speed: Int?) {
+private fun PlayBar(name: String, pause: () -> Unit, boost: Boolean, change: (Boolean) -> Unit, speed: Int?,
+                    unlock: AchievementUnlock?) {
     Row(Modifier.fillMaxWidth().height(52.dp).padding(horizontal = 8.dp),
         verticalAlignment = Alignment.CenterVertically) {
-        Box(Modifier.padding(horizontal = 8.dp).size(7.dp).background(if (boost) Sunset else Sky, CircleShape))
-        Text(name, Modifier.weight(1f), maxLines = 1, overflow = TextOverflow.Ellipsis, color = Paper,
-            style = MaterialTheme.typography.titleSmall)
-        if (speed != null) SpeedLabel(speed)
+        if (unlock != null) {
+            UnlockBanner(unlock, Modifier.weight(1f))
+        } else {
+            Box(Modifier.padding(horizontal = 8.dp).size(7.dp).background(if (boost) Sunset else Sky, CircleShape))
+            Text(name, Modifier.weight(1f), maxLines = 1, overflow = TextOverflow.Ellipsis, color = Paper,
+                style = MaterialTheme.typography.titleSmall)
+            if (speed != null) SpeedLabel(speed)
+        }
         SpeedButton(boost, change)
         PauseButton(pause)
     }
@@ -193,15 +204,22 @@ private fun SpeedButton(active: Boolean, change: (Boolean) -> Unit, modifier: Mo
             true
         }
     }.focusable().pointerInput(Unit) {
-        detectTapGestures(onPress = {
-            val started = System.nanoTime()
+        awaitEachGesture {
+            val down = awaitFirstDown()
+            down.consume()
             val wasActive = current
             update(true)
             var next = wasActive
             try {
-                if (tryAwaitRelease() && System.nanoTime() - started < 250_000_000L) next = !wasActive
+                // A slow frame can delay dispatch. Measure the actual gesture
+                // so a tap still toggles and a hold only boosts until release.
+                val up = waitForUpOrCancellation()
+                if (up != null) {
+                    up.consume()
+                    if (up.uptimeMillis - down.uptimeMillis < 250L) next = !wasActive
+                }
             } finally { update(next) }
-        })
+        }
     }, contentAlignment = Alignment.Center) {
         Canvas(Modifier.size(34.dp)) {
             drawCircle(if (active) Sky else Color(0xFF2B3852))

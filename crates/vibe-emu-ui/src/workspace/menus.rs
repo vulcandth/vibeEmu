@@ -67,6 +67,7 @@ pub(crate) enum Command {
     Inspect(Panel),
     ToggleDebugger,
     PrintGallery,
+    Achievements,
     Read(help::Document),
     OpenUrl(&'static str),
 }
@@ -302,6 +303,12 @@ impl VibeEmuApp {
                     Entry::item("System & Boot…", Command::Settings(OptionsTab::System)),
                     Separator,
                     action("Mute", Action::ToggleMute),
+                    Entry::item("Achievements…", Command::Achievements)
+                        .enabled(
+                            (self.current_rom_path.is_some() || self.achievements.has_account())
+                                && self.loading.is_none(),
+                        )
+                        .icon(Icon::Trophy),
                 ]
             }
             MainMenu::View => self.view_entries(),
@@ -510,6 +517,13 @@ impl VibeEmuApp {
             Command::Inspect(p) => self.inspect_panel(ctx, p),
             Command::ToggleDebugger => self.show_debugger ^= true,
             Command::PrintGallery => self.gallery.open(ctx),
+            Command::Achievements => {
+                if (self.current_rom_path.is_some() || self.achievements.has_account())
+                    && self.loading.is_none()
+                {
+                    self.achievements.open(ctx);
+                }
+            }
             Command::Read(doc) => self.open_document(ctx, doc),
             Command::OpenUrl(url) => ctx.open_url(egui::OpenUrl::new_tab(url)),
         }

@@ -92,6 +92,11 @@ impl VibeEmuApp {
                 }
             }
         });
+        if !self.chrome().status {
+            let rect =
+                egui::Rect::from_min_size(area.left_top(), egui::vec2(area.width(), desktop::BAR));
+            self.achievements.draw_notice(ui, rect);
+        }
     }
 
     /// Keep the playback button, pause reason and stop menu consistent
@@ -163,8 +168,9 @@ impl VibeEmuApp {
         let width = ui.available_width();
         let loaded = self.current_rom_path.is_some();
         let loading = self.loading.is_some();
+        let notify = self.achievements.has_notice();
         let show_detail =
-            self.ui_config.preferences.workspace == Workspace::Develop && width > 600.0;
+            !notify && self.ui_config.preferences.workspace == Workspace::Develop && width > 600.0;
         let speed_text = match self.target_speed() {
             Speed::Percent(percent) => format!("{percent}%"),
             Speed::Unlimited => "Max".to_owned(),
@@ -213,7 +219,7 @@ impl VibeEmuApp {
                     .last_screenshot
                     .as_ref()
                     .is_some_and(|file| file.recent(ui.ctx()));
-                if loaded {
+                if loaded && !notify {
                     // Keep the state, speed and mute controls accessible when
                     // the filename gives way to a brief confirmation.
                     let min_fps_room = if just_saved { 248.0 } else { 108.0 };
@@ -249,7 +255,9 @@ impl VibeEmuApp {
                         self.dispatch_action(ui.ctx(), Action::ToggleMute);
                     }
                 }
-                if just_saved && let Some(saved) = &self.last_screenshot {
+                if notify {
+                    self.achievements.draw_notice(ui, ui.available_rect_before_wrap());
+                } else if just_saved && let Some(saved) = &self.last_screenshot {
                     ui.separator();
                     saved.label(ui, "Screenshot saved");
                 } else if ui.available_width() > 78.0

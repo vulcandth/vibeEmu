@@ -47,6 +47,7 @@ enum View {
     Settings,
     States,
     Prints,
+    Achievements,
     About,
     Reader,
 }
@@ -181,6 +182,9 @@ impl Desktop {
             }
             View::Prints => desktop::window::panel(ui, 12, |ui| {
                 app.gallery.contents(ui);
+            }),
+            View::Achievements => desktop::window::panel(ui, 12, |ui| {
+                app.achievements.contents(ui, &app.emu_tx);
             }),
             View::About => desktop::window::panel(ui, 12, |ui| app.draw_about_content(ui)),
             View::Reader => desktop::window::panel(ui, 12, |ui| {

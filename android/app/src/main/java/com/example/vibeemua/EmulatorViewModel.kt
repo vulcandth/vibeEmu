@@ -10,7 +10,7 @@ import java.io.File
 import java.util.concurrent.Executors
 
 internal enum class Destination {
-    Library, Play, Pause, States, Screenshot, Prints, Settings, About, Licenses, Notices,
+    Library, Play, Pause, States, Screenshot, Prints, Achievements, Settings, About, Licenses, Notices,
 }
 
 /** One loaded game per Activity task. The emulator, file jobs and navigation
@@ -22,6 +22,8 @@ class EmulatorViewModel(application: Application) : AndroidViewModel(application
         .newSingleThreadExecutor { r -> Thread(null, r, "EmuThread", 8L * 1024 * 1024).apply { isDaemon = true } }
         .asCoroutineDispatcher()
 
+    internal val achievements = AchievementSession(emulator::achievementPort, emuDispatcher, viewModelScope,
+        DeviceAchievementStore(app.noBackupFilesDir))
     internal val link = LinkSession(emulator, emuDispatcher, viewModelScope)
     val states = SaveStateSession(emulator, emuDispatcher, viewModelScope)
     private val settings = MachineSettingsStore(app.filesDir)
@@ -148,6 +150,7 @@ class EmulatorViewModel(application: Application) : AndroidViewModel(application
     }
 
     fun started(next: LaunchedGame) {
+        achievements.opened()
         link.forget()
         game = next.instance
         boost = false
@@ -159,6 +162,7 @@ class EmulatorViewModel(application: Application) : AndroidViewModel(application
     }
 
     fun closed() {
+        achievements.detach()
         link.forget()
         game = null
         boost = false
@@ -214,6 +218,7 @@ class EmulatorViewModel(application: Application) : AndroidViewModel(application
     }
 
     override fun onCleared() {
+        achievements.close()
         link.forget()
         states.close()
         emulator.close()

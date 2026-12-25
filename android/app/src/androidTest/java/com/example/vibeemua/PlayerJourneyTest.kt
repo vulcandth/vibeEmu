@@ -23,7 +23,7 @@ class PlayerJourneyTest {
     private val instrumentation = InstrumentationRegistry.getInstrumentation()
     private val context = instrumentation.targetContext
     private val automation = instrumentation.uiAutomation
-    private val gallery = InstrumentationRegistry.getArguments().getString("gallery") == "true"
+    private val gallery = galleryEnabled
 
     private fun await(matcher: SemanticsMatcher) {
         ui.waitUntil(30_000) { ui.onAllNodes(matcher).fetchSemanticsNodes(atLeastOneRootRequired = false).isNotEmpty() }
@@ -78,22 +78,11 @@ class PlayerJourneyTest {
         }
     }
 
-    private fun capture(name: String) {
-        if (!gallery) return
-        Thread.sleep(1100)
-        ui.waitUntil(10_000) {
-            fullscreenHint()
-            automation.rootInActiveWindow?.packageName.toString() == context.packageName
+    private fun capture(name: String) = ui.captureGallery(name, ::fullscreenHint) { bitmap ->
+        if (name == "wide" || name == "play") {
+            val readable = bitmap.copy(android.graphics.Bitmap.Config.ARGB_8888, false)
+            try { checkToolbar(readable) } finally { readable.recycle() }
         }
-        Thread.sleep(320)
-        val bitmap = checkNotNull(automation.takeScreenshot())
-        try {
-            File(context.getExternalFilesDir(null), "android-$name.png").outputStream().use { bitmap.writePng(it) }
-            if (name == "wide" || name == "play") {
-                val readable = bitmap.copy(android.graphics.Bitmap.Config.ARGB_8888, false)
-                try { checkToolbar(readable) } finally { readable.recycle() }
-            }
-        } finally { bitmap.recycle() }
     }
 
     /** Android pauses the game while its first-run immersive navigation
@@ -477,6 +466,13 @@ class PlayerJourneyTest {
                     await(hasText("Resume") and isEnabled())
                     ui.waitUntil(30_000) { vm.emulator.isPaused() && !vm.states.busy }
                     capture("pause")
+                    tap("Achievements")
+                    await(hasText("RetroAchievements"))
+                    ui.onNodeWithText("Sign in").assertIsNotEnabled()
+                    capture("achievements")
+                    ui.onNodeWithContentDescription("Back").performClick()
+                    await(hasText("Resume") and isEnabled())
+                    assertTrue(vm.emulator.isPaused())
                     tap("Settings")
                     await(hasText("Audio"))
                     capture("settings")

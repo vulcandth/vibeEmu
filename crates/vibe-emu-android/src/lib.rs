@@ -50,6 +50,7 @@ struct EmulatorHandle {
     link_clock: Option<network_link::Clock>,
     mobile: Option<Arc<Mutex<MobileAdapter>>>,
     printer: Option<vibe_emu_frontend::prints::Notifications>,
+    achievements: vibe_emu_achievements::Session,
     emulation_mode: EmulationMode,
     dmg_palette: Palette,
     boot_fallback: BootFallback,
@@ -71,6 +72,7 @@ impl EmulatorHandle {
             state_previews: std::array::from_fn(|_| Vec::new()),
             mobile: None,
             printer: None,
+            achievements: Default::default(),
             cable: Default::default(),
             link_clock: None,
             emulation_mode,
@@ -168,6 +170,7 @@ impl EmulatorHandle {
         self.disconnect_link();
         self.disable_printer();
         let port = self.gb.take_link();
+        self.achievements.sign_out();
         self.gb = startup.machine;
         self.audio = self.gb.enable_audio(44_100);
         self.gb.replace_link(port);
@@ -196,6 +199,7 @@ impl EmulatorHandle {
         // Start with fresh paper on reset. The player reapplies its device.
         self.disable_printer();
         self.gb.restart_game();
+        self.achievements.reset();
 
         self.audio = self.gb.enable_audio(44_100);
         self.set_dmg_palette(self.dmg_palette);
@@ -293,7 +297,10 @@ impl EmulatorHandle {
                 clock.advance(&mut self.gb, result.dots);
             }
             match result.stop {
-                RunStop::Frame => return true,
+                RunStop::Frame => {
+                    self.achievements.frame(&self.gb);
+                    return true;
+                }
                 RunStop::Serial => remaining = remaining.saturating_sub(result.dots),
                 _ => return false,
             }

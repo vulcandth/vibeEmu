@@ -52,6 +52,7 @@ android {
     }
 
     sourceSets["main"].jniLibs.srcDirs(generatedJniLibsDir)
+    sourceSets["androidTest"].assets.srcDir(monorepoRoot.dir("crates/vibe-emu-achievements/tests/fixtures"))
 
     // Generate license assets into build/ to avoid dirtying the repo, but still package them.
     sourceSets["main"].assets.srcDirs("src/main/assets", generatedAssetsDir)
@@ -133,11 +134,17 @@ tasks.register<Exec>("cargoBuildAndroid") {
     description = "Build the monorepo Android JNI crate via cargo-ndk"
     workingDir = monorepoRoot.asFile
 
+    val playerVersion = requireNotNull(android.defaultConfig.versionName)
+    inputs.property("playerVersion", playerVersion)
     inputs.property("cargoAbis", cargoAbis)
 
     inputs.file(monorepoRoot.file("Cargo.toml"))
     inputs.file(monorepoRoot.file("Cargo.lock"))
     inputs.file(monorepoRoot.file("crates/vibe-emu-android/Cargo.toml"))
+    inputs.file(monorepoRoot.file("crates/vibe-emu-achievements/Cargo.toml"))
+    inputs.file(monorepoRoot.file("crates/vibe-emu-achievements/build.rs"))
+    inputs.dir(monorepoRoot.dir("crates/vibe-emu-achievements/src"))
+    inputs.dir(monorepoRoot.dir("crates/vibe-emu-achievements/vendor"))
     inputs.file(monorepoRoot.file("crates/vibe-emu-core/Cargo.toml"))
     inputs.file(monorepoRoot.file("crates/vibe-emu-frontend/Cargo.toml"))
     inputs.file(monorepoRoot.file("crates/vibe-emu-mobile/Cargo.toml"))
@@ -152,6 +159,7 @@ tasks.register<Exec>("cargoBuildAndroid") {
     inputs.dir(monorepoRoot.dir("crates/vibe-emu-mobile/vendor/libmobile-0.2.2"))
     outputs.dir(generatedJniLibsDir)
 
+    environment("VIBEEMU_APP_VERSION", playerVersion)
     environment("CARGO_TARGET_DIR", cargoTargetDir.get().asFile.absolutePath)
     environment("ANDROID_NDK_HOME", ndkHome)
     environment("NDK_HOME", ndkHome)

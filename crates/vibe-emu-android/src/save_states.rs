@@ -61,7 +61,10 @@ impl EmulatorHandle {
                 4 => Request::Export(path.to_owned()),
                 _ => return Err(std::io::Error::other("Invalid state operation")),
             };
-            if request.execute(&store, &mut self.gb)? {
+            if self
+                .achievements
+                .state_operation(&request, &store, &mut self.gb)?
+            {
                 self.audio = self.gb.enable_audio(44_100);
                 self.copy_frame();
             }

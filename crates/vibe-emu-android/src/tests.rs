@@ -638,3 +638,21 @@ fn repeated_handle_lifecycle_preserves_saved_ram_and_rejects_retired_ids() {
     assert!(handles::with(-1, |_| ()).is_none());
     std::fs::remove_dir_all(root).unwrap();
 }
+
+#[test]
+fn achievements_follow_only_successfully_installed_cartridges() {
+    use vibe_emu_achievements::{Credentials, Phase};
+    let mut h = EmulatorHandle::new(EmulationMode::Auto);
+    assert!(h.load_rom(rom(false, false)));
+    // Cause a local error to identify this session without any HTTP request.
+    h.achievements.sign_in(&h.gb, Credentials::default());
+    assert_eq!(h.achievements.phase(), Phase::Failed);
+    assert!(!h.load_rom(Vec::new()));
+    assert_eq!(h.achievements.phase(), Phase::Failed);
+    h.reset();
+    assert!(h.advance_frame());
+    assert_eq!(h.achievements.phase(), Phase::Failed);
+    assert!(h.load_rom(rom(true, false)));
+    assert_eq!(h.achievements.phase(), Phase::SignedOut);
+    assert!(h.achievements.take_notice().is_none());
+}

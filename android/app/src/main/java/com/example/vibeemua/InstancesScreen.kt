@@ -28,6 +28,7 @@ internal fun LibraryScreen(
     settings: () -> Unit,
     about: () -> Unit,
     notify: (String) -> Unit,
+    achievements: (() -> Unit)? = null,
     prints: () -> Unit = {},
 ) {
     val browser = rememberSaveableStateHolder()
@@ -86,7 +87,7 @@ internal fun LibraryScreen(
             }
         } else if (games != null) {
             browser.SaveableStateProvider("games") {
-                LibraryBrowser(games, model.repository, settings, about, prints,
+                LibraryBrowser(games, model.repository, settings, about, prints, achievements,
                     { choose(LibraryAction.Add) }, model::runDemo, ::play, model::favorite) {
                     selectedId = it.id
                 }
@@ -117,6 +118,7 @@ private fun LibraryBrowser(
     settings: () -> Unit,
     about: () -> Unit,
     prints: () -> Unit,
+    achievements: (() -> Unit)?,
     add: () -> Unit,
     demo: () -> Unit,
     play: (GameInstance) -> Unit,
@@ -140,6 +142,7 @@ private fun LibraryBrowser(
             Image(painterResource(R.mipmap.ic_launcher_foreground), null, Modifier.size(35.dp))
             Text("vibeEmu", Modifier.weight(1f).padding(start = 10.dp),
                 style = MaterialTheme.typography.titleLarge, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            if (achievements != null) ToolButton(PlayerIcons.Trophy, "Achievements", achievements)
             ToolButton(PlayerIcons.Printer, "Print gallery", prints)
             ToolButton(Icons.Default.Info, "Help and about", about)
             ToolButton(Icons.Default.Settings, "Settings", settings)

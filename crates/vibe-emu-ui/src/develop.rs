@@ -40,7 +40,11 @@ impl<'a> Viewer<'a> {
         if preview {
             self.app.draw_playback_state(ui, detail);
         }
-        if detail {
+        if preview && self.app.achievements.has_notice() {
+            self.app
+                .achievements
+                .draw_notice(ui, ui.available_rect_before_wrap());
+        } else if detail {
             self.app
                 .draw_debugger_status(ui, self.app.debugger_status());
         }

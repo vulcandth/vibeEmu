@@ -1,0 +1,76 @@
+{
+  "phase": "Playing",
+  "user": "Example",
+  "game": "Cloudrise (sample set)",
+  "game_id": 0,
+  "message": "",
+  "disconnected": false,
+  "achievements": [
+    {
+      "id": 1,
+      "badge": "flight.png",
+      "title": "First flight",
+      "description": "Lift the balloon above the trees.",
+      "points": 5,
+      "measured": "",
+      "earned": true,
+      "unsupported": false,
+      "unsynced": false
+    },
+    {
+      "id": 2,
+      "badge": "postcard.png",
+      "title": "Postcard collection",
+      "description": "Print five postcards.",
+      "points": 10,
+      "measured": "3/5",
+      "earned": false,
+      "unsupported": false,
+      "unsynced": false
+    },
+    {
+      "id": 3,
+      "badge": "light.png",
+      "title": "Light keeper",
+      "description": "Fly past the top of the lighthouse.",
+      "points": 5,
+      "measured": "",
+      "earned": false,
+      "unsupported": false,
+      "unsynced": false
+    },
+    {
+      "id": 4,
+      "badge": "wave.png",
+      "title": "Sea breeze",
+      "description": "Cross the bay without touching the water.",
+      "points": 10,
+      "measured": "",
+      "earned": false,
+      "unsupported": false,
+      "unsynced": false
+    },
+    {
+      "id": 5,
+      "badge": "radio.png",
+      "title": "On the radio",
+      "description": "Play every song.",
+      "points": 10,
+      "measured": "1/4",
+      "earned": false,
+      "unsupported": false,
+      "unsynced": false
+    },
+    {
+      "id": 6,
+      "badge": "compass.png",
+      "title": "Round trip",
+      "description": "Return to the launch site.",
+      "points": 5,
+      "measured": "",
+      "earned": true,
+      "unsupported": false,
+      "unsynced": false
+    }
+  ]
+}

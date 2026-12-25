@@ -65,7 +65,7 @@ jobs:
         if: runner.os == 'Linux'
         run: |
           sudo apt-get update
-          sudo apt-get install -y libasound2-dev libx11-dev libgtk-3-dev build-essential pkg-config libfontconfig1-dev libudev-dev desktop-file-utils
+          sudo apt-get install -y libasound2-dev libx11-dev libgtk-3-dev libdbus-1-dev build-essential pkg-config libfontconfig1-dev libudev-dev desktop-file-utils
 
       - name: Check desktop launcher
         if: runner.os == 'Linux' && matrix.crate == 'vibe-emu-ui'
@@ -249,11 +249,11 @@ jobs:
           CARGO_PROFILE_TEST_OPT_LEVEL: '0'
         run: cargo test --locked -p vibe-emu-core --all-features --test public_api
 
-      # Cargo does not run a dependency's tests. The link transport lives in
-      # the shared frontend, with separate desktop and JNI integration tests.
+      # Run the shared frontend and achievements tests explicitly.
+      # Cargo does not run the tests of dependencies by default.
       - name: Test desktop, shared frontend, libretro and Android bridge (debug)
         if: matrix.crate == 'vibe-emu-ui'
-        run: cargo test --locked -p vibe-emu-ui -p vibe-emu-frontend -p vibe-emu-libretro -p vibe-emu-android
+        run: cargo test --locked -p vibe-emu-ui -p vibe-emu-frontend -p vibe-emu-achievements -p vibe-emu-libretro -p vibe-emu-android
 
       - name: Render desktop previews with Mesa
         id: previews
@@ -298,7 +298,7 @@ jobs:
 
       - name: Test desktop, shared frontend and libretro (release)
         if: matrix.crate == 'vibe-emu-ui'
-        run: cargo test --locked --release -p vibe-emu-ui -p vibe-emu-frontend -p vibe-emu-libretro
+        run: cargo test --locked --release -p vibe-emu-ui -p vibe-emu-frontend -p vibe-emu-achievements -p vibe-emu-libretro
 
       - name: Build and load the native libretro core
         if: matrix.crate == 'vibe-emu-ui'
@@ -375,6 +375,22 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
+
+      - name: Check out the upstream C client (rcheevos 12.5.0)
+        uses: actions/checkout@v4
+        with:
+          repository: RetroAchievements/rcheevos
+          ref: 1433173220a7eaede6a9ed7a18e94117be1821e0
+          path: target/upstream-rcheevos
+          persist-credentials: false
+
+      - name: Compare the selected C sources and license with upstream
+        working-directory: crates/vibe-emu-achievements/vendor/rcheevos-12.5.0
+        shell: bash
+        run: |
+          git ls-files -z | while IFS= read -r -d '' file; do
+            cmp -- "$file" "$GITHUB_WORKSPACE/target/upstream-rcheevos/$file"
+          done
 
       - name: Set up Rust
         uses: dtolnay/rust-toolchain@stable

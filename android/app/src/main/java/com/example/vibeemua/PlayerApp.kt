@@ -51,6 +51,23 @@ internal fun PlayerApp(
     var notice by remember { mutableStateOf<PlayerNotice?>(null) }
     val snackbar = remember(page) { SnackbarHostState() }
     fun notify(message: String) { notice = PlayerNotice(vm.page, message) }
+    val achievements = vm.achievements
+    if (game != null && foregroundSession != null && achievements.polling) {
+        LaunchedEffect(game.id, foregroundSession, page, achievements.connection) {
+            achievements.observe(page) { message ->
+                if (page == Destination.Play || page == Destination.Pause) notify(message)
+            }
+        }
+    }
+    LaunchedEffect(achievements.warning) {
+        if (page != Destination.Achievements) achievements.warning?.let(::notify)
+    }
+    LaunchedEffect(achievements.progress.phase) {
+        if (page == Destination.Play && achievements.progress.phase in
+            listOf(AchievementPhase.Expired, AchievementPhase.Account, AchievementPhase.Failed)) {
+            notify(achievements.progress.message)
+        }
+    }
     var printRevision by remember { mutableLongStateOf(0) }
     if (game != null && options.serialPeripheral == SerialPeripheral.Printer && foregroundSession != null) {
         LaunchedEffect(game.id, foregroundSession) {
@@ -130,48 +147,63 @@ internal fun PlayerApp(
         PlayerBars(immersive = playing && options.immersive)
         val insets = if (playing && options.immersive) WindowInsets.displayCutout else WindowInsets.safeDrawing
         val background = if (playing) Shell else MaterialTheme.colorScheme.background
-        Surface(Modifier.fillMaxSize(), color = background) {
-            Box(Modifier.fillMaxSize().windowInsetsPadding(insets), contentAlignment = Alignment.TopCenter) {
-                when (page) {
-                    Destination.Library -> LibraryScreen(library, vm::open,
-                        vm::showSettings, { vm.page = Destination.About }, ::notify) { vm.page = Destination.Prints }
-                    Destination.Play -> if (game != null) {
-                        PlayerLayout(game.nickname, vm.display.dimensions, touch, options.touch, controls, active,
-                            ::pause, boost, { vm.boost = it }, if (options.showSpeed || boost) vm.display.speed else null) {
-                            if (link.status.peerPaused) {
-                                Box(it, contentAlignment = Alignment.Center) {
-                                    Lcd(vm.display, options, Modifier.fillMaxSize())
-                                    Button(::pause, Modifier.padding(8.dp).heightIn(min = 48.dp),
-                                        enabled = ready, shape = itemShape) { Text("${link.status.pausedLabel} · Menu") }
-                                }
-                            } else Lcd(vm.display, options, it)
+        val badges = remember(achievements.connection) {
+            if (achievements.connection == null) null else BadgeImages()
+        }
+        CompositionLocalProvider(LocalBadgeImages provides badges) {
+            Surface(Modifier.fillMaxSize(), color = background) {
+                Box(Modifier.fillMaxSize().windowInsetsPadding(insets), contentAlignment = Alignment.TopCenter) {
+                    when (page) {
+                        Destination.Library -> LibraryScreen(library, vm::open,
+                            vm::showSettings, { vm.page = Destination.About }, ::notify,
+                            achievements = if (achievements.hasAccount) ({ vm.page = Destination.Achievements }) else null
+                        ) { vm.page = Destination.Prints }
+                        Destination.Play -> if (game != null) {
+                            PlayerLayout(game.nickname, vm.display.dimensions, touch, options.touch, controls, active,
+                                ::pause, boost, { vm.boost = it }, if (options.showSpeed || boost) vm.display.speed else null,
+                                unlock = achievements.unlock) {
+                                if (link.status.peerPaused) {
+                                    Box(it, contentAlignment = Alignment.Center) {
+                                        Lcd(vm.display, options, Modifier.fillMaxSize())
+                                        Button(::pause, Modifier.padding(8.dp).heightIn(min = 48.dp),
+                                            enabled = ready, shape = itemShape) { Text("${link.status.pausedLabel} · Menu") }
+                                    }
+                                } else Lcd(vm.display, options, it)
+                            }
                         }
+                        Destination.Pause -> if (game != null) PauseScreen(vm, game, ::resume)
+                        Destination.States -> SaveStatesScreen(states, game?.nickname ?: "game") { vm.page = Destination.Pause }
+                        Destination.Screenshot -> CaptureScreen(vm, ::parent, ::notify)
+                        Destination.Achievements -> AchievementScreen(
+                            achievements.progress, achievements::signIn, {
+                                achievements.signOut()
+                                if (game == null) parent()
+                            }, ::parent, ::notify,
+                            retry = if (game == null) null else achievements::retry,
+                            warning = achievements.warning, hasAccount = achievements.hasAccount)
+                        Destination.Prints -> PrintGallery(vm, printRevision, ::parent, ::notify)
+                        Destination.Settings -> {
+                            OptionsScreen(options, vm::changeOptions, ::parent, controllers, game != null && ready,
+                                onReload = { game?.let(vm::open) }, mobilePhoneNumber = vm.emulator::mobilePhoneNumber,
+                                link = LinkControls(link.status, game != null, ready, vm::startLink, vm::disconnectLink),
+                                pendingMachineChanges = vm.machine.pending,
+                                onDiscardMachineChanges = vm::discardSettings,
+                                bootRomFiles = vm.machine.files,
+                                onImportBootRom = vm::importBoot)
+                        }
+                        Destination.About -> AboutMenuScreen(::parent, ::notify, { vm.page = Destination.Licenses },
+                            { vm.page = Destination.Notices })
+                        Destination.Licenses -> LicensesScreen { vm.page = Destination.About }
+                        Destination.Notices -> NoticesScreen { vm.page = Destination.About }
                     }
-                    Destination.Pause -> if (game != null) PauseScreen(vm, game, ::resume)
-                    Destination.States -> SaveStatesScreen(states, game?.nickname ?: "game") { vm.page = Destination.Pause }
-                    Destination.Screenshot -> CaptureScreen(vm, ::parent, ::notify)
-                    Destination.Prints -> PrintGallery(vm, printRevision, ::parent, ::notify)
-                    Destination.Settings -> {
-                        OptionsScreen(options, vm::changeOptions, ::parent, controllers, game != null && ready,
-                            onReload = { game?.let(vm::open) }, mobilePhoneNumber = vm.emulator::mobilePhoneNumber,
-                            link = LinkControls(link.status, game != null, ready, vm::startLink, vm::disconnectLink),
-                            pendingMachineChanges = vm.machine.pending,
-                            onDiscardMachineChanges = vm::discardSettings,
-                            bootRomFiles = vm.machine.files,
-                            onImportBootRom = vm::importBoot)
+                    // The standard Surface consumes touches across the entire
+                    // banner. These messages have no actions, so let taps through.
+                    SnackbarHost(snackbar, Modifier.align(Alignment.BottomCenter)) { item ->
+                        Text(item.visuals.message, Modifier.padding(12.dp).widthIn(max = 440.dp)
+                            .background(MaterialTheme.colorScheme.inverseSurface, itemShape)
+                            .padding(horizontal = 16.dp, vertical = 12.dp),
+                            color = MaterialTheme.colorScheme.inverseOnSurface, style = MaterialTheme.typography.bodyMedium)
                     }
-                    Destination.About -> AboutMenuScreen(::parent, ::notify, { vm.page = Destination.Licenses },
-                        { vm.page = Destination.Notices })
-                    Destination.Licenses -> LicensesScreen { vm.page = Destination.About }
-                    Destination.Notices -> NoticesScreen { vm.page = Destination.About }
-                }
-                // The standard Surface consumes touches across the entire
-                // banner. These messages have no actions, so let taps through.
-                SnackbarHost(snackbar, Modifier.align(Alignment.BottomCenter)) { item ->
-                    Text(item.visuals.message, Modifier.padding(12.dp).widthIn(max = 440.dp)
-                        .background(MaterialTheme.colorScheme.inverseSurface, itemShape)
-                        .padding(horizontal = 16.dp, vertical = 12.dp),
-                        color = MaterialTheme.colorScheme.inverseOnSurface, style = MaterialTheme.typography.bodyMedium)
                 }
             }
         }

@@ -239,6 +239,114 @@ fn browser_lists_empty_saved_corrupt_and_reserved_slots() {
 }
 
 #[test]
+fn frontend_data_follows_slots_import_and_repeated_undo() {
+    let dir = tempfile::tempdir().unwrap();
+    let mut gb = machine(Model::Mgb, 3, 3);
+    let store = StateStore::new(dir.path(), &gb).unwrap();
+    let plain = gb.save_state().unwrap();
+    assert!(
+        !plain
+            .windows(b"\"frontend\"".len())
+            .any(|w| w == b"\"frontend\"")
+    );
+    let path = dir.path().join("first.vstate");
+    let first = [0, 128, 255];
+    store.with_frontend_data(&first).export(&gb, &path).unwrap();
+    let slot = Slot::Number(7);
+    run(&mut gb, 42);
+    let saved = gb.cpu.cycles;
+    store.with_frontend_data(b"second").save(&gb, slot).unwrap();
+    let bytes = std::fs::read(store.path(slot).unwrap()).unwrap();
+    assert_eq!(gb.prepare_state(&bytes).unwrap().cpu.cycles, saved);
+    assert_eq!(store.metadata(slot).unwrap().unwrap().cycles, saved);
+
+    let incoming = store
+        .with_frontend_data(b"second")
+        .import(&mut gb, &path)
+        .unwrap();
+    assert_eq!(incoming, first);
+    assert_ne!(gb.cpu.cycles, saved);
+    let undo = store
+        .with_frontend_data(&incoming)
+        .load(&mut gb, Slot::Recovery)
+        .unwrap();
+    assert_eq!(undo, b"second");
+    assert_eq!(gb.cpu.cycles, saved);
+    assert_eq!(
+        store
+            .with_frontend_data(&undo)
+            .load(&mut gb, Slot::Recovery)
+            .unwrap(),
+        first
+    );
+    assert_eq!(
+        store
+            .with_frontend_data(&first)
+            .load(&mut gb, slot)
+            .unwrap(),
+        b"second"
+    );
+    assert_eq!(gb.cpu.cycles, saved);
+
+    // Reading a plain v1 state never carries over an earlier attachment.
+    assert!(
+        store
+            .with_frontend_data(b"second")
+            .load_bytes(&mut gb, &plain)
+            .unwrap()
+            .is_empty()
+    );
+    assert_eq!(
+        store
+            .with_frontend_data(&[])
+            .load(&mut gb, Slot::Recovery)
+            .unwrap(),
+        b"second"
+    );
+    assert!(
+        store
+            .with_frontend_data(b"reserved")
+            .save(&gb, Slot::Recovery)
+            .is_err()
+    );
+}
+
+#[test]
+fn frontend_limits_protect_machine_slot_and_recovery() {
+    let dir = tempfile::tempdir().unwrap();
+    let mut gb = machine(Model::Mgb, 3, 3);
+    let store = StateStore::new(dir.path(), &gb).unwrap();
+    let mut data = vec![255; save_state::MAX_FRONTEND_BYTES];
+    store
+        .with_frontend_data(&data)
+        .save(&gb, Slot::Quick)
+        .unwrap();
+    let path = store.path(Slot::Quick).unwrap();
+    let old = std::fs::read(&path).unwrap();
+    assert_eq!(
+        store
+            .with_frontend_data(b"before")
+            .load_bytes(&mut gb, &old)
+            .unwrap(),
+        data
+    );
+    let recovery = store.path(Slot::Recovery).unwrap();
+    let previous = std::fs::read(&recovery).unwrap();
+    run(&mut gb, 33);
+    let current = gb.cpu.cycles;
+
+    data.push(0);
+    let too_large = store.with_frontend_data(&data);
+    assert!(too_large.save(&gb, Slot::Quick).is_err());
+    assert!(too_large.load(&mut gb, Slot::Quick).is_err());
+    assert_eq!(std::fs::read(path).unwrap(), old);
+    let invalid = edited_state(&previous, |json| json["frontend"] = serde_json::json!(data));
+    assert!(store.load_bytes(&mut gb, &invalid).is_err());
+    assert_eq!(gb.cpu.cycles, current);
+    assert_eq!(std::fs::read(recovery).unwrap(), previous);
+}
+
+#[test]
 fn export_import_replacement_and_failed_import_preserve_recovery() {
     let dir = tempfile::tempdir().unwrap();
     let mut gb = machine(Model::Mgb, 3, 3);

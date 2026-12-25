@@ -20,6 +20,8 @@ SCENES = {
     "palette": ("android-palette", "Editing four shades with a live Cloudrise preview"),
     "hardware": ("android-hardware", "Hardware revisions and startup images"),
     "cable": ("android-cable", "Network link cable settings"),
+    "achievements": ("android-achievements", "Sign in to RetroAchievements in Casual mode"),
+    "achievement-list": ("android-achievement-list", "Unlocked achievements and progress in a sample set"),
     "room": ("android-room", "Four Player Adapter lobby"),
     "prints": ("android-prints", "Game Boy Printer album and favorites"),
     "print": ("android-print", "Save, copy or share a printed postcard"),
@@ -38,13 +40,17 @@ def capture(serial: str, install: bool) -> dict[str, bytes]:
     run = virtual_device(serial, install)
     # The test refuses an existing library, uses the bundled Cloudrise ROM and
     # only saves frames when the player owns the active window.
+    scenes = (
+        f"{APP}.PlayerJourneyTest",
+        f"{APP}.AchievementsTest#credentialsAreTemporaryAndResultsAreSearchable",
+    )
     result = run(
         "shell", "am", "instrument", "--user", "0", "--no-window-animation", "-w",
-        "-e", "gallery", "true", "-e", "class", f"{APP}.PlayerJourneyTest",
+        "-e", "gallery", "true", "-e", "class", ",".join(scenes),
         f"{APP}.test/androidx.test.runner.AndroidJUnitRunner", timeout=480,
     ).decode(errors="replace")
     print(result.strip())
-    if not re.search(r"(?m)^OK \(1 test\)\s*$", result):
+    if not re.search(rf"(?m)^OK \({len(scenes)} tests\)\s*$", result):
         raise RuntimeError("Gallery test failed. No screenshots were updated.")
 
     images = {}
@@ -80,7 +86,7 @@ a{display:grid;place-items:center}img{display:block;width:100%;height:31rem;obje
 figcaption{text-align:center}h1{color:#7ee1f3}
 </style>
 <h1>vibeEmu for Android</h1>
-<p>Cloudrise on the Android player. Select a capture for its original pixels.</p>
+<p>The Android player with the demo ROM and a sample achievement set. Select a capture for its original pixels.</p>
 <main>""" + "\n".join(cards) + "</main></html>\n"
 
 

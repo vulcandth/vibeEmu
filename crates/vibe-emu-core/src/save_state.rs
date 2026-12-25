@@ -36,6 +36,9 @@ const MAGIC: &[u8; 8] = b"VIBESTAT";
 pub const VERSION: u32 = 1;
 /// Upper bound for imported files, including JSON payload and header.
 pub const MAX_STATE_BYTES: usize = 16 * 1024 * 1024;
+/// Maximum size of the optional frontend record before JSON encoding.
+/// The complete file must also fit in [`MAX_STATE_BYTES`].
+pub const MAX_FRONTEND_BYTES: usize = 1024 * 1024;
 const HEADER_LEN: usize = 44;
 
 /// Portable metadata shown by state browsers. Timestamps are UTC Unix seconds.
@@ -71,9 +74,10 @@ struct DecodedSnapshot {
     metadata: Metadata,
     boot_sha256: Option<String>,
     machine: Box<GameBoy>,
+    frontend: Vec<u8>,
 }
 
-state_fields!(DecodedSnapshot { metadata, boot_sha256 = default, machine });
+state_fields!(DecodedSnapshot { metadata, boot_sha256 = default, machine, frontend = default });
 
 #[cfg(test)]
 pub(crate) fn test_bytes(value: &impl json::State) -> Vec<u8> {
@@ -187,6 +191,17 @@ impl GameBoy {
     /// # Errors
     /// Returns the same validation and encoding errors as [`Self::save_state`].
     pub fn save_state_at(&self, created: std::time::SystemTime) -> io::Result<Vec<u8>> {
+        self.encode_snapshot(created, &[])
+    }
+
+    pub(crate) fn encode_snapshot(
+        &self,
+        created: std::time::SystemTime,
+        frontend: &[u8],
+    ) -> io::Result<Vec<u8>> {
+        if frontend.len() > MAX_FRONTEND_BYTES {
+            return Err(invalid("Frontend data exceeds the save-state limit"));
+        }
         if !self.mmu.serial.state_supported() {
             return Err(invalid(
                 "Disconnect link cable / Mobile Adapter before using save states",
@@ -209,6 +224,11 @@ impl GameBoy {
         json::field(&mut encoded, "metadata", &metadata);
         json::field(&mut encoded, "boot_sha256", &boot_sha256);
         json::field(&mut encoded, "machine", self);
+        // Older readers skip unknown fields. Keep byte-for-byte compatibility
+        // for callers that only save the emulated machine.
+        if !frontend.is_empty() {
+            json::field(&mut encoded, "frontend", &frontend.to_vec());
+        }
         encoded.push('}');
         let payload = encoded.as_bytes();
         if payload.len() > MAX_STATE_BYTES - HEADER_LEN {
@@ -225,6 +245,7 @@ impl GameBoy {
     /// Decode and check a state without mutating this machine or its battery file.
     /// The returned candidate has no host resources or persistence paths.
     /// It can be stepped independently with the same ROM and boot image.
+    /// Any optional frontend record is size-checked and discarded.
     ///
     /// # Errors
     /// Rejects malformed or incompatible data, including a different ROM
@@ -232,6 +253,10 @@ impl GameBoy {
     /// The current machine needs a cartridge and a portable serial endpoint.
     /// A failure to start the decoder thread also returns an error.
     pub fn prepare_state(&self, bytes: &[u8]) -> io::Result<Box<GameBoy>> {
+        self.prepare_snapshot(bytes).map(|(machine, _)| machine)
+    }
+
+    pub(crate) fn prepare_snapshot(&self, bytes: &[u8]) -> io::Result<(Box<GameBoy>, Vec<u8>)> {
         if !self.mmu.serial.state_supported() {
             return Err(invalid(
                 "Disconnect link cable / Mobile Adapter before loading a state",
@@ -239,6 +264,9 @@ impl GameBoy {
         }
         let data = payload(bytes)?;
         let snapshot: DecodedSnapshot = on_decoder_stack(|| json::decode(data))?;
+        if snapshot.frontend.len() > MAX_FRONTEND_BYTES {
+            return Err(invalid("Frontend data exceeds the save-state limit"));
+        }
         let mut next = snapshot.machine;
         let current = loaded_cartridge(self)?;
         if snapshot.metadata.version != VERSION
@@ -275,7 +303,7 @@ impl GameBoy {
         }
         next.mmu.sync_joypad_player();
         next.mmu.boot_rom = self.mmu.boot_rom.clone();
-        Ok(next)
+        Ok((next, snapshot.frontend))
     }
 
     /// Restore a checked state atomically in memory. Callers needing durable
@@ -284,6 +312,7 @@ impl GameBoy {
     /// file paths, watchpoint and exception rules, and CPU, trace and serial
     /// observers. It clears the monitor history and any pending hit, restores
     /// the saved portable link stub and leaves battery files untouched.
+    /// It ignores optional frontend data, just like [`Self::prepare_state`].
     /// [Unwritten RAM tracking](crate::debug::Inspector::tracking_ram_writes)
     /// resumes at the next reset if enabled.
     ///

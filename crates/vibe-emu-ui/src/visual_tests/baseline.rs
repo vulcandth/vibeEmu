@@ -44,6 +44,9 @@ const CURATED: &[&str] = &[
     "four-player",
     "save-states",
     "print-gallery",
+    "achievement-login",
+    "achievement-unlock",
+    "achievements",
     "help-search",
     "about",
 ];

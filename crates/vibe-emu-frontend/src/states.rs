@@ -7,7 +7,7 @@ use std::{io, path::PathBuf};
 use vibe_emu_core::{
     gameboy::{Buttons, GameBoy, Player},
     save_state::{self, Metadata},
-    state_store::{self, Slot, StateStore},
+    state_store::{self, FrontendStates, Slot, StateStore},
 };
 
 use crate::machine::model_label;
@@ -24,21 +24,32 @@ impl Request {
     /// Run one operation. `true` means a new machine state has been installed.
     /// An error leaves input and display settings untouched.
     pub fn execute(&self, store: &StateStore, gb: &mut GameBoy) -> io::Result<bool> {
+        self.execute_with_data(store.with_frontend_data(&[]), gb)
+            .map(|restored| restored.is_some())
+    }
+
+    /// A load returns the matching frontend checkpoint. Other operations
+    /// return `None` and leave the current machine and player data untouched.
+    pub fn execute_with_data(
+        &self,
+        store: FrontendStates<'_>,
+        gb: &mut GameBoy,
+    ) -> io::Result<Option<Vec<u8>>> {
         let palette = gb.inspect().dmg_palette();
-        match self {
-            Self::List => return Ok(false),
-            Self::Save(slot) => return store.save(gb, *slot).map(|()| false),
-            Self::Export(path) => return store.export(gb, path).map(|()| false),
+        let restored = match self {
+            Self::List => return Ok(None),
+            Self::Save(slot) => return store.save(gb, *slot).map(|()| None),
+            Self::Export(path) => return store.export(gb, path).map(|()| None),
             Self::Load(slot) => store.load(gb, *slot)?,
             Self::Import(path) => store.import(gb, path)?,
-        }
+        };
         gb.set_dmg_palette(palette);
         // Replace the saved buttons without synthesizing an interrupt. The
         // player will supply current host input when it resumes polling.
         for index in 0..4 {
             gb.restore_buttons(Player::from_index(index).unwrap(), Buttons::default());
         }
-        Ok(true)
+        Ok(Some(restored))
     }
 }
 

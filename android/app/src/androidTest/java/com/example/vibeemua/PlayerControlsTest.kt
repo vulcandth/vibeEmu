@@ -3,6 +3,7 @@ package com.example.vibeemua
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
 import android.graphics.Color
+import androidx.compose.foundation.layout.Box
 import androidx.compose.runtime.*
 import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.test.*
@@ -15,6 +16,31 @@ import org.junit.Test
 
 class PlayerControlsTest {
     @get:Rule val ui = createComposeRule()
+
+    @Test fun boostTapsHoldAndCancellationUseTouchTimeDuringAnUnlock() {
+        var boost by mutableStateOf(false)
+        val touch = TouchInput()
+        ui.setContent {
+            VibeEmuATheme {
+                PlayerLayout("Test", FrameSize(160, 144), touch, TouchStyle(), true, true,
+                    {}, boost, { boost = it }, 100, unlock = AchievementUnlock("First", 5, "")) { Box(it) }
+            }
+        }
+        val button = ui.onNodeWithContentDescription("Fast-forward")
+        button.performTouchInput { click() }
+        ui.runOnIdle { assertTrue(boost) }
+        // Dispatch both events in one batch, with a long press in event time.
+        button.performTouchInput { down(center); advanceEventTime(350L); up() }
+        ui.runOnIdle { assertTrue(boost) }
+        button.performTouchInput { click() }
+        ui.runOnIdle { assertFalse(boost) }
+        button.performTouchInput { down(center) }
+        ui.runOnIdle { assertTrue(boost) }
+        button.performTouchInput { cancel() }
+        ui.runOnIdle { assertFalse(boost) }
+        button.performTouchInput { down(center); advanceEventTime(350L); up() }
+        ui.runOnIdle { assertFalse(boost) }
+    }
 
     @Test fun longPrintPreviewKeepsAllRowsIncludingTheLastShortStrip() {
         val roll = Bitmap.createBitmap(160, 4608, Bitmap.Config.ARGB_8888)

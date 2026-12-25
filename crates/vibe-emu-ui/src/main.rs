@@ -3,6 +3,7 @@
 use std::path::PathBuf;
 use vibe_emu_core::gameboy::{BankMatch, Breakpoint, RunStop};
 use vibe_emu_core::gameboy::{Buttons, FrameSource, Player};
+mod achievements;
 mod analysis;
 mod app_settings;
 mod audio;
@@ -50,7 +51,7 @@ use clap::{Parser, ValueEnum};
 use eframe::egui;
 use log::{debug, error, info, warn};
 use rfd::FileDialog;
-use std::io::{BufWriter, Cursor};
+use std::io::BufWriter;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex, mpsc};
 use std::thread;
@@ -396,39 +397,11 @@ fn load_window_icon() -> Option<egui::IconData> {
         env!("CARGO_MANIFEST_DIR"),
         "/../../gfx/vibeEmu_512px.png"
     ));
-    let cursor = Cursor::new(&icon_data[..]);
-    let mut decoder = png::Decoder::new(cursor);
-    decoder.set_transformations(png::Transformations::EXPAND | png::Transformations::STRIP_16);
-    let mut reader = decoder.read_info().ok()?;
-    let buffer_size = reader.output_buffer_size()?;
-    let mut buf = vec![0; buffer_size];
-    let info = reader.next_frame(&mut buf).ok()?;
-    let data = &buf[..info.buffer_size()];
-    let pixel_count = info.width as usize * info.height as usize;
-    let mut rgba = Vec::with_capacity(pixel_count * 4);
-    match reader.info().color_type {
-        png::ColorType::Rgba => rgba.extend_from_slice(data),
-        png::ColorType::Rgb => {
-            for chunk in data.as_chunks::<3>().0 {
-                rgba.extend_from_slice(&[chunk[0], chunk[1], chunk[2], 0xFF]);
-            }
-        }
-        png::ColorType::Grayscale => {
-            for &g in data {
-                rgba.extend_from_slice(&[g, g, g, 0xFF]);
-            }
-        }
-        png::ColorType::GrayscaleAlpha => {
-            for chunk in data.as_chunks::<2>().0 {
-                rgba.extend_from_slice(&[chunk[0], chunk[0], chunk[0], chunk[1]]);
-            }
-        }
-        _ => return None,
-    }
+    let image = vibe_emu_frontend::image::read_icon(icon_data, 512)?;
     Some(egui::IconData {
-        rgba,
-        width: info.width,
-        height: info.height,
+        rgba: image.rgba,
+        width: image.width,
+        height: image.height,
     })
 }
 
@@ -552,6 +525,7 @@ impl Console {
 }
 
 enum EmuCommand {
+    Achievements(achievements::Request),
     FlushBattery(mpsc::Sender<Result<(), String>>),
     State {
         request: save_states::Request,
@@ -618,6 +592,7 @@ fn run_emulator_thread(
 ) {
     let EmuThreadChannels { rx, frames } = channels;
     let mut frame_buf = Vec::new();
+    let mut achievements = achievements::Worker::default();
 
     let mut paused = initial_paused;
     let mut suspended = false;
@@ -633,6 +608,11 @@ fn run_emulator_thread(
         let mut inspector_changed = false;
         while let Some(cmd) = deferred_commands.pop_front().or_else(|| rx.try_recv().ok()) {
             match cmd {
+                EmuCommand::Achievements(request) => {
+                    if let Ok(gb) = gb.lock() {
+                        achievements.command(request, &gb, &frames);
+                    }
+                }
                 EmuCommand::FlushBattery(reply) => {
                     // The pause command immediately preceding this in the
                     // queue completes the last frame before SRAM is flushed.
@@ -694,8 +674,13 @@ fn run_emulator_thread(
                     let result = match gb.lock() {
                         Ok(mut gb) => {
                             inspector_changed |= input_queue.apply_all(&mut gb);
-                            let result =
-                                save_states::execute(&mut gb, &root, request, refresh_slots);
+                            let result = save_states::execute(
+                                &mut gb,
+                                achievements.state_session(),
+                                &root,
+                                request,
+                                refresh_slots,
+                            );
                             if result.restored {
                                 capture = None;
                                 live = None;
@@ -717,6 +702,7 @@ fn run_emulator_thread(
                     if let Ok(mut gb) = gb.lock() {
                         input_queue.apply_all(&mut gb);
                         gb.restart_game();
+                        achievements.reset();
                         schedule = None;
                         drop(gb);
                         if paused {
@@ -755,15 +741,25 @@ fn run_emulator_thread(
         if paused || suspended {
             if let Ok(mut gb) = gb.lock() {
                 inspector_changed |= input_queue.apply_all(&mut gb);
+                achievements.tick(&gb, false, &frames);
             }
             // The UI may have sampled the machine before we processed its
             // commands. Wake it after the last change and outside the lock.
             if inspector_changed {
                 frames.wake();
             }
-            // While idle there is no deadline. Wake on the next command,
-            // including resume, input, save, reset and shutdown.
-            let Ok(command) = rx.recv() else { return };
+            // A signed-in client still needs to process HTTP responses
+            // and retries. A signed-out player sleeps until its next command.
+            let command = if achievements.active() {
+                match rx.recv_timeout(Duration::from_millis(100)) {
+                    Ok(cmd) => cmd,
+                    Err(mpsc::RecvTimeoutError::Timeout) => continue,
+                    Err(mpsc::RecvTimeoutError::Disconnected) => return,
+                }
+            } else {
+                let Ok(command) = rx.recv() else { return };
+                command
+            };
             deferred_commands.push_back(command);
             continue;
         }
@@ -864,8 +860,9 @@ fn run_emulator_thread(
                     break;
                 }
             }
+            let complete = gb.frame(FrameSource::Display).number() != frame_count_before;
+            achievements.tick(&gb, complete, &frames);
             if let Some(session) = capture.as_mut().or(live.as_mut()) {
-                let complete = gb.frame(FrameSource::Display).number() != frame_count_before;
                 let done = session.end_frame(&mut gb, complete);
                 if (done || pause_event.is_some())
                     && let Some(session) = capture.take()
@@ -895,6 +892,7 @@ struct VibeEmuApp {
     menu: Option<macos::MenuBar>,
     states: save_states::StateUi,
     gallery: print_gallery::Gallery,
+    achievements: achievements::Panel,
     gb: Arc<Mutex<Box<GameBoy>>>,
     emu_tx: mpsc::Sender<EmuCommand>,
     frames: display::Frames,
@@ -1136,6 +1134,7 @@ impl VibeEmuApp {
             mobile_config_path,
             mobile_error: None,
             gallery: print_gallery::Gallery::new(desktop::paths::prints()),
+            achievements: achievements::Panel::default(),
             mobile_adapter: None,
             serial_peripheral: SerialPeripheral::None,
             link: Default::default(),
@@ -1418,6 +1417,11 @@ impl eframe::App for VibeEmuApp {
         self.poll_rom_change(ctx);
         self.poll_state_operation();
         self.gallery.poll(ctx);
+        self.achievements.poll(
+            ctx,
+            &self.emu_tx,
+            self.current_rom_path.is_some() && self.loading.is_none(),
+        );
         self.handle_close_request(ctx);
         self.analysis.poll(ctx, &mut self.debugger_state);
         self.refresh_inspectors(ctx);
@@ -1459,9 +1463,11 @@ impl eframe::App for VibeEmuApp {
         let was_loading = self.loading.is_some();
         self.draw_save_states(&ctx);
         self.draw_print_gallery(&ctx);
+        self.achievements.show(&ctx, &self.emu_tx);
 
         let play = self.ui_config.preferences.workspace == Workspace::Play;
         let chrome = self.chrome();
+        self.achievements.title_fallback(&ctx, chrome.status);
         if chrome.menu {
             desktop::menu_panel(ui, |ui| self.draw_menu_bar(ui));
         }
@@ -1538,6 +1544,7 @@ impl eframe::App for VibeEmuApp {
             log::error!("Battery save failed: {error}");
         }
         let _ = self.emu_tx.send(EmuCommand::Shutdown);
+        self.achievements.flush();
         // The worker can outlive the window and still hold the machine.
         // Remove its port here so the printer joins its writer before exit.
         self.detach_serial_peripheral();
@@ -1830,6 +1837,8 @@ fn main() {
                     app.apply_window_scale(&cc.egui_ctx);
                 }
             }
+            app.achievements
+                .configure(ui_config_path.with_file_name("retroachievements.enabled"));
             app.initial_surface = surface.get().copied();
             app.problem = initial_error;
             app.paused = initial_paused;

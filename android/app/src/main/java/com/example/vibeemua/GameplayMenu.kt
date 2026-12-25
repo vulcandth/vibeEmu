@@ -48,6 +48,7 @@ internal fun PauseScreen(vm: EmulatorViewModel, game: GameInstance, resume: () -
         canSave = quick != null,
         screenshot = { vm.page = Destination.Screenshot },
         prints = { vm.page = Destination.Prints },
+        achievements = { vm.page = Destination.Achievements },
         mute = { vm.changeOptions(vm.options.copy(soundEnabled = !vm.options.soundEnabled)) },
         sound = vm.options.soundEnabled,
     )
@@ -76,6 +77,7 @@ internal fun GameplayMenu(
     canSave: Boolean = true,
     screenshot: () -> Unit = {},
     prints: () -> Unit = {},
+    achievements: () -> Unit = {},
     mute: () -> Unit = {},
     sound: Boolean = true,
     cable: LinkStatus = LinkStatus(),
@@ -120,6 +122,7 @@ internal fun GameplayMenu(
                 if (cable.active) ItemRow(cable.stopLabel, icon = PlayerIcons.Cable,
                     enabled = enabled, action = disconnect)
                 if (statesEnabled) ItemRow("Save states", icon = Icons.AutoMirrored.Filled.List, enabled = enabled, action = onStates)
+                ItemRow("Achievements", icon = PlayerIcons.Trophy, enabled = enabled, action = achievements)
                 ItemRow("Screenshot", icon = PlayerIcons.Screenshot, enabled = enabled, action = screenshot)
                 ItemRow("Print gallery", icon = PlayerIcons.Printer, enabled = enabled, action = prints)
                 ItemRow("Settings", icon = Icons.Default.Settings, enabled = enabled, action = onSettings)

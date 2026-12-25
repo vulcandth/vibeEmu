@@ -296,6 +296,127 @@ pub extern "system" fn Java_com_example_vibeemua_NativeBridge_mobilePhoneNumber(
 }
 
 #[unsafe(no_mangle)]
+pub extern "system" fn Java_com_example_vibeemua_NativeBridge_signInAchievements(
+    env: EnvUnowned,
+    _this: JObject,
+    handle: jlong,
+    username: JString,
+    password: JString,
+) -> jboolean {
+    with_env_handle(env, handle, |env, h| {
+        let name = username.mutf8_chars(env)?.to_str().into_owned();
+        let secret = password.mutf8_chars(env)?.to_str().into_owned();
+        h.achievements
+            .sign_in(&h.gb, vibe_emu_achievements::Credentials::new(name, secret));
+        Ok(true)
+    })
+}
+
+// Opaque token bytes cross only these two calls, never the display JSON.
+#[unsafe(no_mangle)]
+pub extern "system" fn Java_com_example_vibeemua_NativeBridge_resumeAchievements(
+    env: EnvUnowned,
+    _this: JObject,
+    handle: jlong,
+    bytes: JByteArray,
+) -> jboolean {
+    with_env_handle(env, handle, |env, h| {
+        let Some(token) =
+            vibe_emu_achievements::LoginToken::from_bytes(env.convert_byte_array(bytes)?)
+        else {
+            return Ok(false);
+        };
+        h.achievements.sign_in(&h.gb, token);
+        Ok(true)
+    })
+}
+
+#[unsafe(no_mangle)]
+pub extern "system" fn Java_com_example_vibeemua_NativeBridge_takeAchievementToken(
+    env: EnvUnowned,
+    _this: JObject,
+    handle: jlong,
+) -> jbyteArray {
+    with_env_handle(env, handle, |env, h| {
+        let Some(token) = h.achievements.take_token() else {
+            return Ok(std::ptr::null_mut());
+        };
+        Ok(env.byte_array_from_slice(token.as_bytes())?.into_raw())
+    })
+}
+
+#[unsafe(no_mangle)]
+pub extern "system" fn Java_com_example_vibeemua_NativeBridge_signOutAchievements(
+    _env: EnvUnowned,
+    _this: JObject,
+    handle: jlong,
+) {
+    with_handle(handle, |h| h.achievements.sign_out());
+}
+
+#[unsafe(no_mangle)]
+pub extern "system" fn Java_com_example_vibeemua_NativeBridge_achievements(
+    env: EnvUnowned,
+    _this: JObject,
+    handle: jlong,
+) -> jstring {
+    with_env_handle(env, handle, |env, h| {
+        h.achievements.idle(&h.gb);
+        let Ok(json) = serde_json::to_string(&h.achievements.snapshot()) else {
+            return Ok(std::ptr::null_mut());
+        };
+        Ok(env.new_string(json)?.into_raw())
+    })
+}
+
+#[unsafe(no_mangle)]
+pub extern "system" fn Java_com_example_vibeemua_NativeBridge_pollAchievementNotice(
+    env: EnvUnowned,
+    _this: JObject,
+    handle: jlong,
+) -> jstring {
+    with_env_handle(env, handle, |env, h| {
+        h.achievements.idle(&h.gb);
+        let Some(notice) = h.achievements.take_notice() else {
+            return Ok(std::ptr::null_mut());
+        };
+        let Ok(json) = serde_json::to_string(&notice) else {
+            return Ok(std::ptr::null_mut());
+        };
+        Ok(env.new_string(json)?.into_raw())
+    })
+}
+
+// Called on the image IO dispatcher, outside nativeLock and the emulator
+// handle registry. First two entries are dimensions, followed by ARGB pixels.
+#[unsafe(no_mangle)]
+pub extern "system" fn Java_com_example_vibeemua_NativeBridge_achievementBadge(
+    env: EnvUnowned,
+    _this: JObject,
+    filename: JString,
+) -> jintArray {
+    with_java(env, |env| {
+        let file = filename.mutf8_chars(env)?.to_str().into_owned();
+        let Some(image) = vibe_emu_achievements::fetch_badge(&file) else {
+            return Ok(std::ptr::null_mut());
+        };
+        let mut data = Vec::with_capacity(2 + image.rgba.len() / 4);
+        data.extend([image.width as jint, image.height as jint]);
+        data.extend(
+            image
+                .rgba
+                .as_chunks::<4>()
+                .0
+                .iter()
+                .map(|&[r, g, b, a]| jint::from_be_bytes([a, r, g, b])),
+        );
+        let result = env.new_int_array(data.len())?;
+        result.set_region(env, 0, &data)?;
+        Ok(result.into_raw())
+    })
+}
+
+#[unsafe(no_mangle)]
 pub extern "system" fn Java_com_example_vibeemua_NativeBridge_enablePrinter(
     env: EnvUnowned,
     _this: JObject,

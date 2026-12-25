@@ -1,6 +1,6 @@
 # Playing on Android
 
-Install the [preview APK](https://github.com/vulcandth/vibeEmu/releases/tag/app-v0.0.1-preview.1)
+Install the [preview APK](https://github.com/vulcandth/vibeEmu/releases/tag/app-v0.0.1-preview.2)
 or [build from source](../BUILD.md#android-app). Tap **Add game** and choose
 a `.gb` or `.gbc` file.
 
@@ -141,6 +141,45 @@ image on the clipboard and **Share** opens Android’s chooser.
 
 [Screenshot options](screenshots/android-capture.png)
 
+## RetroAchievements
+
+1. Open a game. Pause it and tap **Achievements**.
+2. Enter your [RetroAchievements](https://retroachievements.org/) username and password.
+3. To stay signed in after you quit, select **Remember me**.
+4. Tap **Sign in**. Check the game title and the list of challenges.
+5. Go back and tap **Resume**.
+
+[RetroAchievements sign-in](screenshots/android-achievements.png) ·
+[Sample achievement list](screenshots/android-achievement-list.png)
+
+While signed in, the player sends each game's ROM hash, gameplay status
+and unlocks to RetroAchievements. The ROM stays on your device.
+
+By default, the player keeps your sign-in in memory until the app closes.
+**Remember me** saves your username and a login token with Android Keystore
+protection. The player never saves your password. If the token expires, sign
+in again. To remove the sign-in, open **Achievements** from the library
+or pause menu and tap **Sign out**.
+
+A new unlock appears for four seconds in the title bar or beside the game.
+Pausing the game also pauses the notification timer. The picture and touch
+controls stay in place. Open **Pause → Achievements**
+to see the badges. Tap **Locked** or **Unlocked** to filter the list.
+Tap the search icon to find a title or description.
+
+If you see **Access denied**, sign in on the RetroAchievements website.
+Verify your email address and try again in vibeEmu.
+
+The player uses [Casual mode](https://docs.retroachievements.org/general/glossary#casual).
+[Save states](SAVE_STATES.md#achievement-progress) include progress on
+unfinished challenges. A restart or a state without this data starts
+a new attempt. Earned achievements stay unlocked.
+If you see **Waiting to sync**, keep the app in the foreground and
+the game open until the connection returns. Pending unlocks are lost
+when you sign out.
+
+[Supported games and status messages](DESKTOP.md#retroachievements)
+
 ## Game Boy Printer
 
 1. Tap the printer in the library or open **Print gallery** from the game
@@ -244,10 +283,11 @@ python scripts/build_android_gallery.py --serial emulator-5554 --install
 ```
 
 On Windows, use `.\android\gradlew.bat` in place of `bash android/gradlew`.
-The gallery command installs the two debug APKs, plays Cloudrise, exercises
-the controls, link cable, four-player lobby, printer and saves, and records
-19 full-size PNGs in
-`target/android-gallery/`. Open `index.html` to review them. Pass `--docs`
+The gallery command installs both debug APKs and plays the demo ROM.
+It checks controls, links, printer output and saves. The achievement list
+uses test data and does not connect to RetroAchievements.
+Review all 21 full-size screenshots in `target/android-gallery/index.html`.
+Pass `--docs`
 to refresh the phone images in `docs/screenshots/` from a portrait phone.
 Use `--tablet-docs` on a landscape tablet to refresh the two tablet editors
 and build `target/android-tablet-gallery/`. The tablet examples use dark
