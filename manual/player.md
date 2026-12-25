@@ -177,10 +177,11 @@ Select **Locked** or **Unlocked** to filter the list.
 Use **Find an achievement** to search titles and descriptions.
 The player loads a badge for each visible challenge.
 The badge changes when you earn the achievement.
+
 An unlock notification lasts four seconds.
 
 - On desktop, look in the status bar. If it is hidden, check the margin around the picture or the window title.
-- On Android, look above the picture or beside the controls.
+- On Android, look above the picture or beside the controls. Opening a menu or leaving the app pauses the timer.
 
 If there is no space outside the picture, open **Achievements** to check the list.
 [Save states](#save-states) can restore unfinished attempts.
