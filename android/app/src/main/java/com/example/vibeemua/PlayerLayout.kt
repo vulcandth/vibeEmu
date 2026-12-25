@@ -1,7 +1,9 @@
 package com.example.vibeemua
 
 import androidx.compose.foundation.*
-import androidx.compose.foundation.gestures.detectTapGestures
+import androidx.compose.foundation.gestures.awaitEachGesture
+import androidx.compose.foundation.gestures.awaitFirstDown
+import androidx.compose.foundation.gestures.waitForUpOrCancellation
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -202,15 +204,22 @@ private fun SpeedButton(active: Boolean, change: (Boolean) -> Unit, modifier: Mo
             true
         }
     }.focusable().pointerInput(Unit) {
-        detectTapGestures(onPress = {
-            val started = System.nanoTime()
+        awaitEachGesture {
+            val down = awaitFirstDown()
+            down.consume()
             val wasActive = current
             update(true)
             var next = wasActive
             try {
-                if (tryAwaitRelease() && System.nanoTime() - started < 250_000_000L) next = !wasActive
+                // A slow frame can delay dispatch. Measure the actual gesture
+                // so a tap still toggles and a hold only boosts until release.
+                val up = waitForUpOrCancellation()
+                if (up != null) {
+                    up.consume()
+                    if (up.uptimeMillis - down.uptimeMillis < 250L) next = !wasActive
+                }
             } finally { update(next) }
-        })
+        }
     }, contentAlignment = Alignment.Center) {
         Canvas(Modifier.size(34.dp)) {
             drawCircle(if (active) Sky else Color(0xFF2B3852))
