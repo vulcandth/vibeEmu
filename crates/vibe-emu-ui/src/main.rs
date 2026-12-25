@@ -76,7 +76,11 @@ const GB_FPS: f64 = input_timing::frame_rate(4_194_304);
 const FRAME_TIME: Duration = Duration::from_nanos((1e9_f64 / GB_FPS) as u64);
 const INPUT_POLL_INTERVAL: Duration = Duration::from_millis(50);
 const APP_NAME: &str = "vibeEmu";
-const APP_VERSION: &str = env!("CARGO_PKG_VERSION");
+// The release workflows stamp the same version into the portable and installed builds.
+const APP_VERSION: &str = match vibe_emu_frontend::PACKAGED_VERSION {
+    Some(version) => version,
+    None => env!("CARGO_PKG_VERSION"),
+};
 const APP_LICENSE: &str = env!("CARGO_PKG_LICENSE");
 const APP_GITHUB_URL: &str = env!("CARGO_PKG_REPOSITORY");
 const APP_RELEASES_URL: &str = concat!(env!("CARGO_PKG_REPOSITORY"), "/releases");
@@ -251,6 +255,7 @@ impl From<MobileDeviceArg> for MobileAdapterDevice {
 }
 
 #[derive(Parser)]
+#[command(name = APP_NAME, version = APP_VERSION)]
 struct Args {
     /// ROM file to open. Required for --headless.
     rom: Option<std::path::PathBuf>,
@@ -922,6 +927,7 @@ struct VibeEmuApp {
 
     show_debugger: bool,
     show_options: bool,
+    updates: help::Updates,
     show_about: bool,
     reader: Option<help::Reader>,
 
@@ -1102,6 +1108,7 @@ impl VibeEmuApp {
             audio_controls,
             show_debugger: false,
             show_options: false,
+            updates: help::Updates::default(),
             show_about: false,
             reader: None,
             emulation_mode,
@@ -1520,6 +1527,7 @@ impl eframe::App for VibeEmuApp {
             self.draw_about_window(&ctx);
         }
 
+        self.updates.show(&ctx);
         self.draw_document_window(&ctx);
         self.analysis.sync_live(&self.emu_tx);
         self.sound.sync_live(&self.emu_tx);

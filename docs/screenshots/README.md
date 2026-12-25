@@ -189,6 +189,8 @@ for the network settings and Android controls.
 
 ![Save state slot details and actions](save-states.png)
 
+![Manual update check on a development build](updates.png)
+
 ![Searching the offline guide for a routine timing example](help-search.png)
 
 ![The author’s note, credits and links to SameBoy and BGB](about.png)

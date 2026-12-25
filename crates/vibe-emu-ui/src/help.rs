@@ -4,8 +4,10 @@ use egui::{Key, Modifiers, Ui};
 
 mod book;
 mod find;
+mod updates;
 use book::Book;
 use find::Find;
+pub(crate) use updates::Updates;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(crate) enum Document {

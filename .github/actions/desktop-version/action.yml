@@ -1,0 +1,20 @@
+name: Desktop package version
+description: Check the app tag and stamp every desktop package before compiling
+inputs:
+  app_tag:
+    description: Release tag or an empty string for a development build
+    required: false
+    default: ""
+runs:
+  using: composite
+  steps:
+    - uses: actions/setup-python@v5
+      with:
+        python-version: "3.12"
+    - name: Set desktop version
+      shell: bash
+      env:
+        APP_TAG: ${{ inputs.app_tag }}
+      run: |
+        python scripts/test_desktop_release.py
+        python scripts/desktop_release.py

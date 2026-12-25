@@ -84,6 +84,7 @@ pub(super) fn tour_with(mut screen: Desktop, mut take: impl FnMut(&mut Desktop, 
     screen.click("Help");
     screen.label("Third-party licenses…");
     screen.label("vibeEmu Help");
+    screen.single_line("Check for updates…");
     take(&mut screen, "help-menu");
     screen.key(egui::Key::Escape);
 
@@ -594,6 +595,13 @@ pub(super) fn tour_with(mut screen: Desktop, mut take: impl FnMut(&mut Desktop, 
     screen.settle();
     screen.single_line("Username");
     screen.single_line("Create account");
+    screen.view = View::Updates;
+    screen.size = vec2(368.0, 162.0);
+    screen.app.updates = help::Updates::sample();
+    screen.settle();
+    screen.single_line("Include preview builds");
+    take(&mut screen, "updates");
+    screen.app.updates = help::Updates::default();
     screen.view = View::About;
     screen.size = vec2(504.0, 390.0);
     screen.app.dispatch_action(&screen.ctx, Action::About);

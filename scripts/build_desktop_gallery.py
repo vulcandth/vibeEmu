@@ -236,6 +236,11 @@ TOUR = {
             "peer-to-peer port and optional relay. Choose Apply and reconnect after editing.",
         ),
         (
+            "updates", "Check for updates",
+            "Choose whether to include preview builds. View release opens the download "
+            "page in your browser. This example shows a development build.",
+        ),
+        (
             "help", "Offline guide",
             "Press F1 on Windows and Linux or Command+Shift+/ on Mac to open the guide.",
         ),

@@ -89,6 +89,11 @@ Help > Project website opens the guides, screenshots and demo ROM.
 Choose Help > Discord community to open the public vibeEmu invite in your
 browser. View releases opens the project’s GitHub releases.
 
+Choose Help > Check for updates on Windows or Linux. On macOS, choose
+vibeEmu > Check for Updates. The player checks GitHub only when you ask.
+Select Include preview builds to see prereleases. View release opens
+the download page in your browser.
+
 Help > Third-party licenses works offline. Find the package name and use
 License text to skip past the list of packages. Copy all copies the entire
 report. F3 and Shift+F3 move between matches while Find is open.

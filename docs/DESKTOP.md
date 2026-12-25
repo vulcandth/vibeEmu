@@ -6,6 +6,37 @@ Open a `.gb` or `.gbc` file in **File → Open ROM** or drop it onto the player.
 Add `--debug` to the launch command to pause before the first instruction.
 Use `cargo run --release -p vibe-emu-ui -- --help` for the full list of options.
 
+## Install or run from a folder
+
+Download a [desktop release](https://github.com/vulcandth/vibeEmu/releases)
+for your operating system and processor. The installer and portable versions
+use the same [settings](#configuration-logs-and-crash-reports) and game files.
+
+| System | Install | Portable |
+| --- | --- | --- |
+| Windows | Run the setup EXE. Use the Start menu to open vibeEmu. The desktop shortcut is optional. | Extract the ZIP. Run `vibeEmu.exe`. |
+| macOS | Open the DMG. Drag vibeEmu to Applications and eject the disk image. | Extract the app ZIP and open `vibeEmu.app`. |
+| Linux | On a compatible Debian or Ubuntu system, open the DEB in your package manager. | Extract the tarball and run `./vibeEmu`. |
+
+Keep the ROM in a writable folder so the player can save your game.
+To remove an installation, use **Installed apps** in Windows, move the
+app to the Trash on macOS, or remove the `vibeemu` package on Linux.
+
+## Check for updates
+
+Select **Help → Check for updates** on Windows or Linux. On macOS,
+select **vibeEmu → Check for Updates**. The player requests the public
+GitHub release list only when you run this command. It sends no ROM or
+account data.
+
+Select **Include preview builds** to see prereleases. This starts enabled
+in preview and development builds. A development build shows the latest
+published version without comparing it to your checkout.
+
+Select **View release** to open the download page. Close the player before
+you run the new installer or replace the portable application. Updates
+leave your settings, battery saves and save states in place.
+
 ## Default controls
 
 | Keys | Action |
