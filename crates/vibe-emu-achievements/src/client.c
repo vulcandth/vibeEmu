@@ -12,12 +12,13 @@ extern void vibe_ra_request(const void *, const char *, const char *,
                             rc_client_server_callback_t, void *);
 extern void vibe_ra_signed_in(const void *, const char *, const char *, const char *);
 extern void vibe_ra_event(const void *, int, const char *, uint32_t);
+extern void vibe_ra_unlocked(const void *, const char *, uint32_t, const char *);
 extern void vibe_ra_item(void *, uint32_t, const char *, const char *, uint32_t,
-                         const char *, int, int, int);
+                         const char *, int, int, int, const char *);
 
 /* Matched by the signal handler in ffi.rs. Never forward arbitrary API errors,
  * which can contain request details, to a notification or log. */
-enum { LOGIN_REJECTED = 1, GAME, UNKNOWN_GAME, FAILED, UNLOCK, DISCONNECTED,
+enum { LOGIN_REJECTED = 1, GAME, UNKNOWN_GAME, FAILED, DISCONNECTED = 6,
        RECONNECTED, SERVER_ERROR, COMPLETE };
 
 static rc_clock_t RC_CCONV millis(const rc_client_t *client) {
@@ -39,7 +40,8 @@ static void RC_CCONV event_handler(const rc_client_event_t *event, rc_client_t *
     switch (event->type) {
         case RC_CLIENT_EVENT_ACHIEVEMENT_TRIGGERED:
             if (event->achievement)
-                vibe_ra_event(ctx, UNLOCK, event->achievement->title, event->achievement->points);
+                vibe_ra_unlocked(ctx, event->achievement->title, event->achievement->points,
+                                 event->achievement->badge_url);
             break;
         case RC_CLIENT_EVENT_DISCONNECTED:
             vibe_ra_event(ctx, DISCONNECTED, NULL, 0);
@@ -75,6 +77,8 @@ static void RC_CCONV signed_in(int result, const char *error, rc_client_t *clien
         vibe_ra_signed_in(ctx, user->display_name, user->username, user->token);
     } else if (result == RC_EXPIRED_TOKEN || result == RC_INVALID_CREDENTIALS) {
         vibe_ra_event(ctx, LOGIN_REJECTED, NULL, 0);
+    } else if (result == RC_ACCESS_DENIED) {
+        vibe_ra_event(ctx, FAILED, "Access denied. Check that your email is verified on RetroAchievements.", 0);
     } else {
         vibe_ra_event(ctx, FAILED, "Could not sign in to RetroAchievements.", 0);
     }
@@ -130,7 +134,8 @@ int vibe_ra_list(rc_client_t *client, void *rows) {
             vibe_ra_item(rows, a->id, a->title, a->description, a->points, a->measured_progress,
                          a->state == RC_CLIENT_ACHIEVEMENT_STATE_UNLOCKED,
                          a->state == RC_CLIENT_ACHIEVEMENT_STATE_DISABLED,
-                         a->bucket == RC_CLIENT_ACHIEVEMENT_BUCKET_UNSYNCED);
+                         a->bucket == RC_CLIENT_ACHIEVEMENT_BUCKET_UNSYNCED,
+                         a->state == RC_CLIENT_ACHIEVEMENT_STATE_UNLOCKED ? a->badge_url : a->badge_locked_url);
         }
     }
     rc_client_destroy_achievement_list(list);

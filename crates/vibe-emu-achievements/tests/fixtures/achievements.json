@@ -8,6 +8,7 @@
   "achievements": [
     {
       "id": 1,
+      "badge": "flight.png",
       "title": "First flight",
       "description": "Lift the balloon above the trees.",
       "points": 5,
@@ -18,6 +19,7 @@
     },
     {
       "id": 2,
+      "badge": "postcard.png",
       "title": "Postcard collection",
       "description": "Print five postcards.",
       "points": 10,
@@ -28,6 +30,7 @@
     },
     {
       "id": 3,
+      "badge": "light.png",
       "title": "Light keeper",
       "description": "Fly past the top of the lighthouse.",
       "points": 5,
@@ -38,6 +41,7 @@
     },
     {
       "id": 4,
+      "badge": "wave.png",
       "title": "Sea breeze",
       "description": "Cross the bay without touching the water.",
       "points": 10,
@@ -48,6 +52,7 @@
     },
     {
       "id": 5,
+      "badge": "radio.png",
       "title": "On the radio",
       "description": "Play every song.",
       "points": 10,
@@ -58,6 +63,7 @@
     },
     {
       "id": 6,
+      "badge": "compass.png",
       "title": "Round trip",
       "description": "Return to the launch site.",
       "points": 5,

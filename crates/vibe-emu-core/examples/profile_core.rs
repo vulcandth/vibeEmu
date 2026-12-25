@@ -39,7 +39,7 @@ fn main() -> Result<(), Box<dyn Error>> {
         // overshoot forward so every run executes the same amount of hardware time.
         let target = (frame + 1) * 70_224;
         while gb.elapsed_dots() < target {
-            gb.run_for_dots((target - gb.elapsed_dots()).min(4096));
+            gb.run_unlinked((target - gb.elapsed_dots()).min(4096));
         }
         if frame >= warmup {
             elapsed += start.elapsed();

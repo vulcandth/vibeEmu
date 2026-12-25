@@ -45,6 +45,7 @@ const CURATED: &[&str] = &[
     "save-states",
     "print-gallery",
     "achievement-login",
+    "achievement-unlock",
     "achievements",
     "updates",
     "help-search",

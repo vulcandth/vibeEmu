@@ -3,7 +3,7 @@
 //! owned byte buffers and a reply channel cross over to the HTTP worker.
 
 use super::{
-    Achievement, LoginToken,
+    Achievement, LoginToken, Unlock, badges,
     transport::{Body, ENDPOINT, Reply, Transport},
 };
 use std::{
@@ -23,7 +23,7 @@ pub(super) enum Event {
     Loaded(String, u32),
     Unknown,
     Failed(String),
-    Earned(String, u32),
+    Earned(Unlock),
     Disconnected,
     Reconnected,
     ServerError,
@@ -110,7 +110,7 @@ pub(super) fn user_agent() -> String {
     let clause = unsafe { text(bytes.as_ptr()) };
     format!(
         "vibeEmu/{} ({}) {clause}",
-        env!("CARGO_PKG_VERSION"),
+        vibe_emu_frontend::PACKAGED_VERSION.unwrap_or(env!("CARGO_PKG_VERSION")),
         std::env::consts::OS
     )
 }
@@ -373,7 +373,6 @@ unsafe extern "C" fn vibe_ra_event(
         2 => Event::Loaded(unsafe { text(label) }, value),
         3 => Event::Unknown,
         4 => Event::Failed(unsafe { text(label) }),
-        5 => Event::Earned(unsafe { text(label) }, value),
         6 => {
             unsafe { &*ctx }.disconnected.set(true);
             Event::Disconnected
@@ -390,6 +389,24 @@ unsafe extern "C" fn vibe_ra_event(
 }
 
 #[unsafe(no_mangle)]
+unsafe extern "C" fn vibe_ra_unlocked(
+    ctx: *const Context,
+    title: *const c_char,
+    points: u32,
+    badge: *const c_char,
+) {
+    let unlock = Unlock {
+        title: unsafe { text(title) },
+        points,
+        badge: badges::filename(&unsafe { text(badge) }).to_owned(),
+    };
+    unsafe { &*ctx }
+        .events
+        .borrow_mut()
+        .push_back(Event::Earned(unlock));
+}
+
+#[unsafe(no_mangle)]
 unsafe extern "C" fn vibe_ra_item(
     rows: *mut c_void,
     id: u32,
@@ -400,10 +417,12 @@ unsafe extern "C" fn vibe_ra_item(
     earned: c_int,
     unsupported: c_int,
     unsynced: c_int,
+    badge: *const c_char,
 ) {
     let items = unsafe { &mut *rows.cast::<Vec<Achievement>>() };
     items.push(Achievement {
         id,
+        badge: badges::filename(&unsafe { text(badge) }).to_owned(),
         title: unsafe { text(title) },
         description: unsafe { text(description) },
         points,

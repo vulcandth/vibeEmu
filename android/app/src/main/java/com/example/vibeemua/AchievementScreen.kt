@@ -171,22 +171,25 @@ private fun AchievementList(progress: AchievementProgress, warning: String?, gam
         if (visible.isEmpty()) item { Note("No matching achievements.") }
         items(visible, key = { it.id }) { item ->
             Panel {
-                Column(Modifier.padding(horizontal = 14.dp, vertical = 12.dp).semantics(mergeDescendants = true) {},
-                    verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
-                        Text(item.title, Modifier.weight(1f), style = MaterialTheme.typography.titleMedium)
-                        Note("${item.points} pts")
-                    }
-                    Text(item.description, style = MaterialTheme.typography.bodyMedium)
-                    when {
-                        item.unsynced -> Note("Waiting to sync", danger = true)
-                        item.earned -> Row(horizontalArrangement = Arrangement.spacedBy(6.dp),
-                            verticalAlignment = Alignment.CenterVertically) {
-                            Icon(PlayerIcons.Trophy, null, Modifier.size(16.dp), tint = MaterialTheme.colorScheme.primary)
-                            Text("Unlocked", color = MaterialTheme.colorScheme.primary, style = MaterialTheme.typography.labelLarge)
+                Row(Modifier.padding(horizontal = 12.dp, vertical = 10.dp).semantics(mergeDescendants = true) {},
+                    horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                    AchievementBadge(item.badge, item.earned, Modifier.size(46.dp))
+                    Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
+                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
+                            Text(item.title, Modifier.weight(1f), style = MaterialTheme.typography.titleMedium)
+                            Note("${item.points} pts")
                         }
-                        item.unsupported -> Note("Unsupported")
-                        else -> Note(item.measured.ifEmpty { "Locked" })
+                        Text(item.description, style = MaterialTheme.typography.bodyMedium)
+                        when {
+                            item.unsynced -> Note("Waiting to sync", danger = true)
+                            item.earned -> Row(horizontalArrangement = Arrangement.spacedBy(6.dp),
+                                verticalAlignment = Alignment.CenterVertically) {
+                                Icon(PlayerIcons.Trophy, null, Modifier.size(16.dp), tint = MaterialTheme.colorScheme.primary)
+                                Text("Unlocked", color = MaterialTheme.colorScheme.primary, style = MaterialTheme.typography.labelLarge)
+                            }
+                            item.unsupported -> Note("Unsupported")
+                            else -> Note(item.measured.ifEmpty { "Locked" })
+                        }
                     }
                 }
             }

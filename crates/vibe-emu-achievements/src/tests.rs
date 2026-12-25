@@ -3,8 +3,9 @@ use super::*;
 #[test]
 fn fixed_agent_identifies_the_player_and_runtime() {
     let tag = ffi::user_agent();
-    assert!(tag.starts_with("vibeEmu/"));
-    assert!(tag.ends_with(" rcheevos/12.5"));
+    let version = option_env!("VIBEEMU_APP_VERSION").unwrap_or(env!("CARGO_PKG_VERSION"));
+    let platform = std::env::consts::OS;
+    assert_eq!(tag, format!("vibeEmu/{version} ({platform}) rcheevos/12.5"));
 }
 
 #[test]
@@ -119,7 +120,20 @@ fn start() -> (GameBoy, Session, Server) {
     assert_eq!(s.phase, Phase::Playing, "{s:?}");
     assert_eq!(s.game_id, 42);
     assert_eq!(s.achievements.len(), 3);
-    assert!(s.achievements.iter().any(|a| a.id == 501 && a.earned));
+    assert!(
+        s.achievements
+            .iter()
+            .any(|a| a.id == 501 && a.earned && a.badge == "0501.png")
+    );
+    assert!(
+        s.achievements
+            .iter()
+            .any(|a| a.id == 502 && !a.earned && a.badge == "0502_lock.png")
+    );
+    assert!(
+        session.take_notice().is_none(),
+        "old unlocks should be silent"
+    );
     assert!(!session.client.as_ref().unwrap().hardcore());
     session.frame(&machine);
     server.quiet();
@@ -141,12 +155,19 @@ fn local_server_drives_login_memory_unlock_and_sign_out() {
             .snapshot()
             .achievements
             .iter()
-            .any(|a| a.id == 502 && a.earned)
+            .any(|a| a.id == 502 && a.earned && a.badge == "0502.png")
     );
+    let notice = session.take_notice().unwrap();
+    assert_eq!(notice.message, "Unlocked Light the fire · 5 pts");
     assert_eq!(
-        session.take_notice().as_deref(),
-        Some("Unlocked Light the fire · 5 pts")
+        notice.unlock.unwrap(),
+        Unlock {
+            title: "Light the fire".into(),
+            points: 5,
+            badge: "0502.png".into(),
+        }
     );
+    assert!(session.take_notice().is_none());
     session.frame(&gb);
     session.reset();
     session.frame(&gb);
@@ -177,6 +198,23 @@ fn machine_reset_clears_partial_hit_counts_and_idle_never_earns() {
     server.quiet();
     session.frame(&gb);
     assert!(server.ok("awardachievement", AWARD).contains("&a=503&h=0&"));
+}
+
+#[test]
+fn access_denied_points_to_email_verification_without_echoing_server_data() {
+    let (gb, mut session, server) = sign_in();
+    server.reply(
+        "login2",
+        403,
+        r#"{"Success":false,"Code":"access_denied","Error":"test_token a&?=Z"}"#,
+    );
+    session.idle(&gb);
+    let snapshot = session.snapshot();
+    assert_eq!(snapshot.phase, Phase::Failed);
+    assert!(snapshot.message.contains("email"));
+    assert!(!snapshot.message.contains("test_token"));
+    assert!(session.take_token().is_none());
+    server.quiet();
 }
 
 #[test]
@@ -284,7 +322,7 @@ fn a_server_error_keeps_secret_details_out_of_notifications() {
     assert!(!snapshot.message.is_empty());
     assert!(!snapshot.message.contains("test_token"));
     while let Some(message) = session.take_notice() {
-        assert!(!message.contains("test_token"));
+        assert!(!message.message.contains("test_token"));
     }
 }
 
@@ -431,9 +469,21 @@ fn pending_unlock_retries_while_paused_or_is_cancelled_on_sign_out() {
         assert!(server.ok("awardachievement", AWARD).contains("&a=502&h=0&"));
         session.idle(&gb);
         assert!(!session.snapshot().disconnected);
-        assert!(session.take_notice().unwrap().starts_with("Unlocked"));
-        assert!(session.take_notice().unwrap().contains("disconnected"));
-        assert!(session.take_notice().unwrap().contains("reconnected"));
+        assert!(session.take_notice().unwrap().unlock.is_some());
+        assert!(
+            session
+                .take_notice()
+                .unwrap()
+                .message
+                .contains("disconnected")
+        );
+        assert!(
+            session
+                .take_notice()
+                .unwrap()
+                .message
+                .contains("reconnected")
+        );
         assert!(session.take_notice().is_none());
         server.quiet();
     }
@@ -486,8 +536,8 @@ fn quick_load_and_undo_restore_the_correct_attempt_but_never_revoke_an_unlock() 
     earned_inventor(&server);
     session.idle(&gb);
     assert_eq!(
-        session.take_notice().as_deref(),
-        Some("Unlocked Inventor · 4 pts")
+        session.take_notice().unwrap().message,
+        "Unlocked Inventor · 4 pts"
     );
     session
         .state_operation(&Request::Load(Slot::Quick), &store, &mut gb)

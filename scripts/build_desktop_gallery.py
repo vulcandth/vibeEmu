@@ -64,7 +64,11 @@ TOUR = {
         ),
         (
             "achievements", "RetroAchievements",
-            "Filter by lock status or search for a challenge. This example uses a local sample set.",
+            "Browse badges and filter challenges by title or lock status. This example uses a local sample set.",
+        ),
+        (
+            "achievement-unlock", "Unlock notifications",
+            "The badge, title and points appear in the status bar for four seconds.",
         ),
         (
             "print-gallery", "Game Boy Printer",

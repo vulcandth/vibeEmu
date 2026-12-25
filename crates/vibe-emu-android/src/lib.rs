@@ -288,7 +288,11 @@ impl EmulatorHandle {
             {
                 return false;
             }
-            let result = self.gb.run_until_frame(remaining);
+            let result = if self.link_clock.is_some() {
+                self.gb.run_until_frame(remaining)
+            } else {
+                self.gb.run_unlinked(remaining)
+            };
             if let Some(clock) = self.link_clock.as_mut() {
                 clock.advance(&mut self.gb, result.dots);
             }

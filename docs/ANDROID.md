@@ -1,6 +1,6 @@
 # Playing on Android
 
-Install the [preview APK](https://github.com/vulcandth/vibeEmu/releases/tag/app-v0.0.1-preview.1)
+Install the [preview APK](https://github.com/vulcandth/vibeEmu/releases/tag/app-v0.0.1-preview.2)
 or [build from source](../BUILD.md#android-app). Tap **Add game** and choose
 a `.gb` or `.gbc` file.
 
@@ -161,9 +161,13 @@ protection. The player never saves your password. If the token expires, sign
 in again. To remove the sign-in, open **Achievements** from the library
 or pause menu and tap **Sign out**.
 
-An unlock appears briefly over the game. To check your progress, return
-to **Pause → Achievements**. Tap **Locked** or **Unlocked** to filter the
-list. Tap the search icon to find a title or description.
+A new unlock appears for four seconds in the title bar or beside the game.
+The picture and touch controls stay in place. Open **Pause → Achievements**
+to see the badges. Tap **Locked** or **Unlocked** to filter the list.
+Tap the search icon to find a title or description.
+
+If you see **Access denied**, sign in on the RetroAchievements website.
+Verify your email address and try again in vibeEmu.
 
 The player uses [Casual mode](https://docs.retroachievements.org/general/glossary#casual).
 [Save states](SAVE_STATES.md#achievement-progress) include progress on

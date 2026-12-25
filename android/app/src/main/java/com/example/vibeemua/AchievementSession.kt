@@ -17,7 +17,24 @@ internal data class Achievement(
     val earned: Boolean = false,
     val unsupported: Boolean = false,
     val unsynced: Boolean = false,
+    val badge: String = "",
 )
+
+internal data class AchievementUnlock(val title: String, val points: Long, val badge: String)
+
+internal data class AchievementNotice(val message: String, val unlock: AchievementUnlock?) {
+    companion object {
+        fun read(json: String?): AchievementNotice? {
+            if (json == null) return null
+            return try {
+                val data = JSONObject(json)
+                AchievementNotice(data.getString("message"), data.optJSONObject("unlock")?.let {
+                    AchievementUnlock(it.getString("title"), it.getLong("points"), it.optString("badge"))
+                })
+            } catch (_: org.json.JSONException) { null }
+        }
+    }
+}
 
 internal data class AchievementProgress(
     val phase: AchievementPhase = AchievementPhase.SignedOut,
@@ -50,7 +67,7 @@ internal data class AchievementProgress(
                         val a = items.getJSONObject(index)
                         Achievement(a.getLong("id"), a.getString("title"), a.getString("description"),
                             a.getLong("points"), a.getString("measured"), a.getBoolean("earned"),
-                            a.getBoolean("unsupported"), a.getBoolean("unsynced"))
+                            a.getBoolean("unsupported"), a.getBoolean("unsynced"), a.optString("badge"))
                     },
                 )
             } catch (_: org.json.JSONException) {
@@ -89,6 +106,9 @@ internal class AchievementSession(
     private var token: ByteArray? = null
     private var remember = false
     private var start: Job? = null
+    private var dismiss: Job? = null
+    var unlock by mutableStateOf<AchievementUnlock?>(null)
+        private set
 
     var hasAccount by mutableStateOf(persistent)
         private set
@@ -208,13 +228,26 @@ internal class AchievementSession(
                     if (next.login) withContext(dispatcher) { game.signOut() }
                     return
                 }
-            } else {
-                val notice = withContext(dispatcher) { game.notice() }
-                if (connection !== game) return
-                if (notice != null) {
-                    notify(notice)
-                    delay(4000)
+            } else if (unlock == null) {
+                // Only remove the next native event when the previous one
+                // has finished. A page change must not lose a popped unlock.
+                var plain = false
+                withContext(NonCancellable) {
+                    val notice = withContext(dispatcher) { AchievementNotice.read(game.notice()) }
+                    if (connection === game && notice != null) {
+                        if (notice.unlock != null) {
+                            unlock = notice.unlock
+                            dismiss = scope.launch {
+                                delay(4000)
+                                unlock = null
+                            }
+                        } else {
+                            plain = true
+                            notify(notice.message)
+                        }
+                    }
                 }
+                if (plain) delay(4000)
             }
             delay(250)
         }
@@ -237,6 +270,9 @@ internal class AchievementSession(
     }
 
     fun detach() {
+        dismiss?.cancel()
+        dismiss = null
+        unlock = null
         start?.cancel()
         start = null
         polling = false

@@ -51,7 +51,7 @@ use clap::{Parser, ValueEnum};
 use eframe::egui;
 use log::{debug, error, info, warn};
 use rfd::FileDialog;
-use std::io::{BufWriter, Cursor};
+use std::io::BufWriter;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex, mpsc};
 use std::thread;
@@ -402,39 +402,11 @@ fn load_window_icon() -> Option<egui::IconData> {
         env!("CARGO_MANIFEST_DIR"),
         "/../../gfx/vibeEmu_512px.png"
     ));
-    let cursor = Cursor::new(&icon_data[..]);
-    let mut decoder = png::Decoder::new(cursor);
-    decoder.set_transformations(png::Transformations::EXPAND | png::Transformations::STRIP_16);
-    let mut reader = decoder.read_info().ok()?;
-    let buffer_size = reader.output_buffer_size()?;
-    let mut buf = vec![0; buffer_size];
-    let info = reader.next_frame(&mut buf).ok()?;
-    let data = &buf[..info.buffer_size()];
-    let pixel_count = info.width as usize * info.height as usize;
-    let mut rgba = Vec::with_capacity(pixel_count * 4);
-    match reader.info().color_type {
-        png::ColorType::Rgba => rgba.extend_from_slice(data),
-        png::ColorType::Rgb => {
-            for chunk in data.as_chunks::<3>().0 {
-                rgba.extend_from_slice(&[chunk[0], chunk[1], chunk[2], 0xFF]);
-            }
-        }
-        png::ColorType::Grayscale => {
-            for &g in data {
-                rgba.extend_from_slice(&[g, g, g, 0xFF]);
-            }
-        }
-        png::ColorType::GrayscaleAlpha => {
-            for chunk in data.as_chunks::<2>().0 {
-                rgba.extend_from_slice(&[chunk[0], chunk[0], chunk[0], chunk[1]]);
-            }
-        }
-        _ => return None,
-    }
+    let image = vibe_emu_frontend::image::read_icon(icon_data, 512)?;
     Some(egui::IconData {
-        rgba,
-        width: info.width,
-        height: info.height,
+        rgba: image.rgba,
+        width: image.width,
+        height: image.height,
     })
 }
 
@@ -1502,6 +1474,7 @@ impl eframe::App for VibeEmuApp {
 
         let play = self.ui_config.preferences.workspace == Workspace::Play;
         let chrome = self.chrome();
+        self.achievements.title_fallback(&ctx, chrome.status);
         if chrome.menu {
             desktop::menu_panel(ui, |ui| self.draw_menu_bar(ui));
         }
@@ -1590,7 +1563,7 @@ impl eframe::App for VibeEmuApp {
 fn run_headless_frame(gb: &mut GameBoy) -> Result<(), &'static str> {
     let mut remaining = 2 * 70_224;
     while remaining > 0 {
-        let result = gb.run_until_frame(remaining);
+        let result = gb.run_unlinked(remaining);
         remaining = remaining.saturating_sub(result.dots);
         match result.stop {
             RunStop::Frame => return Ok(()),

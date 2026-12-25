@@ -1,16 +1,18 @@
 //! RetroAchievements for a single game in the desktop and Android players.
 //!
-//! Create a fresh [Session] for each loaded game. Only [Session::sign_in]
-//! starts network activity. Call [Session::frame] after each emulated frame,
+//! Create a fresh [Session] for each loaded game. Sign in before requesting
+//! any badges. Call [Session::frame] after each emulated frame,
 //! including skipped display frames. Use [Session::idle] when paused.
 //! This service always runs in Casual mode. Libretro leaves achievements to
 //! its host and does not link this crate.
 
+mod badges;
 mod ffi;
 mod login;
 mod progress;
 mod transport;
 
+pub use badges::fetch_badge;
 use ffi::{Client, Event};
 pub use login::{Credentials, Login, LoginToken};
 use serde::{Deserialize, Serialize};
@@ -46,6 +48,9 @@ pub enum Phase {
 #[derive(Clone, PartialEq, Eq, Debug, Deserialize, Serialize)]
 pub struct Achievement {
     pub id: u32,
+    /// Validated media filename for the current state, or empty if unavailable.
+    #[serde(default, skip_serializing_if = "String::is_empty")]
+    pub badge: String,
     pub title: String,
     pub description: String,
     pub points: u32,
@@ -53,6 +58,38 @@ pub struct Achievement {
     pub earned: bool,
     pub unsupported: bool,
     pub unsynced: bool,
+}
+
+/// A newly triggered achievement, distinct from previous unlocks in the list.
+#[derive(Clone, PartialEq, Eq, Debug, Serialize)]
+pub struct Unlock {
+    pub title: String,
+    pub points: u32,
+    pub badge: String,
+}
+
+/// A display-only message. The player can show an unlock with its artwork
+/// without polling the entire list or parsing a formatted title.
+#[derive(Clone, PartialEq, Eq, Debug, Serialize)]
+pub struct Notice {
+    pub message: String,
+    pub unlock: Option<Unlock>,
+}
+
+impl Notice {
+    pub fn plain(message: impl Into<String>) -> Self {
+        Self {
+            message: message.into(),
+            unlock: None,
+        }
+    }
+
+    pub fn unlocked(unlock: Unlock) -> Self {
+        Self {
+            message: format!("Unlocked {} · {} pts", unlock.title, unlock.points),
+            unlock: Some(unlock),
+        }
+    }
 }
 
 /// Owned by the emulation thread. Dropping a session signs out and cancels
@@ -63,7 +100,7 @@ pub struct Session {
     renewing: bool,
     token: Option<LoginToken>,
     status: Snapshot,
-    notices: VecDeque<String>,
+    notices: VecDeque<Notice>,
     pending_progress: Option<Vec<u8>>,
 }
 
@@ -176,15 +213,15 @@ impl Session {
         snapshot
     }
 
-    pub fn take_notice(&mut self) -> Option<String> {
+    pub fn take_notice(&mut self) -> Option<Notice> {
         self.notices.pop_front()
     }
 
-    fn notice(&mut self, text: String) {
+    fn notice(&mut self, notice: Notice) {
         if self.notices.len() >= 16 {
             self.notices.pop_front();
         }
-        self.notices.push_back(text);
+        self.notices.push_back(notice);
     }
 
     fn tick(&mut self, machine: &GameBoy, frame: bool) {
@@ -245,22 +282,22 @@ impl Session {
                     self.status.message = "No achievement set found for this ROM.".into();
                 }
                 Event::Failed(message) => self.fail(&message),
-                Event::Earned(title, points) => {
-                    self.notice(format!("Unlocked {title} · {points} pts"))
-                }
+                Event::Earned(unlock) => self.notice(Notice::unlocked(unlock)),
                 Event::Disconnected => {
                     self.status.disconnected = true;
-                    self.notice("RetroAchievements disconnected. Retrying…".into());
+                    self.notice(Notice::plain("RetroAchievements disconnected. Retrying…"));
                 }
                 Event::Reconnected => {
                     self.status.disconnected = false;
-                    self.notice("RetroAchievements reconnected".into());
+                    self.notice(Notice::plain("RetroAchievements reconnected"));
                 }
                 Event::ServerError => {
                     self.status.message = "RetroAchievements could not sync progress.".into();
-                    self.notice(self.status.message.clone());
+                    self.notice(Notice::plain(self.status.message.clone()));
                 }
-                Event::Completed => self.notice(format!("Completed {}", self.status.game)),
+                Event::Completed => {
+                    self.notice(Notice::plain(format!("Completed {}", self.status.game)))
+                }
             }
         }
     }

@@ -172,6 +172,41 @@ fn run_to(actual: &mut GameBoy, expected: &mut GameBoy, target: u64, split: bool
 }
 
 #[test]
+fn unlinked_external_wait_matches_instruction_steps_through_halt_and_frames() {
+    for (model, double_speed) in models() {
+        for program in [&[0x18, 0xfe][..], &[0x76, 0x18, 0xfd]] {
+            let setup = || {
+                let mut gb = machine(model, double_speed, program);
+                gb.mmu.write_byte(0xff01, 0x96);
+                gb.mmu.write_byte(0xff02, 0x80);
+                gb.mmu.write_byte(0xff07, 5);
+                gb.mmu.ie_reg = 4; // Timer overflow also wakes HALT.
+                gb.cpu.ime = true;
+                let audio = gb.enable_audio(48_000);
+                (gb, audio)
+            };
+            let (mut fast, audio) = setup();
+            let (mut reference, expected) = setup();
+            for budget in [1, 31, 4096, 140_448, 140_448] {
+                let result = fast.run_unlinked(budget);
+                assert_eq!(result.frames, u64::from(budget == 140_448));
+                assert!(result.dots >= budget || result.frames == 1);
+                reference.mmu.ppu.clear_frame_flag();
+                while reference.cpu.cycles < fast.cpu.cycles {
+                    reference.step();
+                }
+                assert_eq!(fast.inspect().cpu(), reference.inspect().cpu());
+                assert_eq!(fast.elapsed_dots(), reference.elapsed_dots());
+                assert_eq!(fast.mmu.if_reg, reference.mmu.if_reg);
+                assert_eq!(fast.pending_external_byte(), Some(0x96));
+                compare_saved_observations(&fast, &reference);
+                drain_equal(&audio, &expected);
+            }
+        }
+    }
+}
+
+#[test]
 fn lcd_off_cpu_batches_preserve_frames_audio_and_restart() {
     let mut program = vec![0x21, 0x00, 0xc0, 0x34, 0x7e];
     program.extend([0; 8]);

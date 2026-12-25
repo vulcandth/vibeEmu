@@ -377,10 +377,42 @@ pub extern "system" fn Java_com_example_vibeemua_NativeBridge_pollAchievementNot
 ) -> jstring {
     with_env_handle(env, handle, |env, h| {
         h.achievements.idle(&h.gb);
-        let Some(message) = h.achievements.take_notice() else {
+        let Some(notice) = h.achievements.take_notice() else {
             return Ok(std::ptr::null_mut());
         };
-        Ok(env.new_string(message)?.into_raw())
+        let Ok(json) = serde_json::to_string(&notice) else {
+            return Ok(std::ptr::null_mut());
+        };
+        Ok(env.new_string(json)?.into_raw())
+    })
+}
+
+// Called on the image IO dispatcher, outside nativeLock and the emulator
+// handle registry. First two entries are dimensions, followed by ARGB pixels.
+#[unsafe(no_mangle)]
+pub extern "system" fn Java_com_example_vibeemua_NativeBridge_achievementBadge(
+    env: EnvUnowned,
+    _this: JObject,
+    filename: JString,
+) -> jintArray {
+    with_java(env, |env| {
+        let file = filename.mutf8_chars(env)?.to_str().into_owned();
+        let Some(image) = vibe_emu_achievements::fetch_badge(&file) else {
+            return Ok(std::ptr::null_mut());
+        };
+        let mut data = Vec::with_capacity(2 + image.rgba.len() / 4);
+        data.extend([image.width as jint, image.height as jint]);
+        data.extend(
+            image
+                .rgba
+                .as_chunks::<4>()
+                .0
+                .iter()
+                .map(|&[r, g, b, a]| jint::from_be_bytes([a, r, g, b])),
+        );
+        let result = env.new_int_array(data.len())?;
+        result.set_region(env, 0, &data)?;
+        Ok(result.into_raw())
     })
 }
 

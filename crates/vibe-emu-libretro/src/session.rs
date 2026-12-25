@@ -105,7 +105,7 @@ impl Session {
         let mut captured = false;
         let mut elapsed = self.overshoot;
         while elapsed < DOTS {
-            let result = self.gb.run_for_dots(DOTS - elapsed);
+            let result = self.gb.run_unlinked(DOTS - elapsed);
             elapsed += result.dots;
             if result.frames != 0 {
                 // Preserve the image at the presentation boundary. Remaining

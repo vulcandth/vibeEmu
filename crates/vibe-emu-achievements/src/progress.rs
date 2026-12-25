@@ -1,7 +1,7 @@
 //! Keep achievement hit counts at the same frame as the machine, including
 //! the automatic undo checkpoint. A save file never initiates a sign-in.
 
-use super::{Phase, Session};
+use super::{Notice, Phase, Session};
 use std::io;
 use vibe_emu_core::{GameBoy, save_state::MAX_FRONTEND_BYTES, state_store::StateStore};
 use vibe_emu_frontend::states::Request;
@@ -53,7 +53,7 @@ impl Session {
         else {
             // Losing the player's machine state would be worse than losing
             // the partial attempt. Leave this a regular machine-only file.
-            self.notice("Achievement progress could not be saved.".into());
+            self.notice(Notice::plain("Achievement progress could not be saved."));
             return Vec::new();
         };
         let mut data = Vec::with_capacity(HEADER + bytes.len());
@@ -74,7 +74,7 @@ impl Session {
         }
         client.restore(None);
         if !data.is_empty() {
-            self.notice("State loaded without achievement progress.".into());
+            self.notice(Notice::plain("State loaded without achievement progress."));
         }
     }
 }

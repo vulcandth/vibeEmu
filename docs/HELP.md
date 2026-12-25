@@ -70,9 +70,10 @@ ROM hash and your progress to RetroAchievements.
 You stay signed in until you quit. Remember me saves a login token in
 the system credential store. Sign out removes the saved sign-in.
 
+If access is denied, check your email verification on RetroAchievements.
 Use Locked or Unlocked to filter the list. Find an achievement searches
-titles and descriptions. Close the window to play. New unlocks appear
-over the game.
+titles and descriptions. New unlocks appear in the status bar for four
+seconds. With the bar hidden, look beside the picture or in the window title.
 
 In Casual mode, save states include progress on unfinished challenges.
 Loading a state without progress starts a new attempt. Earned achievements
