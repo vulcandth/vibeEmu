@@ -2,8 +2,10 @@ package com.example.vibeemua
 
 import androidx.compose.foundation.layout.*
 import androidx.compose.material3.Surface
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.unit.dp
 import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.text.TextLayoutResult
@@ -29,19 +31,32 @@ class AchievementsTest {
         val state = mutableStateOf(AchievementProgress())
         val sample = AchievementProgress.read(sample())
         assertEquals(AchievementPhase.Playing, sample.phase)
+        assertEquals("flight.png", sample.items.first().badge)
+        val images = BadgeImages { file ->
+            val assets = InstrumentationRegistry.getInstrumentation().context.assets
+            val bitmap = assets.open(file).use { android.graphics.BitmapFactory.decodeStream(it) }
+            IntArray(2 + bitmap.width * bitmap.height).also {
+                it[0] = bitmap.width
+                it[1] = bitmap.height
+                bitmap.getPixels(it, 2, bitmap.width, 0, 0, bitmap.width, bitmap.height)
+            }
+        }
+        runBlocking { sample.items.forEach { assertNotNull(images.load(it.badge)) } }
         val restoration = StateRestorationTester(ui)
         var submitted = false
         restoration.setContent {
             VibeEmuATheme {
                 PlayerBars()
                 Surface(Modifier.fillMaxSize().safeDrawingPadding()) {
-                    AchievementScreen(state.value, { name, pass, remember ->
-                        assertTrue(remember)
-                        assertEquals("local", name)
-                        assertEquals("fixture", pass)
-                        submitted = true
-                        state.value = sample
-                    }, { state.value = AchievementProgress() }, {}, {})
+                    CompositionLocalProvider(LocalBadgeImages provides images) {
+                        AchievementScreen(state.value, { name, pass, remember ->
+                            assertTrue(remember)
+                            assertEquals("local", name)
+                            assertEquals("fixture", pass)
+                            submitted = true
+                            state.value = sample
+                        }, { state.value = AchievementProgress() }, {}, {})
+                    }
                 }
             }
         }
@@ -134,7 +149,7 @@ class AchievementsTest {
                 lists++
                 return data
             }
-            override fun notice() = "Unlocked"
+            override fun notice() = """{"message":"Unlocked","unlock":null}"""
         }
         val session = AchievementSession({ port }, Dispatchers.Unconfined, this)
         session.signIn("test", "local")
@@ -153,6 +168,87 @@ class AchievementsTest {
         assertTrue(closed)
         assertEquals(AchievementProgress(), session.progress)
         assertFalse(session.polling)
+    }
+
+    @Test fun unlockUsesOnlyTheHeaderOrFreeSideRail() {
+        val wide = mutableStateOf(false)
+        val touch = mutableStateOf(true)
+        val unlock = mutableStateOf<AchievementUnlock?>(null)
+        val buttons = TouchInput()
+        var pause = false
+        ui.setContent {
+            VibeEmuATheme {
+                Box(Modifier.size(360.dp, if (wide.value) 192.dp else 418.dp)) {
+                    PlayerLayout("Test", FrameSize(256, 224), buttons, TouchStyle(), touch.value, true,
+                        { pause = true }, false, {}, 100, unlock = unlock.value) { Box(it) }
+                }
+            }
+        }
+        for (landscape in listOf(false, true)) for (controls in listOf(true, false)) {
+            ui.runOnIdle { wide.value = landscape; touch.value = controls; unlock.value = null }
+            val tag = if (!controls) "controller-game" else if (landscape) "landscape-game" else "portrait-game"
+            fun bounds(id: String) = ui.onNodeWithTag(id).assertIsDisplayed().fetchSemanticsNode().boundsInRoot
+            val game = bounds(tag)
+            ui.runOnIdle { unlock.value = AchievementUnlock("A long title that must fit", 10, "") }
+            val banner = bounds("achievement-unlock")
+            assertEquals(game, bounds(tag))
+            assertFalse(banner.overlaps(game))
+            if (controls) for (group in listOf("touch-dpad", "touch-actions", "touch-start-select")) {
+                assertFalse("overlap with $group", banner.overlaps(bounds(group)))
+            }
+            for (action in listOf("Menu", "Fast-forward")) {
+                val rect = ui.onNodeWithContentDescription(action).fetchSemanticsNode().boundsInRoot
+                assertFalse("overlap with $action", banner.overlaps(rect))
+            }
+            ui.runOnIdle { pause = false }
+            ui.onNodeWithContentDescription("Menu").performClick()
+            ui.runOnIdle { assertTrue(pause) }
+        }
+    }
+
+    @Test fun unlocksDismissInOrderAndDetachClearsPendingBanners() = runBlocking {
+        val data = sample()
+        val queue = ArrayDeque(listOf("First", "Second"))
+        val port = object : AchievementPort {
+            override fun signIn(user: String, password: String) = true
+            override fun resume(token: ByteArray) = false
+            override fun takeToken(): ByteArray? = null
+            override fun signOut() {}
+            override fun progress() = data
+            override fun notice(): String? {
+                val title = queue.removeFirstOrNull() ?: return null
+                return """{"message":"Unlocked","unlock":{"title":"$title","points":5,"badge":"0502.png"}}"""
+            }
+        }
+        val session = AchievementSession({ port }, Dispatchers.Unconfined, this)
+        session.signIn("test", "local")
+        val poll = launch { session.observe(false) { fail("Unlock also reached the snackbar") } }
+        withTimeout(2500) { while (session.unlock == null) delay(50) }
+        assertEquals(AchievementUnlock("First", 5, "0502.png"), session.unlock)
+        delay(400)
+        assertEquals(1, queue.size)
+        withTimeout(5500) { while (session.unlock?.title != "Second") delay(50) }
+        session.detach()
+        assertNull(session.unlock)
+        poll.cancelAndJoin()
+    }
+
+    @Test fun badgesKeepLockedAndEarnedArtSeparateAndCacheFailedRequests() = runBlocking {
+        var calls = 0
+        val cache = BadgeImages { name ->
+            calls++
+            if (name == "bad") null else intArrayOf(1, 1, -1)
+        }
+        val locked = cache.load("00123_lock.png")
+        assertNotNull(locked)
+        assertSame(locked, cache.load("00123_lock.png"))
+        assertNotSame(locked, cache.load("00123.png"))
+        assertNull(cache.load("bad"))
+        assertNull(cache.load("bad"))
+        assertNull(cache.load(""))
+        assertEquals(3, calls)
+        assertNull(NativeBridge().achievementBadge("../test.png"))
+        assertNull(AchievementNotice.read("not-json"))
     }
 
     @Test fun deviceStorageIsEncryptedAndBoundToTheInstallation() {

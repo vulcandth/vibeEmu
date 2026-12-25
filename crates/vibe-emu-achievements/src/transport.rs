@@ -80,7 +80,7 @@ impl Transport for Online {
     }
 }
 
-fn https(agent: &str) -> ureq::Agent {
+pub(super) fn https(agent: &str) -> ureq::Agent {
     ureq::Agent::config_builder()
         .user_agent(agent)
         .https_only(true)

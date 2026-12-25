@@ -500,7 +500,7 @@ impl Icon {
         }
     }
 
-    fn paint(self, ui: &Ui, rect: Rect, fg: Color32) {
+    pub(super) fn paint(self, ui: &Ui, rect: Rect, fg: Color32) {
         let p = ui.painter();
         let pt = |x, y| rect.min + vec2(x, y);
         let block = |x, y, w, h, c| {

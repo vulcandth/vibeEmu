@@ -133,8 +133,15 @@ You can do this before you open another game.
 ![RetroAchievements list with a local sample set](screenshots/achievements.png)
 
 Choose **Locked** to see unfinished challenges. Search by title or
-description. Some challenges show a counter. An unlock appears over
-the picture for a few seconds. The example above uses simulated data.
+description. Some challenges show a counter. The list loads badge images
+from RetroAchievements as you scroll. A trophy takes the place of a missing image.
+
+![An unlock in the status bar below the game](screenshots/achievement-unlock.png)
+
+A new unlock shows for four seconds in the status bar. With the bar hidden,
+look in the margin around the picture or in the window title. If the picture
+fills a borderless screen, check **Achievements** after play. Unlocks never
+cover or resize the picture. Both examples use a local sample set.
 
 The player supports [Casual mode](https://docs.retroachievements.org/general/glossary#casual).
 You can use fast-forward, [save states](SAVE_STATES.md#achievement-progress)
@@ -143,6 +150,8 @@ Restarting the game or loading a state without progress starts a new attempt.
 Earned achievements stay unlocked. Hardcore mode and leaderboard submissions
 are unavailable.
 
+- **Access denied** — Sign in at [RetroAchievements](https://retroachievements.org/)
+  and check that you verified your email address. Then sign in again in vibeEmu.
 - **No achievement set found** — Check **Supported Game Files** on the
   game's RetroAchievements page. Different regions, revisions and patches
   can have different hashes.

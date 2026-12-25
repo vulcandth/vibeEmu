@@ -100,6 +100,7 @@ class NativeBridge {
     external fun signOutAchievements(handle: Long)
     external fun achievements(handle: Long): String?
     external fun pollAchievementNotice(handle: Long): String?
+    external fun achievementBadge(filename: String): IntArray?
     external fun enablePrinter(handle: Long, folder: String): Boolean
     external fun detachPeripheral(handle: Long)
     external fun pollPrinter(handle: Long): String?

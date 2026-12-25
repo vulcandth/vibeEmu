@@ -39,6 +39,20 @@ After a successful load, the runtime restores the counters for the same
 game. With an absent or incompatible record, it starts new attempts.
 A failed load leaves the runtime untouched.
 
+## Badges and unlocks
+
+Each list entry uses the locked or earned badge from rcheevos. A new
+unlock carries its own title, points and earned badge. Loading a list of
+past unlocks does not generate notifications.
+
+The players load visible badges and new unlocks on background threads.
+The image client accepts only numeric PNG names under
+`https://media.retroachievements.org/Badge/`, including the `_lock` suffix.
+It sends no login data and does not follow redirects. Each player keeps
+up to 80 images in memory per cartridge. A failed request leaves a trophy
+in place and does not delay an award. The Cloudrise icons in
+[`tests/fixtures`](tests/fixtures/) are original test data.
+
 ## Optional client registration
 
 [Casual mode requires no approval](https://docs.retroachievements.org/general/hardcore-compliance-requirements#casual-mode-does-not-require-approval).

@@ -19,6 +19,36 @@ pub(super) fn tour_with(mut screen: Desktop, mut take: impl FnMut(&mut Desktop, 
     screen.image_rect(|r| r.size() == vec2(320.0, 288.0));
     screen.label("Running");
     take(&mut screen, "play");
+    screen.app.achievements.sample_unlock(&screen.ctx, true);
+    screen.settle();
+    let lcd = screen.image_rect(|r| r.size() == vec2(320., 288.));
+    let badge = screen.image_rect(|r| r.size() == vec2(18., 18.));
+    assert!(badge.top() >= lcd.bottom());
+    screen.single_line("First flight");
+    take(&mut screen, "achievement-unlock");
+    let normal = screen.size;
+    screen.app.picture_only = true;
+    for (width, name) in [(640., "achievement-side"), (800., "achievement-wide")] {
+        screen.size = vec2(width, 288.);
+        screen.settle();
+        let picture = screen.image_rect(|r| r.size() == vec2(320., 288.));
+        let icon = screen.image_rect(|r| r.size() == vec2(36., 36.));
+        assert!(icon.left() > picture.right());
+        screen.single_line("First flight");
+        screen.single_line("Unlocked · 5 pts");
+        if name == "achievement-side" {
+            for label in ["First flight", "Unlocked · 5 pts"] {
+                assert!(
+                    (screen.label(label).x - icon.center().x).abs() <= 2.0,
+                    "{label}"
+                );
+            }
+        }
+        take(&mut screen, name);
+    }
+    screen.size = normal;
+    screen.app.picture_only = false;
+    screen.app.achievements.sample_unlock(&screen.ctx, false);
     let original_size = screen.size;
     for n in 3..=6 {
         screen.size = screen.app.chrome().play_size((160, 144), n);
@@ -534,12 +564,13 @@ pub(super) fn tour_with(mut screen: Desktop, mut take: impl FnMut(&mut Desktop, 
     }
     take(&mut screen, "achievement-login");
     screen.app.achievements.preview(
+        &screen.ctx,
         serde_json::from_str(include_str!(
             "../../../vibe-emu-achievements/tests/fixtures/achievements.json"
         ))
         .unwrap(),
     );
-    screen.size = vec2(460.0, 456.0);
+    screen.size = achievements::LIST_SIZE.into();
     screen.settle();
     for name in [
         "Cloudrise (sample set)",

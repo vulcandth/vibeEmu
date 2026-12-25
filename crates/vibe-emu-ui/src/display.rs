@@ -208,7 +208,17 @@ impl VibeEmuApp {
                 .fit_to_exact_size(size)
                 .sense(egui::Sense::click()),
         );
-        self.achievements.draw_notice(ui, response.rect);
+        // A detached preview has its own bar unless it is full-screen.
+        let detached = ui.ctx().viewport_id() != egui::ViewportId::ROOT;
+        if self.achievements.has_notice()
+            && if detached {
+                integer
+            } else {
+                !self.chrome().status
+            }
+        {
+            self.achievements.draw_in_margin(ui, area, response.rect);
+        }
         if self.paused
             && self
                 .debugger_state

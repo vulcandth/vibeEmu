@@ -1,19 +1,21 @@
 //! One client per cartridge. Replacing the game revokes the worker's
 //! mailbox. The account can then authorize the new game separately.
 mod account;
+mod badges;
+mod popup;
 
 use super::*;
 use account::Account;
 use egui::{Align, Color32, Layout, RichText, Ui, vec2};
 use std::{collections::VecDeque, sync::Weak};
 use vibe_emu_achievements::{
-    Achievement, Credentials, Login, LoginToken, Phase, Session, Snapshot,
+    Achievement, Credentials, Login, LoginToken, Notice, Phase, Session, Snapshot,
 };
 
 static ID: LazyLock<egui::ViewportId> =
     LazyLock::new(|| egui::ViewportId::from_hash_of("achievements"));
 const FORM_SIZE: [f32; 2] = [418.0, 218.0];
-const LIST_SIZE: [f32; 2] = [460.0, 456.0];
+pub(super) const LIST_SIZE: [f32; 2] = [460.0, 496.0];
 const REFRESH: Duration = Duration::from_millis(250);
 const NOTICE_TIME: Duration = Duration::from_secs(4);
 
@@ -27,7 +29,7 @@ pub(super) struct Feed {
 struct Changes {
     progress: Option<Snapshot>,
     token: Option<LoginToken>,
-    notices: VecDeque<String>,
+    notices: VecDeque<Notice>,
 }
 
 pub(super) enum Request {
@@ -152,7 +154,8 @@ pub(super) struct Panel {
     progress: Snapshot,
     filter: Filter,
     search: String,
-    notice: Option<(String, Instant)>,
+    notice: Option<(Notice, Instant)>,
+    badges: badges::Badges,
 }
 
 impl Panel {
@@ -241,7 +244,7 @@ impl Panel {
             && !self.open
             && let Some(message) = self.account.warning
         {
-            self.notice = Some((message.into(), Instant::now() + NOTICE_TIME));
+            self.notice = Some((Notice::plain(message), Instant::now() + NOTICE_TIME));
         }
         self.receive(ctx);
     }
@@ -273,7 +276,7 @@ impl Panel {
                 ctx.request_repaint();
             }
             if matches!(progress.phase, Phase::Failed | Phase::Expired) && !self.open {
-                changes.notices.push_back(progress.message.clone());
+                changes.notices.push_back(Notice::plain(&progress.message));
             }
             if self.open
                 && progress.phase == Phase::Playing
@@ -292,35 +295,6 @@ impl Panel {
         }
     }
 
-    // Paint directly over the displayed image. Keep input, screenshots,
-    // recordings and the emulated framebuffer untouched.
-    pub fn draw_notice(&self, ui: &Ui, area: egui::Rect) {
-        let Some((text, _)) = &self.notice else {
-            return;
-        };
-        let area = area.shrink(5.0);
-        if area.width() < 68.0 || area.height() < 28.0 {
-            return;
-        }
-        let painter = ui.painter_at(area);
-        let mut job = egui::text::LayoutJob::simple(
-            text.clone(),
-            egui::TextStyle::Body.resolve(ui.style()),
-            Color32::WHITE,
-            area.width() - 16.0,
-        );
-        job.wrap.max_rows = 2;
-        let label = painter.layout_job(job);
-        let rect = egui::Rect::from_min_size(area.left_top(), label.size() + vec2(16.0, 10.0));
-        painter.rect_filled(rect, 4.0, Color32::from_black_alpha(222));
-        painter.rect_filled(
-            egui::Rect::from_min_size(rect.min, vec2(3.0, rect.height())),
-            1.5,
-            Color32::from_rgb(255, 190, 72),
-        );
-        painter.galley(rect.min + vec2(8.0, 5.0), label, Color32::WHITE);
-    }
-
     // Change size only if the user left this viewport at its initial size.
     fn resize_default(ctx: &egui::Context, from: [f32; 2], to: [f32; 2]) {
         let initial = ctx.input(|i| {
@@ -336,8 +310,25 @@ impl Panel {
     }
 
     #[cfg(test)]
-    pub fn preview(&mut self, snapshot: Snapshot) {
+    pub fn preview(&mut self, ctx: &egui::Context, snapshot: Snapshot) {
+        for row in &snapshot.achievements {
+            self.badges.sample(ctx, &row.badge);
+        }
         self.progress = snapshot;
+    }
+
+    #[cfg(test)]
+    pub fn sample_unlock(&mut self, ctx: &egui::Context, show: bool) {
+        self.notice = show.then(|| {
+            self.badges.sample(ctx, "flight.png");
+            let notice = Notice::unlocked(vibe_emu_achievements::Unlock {
+                title: "First flight".into(),
+                points: 5,
+                badge: "flight.png".into(),
+            });
+            // Hold the countdown full while the offscreen renderer settles.
+            (notice, Instant::now() + NOTICE_TIME * 2)
+        });
     }
 
     pub fn show(&mut self, ctx: &egui::Context, tx: &mpsc::Sender<EmuCommand>) {
@@ -410,7 +401,7 @@ impl Panel {
             self.detach(tx);
             self.open = in_game;
             if !in_game && let Some(message) = self.account.warning {
-                self.notice = Some((message.into(), Instant::now() + NOTICE_TIME));
+                self.notice = Some((Notice::plain(message), Instant::now() + NOTICE_TIME));
             }
             ui.ctx().request_repaint();
             return;
@@ -566,7 +557,7 @@ impl Panel {
             for item in items.iter().filter(|a| self.filter.matches(a, &query)) {
                 any = true;
                 ui.separator();
-                ui.push_id(item.id, |ui| achievement_row(ui, item));
+                ui.push_id(item.id, |ui| achievement_row(ui, item, &mut self.badges));
             }
             if !any {
                 ui.weak("No matching achievements.");
@@ -575,7 +566,7 @@ impl Panel {
     }
 }
 
-fn achievement_row(ui: &mut Ui, item: &Achievement) {
+fn achievement_row(ui: &mut Ui, item: &Achievement, badges: &mut badges::Badges) {
     let (state, color) = if item.unsynced {
         ("Waiting to sync", ui.visuals().warn_fg_color)
     } else if item.earned {
@@ -591,7 +582,9 @@ fn achievement_row(ui: &mut Ui, item: &Achievement) {
     let width =
         desktop::label_width(ui, &["Unlocked", state, &points]).min(ui.available_width() * 0.4);
     ui.horizontal_top(|ui| {
-        let left = ui.available_width() - width - ui.spacing().item_spacing.x;
+        let (rect, _) = ui.allocate_exact_size(vec2(40., 40.), egui::Sense::hover());
+        badges.paint(ui, rect, &item.badge, item.earned, false);
+        let left = (ui.available_width() - width - ui.spacing().item_spacing.x).max(1.0);
         ui.allocate_ui_with_layout(vec2(left, 0.0), Layout::top_down(Align::Min), |ui| {
             ui.set_width(left);
             ui.strong(&item.title);
@@ -696,20 +689,20 @@ mod tests {
             .lock()
             .unwrap()
             .notices
-            .extend(["First".into(), "Second".into()]);
+            .extend([Notice::plain("First"), Notice::plain("Second")]);
         panel.receive(&ctx);
-        assert_eq!(panel.notice.as_ref().unwrap().0, "First");
+        assert_eq!(panel.notice.as_ref().unwrap().0.message, "First");
         panel.receive(&ctx);
-        assert_eq!(panel.notice.as_ref().unwrap().0, "First");
+        assert_eq!(panel.notice.as_ref().unwrap().0.message, "First");
         panel.notice.as_mut().unwrap().1 = Instant::now();
         panel.receive(&ctx);
-        assert_eq!(panel.notice.unwrap().0, "Second");
+        assert_eq!(panel.notice.unwrap().0.message, "Second");
     }
 
     #[test]
     fn account_warnings_expire_even_without_a_cartridge() {
         let mut panel = Panel {
-            notice: Some(("Locked".into(), Instant::now())),
+            notice: Some((Notice::plain("Locked"), Instant::now())),
             ..Default::default()
         };
         let ctx = egui::Context::default();
