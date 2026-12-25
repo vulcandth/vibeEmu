@@ -54,7 +54,7 @@ internal fun PlayerApp(
     val achievements = vm.achievements
     if (game != null && foregroundSession != null && achievements.polling) {
         LaunchedEffect(game.id, foregroundSession, page, achievements.connection) {
-            achievements.observe(page == Destination.Achievements) { message ->
+            achievements.observe(page) { message ->
                 if (page == Destination.Play || page == Destination.Pause) notify(message)
             }
         }
