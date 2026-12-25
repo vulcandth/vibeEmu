@@ -126,6 +126,40 @@ impl GameBoy {
         self.run_until(budget, &[])
     }
 
+    /// Run like [`Self::run_for_dots`] when the host will supply no external
+    /// serial clock pulses during this call.
+    ///
+    /// On an open line, a byte already waiting for external clocks can stay
+    /// pending across instructions and HALT. No bits shift or IRQ fires just
+    /// because time passes. Writing SB or SC ends this optimization. A newly
+    /// started transfer can still return [`RunStop::Serial`], as can an SB
+    /// write during a transfer. Resume with the remaining budget.
+    ///
+    /// Attached devices, loopback, CPU and serial observers, watchpoints and
+    /// internally clocked bytes keep their usual service points. Hosts driving
+    /// a link should use [`Self::run_until_frame`] or [`Self::run_for_dots`].
+    ///
+    /// ```
+    /// use vibe_emu_core::{Cartridge, GameBoy, gameboy::RunStop};
+    ///
+    /// let mut gb = GameBoy::default();
+    /// gb.load_cart(Cartridge::from_bytes(vec![0; 0x8000]));
+    /// gb.edit().write(0xff01, 0x42).unwrap();
+    /// gb.edit().write(0xff02, 0x80).unwrap();
+    /// assert_eq!(gb.run_unlinked(256).stop, RunStop::Budget);
+    /// assert_eq!(gb.pending_external_byte(), Some(0x42));
+    /// assert_eq!(gb.run_for_dots(256).stop, RunStop::Serial);
+    /// ```
+    pub fn run_unlinked(&mut self, budget: u64) -> RunResult {
+        if budget == 0 || !self.mmu.serial.transfer_active() || self.mmu.observed() {
+            return self.run_for_dots(budget);
+        }
+        self.mmu.serial.begin_unlinked_run();
+        let result = self.run_for_dots(budget);
+        self.mmu.serial.end_unlinked_run();
+        result
+    }
+
     /// Advance toward a new presentation frame. This is an alias for
     /// [`Self::run_for_dots`]. It can return early for serial service, a
     /// watchpoint or a CPU fault. An existing frame never satisfies the call.
@@ -185,7 +219,7 @@ impl GameBoy {
                 let elapsed = self.elapsed_dots() - start;
                 if elapsed > 0
                     && (self.mmu.serial.requires_instruction_polling()
-                        || self.mmu.serial.transfer_active())
+                        || self.mmu.serial.needs_service())
                 {
                     break RunStop::Serial;
                 }

@@ -1294,6 +1294,102 @@ fn player_can_copy_frames_and_reconcile_input_without_a_joypad_edge() {
 }
 
 #[test]
+fn unlinked_wait_is_scoped_and_preserves_partial_bytes() {
+    use vibe_emu_core::serial::NullLinkPort;
+    let mut gb = machine(&[0x18, 0xfe]);
+    gb.edit().write(0xff0f, 0).unwrap();
+    gb.edit().write(0xff01, 0x96).unwrap();
+    gb.edit().write(0xff02, 0x80).unwrap();
+    assert_eq!(gb.run_unlinked(0).dots, 0);
+    assert_eq!(gb.run_until_frame(256).stop, RunStop::Serial);
+    gb.clock_link(3);
+    let partial = gb.inspect().serial().data;
+    let wait = gb.run_unlinked(256);
+    assert_eq!(wait.stop, RunStop::Budget);
+    assert_eq!(wait.dots, 264);
+    assert_eq!(gb.pending_external_byte(), Some(0x96));
+    assert_eq!(gb.inspect().serial().data, partial);
+    assert!(gb.inspect().serial().active);
+    assert_eq!(gb.run_for_dots(256).dots, 12);
+
+    let state = gb.save_state_at(UNIX_EPOCH).unwrap();
+    gb.load_state(&state).unwrap();
+    assert_eq!(gb.run_until(256, &[]).stop, RunStop::Serial);
+    gb.clock_link(4);
+    assert_eq!(gb.run_unlinked(256).stop, RunStop::Budget);
+    assert_eq!(gb.inspect().timer().requested & 8, 0);
+    gb.clock_link(1);
+    assert_eq!(gb.inspect().serial().data, 0xff);
+    assert_ne!(gb.inspect().timer().requested & 8, 0);
+
+    gb.edit().write(0xff02, 0x80).unwrap();
+    gb.set_serial_observer(Some(Box::new(|_| {})));
+    assert_eq!(gb.run_unlinked(256).stop, RunStop::Serial);
+    gb.set_serial_observer(None);
+    gb.set_cpu_observer(Some(Box::new(|_| {})));
+    assert_eq!(gb.run_unlinked(256).stop, RunStop::Serial);
+    gb.set_cpu_observer(None);
+    gb.replace_link(Box::new(NullLinkPort::new(true)));
+    assert_eq!(gb.run_unlinked(256).stop, RunStop::Serial);
+    gb.take_link();
+    assert_eq!(gb.run_unlinked(256).stop, RunStop::Budget);
+}
+
+#[test]
+fn unlinked_runs_still_yield_to_an_attached_device_that_batches_idle_time() {
+    struct Device;
+    impl LinkPort for Device {
+        fn requires_instruction_polling(&self) -> bool {
+            false
+        }
+
+        fn transfer(&mut self, byte: u8) -> u8 {
+            !byte
+        }
+    }
+
+    let mut gb = machine(&[0x18, 0xfe]); // JR to self, 12 dots per instruction.
+    gb.replace_link(Box::new(Device));
+    assert_eq!(gb.run_unlinked(48).stop, RunStop::Budget);
+    gb.edit().write(0xff01, 0x96).unwrap();
+    gb.edit().write(0xff02, 0x80).unwrap();
+    for pulses in [3, 5] {
+        let wait = gb.run_unlinked(48);
+        assert_eq!(wait.stop, RunStop::Serial);
+        assert_eq!(wait.dots, 12);
+        assert_eq!(gb.pending_external_byte(), Some(0x96));
+        gb.clock_link(pulses);
+    }
+    assert_eq!(gb.inspect().serial().data, 0x69);
+    assert!(!gb.inspect().serial().active);
+    assert_eq!(gb.run_unlinked(48).stop, RunStop::Budget);
+}
+
+#[test]
+fn unlinked_runs_recheck_serial_writes_and_internal_clocks() {
+    let mut gb = machine(&[
+        0x3e, 0x80, 0xe0, 2, // arm external
+        0x3e, 0x42, 0xe0, 1, // change SB without restarting the byte
+        0x3e, 0x80, 0xe0, 2, // restart with the same SC
+        0x3e, 0x81, 0xe0, 2, // switch to internal
+        0x18, 0xfe,
+    ]);
+    gb.edit().write(0xff01, 0x96).unwrap();
+    for byte in [Some(0x96), Some(0x96), Some(0x42), None] {
+        let result = gb.run_unlinked(4096);
+        assert_eq!(result.stop, RunStop::Serial);
+        assert_eq!(result.dots, 20);
+        assert_eq!(gb.pending_external_byte(), byte);
+    }
+    assert_eq!(gb.run_unlinked(4096).dots, 12);
+
+    let mut gb = machine(&[0xaf, 0xe0, 2, 0x18, 0xfe]); // cancel SC
+    gb.edit().write(0xff02, 0x80).unwrap();
+    assert_eq!(gb.run_unlinked(256).stop, RunStop::Budget);
+    assert!(!gb.inspect().serial().active);
+}
+
+#[test]
 fn host_can_clock_an_external_transfer_and_reuse_the_endpoint() {
     use vibe_emu_core::serial::NullLinkPort;
     let mut gb = machine(&[0x18, 0xfe]);

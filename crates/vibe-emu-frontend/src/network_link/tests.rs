@@ -424,6 +424,24 @@ fn sgb_and_handhelds_publish_the_same_link_time_per_second() {
 }
 
 #[test]
+fn standalone_playback_preserves_network_cable_service_points() {
+    let (mut gb, mut clock) = clocked_machine();
+    gb.edit().write(0xff0f, 0).unwrap();
+    arm_external(&mut gb, &mut clock, 0xa5, 0x81);
+    let mut elapsed = 0;
+    while gb.inspect().serial().active {
+        let result = gb.run_unlinked(70_224);
+        assert_eq!(result.stop, RunStop::Serial);
+        elapsed += result.dots;
+        assert!(elapsed < 4108);
+        clock.advance(&mut gb, result.dots);
+    }
+    assert!(elapsed >= 4096);
+    assert_eq!(gb.inspect().serial().data, 0xa5);
+    assert_ne!(gb.inspect().peek(0xff0f) & 8, 0);
+}
+
+#[test]
 fn a_frame_boundary_and_div_reset_preserve_the_fractional_external_bit() {
     let (mut gb, mut clock) = clocked_machine();
     // Even with the link attached, idle code runs to a frame in one call.

@@ -140,6 +140,10 @@ now owns the CPU and memory bus privately. Import `Cartridge`, `GameBoy` and
   NR52 keeps the queue connected and feeds it silence.
 - Implement `serial::LinkPort` for a cable endpoint. Use
   `pending_external_byte` and `clock_link` for an external clock.
+- For standalone playback, `run_unlinked(budget)` can batch an existing
+  external-clock wait on an open line. The byte stays pending. Check the
+  stop reason as usual and resume with the remaining dots after a serial
+  stop. Use `run_until_frame` or `run_for_dots` when supplying cable clocks.
 - Connect a Game Boy Printer with `replace_link(Box::new(printer::Printer::new(on_sheet)))`.
   The callback receives 160-pixel-wide, palette-mapped sheets as the paper
   advances in emulated time. Keep the callback short and encode images on
