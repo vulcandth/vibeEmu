@@ -1854,10 +1854,22 @@ fn main() {
                 app.debugger_state
                     .set_pause_reason(DebuggerPauseReason::Inspection);
             }
+            // Report the actual context after graphics and the player are ready.
+            let graphics = if cc.gl.is_some() { "OpenGL" } else { "wgpu" };
+            info!("Player initialized with {graphics}");
             Ok(Box::new(app))
         }),
     ) {
-        error!("eframe error: {e}");
+        // Finder and Windows GUI builds have no visible console, and
+        // release builds disable logging unless the user requests it.
+        eprintln!("{APP_NAME} {APP_VERSION} could not run the desktop player: {e}");
+        #[cfg(any(target_os = "macos", windows))]
+        rfd::MessageDialog::new()
+            .set_level(rfd::MessageLevel::Error)
+            .set_title(format!("{APP_NAME} {APP_VERSION}"))
+            .set_description(format!("Could not run the desktop player.\n\n{e}"))
+            .show();
+        std::process::exit(1);
     }
 }
 

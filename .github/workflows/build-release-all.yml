@@ -4,7 +4,7 @@ on:
   workflow_dispatch:
     inputs:
       app_tag:
-        description: "App tag, e.g. app-v0.0.1-preview.2 (leave blank for a development build)"
+        description: "App tag (app-vX.Y.Z or app-vX.Y.Z-preview.N). Leave blank for a development build."
         type: string
         required: false
 

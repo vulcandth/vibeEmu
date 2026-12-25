@@ -1,6 +1,7 @@
 //! Native renderer selection and presentation shared by Play and all
 //! secondary windows. The emulation clock is independent of presentation.
-use eframe::{NativeOptions, SurfaceConfig, egui_wgpu, wgpu};
+use eframe::{NativeOptions, Renderer, SurfaceConfig, egui_wgpu, wgpu};
+use std::env::consts::{ARCH, OS};
 use std::sync::{Arc, OnceLock};
 use wgpu::PresentMode;
 
@@ -18,6 +19,29 @@ fn presentation(modes: &[PresentMode]) -> SurfaceConfig {
 /// The adapter selector sees the native surface during eframe startup.
 /// Pass the choice to the first app frame, once that surface exists.
 pub(crate) fn configure(options: &mut NativeOptions) -> Arc<OnceLock<SurfaceConfig>> {
+    let config = Arc::new(OnceLock::new());
+    options.renderer = renderer_for(OS, ARCH, || {
+        configure_wgpu(&mut options.wgpu_options, Arc::clone(&config))
+    });
+    config
+}
+
+fn renderer_for(os: &str, arch: &str, probe: impl FnOnce() -> Renderer) -> Renderer {
+    // Some Intel Macs enumerate a Metal device but fail to compile the
+    // first shader. Pick direct OpenGL before even creating a wgpu instance.
+    // The native arm64 slice of the same bundle keeps the usual Metal path.
+    if (os, arch) == ("macos", "x86_64") {
+        log::info!("Using OpenGL on Intel macOS");
+        Renderer::Glow
+    } else {
+        probe()
+    }
+}
+
+fn configure_wgpu(
+    options: &mut egui_wgpu::WgpuConfiguration,
+    selected_config: Arc<OnceLock<SurfaceConfig>>,
+) -> Renderer {
     let mut wgpu_setup = egui_wgpu::WgpuSetupCreateNew::without_display_handle();
 
     // Lavapipe (software Vulkan on Linux VMs) doesn't fully implement
@@ -27,8 +51,6 @@ pub(crate) fn configure(options: &mut NativeOptions) -> Arc<OnceLock<SurfaceConf
         .flags
         .remove(wgpu::InstanceFlags::DEBUG);
 
-    let config = Arc::new(OnceLock::new());
-    let selected_config = Arc::clone(&config);
     // Mesa < 22.0 lavapipe returns empty surface formats on Wayland, causing a
     // black screen. Prefer the GL (llvmpipe) adapter when the only Vulkan
     // adapter is a software/CPU device, since llvmpipe handles surfaces
@@ -95,15 +117,15 @@ pub(crate) fn configure(options: &mut NativeOptions) -> Arc<OnceLock<SurfaceConf
         },
     ));
 
-    options.renderer = renderer(&wgpu_setup);
-    options.wgpu_options = egui_wgpu::WgpuConfiguration {
+    let renderer = probe_renderer(&wgpu_setup);
+    *options = egui_wgpu::WgpuConfiguration {
         wgpu_setup: egui_wgpu::WgpuSetup::CreateNew(wgpu_setup),
         ..Default::default()
     };
-    config
+    renderer
 }
 
-fn renderer(wgpu_setup: &egui_wgpu::WgpuSetupCreateNew) -> eframe::Renderer {
+fn probe_renderer(wgpu_setup: &egui_wgpu::WgpuSetupCreateNew) -> Renderer {
     // Probe whether wgpu would land on a GL-backend software/virtual GPU.
     // In that scenario (e.g. VMware SVGA3D, llvmpipe) the wgpu GL present
     // path (offscreen renderbuffer + glBlitFramebuffer) often produces a
@@ -143,15 +165,36 @@ fn renderer(wgpu_setup: &egui_wgpu::WgpuSetupCreateNew) -> eframe::Renderer {
 
     if best_is_gl_software {
         log::info!("Best wgpu adapter is GL/software — using glow renderer for reliability");
-        eframe::Renderer::Glow
+        Renderer::Glow
     } else {
-        eframe::Renderer::Wgpu
+        Renderer::Wgpu
     }
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn intel_mac_starts_without_probing_metal() {
+        let renderer = renderer_for("macos", "x86_64", || panic!("probed Metal"));
+        assert_eq!(renderer, Renderer::Glow);
+    }
+
+    #[test]
+    fn other_targets_keep_the_hardware_probe_and_software_fallback() {
+        for (os, arch) in [
+            ("macos", "aarch64"),
+            ("windows", "x86_64"),
+            ("windows", "aarch64"),
+            ("linux", "x86_64"),
+            ("linux", "aarch64"),
+        ] {
+            for result in [Renderer::Wgpu, Renderer::Glow] {
+                assert_eq!(renderer_for(os, arch, || result), result);
+            }
+        }
+    }
 
     #[test]
     fn mailbox_requires_explicit_support_and_never_selects_immediate() {

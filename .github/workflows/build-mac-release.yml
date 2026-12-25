@@ -4,7 +4,7 @@ on:
   workflow_dispatch:
     inputs:
       app_tag:
-        description: "App tag, e.g. app-v0.0.1-preview.2 (leave blank for a development build)"
+        description: "App tag (app-vX.Y.Z or app-vX.Y.Z-preview.N). Leave blank for a development build."
         type: string
         required: false
   workflow_call:
@@ -151,3 +151,30 @@ jobs:
             dist/macos/vibeEmu.dmg
           if-no-files-found: error
           retention-days: 30
+
+  launch-mac:
+    name: launch-${{ matrix.arch }}
+    needs: build-mac
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - runner: macos-15-intel
+            arch: x86_64
+          - runner: macos-latest
+            arch: arm64
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 8
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          name: vibeEmu-macos-universal
+          path: dist
+      - name: Launch the packaged player on the runner's native architecture
+        run: |
+          test "$(uname -m)" = "${{ matrix.arch }}"
+          ditto -x -k dist/vibeEmu.app.zip "$RUNNER_TEMP/player"
+          app="$RUNNER_TEMP/player/vibeEmu.app"
+          codesign --verify --strict "$app"
+          swift packaging/macos/check-launch.swift "$app" examples/cloudrise/Cloudrise.gb

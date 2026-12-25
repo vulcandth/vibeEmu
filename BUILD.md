@@ -517,7 +517,11 @@ cargo test --locked -p vibe-emu-ui --bin vibe-emu-ui public_desktop_feed -- --ig
 - [macOS](.github/workflows/build-mac-release.yml) includes the icon and
   license files in `vibeEmu.app/Contents/Resources/`. The workflow checks
   the ad hoc signature and mounts the DMG to verify the application and
-  Applications shortcut. Public distribution still needs Developer ID
+  Applications shortcut. Separate Intel and Apple silicon runners extract
+  the ZIP and [launch the player](packaging/macos/check-launch.swift)
+  with no cartridge, then with Cloudrise in Play and Develop. Each check
+  requires a visible window and an initialized graphics context.
+  Public distribution still needs Developer ID
   signing and notarization for Gatekeeper to recognize the publisher.
 
 ### Icon Updates for Release Packaging
@@ -544,9 +548,12 @@ Then commit updated files under `gfx/` before running release workflows.
 
 ## Dependency updates and license report
 
-The desktop uses `eframe` 0.38 and `egui_dock` 0.23. The player and
-screenshot tests both use `wgpu` 30 through `eframe::wgpu`. Keep these
-versions compatible. Review the [desktop previews](docs/screenshots/) when
+The desktop uses `eframe` 0.38 and `egui_dock` 0.23. The Intel macOS
+executable uses the `glow` renderer in `eframe` to avoid probing Metal.
+Other desktop targets probe for a suitable GPU and can fall back to
+`glow`. The hardware probe and offscreen screenshot tests use `wgpu` 30
+through `eframe::wgpu`. Keep these versions compatible.
+Review the [desktop previews](docs/screenshots/) when
 updating the renderer, fonts or widgets.
 
 After updating dependency manifests, run `cargo update` and validate with

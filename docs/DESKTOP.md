@@ -18,6 +18,8 @@ use the same [settings](#configuration-logs-and-crash-reports) and game files.
 | macOS | Open the DMG. Drag vibeEmu to Applications and eject the disk image. | Extract the app ZIP and open `vibeEmu.app`. |
 | Linux | On a compatible Debian or Ubuntu system, open the DEB in your package manager. | Extract the tarball and run `./vibeEmu`. |
 
+The universal Mac app uses OpenGL on Intel and prefers Metal on Apple silicon.
+
 Keep the ROM in a writable folder so the player can save your game.
 To remove an installation, use **Installed apps** in Windows, move the
 app to the Trash on macOS, or remove the `vibeemu` package on Linux.
@@ -322,10 +324,11 @@ Linux honors `XDG_CONFIG_HOME` for configuration and `XDG_DATA_HOME`
 for `mobile.config` (default `~/.local/share/vibeemu`). On macOS, existing
 profiles in the earlier Unix locations remain in use.
 
-Desktop crashes write timestamped text reports in `crashes/` beside `ui.toml`
+Rust panics write timestamped text reports in `crashes/` beside `ui.toml`
 (`%APPDATA%\vibeemu\crashes` on Windows). If unavailable, check `vibeemu-crashes`
 in your system temporary directory. Open a report in any text editor to read
-the error and backtrace.
+the app version, operating system, processor architecture, error and backtrace.
+If the player cannot open a window, include the error message in your bug report.
 
 Debug builds default to `info` and release builds to `off`. Use
 `--log-level info` to override the default. `RUST_LOG` takes precedence
