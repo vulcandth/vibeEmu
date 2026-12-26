@@ -24,7 +24,8 @@ private enum class OptionsPage(
     General("General", "Appearance, speed and fast-forward", Icons.Default.Settings,
         "theme system dark light game pause background battery save boost"),
     Controls("Controls", "Touch layout, keyboard and gamepads", PlayerIcons.Controller,
-        "haptic vibration size opacity height mirror player controller input keys buttons remap"),
+        "haptic vibration size opacity height mirror player controller input keys buttons remap " +
+            "arrange move touch fast-forward fast forward boost d-pad dpad diagonals zones four-way"),
     Video("Video & Colors", "Screen size, filters and palettes", PlayerIcons.Screen,
         "display color border sgb grid lcd pixel scanline full screen immersive gray grayscale grey greyscale classic green sunset custom palette shades hex rgb dmg integer"),
     Audio("Audio", "Volume and stereo output", PlayerIcons.Sound, "sound mono mute"),

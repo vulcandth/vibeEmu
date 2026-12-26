@@ -45,6 +45,7 @@ internal fun BoxScope.PlayerButtons(
     top: Dp,
     margin: Dp,
     modifier: Modifier,
+    showZones: Boolean = false,
 ) {
     @Composable fun pad(left: Boolean) {
         val cross = left != style.mirror
@@ -53,7 +54,7 @@ internal fun BoxScope.PlayerButtons(
             if (cross) PadKind.Cross else PadKind.Face, style,
             if (cross) touch.directions else touch.buttons,
             { if (cross) touch.directions = it else touch.buttons = it },
-            Modifier.align(edge).absoluteOffset(if (left) margin else -margin, top).size(size), enabled,
+            Modifier.align(edge).absoluteOffset(if (left) margin else -margin, top).size(size), enabled, showZones,
         )
     }
     pad(true)

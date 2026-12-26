@@ -2,6 +2,9 @@ package com.example.vibeemua
 
 import org.junit.Assert.assertEquals
 import org.junit.Test
+import kotlin.math.abs
+import kotlin.math.cos
+import kotlin.math.sin
 
 class TouchGeometryTest {
     @Test fun everyButtonUsesItsPaintedCenter() {
@@ -31,5 +34,40 @@ class TouchGeometryTest {
         assertEquals(0xf0, playableMask(0xff))
         assertEquals(8, playableMask(11))
         assertEquals(1, playableMask(13))
+    }
+
+    @Test fun diagonalWidthsMatchThePaintedSectorsInEveryQuadrant() {
+        // Half-degree samples avoid ambiguous points exactly on a boundary.
+        for (width in diagonalWidths) {
+            for (quarter in 0..3) for (tick in 0..179) {
+                val angle = tick / 2.0 + .25
+                val radians = Math.toRadians(quarter * 90 + angle)
+                val x = .5f + .45f * cos(radians).toFloat()
+                val y = .5f + .45f * sin(radians).toFloat()
+                val horizontal = if (x > .5f) 1 else 2
+                val vertical = if (y > .5f) 8 else 4
+                val expected = when {
+                    abs(angle - 45) < width / 2.0 -> horizontal or vertical
+                    abs(x - .5f) > abs(y - .5f) -> horizontal
+                    else -> vertical
+                }
+                assertEquals("Width $width at $quarter × 90 + $angle", expected, PadKind.Cross.hit(x, y, width))
+            }
+            assertEquals(0, PadKind.Cross.hit(.594f, .594f, width))
+            assertEquals(0, PadKind.Cross.hit(1.1f, .5f, width))
+            assertEquals(0x30, PadKind.Face.hit(.5f, .5f, width))
+            assertEquals(0x40, PadKind.Menu.hit(.25f, .5f, width))
+        }
+        assertEquals(1, PadKind.Cross.hit(.875f, .875f, 0))
+        assertEquals(2, PadKind.Cross.hit(.125f, .125f, 0))
+        assertEquals(9, PadKind.Cross.hit(.875f, .875f, 1))
+    }
+
+    @Test fun narrowZonesFavorStraightsAndWiderZonesAllowEarlierDiagonals() {
+        val cross = PadKind.Cross
+        assertEquals(9, cross.hit(.9f, .7f))
+        assertEquals(1, cross.hit(.9f, .7f, 20))
+        assertEquals(1, cross.hit(.9f, .6f))
+        assertEquals(9, cross.hit(.9f, .6f, 70))
     }
 }

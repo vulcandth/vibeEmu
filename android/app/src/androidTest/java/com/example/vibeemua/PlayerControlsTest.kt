@@ -5,6 +5,7 @@ import android.graphics.BitmapFactory
 import android.graphics.Color
 import androidx.compose.foundation.layout.Box
 import androidx.compose.runtime.*
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.test.*
 import androidx.compose.ui.test.junit4.createComposeRule
@@ -66,7 +67,7 @@ class PlayerControlsTest {
         ui.onNodeWithText("Edit controls").performScrollTo().performClick()
         ui.onNodeWithText("Swap sides").performScrollTo().performClick().assertIsOn()
         ui.onNodeWithText("Haptic feedback").performScrollTo().performClick().assertIsOff()
-        ui.onAllNodes(SemanticsMatcher.keyIsDefined(SemanticsActions.SetProgress))[0].performScrollTo()
+        ui.onNodeWithContentDescription("Size").performScrollTo()
             .performSemanticsAction(SemanticsActions.SetProgress) { it(80f) }
         ui.runOnIdle {
             assertTrue(options.touch.mirror)
@@ -84,6 +85,47 @@ class PlayerControlsTest {
         ui.onNodeWithText("Done testing").performClick()
         ui.onNodeWithText("Restore defaults").performScrollTo().performClick()
         ui.runOnIdle { assertEquals(TouchStyle(), options.touch) }
+    }
+
+    @Test fun tuneDiagonalsInPreviewAndTryTheResultWithoutAGame() {
+        var options by mutableStateOf(AppOptions())
+        ui.setContent {
+            VibeEmuATheme {
+                OptionsScreen(options, { options = it }, {}, emptyList(), false, {})
+            }
+        }
+        ui.onNodeWithText("Controls").performScrollTo().performClick()
+        ui.onNodeWithText("Edit controls").performScrollTo().performClick()
+        val slider = ui.onNodeWithContentDescription("D-pad diagonals")
+        fun setWidth(value: Int) {
+            slider.performScrollTo().performSemanticsAction(SemanticsActions.SetProgress) { it(value.toFloat()) }
+            ui.runOnIdle { assertEquals(value, options.touch.diagonal) }
+        }
+        fun press(x: Float, y: Float, count: Int) {
+            val pad = ui.onNodeWithTag("touch-dpad")
+            pad.performTouchInput { down(Offset(width * x, height * y)) }
+            ui.onAllNodes(hasStateDescription("Pressed")).assertCountEquals(count)
+            pad.performTouchInput { up() }
+        }
+        press(.9f, .7f, 2)
+        setWidth(20)
+        press(.9f, .7f, 1)
+        press(.9f, .9f, 2)
+        setWidth(0)
+        ui.onNodeWithText("Four-way").assertIsDisplayed()
+        ui.onNodeWithText("Test layout").performClick()
+        press(.9f, .9f, 1)
+        val pad = ui.onNodeWithTag("touch-dpad")
+        pad.performTouchInput {
+            down(0, Offset(width * .9f, height * .5f))
+            down(1, Offset(width * .5f, height * .1f))
+        }
+        ui.onAllNodes(hasStateDescription("Pressed")).assertCountEquals(1)
+        pad.performTouchInput { cancel() }
+        ui.onAllNodes(hasStateDescription("Pressed")).assertCountEquals(0)
+        ui.onNodeWithText("Done testing").performClick()
+        ui.onNodeWithText("Restore defaults").performScrollTo().performClick()
+        ui.runOnIdle { assertEquals(45, options.touch.diagonal) }
     }
 
     @Test fun validateAdapterWithoutOpeningAnActiveConnection() {

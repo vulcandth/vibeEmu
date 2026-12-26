@@ -26,6 +26,7 @@ import androidx.compose.ui.semantics.*
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.example.vibeemua.ui.theme.Sky
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 
@@ -35,6 +36,7 @@ data class TouchStyle(
     val height: Int = 0,
     val mirror: Boolean = false,
     val haptics: Boolean = true,
+    val diagonal: Int = DEFAULT_DIAGONAL,
 )
 
 @Composable
@@ -45,23 +47,31 @@ internal fun TouchPad(
     onChange: (Int) -> Unit,
     modifier: Modifier = Modifier,
     enabled: Boolean = true,
+    showZones: Boolean = false,
 ) {
     val view = LocalView.current
     val scope = rememberCoroutineScope()
     val report by rememberUpdatedState(onChange)
     val vibrate by rememberUpdatedState(style.haptics)
+    val diagonal by rememberUpdatedState(style.diagonal)
     // Touch and accessibility clicks have independent lifetimes. A delayed
     // release from one must never let go of a button held by another source.
     val sources = remember(kind, enabled) { mutableMapOf<Any, Int>() }
+    fun combined(): Int {
+        val bits = playableMask(sources.values.fold(0, Int::or))
+        // A second finger (or a TalkBack press) must not reintroduce
+        // diagonals in four-way mode. Other input devices are independent.
+        return if (kind == PadKind.Cross && diagonal == 0) bits.takeLowestOneBit() else bits
+    }
     fun update(source: Any, bits: Int) {
-        val old = sources.values.fold(0, Int::or)
+        val old = combined()
         if (bits == 0) sources.remove(source) else sources[source] = bits
-        val current = sources.values.fold(0, Int::or)
+        val current = combined()
         if (old == current) return
         if (vibrate && current and old.inv() != 0) {
             view.performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP)
         }
-        report(playableMask(current))
+        report(current)
     }
 
     BoxWithConstraints(modifier.testTag(kind.tag).alpha(style.opacity / 100f)
@@ -75,7 +85,7 @@ internal fun TouchPad(
                         for (pointer in event.changes) {
                             if (pointer.pressed) {
                                 val at = pointer.position
-                                mask = mask or kind.hit(at.x / size.width, at.y / size.height)
+                                mask = mask or kind.hit(at.x / size.width, at.y / size.height, diagonal)
                             }
                             pointer.consume()
                         }
@@ -90,7 +100,10 @@ internal fun TouchPad(
     ) {
         Canvas(Modifier.fillMaxSize()) {
             when (kind) {
-                PadKind.Cross -> drawCross(pressed)
+                PadKind.Cross -> {
+                    drawCross(pressed)
+                    if (showZones) drawDiagonalZones(style.diagonal, pressed)
+                }
                 PadKind.Face -> drawButtons(pressed)
                 PadKind.Menu -> drawMenuKeys(pressed)
             }
@@ -140,6 +153,31 @@ internal fun TouchPad(
 
 private val recess = Color(0xFF090D19)
 private val lip = Color(0xFF384159)
+
+/** Each highlighted corner extends to the square hit area's edges. Leave
+ * the square neutral center exactly as it is in [PadKind.hit]. */
+private fun DrawScope.drawDiagonalZones(degrees: Int, pressed: Int) {
+    val slope = diagonalSlope(degrees)
+    val r = size.minDimension / 2
+    val gap = PAD_DEAD_ZONE * size.minDimension
+    val corner = Path().apply {
+        moveTo(r + gap, r - gap * slope)
+        lineTo(r * 2, r - r * slope)
+        lineTo(r * 2, 0f)
+        lineTo(r + r * slope, 0f)
+        lineTo(r + gap * slope, r - gap)
+        lineTo(r + gap, r - gap)
+        close()
+    }
+    for ((turn, bits) in listOf(5, 9, 10, 6).withIndex()) {
+        rotate(turn * 90f) {
+            if (degrees > 0) {
+                drawPath(corner, Sky.copy(alpha = if (pressed == bits) .54f else .16f))
+            }
+            drawPath(corner, Sky.copy(alpha = .8f), style = Stroke(1.dp.toPx()))
+        }
+    }
+}
 
 private fun DrawScope.drawCross(mask: Int) {
     val u = size.minDimension

@@ -115,6 +115,7 @@ class OptionsRepository(context: Context) {
                 height = prefs.getInt("touch_height", 0).coerceIn(-100, 100),
                 mirror = prefs.getBoolean("touch_mirror", false),
                 haptics = prefs.getBoolean("touch_haptics", true),
+                diagonal = prefs.getInt("touch_diagonal", DEFAULT_DIAGONAL).coerceIn(diagonalWidths),
             ),
         )
     }
@@ -157,6 +158,7 @@ class OptionsRepository(context: Context) {
             putInt("touch_height", options.touch.height)
             putBoolean("touch_mirror", options.touch.mirror)
             putBoolean("touch_haptics", options.touch.haptics)
+            putInt("touch_diagonal", options.touch.diagonal.coerceIn(diagonalWidths))
             BootRomMode.entries.forEach { putBoolean(it.preferenceKey, it in options.enabledBootRoms) }
         }
     }

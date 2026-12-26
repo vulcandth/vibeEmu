@@ -2,6 +2,7 @@ package com.example.vibeemua
 
 import kotlin.math.abs
 import kotlin.math.max
+import kotlin.math.tan
 
 /** Active-high masks until the final write to JOYP. Opposing directions cancel
  * even when one is held on a controller and the other on the touchscreen. */
@@ -39,20 +40,37 @@ private val meta = listOf(
     KeyPosition(InputAction.Start, .75f, .5f),
 )
 
+internal const val DEFAULT_DIAGONAL = 45
+internal const val PAD_DEAD_ZONE = .095f
+internal val diagonalWidths = 0..70
+
+// Each diagonal straddles 45°. Cache the boundary slope so dragging a thumb
+// needs only a multiply, and the preview can draw the exact same boundaries.
+private val slopes = FloatArray(diagonalWidths.last + 1) { degrees ->
+    if (degrees == DEFAULT_DIAGONAL) .4142f // Original eight-way threshold.
+    else tan(Math.toRadians((90 - degrees) / 2.0)).toFloat()
+}
+
+internal fun diagonalSlope(degrees: Int) = slopes[degrees.coerceIn(diagonalWidths)]
+
 /** Art, accessibility bounds and finger movement all use these normalized positions. */
-internal fun PadKind.hit(x: Float, y: Float): Int {
+internal fun PadKind.hit(x: Float, y: Float, diagonal: Int = DEFAULT_DIAGONAL): Int {
     if (x !in 0f..1f || y !in 0f..1f) return 0
     return when (this) {
         PadKind.Cross -> {
             val dx = x - .5f
             val dy = y - .5f
-            if (max(abs(dx), abs(dy)) < .095f) return 0
-            // A small dead zone at the center and eight equal angular sectors.
-            val horizontal = if (abs(dx) < abs(dy) * .4142f) 0
-                else if (dx < 0) InputAction.Left.mask else InputAction.Right.mask
-            val vertical = if (abs(dy) < abs(dx) * .4142f) 0
-                else if (dy < 0) InputAction.Up.mask else InputAction.Down.mask
-            horizontal or vertical
+            if (max(abs(dx), abs(dy)) < PAD_DEAD_ZONE) return 0
+            val horizontal = if (dx < 0) InputAction.Left.mask else InputAction.Right.mask
+            val vertical = if (dy < 0) InputAction.Up.mask else InputAction.Down.mask
+            val slope = diagonalSlope(diagonal)
+            when {
+                // Four-way mode also needs a single direction on an exact tie.
+                diagonal <= 0 -> if (abs(dx) >= abs(dy)) horizontal else vertical
+                abs(dx) < abs(dy) * slope -> vertical
+                abs(dy) < abs(dx) * slope -> horizontal
+                else -> horizontal or vertical
+            }
         }
         PadKind.Face -> {
             // Slight overlap lets one thumb roll from B to A through A+B.

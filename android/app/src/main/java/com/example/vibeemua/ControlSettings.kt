@@ -31,7 +31,7 @@ internal fun ControlSettings(options: AppOptions, update: (AppOptions) -> Unit, 
         ToggleRow("Hide with a gamepad", options.hideTouchWithController, enabled = options.showTouch) {
             update(options.copy(hideTouchWithController = it))
         }
-        PageLink("Edit controls", "Size, height, opacity, layout and haptics") { editing = true }
+        PageLink("Edit controls", "Layout, D-pad diagonals and haptics") { editing = true }
     }
     if (editing) TouchSettings(touch, ::change) { editing = false }
     SectionTitle("Physical controls")
@@ -85,6 +85,15 @@ private fun TouchEditor(style: TouchStyle, change: (TouchStyle) -> Unit) {
     @Composable fun settings() {
         Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
             Panel {
+                RangeRow("D-pad diagonals", style.diagonal, diagonalWidths, label = {
+                    when (it) {
+                        0 -> "Four-way"
+                        DEFAULT_DIAGONAL -> "$it° · Default"
+                        else -> "$it°"
+                    }
+                }, preview = { draft = style.copy(diagonal = it) }) { change(style.copy(diagonal = it)) }
+            }
+            Panel {
                 RangeRow("Size", style.size, 70..120, preview = { draft = style.copy(size = it) }) {
                     change(style.copy(size = it))
                 }
@@ -137,7 +146,7 @@ private fun TouchPreview(style: TouchStyle, modifier: Modifier) {
         val margin = minOf((maxWidth / 2 - size) / 2, 50.dp)
         val menuWidth = minOf(maxWidth * .6f, 232.dp)
         PlayerButtons(input, style, true, size, top, margin,
-            Modifier.absoluteOffset((maxWidth - menuWidth) / 2, room).size(menuWidth, 52.dp))
+            Modifier.absoluteOffset((maxWidth - menuWidth) / 2, room).size(menuWidth, 52.dp), showZones = true)
     }
 }
 
