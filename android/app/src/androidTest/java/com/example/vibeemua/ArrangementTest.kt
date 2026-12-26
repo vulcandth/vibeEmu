@@ -102,6 +102,64 @@ class ArrangementTest {
         }
     }
 
+    @Test fun dragEitherActionTryBothFingersAndRelinkWithoutSnappingBack() {
+        enter()
+        val face = TouchGroup.Actions
+        val start = position(face)
+        target(face).performClick()
+        tap("Unlink A/B")
+        val a = ui.onNodeWithTag("move-A")
+        val b = ui.onNodeWithTag("move-B")
+        fun centerOf(node: SemanticsNodeInteraction) = node.fetchSemanticsNode().boundsInRoot.center
+        val oldA = centerOf(a)
+        val oldB = centerOf(b)
+        a.performTouchInput { swipe(center, center - Offset(0f, height * .38f), 240) }
+        val movedA = centerOf(a)
+        assertTrue("A stayed at $oldA", movedA.y < oldA.y - 10f)
+        assertTrue((centerOf(b) - oldB).getDistance() < 2f)
+        b.performTouchInput { swipe(center, center + Offset(0f, height * .33f), 240) }
+        val movedB = centerOf(b)
+        b.assertIsSelected()
+        assertTrue("B stayed at $oldB", movedB.y > oldB.y + 10f)
+        assertTrue((centerOf(a) - movedA).getDistance() < 2f)
+
+        tap("Test layout")
+        val pad = ui.onNodeWithTag("touch-actions")
+        val topLeft = pad.fetchSemanticsNode().boundsInRoot.topLeft
+        pad.performTouchInput { down(0, movedA - topLeft) }
+        ui.onNodeWithText("A").assert(hasStateDescription("Pressed"))
+        ui.onNodeWithText("B").assert(hasStateDescription("Released"))
+        pad.performTouchInput { down(1, movedB - topLeft) }
+        ui.onAllNodes(hasStateDescription("Pressed")).assertCountEquals(2)
+        pad.performTouchInput { up(0) }
+        ui.onNodeWithText("A").assert(hasStateDescription("Released"))
+        ui.onNodeWithText("B").assert(hasStateDescription("Pressed"))
+        pad.performTouchInput { up(1) }
+        ui.onAllNodes(hasStateDescription("Pressed")).assertCountEquals(0)
+        ui.onNodeWithText("Done testing").performClick()
+        b.assertIsSelected()
+        tap("Apply")
+        ui.runOnIdle {
+            val layout = options.touch.portrait + options.touch.landscape
+            assertFalse(layout.getValue(face).pair.linked)
+        }
+
+        tap("Arrange buttons")
+        a.performClick()
+        tap("Link A/B")
+        target(face).performTouchInput { swipe(center, center + Offset(0f, height * .12f), 250) }
+        tap("Unlink A/B")
+        val shift = centerOf(a) - movedA
+        assertTrue(shift.y > 5f)
+        assertTrue((centerOf(b) - movedB - shift).getDistance() < 2f)
+        tap("Reset A/B")
+        assertEquals(start, position(face))
+        tap("Cancel")
+        tap("Arrange buttons")
+        assertEquals(movedA, centerOf(a))
+        assertEquals(movedB, centerOf(b))
+    }
+
     @Test fun cancelAndResetDoNotOverwriteExistingChoices() {
         enter()
         val group = TouchGroup.FastForward

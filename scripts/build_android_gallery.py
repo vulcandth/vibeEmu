@@ -18,6 +18,7 @@ SCENES = {
     "sgb": ("android-sgb", "Super Game Boy border and palettes"),
     "controls": ("android-controls", "D-pad diagonal zones and touch settings"),
     "arrange": ("android-arrange", "Placing fast-forward beside the action buttons"),
+    "unlink": ("android-unlink", "Changing the spacing between A and B"),
     "palette": ("android-palette", "Editing four shades with a live Cloudrise preview"),
     "hardware": ("android-hardware", "Hardware revisions and startup images"),
     "cable": ("android-cable", "Network link cable settings"),

@@ -61,6 +61,7 @@ private fun TouchSettings(style: TouchStyle, frame: FrameSize, immersive: Boolea
     var portrait by rememberSaveable(stateSaver = buttonLayoutSaver) { mutableStateOf(style.portrait) }
     var landscape by rememberSaveable(stateSaver = buttonLayoutSaver) { mutableStateOf(style.landscape) }
     var selected by rememberSaveable { mutableStateOf(TouchGroup.FastForward) }
+    var selectedAction by rememberSaveable { mutableStateOf(InputAction.A) }
     val draft = if (arranging) style.copy(portrait = portrait, landscape = landscape) else style
     val touch = remember { TouchInput() }
     var boost by remember { mutableStateOf(false) }
@@ -84,7 +85,8 @@ private fun TouchSettings(style: TouchStyle, frame: FrameSize, immersive: Boolea
                 }
             }
         } else if (arranging) {
-            ArrangeButtons(draft, frame, selected, { selected = it },
+            ArrangeButtons(draft, frame, selected, selectedAction,
+                select = { group, action -> selected = group; selectedAction = action ?: InputAction.A },
                 edit = { wide, layout -> if (wide) landscape = layout else portrait = layout },
                 test = { testing = true }, cancel = ::back,
                 apply = { change(draft); arranging = false })
@@ -99,6 +101,7 @@ private fun TouchSettings(style: TouchStyle, frame: FrameSize, immersive: Boolea
                         portrait = style.portrait
                         landscape = style.landscape
                         selected = TouchGroup.FastForward
+                        selectedAction = InputAction.A
                         arranging = true
                     }
                 }

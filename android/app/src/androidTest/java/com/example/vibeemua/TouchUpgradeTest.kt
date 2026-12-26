@@ -84,6 +84,63 @@ class TouchUpgradeTest {
         before.forEach { (file, bytes) -> assertArrayEquals(file.name, bytes, file.readBytes()) }
     }
 
+    @Test fun groupedPositionsKeepTheirSizeAndCenterWhenUnlinking() = isolated { app, prefs ->
+        prefs.edit(commit = true) {
+            putBoolean("built_in_boot", true)
+            putFloat("touch_portrait_ab_x", .71f)
+            putFloat("touch_portrait_ab_y", .42f)
+            putInt("touch_portrait_ab_size", 88)
+            putFloat("touch_landscape_ab_x", .85f)
+            putFloat("touch_landscape_ab_y", .51f)
+            putInt("touch_diagonal", 20)
+            putString("unknown_key", "keep")
+        }
+        val old = prefs.all
+        val repository = OptionsRepository(app)
+        val loaded = repository.load()
+        val group = TouchGroup.Actions
+        val position = ButtonPosition(.71f, .42f, 88)
+        assertEquals(position, loaded.touch.portrait[group])
+        assertEquals(ButtonPosition(.85f, .51f, 100), loaded.touch.landscape[group])
+        assertEquals(old, prefs.all)
+
+        val board = TouchBoard(411f, 914f, 160f / 144f, loaded.touch)
+        val split = board.toggleLink(loaded.touch.portrait)
+        val unlinked = loaded.copy(touch = loaded.touch.copy(portrait = split))
+        repository.save(unlinked, loaded)
+        assertEquals(old + mapOf("touch_portrait_ab_dx" to .45f, "touch_portrait_ab_dy" to -.23f,
+            "touch_portrait_ab_linked" to false), prefs.all)
+        assertEquals(unlinked, OptionsRepository(app).load())
+        val pair = ActionPair(-.4f, .48f, true)
+        val linked = loaded.copy(touch = loaded.touch.copy(portrait = mapOf(group to position.copy(pair = pair))))
+        repository.save(linked, unlinked)
+        assertEquals(linked, OptionsRepository(app).load())
+        repository.save(loaded, linked)
+        assertEquals(old, prefs.all)
+        repository.save(unlinked, loaded)
+        repository.save(loaded.copy(touch = loaded.touch.copy(portrait = emptyMap())), unlinked)
+        assertEquals(old.filterKeys { !it.startsWith("touch_portrait_ab_") }, prefs.all)
+    }
+
+    @Test fun invalidSpacingFallsBackToLinkedButtonsWithoutRewritingTheLayout() = isolated { app, prefs ->
+        prefs.edit(commit = true) {
+            putFloat("touch_portrait_ab_x", .72f)
+            putFloat("touch_portrait_ab_y", .41f)
+            putInt("touch_portrait_ab_size", 98)
+            putFloat("touch_portrait_ab_dy", .1f)
+            putBoolean("touch_portrait_ab_linked", false)
+        }
+        val repository = OptionsRepository(app)
+        for (value in listOf(null, Float.NaN, Float.POSITIVE_INFINITY, .04f)) {
+            if (value != null) prefs.edit(commit = true) { putFloat("touch_portrait_ab_dx", value) }
+            val saved = prefs.all
+            val loaded = repository.load()
+            assertEquals(ButtonPosition(.72f, .41f, 98), loaded.touch.portrait[TouchGroup.Actions])
+            repository.save(loaded.copy(touch = loaded.touch.copy(diagonal = 10)), loaded)
+            assertEquals(saved + ("touch_diagonal" to 10), prefs.all)
+        }
+    }
+
     @Test fun partialLayoutDoesNotResetOtherButtonsOrChangeAnOlderBootChoice() = isolated { app, prefs ->
         File(app.filesDir, "instances").apply { mkdirs(); resolve("instances.json").writeText("[]") }
         val repository = OptionsRepository(app)

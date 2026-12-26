@@ -43,6 +43,7 @@ private fun TouchInput.Pad(
     kind: PadKind,
     style: TouchStyle,
     modifier: Modifier,
+    pair: ActionPair,
     enabled: Boolean = true,
     showZones: Boolean = false,
 ) {
@@ -57,22 +58,22 @@ private fun TouchInput.Pad(
             PadKind.Face -> buttons = pressed
             PadKind.Menu -> menu = pressed
         }
-    }, modifier, enabled, showZones)
+    }, modifier, enabled, showZones, pair)
 }
 
 @Composable
 internal fun TouchInput.Buttons(
-    bounds: ButtonBounds,
+    buttons: ButtonPlacement,
     style: TouchStyle,
     enabled: Boolean,
     boost: Boolean,
     onBoost: (Boolean) -> Unit,
     showZones: Boolean = false,
 ) {
-    for ((group, box) in bounds) {
+    for ((group, box) in buttons.boxes) {
         val at = Modifier.atBounds(box)
         val kind = group.kind
-        if (kind != null) Pad(kind, style, at, enabled, showZones)
+        if (kind != null) Pad(kind, style, at, buttons.pair, enabled, showZones)
         else SpeedButton(boost, onBoost, at.alpha(style.opacity / 100f))
     }
 }
@@ -102,7 +103,7 @@ internal fun PlayerLayout(
             }
             val positions = style.layout(board.wide)
             val buttons = remember(board, positions) { board.controls(positions) }
-            val boostInBar = TouchGroup.FastForward !in buttons
+            val boostInBar = TouchGroup.FastForward !in buttons.boxes
             Box(Modifier.fillMaxSize().testTag(if (board.wide) "landscape-layout" else "portrait-layout"),
                 contentAlignment = AbsoluteAlignment.TopLeft) {
                 if (board.wide) {

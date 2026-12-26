@@ -50,6 +50,7 @@ internal fun TouchPad(
     modifier: Modifier = Modifier,
     enabled: Boolean = true,
     showZones: Boolean = false,
+    pair: ActionPair = ActionPair.Default,
 ) {
     val view = LocalView.current
     val scope = rememberCoroutineScope()
@@ -77,7 +78,7 @@ internal fun TouchPad(
     }
 
     BoxWithConstraints(modifier.testTag(kind.tag).alpha(style.opacity / 100f)
-        .pointerInput(kind, enabled) {
+        .pointerInput(kind, enabled, pair) {
             if (!enabled) return@pointerInput
             try {
                 awaitPointerEventScope {
@@ -87,7 +88,7 @@ internal fun TouchPad(
                         for (pointer in event.changes) {
                             if (pointer.pressed) {
                                 val at = pointer.position
-                                mask = mask or kind.hit(at.x / size.width, at.y / size.height, diagonal)
+                                mask = mask or kind.hit(at.x / size.width, at.y / size.height, diagonal, pair)
                             }
                             pointer.consume()
                         }
@@ -106,23 +107,28 @@ internal fun TouchPad(
                     drawCross(pressed)
                     if (showZones) drawDiagonalZones(style.diagonal, pressed)
                 }
-                PadKind.Face -> drawButtons(pressed)
+                PadKind.Face -> drawButtons(pressed, pair)
                 PadKind.Menu -> drawMenuKeys(pressed)
             }
         }
         val w = maxWidth
         val h = maxHeight
         val density = LocalDensity.current
-        kind.keys.forEach { key ->
+        val keys = if (kind == PadKind.Face) pair.keys else kind.keys
+        val unit = when (kind) {
+            PadKind.Face -> w / pair.width
+            PadKind.Cross -> w
+            PadKind.Menu -> h
+        }
+        keys.forEach { key ->
             val held = pressed and key.action.mask != 0
             val menu = kind == PadKind.Menu
-            val width = w * when (kind) {
-                PadKind.Cross -> .34f
-                PadKind.Face -> .46f
-                PadKind.Menu -> .5f
+            val width = when (kind) {
+                PadKind.Cross -> w * .34f
+                PadKind.Face -> unit * .46f
+                PadKind.Menu -> w * .5f
             }
             val height = if (menu) h else width
-            val unit = if (menu) h else w
             val travel = if (held) unit * (if (menu) .04f else .018f) else 0.dp
             Box(Modifier.absoluteOffset(w * key.x - width / 2, h * key.y - height / 2)
                 .size(width, height).semantics(mergeDescendants = true) {
@@ -142,7 +148,7 @@ internal fun TouchPad(
                 }, contentAlignment = Alignment.Center) {
                 if (kind != PadKind.Cross) {
                     val textSize = with(density) {
-                        (if (menu) minOf(14.dp, width * .18f, h * .31f) else w * .146f).toSp()
+                        (if (menu) minOf(14.dp, width * .18f, h * .31f) else unit * .146f).toSp()
                     }
                     Text(key.action.label, Modifier.absoluteOffset(y = travel - unit * .016f),
                         color = if (menu) Color(0xFFE9F0FF) else Color(0xFF4B112B),
@@ -228,11 +234,11 @@ private fun DrawScope.drawCross(mask: Int) {
     }
 }
 
-private fun DrawScope.drawButtons(mask: Int) {
-    val u = size.width
-    for (key in PadKind.Face.keys) {
+private fun DrawScope.drawButtons(mask: Int, pair: ActionPair) {
+    val u = size.width / pair.width
+    for (key in pair.keys) {
         val down = mask and key.action.mask != 0
-        val at = Offset(key.x * u, key.y * size.height)
+        val at = Offset(key.x * size.width, key.y * size.height)
         val cap = at + Offset(0f, u * if (down) .002f else -.016f)
         val r = u * .184f
         val colors = when {

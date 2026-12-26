@@ -1,5 +1,6 @@
 package com.example.vibeemua
 
+import androidx.compose.ui.geometry.Size
 import kotlin.math.abs
 import kotlin.math.max
 import kotlin.math.tan
@@ -21,7 +22,7 @@ internal data class KeyPosition(val action: InputAction, val x: Float, val y: Fl
 
 internal val PadKind.keys: List<KeyPosition> get() = when (this) {
     PadKind.Cross -> directions
-    PadKind.Face -> actions
+    PadKind.Face -> ActionPair.Default.keys
     PadKind.Menu -> meta
 }
 
@@ -35,12 +36,36 @@ private val directions = listOf(
 // Keep their centers, radius and overlap while freeing the two unused strips
 // for other controls on short landscape screens.
 private const val ACTION_RADIUS = .273f
-private const val ACTION_OFFSET = .115f
-internal const val ACTION_HEIGHT = 2 * (ACTION_RADIUS + ACTION_OFFSET)
-private val actions = listOf(
-    KeyPosition(InputAction.B, .275f, .5f + ACTION_OFFSET / ACTION_HEIGHT),
-    KeyPosition(InputAction.A, .725f, .5f - ACTION_OFFSET / ACTION_HEIGHT),
-)
+
+/** A's offset from B in units of the original pad width. Linking only affects
+ * editing. Drawing, touch and accessibility always use the same two centers. */
+data class ActionPair(val dx: Float, val dy: Float, val linked: Boolean) {
+    companion object {
+        internal val buttonSize = Size(.55f, 2 * ACTION_RADIUS)
+        val Default = ActionPair(.45f, -.23f, true)
+
+        internal fun restore(dx: Float?, dy: Float?, linked: Boolean?): ActionPair {
+            if (dx == null || dy == null || linked == null) return Default
+            val distanceSquared = dx * dx + dy * dy
+            // Allow rounding when dragging along the other button's rim.
+            return if (distanceSquared.isFinite() && distanceSquared >= MIN_GAP * MIN_GAP - .0001f)
+                ActionPair(dx, dy, linked) else Default
+        }
+
+        // The visible rims have radius .232. Allow the larger hit circles
+        // to overlap for a one-thumb A+B press, but keep both caps clear.
+        internal const val MIN_GAP = .49f
+    }
+
+    internal val width = buttonSize.width + abs(dx)
+    internal val height = buttonSize.height + abs(dy)
+    internal val keys = listOf(
+        KeyPosition(InputAction.B, .5f - dx / (2 * width), .5f - dy / (2 * height)),
+        KeyPosition(InputAction.A, .5f + dx / (2 * width), .5f + dy / (2 * height)),
+    )
+}
+
+internal val ACTION_HEIGHT = ActionPair.Default.height
 private val meta = listOf(
     KeyPosition(InputAction.Select, .25f, .5f),
     KeyPosition(InputAction.Start, .75f, .5f),
@@ -60,7 +85,8 @@ private val slopes = FloatArray(diagonalWidths.last + 1) { degrees ->
 internal fun diagonalSlope(degrees: Int) = slopes[degrees.coerceIn(diagonalWidths)]
 
 /** Art, accessibility bounds and finger movement all use these normalized positions. */
-internal fun PadKind.hit(x: Float, y: Float, diagonal: Int = DEFAULT_DIAGONAL): Int {
+internal fun PadKind.hit(x: Float, y: Float, diagonal: Int = DEFAULT_DIAGONAL,
+                         pair: ActionPair = ActionPair.Default): Int {
     if (x !in 0f..1f || y !in 0f..1f) return 0
     return when (this) {
         PadKind.Cross -> {
@@ -81,9 +107,9 @@ internal fun PadKind.hit(x: Float, y: Float, diagonal: Int = DEFAULT_DIAGONAL): 
         PadKind.Face -> {
             // Slight overlap lets one thumb roll from B to A through A+B.
             var mask = 0
-            for (key in actions) {
-                val dx = x - key.x
-                val dy = (y - key.y) * ACTION_HEIGHT
+            for (key in pair.keys) {
+                val dx = (x - key.x) * pair.width
+                val dy = (y - key.y) * pair.height
                 if (dx * dx + dy * dy <= ACTION_RADIUS * ACTION_RADIUS) mask = mask or key.action.mask
             }
             mask

@@ -32,8 +32,8 @@ you want to keep first.
 
 In portrait, the controls sit under the screen. Rotate the phone to move
 them to either side. Slide your thumb around the direction pad for diagonals.
-Roll from B to A through the overlap to press both. You can also use
-separate fingers.
+With the default spacing, roll your thumb from B to A to press both.
+You can also use two fingers.
 
 | Action | Touch | Keyboard | Gamepad |
 | --- | --- | --- | --- |
@@ -60,10 +60,13 @@ Open **Settings → Controls → Edit controls**. Tap **Arrange buttons** to
 move fast-forward within thumb reach. Tap **Near A/B** to place it by the
 action buttons, or drag it yourself.
 
-Drag the D-pad, A/B or Select/Start into position. Select a
-control and use its slider to resize it. The game screen, pause button and
-achievement notifications keep their space. Rotate the phone to edit the
-other orientation.
+Drag the D-pad, A/B or Select/Start into position. Use the slider to resize
+the selected control. Rotate the phone to edit the other orientation.
+
+Tap A or B, then **Unlink A/B**. Drag either button to change the angle
+and spacing. The slider resizes both. In landscape, the buttons stay on
+the same side of the game screen. Tap **Link A/B** to move them together
+again with the new spacing. **Reset A/B** restores the original pair.
 
 Use **Test layout** to try the controls without sending input to a game.
 Tap **Done testing** to return. **Apply** saves both arrangements.
@@ -72,6 +75,8 @@ control to its automatic position and size. **Reset layout** clears the
 arrangement for the current orientation.
 
 ![Moving fast-forward near the action buttons](screenshots/android-arrange.png)
+
+[Adjusting A and B separately](screenshots/android-unlink.png)
 
 **D-pad diagonals** sets the angle of each highlighted corner. If you
 often move diagonally by accident, try 20° instead of the default 45°.
