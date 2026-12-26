@@ -16,7 +16,8 @@ SCENES = {
     "wide": ("android-wide", "Landscape play with room for both thumbs"),
     "held": ("android-held", "Holding a diagonal and A + B together"),
     "sgb": ("android-sgb", "Super Game Boy border and palettes"),
-    "controls": ("android-controls", "Touch layout editor"),
+    "controls": ("android-controls", "D-pad diagonal zones and touch settings"),
+    "arrange": ("android-arrange", "Placing fast-forward beside the action buttons"),
     "palette": ("android-palette", "Editing four shades with a live Cloudrise preview"),
     "hardware": ("android-hardware", "Hardware revisions and startup images"),
     "cable": ("android-cable", "Network link cable settings"),
@@ -97,7 +98,10 @@ def guide_images(images: dict[str, bytes], tablet: bool) -> dict[str, bytes]:
     if tablet != (width > height):
         raise ValueError("Start the phone in portrait for --docs or the tablet in landscape for --tablet-docs.")
     if tablet:
-        return {"android-tablet-controls.png": controls, "android-tablet-palette.png": images["android-palette.png"]}
+        return {
+            f"android-tablet-{name}.png": images[f"android-{name}.png"]
+            for name in ("controls", "arrange", "palette")
+        }
     return images
 
 

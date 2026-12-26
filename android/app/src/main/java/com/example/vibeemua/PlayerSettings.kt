@@ -55,6 +55,7 @@ internal fun <T> ChoiceRow(
     }
 }
 
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 internal fun RangeRow(
     title: String,
@@ -67,9 +68,11 @@ internal fun RangeRow(
     var draft by remember { mutableStateOf<Int?>(null) }
     val number = draft ?: value
     Column(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp)) {
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            Text(title, Modifier.weight(1f), style = MaterialTheme.typography.bodyLarge)
-            Text(label(number), color = MaterialTheme.colorScheme.primary, style = MaterialTheme.typography.labelLarge)
+        FlowRow(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+            Text(title, Modifier.align(Alignment.CenterVertically).padding(end = 8.dp),
+                style = MaterialTheme.typography.bodyLarge)
+            Text(label(number), Modifier.align(Alignment.CenterVertically),
+                color = MaterialTheme.colorScheme.primary, style = MaterialTheme.typography.labelLarge)
         }
         Slider(number.toFloat(), { draft = it.roundToInt().also(preview) },
             modifier = Modifier.semantics { contentDescription = title; stateDescription = label(number) },

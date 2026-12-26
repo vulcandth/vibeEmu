@@ -24,7 +24,8 @@ private enum class OptionsPage(
     General("General", "Appearance, speed and fast-forward", Icons.Default.Settings,
         "theme system dark light game pause background battery save boost"),
     Controls("Controls", "Touch layout, keyboard and gamepads", PlayerIcons.Controller,
-        "haptic vibration size opacity height mirror player controller input keys buttons remap"),
+        "haptic vibration size opacity height mirror player controller input keys buttons remap " +
+            "arrange move touch fast-forward fast forward boost d-pad dpad diagonals zones four-way"),
     Video("Video & Colors", "Screen size, filters and palettes", PlayerIcons.Screen,
         "display color border sgb grid lcd pixel scanline full screen immersive gray grayscale grey greyscale classic green sunset custom palette shades hex rgb dmg integer"),
     Audio("Audio", "Volume and stereo output", PlayerIcons.Sound, "sound mono mute"),
@@ -48,6 +49,7 @@ internal fun OptionsScreen(
     onDiscardMachineChanges: () -> Unit = {},
     bootRomFiles: Map<BootRomMode, File> = emptyMap(),
     onImportBootRom: (BootRomMode, ByteArray?) -> Unit = { _, _ -> },
+    playerFrame: FrameSize = FrameSize(160, 144),
 ) {
     var selected by rememberSaveable { mutableStateOf<OptionsPage?>(null) }
     var search by rememberSaveable { mutableStateOf("") }
@@ -103,7 +105,7 @@ internal fun OptionsScreen(
                         if (wide) Text(current.title, style = MaterialTheme.typography.titleLarge)
                         when (current) {
                             OptionsPage.General -> GeneralSettings(options, onOptionsChange)
-                            OptionsPage.Controls -> ControlSettings(options, onOptionsChange, controllerNames)
+                            OptionsPage.Controls -> ControlSettings(options, onOptionsChange, controllerNames, playerFrame)
                             OptionsPage.Video -> VideoSettings(options, onOptionsChange)
                             OptionsPage.Audio -> AudioSettings(options, onOptionsChange)
                             OptionsPage.System -> SystemSettings(options, onOptionsChange, bootRomFiles, onImportBootRom)

@@ -7,9 +7,11 @@ import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
+import androidx.compose.ui.AbsoluteAlignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.FilterQuality
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.input.key.onPreviewKeyEvent
@@ -20,7 +22,8 @@ import androidx.compose.ui.window.Dialog
 import com.example.vibeemua.ui.theme.Shell
 
 @Composable
-internal fun ControlSettings(options: AppOptions, update: (AppOptions) -> Unit, controllers: List<String>) {
+internal fun ControlSettings(options: AppOptions, update: (AppOptions) -> Unit, controllers: List<String>,
+                             frame: FrameSize) {
     var editing by rememberSaveable { mutableStateOf(false) }
     var mapping by rememberSaveable { mutableStateOf<Boolean?>(null) }
     val touch = options.touch
@@ -31,9 +34,9 @@ internal fun ControlSettings(options: AppOptions, update: (AppOptions) -> Unit, 
         ToggleRow("Hide with a gamepad", options.hideTouchWithController, enabled = options.showTouch) {
             update(options.copy(hideTouchWithController = it))
         }
-        PageLink("Edit controls", "Size, height, opacity, layout and haptics") { editing = true }
+        PageLink("Edit controls", "Layout, D-pad diagonals and haptics") { editing = true }
     }
-    if (editing) TouchSettings(touch, ::change) { editing = false }
+    if (editing) TouchSettings(touch, frame, options.immersive, ::change) { editing = false }
     SectionTitle("Physical controls")
     Panel {
         PageLink("Gamepad buttons") { mapping = true }
@@ -51,39 +54,87 @@ internal fun ControlSettings(options: AppOptions, update: (AppOptions) -> Unit, 
 }
 
 @Composable
-private fun TouchSettings(style: TouchStyle, change: (TouchStyle) -> Unit, close: () -> Unit) {
+private fun TouchSettings(style: TouchStyle, frame: FrameSize, immersive: Boolean,
+                          change: (TouchStyle) -> Unit, close: () -> Unit) {
     var testing by rememberSaveable { mutableStateOf(false) }
+    var arranging by rememberSaveable { mutableStateOf(false) }
+    var portrait by rememberSaveable(stateSaver = buttonLayoutSaver) { mutableStateOf(style.portrait) }
+    var landscape by rememberSaveable(stateSaver = buttonLayoutSaver) { mutableStateOf(style.landscape) }
+    var selected by rememberSaveable { mutableStateOf(TouchGroup.FastForward) }
+    val draft = if (arranging) style.copy(portrait = portrait, landscape = landscape) else style
     val touch = remember { TouchInput() }
     var boost by remember { mutableStateOf(false) }
     fun endTest() { touch.release(); testing = false; boost = false }
-    EditorWindow({ if (testing) endTest() else close() },
-        if (testing) Shell else MaterialTheme.colorScheme.background) {
+    fun back() {
+        when {
+            testing -> endTest()
+            arranging -> arranging = false
+            else -> close()
+        }
+    }
+    val fullSize = testing || arranging
+    EditorWindow(::back, if (fullSize) Shell else MaterialTheme.colorScheme.background,
+        immersive = fullSize && immersive) {
         if (testing) {
-            PlayerLayout("Test controls", FrameSize(160, 144), touch, style, true, true, ::endTest, boost, { boost = it }, null) {
+            PlayerLayout("Test controls", frame, touch, draft, true, true, ::endTest, boost, { boost = it }, null) {
                 Box(it, contentAlignment = Alignment.Center) {
                     Image(ImageBitmap.imageResource(R.drawable.cloudrise), null,
                         Modifier.fillMaxSize(), filterQuality = FilterQuality.None)
                     Button(::endTest, Modifier.align(Alignment.BottomCenter).padding(8.dp)) { Text("Done testing") }
                 }
             }
+        } else if (arranging) {
+            ArrangeButtons(draft, frame, selected, { selected = it },
+                edit = { wide, layout -> if (wide) landscape = layout else portrait = layout },
+                test = { testing = true }, cancel = ::back,
+                apply = { change(draft); arranging = false })
         } else {
-            Column(Modifier.widthIn(max = 1060.dp).fillMaxSize()) {
-                AppBar("Edit controls", close) {
-                    TextButton({ testing = true; touch.release() }) { Text("Test layout") }
+            BoxWithConstraints(Modifier.fillMaxSize(), contentAlignment = Alignment.TopCenter) {
+                val viewport = Size(maxWidth.value, maxHeight.value)
+                Column(Modifier.widthIn(max = 1060.dp).fillMaxSize()) {
+                    AppBar("Edit controls", close) {
+                        TextButton({ testing = true; touch.release() }) { Text("Test layout") }
+                    }
+                    TouchEditor(style, change, viewport, frame) {
+                        portrait = style.portrait
+                        landscape = style.landscape
+                        selected = TouchGroup.FastForward
+                        arranging = true
+                    }
                 }
-                TouchEditor(style, change)
             }
         }
     }
 }
 
 @Composable
-private fun TouchEditor(style: TouchStyle, change: (TouchStyle) -> Unit) {
+private fun TouchEditor(style: TouchStyle, change: (TouchStyle) -> Unit, viewport: Size,
+                        frame: FrameSize, arrange: () -> Unit) {
     // Sliders redraw the buttons while dragging. Only commit preferences when
     // the gesture finishes so storage and the emulator stay out of this path.
     var draft by remember(style) { mutableStateOf(style) }
+    var confirmReset by rememberSaveable { mutableStateOf(false) }
+    if (confirmReset) {
+        Prompt("Restore touch controls?", "This resets both layouts and all touch settings.", "Restore",
+            { confirmReset = false }) { confirmReset = false; change(TouchStyle()) }
+    }
+    val board = remember(viewport, frame, draft.size, draft.height, draft.mirror) {
+        TouchBoard(viewport.width, viewport.height, frame.aspect, draft)
+    }
     @Composable fun settings() {
         Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+            Panel {
+                PageLink("Arrange buttons", "Move or resize the pads and fast-forward", PlayerIcons.Controller, arrange)
+            }
+            Panel {
+                RangeRow("D-pad diagonals", style.diagonal, diagonalWidths, label = {
+                    when (it) {
+                        0 -> "Four-way"
+                        DEFAULT_DIAGONAL -> "$it° · Default"
+                        else -> "$it°"
+                    }
+                }, preview = { draft = style.copy(diagonal = it) }) { change(style.copy(diagonal = it)) }
+            }
             Panel {
                 RangeRow("Size", style.size, 70..120, preview = { draft = style.copy(size = it) }) {
                     change(style.copy(size = it))
@@ -99,7 +150,10 @@ private fun TouchEditor(style: TouchStyle, change: (TouchStyle) -> Unit) {
                 ToggleRow("Swap sides", style.mirror, "Put A and B on the left.") { change(style.copy(mirror = it)) }
                 ToggleRow("Haptic feedback", style.haptics) { change(style.copy(haptics = it)) }
             }
-            OutlinedButton({ change(TouchStyle()) }, Modifier.fillMaxWidth().heightIn(min = 48.dp)) {
+            OutlinedButton({
+                if (style.portrait.isEmpty() && style.landscape.isEmpty()) change(TouchStyle())
+                else confirmReset = true
+            }, Modifier.fillMaxWidth().heightIn(min = 48.dp)) {
                 Text("Restore defaults")
             }
         }
@@ -108,18 +162,18 @@ private fun TouchEditor(style: TouchStyle, change: (TouchStyle) -> Unit) {
         val scroll = rememberScrollState()
         if (maxWidth >= 620.dp && maxHeight >= 180.dp) {
             Row(Modifier.fillMaxSize()) {
-                TouchPreview(draft, Modifier.weight(1f).fillMaxHeight())
+                TouchPreview(board, draft, Modifier.weight(1f).fillMaxHeight())
                 Column(Modifier.weight(1f).verticalScroll(scroll)) { settings() }
             }
         } else if (maxHeight >= 420.dp) {
             val previewHeight = minOf(maxHeight * .43f, 340.dp)
             Column(Modifier.fillMaxSize()) {
-                TouchPreview(draft, Modifier.fillMaxWidth().height(previewHeight))
+                TouchPreview(board, draft, Modifier.fillMaxWidth().height(previewHeight))
                 Column(Modifier.weight(1f).verticalScroll(scroll)) { settings() }
             }
         } else {
             Column(Modifier.verticalScroll(scroll)) {
-                TouchPreview(draft, Modifier.fillMaxWidth().height(214.dp))
+                TouchPreview(board, draft, Modifier.fillMaxWidth().height(214.dp))
                 settings()
             }
         }
@@ -127,17 +181,15 @@ private fun TouchEditor(style: TouchStyle, change: (TouchStyle) -> Unit) {
 }
 
 @Composable
-private fun TouchPreview(style: TouchStyle, modifier: Modifier) {
+private fun TouchPreview(board: TouchBoard, style: TouchStyle, modifier: Modifier) {
     val input = remember { TouchInput() }
-    BoxWithConstraints(modifier.background(Shell)) {
-        val room = maxHeight - 52.dp
-        val scale = style.size / 100f
-        val size = minOf(maxWidth * .45f, 188.dp * scale, maxWidth * .392f * scale, room * .79f * scale)
-        val top = (room - size) * (.5f - .5f * style.height / 100)
-        val margin = minOf((maxWidth / 2 - size) / 2, 50.dp)
-        val menuWidth = minOf(maxWidth * .6f, 232.dp)
-        PlayerButtons(input, style, true, size, top, margin,
-            Modifier.absoluteOffset((maxWidth - menuWidth) / 2, room).size(menuWidth, 52.dp))
+    var boost by remember { mutableStateOf(false) }
+    BoxWithConstraints(modifier.background(Shell).padding(10.dp), contentAlignment = AbsoluteAlignment.TopLeft) {
+        val layout = style.layout(board.wide)
+        val buttons = remember(board, layout, maxWidth, maxHeight) {
+            board.preview(layout, Size(maxWidth.value, maxHeight.value))
+        }
+        input.Buttons(buttons, style, true, boost, { boost = it }, showZones = true)
     }
 }
 

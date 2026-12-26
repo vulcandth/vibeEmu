@@ -141,6 +141,27 @@ For the same Android checks as CI, add `:app:testDebugUnitTest`,
 See [Android verification](docs/ANDROID.md#verify-the-player) to exercise
 the app and capture screenshots on a disposable emulator.
 
+#### Check an Android upgrade
+
+Use a separate virtual device for upgrades. Keep the application ID and
+signing certificate the same for both APKs. Increase the version code.
+For local testing, build both revisions with a shared test ID and key.
+
+1. Install the previous build. Add a game, mark it as a favorite, change
+   a few settings and make an in-game save and a quick save. Export the
+   battery save for comparison. Close the app.
+2. Run `adb -s emulator-5554 install -r path/to/candidate.apk` with the
+   test device's serial. If the update fails, check the installer error.
+   Uninstalling or clearing storage would invalidate the test.
+3. Check the library and settings. Export the battery save again and
+   compare the two files before resuming play. Load the quick save.
+   Change a control, restart the app and check both old and new settings.
+
+When a storage format changes, add a test with the previous on-disk
+format. Keep the original data until the replacement has been validated
+and written successfully. See the `TouchUpgradeTest` and `LibraryFilesTest`
+instrumentation tests for examples.
+
 ### RetroArch core
 
 Run `python3 scripts/build_libretro.py` or `py -3 scripts/build_libretro.py`

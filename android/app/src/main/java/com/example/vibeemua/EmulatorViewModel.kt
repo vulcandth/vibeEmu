@@ -73,7 +73,7 @@ class EmulatorViewModel(application: Application) : AndroidViewModel(application
     private fun store(next: AppOptions, refresh: Boolean = false) {
         val previous = options
         machine = if (refresh) settings.profile(next) else machine.copy(options = next)
-        prefs.save(options)
+        prefs.save(options, previous)
         applyRuntimeOptions(previous)
     }
 
@@ -107,8 +107,9 @@ class EmulatorViewModel(application: Application) : AndroidViewModel(application
             appliedDevice = if (connected) target else null
             if (target != null && !connected && target == options.attachment) {
                 // A superseded failure must not erase a newer selection.
+                val previous = options
                 machine = machine.copy(options = options.copy(serialPeripheral = SerialPeripheral.None))
-                prefs.save(options)
+                prefs.save(options, previous)
                 error = when (target) {
                     Attachment.Printer -> "Could not open the print folder. Check available storage."
                     is Attachment.Mobile -> "Could not connect the Mobile Adapter. Check the IP addresses and ports."

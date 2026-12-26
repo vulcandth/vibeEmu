@@ -4,6 +4,11 @@ Install the [preview APK](https://vulcandth.github.io/vibeEmu/get/#preview)
 or [build from source](../BUILD.md#android-app). Tap **Add game** and choose
 a `.gb` or `.gbc` file.
 
+For an update, install the new APK over the existing app. If Android asks
+you to uninstall first, stop. Uninstalling removes the library and its
+saves. Use **Game details** to export battery saves and **Save states**
+to export individual states before you remove an installation.
+
 ![Cloudrise in landscape with the controls beside the game](screenshots/android-wide.png)
 
 ## Your library
@@ -51,9 +56,32 @@ Make an in-game save or a save state before ending a session.
 
 ## Set up your controls
 
-Open **Settings → Controls → Edit controls**. Adjust size, height, opacity,
-handedness and vibration. Choose **Test layout** to try the buttons without
-running a game. **Restore defaults** resets the touch layout.
+Open **Settings → Controls → Edit controls**. Tap **Arrange buttons** to
+move fast-forward within thumb reach. Tap **Near A/B** to place it by the
+action buttons, or drag it yourself.
+
+Drag the D-pad, A/B or Select/Start into position. Select a
+control and use its slider to resize it. The game screen, pause button and
+achievement notifications keep their space. Rotate the phone to edit the
+other orientation.
+
+Use **Test layout** to try the controls without sending input to a game.
+Tap **Done testing** to return. **Apply** saves both arrangements.
+**Cancel** discards the draft. **Reset button** returns the selected
+control to its automatic position and size. **Reset layout** clears the
+arrangement for the current orientation.
+
+![Moving fast-forward near the action buttons](screenshots/android-arrange.png)
+
+**D-pad diagonals** sets the angle of each highlighted corner. If you
+often move diagonally by accident, try 20° instead of the default 45°.
+Slide your thumb on the preview to check which arrows light up. Choose
+**Four-way** at the far left to turn off touch diagonals. This setting
+does not affect a keyboard or a physical controller.
+
+The other controls adjust overall size, height, opacity, handedness and
+vibration. **Restore defaults** resets these settings, both arrangements
+and the diagonal angle.
 
 **Keyboard keys** and **Gamepad buttons** let you select an action and press
 a new key. Assigning one already in use offers to swap the two bindings.
@@ -64,7 +92,7 @@ four gamepads. In other modes the gamepads control the same player.
 
 ![Touch controls and live preview side by side on a tablet](screenshots/android-tablet-controls.png)
 
-[Phone touch editor](screenshots/android-controls.png) · [Settings](screenshots/android-settings.png)
+[Phone touch editor](screenshots/android-controls.png) · [Landscape layout](screenshots/android-tablet-arrange.png) · [Settings](screenshots/android-settings.png)
 
 ## Keep or move your progress
 
@@ -286,10 +314,9 @@ On Windows, use `.\android\gradlew.bat` in place of `bash android/gradlew`.
 The gallery command installs both debug APKs and plays the demo ROM.
 It checks controls, links, printer output and saves. The achievement list
 uses test data and does not connect to RetroAchievements.
-Review all 21 full-size screenshots in `target/android-gallery/index.html`.
-Pass `--docs`
-to refresh the phone images in `docs/screenshots/` from a portrait phone.
-Use `--tablet-docs` on a landscape tablet to refresh the two tablet editors
+Review all 22 full-size screenshots in `target/android-gallery/index.html`.
+Pass `--docs` to refresh the phone images in `docs/screenshots/` from a portrait phone.
+Use `--tablet-docs` on a landscape tablet to refresh the three tablet screenshots
 and build `target/android-tablet-gallery/`. The tablet examples use dark
 mode and 145% text. The command refuses physical devices and nonempty
 libraries.

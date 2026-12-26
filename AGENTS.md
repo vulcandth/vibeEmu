@@ -48,5 +48,7 @@ and leave the archive intact for subsequent runs. Investigate failing third-part
 - Keep commits and PRs focused, and use descriptive prefixes such as `ppu: fix mode 3 timing`. Reference the tests you ran in the
   PR description.
 - Preserve determinism where possible—avoid introducing sources of randomness that would break reproducibility.
+- Treat existing player data as persistent across updates. For Android storage changes, test the previous on-disk format and
+  [check an in-place upgrade](BUILD.md#check-an-android-upgrade) with a disposable library and saves.
 
 Following these guidelines keeps vibeEmu maintainable, accurate, and easy for future contributors to navigate.

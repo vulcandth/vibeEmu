@@ -316,6 +316,20 @@ class PlayerJourneyTest {
         }
     }
 
+    private fun leaveEditor(useSystemBack: Boolean) {
+        val back = hasContentDescription("Back") and hasAnyAncestor(isDialog())
+        val toolbar = ui.onNode(back).assertIsDisplayed()
+        // A restored text editor can still be handing Back to Android's
+        // keyboard. Use its own toolbar there, and test system Back in the
+        // touch editor where there is no input method to dismiss first.
+        if (useSystemBack) instrumentation.sendKeyDownUpSync(KeyEvent.KEYCODE_BACK)
+        else toolbar.performClick()
+        ui.waitUntil(15_000) {
+            ui.onAllNodes(back).fetchSemanticsNodes(atLeastOneRootRequired = false).isEmpty()
+        }
+        ui.onNodeWithContentDescription("Back").performClick()
+    }
+
     private fun editPalette(scenario: ActivityScenario<MainActivity>) {
         tap("Video & Colors")
         tap("Edit colors")
@@ -337,11 +351,8 @@ class PlayerJourneyTest {
         await(hasContentDescription("Cloudrise preview"))
         ui.onNodeWithTag("shade-1").assertIsSelected()
         ui.onNodeWithTag("shade-hex").assertTextContains("F48B79")
-        instrumentation.sendKeyDownUpSync(KeyEvent.KEYCODE_BACK)
-        ui.waitUntil(15_000) {
-            ui.onAllNodesWithTag("shade-hex").fetchSemanticsNodes(atLeastOneRootRequired = false).isEmpty()
-        }
-        ui.onNodeWithContentDescription("Back").performClick()
+        leaveEditor(useSystemBack = false)
+        ui.onNodeWithTag("shade-hex").assertDoesNotExist()
     }
 
     private fun editControls() {
@@ -349,11 +360,17 @@ class PlayerJourneyTest {
         tap("Edit controls")
         await(hasText("Test layout"))
         capture("controls")
-        instrumentation.sendKeyDownUpSync(KeyEvent.KEYCODE_BACK)
-        ui.waitUntil(15_000) {
-            ui.onAllNodesWithText("Test layout").fetchSemanticsNodes(atLeastOneRootRequired = false).isEmpty()
-        }
-        ui.onNodeWithContentDescription("Back").performClick()
+        tap("Arrange buttons")
+        await(hasText("Near A/B") and isEnabled())
+        ui.onNodeWithText("Near A/B").activateEditorControl()
+        await(hasText("Reset button") and isEnabled())
+        val boost = ui.onNodeWithTag("move-FastForward").fetchSemanticsNode().boundsInRoot
+        val actions = ui.onNodeWithTag("move-Actions").fetchSemanticsNode().boundsInRoot
+        assertTrue("Fast-forward should move beside the action buttons", boost.top >= actions.bottom - 1f)
+        capture("arrange")
+        tap("Cancel")
+        leaveEditor(useSystemBack = true)
+        ui.onNodeWithText("Test layout").assertDoesNotExist()
     }
 
     private fun resumeOnSuperGameBoy(
