@@ -6,6 +6,7 @@ import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.gestures.drag
 import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
@@ -13,6 +14,7 @@ import androidx.compose.runtime.saveable.Saver
 import androidx.compose.ui.AbsoluteAlignment
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
@@ -35,6 +37,10 @@ internal val buttonLayoutSaver = Saver<ButtonLayout, Bundle>(
         Bundle().apply {
             layout.forEach { (group, pos) ->
                 putFloatArray(group.storageKey, floatArrayOf(pos.x, pos.y, pos.percent.toFloat()))
+                if (group == TouchGroup.Actions) {
+                    putFloatArray("spacing", floatArrayOf(pos.pair.dx, pos.pair.dy))
+                    putBoolean("linked", pos.pair.linked)
+                }
             }
         }
     },
@@ -42,7 +48,11 @@ internal val buttonLayoutSaver = Saver<ButtonLayout, Bundle>(
         buildMap {
             for (group in TouchGroup.entries) {
                 val pos = saved.getFloatArray(group.storageKey)?.takeIf { it.size == 3 } ?: continue
-                put(group, ButtonPosition(pos[0], pos[1], pos[2].toInt()))
+                val spacing = saved.getFloatArray("spacing")
+                val pair = if (group == TouchGroup.Actions && spacing?.size == 2)
+                    ActionPair.restore(spacing[0], spacing[1], saved.getBoolean("linked", true))
+                else ActionPair.Default
+                put(group, ButtonPosition(pos[0], pos[1], pos[2].toInt(), pair))
             }
         }
     },
@@ -54,7 +64,8 @@ internal fun ArrangeButtons(
     style: TouchStyle,
     frame: FrameSize,
     selected: TouchGroup,
-    select: (TouchGroup) -> Unit,
+    selectedAction: InputAction,
+    select: (TouchGroup, InputAction?) -> Unit,
     edit: (wide: Boolean, layout: ButtonLayout) -> Unit,
     test: () -> Unit,
     cancel: () -> Unit,
@@ -66,7 +77,7 @@ internal fun ArrangeButtons(
             TouchBoard(maxWidth.value, maxHeight.value, frame.aspect, style)
         }
         val layout = style.layout(board.wide)
-        val bounds = remember(board, layout) { board.bounds(layout) }
+        val buttons = remember(board, layout) { board.arrange(layout) }
         fun update(next: ButtonLayout) { edit(board.wide, next) }
 
         Canvas(Modifier.fillMaxSize()) {
@@ -84,15 +95,31 @@ internal fun ArrangeButtons(
             }
         }
 
-        for ((group, box) in bounds) {
-            MoveTarget(group, box, style, group == selected, { select(group) }) { point ->
-                update(board.place(layout, bounds, group, point))
+        for ((group, box) in buttons.boxes) {
+            val pad = group.kind
+            if (pad != null) {
+                TouchPad(pad, style, 0, {}, Modifier.atBounds(box).clearAndSetSemantics {},
+                    enabled = false, pair = buttons.pair)
+            }
+            if (group == TouchGroup.Actions && !buttons.pair.linked) {
+                for (key in buttons.pair.keys) {
+                    val action = key.action
+                    val circle = Rect(buttons.actionCenter(action), buttons.unit * ActionPair.MIN_GAP / 2)
+                    MoveTarget(group, circle, group == selected && action == selectedAction,
+                        choose = { select(group, action) }, action = action) { point ->
+                        update(board.moveAction(layout, buttons, action, point))
+                    }
+                }
+            } else {
+                MoveTarget(group, box, group == selected, { select(group, null) }) { point ->
+                    update(board.place(layout, buttons, group, point))
+                }
             }
         }
         VibeEmuATheme(darkTheme = true) {
             Box(Modifier.atBounds(board.game).background(Bezel, RoundedCornerShape(12.dp)),
                 contentAlignment = Alignment.Center) {
-                val range = board.sizes(selected, bounds)
+                val range = board.sizes(selected, buttons)
                 val percent = (layout[selected]?.percent ?: 100).coerceIn(range)
                 ArrangementPanel(
                     wide = board.wide,
@@ -100,9 +127,11 @@ internal fun ArrangeButtons(
                     range = range,
                     percent = percent,
                     resize = { value ->
-                        update(board.place(layout, bounds, selected, bounds.getValue(selected).center, value))
+                        update(board.place(layout, buttons, selected, buttons.boxes.getValue(selected).center, value))
                     },
-                    nearButtons = { update(board.nearActions(layout, bounds)) },
+                    nearButtons = { update(board.nearActions(layout, buttons)) },
+                    linked = buttons.pair.linked,
+                    toggleLink = { update(board.toggleLink(layout)) },
                     resetButton = if (selected in layout) ({ update(layout - selected) }) else null,
                     resetLayout = if (layout.isEmpty()) null else ({ update(emptyMap()) }),
                     test = test,
@@ -123,6 +152,8 @@ private fun ArrangementPanel(
     percent: Int,
     resize: (Int) -> Unit,
     nearButtons: () -> Unit,
+    linked: Boolean,
+    toggleLink: () -> Unit,
     resetButton: (() -> Unit)?,
     resetLayout: (() -> Unit)?,
     test: () -> Unit,
@@ -151,7 +182,12 @@ private fun ArrangementPanel(
                 FlowRow(Modifier.fillMaxWidth().padding(horizontal = 8.dp),
                     horizontalArrangement = Arrangement.SpaceBetween) {
                     if (group == TouchGroup.FastForward) TextButton(nearButtons) { Text("Near A/B") }
-                    TextButton({ resetButton?.invoke() }, enabled = resetButton != null) { Text("Reset button") }
+                    if (group == TouchGroup.Actions) {
+                        TextButton(toggleLink) { Text(if (linked) "Unlink A/B" else "Link A/B") }
+                    }
+                    TextButton({ resetButton?.invoke() }, enabled = resetButton != null) {
+                        Text(if (group == TouchGroup.Actions) "Reset A/B" else "Reset button")
+                    }
                 }
             }
         }
@@ -167,9 +203,9 @@ private fun ArrangementPanel(
 private fun MoveTarget(
     group: TouchGroup,
     bounds: Rect,
-    style: TouchStyle,
     chosen: Boolean,
     choose: () -> Unit,
+    action: InputAction? = null,
     move: (Offset) -> Unit,
 ) {
     // Do not restart the gesture when a snap or a size limit moves the target
@@ -192,14 +228,16 @@ private fun MoveTarget(
     }
     val edge = if (chosen) Sky else Paper.copy(alpha = .48f)
     Box(Modifier.atBounds(bounds)
+        .then(if (action == null) Modifier else Modifier.clip(CircleShape))
         .drawWithContent {
             drawContent()
             val stroke = if (chosen) 2.dp.toPx() else 1.dp.toPx()
             val dots = if (chosen) null else PathEffect.dashPathEffect(floatArrayOf(5.dp.toPx(), 4.dp.toPx()))
-            drawRoundRect(edge, cornerRadius = CornerRadius(10.dp.toPx()),
-                style = Stroke(stroke, pathEffect = dots))
+            val outline = Stroke(stroke, pathEffect = dots)
+            if (action == null) drawRoundRect(edge, cornerRadius = CornerRadius(10.dp.toPx()), style = outline)
+            else drawCircle(edge, (size.minDimension - stroke) / 2, style = outline)
         }
-        .pointerInput(group) {
+        .pointerInput(group, action) {
             awaitEachGesture {
                 val down = awaitFirstDown()
                 down.consume()
@@ -228,17 +266,15 @@ private fun MoveTarget(
         }
         .focusable()
         .clearAndSetSemantics {
-            testTag = "move-${group.name}"
+            testTag = "move-${action?.name ?: group.name}"
             role = Role.Button
-            contentDescription = group.label
+            contentDescription = action?.label ?: group.label
             selected = chosen
             onClick("Select") { choose(); true }
             customActions = nudges.values.map { (label, delta) ->
                 CustomAccessibilityAction("Move $label") { nudge(delta); true }
             }
         }, contentAlignment = Alignment.Center) {
-        val pad = group.kind
-        if (pad == null) SpeedGlyph(false)
-        else TouchPad(pad, style, 0, {}, Modifier.fillMaxSize(), enabled = false)
+        if (group == TouchGroup.FastForward) SpeedGlyph(false)
     }
 }

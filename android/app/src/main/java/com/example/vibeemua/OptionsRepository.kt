@@ -76,7 +76,12 @@ class OptionsRepository(context: Context) {
             val y = values["${key}_y"] as? Float ?: continue
             if (x in 0f..1f && y in 0f..1f) {
                 val percent = values["${key}_size"] as? Int ?: 100
-                put(group, ButtonPosition(x, y, percent.coerceIn(group.sizes)))
+                val pair = if (group == TouchGroup.Actions) ActionPair.restore(
+                    values["${key}_dx"] as? Float,
+                    values["${key}_dy"] as? Float,
+                    values["${key}_linked"] as? Boolean,
+                ) else ActionPair.Default
+                put(group, ButtonPosition(x, y, percent.coerceIn(group.sizes), pair))
             }
         }
     }
@@ -94,6 +99,18 @@ class OptionsRepository(context: Context) {
                 putFloat("${key}_x", position.x)
                 putFloat("${key}_y", position.y)
                 putInt("${key}_size", position.percent)
+            }
+            if (group == TouchGroup.Actions) {
+                val pair = position?.pair
+                if (pair == null || pair == ActionPair.Default) {
+                    remove("${key}_dx")
+                    remove("${key}_dy")
+                    remove("${key}_linked")
+                } else {
+                    putFloat("${key}_dx", pair.dx)
+                    putFloat("${key}_dy", pair.dy)
+                    putBoolean("${key}_linked", pair.linked)
+                }
             }
         }
     }

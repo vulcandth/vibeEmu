@@ -368,6 +368,13 @@ class PlayerJourneyTest {
         val actions = ui.onNodeWithTag("move-Actions").fetchSemanticsNode().boundsInRoot
         assertTrue("Fast-forward should move beside the action buttons", boost.top >= actions.bottom - 1f)
         capture("arrange")
+        ui.onNodeWithTag("move-Actions").performClick()
+        ui.onNodeWithText("Unlink A/B").activateEditorControl()
+        val button = ui.onNodeWithTag("move-A")
+        button.performTouchInput { swipe(center, center - Offset(0f, height * .45f), 250) }
+        button.assertIsSelected()
+        ui.onNodeWithText("Link A/B").assertIsEnabled()
+        capture("unlink")
         tap("Cancel")
         leaveEditor(useSystemBack = true)
         ui.onNodeWithText("Test layout").assertDoesNotExist()

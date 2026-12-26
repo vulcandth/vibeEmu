@@ -36,6 +36,20 @@ class TouchGeometryTest {
         assertEquals(1, playableMask(13))
     }
 
+    @Test fun customButtonCentersControlHitsAndOverlapEvenAfterLinking() {
+        for (linked in listOf(false, true)) {
+            val close = ActionPair(0f, .5f, linked)
+            val far = ActionPair(-.82f, .21f, linked)
+            for (pair in listOf(close, far)) {
+                for (key in pair.keys) {
+                    assertEquals(key.action.mask, PadKind.Face.hit(key.x, key.y, pair = pair))
+                }
+            }
+            assertEquals(0x30, PadKind.Face.hit(.5f, .5f, pair = close))
+            assertEquals(0, PadKind.Face.hit(.5f, .5f, pair = far))
+        }
+    }
+
     @Test fun trimmingEmptySpacePreservesTheOriginalActionHits() {
         for (column in 0 until 100) for (row in 0 until 100) {
             val x = (column + .5f) / 100

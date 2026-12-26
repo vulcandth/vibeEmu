@@ -5,6 +5,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.platform.LocalDensity
@@ -49,14 +50,26 @@ class CompactWindowTest {
 
     @Test fun arrangementKeepsLargeLabelsAndTheApplyButtonReachable() {
         var applied = false
+        val selected = mutableStateOf(TouchGroup.FastForward)
+        val style = mutableStateOf(TouchStyle())
         window {
-            ArrangeButtons(TouchStyle(), FrameSize(160, 144), TouchGroup.FastForward, {}, { _, _ -> },
+            ArrangeButtons(style.value, FrameSize(160, 144), selected.value, InputAction.A,
+                select = { group, _ -> selected.value = group },
+                edit = { _, layout -> style.value = style.value.copy(portrait = layout) },
                 test = {}, cancel = {}, apply = { applied = true })
         }
         titleFits("Portrait")
         compose.onNodeWithText("Fast-forward").performScrollTo()
         titleFits("Fast-forward")
         compose.onNodeWithText("Near A/B").performScrollTo().assertIsDisplayed()
+        compose.onNodeWithTag("move-Actions").performClick()
+        compose.onNodeWithText("Unlink A/B").performScrollTo()
+        titleFits("Unlink A/B")
+        compose.onNodeWithText("Unlink A/B").performClick()
+        compose.onNodeWithText("Link A/B").performScrollTo()
+        titleFits("Link A/B")
+        compose.onNodeWithText("Reset A/B").performScrollTo()
+        titleFits("Reset A/B")
         compose.onNodeWithText("Apply").performScrollTo().assertIsDisplayed().performClick()
         compose.runOnIdle { assertTrue(applied) }
     }

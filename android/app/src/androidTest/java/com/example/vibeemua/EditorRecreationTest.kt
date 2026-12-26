@@ -52,6 +52,24 @@ class EditorRecreationTest {
         ui.onNodeWithText("Arrange buttons").assertExists()
     }
 
+    @Test fun unlinkedButtonsKeepTheirUnsavedSpacingOnRecreation() = edit("Controls", "Edit controls") { scenario ->
+        ui.onNodeWithText("Arrange buttons").activateEditorControl()
+        ui.onNodeWithTag("move-Actions").performClick()
+        ui.onNodeWithText("Unlink A/B").activateEditorControl()
+        val b = ui.onNodeWithTag("move-B")
+        val before = b.fetchSemanticsNode().boundsInRoot
+        b.performTouchInput { swipe(center, center.copy(y = height * .85f), 230) }
+        val moved = b.fetchSemanticsNode().boundsInRoot
+        org.junit.Assert.assertNotEquals(before, moved)
+        scenario.recreate()
+        b.assertIsSelected()
+        org.junit.Assert.assertEquals(moved, b.fetchSemanticsNode().boundsInRoot)
+        ui.onNodeWithText("Link A/B").assertIsEnabled()
+        ui.onNodeWithText("Cancel").activateEditorControl()
+        ui.onNodeWithText("Arrange buttons").activateEditorControl()
+        ui.onNodeWithTag("move-Actions").assertExists()
+    }
+
     @Test fun enteringFourColorsKeepsEachShadeSeparate() = edit("Video & Colors", "Edit colors") { scenario ->
         val colors = listOf("FE9122", "83CEB2", "1F2233", "02000B")
         for (index in colors.indices) {

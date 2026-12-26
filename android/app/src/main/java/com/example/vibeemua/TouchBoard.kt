@@ -3,6 +3,7 @@ package com.example.vibeemua
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.geometry.Size
+import kotlin.math.roundToInt
 
 /** Keep A and B on one surface so a thumb can still roll through A+B. */
 enum class TouchGroup(val label: String, internal val kind: PadKind?, internal val storageKey: String) {
@@ -16,10 +17,24 @@ enum class TouchGroup(val label: String, internal val kind: PadKind?, internal v
 }
 
 /** Center relative to the available control area, size relative to automatic sizing. */
-data class ButtonPosition(val x: Float, val y: Float, val percent: Int)
+data class ButtonPosition(
+    val x: Float, val y: Float, val percent: Int,
+    val pair: ActionPair = ActionPair.Default,
+)
 
 typealias ButtonLayout = Map<TouchGroup, ButtonPosition>
 internal typealias ButtonBounds = Map<TouchGroup, Rect>
+
+/** The effective pair can differ from the saved one in a narrow window. */
+internal data class ButtonPlacement(val boxes: ButtonBounds, val pair: ActionPair = ActionPair.Default) {
+    private val face get() = boxes.getValue(TouchGroup.Actions)
+    val unit get() = face.width / pair.width
+
+    fun actionCenter(key: InputAction): Offset {
+        val at = pair.keys.first { it.action == key }
+        return face.topLeft + Offset(at.x * face.width, at.y * face.height)
+    }
+}
 
 internal fun TouchStyle.layout(wide: Boolean) = if (wide) landscape else portrait
 
@@ -37,7 +52,7 @@ internal class TouchBoard(
 ) {
     val wide = widePlayer(width, height)
     val game: Rect
-    val defaults: ButtonBounds
+    val defaults: ButtonPlacement
     val regions: List<Rect>
     val speaker: Boolean
     private val mirror = style.mirror
@@ -94,27 +109,28 @@ internal class TouchBoard(
         }
         val actions = if (mirror) left else right
         val trim = actions.height * (1 - ACTION_HEIGHT) / 2
-        defaults = mapOf(
+        defaults = ButtonPlacement(mapOf(
             TouchGroup.DPad to if (mirror) right else left,
             TouchGroup.Actions to actions.copy(top = actions.top + trim, bottom = actions.bottom - trim),
             TouchGroup.StartSelect to menu,
             TouchGroup.FastForward to boost,
-        )
+        ))
     }
 
     private fun normalizedX(x: Float) = if (mirror) 1f - x else x
 
     /** Fast-forward lives in the title bar until moved in portrait. */
-    fun controls(layout: ButtonLayout): ButtonBounds {
-        val buttons = bounds(layout)
-        return if (!wide && buttons[TouchGroup.FastForward] == defaults[TouchGroup.FastForward])
-            buttons - TouchGroup.FastForward else buttons
+    fun controls(layout: ButtonLayout): ButtonPlacement {
+        val buttons = arrange(layout)
+        return if (!wide && buttons.boxes[TouchGroup.FastForward] == defaults.boxes[TouchGroup.FastForward])
+            buttons.copy(boxes = buttons.boxes - TouchGroup.FastForward) else buttons
     }
 
     /** Fit the playable controls in the settings preview. Remove just the
      * LCD between the landscape rails, or the title bar and LCD in portrait. */
-    fun preview(layout: ButtonLayout, viewport: Size): ButtonBounds {
-        val visible = controls(layout)
+    fun preview(layout: ButtonLayout, viewport: Size): ButtonPlacement {
+        val buttons = controls(layout)
+        val visible = buttons.boxes
         val skip = if (wide) game.width else 0f
         val top = visible.values.minOf { it.top }
         val bottom = visible.values.maxOf { it.bottom }
@@ -125,10 +141,10 @@ internal class TouchBoard(
         val spare = (viewport.height - (bottom - top) * zoom).coerceAtLeast(0f)
         val fraction = if (wide) .5f else ((top - controlsTop) / (controlsHeight - (bottom - top)).coerceAtLeast(1f))
         val dy = spare * fraction.coerceIn(0f, 1f) - top * zoom
-        return visible.mapValues { (_, box) ->
+        return buttons.copy(boxes = visible.mapValues { (_, box) ->
             val x = if (wide && box.center.x > width / 2) box.left - skip else box.left
             Rect(Offset(dx + x * zoom, dy + box.top * zoom), box.size * zoom)
-        }
+        })
     }
 
     // Split the usable area into free rectangles. They may overlap each other,
@@ -149,21 +165,25 @@ internal class TouchBoard(
         return free
     }
 
-    private fun capacity(group: TouchGroup, free: List<Rect>): Int {
-        val base = defaults.getValue(group)
-        return free.maxOfOrNull { area ->
+    private fun baseSize(group: TouchGroup, pair: ActionPair): Size =
+        if (group == TouchGroup.Actions) Size(pair.width, pair.height) * defaults.unit
+        else defaults.boxes.getValue(group).size
+
+    private fun capacity(base: Size, free: List<Rect>): Int =
+        free.maxOfOrNull { area ->
             (minOf(area.width / base.width, area.height / base.height) * 100 + .001f).toInt()
         } ?: 0
-    }
 
-    fun sizes(group: TouchGroup, others: ButtonBounds): IntRange {
+    fun sizes(group: TouchGroup, buttons: ButtonPlacement): IntRange {
         val range = group.sizes
-        return range.first..capacity(group, vacancies(group, others)).coerceIn(range)
+        val max = capacity(baseSize(group, buttons.pair), vacancies(group, buttons.boxes))
+        return range.first..max.coerceIn(range)
     }
 
     /** Prefer the Select/Start row on a phone, or the gap under A/B on
      * a side rail. Keep the shortcut on the same side as the action pad. */
-    fun nearActions(layout: ButtonLayout, bounds: ButtonBounds): ButtonLayout {
+    fun nearActions(layout: ButtonLayout, buttons: ButtonPlacement): ButtonLayout {
+        val bounds = buttons.boxes
         val face = bounds.getValue(TouchGroup.Actions)
         val button = bounds.getValue(TouchGroup.FastForward)
         val menu = bounds.getValue(TouchGroup.StartSelect)
@@ -180,14 +200,15 @@ internal class TouchBoard(
             aboveMenu -> minOf((face.bottom + menu.top) / 2, below + 24f)
             else -> below + 6f
         }
-        return place(layout, bounds, TouchGroup.FastForward, Offset(x, y))
+        return place(layout, buttons, TouchGroup.FastForward, Offset(x, y))
     }
 
-    private fun fit(group: TouchGroup, center: Offset, scale: Int, others: ButtonBounds): Rect? {
+    private fun fit(group: TouchGroup, center: Offset, scale: Int, others: ButtonBounds, pair: ActionPair): Rect? {
         val free = vacancies(group, others)
-        val percent = minOf(scale, capacity(group, free))
+        val base = baseSize(group, pair)
+        val percent = minOf(scale, capacity(base, free))
         if (percent < group.sizes.first) return null
-        val size = defaults.getValue(group).size * (percent / 100f)
+        val size = base * (percent / 100f)
         return free.mapNotNull { it.closest(size, center) }
             .minByOrNull { (it.center - center).getDistanceSquared() }
     }
@@ -199,39 +220,88 @@ internal class TouchBoard(
         return Rect(Offset(x, y), size)
     }
 
+    private fun position(center: Offset, scale: Int, pair: ActionPair) = ButtonPosition(
+        normalizedX(center.x / width), (center.y - controlsTop) / controlsHeight, scale, pair,
+    )
+
+    /** Linking changes only the drag handles, even when the pair was
+     * temporarily fitted to a smaller window. */
+    fun toggleLink(layout: ButtonLayout): ButtonLayout {
+        val group = TouchGroup.Actions
+        val automatic = position(defaults.boxes.getValue(group).center, 100, ActionPair.Default)
+        val pos = layout[group] ?: automatic
+        val next = pos.copy(pair = pos.pair.copy(linked = !pos.pair.linked))
+        return if (next == automatic) layout - group else layout + (group to next)
+    }
+
+    /** Hold the other key still. Both keys must fit in one free rectangle
+     * so the shared touch surface never intercepts presses on other pads. */
+    fun moveAction(layout: ButtonLayout, buttons: ButtonPlacement, key: InputAction, target: Offset): ButtonLayout {
+        if (buttons.pair.linked) return layout
+        val group = TouchGroup.Actions
+        val unit = buttons.unit
+        val fixed = buttons.actionCenter(if (key == InputAction.A) InputAction.B else InputAction.A)
+        val size = ActionPair.buttonSize * unit
+        // Allow a straight drag to level the buttons. Slide around the
+        // stationary rim instead of sticking when the caps would touch.
+        val gap = ActionPair.MIN_GAP * unit
+        val direction = target - fixed
+        val distance = direction.getDistance()
+        if (distance < .001f) return layout
+        val wanted = if (distance < gap) fixed + direction * (gap / distance) else target
+        val point = vacancies(group, buttons.boxes).mapNotNull { area ->
+            val anchor = area.closest(size, fixed) ?: return@mapNotNull null
+            if ((anchor.center - fixed).getDistance() > .001f) return@mapNotNull null
+            val candidate = area.closest(size, wanted)?.center ?: return@mapNotNull null
+            candidate.takeIf { (it - fixed).getDistance() >= gap - .001f }
+        }.minByOrNull { (it - target).getDistanceSquared() } ?: return layout
+        val delta = (if (key == InputAction.A) point - fixed else fixed - point) / unit
+        val pair = ActionPair(delta.x, delta.y, linked = false)
+        val scale = (unit / defaults.unit * 100).roundToInt()
+        return layout + (group to position((point + fixed) / 2f, scale, pair))
+    }
+
     /** Resize or drag one item without moving its neighbors. */
-    fun place(layout: ButtonLayout, bounds: ButtonBounds, group: TouchGroup, center: Offset,
+    fun place(layout: ButtonLayout, buttons: ButtonPlacement, group: TouchGroup, center: Offset,
               percent: Int = layout[group]?.percent ?: 100): ButtonLayout {
         if (!wide && group == TouchGroup.FastForward && center.y <= 52f && percent == 100)
             return layout - group
-        val scale = percent.coerceIn(sizes(group, bounds))
-        val box = fit(group, center, scale, bounds) ?: return layout
-        return layout + (group to ButtonPosition(
-            normalizedX(box.center.x / width), (box.center.y - controlsTop) / controlsHeight, scale,
-        ))
+        val scale = percent.coerceIn(sizes(group, buttons))
+        val pair = if (group == TouchGroup.Actions) buttons.pair else ActionPair.Default
+        val box = fit(group, center, scale, buttons.boxes, pair) ?: return layout
+        return layout + (group to position(box.center, scale, pair))
     }
 
-    fun bounds(layout: ButtonLayout): ButtonBounds {
+    fun arrange(layout: ButtonLayout): ButtonPlacement {
         if (layout.isEmpty()) return defaults
-        fun requested(group: TouchGroup, pos: ButtonPosition, obstacles: ButtonBounds) =
-            fit(group, Offset(normalizedX(pos.x) * width, controlsTop + pos.y * controlsHeight),
-                pos.percent, obstacles) ?: defaults.getValue(group)
+        var pair = layout[TouchGroup.Actions]?.pair ?: ActionPair.Default
+        fun requested(group: TouchGroup, pos: ButtonPosition, obstacles: ButtonBounds): Rect {
+            val center = Offset(normalizedX(pos.x) * width, controlsTop + pos.y * controlsHeight)
+            fit(group, center, pos.percent, obstacles, pair)?.let { return it }
+            if (group == TouchGroup.Actions) {
+                // A wide custom pair may not fit in split screen. Use the
+                // original spacing here without rewriting the saved offsets.
+                pair = ActionPair.Default.copy(linked = pair.linked)
+                fit(group, center, pos.percent, obstacles, pair)?.let { return it }
+            }
+            return defaults.boxes.getValue(group)
+        }
 
         // Try the whole arrangement together first. This allows the user to
         // move a pad into a space vacated by another one, in either order.
-        val result = defaults.toMutableMap()
+        val result = defaults.boxes.toMutableMap()
         for ((group, pos) in layout) result[group] = requested(group, pos, emptyMap())
         if (result.none { (a, box) ->
                 result.any { (b, other) -> a != b && box.deflate(.001f).overlaps(other) }
-            }) return result
+            }) return ButtonPlacement(result, pair)
 
         // A shorter window, a new scale or an SGB frame can cause a collision.
         // Start from known working positions, retaining the user's saved layout.
-        result.putAll(defaults)
+        result.putAll(defaults.boxes)
         for (group in TouchGroup.entries) {
             val pos = layout[group] ?: continue
             result[group] = requested(group, pos, result)
         }
-        return result
+        return ButtonPlacement(result, pair)
     }
 }
