@@ -31,9 +31,15 @@ private val directions = listOf(
     KeyPosition(InputAction.Left, .18f, .5f),
     KeyPosition(InputAction.Right, .82f, .5f),
 )
+// The original A/B hit circles span only the middle 77.6% of the square.
+// Keep their centers, radius and overlap while freeing the two unused strips
+// for other controls on short landscape screens.
+private const val ACTION_RADIUS = .273f
+private const val ACTION_OFFSET = .115f
+internal const val ACTION_HEIGHT = 2 * (ACTION_RADIUS + ACTION_OFFSET)
 private val actions = listOf(
-    KeyPosition(InputAction.B, .275f, .615f),
-    KeyPosition(InputAction.A, .725f, .385f),
+    KeyPosition(InputAction.B, .275f, .5f + ACTION_OFFSET / ACTION_HEIGHT),
+    KeyPosition(InputAction.A, .725f, .5f - ACTION_OFFSET / ACTION_HEIGHT),
 )
 private val meta = listOf(
     KeyPosition(InputAction.Select, .25f, .5f),
@@ -77,8 +83,8 @@ internal fun PadKind.hit(x: Float, y: Float, diagonal: Int = DEFAULT_DIAGONAL): 
             var mask = 0
             for (key in actions) {
                 val dx = x - key.x
-                val dy = y - key.y
-                if (dx * dx + dy * dy <= .273f * .273f) mask = mask or key.action.mask
+                val dy = (y - key.y) * ACTION_HEIGHT
+                if (dx * dx + dy * dy <= ACTION_RADIUS * ACTION_RADIUS) mask = mask or key.action.mask
             }
             mask
         }

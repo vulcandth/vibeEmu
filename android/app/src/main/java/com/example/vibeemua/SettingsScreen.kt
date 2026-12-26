@@ -49,6 +49,7 @@ internal fun OptionsScreen(
     onDiscardMachineChanges: () -> Unit = {},
     bootRomFiles: Map<BootRomMode, File> = emptyMap(),
     onImportBootRom: (BootRomMode, ByteArray?) -> Unit = { _, _ -> },
+    playerFrame: FrameSize = FrameSize(160, 144),
 ) {
     var selected by rememberSaveable { mutableStateOf<OptionsPage?>(null) }
     var search by rememberSaveable { mutableStateOf("") }
@@ -104,7 +105,7 @@ internal fun OptionsScreen(
                         if (wide) Text(current.title, style = MaterialTheme.typography.titleLarge)
                         when (current) {
                             OptionsPage.General -> GeneralSettings(options, onOptionsChange)
-                            OptionsPage.Controls -> ControlSettings(options, onOptionsChange, controllerNames)
+                            OptionsPage.Controls -> ControlSettings(options, onOptionsChange, controllerNames, playerFrame)
                             OptionsPage.Video -> VideoSettings(options, onOptionsChange)
                             OptionsPage.Audio -> AudioSettings(options, onOptionsChange)
                             OptionsPage.System -> SystemSettings(options, onOptionsChange, bootRomFiles, onImportBootRom)

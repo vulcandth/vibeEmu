@@ -31,6 +31,20 @@ class EditorRecreationTest {
         ui.onNodeWithText("Test layout").assertExists()
     }
 
+    @Test fun unsavedArrangementSurvivesRecreation() = edit("Controls", "Edit controls") { scenario ->
+        ui.onNodeWithText("Arrange buttons").performScrollTo().performClick()
+        ui.onNodeWithText("Near A/B").performScrollTo().performClick()
+        ui.onNodeWithText("Reset button").assertIsEnabled()
+        val boost = ui.onNodeWithTag("move-FastForward")
+        val position = boost.fetchSemanticsNode().boundsInRoot
+        ui.onNodeWithTag("move-DPad").performClick()
+        scenario.recreate()
+        ui.onNodeWithTag("move-DPad").assertIsSelected()
+        org.junit.Assert.assertEquals(position, boost.fetchSemanticsNode().boundsInRoot)
+        ui.onNodeWithText("Cancel").performScrollTo().performClick()
+        ui.onNodeWithText("Arrange buttons").assertExists()
+    }
+
     @Test fun enteringFourColorsKeepsEachShadeSeparate() = edit("Video & Colors", "Edit colors") { scenario ->
         val colors = listOf("FE9122", "83CEB2", "1F2233", "02000B")
         for (index in colors.indices) {

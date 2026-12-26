@@ -37,6 +37,8 @@ data class TouchStyle(
     val mirror: Boolean = false,
     val haptics: Boolean = true,
     val diagonal: Int = DEFAULT_DIAGONAL,
+    val portrait: ButtonLayout = emptyMap(),
+    val landscape: ButtonLayout = emptyMap(),
 )
 
 @Composable
@@ -120,7 +122,8 @@ internal fun TouchPad(
                 PadKind.Menu -> .5f
             }
             val height = if (menu) h else width
-            val travel = if (held) h * (if (menu) .04f else .018f) else 0.dp
+            val unit = if (menu) h else w
+            val travel = if (held) unit * (if (menu) .04f else .018f) else 0.dp
             Box(Modifier.absoluteOffset(w * key.x - width / 2, h * key.y - height / 2)
                 .size(width, height).semantics(mergeDescendants = true) {
                     role = Role.Button
@@ -141,7 +144,7 @@ internal fun TouchPad(
                     val textSize = with(density) {
                         (if (menu) minOf(14.dp, width * .18f, h * .31f) else w * .146f).toSp()
                     }
-                    Text(key.action.label, Modifier.absoluteOffset(y = travel - h * .016f),
+                    Text(key.action.label, Modifier.absoluteOffset(y = travel - unit * .016f),
                         color = if (menu) Color(0xFFE9F0FF) else Color(0xFF4B112B),
                         fontSize = textSize, lineHeight = textSize * 1.12f,
                         letterSpacing = 0.sp, fontWeight = FontWeight.Bold, maxLines = 1)
@@ -226,10 +229,10 @@ private fun DrawScope.drawCross(mask: Int) {
 }
 
 private fun DrawScope.drawButtons(mask: Int) {
-    val u = size.minDimension
+    val u = size.width
     for (key in PadKind.Face.keys) {
         val down = mask and key.action.mask != 0
-        val at = Offset(key.x * u, key.y * u)
+        val at = Offset(key.x * u, key.y * size.height)
         val cap = at + Offset(0f, u * if (down) .002f else -.016f)
         val r = u * .184f
         val colors = when {

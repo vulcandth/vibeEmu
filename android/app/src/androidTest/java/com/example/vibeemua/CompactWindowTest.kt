@@ -34,17 +34,31 @@ class CompactWindowTest {
         }
     }
 
-    private fun titleFits() {
+    private fun titleFits(text: String = "Cloudrise") {
         val results = mutableListOf<TextLayoutResult>()
-        compose.onNodeWithText("Cloudrise", useUnmergedTree = true)
+        compose.onNodeWithText(text, useUnmergedTree = true)
             .assertIsDisplayed().performSemanticsAction(SemanticsActions.GetTextLayoutResult) { it(results) }
         val title = results.single()
         val details = "size=${title.size} lines=${title.lineCount} width=${title.getLineRight(0)} " +
             "end=${title.getLineEnd(0, visibleEnd = true)} limit=${title.layoutInput.constraints}"
-        assertEquals("A short game name should fit on one line. $details", 1, title.lineCount)
+        assertEquals("$text should fit on one line. $details", 1, title.lineCount)
         assertFalse("The title was ellipsized. $details", title.isLineEllipsized(0))
-        assertEquals("The title was clipped. $details", "Cloudrise".length, title.getLineEnd(0, visibleEnd = true))
+        assertEquals("The title was clipped. $details", text.length, title.getLineEnd(0, visibleEnd = true))
         assertTrue("The title exceeds its layout. $details", title.getLineRight(0) <= title.size.width + 1f)
+    }
+
+    @Test fun arrangementKeepsLargeLabelsAndTheApplyButtonReachable() {
+        var applied = false
+        window {
+            ArrangeButtons(TouchStyle(), FrameSize(160, 144), TouchGroup.FastForward, {}, { _, _ -> },
+                test = {}, cancel = {}, apply = { applied = true })
+        }
+        titleFits("Portrait")
+        compose.onNodeWithText("Fast-forward").performScrollTo()
+        titleFits("Fast-forward")
+        compose.onNodeWithText("Near A/B").performScrollTo().assertIsDisplayed()
+        compose.onNodeWithText("Apply").performScrollTo().assertIsDisplayed().performClick()
+        compose.runOnIdle { assertTrue(applied) }
     }
 
     @Test fun libraryMakesRoomForLargeText() {

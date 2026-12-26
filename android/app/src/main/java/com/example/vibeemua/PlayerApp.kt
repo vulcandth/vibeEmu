@@ -188,6 +188,7 @@ internal fun PlayerApp(
                                 link = LinkControls(link.status, game != null, ready, vm::startLink, vm::disconnectLink),
                                 pendingMachineChanges = vm.machine.pending,
                                 onDiscardMachineChanges = vm::discardSettings,
+                                playerFrame = if (game != null) vm.display.dimensions else FrameSize(160, 144),
                                 bootRomFiles = vm.machine.files,
                                 onImportBootRom = vm::importBoot)
                         }

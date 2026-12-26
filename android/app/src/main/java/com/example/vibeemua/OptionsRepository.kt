@@ -1,6 +1,7 @@
 package com.example.vibeemua
 
 import android.content.Context
+import android.content.SharedPreferences
 import androidx.core.content.edit
 
 data class MobileSettings(
@@ -66,7 +67,39 @@ class OptionsRepository(context: Context) {
         prefs.getInt("${key}_port", defaultPort).takeIf { it in 1..65535 } ?: defaultPort,
     )
 
+    // New keys are optional. Ignore an incomplete or invalid entry without
+    // discarding the other controls or changing anything on disk at startup.
+    private fun buttons(values: Map<String, *>, orientation: String): ButtonLayout = buildMap {
+        for (group in TouchGroup.entries) {
+            val key = "touch_${orientation}_${group.storageKey}"
+            val x = values["${key}_x"] as? Float ?: continue
+            val y = values["${key}_y"] as? Float ?: continue
+            if (x in 0f..1f && y in 0f..1f) {
+                val percent = values["${key}_size"] as? Int ?: 100
+                put(group, ButtonPosition(x, y, percent.coerceIn(group.sizes)))
+            }
+        }
+    }
+
+    private fun SharedPreferences.Editor.buttons(orientation: String, layout: ButtonLayout, old: ButtonLayout?) {
+        for (group in TouchGroup.entries) {
+            val position = layout[group]
+            if (old != null && position == old[group]) continue
+            val key = "touch_${orientation}_${group.storageKey}"
+            if (position == null) {
+                remove("${key}_x")
+                remove("${key}_y")
+                remove("${key}_size")
+            } else {
+                putFloat("${key}_x", position.x)
+                putFloat("${key}_y", position.y)
+                putInt("${key}_size", position.percent)
+            }
+        }
+    }
+
     fun load(): AppOptions {
+        val values = prefs.all
         val modeId = prefs.getInt("emulation_mode", EmulationMode.Auto.nativeId)
         val serialOrdinal = prefs.getInt("serial_peripheral", SerialPeripheral.None.ordinal)
         return AppOptions(
@@ -115,18 +148,40 @@ class OptionsRepository(context: Context) {
                 height = prefs.getInt("touch_height", 0).coerceIn(-100, 100),
                 mirror = prefs.getBoolean("touch_mirror", false),
                 haptics = prefs.getBoolean("touch_haptics", true),
-                diagonal = prefs.getInt("touch_diagonal", DEFAULT_DIAGONAL).coerceIn(diagonalWidths),
+                diagonal = (values["touch_diagonal"] as? Int ?: DEFAULT_DIAGONAL).coerceIn(diagonalWidths),
+                portrait = buttons(values, "portrait"),
+                landscape = buttons(values, "landscape"),
             ),
         )
     }
 
-    fun save(options: AppOptions) {
+    fun save(options: AppOptions, previous: AppOptions? = null) {
         prefs.edit {
+            // A touch-only edit must not rewrite unrelated preferences.
+            // Likewise an unrelated change leaves saved arrangements intact.
+            val touch = options.touch
+            val old = previous?.touch
+            if (touch != old) {
+                if (touch.size != old?.size) putInt("touch_size", touch.size)
+                if (touch.opacity != old?.opacity) putInt("touch_opacity", touch.opacity)
+                if (touch.height != old?.height) putInt("touch_height", touch.height)
+                if (touch.mirror != old?.mirror) putBoolean("touch_mirror", touch.mirror)
+                if (touch.haptics != old?.haptics) putBoolean("touch_haptics", touch.haptics)
+                if (touch.diagonal != old?.diagonal) putInt("touch_diagonal", touch.diagonal.coerceIn(diagonalWidths))
+                buttons("portrait", touch.portrait, old?.portrait)
+                buttons("landscape", touch.landscape, old?.landscape)
+            }
+            if (options.showTouch != previous?.showTouch) putBoolean("touch_enabled", options.showTouch)
+            if (options.hideTouchWithController != previous?.hideTouchWithController)
+                putBoolean("hide_touch_with_controller", options.hideTouchWithController)
+            val controlsOnly = previous?.copy(
+                touch = touch, showTouch = options.showTouch, hideTouchWithController = options.hideTouchWithController,
+            )
+            if (options == controlsOnly) return@edit
             putBoolean("sound_enabled", options.soundEnabled)
             putInt("volume", options.volume.coerceIn(0, 100))
             putBoolean("mono", options.mono)
             putInt("speed_percent", options.speedPercent.coerceIn(1, 400))
-            putBoolean("hide_touch_with_controller", options.hideTouchWithController)
             putInt("emulation_mode", options.emulationMode.nativeId)
             putInt("dmg_revision", options.revisions.dmg)
             putInt("cgb_revision", options.revisions.cgb)
@@ -152,13 +207,6 @@ class OptionsRepository(context: Context) {
             putBoolean("immersive", options.immersive)
             putBoolean("speed_readout", options.showSpeed)
             putInt("fast_forward", options.fastForward)
-            putBoolean("touch_enabled", options.showTouch)
-            putInt("touch_size", options.touch.size)
-            putInt("touch_opacity", options.touch.opacity)
-            putInt("touch_height", options.touch.height)
-            putBoolean("touch_mirror", options.touch.mirror)
-            putBoolean("touch_haptics", options.touch.haptics)
-            putInt("touch_diagonal", options.touch.diagonal.coerceIn(diagonalWidths))
             BootRomMode.entries.forEach { putBoolean(it.preferenceKey, it in options.enabledBootRoms) }
         }
     }

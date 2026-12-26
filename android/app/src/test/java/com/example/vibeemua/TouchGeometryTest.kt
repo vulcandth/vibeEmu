@@ -36,6 +36,18 @@ class TouchGeometryTest {
         assertEquals(1, playableMask(13))
     }
 
+    @Test fun trimmingEmptySpacePreservesTheOriginalActionHits() {
+        for (column in 0 until 100) for (row in 0 until 100) {
+            val x = (column + .5f) / 100
+            val y = (row + .5f) / 100
+            fun circle(cx: Float, cy: Float) = (x - cx) * (x - cx) + (y - cy) * (y - cy) <= .273f * .273f
+            val a = if (circle(.725f, .385f)) 0x10 else 0
+            val b = if (circle(.275f, .615f)) 0x20 else 0
+            val local = (y - .5f) / ACTION_HEIGHT + .5f
+            assertEquals("At $x, $y", a or b, PadKind.Face.hit(x, local))
+        }
+    }
+
     @Test fun diagonalWidthsMatchThePaintedSectorsInEveryQuadrant() {
         // Half-degree samples avoid ambiguous points exactly on a boundary.
         for (width in diagonalWidths) {

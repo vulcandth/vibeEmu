@@ -41,13 +41,15 @@ internal val itemShape = RoundedCornerShape(13.dp)
 internal fun EditorWindow(
     close: () -> Unit,
     color: Color = MaterialTheme.colorScheme.background,
+    immersive: Boolean = false,
     content: @Composable BoxScope.() -> Unit,
 ) {
     Dialog(onDismissRequest = close, properties = DialogProperties(
         usePlatformDefaultWidth = false, decorFitsSystemWindows = false,
     )) {
-        PlayerBars(background = color)
-        Box(Modifier.fillMaxSize().background(color).windowInsetsPadding(WindowInsets.safeDrawing),
+        PlayerBars(immersive = immersive, background = color)
+        val insets = if (immersive) WindowInsets.displayCutout else WindowInsets.safeDrawing
+        Box(Modifier.fillMaxSize().background(color).windowInsetsPadding(insets),
             contentAlignment = Alignment.TopCenter, content = content)
     }
 }
