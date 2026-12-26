@@ -1,11 +1,18 @@
 package com.example.vibeemua
 
+import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.test.*
 import androidx.compose.ui.test.junit4.createEmptyComposeRule
 import androidx.lifecycle.ViewModelProvider
 import androidx.test.core.app.ActivityScenario
 import org.junit.Rule
 import org.junit.Test
+
+// Keyboard and system bar transitions move editor controls between pointer
+// down and up. For state and gallery checks activate the visible control
+// directly. The gesture tests still send real pointer events.
+internal fun SemanticsNodeInteraction.activateEditorControl() =
+    performScrollTo().assertIsDisplayed().assertIsEnabled().performSemanticsAction(SemanticsActions.OnClick)
 
 /** Recreate the host while an editor is open, as Android can do on rotation. */
 class EditorRecreationTest {
@@ -33,7 +40,7 @@ class EditorRecreationTest {
 
     @Test fun unsavedArrangementSurvivesRecreation() = edit("Controls", "Edit controls") { scenario ->
         ui.onNodeWithText("Arrange buttons").performScrollTo().performClick()
-        ui.onNodeWithText("Near A/B").performScrollTo().performClick()
+        ui.onNodeWithText("Near A/B").activateEditorControl()
         ui.onNodeWithText("Reset button").assertIsEnabled()
         val boost = ui.onNodeWithTag("move-FastForward")
         val position = boost.fetchSemanticsNode().boundsInRoot
@@ -49,19 +56,19 @@ class EditorRecreationTest {
         val colors = listOf("FE9122", "83CEB2", "1F2233", "02000B")
         for (index in colors.indices) {
             val button = ui.onNodeWithTag("shade-$index")
-            button.performClick().assertIsSelected()
+            button.activateEditorControl().assertIsSelected()
             ui.onNodeWithTag("shade-hex").performTextReplacement("#" + colors[index])
             button.assertContentDescriptionEquals("Shade ${index + 1}, #${colors[index]}")
         }
         scenario.recreate()
         for (index in colors.indices.reversed()) {
-            ui.onNodeWithTag("shade-$index").performClick().assertIsSelected()
+            ui.onNodeWithTag("shade-$index").activateEditorControl().assertIsSelected()
             ui.onNodeWithTag("shade-hex").assertTextContains(colors[index])
         }
     }
 
     @Test fun unfinishedHexValueSurvivesRecreation() = edit("Video & Colors", "Edit colors") { scenario ->
-        ui.onNodeWithTag("shade-2").performClick()
+        ui.onNodeWithTag("shade-2").activateEditorControl().assertIsSelected()
         ui.onNodeWithTag("shade-hex").performTextReplacement("AB0")
         ui.onNodeWithText("Apply").assertIsNotEnabled()
         scenario.recreate()

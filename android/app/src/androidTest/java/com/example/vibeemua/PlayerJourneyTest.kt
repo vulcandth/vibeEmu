@@ -349,6 +349,15 @@ class PlayerJourneyTest {
         tap("Edit controls")
         await(hasText("Test layout"))
         capture("controls")
+        tap("Arrange buttons")
+        await(hasText("Near A/B") and isEnabled())
+        ui.onNodeWithText("Near A/B").activateEditorControl()
+        await(hasText("Reset button") and isEnabled())
+        val boost = ui.onNodeWithTag("move-FastForward").fetchSemanticsNode().boundsInRoot
+        val actions = ui.onNodeWithTag("move-Actions").fetchSemanticsNode().boundsInRoot
+        assertTrue("Fast-forward should move beside the action buttons", boost.top >= actions.bottom - 1f)
+        capture("arrange")
+        tap("Cancel")
         instrumentation.sendKeyDownUpSync(KeyEvent.KEYCODE_BACK)
         ui.waitUntil(15_000) {
             ui.onAllNodesWithText("Test layout").fetchSemanticsNodes(atLeastOneRootRequired = false).isEmpty()
