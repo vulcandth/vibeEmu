@@ -96,10 +96,12 @@ def check_tour(documents):
     guide = documents["android/index.html"]
     assert "verify-the-player" not in guide.ids
     assert {"your-library", "play-and-pause", "set-up-your-controls"} <= guide.ids
-    for editor in ("controls", "palette"):
+    for editor in ("controls", "arrange", "palette"):
         width, height = guide.photos[f"../screens/android-tablet-{editor}.png"]
         assert width > height >= 480
-    assert all(f"../screens/{name}.png" in guide.photos for name, _, _ in TOUR["Android"])
+    phone_shots = {name for name, _, _ in TOUR["Android"]}
+    assert {"android-controls", "android-arrange", "android-unlink"} <= phone_shots
+    assert all(f"../screens/{name}.png" in guide.photos for name in phone_shots)
     for page, cable, room in (("android", "android-cable", "android-room"), ("technical", "link-cable", "four-player")):
         doc = documents[f"{page}/index.html"]
         for anchor, image in (("network-link-cable", cable), ("four-player-adapter", room)):

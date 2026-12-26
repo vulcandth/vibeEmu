@@ -6,7 +6,7 @@ REPO = "https://github.com/vulcandth/vibeEmu"
 WEB = "https://vulcandth.github.io/vibeEmu/"
 DISCORD = "https://discord.gg/nPUXg3PdcX"
 BUILD = REPO + "/blob/main/BUILD.md"
-PREVIEW_TAG = "app-v0.0.1-preview.3"
+PREVIEW_TAG = "app-v0.0.1-preview.4"
 PREVIEW_LABEL = "Preview " + PREVIEW_TAG.rsplit(".", 1)[1]
 PREVIEW = REPO + "/releases/tag/" + PREVIEW_TAG
 ARTIFACTS = REPO + "/releases/download/" + PREVIEW_TAG + "/"
@@ -25,7 +25,7 @@ PACKAGES = (
                ("ARM64 tar.gz", "vibeEmu-linux-aarch64-unknown-linux-gnu.tar.gz")),
      'Built for Ubuntu 24.04. Install the DEB or extract the portable archive.'),
     ("Android", (("APK", "vibeEmu-android-preview.apk"),),
-     'Requires Android 7.0 or later. Open the APK on your phone or tablet.'),
+     'Requires Android 7.0 or later. To keep your games and saves, install the APK over the existing preview.'),
 )
 COMMAND = "cargo run --release -p vibe-emu-ui"
 
@@ -111,7 +111,9 @@ TOUR = {
     "Android": [
         ("android-play", "Portrait", "Cloudrise above the direction pad and face buttons on Android"),
         ("android-held", "Multitouch", "Up, right, A and B pressed together in Cloudrise"),
-        ("android-controls", "Layout", "Previewing the size and position of the Android controls"),
+        ("android-arrange", "Layout", "Fast-forward beside Start in the Android layout editor"),
+        ("android-unlink", "A and B", "Separate drag handles on A and B with A selected"),
+        ("android-controls", "D-pad", "The highlighted corners show where a diagonal press begins"),
         ("android-settings", "Settings", "The Android player’s searchable settings"),
         ("android-palette", "Colors", "Previewing four sunset shades on the lighthouse and balloon in Cloudrise"),
         ("android-hardware", "Hardware", "Game Boy and Game Boy Color revisions and startup options"),
@@ -135,7 +137,7 @@ NOTES = {
     ),
     "android-held": (
         "Multitouch controls",
-        "Hold a diagonal on the D-pad, or slide your thumb between A and B to press both.",
+        "Hold a direction with one thumb and press A and B with the other. You can also use two fingers.",
         "Touch controls", "android/#play-and-pause",
     ),
     "android-play+android-held": (
@@ -143,9 +145,24 @@ NOTES = {
         "Hold a diagonal and both action buttons together. Rotate the phone to move the controls beside the game.",
         "Play on Android", "android/#play-and-pause",
     ),
+    "android-arrange": (
+        "Move fast-forward",
+        "Drag fast-forward within thumb reach, or tap Near A/B to place it beside the action buttons.",
+        "Arrange buttons", "android/#set-up-your-controls",
+    ),
+    "android-unlink": (
+        "Adjust the angle of A and B",
+        "Tap either button and choose Unlink A/B. Drag the buttons apart or together. Link them again to move them as a pair.",
+        "Arrange buttons", "android/#set-up-your-controls",
+    ),
+    "android-arrange+android-unlink": (
+        "Arrange the buttons",
+        "Move fast-forward next to Start or change the angle between A and B. Portrait and landscape have separate layouts.",
+        "Customize touch controls", "android/#set-up-your-controls",
+    ),
     "android-controls": (
-        "Button layout",
-        "Preview changes to button size, height, opacity and placement.",
+        "D-pad diagonals",
+        "Narrow the highlighted corners to reduce accidental diagonals. Choose Four-way for games that only use four directions.",
         "Customize touch controls", "android/#set-up-your-controls",
     ),
     "android-settings": (
@@ -154,8 +171,8 @@ NOTES = {
         "Android guide", "android/",
     ),
     "android-controls+android-settings": (
-        "Touch and gamepad settings",
-        "Move the touch controls, remap a gamepad or hide the buttons when a controller connects.",
+        "D-pad and gamepad settings",
+        "Adjust the D-pad’s diagonal zones, remap a gamepad or hide the touch controls when a controller connects.",
         "Set up your controls", "android/#set-up-your-controls",
     ),
     "android-palette": (

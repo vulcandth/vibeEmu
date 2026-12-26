@@ -285,7 +285,8 @@ aside nav a[aria-current] { background: var(--tint); color: #493675; font-weight
 .text .photo img { max-height: 650px; width: auto }
 .phone-shots { display: flex; gap: 1rem; overflow-x: auto; scroll-snap-type: x proximity; padding: 1rem 8px; scroll-padding-inline: 8px }
 .phone-shots figure { flex: 1 0 min(68%, 190px); max-width: 245px; margin: 0; scroll-snap-align: start }
-.phone-shots figure:only-child { margin-inline: auto }
+.phone-shots figure:first-child { margin-inline-start: auto }
+.phone-shots figure:last-child { margin-inline-end: auto }
 .phone-shots .photo { margin: 0 auto; box-shadow: 0 3px 12px -5px #36245455,0 0 0 1px #29233e24 }
 .phone-shots figcaption { font-size: .94rem; text-align: center; color: var(--body); margin-top: .45rem; font-weight: 620 }
 code { font: .87em/1.5 ui-monospace, "Cascadia Code", "SFMono-Regular", Consolas, monospace }

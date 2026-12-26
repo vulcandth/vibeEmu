@@ -110,14 +110,34 @@ On macOS, use the system menu bar.
 
 In portrait orientation, the controls sit below the picture.
 In landscape orientation, they sit on each side.
-Slide across the direction pad to move diagonally.
-To press A and B together, use two fingers or slide between the buttons.
+To press A and B together, use two fingers. With the default spacing,
+you can also roll your thumb from B to A.
 
-1. Tap **Settings → Controls → Edit controls**.
-2. Adjust the size, position, opacity, handedness or vibration.
-3. Tap **Test layout** to try the controls without a game.
+Open **Settings → Controls → Edit controls**.
 
-**Restore defaults** resets the layout.
+#### Move and resize buttons
+
+1. Tap **Arrange buttons**.
+2. Drag a control into position. Use the slider to change its size.
+   To move fast-forward next to the action buttons, select it and tap **Near A/B**.
+3. To change the spacing of A and B, tap either button, then **Unlink A/B**.
+   Drag each button separately. **Link A/B** keeps the new angle and spacing.
+4. Rotate the device to edit the other layout.
+5. Tap **Test layout** to try both layouts without affecting a game.
+   Tap **Done testing** to return.
+6. Tap **Apply** to save both layouts or **Cancel** to discard the changes.
+
+**Reset layout** resets only the current orientation. **Restore defaults**
+in **Edit controls** resets both layouts and all touch settings.
+
+#### Adjust diagonal input
+
+Each highlighted corner of the D-pad accepts two directions at once.
+The default angle is 45°. If you make diagonal moves by accident, try 20°.
+To disable diagonals, drag **D-pad diagonals** to **Four-way**.
+Slide a thumb around the preview to check which arrows light up.
+
+This setting affects only the touchscreen.
 If you use a controller, clear **Hide with a gamepad** to keep the touch controls visible.
 
 ### Android keyboard and gamepad
