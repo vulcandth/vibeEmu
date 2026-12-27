@@ -61,6 +61,33 @@ fn a_normal_halt_and_cb_prefix_are_not_source_breakpoints_or_halt_bugs() {
 }
 
 #[test]
+fn a_pending_interrupt_wakes_halt_with_ime_clear_without_skipping_a_marker() {
+    // DI; HALT; LD B,B; INC B. The interrupt arrives during HALT.
+    for check_bus in [false, true] {
+        let mut gb = machine(&[0xf3, 0x76, 0x40, 0x04]);
+        let mut rules = vec![(HaltBug, 1), (SourceBreakpoint, 2)];
+        if check_bus {
+            rules.push((EchoRam, 3));
+        }
+        gb.set_exception_watchpoints(rules);
+        gb.edit().write(0xff0f, 0).unwrap();
+        gb.edit().write(0xffff, 1).unwrap();
+        assert_eq!(gb.run_for_dots(512).stop, RunStop::Budget);
+        let asleep = gb.inspect().cpu();
+        assert!(asleep.halted);
+        gb.edit().write(0xff0f, 1).unwrap();
+        let marker = hit(&mut gb);
+        assert_eq!((marker.id, marker.pc), (2, Some(0x102)));
+        let awake = gb.inspect().cpu();
+        assert!(!awake.halted);
+        assert_eq!((awake.pc, awake.sp, awake.b), (0x103, asleep.sp, asleep.b));
+        assert_eq!(gb.inspect().peek(0xff0f) & 1, 1);
+        assert_eq!(gb.run_for_dots(4).stop, RunStop::Budget);
+        assert_eq!(gb.inspect().cpu().b, asleep.b.wrapping_add(1));
+    }
+}
+
+#[test]
 fn changing_rules_during_play_takes_effect_at_the_next_run_boundary() {
     // LD B,B / LD B,B / LD [E000],A / LD B,B / LD B,B / LD B,B
     let mut gb = machine(&[0x40, 0x40, 0xea, 0, 0xe0, 0x40, 0x40, 0x40]);

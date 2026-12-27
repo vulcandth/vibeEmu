@@ -738,12 +738,19 @@ impl Cpu {
         }
     }
 
+    #[inline(always)]
     fn handle_interrupts<const OBSERVE: u8>(&mut self, mmu: &mut crate::mmu::Mmu) {
-        let pending = (mmu.if_reg & mmu.ie_reg) & 0x1F;
-        if pending == 0 {
-            return;
+        // Most instructions have nothing to dispatch. A pending interrupt can
+        // wake HALT even with IME clear. Keep the stack and vector work out of
+        // the instruction loop in every hook configuration.
+        let pending = (mmu.if_reg & mmu.ie_reg) & 0x1f;
+        if pending != 0 && (self.ime || self.halted) {
+            self.dispatch_interrupt::<OBSERVE>(mmu, pending);
         }
+    }
 
+    #[inline(never)]
+    fn dispatch_interrupt<const OBSERVE: u8>(&mut self, mmu: &mut crate::mmu::Mmu, pending: u8) {
         if self.ime {
             let (initial_bit, _) = Self::next_interrupt(pending);
             let mut return_pc = self.pc;
