@@ -59,6 +59,8 @@
 <li class="level-3"><a href="#screenshots">Screenshots</a></li>
 <li class="level-2"><a href="#save-files">Save files</a></li>
 <li class="level-3"><a href="#transfer-a-battery-save">Transfer a battery save</a></li>
+<li class="level-3"><a href="#update-a-rom-and-its-save">Update a ROM and its save</a></li>
+<li class="level-3"><a href="#android-sessions">Android sessions</a></li>
 <li class="level-3"><a href="#cartridge-clocks">Cartridge clocks</a></li>
 <li class="level-3"><a href="#save-states">Save states</a></li>
 <li class="level-3"><a href="#state-selection">State selection</a></li>
@@ -157,6 +159,7 @@ To remove the player, use <strong>Installed apps</strong>.
 On macOS, move the app to the Trash.
 On Linux, use the package manager to remove <code>vibeemu</code>.</p>
 <h3 id="check-for-updates">Check for updates<a class="permalink" href="#check-for-updates" aria-label="Link to Check for updates">#</a></h3>
+<p><strong>Desktop</strong></p>
 <ol>
 <li>On Windows or Linux, select <strong>Help → Check for updates</strong>.
    On macOS, select <strong>vibeEmu → Check for Updates</strong>.</li>
@@ -169,16 +172,30 @@ On Linux, use the package manager to remove <code>vibeemu</code>.</p>
 It sends no game or account data with the request.
 Preview and development builds include prereleases by default.
 A source build shows the latest published version without comparing it to your source code.</p>
+<p><strong>Android</strong></p>
+<p>By default, the app checks GitHub when you open the library, at most once every 24 hours.
+The request contains no game, save or account data.
+Tap the notice to open the release page, or dismiss it to skip that version.
+The app does not install updates.</p>
+<p>Open <strong>Help and about</strong> to turn off <strong>Check daily</strong>.
+You can still tap <strong>Check for updates</strong>.</p>
+<p><strong>Caution.</strong> Uninstalling the app removes the library and its saves.
+Install the new APK over the existing app.
+If Android asks you to uninstall first, stop and check the <a href="../android/#updates">update instructions</a>.</p>
 <h3 id="open-a-rom">Open a ROM<a class="permalink" href="#open-a-rom" aria-label="Link to Open a ROM">#</a></h3>
 <p><strong>Desktop.</strong> Select <strong>File → Open ROM</strong> or drag the file into the player.
 To keep a game in the recent list, select <strong>File → Recent ROMs → Pin ROM</strong>.
 Use <strong>File → Reload ROM</strong> after you rebuild a game.</p>
-<p><strong>Android.</strong> Tap <strong>Add game</strong> in the library.
-Select a file and enter a name.
-The app keeps a private copy for this library entry.</p>
+<p><strong>Android.</strong> Open the file in your file manager and select <strong>vibeEmu</strong>.
+For a new game, check the name and tap <strong>Add and play</strong>.
+If your file manager does not list vibeEmu, tap <strong>Add game</strong> in the library.</p>
+<p>The app keeps a private copy.
+Opening the same ROM again selects the matching entry, even if the filename changed.
+If there are several matches, select a playthrough.
+Disconnect a link before you open another game.</p>
 <h3 id="android-library">Android library<a class="permalink" href="#android-library" aria-label="Link to Android library">#</a></h3>
-<p>Each library entry has its own name, battery save, save states and last picture.
-You can add the same file twice for two separate games.</p>
+<p>Each library entry has its own name, in-game save, manual states and <a href="#android-sessions">automatic session</a>.
+Use <strong>Add game</strong> to keep two playthroughs of the same ROM.</p>
 <div class="table" role="region" aria-label="Reference table" tabindex="0"><table>
 <thead>
 <tr>
@@ -203,13 +220,30 @@ You can add the same file twice for two separate games.</p>
 <td><strong>⋮ → Game details</strong></td>
 <td>Opens the file and save controls for this copy.</td>
 </tr>
+<tr>
+<td><strong>Play</strong></td>
+<td>Starts the game with the current in-game save.</td>
+</tr>
+<tr>
+<td><strong>Resume</strong></td>
+<td>Continues the last session.</td>
+</tr>
+<tr>
+<td><strong>Start from title screen</strong></td>
+<td>Ends the session and starts the game with its in-game save.</td>
+</tr>
+<tr>
+<td><strong>Load save state…</strong></td>
+<td>Opens the manual slots for this ROM.</td>
+</tr>
 </tbody>
 </table></div>
 <p><strong>Caution.</strong> <strong>Remove game</strong> deletes this copy and its saves.
 <a href="#transfer-a-battery-save">Export your progress</a> first.</p>
-<p>To install a new build of a game, use <strong>Replace ROM</strong> in <strong>Game details</strong>.
-The battery save stays with the entry.
-If the ROM bytes change, the old save states cannot load.</p>
+<p>Opening a changed ROM from a file manager creates a new entry.
+Use <strong>Replace ROM</strong> in <strong>Game details</strong> to keep the current in-game save.
+This ends the automatic session. Manual states stay with their ROM version.
+Some games also require a <a href="#update-a-rom-and-its-save">save patch</a>.</p>
 <h3 id="desktop-controls">Desktop controls<a class="permalink" href="#desktop-controls" aria-label="Link to Desktop controls">#</a></h3>
 <p>Use <strong>Command</strong> in place of <strong>Ctrl</strong> on macOS unless the table gives a separate shortcut.</p>
 <div class="table" role="region" aria-label="Reference table" tabindex="0"><table>
@@ -294,21 +328,84 @@ On macOS, use the system menu bar.</p>
 In landscape orientation, they sit on each side.
 To press A and B together, use two fingers. With the default spacing,
 you can also roll your thumb from B to A.</p>
-<p>Open <strong>Settings → Controls → Edit controls</strong>.</p>
+<p>Open <strong>Settings → Controls</strong> to set haptic feedback or adjust the D-pad.
+Tap <strong>Edit layout</strong> to change the buttons and game picture.</p>
 <h4 id="move-and-resize-buttons">Move and resize buttons</h4>
 <ol>
-<li>Tap <strong>Arrange buttons</strong>.</li>
-<li>Drag a control into position. Use the slider to change its size.
-   To move fast-forward next to the action buttons, select it and tap <strong>Near A/B</strong>.</li>
-<li>To change the spacing of A and B, tap either button, then <strong>Unlink A/B</strong>.
-   Drag each button separately. <strong>Link A/B</strong> keeps the new angle and spacing.</li>
-<li>Rotate the device to edit the other layout.</li>
-<li>Tap <strong>Test layout</strong> to try both layouts without affecting a game.
-   Tap <strong>Done testing</strong> to return.</li>
-<li>Tap <strong>Apply</strong> to save both layouts or <strong>Cancel</strong> to discard the changes.</li>
+<li>Drag a button or the game picture into position.</li>
+<li>Adjust <strong>Size</strong> or <strong>Opacity</strong> for the selected button.</li>
+<li>Tap the triangle to test the layout with a sample picture.</li>
+<li>Tap <strong>Done testing</strong> to return to the editor.</li>
+<li>Rotate the device to edit the other orientation.</li>
+<li>Tap <strong>✓</strong> to apply both layouts or <strong>×</strong> to discard the changes.</li>
 </ol>
-<p><strong>Reset layout</strong> resets only the current orientation. <strong>Restore defaults</strong>
-in <strong>Edit controls</strong> resets both layouts and all touch settings.</p>
+<p>To reach fast-forward with your thumb, drag it down from the top of the screen.
+To put a button on the picture, select the picture and enable <strong>Allow buttons over screen</strong>.
+The pause button stays in place.</p>
+<div class="table" role="region" aria-label="Reference table" tabindex="0"><table>
+<thead>
+<tr>
+<th>Control</th>
+<th>Function</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><strong>Snap to grid</strong></td>
+<td>Aligns button centers to grid points. Turn it off for free movement.</td>
+</tr>
+<tr>
+<td><strong>Select multiple</strong></td>
+<td>Lets you drag several buttons together.</td>
+</tr>
+<tr>
+<td><strong>Group</strong> or <strong>Ungroup</strong></td>
+<td>Keeps the selected buttons together or lets you move them separately.</td>
+</tr>
+<tr>
+<td><strong>Undo</strong> or <strong>Redo</strong></td>
+<td>Reverses or repeats an edit.</td>
+</tr>
+<tr>
+<td><strong>⋮</strong></td>
+<td>Opens layout options. Select <strong>Reset portrait layout</strong> or <strong>Reset landscape layout</strong> to reset that orientation.</td>
+</tr>
+</tbody>
+</table></div>
+<p>Hold a toolbar icon to see its name.
+Tap the control name to select a button that is hard to reach.
+With a keyboard, focus the button and press <strong>Shift</strong> and an arrow key to move it one step.</p>
+<h4 id="add-or-remove-buttons">Add or remove buttons</h4>
+<p>Tap <strong>+</strong> to add a button.
+To remove a button, select it and tap the trash icon.
+You can add it again later.</p>
+<div class="table" role="region" aria-label="Reference table" tabindex="0"><table>
+<thead>
+<tr>
+<th>Button</th>
+<th>Function</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>A, B, Start or Select</td>
+<td>Adds a second copy of the button.</td>
+</tr>
+<tr>
+<td>Turbo A or Turbo B</td>
+<td>Repeats the input while you hold the button.</td>
+</tr>
+<tr>
+<td>Quick save or Quick load</td>
+<td>Uses the same Quick slot as the pause menu.</td>
+</tr>
+</tbody>
+</table></div>
+<p>Select a turbo button and tap <strong>Turbo</strong> to set 2 to 15 presses per second of game time.
+With <strong>Tap to toggle</strong>, tap once to start and again to stop.
+Pausing the game stops turbo.</p>
+<p>The player asks before it loads a state or overwrites an occupied slot.
+Disconnect links and serial accessories before you use these buttons.</p>
 <h4 id="adjust-diagonal-input">Adjust diagonal input</h4>
 <p>Each highlighted corner of the D-pad accepts two directions at once.
 The default angle is 45°. If you make diagonal moves by accident, try 20°.
@@ -360,7 +457,7 @@ Compatible Super Game Boy games can use up to four local controllers.</p>
 <h3 id="pause-and-speed">Pause and speed<a class="permalink" href="#pause-and-speed" aria-label="Link to Pause and speed">#</a></h3>
 <p>Desktop <strong>P</strong> and Android <strong>Pause</strong> stop the game.
 On Android, opening a menu or switching apps also pauses the game.
-Use <strong>Resume</strong> to continue. <strong>Return to library</strong> writes the battery save and closes the game.</p>
+Use <strong>Resume</strong> to continue. <strong>Return to library</strong> writes the battery save and normally <a href="#android-sessions">saves your session</a>.</p>
 <p>Use <strong>Settings → General</strong> to set normal speed and fast-forward speed separately.
 On desktop, fast-forward starts at twice normal speed.
 You can set a limit up to 10× or select <strong>Unlimited</strong>.
@@ -601,17 +698,75 @@ Keep a copy of the destination save before you replace it.</p>
 <p>For <code>adventure.gbc</code>, use <code>adventure.sav</code>.
 A separate clock file uses <code>adventure.rtc</code>.</p>
 <p><strong>Android</strong></p>
+<p>The exported <code>.sav</code> contains the data the game reads at startup.
+For example, you can save in a town and walk to a cave.
+<strong>Resume</strong> takes you to the cave. The exported save still starts in town.
+To include the cave, use the game's Save command there before you export.</p>
 <ol>
-<li>Save in the game.</li>
+<li>Save in the game on the source device.</li>
 <li>Tap <strong>Pause → Return to library</strong>.</li>
-<li>Open <strong>⋮ → Game details</strong>.</li>
-<li>To send a save to another device, tap <strong>Export .sav</strong>.</li>
-<li>To receive a save, tap <strong>Import .sav</strong>.</li>
-<li>Select the file.</li>
-<li>If the app offers a saved state, tap <strong>Start without loading</strong>.</li>
+<li>Tap <strong>⋮</strong> beside the game.</li>
+<li>Select <strong>Export in-game save (.sav)</strong>.</li>
+<li>Save the file where the other device can read it.</li>
+<li>On the destination device, open <strong>Game details</strong> for the correct copy.</li>
+<li>Tap <strong>Import in-game save (.sav)</strong>.</li>
+<li>Select the file and confirm the import.</li>
+<li>Tap <strong>Play</strong> and use the game's Continue command.</li>
 </ol>
-<p><strong>Restore previous save</strong> recovers the battery file from before the last import.
-If a game has no battery data or backup, the save controls can be absent.</p>
+<p>An import ends the automatic session and backs up the previous in-game save.
+Use <strong>Restore previous save</strong> to recover that file.
+The app checks the file size and format. Only the game can verify your progress.
+Games without a battery hide these controls unless you have an existing save or backup.</p>
+<h3 id="update-a-rom-and-its-save">Update a ROM and its save<a class="permalink" href="#update-a-rom-and-its-save" aria-label="Link to Update a ROM and its save">#</a></h3>
+<p>Use these steps on Android if a ROM hack needs a save patch.
+Keep the original ROM and an unchanged copy of the exported save.</p>
+<ol>
+<li>Follow the game's instructions for where to save.</li>
+<li><a href="#transfer-a-battery-save">Export the in-game save</a>.</li>
+<li>Run the game's save patcher on a copy of the <code>.sav</code> file.</li>
+<li>Open <strong>Game details</strong> for the same library entry.</li>
+<li>Tap <strong>Replace ROM</strong> and select the updated ROM.</li>
+<li>Tap <strong>Import in-game save (.sav)</strong> and select the patched file.</li>
+<li>Tap <strong>Play</strong> and use the game's Continue command.</li>
+</ol>
+<p>To load an old manual state, use <strong>Replace ROM</strong> to restore its original ROM first.
+Loading that state also restores its older in-game save.</p>
+<h3 id="android-sessions">Android sessions<a class="permalink" href="#android-sessions" aria-label="Link to Android sessions">#</a></h3>
+<p>Each library entry has a separate automatic session.
+By default, the app saves the session every 30 seconds during play.
+It also saves when you leave the app or return to the library.
+If Android stops the app abruptly, you can lose progress since the last completed session save.</p>
+<div class="table" role="region" aria-label="Reference table" tabindex="0"><table>
+<thead>
+<tr>
+<th>Action</th>
+<th>Result</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><strong>Resume</strong></td>
+<td>Restores the screen, memory and clock from the last session. Time away does not advance this clock.</td>
+</tr>
+<tr>
+<td><strong>Start from title screen</strong></td>
+<td>Ends the session. Use the game's Continue command to load its in-game save.</td>
+</tr>
+<tr>
+<td><strong>Load save state…</strong></td>
+<td>Opens the manual slots. If the session is compatible, <strong>Undo load</strong> returns to it.</td>
+</tr>
+</tbody>
+</table></div>
+<p>The app checks the in-game save before it resumes.
+If that file changed, cancel or start from the title screen.
+Replacing a ROM, importing a save or restoring a backup removes the <strong>Resume</strong> choice.</p>
+<p>Turn off <strong>Settings → General → Save session automatically</strong> to stop saving sessions.
+An active link or serial accessory also prevents session saves.
+Save in the game before you disconnect or leave.</p>
+<p>If the app cannot save a session, it asks before it closes the game.
+If the in-game save fails, the game stays open.
+Free some storage and try again.</p>
 <h3 id="cartridge-clocks">Cartridge clocks<a class="permalink" href="#cartridge-clocks" aria-label="Link to Cartridge clocks">#</a></h3>
 <p>MBC3 and MBC30 cartridges of types <code>$0F</code> and <code>$10</code> use a clock.
 vibeEmu stores the clock in the <a href="https://bgb.bircd.org/rtcsave.html">48-byte footer</a> of the battery file.
@@ -652,10 +807,11 @@ A state without matching progress starts a new attempt.</p>
 A different filename alone does not change the desktop slots.
 Changing the ROM bytes changes the game identifier.
 A slot for another revision still contains a state.</p>
-<p>On Android, each library entry has independent slots.
-<strong>Resume saved game</strong> proposes the newest compatible Quick or numbered slot.
+<p>On Android, open <strong>Game details → Load save state…</strong> to choose a manual slot.
+The list selects the newest compatible Quick or numbered state.
 For equal timestamps, Quick has priority, then the lowest slot number.
-<strong>Before last load</strong> selects Recovery. <strong>Start without loading</strong> uses the current battery save.</p>
+<strong>Before last load</strong> selects Recovery.
+The <a href="#android-sessions">automatic session</a> uses separate storage.</p>
 <h3 id="state-file-format">State file format<a class="permalink" href="#state-file-format" aria-label="Link to State file format">#</a></h3>
 <p>Version 1 has a 44-byte header followed by a JSON payload.
 The entire file can contain up to 16 MiB.</p>
@@ -1788,8 +1944,16 @@ Review paths and personal information before you share a report.</p>
 <td>Disconnect serial devices. Check the ROM, hardware revision, boot image and Super Game Boy mode.</td>
 </tr>
 <tr>
-<td>Imported battery save appears unchanged</td>
-<td>Start without loading a state. Check the filename or Android library entry.</td>
+<td>Imported save appears unchanged</td>
+<td>Check the filename or Android library entry. Start from the title screen and use the game's Continue command.</td>
+</tr>
+<tr>
+<td>Android cannot resume a game</td>
+<td>Check the ROM version, boot image and hardware settings. A changed in-game save can also prevent <a href="#android-sessions">automatic resume</a>.</td>
+</tr>
+<tr>
+<td>A file manager does not list vibeEmu</td>
+<td>Open the library and tap <strong>Add game</strong>.</td>
 </tr>
 <tr>
 <td>Link cannot connect</td>

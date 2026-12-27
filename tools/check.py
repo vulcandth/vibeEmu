@@ -95,13 +95,17 @@ def check_tour(documents):
     assert {"install", "controls", "core-options", "saves", "build-from-source"} <= retroarch.ids
     guide = documents["android/index.html"]
     assert "verify-the-player" not in guide.ids
-    assert {"your-library", "play-and-pause", "set-up-your-controls"} <= guide.ids
+    assert {"updates", "your-library", "play-and-pause", "set-up-your-controls",
+            "edit-the-layout", "add-or-remove-buttons", "update-a-game-that-needs-a-save-patch"} <= guide.ids
     for editor in ("controls", "arrange", "palette"):
         width, height = guide.photos[f"../screens/android-tablet-{editor}.png"]
         assert width > height >= 480
     phone_shots = {name for name, _, _ in TOUR["Android"]}
-    assert {"android-controls", "android-arrange", "android-unlink"} <= phone_shots
+    assert {"android-controls", "android-arrange", "android-unlink", "android-turbo"} <= phone_shots
     assert all(f"../screens/{name}.png" in guide.photos for name in phone_shots)
+    states = {name for name, _, _ in TOUR["Save states"]}
+    assert {"android-details", "save-states-android-resume", "android-in-game-save"} <= states
+    assert all(f"../screens/{name}.png" in guide.links for name in states if "android" in name)
     for page, cable, room in (("android", "android-cable", "android-room"), ("technical", "link-cable", "four-player")):
         doc = documents[f"{page}/index.html"]
         for anchor, image in (("network-link-cable", cable), ("four-player-adapter", room)):

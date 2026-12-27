@@ -29,6 +29,8 @@ On Linux, use the package manager to remove `vibeemu`.
 
 ### Check for updates
 
+**Desktop**
+
 1. On Windows or Linux, select **Help → Check for updates**.
    On macOS, select **vibeEmu → Check for Updates**.
 2. To see prereleases, select **Include preview builds**.
@@ -41,20 +43,39 @@ It sends no game or account data with the request.
 Preview and development builds include prereleases by default.
 A source build shows the latest published version without comparing it to your source code.
 
+**Android**
+
+By default, the app checks GitHub when you open the library, at most once every 24 hours.
+The request contains no game, save or account data.
+Tap the notice to open the release page, or dismiss it to skip that version.
+The app does not install updates.
+
+Open **Help and about** to turn off **Check daily**.
+You can still tap **Check for updates**.
+
+**Caution.** Uninstalling the app removes the library and its saves.
+Install the new APK over the existing app.
+If Android asks you to uninstall first, stop and check the [update instructions](../android/#updates).
+
 ### Open a ROM
 
 **Desktop.** Select **File → Open ROM** or drag the file into the player.
 To keep a game in the recent list, select **File → Recent ROMs → Pin ROM**.
 Use **File → Reload ROM** after you rebuild a game.
 
-**Android.** Tap **Add game** in the library.
-Select a file and enter a name.
-The app keeps a private copy for this library entry.
+**Android.** Open the file in your file manager and select **vibeEmu**.
+For a new game, check the name and tap **Add and play**.
+If your file manager does not list vibeEmu, tap **Add game** in the library.
+
+The app keeps a private copy.
+Opening the same ROM again selects the matching entry, even if the filename changed.
+If there are several matches, select a playthrough.
+Disconnect a link before you open another game.
 
 ### Android library
 
-Each library entry has its own name, battery save, save states and last picture.
-You can add the same file twice for two separate games.
+Each library entry has its own name, in-game save, manual states and [automatic session](#android-sessions).
+Use **Add game** to keep two playthroughs of the same ROM.
 
 | Control | Result |
 | --- | --- |
@@ -62,13 +83,18 @@ You can add the same file twice for two separate games.
 | Search | Matches the game name or the original filename. |
 | Sort | Changes the order by name, play date or import date. |
 | **⋮ → Game details** | Opens the file and save controls for this copy. |
+| **Play** | Starts the game with the current in-game save. |
+| **Resume** | Continues the last session. |
+| **Start from title screen** | Ends the session and starts the game with its in-game save. |
+| **Load save state…** | Opens the manual slots for this ROM. |
 
 **Caution.** **Remove game** deletes this copy and its saves.
 [Export your progress](#transfer-a-battery-save) first.
 
-To install a new build of a game, use **Replace ROM** in **Game details**.
-The battery save stays with the entry.
-If the ROM bytes change, the old save states cannot load.
+Opening a changed ROM from a file manager creates a new entry.
+Use **Replace ROM** in **Game details** to keep the current in-game save.
+This ends the automatic session. Manual states stay with their ROM version.
+Some games also require a [save patch](#update-a-rom-and-its-save).
 
 ### Desktop controls
 
@@ -113,22 +139,52 @@ In landscape orientation, they sit on each side.
 To press A and B together, use two fingers. With the default spacing,
 you can also roll your thumb from B to A.
 
-Open **Settings → Controls → Edit controls**.
+Open **Settings → Controls** to set haptic feedback or adjust the D-pad.
+Tap **Edit layout** to change the buttons and game picture.
 
 #### Move and resize buttons
 
-1. Tap **Arrange buttons**.
-2. Drag a control into position. Use the slider to change its size.
-   To move fast-forward next to the action buttons, select it and tap **Near A/B**.
-3. To change the spacing of A and B, tap either button, then **Unlink A/B**.
-   Drag each button separately. **Link A/B** keeps the new angle and spacing.
-4. Rotate the device to edit the other layout.
-5. Tap **Test layout** to try both layouts without affecting a game.
-   Tap **Done testing** to return.
-6. Tap **Apply** to save both layouts or **Cancel** to discard the changes.
+1. Drag a button or the game picture into position.
+2. Adjust **Size** or **Opacity** for the selected button.
+3. Tap the triangle to test the layout with a sample picture.
+4. Tap **Done testing** to return to the editor.
+5. Rotate the device to edit the other orientation.
+6. Tap **✓** to apply both layouts or **×** to discard the changes.
 
-**Reset layout** resets only the current orientation. **Restore defaults**
-in **Edit controls** resets both layouts and all touch settings.
+To reach fast-forward with your thumb, drag it down from the top of the screen.
+To put a button on the picture, select the picture and enable **Allow buttons over screen**.
+The pause button stays in place.
+
+| Control | Function |
+| --- | --- |
+| **Snap to grid** | Aligns button centers to grid points. Turn it off for free movement. |
+| **Select multiple** | Lets you drag several buttons together. |
+| **Group** or **Ungroup** | Keeps the selected buttons together or lets you move them separately. |
+| **Undo** or **Redo** | Reverses or repeats an edit. |
+| **⋮** | Opens layout options. Select **Reset portrait layout** or **Reset landscape layout** to reset that orientation. |
+
+Hold a toolbar icon to see its name.
+Tap the control name to select a button that is hard to reach.
+With a keyboard, focus the button and press **Shift** and an arrow key to move it one step.
+
+#### Add or remove buttons
+
+Tap **+** to add a button.
+To remove a button, select it and tap the trash icon.
+You can add it again later.
+
+| Button | Function |
+| --- | --- |
+| A, B, Start or Select | Adds a second copy of the button. |
+| Turbo A or Turbo B | Repeats the input while you hold the button. |
+| Quick save or Quick load | Uses the same Quick slot as the pause menu. |
+
+Select a turbo button and tap **Turbo** to set 2 to 15 presses per second of game time.
+With **Tap to toggle**, tap once to start and again to stop.
+Pausing the game stops turbo.
+
+The player asks before it loads a state or overwrites an occupied slot.
+Disconnect links and serial accessories before you use these buttons.
 
 #### Adjust diagonal input
 
@@ -159,7 +215,7 @@ Compatible Super Game Boy games can use up to four local controllers.
 
 Desktop **P** and Android **Pause** stop the game.
 On Android, opening a menu or switching apps also pauses the game.
-Use **Resume** to continue. **Return to library** writes the battery save and closes the game.
+Use **Resume** to continue. **Return to library** writes the battery save and normally [saves your session](#android-sessions).
 
 Use **Settings → General** to set normal speed and fast-forward speed separately.
 On desktop, fast-forward starts at twice normal speed.

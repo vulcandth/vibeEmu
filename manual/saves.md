@@ -27,16 +27,66 @@ A separate clock file uses `adventure.rtc`.
 
 **Android**
 
-1. Save in the game.
-2. Tap **Pause → Return to library**.
-3. Open **⋮ → Game details**.
-4. To send a save to another device, tap **Export .sav**.
-5. To receive a save, tap **Import .sav**.
-6. Select the file.
-7. If the app offers a saved state, tap **Start without loading**.
+The exported `.sav` contains the data the game reads at startup.
+For example, you can save in a town and walk to a cave.
+**Resume** takes you to the cave. The exported save still starts in town.
+To include the cave, use the game's Save command there before you export.
 
-**Restore previous save** recovers the battery file from before the last import.
-If a game has no battery data or backup, the save controls can be absent.
+1. Save in the game on the source device.
+2. Tap **Pause → Return to library**.
+3. Tap **⋮** beside the game.
+4. Select **Export in-game save (.sav)**.
+5. Save the file where the other device can read it.
+6. On the destination device, open **Game details** for the correct copy.
+7. Tap **Import in-game save (.sav)**.
+8. Select the file and confirm the import.
+9. Tap **Play** and use the game's Continue command.
+
+An import ends the automatic session and backs up the previous in-game save.
+Use **Restore previous save** to recover that file.
+The app checks the file size and format. Only the game can verify your progress.
+Games without a battery hide these controls unless you have an existing save or backup.
+
+### Update a ROM and its save
+
+Use these steps on Android if a ROM hack needs a save patch.
+Keep the original ROM and an unchanged copy of the exported save.
+
+1. Follow the game's instructions for where to save.
+2. [Export the in-game save](#transfer-a-battery-save).
+3. Run the game's save patcher on a copy of the `.sav` file.
+4. Open **Game details** for the same library entry.
+5. Tap **Replace ROM** and select the updated ROM.
+6. Tap **Import in-game save (.sav)** and select the patched file.
+7. Tap **Play** and use the game's Continue command.
+
+To load an old manual state, use **Replace ROM** to restore its original ROM first.
+Loading that state also restores its older in-game save.
+
+### Android sessions
+
+Each library entry has a separate automatic session.
+By default, the app saves the session every 30 seconds during play.
+It also saves when you leave the app or return to the library.
+If Android stops the app abruptly, you can lose progress since the last completed session save.
+
+| Action | Result |
+| --- | --- |
+| **Resume** | Restores the screen, memory and clock from the last session. Time away does not advance this clock. |
+| **Start from title screen** | Ends the session. Use the game's Continue command to load its in-game save. |
+| **Load save state…** | Opens the manual slots. If the session is compatible, **Undo load** returns to it. |
+
+The app checks the in-game save before it resumes.
+If that file changed, cancel or start from the title screen.
+Replacing a ROM, importing a save or restoring a backup removes the **Resume** choice.
+
+Turn off **Settings → General → Save session automatically** to stop saving sessions.
+An active link or serial accessory also prevents session saves.
+Save in the game before you disconnect or leave.
+
+If the app cannot save a session, it asks before it closes the game.
+If the in-game save fails, the game stays open.
+Free some storage and try again.
 
 ### Cartridge clocks
 
@@ -92,10 +142,11 @@ A different filename alone does not change the desktop slots.
 Changing the ROM bytes changes the game identifier.
 A slot for another revision still contains a state.
 
-On Android, each library entry has independent slots.
-**Resume saved game** proposes the newest compatible Quick or numbered slot.
+On Android, open **Game details → Load save state…** to choose a manual slot.
+The list selects the newest compatible Quick or numbered state.
 For equal timestamps, Quick has priority, then the lowest slot number.
-**Before last load** selects Recovery. **Start without loading** uses the current battery save.
+**Before last load** selects Recovery.
+The [automatic session](#android-sessions) uses separate storage.
 
 ### State file format
 

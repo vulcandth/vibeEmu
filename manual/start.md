@@ -29,17 +29,24 @@ In a normal window, **Escape** opens the game menu.
 3. Tap **Add game**.
 4. Select the ROM file.
 5. Give the game a name.
+6. Tap **Add**.
 
+You can also open a ROM with vibeEmu from your file manager.
 Tap a game in the library to play.
 Rotate the phone to put the buttons on the sides of the screen.
 Tap the pause button to open the game menu.
+To move the buttons, open **Settings → Controls → Edit layout**.
 
 [Change the touch controls](../manual/#touch-controls) · [Manage the library](../manual/#android-library)
 
 ## Save a game
 
-Use the save command in the game.
-For games with a battery, vibeEmu keeps this data in a `.sav` file.
+Use the game's Save command to keep progress you can transfer to another device.
+For games with a battery, vibeEmu stores this data in a `.sav` file.
+
+On Android, tap **Pause → Return to library**.
+Tap **Resume** to continue where you stopped.
+This [automatic session](../manual/#android-sessions) can include progress since your last in-game save.
 
 A save state also records the exact point where you stopped.
 On desktop, press **F5** to create a quick save.

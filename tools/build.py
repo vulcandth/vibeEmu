@@ -140,11 +140,15 @@ def article(repo, slug, name, source):
                .replace("### Printing a picture", "![System and boot settings for the built-in ROM](screenshots/system-boot.png)\n\n[Startup options and palettes](DESKTOP.md#hardware-and-boot-roms)\n\n### Printing a picture")
                .replace("## The debugger", "## The debugger\n\n[Debugger walkthrough](DEBUGGER.md)"))
     if slug == "android":
-        # The GitHub guide embeds one editor screenshot. Show both layouts
-        # at the same scale in the site's scrollable screenshot strip.
-        raw = re.sub(r"(?m)^!\[[^\n]+\]\(screenshots/android-arrange\.png\)\n\n"
-                     r"(?=\[[^\n]+\]\(screenshots/android-unlink\.png\))",
-                     "[Fast-forward beside Start](screenshots/android-arrange.png) · ", raw)
+        # Give standalone portrait captures the same scale and captions as
+        # the phone strips, regardless of the surrounding guide text.
+        def phone_link(match):
+            src = match[1]
+            with (repo / "docs" / src).open("rb") as image:
+                width, height = struct.unpack(">II", image.read(24)[16:])
+            return match[0][1:] if height > width else match[0]
+
+        raw = re.sub(r"(?m)^!\[[^\n]+\]\((screenshots/[\w-]+\.png)\)$", phone_link, raw)
         raw = raw.replace("## Mobile Adapter GB\n", "## Mobile Adapter GB\n\n[Original hardware and REON projects](DESKTOP.md#mobile-adapter-gb)\n")
         # The screenshot tooling belongs in the contributor guide on GitHub.
         raw = raw.split("## Verify the player", 1)[0]

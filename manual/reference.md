@@ -158,7 +158,9 @@ Review paths and personal information before you share a report.
 | No sound | Set the speed to 100%. Check volume and the Sound Viewer mix. |
 | Missing Super Game Boy border | Check cartridge support, the model and border visibility. Try [initial border mode](#super-game-boy-borders). |
 | Save state unavailable | Disconnect serial devices. Check the ROM, hardware revision, boot image and Super Game Boy mode. |
-| Imported battery save appears unchanged | Start without loading a state. Check the filename or Android library entry. |
+| Imported save appears unchanged | Check the filename or Android library entry. Start from the title screen and use the game's Continue command. |
+| Android cannot resume a game | Check the ROM version, boot image and hardware settings. A changed in-game save can also prevent [automatic resume](#android-sessions). |
+| A file manager does not list vibeEmu | Open the library and tap **Add game**. |
 | Link cannot connect | Compare the port numbers. Use the listener's local address on a network that allows communication between devices. |
 | Instruction list stays still | Press F9 to pause and refresh it. |
 | Missing symbol | Check the `.sym` filename and the mapped bank. Reload the symbols after a rebuild. |

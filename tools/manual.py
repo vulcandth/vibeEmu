@@ -81,6 +81,7 @@ def check(repo, documents):
         "network-link-cable", "four-player-adapter", "mobile-adapter-gb", "execution-commands", "addresses-and-symbols", "breakpoint-conditions",
         "watchpoints", "event-viewer", "timing-intervals", "video-memory", "sound-viewer",
         "command-line", "state-file-format", "troubleshooting", "technical-terms",
+        "android-sessions", "update-a-rom-and-its-save", "touch-controls", "add-or-remove-buttons",
     }
     assert required <= manual.ids, sorted(required - manual.ids)
     ui = (repo / "crates/vibe-emu-ui/src/main.rs").read_text(encoding="utf-8")

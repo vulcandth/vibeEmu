@@ -37,10 +37,16 @@
           <nav aria-label="Page sections">
             <label class="filter" hidden><svg class="icon" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M10 3a7 7 0 1 0 0 14 7 7 0 1 0 0-14m5 12 6 6"/></svg><input type="search" aria-label="Search this page" placeholder="Search this page"></label>
             <p class="empty" role="status" hidden>No matching topics</p>
-            <ul class="topics"><li class="level-2"><a href="#your-library">Your library</a></li>
+            <ul class="topics"><li class="level-2"><a href="#updates">Updates</a></li>
+<li class="level-2"><a href="#your-library">Your library</a></li>
 <li class="level-2"><a href="#play-and-pause">Play and pause</a></li>
 <li class="level-2"><a href="#set-up-your-controls">Set up your controls</a></li>
+<li class="level-3"><a href="#edit-the-layout">Edit the layout</a></li>
+<li class="level-3"><a href="#add-or-remove-buttons">Add or remove buttons</a></li>
+<li class="level-3"><a href="#physical-controls">Physical controls</a></li>
 <li class="level-2"><a href="#keep-or-move-your-progress">Keep or move your progress</a></li>
+<li class="level-3"><a href="#update-a-game-that-needs-a-save-patch">Update a game that needs a save patch</a></li>
+<li class="level-3"><a href="#manual-save-states">Manual save states</a></li>
 <li class="level-2"><a href="#hardware-and-startup">Hardware and startup</a></li>
 <li class="level-2"><a href="#picture-sound-and-screenshots">Picture, sound and screenshots</a></li>
 <li class="level-2"><a href="#retroachievements">RetroAchievements</a></li>
@@ -59,20 +65,43 @@
         <p>Install the <a href="https://vulcandth.github.io/vibeEmu/get/#preview">preview APK</a>
 or <a href="https://github.com/vulcandth/vibeEmu/blob/main/BUILD.md#android-app">build from source</a>. Tap <strong>Add game</strong> and choose
 a <code>.gb</code> or <code>.gbc</code> file.</p>
-<p>For an update, install the new APK over the existing app. If Android asks
-you to uninstall first, stop. Uninstalling removes the library and its
-saves. Use <strong>Game details</strong> to export battery saves and <strong>Save states</strong>
-to export individual states before you remove an installation.</p>
 <p><a class="photo" href="../screens/android-wide.png" aria-label="Enlarge image. Cloudrise in landscape with the controls beside the game"><img src="../screens/android-wide.png" alt="Cloudrise in landscape with the controls beside the game" width="2400" height="1080" loading="lazy"><span><svg class="icon" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 4H4v5M15 4h5v5M4 15v5h5M20 15v5h-5"/></svg></span></a></p>
+<h2 id="updates">Updates<a class="permalink" href="#updates" aria-label="Link to Updates">#</a></h2>
+<p>The app checks GitHub when you open the library, at most once every
+24 hours. To turn this off, open <strong>Help and about</strong> and switch off
+<strong>Check daily</strong>. You can still tap <strong>Check for updates</strong>. Debug builds
+only check on request. The check sends no game, save or RetroAchievements
+information.</p>
+<p>Tap the update notice to open the release page, or dismiss it to skip
+that version. You choose when to download and install the APK.</p>
+<p>Install the new APK over the existing app. <strong>If Android asks you to
+uninstall first, stop.</strong> Uninstalling removes the library and its saves.
+Use <strong>Game details</strong> to export battery saves and <strong>Save states</strong> to
+export individual states before you remove an installation.</p>
 <h2 id="your-library">Your library<a class="permalink" href="#your-library" aria-label="Link to Your library">#</a></h2>
-<p>Name the game when you add it. Import it twice to keep separate playthroughs.
-Each copy has its own battery save, save states and last-played picture.</p>
-<p>Tap a game to play. Use the heart to mark favorites and the magnifying
+<p>To open a ROM from a file manager, tap the <code>.gb</code> or <code>.gbc</code> file and
+choose <strong>vibeEmu</strong>. For a new game, check the name and tap <strong>Add and play</strong>.
+vibeEmu copies the game to the library. You can move or rename the original
+file without losing your saves.</p>
+<p>When you open the same ROM again, vibeEmu uses its existing library entry.
+If you have several copies, choose a playthrough. A modified ROM gets its
+own entry even when the filename is the same. To keep separate playthroughs
+of the same ROM, use <strong>Add game</strong> in the library. Each copy has its own
+battery save, save states and last-played picture.</p>
+<p>Some file managers hide both the filename and file type from Android’s
+chooser. If vibeEmu is missing, use <strong>Add game</strong>. Android’s Downloads
+folder can also offer vibeEmu for other binary files. The app checks the
+filename and cartridge before adding a game.</p>
+<p>Tap a game to play. <strong>Resume</strong> continues the last session for that copy.
+To use the game's own Continue command instead, open <strong>⋮ → Game details</strong>
+and tap <strong>Start from title screen</strong>. Use the heart to mark favorites and the magnifying
 glass to search by name or original filename. Sort by name, last played
-or when you added the game. <strong>Play demo</strong> opens the included <a href="../get/#cloudrise">demo ROM</a>.</p>
+or when you added the game. To try the included <a href="../get/#cloudrise">demo ROM</a>,
+tap <strong>Play demo</strong> in an empty library or <strong>Try Cloudrise</strong> below your games.</p>
 <p>The <strong>⋮</strong> button opens <strong>Game details</strong>. Rename the entry, export a save
-or replace a ROM here. Replacing the ROM keeps the battery file. A changed
-ROM can make earlier save states incompatible. <strong>Remove game</strong> deletes
+or replace a ROM here. Replacing the ROM keeps the in-game save and
+ends automatic resume. To use a manual state made with a different ROM
+version, restore that version first. <strong>Remove game</strong> deletes
 that copy and its private files, including its saves. Export anything
 you want to keep first.</p>
 <div class="phone-shots"><figure><a class="photo" href="../screens/android-library.png" aria-label="Enlarge image. First launch"><img src="../screens/android-library.png" alt="First launch" width="1080" height="2400" loading="lazy"><span><svg class="icon" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 4H4v5M15 4h5v5M4 15v5h5M20 15v5h-5"/></svg></span></a><figcaption>First launch</figcaption></figure><figure><a class="photo" href="../screens/android-recent.png" aria-label="Enlarge image. Recently played"><img src="../screens/android-recent.png" alt="Recently played" width="1080" height="2400" loading="lazy"><span><svg class="icon" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 4H4v5M15 4h5v5M4 15v5h5M20 15v5h-5"/></svg></span></a><figcaption>Recently played</figcaption></figure><figure><a class="photo" href="../screens/android-details.png" aria-label="Enlarge image. Game details"><img src="../screens/android-details.png" alt="Game details" width="1080" height="2400" loading="lazy"><span><svg class="icon" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 4H4v5M15 4h5v5M4 15v5h5M20 15v5h-5"/></svg></span></a><figcaption>Game details</figcaption></figure></div>
@@ -128,55 +157,95 @@ priority over fast-forward. In <strong>Settings → General</strong> set the nor
 speed, fast-forward multiplier, speed readout, immersive full screen and
 light or dark appearance. Away from the game or in a menu, playback pauses.</p>
 <p><strong>Pause → Resume</strong> continues where you stopped. <strong>Restart game</strong> restores
-the initial cartridge banks and keeps battery RAM and the clock. <strong>Return to library</strong> saves the battery and closes the game.
-Make an in-game save or a save state before ending a session.</p>
+the initial cartridge banks and keeps battery RAM and the clock.
+<strong>Return to library</strong> saves your session by default. This also works when
+you switch games from a file manager. Turn it off in <strong>Settings → General →
+Save session automatically</strong>.</p>
+<p>During a link session or with a serial accessory attached, save in the
+game before you leave. If vibeEmu cannot save your session, it asks before
+closing the game. If it cannot write the in-game save, the game stays open.</p>
 <div class="phone-shots"><figure><a class="photo" href="../screens/android-play.png" aria-label="Enlarge image. Portrait"><img src="../screens/android-play.png" alt="Portrait" width="1080" height="2400" loading="lazy"><span><svg class="icon" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 4H4v5M15 4h5v5M4 15v5h5M20 15v5h-5"/></svg></span></a><figcaption>Portrait</figcaption></figure><figure><a class="photo" href="../screens/android-held.png" aria-label="Enlarge image. Four buttons held"><img src="../screens/android-held.png" alt="Four buttons held" width="1080" height="2400" loading="lazy"><span><svg class="icon" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 4H4v5M15 4h5v5M4 15v5h5M20 15v5h-5"/></svg></span></a><figcaption>Four buttons held</figcaption></figure><figure><a class="photo" href="../screens/save-states-android-menu.png" aria-label="Enlarge image. Pause menu"><img src="../screens/save-states-android-menu.png" alt="Pause menu" width="1080" height="2400" loading="lazy"><span><svg class="icon" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 4H4v5M15 4h5v5M4 15v5h5M20 15v5h-5"/></svg></span></a><figcaption>Pause menu</figcaption></figure></div>
 <h2 id="set-up-your-controls">Set up your controls<a class="permalink" href="#set-up-your-controls" aria-label="Link to Set up your controls">#</a></h2>
-<p>Open <strong>Settings → Controls → Edit controls</strong>. Tap <strong>Arrange buttons</strong> to
-move fast-forward within thumb reach. Tap <strong>Near A/B</strong> to place it by the
-action buttons, or drag it yourself.</p>
-<p>Drag the D-pad, A/B or Select/Start into position. Use the slider to resize
-the selected control. Rotate the phone to edit the other orientation.</p>
-<p>Tap A or B, then <strong>Unlink A/B</strong>. Drag either button to change the angle
-and spacing. The slider resizes both. In landscape, the buttons stay on
-the same side of the game screen. Tap <strong>Link A/B</strong> to move them together
-again with the new spacing. <strong>Reset A/B</strong> restores the original pair.</p>
-<p>Use <strong>Test layout</strong> to try the controls without sending input to a game.
-Tap <strong>Done testing</strong> to return. <strong>Apply</strong> saves both arrangements.
-<strong>Cancel</strong> discards the draft. <strong>Reset button</strong> returns the selected
-control to its automatic position and size. <strong>Reset layout</strong> clears the
-arrangement for the current orientation.</p>
-<div class="phone-shots"><figure><a class="photo" href="../screens/android-arrange.png" aria-label="Enlarge image. Fast-forward beside Start"><img src="../screens/android-arrange.png" alt="Fast-forward beside Start" width="1080" height="2400" loading="lazy"><span><svg class="icon" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 4H4v5M15 4h5v5M4 15v5h5M20 15v5h-5"/></svg></span></a><figcaption>Fast-forward beside Start</figcaption></figure><figure><a class="photo" href="../screens/android-unlink.png" aria-label="Enlarge image. Adjusting A and B separately"><img src="../screens/android-unlink.png" alt="Adjusting A and B separately" width="1080" height="2400" loading="lazy"><span><svg class="icon" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 4H4v5M15 4h5v5M4 15v5h5M20 15v5h-5"/></svg></span></a><figcaption>Adjusting A and B separately</figcaption></figure></div>
-<p><strong>D-pad diagonals</strong> sets the angle of each highlighted corner. If you
+<p>Open <strong>Settings → Controls</strong> to change vibration or adjust the D-pad.
+<strong>D-pad diagonals</strong> sets the angle of each highlighted corner. If you
 often move diagonally by accident, try 20° instead of the default 45°.
 Slide your thumb on the preview to check which arrows light up. Choose
 <strong>Four-way</strong> at the far left to turn off touch diagonals. This setting
 does not affect a keyboard or a physical controller.</p>
-<p>The other controls adjust overall size, height, opacity, handedness and
-vibration. <strong>Restore defaults</strong> resets these settings, both arrangements
-and the diagonal angle.</p>
+<h3 id="edit-the-layout">Edit the layout<a class="permalink" href="#edit-the-layout" aria-label="Link to Edit the layout">#</a></h3>
+<ol>
+<li>Tap <strong>Edit layout</strong>. Drag a button or the game screen. You can move
+   A, B, Select and Start independently. The pause button stays in place.</li>
+<li>Tap a control to adjust its <strong>Size</strong> or <strong>Opacity</strong>. The game screen
+   keeps its aspect ratio. To put buttons on it, tap the screen in the
+   editor and enable <strong>Allow buttons over screen</strong>.</li>
+<li>Tap <strong>▶</strong> to test at full size. <strong>Done testing</strong> returns to the editor.
+   The test uses a sample image and cannot change an open game or its saves.</li>
+<li>Rotate the device to edit the other orientation. Tap <strong>✓</strong> to apply
+   both layouts or <strong>×</strong> to cancel.</li>
+</ol>
+<div class="phone-shots"><figure><a class="photo" href="../screens/android-arrange.png" aria-label="Enlarge image. Moving fast-forward below A and B"><img src="../screens/android-arrange.png" alt="Moving fast-forward below A and B" width="1080" height="2400" loading="lazy"><span><svg class="icon" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 4H4v5M15 4h5v5M4 15v5h5M20 15v5h-5"/></svg></span></a><figcaption>Moving fast-forward below A and B</figcaption></figure></div>
+<p>Hold a toolbar icon to see its name. Tap the grid icon to snap a button’s
+center to the nearest grid point. Turn it off for free movement.
+Use <strong>Undo</strong> and <strong>Redo</strong> to step through your edits. Open <strong>⋮</strong> and choose
+<strong>Reset portrait layout</strong> or <strong>Reset landscape layout</strong> to restore the
+default positions for that orientation. To return fast-forward to the
+portrait title bar, drag it back to the top.</p>
+<p>To move several buttons together, tap one, then <strong>Select multiple</strong>
+(the overlapping squares). Tap the other buttons and drag the selection.
+<strong>Group</strong> keeps them together for later edits. Use <strong>Ungroup</strong> to move
+them separately. Tap the selected name to choose a control from a list.
+With a keyboard, focus a control and press <strong>Shift</strong> and an arrow key
+to move it one step.</p>
+<div class="phone-shots"><figure><a class="photo" href="../screens/android-unlink.png" aria-label="Enlarge image. Moving A independently"><img src="../screens/android-unlink.png" alt="Moving A independently" width="1080" height="2400" loading="lazy"><span><svg class="icon" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 4H4v5M15 4h5v5M4 15v5h5M20 15v5h-5"/></svg></span></a><figcaption>Moving A independently</figcaption></figure><figure><a class="photo" href="../screens/android-turbo.png" aria-label="Enlarge image. Snap grid and Turbo A"><img src="../screens/android-turbo.png" alt="Snap grid and Turbo A" width="1080" height="2400" loading="lazy"><span><svg class="icon" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 4H4v5M15 4h5v5M4 15v5h5M20 15v5h-5"/></svg></span></a><figcaption>Snap grid and Turbo A</figcaption></figure></div>
+<h3 id="add-or-remove-buttons">Add or remove buttons<a class="permalink" href="#add-or-remove-buttons" aria-label="Link to Add or remove buttons">#</a></h3>
+<p>Tap <strong>+</strong> to add a button. To remove one, select it and tap the trash
+icon. You can add it back later. You can also add a second A, B, Start
+or Select button.</p>
+<ul>
+<li><strong>Turbo A</strong> and <strong>Turbo B</strong> repeat their input while held. Select a
+  turbo button and tap <strong>Turbo</strong> to set 2–15 presses per second of game
+  time. Enable <strong>Tap to toggle</strong> to start and stop with a tap. Pausing
+  the game stops turbo.</li>
+<li><strong>Quick save</strong> and <strong>Quick load</strong> use the same slot as the pause menu.
+  Saving over an existing state and loading a state require confirmation.
+  These buttons are unavailable while a link or accessory uses the serial port.</li>
+</ul>
+<h3 id="physical-controls">Physical controls<a class="permalink" href="#physical-controls" aria-label="Link to Physical controls">#</a></h3>
 <p><strong>Keyboard keys</strong> and <strong>Gamepad buttons</strong> let you select an action and press
 a new key. Assigning one already in use offers to swap the two bindings.
 The touch controls can hide when a gamepad connects. Disable <strong>Hide with
 a gamepad</strong> to keep them visible. A keyboard and the touchscreen control
 player one. Super Game Boy games with multiplayer support can use up to
 four gamepads. In other modes the gamepads control the same player.</p>
-<p><a class="photo" href="../screens/android-tablet-controls.png" aria-label="Enlarge image. Touch controls and live preview side by side on a tablet"><img src="../screens/android-tablet-controls.png" alt="Touch controls and live preview side by side on a tablet" width="1920" height="1200" loading="lazy"><span><svg class="icon" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 4H4v5M15 4h5v5M4 15v5h5M20 15v5h-5"/></svg></span></a></p>
-<div class="phone-shots"><figure><a class="photo" href="../screens/android-controls.png" aria-label="Enlarge image. Phone touch editor"><img src="../screens/android-controls.png" alt="Phone touch editor" width="1080" height="2400" loading="lazy"><span><svg class="icon" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 4H4v5M15 4h5v5M4 15v5h5M20 15v5h-5"/></svg></span></a><figcaption>Phone touch editor</figcaption></figure><figure><a class="photo" href="../screens/android-tablet-arrange.png" aria-label="Enlarge image. Landscape layout"><img src="../screens/android-tablet-arrange.png" alt="Landscape layout" width="1920" height="1200" loading="lazy"><span><svg class="icon" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 4H4v5M15 4h5v5M4 15v5h5M20 15v5h-5"/></svg></span></a><figcaption>Landscape layout</figcaption></figure><figure><a class="photo" href="../screens/android-settings.png" aria-label="Enlarge image. Settings"><img src="../screens/android-settings.png" alt="Settings" width="1080" height="2400" loading="lazy"><span><svg class="icon" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 4H4v5M15 4h5v5M4 15v5h5M20 15v5h-5"/></svg></span></a><figcaption>Settings</figcaption></figure></div>
+<p><a class="photo" href="../screens/android-tablet-controls.png" aria-label="Enlarge image. Touch settings and D-pad preview on a tablet"><img src="../screens/android-tablet-controls.png" alt="Touch settings and D-pad preview on a tablet" width="1920" height="1200" loading="lazy"><span><svg class="icon" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 4H4v5M15 4h5v5M4 15v5h5M20 15v5h-5"/></svg></span></a></p>
+<div class="phone-shots"><figure><a class="photo" href="../screens/android-controls.png" aria-label="Enlarge image. Phone controls"><img src="../screens/android-controls.png" alt="Phone controls" width="1080" height="2400" loading="lazy"><span><svg class="icon" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 4H4v5M15 4h5v5M4 15v5h5M20 15v5h-5"/></svg></span></a><figcaption>Phone controls</figcaption></figure><figure><a class="photo" href="../screens/android-tablet-arrange.png" aria-label="Enlarge image. Landscape layout"><img src="../screens/android-tablet-arrange.png" alt="Landscape layout" width="1920" height="1200" loading="lazy"><span><svg class="icon" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 4H4v5M15 4h5v5M4 15v5h5M20 15v5h-5"/></svg></span></a><figcaption>Landscape layout</figcaption></figure><figure><a class="photo" href="../screens/android-settings.png" aria-label="Enlarge image. Settings"><img src="../screens/android-settings.png" alt="Settings" width="1080" height="2400" loading="lazy"><span><svg class="icon" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 4H4v5M15 4h5v5M4 15v5h5M20 15v5h-5"/></svg></span></a><figcaption>Settings</figcaption></figure></div>
 <h2 id="keep-or-move-your-progress">Keep or move your progress<a class="permalink" href="#keep-or-move-your-progress" aria-label="Link to Keep or move your progress">#</a></h2>
-<p>Games without a battery hide the .sav actions unless you have an existing
-save or backup.</p>
-<p>For a <strong>battery save</strong>, use the game’s save command. vibeEmu writes this
-data periodically during play and when you leave. Open <strong>Game details →
-Export .sav</strong> to keep a copy outside the app. <strong>Import .sav</strong> checks the
-selected file against the cartridge before replacing your current save.
-<strong>Restore previous save</strong> recovers the copy kept before the last import.</p>
-<p>For an <strong>instant snapshot</strong>, pause and tap <strong>Quick save</strong>. <strong>Quick load</strong>
-restores it. Open <strong>Save states</strong> for ten more slots, previews, import,
-export and <strong>Undo load</strong>. A saved machine includes the battery data and
-clock from that moment. <strong>After importing a battery save, choose Start
-without loading</strong> if the game offers to resume an older state.</p>
-<p><a href="../saves/">Save states and compatibility</a> · <a class="inspect" href="../screens/save-states-android.png">Slot previews</a> · <a class="inspect" href="../screens/save-states-android-resume.png">Resume choices</a></p>
+<p>Open <strong>⋮</strong> beside the game and find <a class="inspect" href="../screens/android-in-game-save.png">Save files in Game details</a>.
+Games without a battery hide these actions unless you have a save or backup.</p>
+<p><strong>Export in-game save (.sav)</strong> copies the save the game reads on
+startup. To include recent progress, use the game's Save command first.
+Resuming a session can put you further along than the game's own save.</p>
+<h3 id="update-a-game-that-needs-a-save-patch">Update a game that needs a save patch<a class="permalink" href="#update-a-game-that-needs-a-save-patch" aria-label="Link to Update a game that needs a save patch">#</a></h3>
+<ol>
+<li>Use the game's Save command at the location the patcher recommends.</li>
+<li>Return to the library. Open <strong>⋮ → Export in-game save (.sav)</strong>.</li>
+<li>Keep the original file. Use the game's patcher on a copy.</li>
+<li>In the same library entry, choose <strong>Replace ROM</strong> and select the updated game.</li>
+<li>Choose <strong>Import in-game save (.sav)</strong> and select the patched file.</li>
+<li>Tap <strong>Play</strong>. Use <strong>Continue</strong> in the game.</li>
+</ol>
+<p>An import checks the save format and size against the cartridge. Only the
+game can verify your progress. <strong>Restore previous save</strong> recovers the
+in-game save kept before the last import. Both operations start the next
+game from its title screen.</p>
+<h3 id="manual-save-states">Manual save states<a class="permalink" href="#manual-save-states" aria-label="Link to Manual save states">#</a></h3>
+<p>Pause and tap <strong>Quick save</strong> to capture a moment. <strong>Quick load</strong> restores
+it. Open <strong>Save states</strong> for ten numbered slots, previews, import, export
+and <strong>Undo load</strong>. You can also choose <strong>⋮ → Load save state…</strong> from the
+library. Loading a state replaces the in-game save and clock with the
+ones from that moment. A later .sav export includes that change.</p>
+<p><a href="../saves/">Save states and compatibility</a> · <a class="inspect" href="../screens/save-states-android.png">Slot previews</a> · <a class="inspect" href="../screens/save-states-android-resume.png">Manual state selection</a></p>
 <h2 id="hardware-and-startup">Hardware and startup<a class="permalink" href="#hardware-and-startup" aria-label="Link to Hardware and startup">#</a></h2>
 <p><strong>Settings → System &amp; Boot</strong> selects the hardware. Automatic mode uses
 Game Boy Color for color games and Game Boy otherwise. <strong>Force SGB</strong>

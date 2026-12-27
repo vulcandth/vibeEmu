@@ -6,7 +6,7 @@ REPO = "https://github.com/vulcandth/vibeEmu"
 WEB = "https://vulcandth.github.io/vibeEmu/"
 DISCORD = "https://discord.gg/nPUXg3PdcX"
 BUILD = REPO + "/blob/main/BUILD.md"
-PREVIEW_TAG = "app-v0.0.1-preview.4"
+PREVIEW_TAG = "app-v0.0.1-preview.5"
 PREVIEW_LABEL = "Preview " + PREVIEW_TAG.rsplit(".", 1)[1]
 PREVIEW = REPO + "/releases/tag/" + PREVIEW_TAG
 ARTIFACTS = REPO + "/releases/download/" + PREVIEW_TAG + "/"
@@ -25,7 +25,8 @@ PACKAGES = (
                ("ARM64 tar.gz", "vibeEmu-linux-aarch64-unknown-linux-gnu.tar.gz")),
      'Built for Ubuntu 24.04. Install the DEB or extract the portable archive.'),
     ("Android", (("APK", "vibeEmu-android-preview.apk"),),
-     'Requires Android 7.0 or later. To keep your games and saves, install the APK over the existing preview.'),
+     'Android 7.0 or later. Install over your current preview. '
+     '<a href="../android/#updates">Uninstalling deletes the library and its saves.</a>'),
 )
 COMMAND = "cargo run --release -p vibe-emu-ui"
 
@@ -90,7 +91,9 @@ TOUR = {
     "Save states": [
         ("save-states", "Desktop", "Desktop save state slots"),
         ("save-states-android-menu", "Android menu", "Quick actions in the Android pause menu"),
-        ("save-states-android-resume", "Resume", "Resume options on Android"),
+        ("android-details", "Resume", "Game details with Resume, Start from title screen and Load save state"),
+        ("save-states-android-resume", "Load a state", "Choosing a Quick save by its picture and time on Android"),
+        ("android-in-game-save", "Save files", "Export, import and restore an in-game save in Game details"),
     ],
     "Achievements": [
         ("achievements", "Desktop", "A sample set with unlocked achievements and progress counters"),
@@ -111,10 +114,10 @@ TOUR = {
     "Android": [
         ("android-play", "Portrait", "Cloudrise above the direction pad and face buttons on Android"),
         ("android-held", "Multitouch", "Up, right, A and B pressed together in Cloudrise"),
-        ("android-arrange", "Layout", "Fast-forward beside Start in the Android layout editor"),
-        ("android-unlink", "A and B", "Separate drag handles on A and B with A selected"),
         ("android-controls", "D-pad", "The highlighted corners show where a diagonal press begins"),
-        ("android-settings", "Settings", "The Android player’s searchable settings"),
+        ("android-arrange", "Edit layout", "Fast-forward below the action buttons in the layout editor"),
+        ("android-unlink", "Move A", "A selected independently above B in the layout editor"),
+        ("android-turbo", "Turbo A", "A second A button with turbo beside B and the snap grid visible"),
         ("android-palette", "Colors", "Previewing four sunset shades on the lighthouse and balloon in Cloudrise"),
         ("android-hardware", "Hardware", "Game Boy and Game Boy Color revisions and startup options"),
         ("android-library", "Library", "First launch with Add game and Play demo"),
@@ -145,35 +148,35 @@ NOTES = {
         "Hold a diagonal and both action buttons together. Rotate the phone to move the controls beside the game.",
         "Play on Android", "android/#play-and-pause",
     ),
-    "android-arrange": (
-        "Move fast-forward",
-        "Drag fast-forward within thumb reach, or tap Near A/B to place it beside the action buttons.",
-        "Arrange buttons", "android/#set-up-your-controls",
-    ),
-    "android-unlink": (
-        "Adjust the angle of A and B",
-        "Tap either button and choose Unlink A/B. Drag the buttons apart or together. Link them again to move them as a pair.",
-        "Arrange buttons", "android/#set-up-your-controls",
-    ),
-    "android-arrange+android-unlink": (
-        "Arrange the buttons",
-        "Move fast-forward next to Start or change the angle between A and B. Portrait and landscape have separate layouts.",
-        "Customize touch controls", "android/#set-up-your-controls",
-    ),
     "android-controls": (
         "D-pad diagonals",
         "Narrow the highlighted corners to reduce accidental diagonals. Choose Four-way for games that only use four directions.",
         "Customize touch controls", "android/#set-up-your-controls",
     ),
-    "android-settings": (
-        "Android settings",
-        "Search settings from the pause menu.",
-        "Android guide", "android/",
+    "android-arrange": (
+        "Move fast-forward",
+        "Drag fast-forward down from the top of the screen. You can also move the game picture and resize the buttons.",
+        "Edit the layout", "android/#edit-the-layout",
     ),
-    "android-controls+android-settings": (
-        "D-pad and gamepad settings",
-        "Adjust the D-pad’s diagonal zones, remap a gamepad or hide the touch controls when a controller connects.",
-        "Set up your controls", "android/#set-up-your-controls",
+    "android-controls+android-arrange": (
+        "Adjust the touch controls",
+        "Narrow the D-pad’s diagonal zones in Controls. Open Edit layout to put fast-forward within reach of your thumb.",
+        "Set up the controls", "android/#set-up-your-controls",
+    ),
+    "android-unlink": (
+        "Position A and B",
+        "Move A and B separately. Group the buttons to keep their spacing when you move them together.",
+        "Edit the layout", "android/#edit-the-layout",
+    ),
+    "android-turbo": (
+        "Add a turbo button",
+        "Hold Turbo A to press A repeatedly, or set it to toggle with a tap. The regular A button still works.",
+        "Add or remove buttons", "android/#add-or-remove-buttons",
+    ),
+    "android-unlink+android-turbo": (
+        "A, B and turbo",
+        "Move A and B separately and add a turbo button for repeated presses. Turn on the grid to line up the buttons.",
+        "Add or remove buttons", "android/#add-or-remove-buttons",
     ),
     "android-palette": (
         "Custom colors",
@@ -197,12 +200,12 @@ NOTES = {
     ),
     "android-recent": (
         "Recent games",
-        "A snapshot shows where you left off. Resume from a save state or start the game normally.",
-        "Manage saves", "android/#keep-or-move-your-progress",
+        "Tap Resume to continue from the moment you left the game. Your manual save slots stay separate.",
+        "Automatic sessions", "saves/#android-startup",
     ),
     "android-library+android-recent": (
         "Separate playthroughs",
-        "Add a game twice to keep separate saves. Each copy has its own name and snapshot.",
+        "Add the same ROM twice to keep separate playthroughs. Each copy has its own saves and last session.",
         "Organize your library", "android/#your-library",
     ),
     "play": (
@@ -355,10 +358,20 @@ NOTES = {
         "Save or load from the pause menu. Use numbered slots for extra checkpoints.",
         "Manage save states", "saves/#save-load-and-undo",
     ),
-    "save-states-android-resume": (
-        "Resuming a game",
-        "Choose whether to resume a save state or start the game from the beginning.",
+    "android-details": (
+        "Resume or start from the title screen",
+        "Resume returns to your last automatic save. Choose Start from title screen to use the game’s own Continue command.",
         "Startup options", "saves/#android-startup",
+    ),
+    "save-states-android-resume": (
+        "Choose an older state",
+        "Select a slot by its picture and time. If you have a saved session, Undo load takes you back to it.",
+        "Load and undo", "saves/#android-startup",
+    ),
+    "android-in-game-save": (
+        "Transfer an in-game save",
+        "Save in the game before exporting a .sav file. After you import a patched save, the game starts from its title screen.",
+        "Update a game and its save", "android/#update-a-game-that-needs-a-save-patch",
     ),
     "achievements": (
         "RetroAchievements",
@@ -610,6 +623,7 @@ def get():
       </section>
       <section class="preview" id="preview">
         <h2>{PREVIEW_LABEL}</h2>
+        <p>On Android, use <a href="../android/#edit-the-layout">Edit&nbsp;layout</a> to move the screen and buttons or add turbo controls. Tap <a href="../saves/#android-startup">Resume</a> to continue where you left off.</p>
         <p>Back up your saves before you install this test build.</p>
         <ul>{"".join(previews)}</ul>
         <div class="references">{arrow("../manual/#install-the-desktop-player", "Installation and updates")}{arrow(PREVIEW, "Release notes")}{arrow(ARTIFACTS + "SHA256SUMS.txt", "SHA-256 checksums")}</div>
@@ -632,7 +646,7 @@ def get():
           <p>Choose <strong>File → Open ROM</strong> or drop a <code>.gb</code> or <code>.gbc</code> file onto the window.</p>
           {arrow("../manual/#desktop-controls", "Desktop controls")}
           <h3>Play on Android</h3>
-          <p>In the library, tap <strong>Add game</strong> and select a ROM.</p>
+          <p>Open a ROM with vibeEmu in your file manager or tap <strong>Add game</strong> in the library.</p>
           {arrow("../manual/#touch-controls", "Android controls")}
         </div>
       </section>
