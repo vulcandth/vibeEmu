@@ -297,6 +297,15 @@ initializes the adapter. Choose **None** to use save states again.
 
 ## Help and credits
 
+Open **Help and about → Check for updates** to look for an Android build
+on GitHub. Release builds also check when you open the library, at most
+once every 24 hours. Turn off **Check daily** to use only manual checks.
+The request contains no game, save or RetroAchievements information.
+
+Tap an update in the library to open its release page. Dismiss it to
+skip that version. The app does not download or install updates for you.
+Back up your saves and install the new APK over the existing app.
+
 Open **Help and about** for the author’s note, links to SameBoy and BGB,
 the community and bug tracker, and offline licenses. Search **Licenses and
 credits** by package or license name. **Android libraries** lists the app’s

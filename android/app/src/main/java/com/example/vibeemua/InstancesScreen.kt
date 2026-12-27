@@ -29,6 +29,7 @@ internal fun LibraryScreen(
     about: () -> Unit,
     notify: (String) -> Unit,
     achievements: (() -> Unit)? = null,
+    updates: AndroidUpdates? = null,
     prints: () -> Unit = {},
 ) {
     val browser = rememberSaveableStateHolder()
@@ -73,6 +74,7 @@ internal fun LibraryScreen(
     LaunchedEffect(model.message) { model.message?.let { model.message = null; notify(it) } }
     LaunchedEffect(model.play) { model.play?.let { model.play = null; onPlay(it) } }
 
+    val visit = browserLink(notify)
     val games = model.games
     val details = games?.find { it.game.id == selectedId }
     val input = if (model.busy) Modifier.clearAndSetSemantics {} else Modifier
@@ -88,7 +90,7 @@ internal fun LibraryScreen(
         } else if (games != null) {
             browser.SaveableStateProvider("games") {
                 LibraryBrowser(games, model.repository, settings, about, prints, achievements,
-                    { choose(LibraryAction.Add) }, model::runDemo, ::play, model::favorite) {
+                    updates, visit, { choose(LibraryAction.Add) }, model::runDemo, ::play, model::favorite) {
                     selectedId = it.id
                 }
             }
@@ -119,6 +121,8 @@ private fun LibraryBrowser(
     about: () -> Unit,
     prints: () -> Unit,
     achievements: (() -> Unit)?,
+    updates: AndroidUpdates?,
+    visit: (String) -> Unit,
     add: () -> Unit,
     demo: () -> Unit,
     play: (GameInstance) -> Unit,
@@ -171,6 +175,9 @@ private fun LibraryBrowser(
                         }
                     }
                 }
+            }
+            if (!searching) updates?.notice?.let { version ->
+                item("update") { UpdateNotice(version, visit) { updates.dismiss(version) } }
             }
             if (games.isEmpty()) {
                 item("empty") {

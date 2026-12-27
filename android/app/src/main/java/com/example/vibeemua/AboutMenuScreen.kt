@@ -17,6 +17,7 @@ internal fun AboutMenuScreen(
     notify: (String) -> Unit,
     androidLicenses: () -> Unit,
     notices: () -> Unit,
+    updates: AndroidUpdates? = null,
 ) {
     val visit = browserLink(notify)
     var expanded by rememberSaveable { mutableStateOf(false) }
@@ -29,6 +30,7 @@ internal fun AboutMenuScreen(
                     Text("vibeEmu ${BuildConfig.VERSION_NAME}", style = MaterialTheme.typography.headlineSmall)
                 }
             }
+            if (updates != null) UpdatePanel(updates, visit)
             SectionTitle("A note from Vulcandth")
             Panel {
                 Column(Modifier.padding(16.dp, 14.dp, 16.dp, 0.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {

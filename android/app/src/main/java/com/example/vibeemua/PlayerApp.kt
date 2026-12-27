@@ -51,6 +51,12 @@ internal fun PlayerApp(
     var notice by remember { mutableStateOf<PlayerNotice?>(null) }
     val snackbar = remember(page) { SnackbarHostState() }
     fun notify(message: String) { notice = PlayerNotice(vm.page, message) }
+    // Only the foreground library may initiate an automatic check. A
+    // development build needs no network access for routine UI tests.
+    val updates = vm.updates
+    if (!BuildConfig.DEBUG && page == Destination.Library && foregroundSession != null && ready && updates.daily) {
+        LaunchedEffect(updates) { updates.check() }
+    }
     val achievements = vm.achievements
     if (game != null && foregroundSession != null && achievements.polling) {
         LaunchedEffect(game.id, foregroundSession, page, achievements.connection) {
@@ -156,6 +162,7 @@ internal fun PlayerApp(
                     when (page) {
                         Destination.Library -> LibraryScreen(library, vm::open,
                             vm::showSettings, { vm.page = Destination.About }, ::notify,
+                            updates = updates,
                             achievements = if (achievements.hasAccount) ({ vm.page = Destination.Achievements }) else null
                         ) { vm.page = Destination.Prints }
                         Destination.Play -> if (game != null) {
@@ -193,7 +200,7 @@ internal fun PlayerApp(
                                 onImportBootRom = vm::importBoot)
                         }
                         Destination.About -> AboutMenuScreen(::parent, ::notify, { vm.page = Destination.Licenses },
-                            { vm.page = Destination.Notices })
+                            { vm.page = Destination.Notices }, updates)
                         Destination.Licenses -> LicensesScreen { vm.page = Destination.About }
                         Destination.Notices -> NoticesScreen { vm.page = Destination.About }
                     }

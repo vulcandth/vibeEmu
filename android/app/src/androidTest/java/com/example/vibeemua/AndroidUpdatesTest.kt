@@ -1,0 +1,124 @@
+package com.example.vibeemua
+
+import android.content.Context
+import android.content.SharedPreferences
+import androidx.compose.ui.test.*
+import androidx.compose.ui.test.junit4.createComposeRule
+import androidx.test.platform.app.InstrumentationRegistry
+import com.example.vibeemua.ui.theme.VibeEmuATheme
+import kotlinx.coroutines.*
+import org.junit.*
+import org.junit.Assert.*
+import java.io.IOException
+
+class AndroidUpdatesTest {
+    @get:Rule val ui = createComposeRule()
+    private val app = InstrumentationRegistry.getInstrumentation().targetContext
+    private val file = "test-updates-" + System.nanoTime()
+    private val prefs: SharedPreferences = app.getSharedPreferences(file, Context.MODE_PRIVATE)
+    private val installed = AppVersion.parse("0.0.1-preview.4")!!
+    private fun release(
+        tag: String, preview: Boolean = true, draft: Boolean = false,
+        name: String = if (preview) "vibeEmu-android-preview.apk" else "vibeEmu-android.apk",
+        size: Int = 1, state: String = "uploaded",
+    ) = """{"tag_name":"$tag","prerelease":$preview,"draft":$draft,"html_url":"https://example.invalid",
+        "assets":[{"name":"$name","size":$size,"state":"$state"}]}"""
+    private fun feed(vararg tags: String) = tags.joinToString(",", "[", "]") { release("app-v$it") }
+
+    @After fun cleanUp() { app.deleteSharedPreferences(file) }
+
+    @Test fun releaseFilterRejectsUnrelatedAndUnpublishedPackages() {
+        val releases = listOf(
+            release("app-v0.0.1-preview.9"), release("core-v2.0.0"),
+            release("app-v0.0.1-preview.10"), release("app-v0.0.0", false),
+            release("app-v1.0.0", false, draft = true),
+            release("app-v0.0.1-preview.18", name = "vibeEmu.app.zip"),
+            release("app-v0.2.0", name = "unofficial.apk"),
+            release("app-v0.0.1-preview.20", state = "starter"),
+            release("app-v0.0.1-preview.13", size = 0),
+            release("app-v1.0.0+build"), release("app-v0.9.0-preview.7/../../evil"),
+            release("app-v2147483648.0.0"), release("app-v01.0.0"), release("app-v0.0.1-preview.0"),
+        ).joinToString(",", "[", "]")
+        val latest = androidRelease(releases, true)!!
+        assertEquals("0.0.1-preview.10", latest.name)
+        assertEquals("https://github.com/vulcandth/vibeEmu/releases/tag/app-v0.0.1-preview.10", latest.url)
+        assertEquals("0.0.0", androidRelease(releases, false)?.name)
+        assertTrue(latest < AppVersion.parse("0.0.1")!!)
+        assertTrue(AppVersion.parse("0.10.0")!! > AppVersion.parse("0.9.10")!!)
+        assertNull(androidRelease(feed("0.0.2-preview.1"), false))
+        assertNull(androidRelease("[]", true))
+    }
+
+    @Test fun dailyChecksSurviveRecreationAndOnlySkipOneVersion() = runBlocking {
+        var calls = 0
+        var time = 1234L
+        var body = feed("0.0.1-preview.5")
+        fun player() = AndroidUpdates(prefs, installed, { time }) { calls++; body }
+        val first = player()
+        assertTrue(first.daily)
+        first.check()
+        val latest = first.notice!!
+        first.dismiss(latest)
+        val next = player()
+        assertNull(next.notice)
+        assertEquals(latest, next.newer)
+        body = feed("0.0.1-preview.6")
+        time += 86_399_999
+        next.check()
+        assertEquals(1, calls)
+        time++
+        next.check()
+        assertEquals(2, calls)
+        assertEquals("0.0.1-preview.6", next.notice?.name)
+        next.enable(false)
+        time += 86_400_000
+        val manual = player()
+        assertFalse(manual.daily)
+        manual.check()
+        assertNull(manual.notice)
+        assertEquals(2, calls)
+        manual.check(manual = true)
+        assertEquals(3, calls)
+        assertEquals("0.0.1-preview.6", manual.newer?.name)
+        assertNull(manual.notice)
+        val separate = AndroidUpdates(prefs, null) { body }
+        separate.check(manual = true)
+        assertNull(separate.newer)
+        assertNull(separate.notice)
+    }
+
+    @Test fun failuresCanBeRetriedAndOverlappingChecksShareOneRequest() = runBlocking {
+        val gate = CompletableDeferred<Unit>()
+        var calls = 0
+        val check = AndroidUpdates(prefs, installed) {
+            if (++calls == 1) throw IOException()
+            gate.await()
+            feed("0.0.1-preview.4")
+        }
+        check.check()
+        assertNotNull(check.failure)
+        check.check()
+        assertEquals(1, calls)
+        val retry = launch(start = CoroutineStart.UNDISPATCHED) { check.check(manual = true) }
+        check.check(manual = true)
+        assertTrue(check.checking)
+        gate.complete(Unit)
+        retry.join()
+        assertEquals(2, calls)
+        assertFalse(check.checking)
+        assertNull(check.failure)
+        assertNull(check.newer)
+    }
+
+    @Test fun manualButtonWorksWithDailyOffAndUsesTheOfficialReleasePage() {
+        val updates = AndroidUpdates(prefs, installed) { feed("0.0.1-preview.7") }
+        var visited = ""
+        ui.setContent { VibeEmuATheme(true) { UpdatePanel(updates) { visited = it } } }
+        ui.onNodeWithText("Check daily").performClick().assertIsOff()
+        ui.onNodeWithText("Check for updates").performClick()
+        ui.waitUntil(5_000) { updates.latest != null }
+        ui.onNodeWithText("View release").performClick()
+        assertEquals("https://github.com/vulcandth/vibeEmu/releases/tag/app-v0.0.1-preview.7", visited)
+        assertNull(updates.notice)
+    }
+}

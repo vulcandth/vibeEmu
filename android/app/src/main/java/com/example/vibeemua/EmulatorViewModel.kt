@@ -22,6 +22,7 @@ class EmulatorViewModel(application: Application) : AndroidViewModel(application
         .newSingleThreadExecutor { r -> Thread(null, r, "EmuThread", 8L * 1024 * 1024).apply { isDaemon = true } }
         .asCoroutineDispatcher()
 
+    internal val updates = AndroidUpdates(application.getSharedPreferences("vibeEmuA_updates", Application.MODE_PRIVATE))
     internal val achievements = AchievementSession(emulator::achievementPort, emuDispatcher, viewModelScope,
         DeviceAchievementStore(app.noBackupFilesDir))
     internal val link = LinkSession(emulator, emuDispatcher, viewModelScope)
