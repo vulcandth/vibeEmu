@@ -24,59 +24,8 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.*
 import com.example.vibeemua.ui.theme.*
 
-/** Shared by live play and the interactive layout editor. Keep the input
- * mask for each group independent for multi-touch across different pads. */
-@Stable
-internal class TouchInput {
-    var directions by mutableIntStateOf(0)
-    var buttons by mutableIntStateOf(0)
-    var menu by mutableIntStateOf(0)
-    val mask: Int get() = directions or buttons or menu
-    fun release() { directions = 0; buttons = 0; menu = 0 }
-}
-
 internal fun Modifier.atBounds(box: Rect) =
     absoluteOffset(box.left.dp, box.top.dp).size(box.width.dp, box.height.dp)
-
-@Composable
-private fun TouchInput.Pad(
-    kind: PadKind,
-    style: TouchStyle,
-    modifier: Modifier,
-    pair: ActionPair,
-    enabled: Boolean = true,
-    showZones: Boolean = false,
-) {
-    val mask = when (kind) {
-        PadKind.Cross -> directions
-        PadKind.Face -> buttons
-        PadKind.Menu -> menu
-    }
-    TouchPad(kind, style, mask, { pressed ->
-        when (kind) {
-            PadKind.Cross -> directions = pressed
-            PadKind.Face -> buttons = pressed
-            PadKind.Menu -> menu = pressed
-        }
-    }, modifier, enabled, showZones, pair)
-}
-
-@Composable
-internal fun TouchInput.Buttons(
-    buttons: ButtonPlacement,
-    style: TouchStyle,
-    enabled: Boolean,
-    boost: Boolean,
-    onBoost: (Boolean) -> Unit,
-    showZones: Boolean = false,
-) {
-    for ((group, box) in buttons.boxes) {
-        val at = Modifier.atBounds(box)
-        val kind = group.kind
-        if (kind != null) Pad(kind, style, at, buttons.pair, enabled, showZones)
-        else SpeedButton(boost, onBoost, at.alpha(style.opacity / 100f))
-    }
-}
 
 @Composable
 internal fun PlayerLayout(
@@ -92,35 +41,40 @@ internal fun PlayerLayout(
     speed: Int?,
     modifier: Modifier = Modifier,
     unlock: AchievementUnlock? = null,
+    quickSave: Boolean = true,
+    quickLoad: Boolean = true,
+    onQuick: (Control) -> Unit = {},
     screen: @Composable (Modifier) -> Unit,
 ) {
     BoxWithConstraints(modifier.fillMaxSize().background(Shell), contentAlignment = AbsoluteAlignment.TopLeft) {
         val width = maxWidth
         val height = maxHeight
         if (showTouch) {
-            val board = remember(width, height, frame, style) {
-                TouchBoard(width.value, height.value, frame.aspect, style)
+            val canvas = remember(width, height, frame, style) {
+                LayoutCanvas(width.value, height.value, frame.aspect, style)
             }
-            val positions = style.layout(board.wide)
-            val buttons = remember(board, positions) { board.controls(positions) }
-            val boostInBar = TouchGroup.FastForward !in buttons.boxes
-            Box(Modifier.fillMaxSize().testTag(if (board.wide) "landscape-layout" else "portrait-layout"),
+            val layout = style.custom(canvas.wide)
+            val scene = remember(canvas, layout) { canvas.resolve(layout) }
+            val docked = canvas.isDocked(scene)
+            // Rotating to a layout without the shortcut must not strand a latched boost.
+            if (boost && Control.FastForward !in scene.boxes) SideEffect { onBoost(false) }
+            Box(Modifier.fillMaxSize().testTag("${canvas.orientation}-layout"),
                 contentAlignment = AbsoluteAlignment.TopLeft) {
-                if (board.wide) {
-                    val area = board.game.left.dp
-                    PauseButton(onPause, Modifier.absoluteOffset((area - 48.dp) / 2, 0.dp))
-                    val rail = Modifier.width(area).align(AbsoluteAlignment.BottomLeft)
+                if (canvas.wide) {
+                    PauseButton(onPause, Modifier.atBounds(canvas.menu))
+                    val rail = Modifier.width(canvas.statusWidth.dp).align(AbsoluteAlignment.BottomLeft)
                     if (unlock != null) UnlockBanner(unlock, rail.padding(4.dp))
                     else if (speed != null) SpeedLabel(speed, rail.padding(bottom = 16.dp))
                 } else {
-                    PlayBar(name, onPause, boost, onBoost, speed, unlock, boostInBar)
-                    Box(Modifier.atBounds(board.game.inflate(7f)).background(Bezel, RoundedCornerShape(11.dp)))
-                    if (board.speaker && positions.isEmpty()) {
+                    Box(Modifier.atBounds(scene.game.inflate(7f)).background(Bezel, RoundedCornerShape(11.dp)))
+                    PlayBar(name, onPause, boost, onBoost, speed, unlock, docked, enabled,
+                        scene.layout.parts[Control.FastForward]?.opacity ?: 100)
+                    if (canvas.showSpeaker(layout)) {
                         Speaker(Modifier.align(Alignment.BottomEnd).padding(end = 22.dp, bottom = 16.dp))
                     }
                 }
-                screen(Modifier.atBounds(board.game).testTag(if (board.wide) "landscape-game" else "portrait-game"))
-                touch.Buttons(buttons, style, enabled, boost, onBoost)
+                screen(Modifier.atBounds(scene.game).testTag("${canvas.orientation}-game"))
+                touch.Buttons(scene, style, enabled, docked, boost, onBoost, quickSave, quickLoad, onQuick)
             }
         } else {
             val wide = widePlayer(width.value, height.value)
@@ -134,18 +88,19 @@ internal fun PlayerLayout(
                 .size(w, h).testTag("controller-game"))
             if (toolsAtSides) {
                 PauseButton(onPause, Modifier.align(Alignment.TopStart).padding(4.dp))
-                SpeedButton(boost, onBoost, Modifier.align(Alignment.TopEnd).padding(4.dp))
+                SpeedButton(boost, onBoost, Modifier.align(Alignment.TopEnd).padding(4.dp), enabled)
                 val rail = Modifier.width((width - w) / 2).align(Alignment.BottomStart)
                 if (unlock != null) UnlockBanner(unlock, rail.padding(4.dp))
                 else if (speed != null) SpeedLabel(speed, rail.padding(horizontal = 3.dp, vertical = 10.dp))
-            } else PlayBar(name, onPause, boost, onBoost, speed, unlock)
+            } else PlayBar(name, onPause, boost, onBoost, speed, unlock, enabled = enabled)
         }
     }
 }
 
 @Composable
 private fun PlayBar(name: String, pause: () -> Unit, boost: Boolean, change: (Boolean) -> Unit, speed: Int?,
-                    unlock: AchievementUnlock?, boostInBar: Boolean = true) {
+                    unlock: AchievementUnlock?, boostInBar: Boolean = true, enabled: Boolean = true,
+                    opacity: Int = 100) {
     Row(Modifier.fillMaxWidth().height(52.dp).padding(horizontal = 8.dp),
         verticalAlignment = Alignment.CenterVertically) {
         if (unlock != null) {
@@ -156,7 +111,7 @@ private fun PlayBar(name: String, pause: () -> Unit, boost: Boolean, change: (Bo
                 style = MaterialTheme.typography.titleSmall)
             if (speed != null) SpeedLabel(speed)
         }
-        if (boostInBar) SpeedButton(boost, change)
+        if (boostInBar) SpeedButton(boost, change, Modifier.alpha(opacity / 100f), enabled)
         PauseButton(pause)
     }
 }
@@ -182,20 +137,21 @@ private fun PauseButton(onPause: () -> Unit, modifier: Modifier = Modifier) {
 }
 
 @Composable
-private fun SpeedButton(active: Boolean, change: (Boolean) -> Unit, modifier: Modifier = Modifier) {
+internal fun SpeedButton(active: Boolean, change: (Boolean) -> Unit, modifier: Modifier, enabled: Boolean) {
     val current by rememberUpdatedState(active)
     val update by rememberUpdatedState(change)
     Box(modifier.size(48.dp).clip(CircleShape).semantics {
         role = Role.Switch
         contentDescription = "Fast-forward"
         stateDescription = if (active) "On" else "Off"
-        onClick { change(!active); true }
+        if (enabled) onClick { change(!active); true } else disabled()
     }.onKeyEvent { event ->
-        if (event.key !in listOf(Key.Enter, Key.DirectionCenter, Key.Spacebar)) false else {
+        if (!enabled || event.key !in listOf(Key.Enter, Key.DirectionCenter, Key.Spacebar)) false else {
             if (event.type == KeyEventType.KeyUp) change(!active)
             true
         }
-    }.focusable().pointerInput(Unit) {
+    }.focusable(enabled).pointerInput(enabled) {
+        if (!enabled) return@pointerInput
         awaitEachGesture {
             val down = awaitFirstDown()
             down.consume()

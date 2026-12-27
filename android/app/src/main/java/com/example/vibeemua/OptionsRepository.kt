@@ -168,6 +168,9 @@ class OptionsRepository(context: Context) {
                 diagonal = (values["touch_diagonal"] as? Int ?: DEFAULT_DIAGONAL).coerceIn(diagonalWidths),
                 portrait = buttons(values, "portrait"),
                 landscape = buttons(values, "landscape"),
+                customPortrait = PadLayout.decode(values["touch_layout_portrait_v1"] as? String),
+                customLandscape = PadLayout.decode(values["touch_layout_landscape_v1"] as? String),
+                snap = values["touch_layout_snap"] as? Boolean ?: false,
             ),
         )
     }
@@ -185,6 +188,11 @@ class OptionsRepository(context: Context) {
                 if (touch.mirror != old?.mirror) putBoolean("touch_mirror", touch.mirror)
                 if (touch.haptics != old?.haptics) putBoolean("touch_haptics", touch.haptics)
                 if (touch.diagonal != old?.diagonal) putInt("touch_diagonal", touch.diagonal.coerceIn(diagonalWidths))
+                if (touch.snap != (old?.snap ?: false)) putBoolean("touch_layout_snap", touch.snap)
+                if (touch.customPortrait != old?.customPortrait)
+                    putString("touch_layout_portrait_v1", touch.customPortrait?.encode())
+                if (touch.customLandscape != old?.customLandscape)
+                    putString("touch_layout_landscape_v1", touch.customLandscape?.encode())
                 buttons("portrait", touch.portrait, old?.portrait)
                 buttons("landscape", touch.landscape, old?.landscape)
             }

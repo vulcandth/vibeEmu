@@ -43,6 +43,46 @@ class PlayerControlsTest {
         ui.runOnIdle { assertFalse(boost) }
     }
 
+    @Test fun switchingLayoutsReleasesLatchedButtonsAndKeepsShortcutsInertWhenDisabled() {
+        val layout = PadLayout(mapOf(
+            Control.Screen to ControlSpec(Offset(.5f, .4f), scale = 60f),
+            Control.FastForward to ControlSpec(Offset(.9f, .6f)),
+            Control.TurboA to ControlSpec(Offset(.23f, .8f), toggle = true),
+            Control.TurboB to ControlSpec(Offset(.5f, .8f), rate = 12),
+            Control.QuickSave to ControlSpec(Offset(.8f, .8f)),
+        ))
+        val touch = TouchInput()
+        var boost by mutableStateOf(false)
+        var keys by mutableStateOf(layout)
+        var pressed: Control? = null
+        ui.setContent {
+            VibeEmuATheme {
+                PlayerLayout("Test", FrameSize(160, 144), touch,
+                    TouchStyle(customPortrait = keys, customLandscape = keys), true, true, {},
+                    boost, { boost = it }, null, quickSave = false, onQuick = { pressed = it }) { Box(it) }
+            }
+        }
+        ui.onNodeWithContentDescription("Quick save").assertIsNotEnabled().performTouchInput { click() }
+        ui.onNodeWithContentDescription("Fast-forward").performTouchInput { click() }
+        ui.onNodeWithContentDescription("Turbo A").performTouchInput { click() }
+        val b = ui.onNodeWithContentDescription("Turbo B")
+        b.performTouchInput { down(center) }
+        ui.runOnIdle { assertEquals(12, touch.turboB) }
+        b.performTouchInput { cancel() }
+        ui.runOnIdle {
+            assertNull(pressed)
+            assertTrue(boost)
+            assertEquals(8, touch.turboA)
+            assertEquals(0, touch.turboB)
+            keys = layout.without(setOf(Control.FastForward, Control.TurboA))
+        }
+        ui.onNodeWithContentDescription("Fast-forward").assertDoesNotExist()
+        ui.runOnIdle {
+            assertFalse(boost)
+            assertEquals(0, touch.turboA)
+        }
+    }
+
     @Test fun longPrintPreviewKeepsAllRowsIncludingTheLastShortStrip() {
         val roll = Bitmap.createBitmap(160, 4608, Bitmap.Config.ARGB_8888)
         roll.setPixel(0, 2047, Color.RED)
@@ -56,7 +96,7 @@ class PlayerControlsTest {
         assertSame(strips.first(), strips.first().previewStrips().single())
     }
 
-    @Test fun editSwapResetAndTestTouchControlsWithoutOpeningAGame() {
+    @Test fun separateLayoutAndInputSettingsAndTestTheDefaultRollWithoutAGame() {
         var options by mutableStateOf(AppOptions())
         ui.setContent {
             VibeEmuATheme(true) {
@@ -64,27 +104,18 @@ class PlayerControlsTest {
             }
         }
         ui.onNodeWithText("Controls").performScrollTo().performClick()
-        ui.onNodeWithText("Edit controls").performScrollTo().performClick()
-        ui.onNodeWithText("Swap sides").performScrollTo().performClick().assertIsOn()
         ui.onNodeWithText("Haptic feedback").performScrollTo().performClick().assertIsOff()
-        ui.onNodeWithContentDescription("Size").performScrollTo()
-            .performSemanticsAction(SemanticsActions.SetProgress) { it(80f) }
-        ui.runOnIdle {
-            assertTrue(options.touch.mirror)
-            assertFalse(options.touch.haptics)
-            assertEquals(80, options.touch.size)
-        }
-        ui.onNodeWithText("Test layout").performClick()
-        val cross = ui.onNodeWithTag("touch-dpad").assertIsDisplayed().fetchSemanticsNode().boundsInRoot
-        val face = ui.onNodeWithTag("touch-actions").assertIsDisplayed().fetchSemanticsNode().boundsInRoot
-        assertTrue(face.right < cross.left)
+        ui.onNodeWithText("Swap sides").assertDoesNotExist()
+        ui.onNodeWithContentDescription("Size").assertDoesNotExist()
+        ui.onNodeWithText("Edit layout").performScrollTo().performClick()
+        ui.onNodeWithContentDescription("Test layout").performClick()
         ui.onNodeWithTag("touch-actions").performTouchInput { down(center) }
         ui.onAllNodes(hasStateDescription("Pressed")).assertCountEquals(2)
         ui.onNodeWithTag("touch-actions").performTouchInput { cancel() }
         ui.onAllNodes(hasStateDescription("Pressed")).assertCountEquals(0)
         ui.onNodeWithText("Done testing").performClick()
-        ui.onNodeWithText("Restore defaults").performScrollTo().performClick()
-        ui.runOnIdle { assertEquals(TouchStyle(), options.touch) }
+        ui.onNodeWithContentDescription("Apply").performClick()
+        ui.runOnIdle { assertEquals(TouchStyle(haptics = false), options.touch) }
     }
 
     @Test fun tuneDiagonalsInPreviewAndTryTheResultWithoutAGame() {
@@ -95,14 +126,14 @@ class PlayerControlsTest {
             }
         }
         ui.onNodeWithText("Controls").performScrollTo().performClick()
-        ui.onNodeWithText("Edit controls").performScrollTo().performClick()
+        ui.onNodeWithTag("touch-zones").performScrollTo()
         val slider = ui.onNodeWithContentDescription("D-pad diagonals")
         fun setWidth(value: Int) {
             slider.performScrollTo().performSemanticsAction(SemanticsActions.SetProgress) { it(value.toFloat()) }
             ui.runOnIdle { assertEquals(value, options.touch.diagonal) }
         }
-        fun press(x: Float, y: Float, count: Int) {
-            val pad = ui.onNodeWithTag("touch-dpad")
+        fun press(x: Float, y: Float, count: Int, tag: String = "touch-zones") {
+            val pad = ui.onNodeWithTag(tag)
             pad.performTouchInput { down(Offset(width * x, height * y)) }
             ui.onAllNodes(hasStateDescription("Pressed")).assertCountEquals(count)
             pad.performTouchInput { up() }
@@ -113,8 +144,9 @@ class PlayerControlsTest {
         press(.9f, .9f, 2)
         setWidth(0)
         ui.onNodeWithText("Four-way").assertIsDisplayed()
-        ui.onNodeWithText("Test layout").performClick()
-        press(.9f, .9f, 1)
+        ui.onNodeWithText("Edit layout").performScrollTo().performClick()
+        ui.onNodeWithContentDescription("Test layout").performClick()
+        press(.9f, .9f, 1, "touch-dpad")
         val pad = ui.onNodeWithTag("touch-dpad")
         pad.performTouchInput {
             down(0, Offset(width * .9f, height * .5f))
@@ -124,8 +156,8 @@ class PlayerControlsTest {
         pad.performTouchInput { cancel() }
         ui.onAllNodes(hasStateDescription("Pressed")).assertCountEquals(0)
         ui.onNodeWithText("Done testing").performClick()
-        ui.onNodeWithText("Restore defaults").performScrollTo().performClick()
-        ui.runOnIdle { assertEquals(45, options.touch.diagonal) }
+        ui.onNodeWithContentDescription("Cancel").performClick()
+        setWidth(DEFAULT_DIAGONAL)
     }
 
     @Test fun validateAdapterWithoutOpeningAnActiveConnection() {

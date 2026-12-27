@@ -7,7 +7,6 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
@@ -39,18 +38,19 @@ data class TouchStyle(
     val diagonal: Int = DEFAULT_DIAGONAL,
     val portrait: ButtonLayout = emptyMap(),
     val landscape: ButtonLayout = emptyMap(),
+    val customPortrait: PadLayout? = null,
+    val customLandscape: PadLayout? = null,
+    val snap: Boolean = false,
 )
 
 @Composable
-internal fun TouchPad(
-    kind: PadKind,
+internal fun TouchDPad(
     style: TouchStyle,
     pressed: Int,
     onChange: (Int) -> Unit,
     modifier: Modifier = Modifier,
     enabled: Boolean = true,
     showZones: Boolean = false,
-    pair: ActionPair = ActionPair.Default,
 ) {
     val view = LocalView.current
     val scope = rememberCoroutineScope()
@@ -59,12 +59,12 @@ internal fun TouchPad(
     val diagonal by rememberUpdatedState(style.diagonal)
     // Touch and accessibility clicks have independent lifetimes. A delayed
     // release from one must never let go of a button held by another source.
-    val sources = remember(kind, enabled) { mutableMapOf<Any, Int>() }
+    val sources = remember(enabled) { mutableMapOf<Any, Int>() }
     fun combined(): Int {
         val bits = playableMask(sources.values.fold(0, Int::or))
         // A second finger (or a TalkBack press) must not reintroduce
         // diagonals in four-way mode. Other input devices are independent.
-        return if (kind == PadKind.Cross && diagonal == 0) bits.takeLowestOneBit() else bits
+        return if (diagonal == 0) bits.takeLowestOneBit() else bits
     }
     fun update(source: Any, bits: Int) {
         val old = combined()
@@ -77,8 +77,8 @@ internal fun TouchPad(
         report(current)
     }
 
-    BoxWithConstraints(modifier.testTag(kind.tag).alpha(style.opacity / 100f)
-        .pointerInput(kind, enabled, pair) {
+    BoxWithConstraints(modifier.testTag(if (showZones) "touch-zones" else "touch-dpad")
+        .pointerInput(enabled) {
             if (!enabled) return@pointerInput
             try {
                 awaitPointerEventScope {
@@ -88,11 +88,11 @@ internal fun TouchPad(
                         for (pointer in event.changes) {
                             if (pointer.pressed) {
                                 val at = pointer.position
-                                mask = mask or kind.hit(at.x / size.width, at.y / size.height, diagonal, pair)
+                                mask = mask or dPadHit(at.x / size.width, at.y / size.height, diagonal)
                             }
                             pointer.consume()
                         }
-                        update(kind, mask)
+                        update(Unit, mask)
                     }
                 }
             } finally {
@@ -102,38 +102,16 @@ internal fun TouchPad(
         }
     ) {
         Canvas(Modifier.fillMaxSize()) {
-            when (kind) {
-                PadKind.Cross -> {
-                    drawCross(pressed)
-                    if (showZones) drawDiagonalZones(style.diagonal, pressed)
-                }
-                PadKind.Face -> drawButtons(pressed, pair)
-                PadKind.Menu -> drawMenuKeys(pressed)
-            }
+            drawCross(pressed)
+            if (showZones) drawDiagonalZones(style.diagonal, pressed)
         }
-        val w = maxWidth
-        val h = maxHeight
-        val density = LocalDensity.current
-        val keys = if (kind == PadKind.Face) pair.keys else kind.keys
-        val unit = when (kind) {
-            PadKind.Face -> w / pair.width
-            PadKind.Cross -> w
-            PadKind.Menu -> h
-        }
-        keys.forEach { key ->
+        for (key in directions) {
             val held = pressed and key.action.mask != 0
-            val menu = kind == PadKind.Menu
-            val width = when (kind) {
-                PadKind.Cross -> w * .34f
-                PadKind.Face -> unit * .46f
-                PadKind.Menu -> w * .5f
-            }
-            val height = if (menu) h else width
-            val travel = if (held) unit * (if (menu) .04f else .018f) else 0.dp
-            Box(Modifier.absoluteOffset(w * key.x - width / 2, h * key.y - height / 2)
-                .size(width, height).semantics(mergeDescendants = true) {
+            val width = maxWidth * .34f
+            Box(Modifier.absoluteOffset(maxWidth * key.x - width / 2, maxHeight * key.y - width / 2)
+                .size(width).semantics {
                     role = Role.Button
-                    if (kind == PadKind.Cross) contentDescription = key.action.label
+                    contentDescription = key.action.label
                     stateDescription = if (held) "Pressed" else "Released"
                     if (enabled) {
                         onClick(label = "Press ${key.action.label}") {
@@ -145,16 +123,41 @@ internal fun TouchPad(
                             true
                         }
                     } else disabled()
-                }, contentAlignment = Alignment.Center) {
-                if (kind != PadKind.Cross) {
-                    val textSize = with(density) {
-                        (if (menu) minOf(14.dp, width * .18f, h * .31f) else unit * .146f).toSp()
-                    }
-                    Text(key.action.label, Modifier.absoluteOffset(y = travel - unit * .016f),
-                        color = if (menu) Color(0xFFE9F0FF) else Color(0xFF4B112B),
-                        fontSize = textSize, lineHeight = textSize * 1.12f,
-                        letterSpacing = 0.sp, fontWeight = FontWeight.Bold, maxLines = 1)
+                })
+        }
+    }
+}
+
+/** Shared by play and the layout editor. Labels scale with the artwork
+ * even if the phone's text size differs from the display size. */
+@Composable
+internal fun ControlArt(key: Control, held: Boolean, modifier: Modifier = Modifier, mask: Int = 0) {
+    BoxWithConstraints(modifier, contentAlignment = Alignment.Center) {
+        when {
+            key == Control.DPad -> Canvas(Modifier.fillMaxSize()) { drawCross(mask) }
+            key == Control.FastForward -> SpeedGlyph(held)
+            key.quick -> Canvas(Modifier.fillMaxSize()) { drawQuick(key == Control.QuickSave, held) }
+            else -> {
+                Canvas(Modifier.fillMaxSize()) {
+                    if (key.menu) drawMenuKey(held) else drawFace(key, held)
                 }
+                val unit = if (key.menu) maxHeight else maxWidth / ActionPair.buttonSize.width
+                val travel = if (held) unit * (if (key.menu) .04f else .018f) else 0.dp
+                val textSize = with(LocalDensity.current) {
+                    when {
+                        key.menu -> minOf(14.dp, maxWidth * .18f, maxHeight * .31f)
+                        key.turbo -> unit * .117f
+                        else -> unit * .146f
+                    }.toSp()
+                }
+                val letter = key.action!!.label
+                Text(if (key.turbo) "$letter»" else letter, Modifier.absoluteOffset(y = travel - unit * .016f),
+                    color = when {
+                        key.menu -> Color(0xFFE9F0FF)
+                        key.turbo -> Color(0xFF003442)
+                        else -> Color(0xFF4B112B)
+                    }, fontSize = textSize, lineHeight = textSize * 1.12f,
+                    letterSpacing = 0.sp, fontWeight = FontWeight.Bold, maxLines = 1)
             }
         }
     }
@@ -164,7 +167,7 @@ private val recess = Color(0xFF090D19)
 private val lip = Color(0xFF384159)
 
 /** Each highlighted corner extends to the square hit area's edges. Leave
- * the square neutral center exactly as it is in [PadKind.hit]. */
+ * the square neutral center exactly as it is in [dPadHit]. */
 private fun DrawScope.drawDiagonalZones(degrees: Int, pressed: Int) {
     val slope = diagonalSlope(degrees)
     val r = size.minDimension / 2
@@ -234,37 +237,52 @@ private fun DrawScope.drawCross(mask: Int) {
     }
 }
 
-private fun DrawScope.drawButtons(mask: Int, pair: ActionPair) {
-    val u = size.width / pair.width
-    for (key in pair.keys) {
-        val down = mask and key.action.mask != 0
-        val at = Offset(key.x * size.width, key.y * size.height)
-        val cap = at + Offset(0f, u * if (down) .002f else -.016f)
-        val r = u * .184f
-        val colors = when {
-            down -> listOf(Color(0xFFFFAC9F), Color(0xFFFF7692))
-            key.action == InputAction.A -> listOf(Color(0xFFFFA083), Color(0xFFFF596C))
-            else -> listOf(Color(0xFFFF869E), Color(0xFFF95089))
-        }
-        drawCircle(lip, u * .232f, at + Offset(0f, u * .008f))
-        drawCircle(recess, u * .232f, at)
-        drawCircle(Color(0xFF7F244D), r, at + Offset(0f, .024f * u))
-        drawCircle(Brush.verticalGradient(colors, cap.y - r, cap.y + r), r, cap)
-        drawCircle(Color.White.copy(alpha = if (down) .24f else .47f), r * .94f, cap, style = Stroke(u * .006f))
+private fun DrawScope.drawFace(key: Control, down: Boolean) {
+    val u = size.width / ActionPair.buttonSize.width
+    val cap = center + Offset(0f, u * if (down) .002f else -.016f)
+    val r = u * .184f
+    val colors = when {
+        key.turbo && down -> listOf(Color(0xFFC8FFF7), Sky)
+        key.turbo -> listOf(Sky, Color(0xFF3CA8C1))
+        down -> listOf(Color(0xFFFFAC9F), Color(0xFFFF7692))
+        key.action == InputAction.A -> listOf(Color(0xFFFFA083), Color(0xFFFF596C))
+        else -> listOf(Color(0xFFFF869E), Color(0xFFF95089))
     }
+    if (key.turbo && down) drawCircle(Sky, u * .253f, style = Stroke(u * .025f))
+    drawCircle(lip, u * .232f, center + Offset(0f, u * .008f))
+    drawCircle(recess, u * .232f)
+    drawCircle(if (key.turbo) Color(0xFF07536B) else Color(0xFF7F244D), r, center + Offset(0f, .024f * u))
+    drawCircle(Brush.verticalGradient(colors, cap.y - r, cap.y + r), r, cap)
+    drawCircle(Color.White.copy(alpha = if (down) .24f else .47f), r * .94f, cap, style = Stroke(u * .006f))
 }
 
-private fun DrawScope.drawMenuKeys(mask: Int) {
-    for (key in PadKind.Menu.keys) {
-        val down = mask and key.action.mask != 0
-        val w = size.width * .43f
-        val h = size.height * .63f
-        val start = Offset(size.width * key.x - w / 2, (size.height - h) / 2)
-        val inset = h * .09f
-        drawRoundRect(recess, start, Size(w, h), CornerRadius(h))
-        val front = start + Offset(inset, inset + if (down) h * .046f else -h * .032f)
-        drawRoundRect(Brush.verticalGradient(listOf(
-            if (down) Color(0xFF347787) else Color(0xFF45546D), Color(0xFF263049))),
-            front, Size(w - 2 * inset, h - 2 * inset), CornerRadius(h))
+private fun DrawScope.drawMenuKey(down: Boolean) {
+    val w = size.width * .86f
+    val h = size.height * .63f
+    val start = Offset((size.width - w) / 2, (size.height - h) / 2)
+    val inset = h * .09f
+    drawRoundRect(recess, start, Size(w, h), CornerRadius(h))
+    val front = start + Offset(inset, inset + if (down) h * .046f else -h * .032f)
+    drawRoundRect(Brush.verticalGradient(listOf(
+        if (down) Color(0xFF347787) else Color(0xFF45546D), Color(0xFF263049))),
+        front, Size(w - 2 * inset, h - 2 * inset), CornerRadius(h))
+}
+
+private fun DrawScope.drawQuick(save: Boolean, pressed: Boolean) {
+    val u = size.minDimension / 48
+    drawCircle(if (pressed) Sky else Color(0xFF2B3852), 19f * u)
+    val arrow = Path().apply {
+        moveTo(14 * u, 27 * u)
+        lineTo(14 * u, 33 * u)
+        lineTo(34 * u, 33 * u)
+        lineTo(34 * u, 27 * u)
+        moveTo(24 * u, 13 * u)
+        lineTo(24 * u, 27 * u)
+        val y = if (save) 27f else 13f
+        val end = if (save) 21f else 19f
+        moveTo(18 * u, end * u)
+        lineTo(24 * u, y * u)
+        lineTo(30 * u, end * u)
     }
+    drawPath(arrow, if (pressed) recess else Color.White, style = Stroke(2.3f * u))
 }

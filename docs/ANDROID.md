@@ -4,12 +4,23 @@ Install the [preview APK](https://vulcandth.github.io/vibeEmu/get/#preview)
 or [build from source](../BUILD.md#android-app). Tap **Add game** and choose
 a `.gb` or `.gbc` file.
 
-For an update, install the new APK over the existing app. If Android asks
-you to uninstall first, stop. Uninstalling removes the library and its
-saves. Use **Game details** to export battery saves and **Save states**
-to export individual states before you remove an installation.
-
 ![Cloudrise in landscape with the controls beside the game](screenshots/android-wide.png)
+
+## Updates
+
+The app checks GitHub when you open the library, at most once every
+24 hours. To turn this off, open **Help and about** and switch off
+**Check daily**. You can still tap **Check for updates**. Debug builds
+only check on request. The check sends no game, save or RetroAchievements
+information.
+
+Tap the update notice to open the release page, or dismiss it to skip
+that version. You choose when to download and install the APK.
+
+Install the new APK over the existing app. **If Android asks you to
+uninstall first, stop.** Uninstalling removes the library and its saves.
+Use **Game details** to export battery saves and **Save states** to
+export individual states before you remove an installation.
 
 ## Your library
 
@@ -18,7 +29,8 @@ Each copy has its own battery save, save states and last-played picture.
 
 Tap a game to play. Use the heart to mark favorites and the magnifying
 glass to search by name or original filename. Sort by name, last played
-or when you added the game. **Play demo** opens the included [demo ROM](../examples/cloudrise/).
+or when you added the game. To try the included [demo ROM](../examples/cloudrise/),
+tap **Play demo** in an empty library or **Try Cloudrise** below your games.
 
 The **⋮** button opens **Game details**. Rename the entry, export a save
 or replace a ROM here. Replacing the ROM keeps the battery file. A changed
@@ -56,37 +68,58 @@ Make an in-game save or a save state before ending a session.
 
 ## Set up your controls
 
-Open **Settings → Controls → Edit controls**. Tap **Arrange buttons** to
-move fast-forward within thumb reach. Tap **Near A/B** to place it by the
-action buttons, or drag it yourself.
-
-Drag the D-pad, A/B or Select/Start into position. Use the slider to resize
-the selected control. Rotate the phone to edit the other orientation.
-
-Tap A or B, then **Unlink A/B**. Drag either button to change the angle
-and spacing. The slider resizes both. In landscape, the buttons stay on
-the same side of the game screen. Tap **Link A/B** to move them together
-again with the new spacing. **Reset A/B** restores the original pair.
-
-Use **Test layout** to try the controls without sending input to a game.
-Tap **Done testing** to return. **Apply** saves both arrangements.
-**Cancel** discards the draft. **Reset button** returns the selected
-control to its automatic position and size. **Reset layout** clears the
-arrangement for the current orientation.
-
-![Moving fast-forward near the action buttons](screenshots/android-arrange.png)
-
-[Adjusting A and B separately](screenshots/android-unlink.png)
-
+Open **Settings → Controls** to change vibration or adjust the D-pad.
 **D-pad diagonals** sets the angle of each highlighted corner. If you
 often move diagonally by accident, try 20° instead of the default 45°.
 Slide your thumb on the preview to check which arrows light up. Choose
 **Four-way** at the far left to turn off touch diagonals. This setting
 does not affect a keyboard or a physical controller.
 
-The other controls adjust overall size, height, opacity, handedness and
-vibration. **Restore defaults** resets these settings, both arrangements
-and the diagonal angle.
+### Edit the layout
+
+1. Tap **Edit layout**. Drag a button or the game screen. You can move
+   A, B, Select and Start independently. The pause button stays in place.
+2. Tap a control to adjust its **Size** or **Opacity**. The game screen
+   keeps its aspect ratio. To put buttons on it, tap the screen in the
+   editor and enable **Allow buttons over screen**.
+3. Tap **▶** to test at full size. **Done testing** returns to the editor.
+   The test uses a sample image and cannot change an open game or its saves.
+4. Rotate the device to edit the other orientation. Tap **✓** to apply
+   both layouts or **×** to cancel.
+
+![Moving fast-forward below A and B](screenshots/android-arrange.png)
+
+Hold a toolbar icon to see its name. Tap the grid icon to snap a button’s
+center to the nearest grid point. Turn it off for free movement.
+Use **Undo** and **Redo** to step through your edits. Open **⋮** and choose
+**Reset portrait layout** or **Reset landscape layout** to restore the
+default positions for that orientation. To return fast-forward to the
+portrait title bar, drag it back to the top.
+
+To move several buttons together, tap one, then **Select multiple**
+(the overlapping squares). Tap the other buttons and drag the selection.
+**Group** keeps them together for later edits. Use **Ungroup** to move
+them separately. Tap the selected name to choose a control from a list.
+With a keyboard, focus a control and press **Shift** and an arrow key
+to move it one step.
+
+[Moving A independently](screenshots/android-unlink.png) · [Snap grid and Turbo A](screenshots/android-turbo.png)
+
+### Add or remove buttons
+
+Tap **+** to add a button. To remove one, select it and tap the trash
+icon. You can add it back later. You can also add a second A, B, Start
+or Select button.
+
+- **Turbo A** and **Turbo B** repeat their input while held. Select a
+  turbo button and tap **Turbo** to set 2–15 presses per second of game
+  time. Enable **Tap to toggle** to start and stop with a tap. Pausing
+  the game stops turbo.
+- **Quick save** and **Quick load** use the same slot as the pause menu.
+  Saving over an existing state and loading a state require confirmation.
+  These buttons are unavailable while a link or accessory uses the serial port.
+
+### Physical controls
 
 **Keyboard keys** and **Gamepad buttons** let you select an action and press
 a new key. Assigning one already in use offers to swap the two bindings.
@@ -95,9 +128,9 @@ a gamepad** to keep them visible. A keyboard and the touchscreen control
 player one. Super Game Boy games with multiplayer support can use up to
 four gamepads. In other modes the gamepads control the same player.
 
-![Touch controls and live preview side by side on a tablet](screenshots/android-tablet-controls.png)
+![Touch settings and D-pad preview on a tablet](screenshots/android-tablet-controls.png)
 
-[Phone touch editor](screenshots/android-controls.png) · [Landscape layout](screenshots/android-tablet-arrange.png) · [Settings](screenshots/android-settings.png)
+[Phone controls](screenshots/android-controls.png) · [Landscape layout](screenshots/android-tablet-arrange.png) · [Settings](screenshots/android-settings.png)
 
 ## Keep or move your progress
 
@@ -297,15 +330,6 @@ initializes the adapter. Choose **None** to use save states again.
 
 ## Help and credits
 
-Open **Help and about → Check for updates** to look for an Android build
-on GitHub. Release builds also check when you open the library, at most
-once every 24 hours. Turn off **Check daily** to use only manual checks.
-The request contains no game, save or RetroAchievements information.
-
-Tap an update in the library to open its release page. Dismiss it to
-skip that version. The app does not download or install updates for you.
-Back up your saves and install the new APK over the existing app.
-
 Open **Help and about** for the author’s note, links to SameBoy and BGB,
 the community and bug tracker, and offline licenses. Search **Licenses and
 credits** by package or license name. **Android libraries** lists the app’s
@@ -328,7 +352,7 @@ On Windows, use `.\android\gradlew.bat` in place of `bash android/gradlew`.
 The gallery command installs both debug APKs and plays the demo ROM.
 It checks controls, links, printer output and saves. The achievement list
 uses test data and does not connect to RetroAchievements.
-Review all 22 full-size screenshots in `target/android-gallery/index.html`.
+Review the full-size screenshots in `target/android-gallery/index.html`.
 Pass `--docs` to refresh the phone images in `docs/screenshots/` from a portrait phone.
 Use `--tablet-docs` on a landscape tablet to refresh the three tablet screenshots
 and build `target/android-tablet-gallery/`. The tablet examples use dark

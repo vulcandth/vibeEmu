@@ -18,12 +18,26 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import kotlinx.coroutines.withContext
 
+private val EmulatorViewModel.quickSlot get() = states.rows.firstOrNull { it.id == 11 }
+private val EmulatorViewModel.statesAllowed get() = options.attachment == null && !link.status.active
+internal val EmulatorViewModel.canQuickSave get() = statesAllowed && !busy && !states.busy &&
+    states.confirmation == null && states.document == null && quickSlot != null
+internal val EmulatorViewModel.canQuickLoad get() = canQuickSave && quickSlot?.available == true
+
+/** In-game shortcuts use the pause menu's overwrite and restore confirmation. */
+internal fun EmulatorViewModel.requestQuick(key: Control) {
+    val slot = quickSlot ?: return
+    if (!key.quick || !canQuickSave || key == Control.QuickLoad && !slot.available) return
+    if (page != Destination.Play && page != Destination.Pause) return
+    page = Destination.Pause
+    if (key == Control.QuickSave) states.request(1, slot, quick = true) else states.request(2, slot)
+}
+
 @Composable
 internal fun PauseScreen(vm: EmulatorViewModel, game: GameInstance, resume: () -> Unit) {
     val states = vm.states
-    val quick = states.rows.firstOrNull { it.id == 11 }
     val cable = vm.link.status
-    val linked = vm.options.attachment != null || cable.active
+    val linked = !vm.statesAllowed
     var reset by rememberSaveable { mutableStateOf(false) }
     val preview by produceState<ImageBitmap?>(null, game.id, vm.options.showSgbBorder) {
         value = withContext(vm.emuDispatcher) { vm.emulator.snapshot()?.asImageBitmap() }
@@ -32,9 +46,9 @@ internal fun PauseScreen(vm: EmulatorViewModel, game: GameInstance, resume: () -
         game.nickname, resume, vm::showSettings, { reset = true },
         vm::returnToLibrary, { vm.page = Destination.About },
         onStates = { vm.page = Destination.States },
-        onQuickSave = { quick?.let { states.request(1, it, quick = true) } },
-        onQuickLoad = { quick?.let { states.request(2, it) } },
-        quickAvailable = quick?.available == true,
+        onQuickSave = { vm.requestQuick(Control.QuickSave) },
+        onQuickLoad = { vm.requestQuick(Control.QuickLoad) },
+        quickAvailable = vm.canQuickLoad,
         enabled = !vm.busy && !states.busy,
         stateMessage = when {
             cable.active -> vm.options.serialPeripheral.label + " · " + cable.label
@@ -45,7 +59,7 @@ internal fun PauseScreen(vm: EmulatorViewModel, game: GameInstance, resume: () -
         disconnect = vm::disconnectLink,
         preview = preview,
         statesEnabled = !linked,
-        canSave = quick != null,
+        canSave = vm.canQuickSave,
         screenshot = { vm.page = Destination.Screenshot },
         prints = { vm.page = Destination.Prints },
         achievements = { vm.page = Destination.Achievements },

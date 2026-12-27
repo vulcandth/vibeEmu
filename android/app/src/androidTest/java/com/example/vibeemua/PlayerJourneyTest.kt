@@ -246,10 +246,10 @@ class PlayerJourneyTest {
         val original = vm.options.serialPeripheral
         val created = mutableListOf<Paper>()
         fun back() = ui.onNodeWithContentDescription("Back").performClick()
-        fun press(kind: PadKind, action: InputAction, millis: Long) {
-            val key = kind.keys.single { it.action == action }
-            val pad = ui.onNodeWithTag(kind.tag)
-            pad.performTouchInput { down(Offset(width * key.x, height * key.y)) }
+        fun press(action: InputAction, millis: Long) {
+            val key = directions.singleOrNull { it.action == action }
+            val pad = if (key == null) ui.onNodeWithText(action.label) else ui.onNodeWithTag("touch-dpad")
+            pad.performTouchInput { down(if (key == null) center else Offset(width * key.x, height * key.y)) }
             try { Thread.sleep(millis) } finally { pad.performTouchInput { up() } }
         }
         try {
@@ -268,8 +268,8 @@ class PlayerJourneyTest {
                 InputAction.Right to 2200L, InputAction.Up to 2600L,
             ) else listOf(InputAction.Left to 800L, InputAction.Right to 800L)
             for ((direction, duration) in moves) {
-                press(PadKind.Cross, direction, duration)
-                press(PadKind.Face, InputAction.A, 240)
+                press(direction, duration)
+                press(InputAction.A, 240)
                 ui.waitUntil(50_000) { entries().size > created.size }
                 val latest = entries().first()
                 created.add(latest)
@@ -316,14 +316,9 @@ class PlayerJourneyTest {
         }
     }
 
-    private fun leaveEditor(useSystemBack: Boolean) {
+    private fun leavePaletteEditor() {
         val back = hasContentDescription("Back") and hasAnyAncestor(isDialog())
-        val toolbar = ui.onNode(back).assertIsDisplayed()
-        // A restored text editor can still be handing Back to Android's
-        // keyboard. Use its own toolbar there, and test system Back in the
-        // touch editor where there is no input method to dismiss first.
-        if (useSystemBack) instrumentation.sendKeyDownUpSync(KeyEvent.KEYCODE_BACK)
-        else toolbar.performClick()
+        ui.onNode(back).assertIsDisplayed().performClick()
         ui.waitUntil(15_000) {
             ui.onAllNodes(back).fetchSemanticsNodes(atLeastOneRootRequired = false).isEmpty()
         }
@@ -351,33 +346,41 @@ class PlayerJourneyTest {
         await(hasContentDescription("Cloudrise preview"))
         ui.onNodeWithTag("shade-1").assertIsSelected()
         ui.onNodeWithTag("shade-hex").assertTextContains("F48B79")
-        leaveEditor(useSystemBack = false)
+        leavePaletteEditor()
         ui.onNodeWithTag("shade-hex").assertDoesNotExist()
     }
 
     private fun editControls() {
         tap("Controls")
-        tap("Edit controls")
-        await(hasText("Test layout"))
+        await(hasText("Edit layout"))
         capture("controls")
-        tap("Arrange buttons")
-        await(hasText("Near A/B") and isEnabled())
-        ui.onNodeWithText("Near A/B").activateEditorControl()
-        await(hasText("Reset button") and isEnabled())
-        val boost = ui.onNodeWithTag("move-FastForward").fetchSemanticsNode().boundsInRoot
-        val actions = ui.onNodeWithTag("move-Actions").fetchSemanticsNode().boundsInRoot
-        assertTrue("Fast-forward should move beside the action buttons", boost.top >= actions.bottom - 1f)
+        tap("Edit layout")
+        await(hasTestTag("move-FastForward"))
+        val boost = ui.onNodeWithTag("move-FastForward")
+        val original = boost.fetchSemanticsNode().boundsInRoot
+        val a = ui.onNodeWithTag("move-A").fetchSemanticsNode().boundsInRoot
+        val b = ui.onNodeWithTag("move-B").fetchSemanticsNode().boundsInRoot
+        val destination = Offset(a.center.x, b.bottom + original.height * .6f)
+        boost.performTouchInput { swipe(center, center + destination - original.center, 315) }
+        boost.assertIsSelected()
+        assertTrue("Fast-forward should move below its starting position",
+            boost.fetchSemanticsNode().boundsInRoot.top >= original.bottom - 1f)
         capture("arrange")
-        ui.onNodeWithTag("move-Actions").performClick()
-        ui.onNodeWithText("Unlink A/B").activateEditorControl()
         val button = ui.onNodeWithTag("move-A")
         button.performTouchInput { swipe(center, center - Offset(0f, height * .45f), 250) }
         button.assertIsSelected()
-        ui.onNodeWithText("Link A/B").assertIsEnabled()
+        assertTrue(button.fetchSemanticsNode().boundsInRoot.center.y < a.center.y)
         capture("unlink")
-        tap("Cancel")
-        leaveEditor(useSystemBack = true)
-        ui.onNodeWithText("Test layout").assertDoesNotExist()
+        ui.onNodeWithContentDescription("Snap to grid").performClick()
+        ui.onNodeWithContentDescription("Add button").performClick()
+        ui.onNodeWithText("Turbo A").activateEditorControl()
+        ui.onNodeWithTag("move-TurboA").assertIsSelected()
+        capture("turbo")
+        instrumentation.sendKeyDownUpSync(KeyEvent.KEYCODE_BACK)
+        await(hasText("Discard"))
+        ui.onNodeWithText("Discard").performClick()
+        ui.waitUntil(15_000) { ui.onAllNodes(hasTestTag("layout-stage")).fetchSemanticsNodes().isEmpty() }
+        ui.onNodeWithContentDescription("Back").performClick()
     }
 
     private fun resumeOnSuperGameBoy(

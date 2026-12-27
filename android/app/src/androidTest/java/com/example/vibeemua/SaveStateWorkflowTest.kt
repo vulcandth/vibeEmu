@@ -113,6 +113,32 @@ class SaveStateWorkflowTest {
             }
             val quickFile = states.walkTopDown().first { it.name == "quick.vstate" }
             var quickBytes = quickFile.readBytes()
+            // The in-game buttons must reach the same confirmation dialog.
+            // None of these canceled requests may write a file or resume a load.
+            val before = vm.options
+            val buttons = compose.onNode(hasTestTag("portrait-layout") or hasTestTag("landscape-layout"))
+                .fetchSemanticsNode().boundsInRoot
+            val canvas = LayoutCanvas(buttons.width / compose.density.density, buttons.height / compose.density.density,
+                vm.display.dimensions.aspect, before.touch)
+            val save = canvas.add(canvas.resolve(null), Control.QuickSave)!!
+            val both = canvas.add(canvas.resolve(save), Control.QuickLoad)!!
+            val adjusted = if (canvas.wide) before.touch.copy(customLandscape = both)
+                else before.touch.copy(customPortrait = both)
+            try {
+                activity.onActivity { vm.changeOptions(before.copy(touch = adjusted)) }
+                for (key in listOf(Control.QuickSave, Control.QuickLoad)) {
+                    compose.onNodeWithContentDescription(key.label).assertIsEnabled().performTouchInput { click() }
+                    ready("confirm-state")
+                    assertTrue(vm.emulator.isPaused())
+                    assertEquals(11, vm.states.confirmation?.slot?.id)
+                    compose.onNodeWithText("Cancel").performClick()
+                    assertArrayEquals(quickBytes, quickFile.readBytes())
+                    assertEquals(1, vm.states.completedLoad)
+                    assertEquals(0, vm.states.completedQuickSave)
+                    menuItem("Resume")
+                    compose.waitUntil(5_000) { !vm.emulator.isPaused() }
+                }
+            } finally { activity.onActivity { vm.changeOptions(before) } }
             menu()
             menuItem("Quick save")
             compose.onNodeWithText("Cancel").performClick()

@@ -168,7 +168,8 @@ internal fun PlayerApp(
                         Destination.Play -> if (game != null) {
                             PlayerLayout(game.nickname, vm.display.dimensions, touch, options.touch, controls, active,
                                 ::pause, boost, { vm.boost = it }, if (options.showSpeed || boost) vm.display.speed else null,
-                                unlock = achievements.unlock) {
+                                unlock = achievements.unlock,
+                                quickSave = vm.canQuickSave, quickLoad = vm.canQuickLoad, onQuick = vm::requestQuick) {
                                 if (link.status.peerPaused) {
                                     Box(it, contentAlignment = Alignment.Center) {
                                         Lcd(vm.display, options, Modifier.fillMaxSize())
@@ -279,19 +280,23 @@ private fun Playback(
         }
     }
     if (!active) return
+    val buttons = remember(touch) { FrameButtons() }
     val input = touch.mask or keyboard
-    LaunchedEffect(touch, input, pads, emulator.isSgbHost) {
+    val turboA = touch.turboA
+    val turboB = touch.turboB
+    LaunchedEffect(touch, input, turboA, turboB, pads, emulator.isSgbHost) {
         withContext(vm.emuDispatcher) {
             val sgb = emulator.isSgbHost
             val first = if (sgb) pads[0] else pads.fold(0, Int::or)
-            emulator.updateInput(playableMask(input or first) xor 0xff)
+            buttons.set(input or first, turboA, turboB)
+            emulator.updateInput(buttons.mask xor 0xff)
             for (player in 1..3) {
                 emulator.updateInput(if (sgb) playableMask(pads[player]) xor 0xff else 0xff, player)
             }
         }
     }
     val room = vm.link.status.room
-    LaunchedEffect(vm, touch, room) { withContext(vm.emuDispatcher) { vm.display.play(emulator, room) } }
+    LaunchedEffect(vm, touch, room) { withContext(vm.emuDispatcher) { vm.display.play(emulator, room, buttons) } }
     LaunchedEffect(vm, touch) {
         while (isActive) {
             delay(30_000)
