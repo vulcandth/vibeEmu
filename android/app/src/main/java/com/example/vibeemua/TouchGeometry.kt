@@ -1,5 +1,6 @@
 package com.example.vibeemua
 
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import kotlin.math.abs
 import kotlin.math.max
@@ -14,19 +15,9 @@ internal fun playableMask(pressed: Int): Int {
     return bits
 }
 
-internal enum class PadKind(val tag: String) {
-    Cross("touch-dpad"), Face("touch-actions"), Menu("touch-start-select"),
-}
-
 internal data class KeyPosition(val action: InputAction, val x: Float, val y: Float)
 
-internal val PadKind.keys: List<KeyPosition> get() = when (this) {
-    PadKind.Cross -> directions
-    PadKind.Face -> ActionPair.Default.keys
-    PadKind.Menu -> meta
-}
-
-private val directions = listOf(
+internal val directions = listOf(
     KeyPosition(InputAction.Up, .5f, .18f),
     KeyPosition(InputAction.Down, .5f, .82f),
     KeyPosition(InputAction.Left, .18f, .5f),
@@ -37,8 +28,8 @@ private val directions = listOf(
 // for other controls on short landscape screens.
 private const val ACTION_RADIUS = .273f
 
-/** A's offset from B in units of the original pad width. Linking only affects
- * editing. Drawing, touch and accessibility always use the same two centers. */
+/** Original A/B spacing in units of the combined pad width. Used when
+ * reading saved positions and generating the automatic layout. */
 data class ActionPair(val dx: Float, val dy: Float, val linked: Boolean) {
     companion object {
         internal val buttonSize = Size(.55f, 2 * ACTION_RADIUS)
@@ -66,10 +57,6 @@ data class ActionPair(val dx: Float, val dy: Float, val linked: Boolean) {
 }
 
 internal val ACTION_HEIGHT = ActionPair.Default.height
-private val meta = listOf(
-    KeyPosition(InputAction.Select, .25f, .5f),
-    KeyPosition(InputAction.Start, .75f, .5f),
-)
 
 internal const val DEFAULT_DIAGONAL = 45
 internal const val PAD_DEAD_ZONE = .095f
@@ -84,36 +71,34 @@ private val slopes = FloatArray(diagonalWidths.last + 1) { degrees ->
 
 internal fun diagonalSlope(degrees: Int) = slopes[degrees.coerceIn(diagonalWidths)]
 
-/** Art, accessibility bounds and finger movement all use these normalized positions. */
-internal fun PadKind.hit(x: Float, y: Float, diagonal: Int = DEFAULT_DIAGONAL,
-                         pair: ActionPair = ActionPair.Default): Int {
+/** Normalized to the square bounds of the D-pad. */
+internal fun dPadHit(x: Float, y: Float, diagonal: Int = DEFAULT_DIAGONAL): Int {
     if (x !in 0f..1f || y !in 0f..1f) return 0
-    return when (this) {
-        PadKind.Cross -> {
-            val dx = x - .5f
-            val dy = y - .5f
-            if (max(abs(dx), abs(dy)) < PAD_DEAD_ZONE) return 0
-            val horizontal = if (dx < 0) InputAction.Left.mask else InputAction.Right.mask
-            val vertical = if (dy < 0) InputAction.Up.mask else InputAction.Down.mask
-            val slope = diagonalSlope(diagonal)
-            when {
-                // Four-way mode also needs a single direction on an exact tie.
-                diagonal <= 0 -> if (abs(dx) >= abs(dy)) horizontal else vertical
-                abs(dx) < abs(dy) * slope -> vertical
-                abs(dy) < abs(dx) * slope -> horizontal
-                else -> horizontal or vertical
-            }
-        }
-        PadKind.Face -> {
-            // Slight overlap lets one thumb roll from B to A through A+B.
-            var mask = 0
-            for (key in pair.keys) {
-                val dx = (x - key.x) * pair.width
-                val dy = (y - key.y) * pair.height
-                if (dx * dx + dy * dy <= ACTION_RADIUS * ACTION_RADIUS) mask = mask or key.action.mask
-            }
-            mask
-        }
-        PadKind.Menu -> if (x < .5f) InputAction.Select.mask else InputAction.Start.mask
+    val dx = x - .5f
+    val dy = y - .5f
+    if (max(abs(dx), abs(dy)) < PAD_DEAD_ZONE) return 0
+    val horizontal = if (dx < 0) InputAction.Left.mask else InputAction.Right.mask
+    val vertical = if (dy < 0) InputAction.Up.mask else InputAction.Down.mask
+    val slope = diagonalSlope(diagonal)
+    return when {
+        // Four-way mode also needs a single direction on an exact tie.
+        diagonal <= 0 -> if (abs(dx) >= abs(dy)) horizontal else vertical
+        abs(dx) < abs(dy) * slope -> vertical
+        abs(dy) < abs(dx) * slope -> horizontal
+        else -> horizontal or vertical
     }
+}
+
+/** Both touch circles can contain one point. Start and Select are rectangular. */
+internal fun ControlBoxes.hit(point: Offset): Int {
+    var mask = 0
+    for ((key, box) in this) {
+        val hit = when {
+            key.face -> (point - box.center).getDistanceSquared() <= box.height * box.height * .25f
+            key.menu -> box.contains(point)
+            else -> false
+        }
+        if (hit) mask = mask or key.action!!.mask
+    }
+    return mask
 }

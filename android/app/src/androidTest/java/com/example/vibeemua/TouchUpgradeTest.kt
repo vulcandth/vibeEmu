@@ -104,8 +104,7 @@ class TouchUpgradeTest {
         assertEquals(ButtonPosition(.85f, .51f, 100), loaded.touch.landscape[group])
         assertEquals(old, prefs.all)
 
-        val board = TouchBoard(411f, 914f, 160f / 144f, loaded.touch)
-        val split = board.toggleLink(loaded.touch.portrait)
+        val split = mapOf(group to position.copy(pair = ActionPair.Default.copy(linked = false)))
         val unlinked = loaded.copy(touch = loaded.touch.copy(portrait = split))
         repository.save(unlinked, loaded)
         assertEquals(old + mapOf("touch_portrait_ab_dx" to .45f, "touch_portrait_ab_dy" to -.23f,
@@ -138,6 +137,73 @@ class TouchUpgradeTest {
             assertEquals(ButtonPosition(.72f, .41f, 98), loaded.touch.portrait[TouchGroup.Actions])
             repository.save(loaded.copy(touch = loaded.touch.copy(diagonal = 10)), loaded)
             assertEquals(saved + ("touch_diagonal" to 10), prefs.all)
+        }
+    }
+
+    @Test fun applyingOneLayoutLeavesOlderKeysAndTheOtherOrientationAlone() = isolated { app, prefs ->
+        prefs.edit(commit = true) {
+            putBoolean("built_in_boot", true)
+            putInt("volume", 67)
+            putInt("touch_size", 103)
+            putInt("touch_opacity", 71)
+            putBoolean("touch_mirror", true)
+            putInt("touch_diagonal", 19)
+            putFloat("touch_portrait_ab_x", .72f)
+            putFloat("touch_portrait_ab_y", .4f)
+            putFloat("touch_portrait_ab_dx", -.19f)
+            putFloat("touch_portrait_ab_dy", -.59f)
+            putBoolean("touch_portrait_ab_linked", false)
+            putFloat("touch_landscape_fast_forward_x", .18f)
+            putFloat("touch_landscape_fast_forward_y", .81f)
+            putInt("touch_landscape_fast_forward_size", 138)
+            putString("unknown_key", "keep")
+        }
+        val before = prefs.all
+        val repository = OptionsRepository(app)
+        val options = repository.load()
+        val canvas = LayoutCanvas(411f, 914f, 160f / 144f, options.touch)
+        val previous = canvas.resolve(options.touch.customPortrait)
+        assertEquals(previous.layout.members(Control.A), setOf(Control.A))
+        assertEquals(71, previous.layout.parts.getValue(Control.B).opacity)
+        assertEquals(before, prefs.all)
+        val custom = canvas.add(previous, Control.TurboA)!!
+            .grouped(setOf(Control.A, Control.B), true)
+            .change(setOf(Control.TurboA)) { it.copy(rate = 13, toggle = true, opacity = 46) }
+            .without(setOf(Control.Start)).copy(overlay = true)
+        val changed = options.copy(touch = options.touch.copy(customPortrait = custom, snap = true))
+        repository.save(changed, options)
+        assertEquals(changed, OptionsRepository(app).load())
+        assertEquals(before + mapOf("touch_layout_portrait_v1" to custom.encode(), "touch_layout_snap" to true), prefs.all)
+        val reset = changed.copy(touch = changed.touch.copy(customPortrait = PadLayout.Automatic))
+        repository.save(reset, changed)
+        val reopened = OptionsRepository(app).load()
+        assertEquals(reset, reopened)
+        assertEquals(LayoutCanvas(411f, 914f, 160f / 144f, TouchStyle()).resolve(null).boxes,
+            canvas.resolve(reopened.touch.customPortrait).boxes)
+        assertEquals(options.touch.landscape, reopened.touch.landscape)
+        assertEquals(before, prefs.all.filterKeys { !it.startsWith("touch_layout_") })
+    }
+
+    @Test fun truncatedOrNewerLayoutsFallBackWithoutDestructiveRepair() = isolated { app, prefs ->
+        val key = "touch_layout_landscape_v1"
+        for (bad in listOf("{", """{"schema":2}""", """{"schema":1,"screen":{"x":0.2}}""",
+                """{"schema":1,"a":{"x":0.4,"y":0.2,"scale":90,"opacity":80}}""")) {
+            prefs.edit(commit = true) {
+                putString(key, bad)
+                putString("touch_layout_portrait_v1", PadLayout.Automatic.encode())
+                putBoolean("built_in_boot", true)
+                putFloat("touch_landscape_dpad_x", .18f)
+                putFloat("touch_landscape_dpad_y", .51f)
+            }
+            val before = prefs.all
+            val repository = OptionsRepository(app)
+            val current = repository.load()
+            assertNull(current.touch.customLandscape)
+            assertEquals(PadLayout.Automatic, current.touch.customPortrait)
+            assertTrue(TouchGroup.DPad in current.touch.landscape)
+            val changed = current.copy(touch = current.touch.copy(haptics = !current.touch.haptics))
+            repository.save(changed, current)
+            assertEquals(before + ("touch_haptics" to changed.touch.haptics), prefs.all)
         }
     }
 

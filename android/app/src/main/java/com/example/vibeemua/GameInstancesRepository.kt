@@ -41,7 +41,8 @@ class GameInstancesRepository(
     fun rtcFile(id: String) = File(instanceDir(id), "rom.rtc")
     fun backupFile(id: String) = File(instanceDir(id), "previous.sav")
     fun previewFile(id: String) = File(instanceDir(id), "preview.png")
-    fun savLastWriteMillis(id: String) = savFile(id).lastModified().takeIf { it > 0 }
+    internal fun lastSession(id: String) = LastSession(id, File(instanceDir(id), "session"), savFile(id))
+    internal fun stateDirectory(id: String) = File(instanceDir(id), "states")
     fun ensureRoot() = check(rootDir.isDirectory || rootDir.mkdirs()) { "Could not open library storage." }
 
     private fun inspect(rom: File, save: File? = null): CartridgeFeatures {
@@ -78,6 +79,34 @@ class GameInstancesRepository(
         return add(game) { context.openDocument(uri) }
     }
 
+    /** Read the provider once. Compare complete files so a different build of
+     * a game can never inherit a save just because its name or header matches. */
+    internal fun prepareOpen(request: ViewRom.Read): ViewRom.Choose {
+        val uri = context.grantedRom(request.uri)
+        val name = context.romDisplayName(uri, request.type)
+        val file = File.createTempFile("incoming-", ".gb", context.cacheDir)
+        try {
+            file.outputStream().use { output -> context.openDocument(uri).use { it.copyLimited(output, ROM_LIMIT) } }
+            val matches = synchronized(lock) {
+                index.read().filter { sameRom(file, romFile(it.id)) }
+                    .sortedByDescending { it.lastPlayedMillis }
+            }
+            if (matches.isEmpty()) inspect(file)
+            // The file can be unlinked immediately. An open descriptor keeps
+            // the validated bytes available until Add or Cancel, even on rotation.
+            return ViewRom.Choose(name, matches, if (matches.isEmpty()) file.inputStream() else null)
+        } finally {
+            file.delete()
+        }
+    }
+
+    internal fun addPrepared(rom: ViewRom.Choose, nickname: String): GameInstance {
+        check(rom.matches.isEmpty() && rom.source != null)
+        return add(GameInstance(nickname = nickname.trim().ifBlank { rom.name }, romDisplayName = rom.name)) {
+            rom.source
+        }
+    }
+
     fun demo(): GameInstance = synchronized(lock) {
         list().firstOrNull { it.demo } ?: add(
             GameInstance(nickname = "Cloudrise", romDisplayName = DEMO_ROM, demo = true),
@@ -91,16 +120,20 @@ class GameInstancesRepository(
         val previous = File(instanceDir(id), "previous.gb")
         val save = savFile(id).takeIf { it.exists() }
         lateinit var features: CartridgeFeatures
-        rom.replaceContents(validate = { staged ->
-            features = inspect(staged, save)
-            previous.restoreFrom(rom, ROM_LIMIT)
-        }) { output -> context.openDocument(uri).use { it.copyLimited(output, ROM_LIMIT) } }
-        try {
-            change(id) { it.copy(romDisplayName = romDisplayName, demo = false, features = features) }
-        } catch (error: Exception) {
-            android.system.Os.rename(previous.absolutePath, rom.absolutePath)
-            throw error
+        lastSession(id).replacing {
+            rom.replaceContents(validate = { staged ->
+                features = inspect(staged, save)
+                previous.restoreFrom(rom, ROM_LIMIT)
+            }) { output -> context.openDocument(uri).use { it.copyLimited(output, ROM_LIMIT) } }
+            try {
+                change(id) { it.copy(romDisplayName = romDisplayName, demo = false, features = features) }
+            } catch (error: Exception) {
+                android.system.Os.rename(previous.absolutePath, rom.absolutePath)
+                throw error
+            }
         }
+        // Manual slots are already keyed by ROM content. Keep them available
+        // if the player later switches back to that exact version.
         previous.delete()
         previewFile(id).delete()
         Unit
@@ -109,10 +142,13 @@ class GameInstancesRepository(
     fun importSavFromUri(id: String, uri: Uri): Boolean = synchronized(lock) {
         checkNotNull(get(id)) { "This game is no longer in your library." }
         val current = savFile(id)
-        current.replaceContents(validate = { staged ->
-            inspect(romFile(id), staged)
-            if (current.exists()) backupFile(id).restoreFrom(current, SAVE_LIMIT)
-        }) { output -> context.openDocument(uri).use { it.copyLimited(output, SAVE_LIMIT) } }
+        lastSession(id).replacing {
+            current.replaceContents(validate = { staged ->
+                inspect(romFile(id), staged)
+                if (current.exists()) backupFile(id).restoreFrom(current, SAVE_LIMIT)
+            }) { output -> context.openDocument(uri).use { it.copyLimited(output, SAVE_LIMIT) } }
+        }
+        previewFile(id).delete()
         true
     }
 
@@ -120,12 +156,14 @@ class GameInstancesRepository(
         checkNotNull(get(id)) { "This game is no longer in your library." }
         val source = backupFile(id)
         inspect(romFile(id), source)
-        savFile(id).restoreFrom(source, SAVE_LIMIT)
+        lastSession(id).replacing { savFile(id).restoreFrom(source, SAVE_LIMIT) }
+        previewFile(id).delete()
+        Unit
     }
 
     fun exportSavToUri(id: String, uri: Uri) = synchronized(lock) {
         val save = savFile(id)
-        check(save.isFile) { "No battery save yet. Save in the game first." }
+        check(save.isFile) { "Save in the game first." }
         save.inputStream().use { input ->
             context.contentResolver.openOutputStream(uri, "wt")?.use { output -> input.copyTo(output) }
                 ?: error("Could not write to the selected destination.")

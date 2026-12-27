@@ -4,6 +4,7 @@ import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.List
 import androidx.compose.material.icons.filled.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
@@ -18,13 +19,18 @@ import kotlinx.coroutines.withContext
 internal fun GameDetails(
     entry: LibraryGame,
     repository: GameInstancesRepository,
+    saveSession: Boolean,
     back: () -> Unit,
-    play: () -> Unit,
+    play: (GameStart) -> Unit,
     favorite: () -> Unit,
     export: () -> Unit,
     choose: (LibraryAction) -> Unit,
 ) {
     val game = entry.game
+    val resume = saveSession && entry.hasSession
+    var boot by rememberSaveable(game.id) { mutableStateOf(false) }
+    if (boot) Prompt("Start from the title screen?", "This ends your last session. Your in-game save and manual states stay available.",
+        "Start game", { boot = false }) { boot = false; play(GameStart.Boot) }
     val features by produceState(game.features, game) {
         if (value == null) value = withContext(Dispatchers.IO) {
             runCatching { repository.features(game) }.getOrNull()
@@ -35,7 +41,9 @@ internal fun GameDetails(
             verticalArrangement = Arrangement.spacedBy(10.dp)) {
             Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(16.dp)) {
-                GameArt(game, repository, Modifier.widthIn(max = 162.dp).fillMaxWidth(.32f))
+                key(entry.hasSession, entry.hasBackup) {
+                    GameArt(game, repository, Modifier.widthIn(max = 162.dp).fillMaxWidth(.32f))
+                }
                 Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
                     Text(game.nickname, style = MaterialTheme.typography.headlineSmall)
                     Note(game.romDisplayName)
@@ -51,17 +59,26 @@ internal fun GameDetails(
                     }
                 }
             }
-            Button(play, Modifier.fillMaxWidth().heightIn(min = 48.dp), shape = itemShape) {
+            Button({ play(GameStart.Play) }, Modifier.fillMaxWidth().heightIn(min = 48.dp), shape = itemShape) {
                 Icon(Icons.Default.PlayArrow, null)
-                Text("Play")
+                Spacer(Modifier.width(6.dp))
+                Text(if (resume) "Resume" else "Play")
             }
-            if (features?.battery != false || entry.lastWrite != null || entry.hasBackup) {
-                SectionTitle("Battery save")
+            if (resume || entry.hasStates) Panel {
+                if (resume) ItemRow("Start from title screen", icon = Icons.Default.Refresh, action = { boot = true })
+                if (entry.hasStates) ItemRow("Load save state…", icon = Icons.AutoMirrored.Filled.List, action = { play(GameStart.ChooseState) })
+            }
+            if (features?.battery != false || entry.hasSave || entry.hasBackup) {
+                SectionTitle("Save files")
                 Panel {
-                    ItemRow("Last saved", detail = entry.lastWrite?.let(::playedAt) ?: "No save file yet")
-                    ItemRow("Export .sav", detail = "Last export · ${playedAt(game.lastSavExportMillis)}",
-                        icon = Icons.Default.Share, enabled = entry.lastWrite != null, action = export)
-                    ItemRow("Import .sav", icon = Icons.Default.Add, enabled = features?.battery != false, action = { choose(LibraryAction.Import) })
+                    ItemRow("Export in-game save (.sav)",
+                        detail = when {
+                            !entry.hasSave -> "Save in the game first."
+                            game.lastSavExportMillis != null -> "Last export · ${playedAt(game.lastSavExportMillis)}"
+                            else -> "To include recent progress, save in the game first."
+                        },
+                        icon = Icons.Default.Share, enabled = entry.hasSave, action = export)
+                    ItemRow("Import in-game save (.sav)", icon = Icons.Default.Add, enabled = features?.battery != false, action = { choose(LibraryAction.Import) })
                     if (entry.hasBackup) {
                         ItemRow("Restore previous save", icon = Icons.Default.Refresh, action = { choose(LibraryAction.Restore) })
                     }
@@ -87,7 +104,10 @@ internal fun ErrorDialog(title: String, message: String, dismiss: () -> Unit) {
 }
 
 @Composable
-internal fun LibraryDialog(request: LibraryRequest, dismiss: () -> Unit, confirm: (String) -> Unit) {
+internal fun LibraryDialog(
+    request: LibraryRequest, dismiss: () -> Unit, play: Boolean = false,
+    warning: String? = null, confirm: (String) -> Unit,
+) {
     val game = request.game?.nickname.orEmpty()
     when (request.action) {
         LibraryAction.Add, LibraryAction.Rename -> {
@@ -99,24 +119,25 @@ internal fun LibraryDialog(request: LibraryRequest, dismiss: () -> Unit, confirm
                 title = { Text(if (adding) "Add game" else "Rename game") },
                 text = {
                     Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                        warning?.let { Text(it) }
                         if (adding) Note(request.name)
                         OutlinedTextField(name, { name = it }, singleLine = true, label = { Text("Name") })
                     }
                 },
                 confirmButton = {
                     TextButton({ confirm(name.trim()) }, enabled = name.isNotBlank()) {
-                        Text(if (adding) "Add" else "Rename")
+                        Text(if (play) "Add and play" else if (adding) "Add" else "Rename")
                     }
                 },
                 dismissButton = { TextButton(dismiss) { Text("Cancel") } })
         }
-        LibraryAction.Replace -> Prompt("Replace $game?", "Use ${request.name} in this copy. Its battery save stays here. Save states made with the old ROM may no longer load.",
+        LibraryAction.Replace -> Prompt("Replace $game?", "Use ${request.name} with the current in-game save. The game will start from the title screen. Manual states stay with the old ROM.",
             "Replace ROM", dismiss, destructive = true) { confirm("") }
-        LibraryAction.Delete -> Prompt("Remove $game?", "This deletes this copy, its battery save, backup and save states. Your original ROM and exported files stay where they are.",
+        LibraryAction.Delete -> Prompt("Remove $game?", "This deletes this copy, its in-game save, backup, session and save states. Your original ROM and exported files stay where they are.",
             "Remove", dismiss, destructive = true) { confirm("") }
-        LibraryAction.Import -> Prompt("Import battery save?", "Use ${request.name} for $game. Any current battery file becomes the previous save. Loading an older state can replace that progress.",
+        LibraryAction.Import -> Prompt("Import in-game save?", "Use ${request.name} for $game. The game will start from the title screen. Any existing save will be backed up.",
             "Import", dismiss) { confirm("") }
-        LibraryAction.Restore -> Prompt("Restore previous save?", "This replaces the current battery save for $game with the backup made before the last import. Export the current file first if you need it.",
+        LibraryAction.Restore -> Prompt("Restore previous save?", "Replace the in-game save for $game with the copy from before the last import. The game will start from the title screen.",
             "Restore", dismiss, destructive = true) { confirm("") }
     }
 }

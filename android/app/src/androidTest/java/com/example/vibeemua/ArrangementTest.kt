@@ -2,9 +2,11 @@ package com.example.vibeemua
 
 import androidx.compose.runtime.*
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.test.*
 import androidx.compose.ui.test.junit4.createComposeRule
+import com.example.vibeemua.Control.*
 import com.example.vibeemua.ui.theme.VibeEmuATheme
 import org.junit.Assert.*
 import org.junit.Rule
@@ -21,169 +23,188 @@ class ArrangementTest {
             }
         }
         ui.onNode(hasText("Controls") and hasClickAction()).performScrollTo().performClick()
-        tap("Edit controls")
-        tap("Arrange buttons")
+        tap("Edit layout")
     }
 
-    private fun tap(label: String) = ui.onNodeWithText(label).performScrollTo().performClick()
-    private fun target(group: TouchGroup) = ui.onNodeWithTag("move-${group.name}")
-    private fun position(group: TouchGroup) = target(group).fetchSemanticsNode().boundsInRoot
+    private fun tap(label: String) = ui.onNodeWithText(label).activateEditorControl()
+    private fun tool(label: String) = ui.onNodeWithContentDescription(label).performClick()
+    private fun target(key: Control) = ui.onNodeWithTag("move-${key.name}")
+    private fun position(key: Control) = target(key).fetchSemanticsNode().boundsInRoot
+    private fun saved(): PadLayout = requireNotNull(options.touch.customPortrait ?: options.touch.customLandscape)
+    private fun slider(title: String, percent: Int) = ui.onNodeWithContentDescription(title).performScrollTo()
+        .performSemanticsAction(SemanticsActions.SetProgress) { it(percent.toFloat()) }
+
+    private fun add(key: Control) {
+        tool("Add button")
+        tap(key.label)
+        target(key).assertIsSelected()
+    }
+
+    private fun near(a: Rect, b: Rect) {
+        assertTrue("Expected $a, got $b", (a.center - b.center).getDistance() < 3f)
+        assertEquals(a.width, b.width, 2f)
+        assertEquals(a.height, b.height, 2f)
+    }
 
     @Test fun moveResizeTryAndApplyFastForward() {
         enter()
-        val group = TouchGroup.FastForward
-        val original = position(group)
-        val pad = position(TouchGroup.Actions)
-        val destination = Offset(pad.center.x, pad.bottom + original.height / 2)
-        target(group).performTouchInput {
-            swipe(center, center + destination - original.center, 300)
-        }
-        val moved = position(group)
+        val original = position(FastForward)
+        val destination = Offset(position(A).center.x, position(B).bottom + original.height / 2)
+        target(FastForward).performTouchInput { swipe(center, center + destination - original.center, 300) }
+        val moved = position(FastForward)
         assertTrue("Expected a drag away from $original, got $moved", moved.top > original.bottom)
-        ui.onNode(hasContentDescription(group.label) and SemanticsMatcher.keyIsDefined(SemanticsActions.SetProgress)).performScrollTo()
-            .performSemanticsAction(SemanticsActions.SetProgress) { it(120f) }
-        val resized = position(group)
+        tool("Undo")
+        near(original, position(FastForward))
+        tool("Redo")
+        near(moved, position(FastForward))
+        slider("Size", 120)
+        val resized = position(FastForward)
         assertTrue("Expected a larger target than $original, got $resized", resized.width > original.width)
+        slider("Opacity", 55)
         ui.runOnIdle { assertEquals(TouchStyle(), options.touch) }
 
-        tap("Test layout")
+        val stage = ui.onNodeWithTag("layout-stage").fetchSemanticsNode().boundsInRoot
+        tool("Test layout")
         val boost = ui.onNodeWithContentDescription("Fast-forward")
-        assertEquals(resized, boost.fetchSemanticsNode().boundsInRoot)
+        val screen = ui.onNode(hasTestTag("portrait-layout") or hasTestTag("landscape-layout"))
+            .fetchSemanticsNode().boundsInRoot
+        val zoom = screen.width / stage.width
+        near(Rect(screen.topLeft + (resized.topLeft - stage.topLeft) * zoom, resized.size * zoom),
+            boost.fetchSemanticsNode().boundsInRoot)
         boost.performTouchInput { click() }.assert(hasStateDescription("On"))
         boost.performTouchInput { click() }.assert(hasStateDescription("Off"))
         val dpad = ui.onNodeWithTag("touch-dpad")
         dpad.performTouchInput { down(0, Offset(width * .9f, height * .5f)) }
         boost.performTouchInput { down(1, center) }.assert(hasStateDescription("On"))
-        ui.onNodeWithContentDescription("Right").assert(hasStateDescription("Pressed"))
+        ui.onNode(hasContentDescription("Right") and hasAnyAncestor(isDialog())).assert(hasStateDescription("Pressed"))
         boost.performTouchInput { advanceEventTime(350); up(1) }.assert(hasStateDescription("Off"))
-        ui.onNodeWithContentDescription("Right").assert(hasStateDescription("Pressed"))
+        ui.onNode(hasContentDescription("Right") and hasAnyAncestor(isDialog())).assert(hasStateDescription("Pressed"))
         dpad.performTouchInput { up(0) }
         ui.onNodeWithText("Done testing").performClick()
-        assertEquals(resized, position(group))
-        tap("Apply")
+        near(resized, position(FastForward))
+        tool("Apply")
         ui.runOnIdle {
             val style = options.touch
-            val saved = style.portrait + style.landscape
-            assertTrue(style.portrait.isEmpty() xor style.landscape.isEmpty())
-            assertEquals(120, saved.getValue(group).percent)
+            assertTrue((style.customPortrait == null) xor (style.customLandscape == null))
+            assertEquals(120f, saved().parts.getValue(FastForward).scale, .01f)
+            assertEquals(55, saved().parts.getValue(FastForward).opacity)
         }
-        ui.onNodeWithContentDescription("Fast-forward").assertIsDisplayed()
-        ui.onNodeWithText("Test layout").performClick()
-        assertEquals(resized, boost.fetchSemanticsNode().boundsInRoot)
+        tap("Edit layout")
+        near(resized, position(FastForward))
     }
 
-    @Test fun eachPadHasItsOwnSizeAndPosition() {
+    @Test fun aAndBCanBeGroupedMovedAndSeparated() {
         enter()
-        val pads = listOf(TouchGroup.DPad, TouchGroup.Actions, TouchGroup.StartSelect)
-        val old = pads.associateWith(::position)
-        for (pad in pads) {
-            target(pad).performClick().assertIsSelected()
-            ui.onNode(hasContentDescription(pad.label) and SemanticsMatcher.keyIsDefined(SemanticsActions.SetProgress))
-                .performScrollTo().performSemanticsAction(SemanticsActions.SetProgress) { it(80f) }
-            val smaller = position(pad)
-            assertEquals(old.getValue(pad).width * .8f, smaller.width, 1f)
-            target(pad).performTouchInput {
-                swipe(center, center - Offset(0f, height * .42f), 220L)
-            }
-            assertNotEquals(old.getValue(pad).center, position(pad).center)
-        }
-        val next = pads.associateWith(::position)
-        tap("Test layout")
-        for (pad in pads) {
-            val actual = ui.onNodeWithTag(checkNotNull(pad.kind).tag).fetchSemanticsNode().boundsInRoot
-            assertEquals(next.getValue(pad), actual)
-        }
-        ui.onNodeWithText("Done testing").performClick()
-        tap("Apply")
+        val first = position(A)
+        val second = position(B)
+        target(A).performTouchInput { swipe(center, center - Offset(0f, height * .38f), 240) }
+        val moved = position(A)
+        assertTrue(first.center.y > moved.center.y)
+        near(second, position(B))
+        ui.onNodeWithContentDescription("Select multiple").performScrollTo().performClick()
+        target(B).performClick()
+        tap("Group")
+        target(A).assertIsSelected()
+        target(B).assertIsSelected()
+        target(B).performTouchInput { swipe(center, center + Offset(0f, height * .22f), 220) }
+        val together = position(A)
+        assertTrue(together.center.y > moved.center.y)
+        assertEquals(position(B).center.y - second.center.y, together.center.y - moved.center.y, 2f)
+        tool("Apply")
+        ui.runOnIdle { assertEquals(setOf(A, B), saved().members(B)) }
+        tap("Edit layout")
+        target(B).performClick()
+        tap("Ungroup")
+        target(B).performTouchInput { swipe(center, center + Offset(0f, height * .12f), 240) }
+        near(together, position(A))
+        tool("Test layout")
+        val a = ui.onNodeWithText("A")
+        val b = ui.onNodeWithText("B")
+        a.performTouchInput { down(0, center) }
+        a.assert(hasStateDescription("Pressed"))
+        b.assert(hasStateDescription("Released"))
+        b.performTouchInput { down(1, center) }
+        a.performTouchInput { up(0) }
+        a.assert(hasStateDescription("Released"))
+        b.assert(hasStateDescription("Pressed"))
+        b.performTouchInput { up(1) }
+        b.assert(hasStateDescription("Released"))
+    }
+
+    @Test fun screenSizeStartSelectAndGridAreIndependent() {
+        enter()
+        val original = position(Screen)
+        target(Screen).performClick()
+        slider("Size", 71)
+        assertEquals(original.width * .71f, position(Screen).width, 2f)
+        tool("Snap to grid")
+        val select = position(Select)
+        target(Start).performTouchInput { swipe(center, center + Offset(0f, -height * 1.75f), 320) }
+        target(Start).assertIsSelected()
+        near(select, position(Select))
+        slider("Opacity", 73)
+        tool("Apply")
         ui.runOnIdle {
-            val saved = options.touch.portrait + options.touch.landscape
-            assertEquals(pads.toSet(), saved.keys)
-            for (pos in saved.values) assertEquals(80, pos.percent)
+            assertTrue(options.touch.snap)
+            val parts = saved().parts
+            assertEquals(71f, parts.getValue(Screen).scale, .01f)
+            assertEquals(73, parts.getValue(Start).opacity)
+            assertEquals(100, parts.getValue(Select).opacity)
         }
     }
 
-    @Test fun dragEitherActionTryBothFingersAndRelinkWithoutSnappingBack() {
+    @Test fun addConfigureTestAndRemoveTurbo() {
         enter()
-        val face = TouchGroup.Actions
-        val start = position(face)
-        target(face).performClick()
-        tap("Unlink A/B")
-        val a = ui.onNodeWithTag("move-A")
-        val b = ui.onNodeWithTag("move-B")
-        fun centerOf(node: SemanticsNodeInteraction) = node.fetchSemanticsNode().boundsInRoot.center
-        val oldA = centerOf(a)
-        val oldB = centerOf(b)
-        a.performTouchInput { swipe(center, center - Offset(0f, height * .38f), 240) }
-        val movedA = centerOf(a)
-        assertTrue("A stayed at $oldA", movedA.y < oldA.y - 10f)
-        assertTrue((centerOf(b) - oldB).getDistance() < 2f)
-        b.performTouchInput { swipe(center, center + Offset(0f, height * .33f), 240) }
-        val movedB = centerOf(b)
-        b.assertIsSelected()
-        assertTrue("B stayed at $oldB", movedB.y > oldB.y + 10f)
-        assertTrue((centerOf(a) - movedA).getDistance() < 2f)
-
-        tap("Test layout")
-        val pad = ui.onNodeWithTag("touch-actions")
-        val topLeft = pad.fetchSemanticsNode().boundsInRoot.topLeft
-        pad.performTouchInput { down(0, movedA - topLeft) }
-        ui.onNodeWithText("A").assert(hasStateDescription("Pressed"))
-        ui.onNodeWithText("B").assert(hasStateDescription("Released"))
-        pad.performTouchInput { down(1, movedB - topLeft) }
-        ui.onAllNodes(hasStateDescription("Pressed")).assertCountEquals(2)
-        pad.performTouchInput { up(0) }
-        ui.onNodeWithText("A").assert(hasStateDescription("Released"))
-        ui.onNodeWithText("B").assert(hasStateDescription("Pressed"))
-        pad.performTouchInput { up(1) }
-        ui.onAllNodes(hasStateDescription("Pressed")).assertCountEquals(0)
+        add(TurboA)
+        tap("Turbo")
+        slider("Presses per second", 12)
+        tap("Tap to toggle")
+        ui.onNodeWithText("Done").performClick()
+        tool("Test layout")
+        ui.onNodeWithContentDescription("Turbo A").performTouchInput { click() }.assert(hasStateDescription("On"))
         ui.onNodeWithText("Done testing").performClick()
-        b.assertIsSelected()
-        tap("Apply")
+        tool("Test layout")
+        ui.onNodeWithContentDescription("Turbo A").assert(hasStateDescription("Off"))
+        ui.onNodeWithText("Done testing").performClick()
+        tool("Apply")
         ui.runOnIdle {
-            val layout = options.touch.portrait + options.touch.landscape
-            assertFalse(layout.getValue(face).pair.linked)
+            val spec = saved().parts.getValue(TurboA)
+            assertEquals(12, spec.rate)
+            assertTrue(spec.toggle)
         }
-
-        tap("Arrange buttons")
-        a.performClick()
-        tap("Link A/B")
-        target(face).performTouchInput { swipe(center, center + Offset(0f, height * .12f), 250) }
-        tap("Unlink A/B")
-        val shift = centerOf(a) - movedA
-        assertTrue(shift.y > 5f)
-        assertTrue((centerOf(b) - movedB - shift).getDistance() < 2f)
-        tap("Reset A/B")
-        assertEquals(start, position(face))
-        tap("Cancel")
-        tap("Arrange buttons")
-        assertEquals(movedA, centerOf(a))
-        assertEquals(movedB, centerOf(b))
+        tap("Edit layout")
+        target(TurboA).performClick()
+        ui.onNodeWithContentDescription("Remove").performScrollTo().performClick()
+        target(TurboA).assertDoesNotExist()
+        tool("Undo")
+        target(TurboA).assertExists()
+        tool("Redo")
+        target(TurboA).assertDoesNotExist()
+        tool("Cancel")
+        ui.onNodeWithText("Keep editing").performClick()
+        tool("Cancel")
+        ui.onNodeWithText("Discard").performClick()
+        ui.runOnIdle { assertTrue(TurboA in saved().parts) }
     }
 
-    @Test fun cancelAndResetDoNotOverwriteExistingChoices() {
+    @Test fun restoreJustThisOrientationAndRemoveOrRestoreFastForward() {
         enter()
-        val group = TouchGroup.FastForward
-        val original = position(group)
-        tap("Near A/B")
-        val moved = position(group)
-        assertNotEquals(original, moved)
-        tap("Reset button")
-        assertEquals(original, position(group))
-        tap("Near A/B")
-        tap("Apply")
-        tap("Arrange buttons")
-        assertEquals(moved, position(group))
-        tap("Reset layout")
-        assertEquals(original, position(group))
-        tap("Cancel")
-        tap("Arrange buttons")
-        assertEquals(moved, position(group))
-        tap("Cancel")
-        tap("Restore defaults")
-        ui.onNodeWithText("Cancel").performClick()
-        ui.runOnIdle { assertNotEquals(TouchStyle(), options.touch) }
-        tap("Restore defaults")
-        ui.onNodeWithText("Restore").performClick()
-        ui.runOnIdle { assertEquals(TouchStyle(), options.touch) }
+        val original = position(FastForward)
+        target(FastForward).performClick()
+        ui.onNodeWithContentDescription("Remove").performScrollTo().performClick()
+        tool("Test layout")
+        ui.onNodeWithContentDescription("Fast-forward").assertDoesNotExist()
+        ui.onNodeWithText("Done testing").performClick()
+        add(FastForward)
+        near(original, position(FastForward))
+        add(TurboB)
+        ui.onNodeWithContentDescription("Layout options").performScrollTo().performClick()
+        ui.onNodeWithText("Reset ", substring = true).performClick()
+        target(TurboB).assertDoesNotExist()
+        tool("Undo")
+        target(TurboB).assertExists()
+        tool("Redo")
+        tool("Apply")
+        ui.runOnIdle { assertEquals(PadLayout.Automatic, saved()) }
     }
 }

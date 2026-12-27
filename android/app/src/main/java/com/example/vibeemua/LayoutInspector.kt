@@ -1,0 +1,209 @@
+package com.example.vibeemua
+
+import androidx.compose.foundation.*
+import androidx.compose.foundation.layout.*
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.*
+import androidx.compose.material3.*
+import androidx.compose.runtime.*
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.semantics.*
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
+import com.example.vibeemua.ui.theme.*
+import kotlin.math.roundToInt
+
+@Composable
+internal fun AddButtonDialog(available: List<Control>, close: () -> Unit, add: (Control) -> Unit) {
+    AlertDialog(onDismissRequest = close, title = { Text("Add button") },
+        text = {
+            Column(Modifier.fillMaxWidth().verticalScroll(rememberScrollState())) {
+                for (key in available) {
+                    Row(Modifier.fillMaxWidth().clip(itemShape).clickable { add(key) }.heightIn(min = 52.dp),
+                        verticalAlignment = Alignment.CenterVertically) {
+                        ControlArt(key, false, Modifier.size(52.dp, if (key.menu) 32.dp else 52.dp)
+                            .clearAndSetSemantics {})
+                        Text(key.label, Modifier.weight(1f).padding(horizontal = 12.dp), color = Paper,
+                            style = MaterialTheme.typography.bodyLarge)
+                        Icon(Icons.Default.Add, null, tint = Sky)
+                    }
+                }
+            }
+        },
+        confirmButton = { TextButton(close) { Text("Cancel") } })
+}
+
+@Composable
+internal fun LayoutInspector(
+    canvas: LayoutCanvas, edits: LayoutHistory, scene: LayoutScene, selection: Set<Control>, primary: Control,
+    modifier: Modifier, snap: Boolean, snapInMenu: Boolean, toggleSnap: () -> Unit, redoInMenu: Boolean,
+) {
+    val layout = scene.layout
+    val spec = layout.parts.getValue(primary)
+    var turbo by rememberSaveable { mutableStateOf(false) }
+    val group = selection.size > 1
+    val linked = group && layout.members(primary) == selection
+    val canGroup = primary != Control.Screen
+    val controls: @Composable () -> Unit = {
+        if (group) {
+            TextButton({
+                edits.commit(layout.grouped(selection, !linked), if (linked) setOf(primary) else selection)
+            }, contentPadding = PaddingValues(horizontal = 6.dp)) {
+                Text(if (linked) "Ungroup" else "Group")
+            }
+        } else if (primary.turbo) {
+            TextButton({ turbo = true }, contentPadding = PaddingValues(horizontal = 6.dp)) { Text("Turbo") }
+        }
+        if (canGroup) {
+            ToggleTool(PlayerIcons.Multiple, "Select multiple", edits.multiple) {
+                if (edits.multiple) {
+                    edits.multiple = false
+                    edits.select(layout, primary)
+                } else edits.multiple = true
+            }
+            ToolButton(Icons.Default.Delete, "Remove", {
+                edits.commit(layout.without(selection))
+            }, tint = Sunset)
+        }
+        LayoutOptions(canvas, edits, snap, snapInMenu, toggleSnap, redoInMenu)
+    }
+    Surface(modifier, color = Shell) {
+        BoxWithConstraints(Modifier.padding(horizontal = 10.dp)) {
+            val wideText = LocalDensity.current.fontScale > 1.25f
+            val twoRows = maxWidth < (if (group || primary.turbo || wideText) 324.dp else 260.dp)
+            key(selection) {
+                Column(Modifier.widthIn(max = 680.dp).align(Alignment.TopCenter).fillMaxWidth()
+                    .verticalScroll(rememberScrollState()).padding(vertical = 3.dp)) {
+                    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                        SelectionMenu(edits, scene, selection, primary, Modifier.weight(1f))
+                        if (!twoRows) controls()
+                    }
+                    if (twoRows) {
+                        Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
+                            verticalAlignment = Alignment.CenterVertically) { controls() }
+                    }
+                    HorizontalDivider()
+                    val box = scene.boxes.getValue(primary)
+                    val percent = canvas.scale(primary, box).roundToInt()
+                    // Always scale from the beginning of a gesture, not from
+                    // a series of rounded and collision-limited rectangles.
+                    var original by remember { mutableStateOf<LayoutScene?>(null) }
+                    val range = canvas.range(original ?: scene, selection, primary)
+                    LayoutSlider("Size", percent, range, { value ->
+                        val start = original ?: scene.also { original = it }
+                        val next = canvas.resize(start, selection, primary, value)
+                        if (next != start.layout || original != scene) edits.preview(next, selection)
+                    }) {
+                        edits.finish()
+                        original = null
+                    }
+                    if (primary == Control.Screen) {
+                        ToggleRow("Allow buttons over screen", layout.overlay) {
+                            edits.commit(layout.copy(overlay = it), selection)
+                        }
+                    } else {
+                        LayoutSlider("Opacity", spec.opacity, 20..100, { value ->
+                            edits.preview(layout.change(selection) { it.copy(opacity = value) }, selection)
+                        }, edits::finish)
+                    }
+                }
+            }
+        }
+    }
+    if (turbo && primary.turbo) {
+        TurboDialog(primary, spec, { turbo = false }) { value ->
+            edits.commit(layout.change(setOf(primary)) { value }, selection)
+            turbo = false
+        }
+    }
+}
+
+@Composable
+private fun SelectionMenu(edits: LayoutHistory, scene: LayoutScene, selection: Set<Control>,
+                          primary: Control, modifier: Modifier) {
+    var menu by remember { mutableStateOf(false) }
+    Box(modifier) {
+        Row(Modifier.fillMaxWidth().clip(itemShape).clickable { menu = true }.heightIn(min = 48.dp)
+            .padding(start = 6.dp), verticalAlignment = Alignment.CenterVertically) {
+            val label = when {
+                selection.size == 1 -> primary.label
+                selection == setOf(Control.A, Control.B) -> "A + B"
+                else -> "${selection.size} buttons"
+            }
+            Text(label, Modifier.weight(1f, false), maxLines = 1, overflow = TextOverflow.Ellipsis,
+                color = Sky, style = MaterialTheme.typography.titleMedium)
+            Icon(Icons.Default.ArrowDropDown, "Select control", tint = Sky)
+        }
+        DropdownMenu(menu, { menu = false }) {
+            for (key in Control.entries.filter { it in scene.boxes }) {
+                DropdownMenuItem(text = { Text(key.label) }, trailingIcon = {
+                    if (key in selection) Icon(Icons.Default.Check, null, tint = Sky)
+                }, onClick = {
+                    menu = false
+                    edits.select(scene.layout, key, toggle = true)
+                })
+            }
+        }
+    }
+}
+
+@Composable
+private fun LayoutOptions(canvas: LayoutCanvas, edits: LayoutHistory,
+                          snap: Boolean, snapInMenu: Boolean, toggleSnap: () -> Unit, redoInMenu: Boolean) {
+    var open by remember { mutableStateOf(false) }
+    Box {
+        ToolButton(Icons.Default.MoreVert, "Layout options", { open = true })
+        DropdownMenu(open, { open = false }) {
+            if (snapInMenu) DropdownMenuItem(text = { Text("Snap to grid") },
+                trailingIcon = { Checkbox(snap, null) }, onClick = { toggleSnap(); open = false })
+            if (redoInMenu) DropdownMenuItem(text = { Text("Redo") }, enabled = edits.canRedo,
+                onClick = { edits.redo(); open = false })
+            DropdownMenuItem(text = { Text("Reset ${canvas.orientation} layout") }, onClick = {
+                edits.commit(PadLayout.Automatic)
+                open = false
+            })
+        }
+    }
+}
+
+@Composable
+private fun LayoutSlider(title: String, value: Int, range: IntRange, preview: (Int) -> Unit, finish: () -> Unit) {
+    BoxWithConstraints(Modifier.fillMaxWidth().padding(horizontal = 6.dp)) {
+        val stack = maxWidth < 230.dp * LocalDensity.current.fontScale
+        val slider: @Composable (Modifier) -> Unit = { modifier ->
+            Slider(value.toFloat(), { preview(it.roundToInt()) },
+                modifier.semantics { contentDescription = title; stateDescription = "$value%" },
+                enabled = range.first < range.last, onValueChangeFinished = finish,
+                valueRange = range.first.toFloat()..maxOf(range.last, range.first + 1).toFloat())
+        }
+        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+            Text(title, if (stack) Modifier.weight(1f) else Modifier.width(76.dp * LocalDensity.current.fontScale),
+                style = MaterialTheme.typography.bodyMedium)
+            if (!stack) slider(Modifier.weight(1f))
+            Text("$value%", Modifier.width(56.dp * LocalDensity.current.fontScale), textAlign = TextAlign.End,
+                style = MaterialTheme.typography.labelLarge, color = Sky)
+        }
+        if (stack) Box(Modifier.padding(top = 26.dp * LocalDensity.current.fontScale)) {
+            slider(Modifier.fillMaxWidth())
+        }
+    }
+}
+
+@Composable
+private fun TurboDialog(key: Control, spec: ControlSpec, close: () -> Unit, change: (ControlSpec) -> Unit) {
+    var rate by rememberSaveable { mutableIntStateOf(spec.rate) }
+    var toggle by rememberSaveable { mutableStateOf(spec.toggle) }
+    AlertDialog(onDismissRequest = close, title = { Text(key.label) }, text = {
+        Column(Modifier.verticalScroll(rememberScrollState())) {
+            RangeRow("Presses per second", rate, 2..15, label = { it.toString() }) { rate = it }
+            ToggleRow("Tap to toggle", toggle, if (toggle) "Tap again to stop" else "Hold to repeat") { toggle = it }
+        }
+    }, confirmButton = {
+        TextButton({ change(spec.copy(rate = rate, toggle = toggle)) }) { Text("Done") }
+    }, dismissButton = { TextButton(close) { Text("Cancel") } })
+}

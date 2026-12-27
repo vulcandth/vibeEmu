@@ -43,7 +43,7 @@ private fun SlotSummary(row: StateSlot, modifier: Modifier = Modifier, latest: B
         }
         Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
             Text(row.title, style = MaterialTheme.typography.titleMedium)
-            if (latest) Text("Latest save", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.primary)
+            if (latest) Text("Latest state", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.primary)
             if (row.date.isNotEmpty()) Note(row.date)
             Note(row.description, danger = row.present && !row.available)
         }
@@ -131,20 +131,34 @@ internal fun SaveStatesScreen(session: SaveStateSession, game: String, onDismiss
 }
 
 @Composable
-internal fun ResumeStateDialog(session: SaveStateSession) {
+internal fun LaunchChoice(session: SaveStateSession) {
     val next = session.prepared ?: return
     val context = LocalContext.current
+    if (next.resumeError != null) {
+        Prompt("Can’t resume ${next.instance.nickname}", "${next.resumeError} Start from the title screen instead?",
+            "Start game", session::cancelLaunch) { session.finishLaunch(context, null) }
+        return
+    }
+    if (next.rows.none { it.present }) {
+        ErrorDialog("No states for this ROM", "To load an older state, open the ROM version it was made with.", session::cancelLaunch)
+        return
+    }
     val suggested = suggestedState(next.rows)
     var selected by rememberSaveable(next.instance.id) { mutableIntStateOf(suggested?.id ?: -1) }
     val enabled = !session.busy
     AlertDialog(onDismissRequest = session::cancelLaunch,
-        title = { Text("Resume ${next.instance.nickname}?") },
+        title = { Text("Load state for ${next.instance.nickname}?") },
         text = {
             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 if (session.busy) LinearProgressIndicator(Modifier.fillMaxWidth())
                 Column(Modifier.weight(1f, fill = false).verticalScroll(rememberScrollState()).selectableGroup(),
                     verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Note(session.error ?: "Resuming replaces in-game save data.", danger = session.error != null)
+                    val warning = when {
+                        next.instance.features?.battery != false -> "Loading a state replaces the in-game save. You can undo this load."
+                        next.resumed -> "Undo load returns to your last session."
+                        else -> null
+                    }
+                    (session.error ?: warning)?.let { Note(it, danger = session.error != null) }
                     next.rows.filter { it.present }.forEach { row ->
                         val chosen = selected == row.id
                         val canLoad = enabled && row.available
@@ -160,12 +174,9 @@ internal fun ResumeStateDialog(session: SaveStateSession) {
                         }
                     }
                 }
-                TextButton(onClick = { session.finishLaunch(context, null) }, enabled = enabled) {
-                    Text("Start without loading")
-                }
             }
         },
         confirmButton = { TextButton(enabled = enabled && next.rows.any { it.id == selected && it.available },
-            onClick = { session.finishLaunch(context, selected) }) { Text("Resume saved game") } },
+            onClick = { session.finishLaunch(context, selected) }) { Text("Load state") } },
         dismissButton = { TextButton(onClick = session::cancelLaunch, enabled = enabled) { Text("Cancel") } })
 }

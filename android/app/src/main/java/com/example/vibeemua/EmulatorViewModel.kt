@@ -13,6 +13,8 @@ internal enum class Destination {
     Library, Play, Pause, States, Screenshot, Prints, Achievements, Settings, About, Licenses, Notices,
 }
 
+internal data class CloseGame(val next: GameInstance?, val reason: String)
+
 /** One loaded game per Activity task. The emulator, file jobs and navigation
  * survive configuration changes. A cold start always returns to the library. */
 class EmulatorViewModel(application: Application) : AndroidViewModel(application) {
@@ -22,6 +24,7 @@ class EmulatorViewModel(application: Application) : AndroidViewModel(application
         .newSingleThreadExecutor { r -> Thread(null, r, "EmuThread", 8L * 1024 * 1024).apply { isDaemon = true } }
         .asCoroutineDispatcher()
 
+    internal val updates = AndroidUpdates(application.getSharedPreferences("vibeEmuA_updates", Application.MODE_PRIVATE))
     internal val achievements = AchievementSession(emulator::achievementPort, emuDispatcher, viewModelScope,
         DeviceAchievementStore(app.noBackupFilesDir))
     internal val link = LinkSession(emulator, emuDispatcher, viewModelScope)
@@ -35,6 +38,9 @@ class EmulatorViewModel(application: Application) : AndroidViewModel(application
     var busy by mutableStateOf(false)
         private set
     var error by mutableStateOf<String?>(null)
+    internal var closeGame by mutableStateOf<CloseGame?>(null)
+    internal val statesAllowed get() = options.attachment == null && !link.status.active
+    private val saveSession get() = options.saveSession && statesAllowed
     var game by mutableStateOf<GameInstance?>(null)
         private set
     internal var page by mutableStateOf(Destination.Library)
@@ -145,9 +151,13 @@ class EmulatorViewModel(application: Application) : AndroidViewModel(application
 
     internal fun disconnectLink() = worker { link.disconnect() }
 
-    fun open(instance: GameInstance) {
-        if (machine.unreadable) showRecovery = true
-        else if (!busy) states.prepare(app, instance, options, settings)
+    internal fun open(instance: GameInstance, start: GameStart = GameStart.Play) {
+        if (busy || states.busy) return
+        when {
+            machine.unreadable -> showRecovery = true
+            game != null && game?.id != instance.id -> leave(instance)
+            else -> states.prepare(app, instance, options, settings, start)
+        }
     }
 
     fun started(next: LaunchedGame) {
@@ -172,7 +182,7 @@ class EmulatorViewModel(application: Application) : AndroidViewModel(application
     }
 
     fun reset() = worker {
-        withContext(emuDispatcher) { emulator.reset() }
+        withContext(emuDispatcher) { states.reset() }
         if (appliedDevice == Attachment.Printer) appliedDevice = null
         link.forget()
         boost = false
@@ -188,14 +198,21 @@ class EmulatorViewModel(application: Application) : AndroidViewModel(application
     /** Flush on the same serial worker as loads and file operations. */
     fun flush(preview: Boolean = true) {
         val id = states.instanceId ?: return
+        if (busy || states.preparing || states.prepared != null) return
+        val capture = saveSession
         viewModelScope.launch {
-            val success = withContext(emuDispatcher) {
-                if (states.instanceId != id || !emulator.isReady()) return@withContext true
-                val saved = emulator.saveRam()
-                if (preview) storePreview(id)
-                saved
+            try {
+                // Android may clear this ViewModel as soon as onPause returns.
+                // Finish the queued checkpoint ahead of the native close.
+                withContext(emuDispatcher + NonCancellable) {
+                    if (states.checkpoint(id, capture) && preview) storePreview(id)
+                }
+            } catch (cancel: CancellationException) { throw cancel }
+            catch (_: SessionSaveFailure) {
+                // Retry before leaving. A periodic checkpoint must not interrupt play.
+            } catch (e: Exception) {
+                if (game?.id == id) error = e.message ?: "Could not save the game."
             }
-            if (!success) error = "Could not write the battery save. Check available storage and try again."
         }
     }
 
@@ -209,12 +226,40 @@ class EmulatorViewModel(application: Application) : AndroidViewModel(application
         } catch (_: Exception) { /* Fall back to the cartridge label. */ }
     }
 
-    fun returnToLibrary() {
-        if (states.busy || busy) return
+    fun returnToLibrary() = leave(null)
+
+    internal fun confirmClose(choice: CloseGame) {
+        if (choice !== closeGame) return
+        closeGame = null
+        leave(choice.next, discard = true)
+    }
+
+    /** Use the same exit policy for the pause menu and Android's Open with.
+     * A declined or failed write keeps the running machine available. */
+    private fun leave(next: GameInstance?, discard: Boolean = false) {
+        if (states.busy || busy || states.prepared != null || states.document != null) return
         val id = states.instanceId ?: return
+        val capture = saveSession && !discard
+        if (!capture && !discard) {
+            closeGame = CloseGame(next, when {
+                link.status.active -> "This will disconnect the link."
+                !statesAllowed -> "Save states are unavailable with this accessory."
+                else -> "Automatic session saving is off."
+            })
+            return
+        }
+        emulator.setPaused(true)
         worker {
-            withContext(emuDispatcher) { storePreview(id) }
-            states.returnToLibrary()
+            try {
+                withContext(emuDispatcher) {
+                    storePreview(id)
+                    check(states.checkpoint(id, capture, close = next == null)) { "The game changed." }
+                }
+                if (next == null) states.returnedToLibrary()
+                else states.prepare(app, next, options, settings)
+            } catch (_: SessionSaveFailure) {
+                closeGame = CloseGame(next, "Couldn’t save this session. Check free space and try again.")
+            }
         }
     }
 
@@ -222,7 +267,7 @@ class EmulatorViewModel(application: Application) : AndroidViewModel(application
         achievements.close()
         link.forget()
         states.close()
-        emulator.close()
+        emuDispatcher.executor.execute { emulator.close() }
         emuDispatcher.close()
     }
 }

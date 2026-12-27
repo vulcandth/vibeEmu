@@ -66,23 +66,29 @@ Loading a state on its own cannot sign you in.
 
 ## Android startup
 
-**Resume saved game** suggests the newest compatible Quick or numbered
-save. Same-second ties favor Quick, then the lowest slot number. You can
-select **Before last load** (Recovery) explicitly. **Start without loading**
-uses the current battery save and keeps all slots. **Cancel** leaves the
-active game alone.
+Each library entry has its own automatic session. **Resume** restores that
+session, including cartridge RAM and the emulated clock. Time spent away
+from the app does not advance this clock. To boot with the battery save,
+choose **Game details → Start from title screen**.
 
-The app checks the selected file again before loading it. If the file is
-missing or incompatible, the chooser stays open. Rotation preserves a
-pending choice or document picker.
-If Android terminates the process, reopen the instance and choose a saved
-state. Exiting does not create a state automatically.
+With automatic saving enabled, vibeEmu takes a snapshot every 30 seconds
+during play, when the app goes into the background and when you leave a
+game. If Android stops the app abruptly, you can lose progress since the
+last completed snapshot. An active link or serial accessory prevents
+snapshots. See [Android save settings](ANDROID.md#play-and-pause).
 
-When you return to the Android library, vibeEmu writes the battery save
-and closes the game before you can change its files. A failed write
-leaves the game paused so you can free up storage and try again.
-After importing a `.sav`, choose **Start without loading** if asked.
-Resuming an older state also restores its older battery data.
+An imported or restored `.sav` or a replacement ROM clears the resume
+choice. The next **Play** boots the game with its current in-game save.
+The player also checks the battery file before it resumes a session.
+If the file has changed, you can cancel or boot from the title screen.
+
+The automatic session has separate storage. Updating the app leaves Quick,
+numbered and **Before last load** slots in place. To use them, select
+**Game details → Load save state…** or **Pause → Save states**. The chooser
+checks the selected file again before loading. If you load a manual state
+from the library while a session is available, **Undo load** returns you
+to that session. A failed load leaves your game unchanged. Rotation
+preserves the chooser and document picker.
 
 ## Format and storage
 
@@ -110,4 +116,4 @@ export. See [the codec](../crates/vibe-emu-core/src/save_state.rs) and
 
 ![Android save slots showing a Cloudrise preview](screenshots/save-states-android.png)
 
-![Android instance resume chooser](screenshots/save-states-android-resume.png)
+![Choose a manual save state in Android Game details](screenshots/save-states-android-resume.png)

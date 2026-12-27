@@ -19,6 +19,7 @@ SCENES = {
     "controls": ("android-controls", "D-pad diagonal zones and touch settings"),
     "arrange": ("android-arrange", "Placing fast-forward beside the action buttons"),
     "unlink": ("android-unlink", "Changing the spacing between A and B"),
+    "turbo": ("android-turbo", "An optional Turbo A button and the snap grid"),
     "palette": ("android-palette", "Editing four shades with a live Cloudrise preview"),
     "hardware": ("android-hardware", "Hardware revisions and startup images"),
     "cable": ("android-cable", "Network link cable settings"),

@@ -30,32 +30,35 @@ class EditorRecreationTest {
         }
     }
 
-    @Test fun touchTestRestoresTheOpenEditor() = edit("Controls", "Edit controls") { scenario ->
-        ui.onNodeWithText("Test layout").performClick()
+    @Test fun touchTestRestoresTheOpenEditor() = edit("Controls", "Edit layout") { scenario ->
+        ui.onNodeWithContentDescription("Test layout").performClick()
         ui.onNodeWithText("Done testing").assertExists()
         scenario.recreate()
         ui.onNodeWithText("Done testing").assertExists().performClick()
-        ui.onNodeWithText("Test layout").assertExists()
+        ui.onNodeWithContentDescription("Test layout").assertExists()
     }
 
-    @Test fun unsavedArrangementSurvivesRecreation() = edit("Controls", "Edit controls") { scenario ->
-        ui.onNodeWithText("Arrange buttons").performScrollTo().performClick()
-        ui.onNodeWithText("Near A/B").activateEditorControl()
-        ui.onNodeWithText("Reset button").assertIsEnabled()
-        val boost = ui.onNodeWithTag("move-FastForward")
+    @Test fun unsavedArrangementSurvivesRecreation() = edit("Controls", "Edit layout") { scenario ->
+        ui.onNodeWithContentDescription("Snap to grid").performClick()
+        ui.onNodeWithContentDescription("Add button").performClick()
+        ui.onNodeWithText("Turbo B").performScrollTo().performClick()
+        val boost = ui.onNodeWithTag("move-TurboB")
         val position = boost.fetchSemanticsNode().boundsInRoot
         ui.onNodeWithTag("move-DPad").performClick()
         scenario.recreate()
         ui.onNodeWithTag("move-DPad").assertIsSelected()
+        ui.onNodeWithContentDescription("Snap to grid").assertIsOn()
         org.junit.Assert.assertEquals(position, boost.fetchSemanticsNode().boundsInRoot)
-        ui.onNodeWithText("Cancel").performScrollTo().performClick()
-        ui.onNodeWithText("Arrange buttons").assertExists()
+        ui.onNodeWithContentDescription("Undo").performClick()
+        boost.assertDoesNotExist()
+        ui.onNodeWithContentDescription("Redo").performClick()
+        org.junit.Assert.assertEquals(position, boost.fetchSemanticsNode().boundsInRoot)
+        ui.onNodeWithContentDescription("Cancel").performClick()
+        ui.onNodeWithText("Discard").performClick()
+        ui.onNodeWithText("Edit layout").assertExists()
     }
 
-    @Test fun unlinkedButtonsKeepTheirUnsavedSpacingOnRecreation() = edit("Controls", "Edit controls") { scenario ->
-        ui.onNodeWithText("Arrange buttons").activateEditorControl()
-        ui.onNodeWithTag("move-Actions").performClick()
-        ui.onNodeWithText("Unlink A/B").activateEditorControl()
+    @Test fun independentButtonsKeepTheirUnsavedSpacingOnRecreation() = edit("Controls", "Edit layout") { scenario ->
         val b = ui.onNodeWithTag("move-B")
         val before = b.fetchSemanticsNode().boundsInRoot
         b.performTouchInput { swipe(center, center.copy(y = height * .85f), 230) }
@@ -64,10 +67,10 @@ class EditorRecreationTest {
         scenario.recreate()
         b.assertIsSelected()
         org.junit.Assert.assertEquals(moved, b.fetchSemanticsNode().boundsInRoot)
-        ui.onNodeWithText("Link A/B").assertIsEnabled()
-        ui.onNodeWithText("Cancel").activateEditorControl()
-        ui.onNodeWithText("Arrange buttons").activateEditorControl()
-        ui.onNodeWithTag("move-Actions").assertExists()
+        ui.onNodeWithContentDescription("Cancel").performClick()
+        ui.onNodeWithText("Discard").performClick()
+        ui.onNodeWithText("Edit layout").activateEditorControl()
+        org.junit.Assert.assertEquals(before, b.fetchSemanticsNode().boundsInRoot)
     }
 
     @Test fun enteringFourColorsKeepsEachShadeSeparate() = edit("Video & Colors", "Edit colors") { scenario ->

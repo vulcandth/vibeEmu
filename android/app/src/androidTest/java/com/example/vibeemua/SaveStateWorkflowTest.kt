@@ -42,12 +42,14 @@ class SaveStateWorkflowTest {
             activity = ActivityScenario.launch(MainActivity::class.java)
             activity.onActivity { vm = ViewModelProvider(it)[EmulatorViewModel::class.java] }
             val states = File(dir, "states")
+            fun cycles(file: File) = JSONObject(file.readBytes().decodeToString(44))
+                .getJSONObject("metadata").getLong("cycles")
             fun exportCycles(): Long = runBlocking {
                 withContext(vm.emuDispatcher) {
                     val file = File(dir, "inspection.vstate")
                     val reply = JSONObject(vm.emulator.stateOperation(states.absolutePath, 4, path = file.absolutePath))
                     assertTrue(reply.toString(), reply.getBoolean("ok"))
-                    JSONObject(String(file.readBytes().drop(44).toByteArray())).getJSONObject("metadata").getLong("cycles")
+                    cycles(file)
                 }
             }
             fun ready(tag: String) {
@@ -113,6 +115,32 @@ class SaveStateWorkflowTest {
             }
             val quickFile = states.walkTopDown().first { it.name == "quick.vstate" }
             var quickBytes = quickFile.readBytes()
+            // The in-game buttons must reach the same confirmation dialog.
+            // None of these canceled requests may write a file or resume a load.
+            val before = vm.options
+            val buttons = compose.onNode(hasTestTag("portrait-layout") or hasTestTag("landscape-layout"))
+                .fetchSemanticsNode().boundsInRoot
+            val canvas = LayoutCanvas(buttons.width / compose.density.density, buttons.height / compose.density.density,
+                vm.display.dimensions.aspect, before.touch)
+            val save = canvas.add(canvas.resolve(null), Control.QuickSave)!!
+            val both = canvas.add(canvas.resolve(save), Control.QuickLoad)!!
+            val adjusted = if (canvas.wide) before.touch.copy(customLandscape = both)
+                else before.touch.copy(customPortrait = both)
+            try {
+                activity.onActivity { vm.changeOptions(before.copy(touch = adjusted)) }
+                for (key in listOf(Control.QuickSave, Control.QuickLoad)) {
+                    compose.onNodeWithContentDescription(key.label).assertIsEnabled().performTouchInput { click() }
+                    ready("confirm-state")
+                    assertTrue(vm.emulator.isPaused())
+                    assertEquals(11, vm.states.confirmation?.slot?.id)
+                    compose.onNodeWithText("Cancel").performClick()
+                    assertArrayEquals(quickBytes, quickFile.readBytes())
+                    assertEquals(1, vm.states.completedLoad)
+                    assertEquals(0, vm.states.completedQuickSave)
+                    menuItem("Resume")
+                    compose.waitUntil(5_000) { !vm.emulator.isPaused() }
+                }
+            } finally { activity.onActivity { vm.changeOptions(before) } }
             menu()
             menuItem("Quick save")
             compose.onNodeWithText("Cancel").performClick()
@@ -183,33 +211,50 @@ class SaveStateWorkflowTest {
             val battery = repository.savFile(id).readBytes()
             val recoveryFile = states.walkTopDown().first { it.name == "recovery.vstate" }
             val recoveryBytes = recoveryFile.readBytes()
-            compose.onNodeWithText("State workflow test").performClick()
-            compose.waitUntil(20_000) { vm.states.prepared != null && !vm.states.busy }
-            compose.onNodeWithText("Resume State workflow test?").assertIsDisplayed()
+            // The library action resumes the automatic session. Only a
+            // deliberate choice in Game details opens the old manual slots.
+            fun details() {
+                compose.waitUntil(20_000) {
+                    compose.onAllNodesWithContentDescription("Details for State workflow test").fetchSemanticsNodes().isNotEmpty()
+                }
+                compose.onNodeWithContentDescription("Details for State workflow test").performClick()
+            }
+            fun chooseState() {
+                compose.onNodeWithText("Load save state…").performScrollTo().performClick()
+                compose.waitUntil(20_000) { vm.states.prepared != null && !vm.states.busy }
+                compose.onNodeWithText("Load state for State workflow test?").assertIsDisplayed()
+            }
+            compose.onNodeWithText("Resume").performClick()
+            compose.waitUntil(20_000) { vm.emulator.isReady() && !vm.emulator.isPaused() }
+            assertArrayEquals("Resume must not overwrite Undo load", recoveryBytes, recoveryFile.readBytes())
+            assertArrayEquals(quickBytes, quickFile.readBytes())
+            instances()
+            details()
+            chooseState()
             activity.recreate()
-            compose.onNodeWithText("Resume State workflow test?").assertIsDisplayed()
+            compose.onNodeWithText("Load state for State workflow test?").assertIsDisplayed()
             compose.onNodeWithText("Cancel").performClick()
             assertArrayEquals("Cancel must not write candidate SRAM", battery, repository.savFile(id).readBytes())
             assertArrayEquals(recoveryBytes, recoveryFile.readBytes())
             assertArrayEquals(quickBytes, quickFile.readBytes())
-            compose.onNodeWithText("State workflow test").performClick()
-            compose.waitUntil(20_000) { vm.states.prepared != null && !vm.states.busy }
+            chooseState()
             compose.waitForIdle()
             InstrumentationRegistry.getInstrumentation().sendKeyDownUpSync(android.view.KeyEvent.KEYCODE_BACK)
             compose.waitUntil(10_000) { vm.states.prepared == null }
             assertArrayEquals(battery, repository.savFile(id).readBytes())
             assertArrayEquals(recoveryBytes, recoveryFile.readBytes())
             // A disappearing selected file reports failure and leaves the launch choice open.
-            compose.onNodeWithText("State workflow test").performClick()
-            compose.waitUntil(20_000) { vm.states.prepared != null && !vm.states.busy }
+            chooseState()
             compose.onNodeWithTag("resume-slot-11").performClick()
             quickFile.delete()
-            compose.onNodeWithText("Resume saved game").performClick()
+            compose.onNodeWithText("Load state").performClick()
             compose.waitUntil(20_000) { vm.states.error != null && !vm.states.busy }
-            compose.onNodeWithText("Resume State workflow test?").assertIsDisplayed()
+            compose.onNodeWithText("Load state for State workflow test?").assertIsDisplayed()
             assertArrayEquals(recoveryBytes, recoveryFile.readBytes())
             quickFile.writeBytes(quickBytes)
-            compose.onNodeWithText("Start without loading").assertIsDisplayed().performClick()
+            compose.onNodeWithText("Cancel").performClick()
+            compose.onNodeWithText("Start from title screen").performScrollTo().performClick()
+            compose.onNodeWithText("Start game").assertIsDisplayed().performClick()
             compose.waitUntil(20_000) { vm.states.prepared == null && !vm.states.busy }
             compose.waitUntil(5_000) { !vm.emulator.isPaused() }
             instances()
@@ -218,12 +263,16 @@ class SaveStateWorkflowTest {
             activity = ActivityScenario.launch(MainActivity::class.java)
             activity.onActivity { vm = ViewModelProvider(it)[EmulatorViewModel::class.java] }
             assertFalse(vm.emulator.isReady())
-            compose.onNodeWithText("State workflow test").performClick()
-            compose.waitUntil(20_000) { vm.states.prepared != null && !vm.states.busy }
+            val checkpoint = File(dir, "session/current").readText().substringBefore(':')
+            val leftAt = cycles(File(dir, "session/$checkpoint.vstate"))
+            assertTrue("The last session must have run past power-on", leftAt > 0L)
+            details()
+            chooseState()
             compose.onNodeWithTag("resume-slot-11").performClick()
-            compose.onNodeWithText("Resume saved game").performClick()
+            compose.onNodeWithText("Load state").performClick()
             compose.waitUntil(20_000) { vm.emulator.isReady() && vm.states.prepared == null && !vm.states.busy }
             compose.waitUntil(5_000) { !vm.emulator.isPaused() }
+            assertEquals("Undo load should recover the session, not a cold boot", leftAt, cycles(recoveryFile))
 
         } catch (failure: Throwable) {
             runCatching { println(compose.onAllNodes(isRoot(), useUnmergedTree = true).printToString()) }

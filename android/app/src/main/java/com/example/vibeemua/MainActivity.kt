@@ -1,5 +1,6 @@
 package com.example.vibeemua
 
+import android.content.Intent
 import android.hardware.input.InputManager
 import android.os.Bundle
 import android.view.InputDevice
@@ -60,6 +61,8 @@ class MainActivity : ComponentActivity(), InputManager.InputDeviceListener {
         val inputManager = getSystemService(InputManager::class.java)
         inputManager.registerInputDeviceListener(this, null)
         inputManager.inputDeviceIds.forEach(::onInputDeviceAdded)
+        // The Activity-scoped library already owns a pending file across rotation.
+        if (savedInstanceState == null) library.receive(intent)
         enableEdgeToEdge()
         setContent {
             PlayerApp(
@@ -69,6 +72,11 @@ class MainActivity : ComponentActivity(), InputManager.InputDeviceListener {
                 ::enableGameplay,
             )
         }
+    }
+
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        library.receive(intent)
     }
 
     private fun releaseInput() {

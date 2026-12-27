@@ -41,8 +41,9 @@ internal fun PlayerApp(
     val page = vm.page
     val game = vm.game
     val playing = page == Destination.Play && game != null
-    val ready = !vm.busy && !states.busy && states.prepared == null && states.document == null
-    val localActive = playing && foregroundSession != null && ready && vm.error == null && states.error == null
+    val ready = !vm.busy && !states.busy && states.prepared == null && states.document == null && vm.closeGame == null
+    val localActive = playing && foregroundSession != null && ready && vm.error == null && states.error == null &&
+        library.incoming == null && library.play == null
     val link = vm.link
     val active = localActive && !link.status.peerPaused
     SideEffect { link.localPaused = !localActive }
@@ -51,6 +52,12 @@ internal fun PlayerApp(
     var notice by remember { mutableStateOf<PlayerNotice?>(null) }
     val snackbar = remember(page) { SnackbarHostState() }
     fun notify(message: String) { notice = PlayerNotice(vm.page, message) }
+    // Only the foreground library may initiate an automatic check. A
+    // development build needs no network access for routine UI tests.
+    val updates = vm.updates
+    if (!BuildConfig.DEBUG && page == Destination.Library && foregroundSession != null && ready && updates.daily) {
+        LaunchedEffect(updates) { updates.check() }
+    }
     val achievements = vm.achievements
     if (game != null && foregroundSession != null && achievements.polling) {
         LaunchedEffect(game.id, foregroundSession, page, achievements.connection) {
@@ -122,6 +129,13 @@ internal fun PlayerApp(
         if (playing) pause() else resume()
     }
     LaunchedEffect(states.launched) { states.launched?.let(vm::started) }
+    if (ready && states.launched == null && library.play != null) {
+        LaunchedEffect(library.play) {
+            val selected = library.play ?: return@LaunchedEffect
+            library.play = null
+            if (selected.id == vm.game?.id) vm.page = Destination.Play else vm.open(selected)
+        }
+    }
     LaunchedEffect(states.instanceId) {
         if (states.instanceId == null && vm.game != null) vm.closed()
     }
@@ -154,14 +168,16 @@ internal fun PlayerApp(
             Surface(Modifier.fillMaxSize(), color = background) {
                 Box(Modifier.fillMaxSize().windowInsetsPadding(insets), contentAlignment = Alignment.TopCenter) {
                     when (page) {
-                        Destination.Library -> LibraryScreen(library, vm::open,
+                        Destination.Library -> LibraryScreen(library, vm::open, options.saveSession,
                             vm::showSettings, { vm.page = Destination.About }, ::notify,
+                            updates = updates,
                             achievements = if (achievements.hasAccount) ({ vm.page = Destination.Achievements }) else null
                         ) { vm.page = Destination.Prints }
                         Destination.Play -> if (game != null) {
                             PlayerLayout(game.nickname, vm.display.dimensions, touch, options.touch, controls, active,
                                 ::pause, boost, { vm.boost = it }, if (options.showSpeed || boost) vm.display.speed else null,
-                                unlock = achievements.unlock) {
+                                unlock = achievements.unlock,
+                                quickSave = vm.canQuickSave, quickLoad = vm.canQuickLoad, onQuick = vm::requestQuick) {
                                 if (link.status.peerPaused) {
                                     Box(it, contentAlignment = Alignment.Center) {
                                         Lcd(vm.display, options, Modifier.fillMaxSize())
@@ -184,7 +200,7 @@ internal fun PlayerApp(
                         Destination.Prints -> PrintGallery(vm, printRevision, ::parent, ::notify)
                         Destination.Settings -> {
                             OptionsScreen(options, vm::changeOptions, ::parent, controllers, game != null && ready,
-                                onReload = { game?.let(vm::open) }, mobilePhoneNumber = vm.emulator::mobilePhoneNumber,
+                                onReload = { game?.let { vm.open(it, GameStart.Boot) } }, mobilePhoneNumber = vm.emulator::mobilePhoneNumber,
                                 link = LinkControls(link.status, game != null, ready, vm::startLink, vm::disconnectLink),
                                 pendingMachineChanges = vm.machine.pending,
                                 onDiscardMachineChanges = vm::discardSettings,
@@ -193,7 +209,7 @@ internal fun PlayerApp(
                                 onImportBootRom = vm::importBoot)
                         }
                         Destination.About -> AboutMenuScreen(::parent, ::notify, { vm.page = Destination.Licenses },
-                            { vm.page = Destination.Notices })
+                            { vm.page = Destination.Notices }, updates)
                         Destination.Licenses -> LicensesScreen { vm.page = Destination.About }
                         Destination.Notices -> NoticesScreen { vm.page = Destination.About }
                     }
@@ -208,7 +224,17 @@ internal fun PlayerApp(
                 }
             }
         }
-        if (states.prepared?.rows?.any { it.present } == true) ResumeStateDialog(states)
+        if (ready && states.launched == null && states.confirmation == null && vm.error == null &&
+            states.error == null && !vm.showRecovery && library.pending == null && library.play == null) {
+            OpenRomDialog(library, vm)
+        }
+        vm.closeGame?.let { choice ->
+            Prompt(if (choice.next == null) "Close game?" else "Switch games?",
+                "${choice.reason} Any unsaved progress will be lost.",
+                if (choice.next == null) "Close game" else "Switch games",
+                { vm.closeGame = null }, destructive = true) { vm.confirmClose(choice) }
+        }
+        if (states.prepared != null && !states.busy) LaunchChoice(states)
         else if (states.preparing || states.prepared != null) {
             AlertDialog(onDismissRequest = {}, confirmButton = {},
                 title = { Text("Opening game") }, text = { LinearProgressIndicator(Modifier.fillMaxWidth()) })
@@ -272,19 +298,23 @@ private fun Playback(
         }
     }
     if (!active) return
+    val buttons = remember(touch) { FrameButtons() }
     val input = touch.mask or keyboard
-    LaunchedEffect(touch, input, pads, emulator.isSgbHost) {
+    val turboA = touch.turboA
+    val turboB = touch.turboB
+    LaunchedEffect(touch, input, turboA, turboB, pads, emulator.isSgbHost) {
         withContext(vm.emuDispatcher) {
             val sgb = emulator.isSgbHost
             val first = if (sgb) pads[0] else pads.fold(0, Int::or)
-            emulator.updateInput(playableMask(input or first) xor 0xff)
+            buttons.set(input or first, turboA, turboB)
+            emulator.updateInput(buttons.mask xor 0xff)
             for (player in 1..3) {
                 emulator.updateInput(if (sgb) playableMask(pads[player]) xor 0xff else 0xff, player)
             }
         }
     }
     val room = vm.link.status.room
-    LaunchedEffect(vm, touch, room) { withContext(vm.emuDispatcher) { vm.display.play(emulator, room) } }
+    LaunchedEffect(vm, touch, room) { withContext(vm.emuDispatcher) { vm.display.play(emulator, room, buttons) } }
     LaunchedEffect(vm, touch) {
         while (isActive) {
             delay(30_000)

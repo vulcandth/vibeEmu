@@ -148,6 +148,18 @@ internal fun SearchField(
         })
 }
 
+/** Keep icon-only actions discoverable with a long press or a pointer. */
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+internal fun IconHint(label: String, content: @Composable () -> Unit) {
+    TooltipBox(
+        positionProvider = TooltipDefaults.rememberTooltipPositionProvider(TooltipAnchorPosition.Above),
+        tooltip = { PlainTooltip { Text(label) } },
+        state = rememberTooltipState(),
+        content = content,
+    )
+}
+
 @Composable
 internal fun ToolButton(
     icon: ImageVector,
@@ -157,8 +169,10 @@ internal fun ToolButton(
     tint: Color = LocalContentColor.current,
     enabled: Boolean = true,
 ) {
-    IconButton(onClick, modifier.size(48.dp), enabled = enabled) {
-        Icon(icon, label, tint = if (enabled) tint else tint.copy(alpha = .38f))
+    IconHint(label) {
+        IconButton(onClick, modifier.size(48.dp), enabled = enabled) {
+            Icon(icon, label, tint = if (enabled) tint else tint.copy(alpha = .38f))
+        }
     }
 }
 

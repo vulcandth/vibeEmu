@@ -17,6 +17,47 @@ internal object PlayerIcons {
                 strokeLineCap = StrokeCap.Round, strokeLineJoin = StrokeJoin.Round, pathBuilder = draw)
         }.build()
 
+    val Undo = lineIcon("Undo") {
+        moveTo(9f, 5f)
+        lineTo(3f, 11f)
+        lineTo(9f, 17f)
+        moveTo(4f, 11f)
+        lineTo(13f, 11f)
+        curveTo(18f, 11f, 21f, 14f, 21f, 19f)
+    }
+
+    val Redo = lineIcon("Redo") {
+        moveTo(15f, 5f)
+        lineTo(21f, 11f)
+        lineTo(15f, 17f)
+        moveTo(20f, 11f)
+        lineTo(11f, 11f)
+        curveTo(6f, 11f, 3f, 14f, 3f, 19f)
+    }
+
+    val Snap = lineIcon("Snap to grid") {
+        for (p in listOf(8f, 16f)) {
+            moveTo(3f, p)
+            lineTo(21f, p)
+            moveTo(p, 3f)
+            lineTo(p, 21f)
+        }
+    }
+
+    val Multiple = lineIcon("Select multiple") {
+        moveTo(3f, 8f)
+        lineTo(3f, 21f)
+        lineTo(16f, 21f)
+        moveTo(7f, 3f)
+        lineTo(21f, 3f)
+        lineTo(21f, 17f)
+        lineTo(7f, 17f)
+        close()
+        moveTo(10f, 10f)
+        lineTo(13f, 13f)
+        lineTo(18f, 7f)
+    }
+
     val Trophy = lineIcon("Achievements") {
         moveTo(6f, 3f)
         lineTo(18f, 3f)

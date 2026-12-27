@@ -5,7 +5,6 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
-import androidx.compose.runtime.mutableStateOf
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.platform.LocalDensity
@@ -50,27 +49,24 @@ class CompactWindowTest {
 
     @Test fun arrangementKeepsLargeLabelsAndTheApplyButtonReachable() {
         var applied = false
-        val selected = mutableStateOf(TouchGroup.FastForward)
-        val style = mutableStateOf(TouchStyle())
+        val canvas = LayoutCanvas(320f, 480f, 160f / 144f, TouchStyle())
+        val history = LayoutHistory(null)
         window {
-            ArrangeButtons(style.value, FrameSize(160, 144), selected.value, InputAction.A,
-                select = { group, _ -> selected.value = group },
-                edit = { _, layout -> style.value = style.value.copy(portrait = layout) },
-                test = {}, cancel = {}, apply = { applied = true })
+            ArrangeButtons(canvas, history, false, {}, cancel = {}, test = {}, apply = { applied = true })
         }
-        titleFits("Portrait")
+        compose.onNodeWithTag("move-FastForward").performClick()
         compose.onNodeWithText("Fast-forward").performScrollTo()
         titleFits("Fast-forward")
-        compose.onNodeWithText("Near A/B").performScrollTo().assertIsDisplayed()
-        compose.onNodeWithTag("move-Actions").performClick()
-        compose.onNodeWithText("Unlink A/B").performScrollTo()
-        titleFits("Unlink A/B")
-        compose.onNodeWithText("Unlink A/B").performClick()
-        compose.onNodeWithText("Link A/B").performScrollTo()
-        titleFits("Link A/B")
-        compose.onNodeWithText("Reset A/B").performScrollTo()
-        titleFits("Reset A/B")
-        compose.onNodeWithText("Apply").performScrollTo().assertIsDisplayed().performClick()
+        compose.onNodeWithTag("move-A").performClick()
+        compose.onNodeWithContentDescription("Select multiple").performScrollTo().performClick()
+        compose.onNodeWithTag("move-B").performClick()
+        compose.onNodeWithText("Group").performScrollTo()
+        titleFits("Group")
+        compose.onNodeWithText("Group").performClick()
+        compose.onNodeWithText("Ungroup").performScrollTo()
+        titleFits("Ungroup")
+        compose.onNodeWithContentDescription("Opacity").performScrollTo().assertIsDisplayed()
+        compose.onNodeWithContentDescription("Apply").assertIsDisplayed().performClick()
         compose.runOnIdle { assertTrue(applied) }
     }
 

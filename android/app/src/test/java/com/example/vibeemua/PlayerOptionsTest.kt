@@ -85,7 +85,7 @@ class PlayerOptionsTest {
     @Test fun filterPreservesFavoriteAndRecencySemantics() {
         fun game(name: String, favorite: Boolean = false, last: Long? = null) =
             LibraryGame(GameInstance(id = name, nickname = name, romDisplayName = "filename-$name.gb",
-                createdAtMillis = 25, favorite = favorite, lastPlayedMillis = last), null, false)
+                createdAtMillis = 25, favorite = favorite, lastPlayedMillis = last), false, false)
         val games = listOf(game("Arcade"), game("zebra", true, 50), game("Cloudrise", true, 100))
         assertEquals("Cloudrise", games.filtered("", false, LibraryOrder.Played).first().game.nickname)
         assertEquals("zebra", games.filtered(" filename-Z ", true, LibraryOrder.Added).single().game.nickname)
