@@ -78,6 +78,34 @@ class GameInstancesRepository(
         return add(game) { context.openDocument(uri) }
     }
 
+    /** Read the provider once. Compare complete files so a different build of
+     * a game can never inherit a save just because its name or header matches. */
+    internal fun prepareOpen(request: ViewRom.Read): ViewRom.Choose {
+        val uri = context.grantedRom(request.uri)
+        val name = context.romDisplayName(uri, request.type)
+        val file = File.createTempFile("incoming-", ".gb", context.cacheDir)
+        try {
+            file.outputStream().use { output -> context.openDocument(uri).use { it.copyLimited(output, ROM_LIMIT) } }
+            val matches = synchronized(lock) {
+                index.read().filter { sameRom(file, romFile(it.id)) }
+                    .sortedByDescending { it.lastPlayedMillis }
+            }
+            if (matches.isEmpty()) inspect(file)
+            // The file can be unlinked immediately. An open descriptor keeps
+            // the validated bytes available until Add or Cancel, even on rotation.
+            return ViewRom.Choose(name, matches, if (matches.isEmpty()) file.inputStream() else null)
+        } finally {
+            file.delete()
+        }
+    }
+
+    internal fun addPrepared(rom: ViewRom.Choose, nickname: String): GameInstance {
+        check(rom.matches.isEmpty() && rom.source != null)
+        return add(GameInstance(nickname = nickname.trim().ifBlank { rom.name }, romDisplayName = rom.name)) {
+            rom.source
+        }
+    }
+
     fun demo(): GameInstance = synchronized(lock) {
         list().firstOrNull { it.demo } ?: add(
             GameInstance(nickname = "Cloudrise", romDisplayName = DEMO_ROM, demo = true),

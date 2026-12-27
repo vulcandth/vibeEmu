@@ -1,5 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
-<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+<manifest xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:tools="http://schemas.android.com/tools">
 
     <uses-permission android:name="android.permission.INTERNET" />
     <uses-feature android:name="android.hardware.touchscreen" android:required="false" />
@@ -27,6 +28,7 @@
         </provider>
         <activity
             android:name=".MainActivity"
+            android:launchMode="singleTask"
             android:exported="true"
             android:theme="@style/Theme.VibeEmuA">
             <intent-filter>
@@ -34,6 +36,88 @@
 
                 <category android:name="android.intent.category.LAUNCHER" />
                 <category android:name="android.intent.category.LEANBACK_LAUNCHER" />
+            </intent-filter>
+
+            <!-- A provider can identify the ROM even when the URI contains only a document ID. -->
+            <intent-filter>
+                <action android:name="android.intent.action.VIEW" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <data android:scheme="content" />
+                <data android:mimeType="application/x-gameboy-rom" />
+                <data android:mimeType="application/x-gameboy-color-rom" />
+                <data android:mimeType="application/x-gb-rom" />
+                <data android:mimeType="application/x-gbc-rom" />
+            </intent-filter>
+
+            <!-- Android Downloads and MediaStore use opaque IDs and generic binary data.
+                 Check the provider's display name before opening a stream. -->
+            <intent-filter>
+                <action android:name="android.intent.action.VIEW" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <data android:scheme="content" />
+                <data android:mimeType="application/octet-stream" />
+                <data android:host="com.android.providers.downloads.documents" />
+                <data android:host="com.android.providers.media.documents" />
+                <data android:host="downloads" />
+                <data android:host="media" />
+            </intent-filter>
+
+            <!-- Other providers must expose the extension. Android 7–11 use the simple
+                 glob patterns. Android 12+ suffix matching also handles any number of dots. -->
+            <intent-filter tools:targetApi="31">
+                <action android:name="android.intent.action.VIEW" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <data android:mimeType="*/*" />
+                <data android:scheme="content" />
+                <data android:host="*" />
+                <data android:pathPattern=".*\\.gb" />
+                <data android:pathPattern=".*\\..*\\.gb" />
+                <data android:pathPattern=".*\\.GB" />
+                <data android:pathPattern=".*\\..*\\.GB" />
+                <data android:pathPattern=".*\\.gbc" />
+                <data android:pathPattern=".*\\..*\\.gbc" />
+                <data android:pathPattern=".*\\.GBC" />
+                <data android:pathPattern=".*\\..*\\.GBC" />
+                <data android:pathSuffix=".gb" />
+                <data android:pathSuffix=".GB" />
+                <data android:pathSuffix=".gB" />
+                <data android:pathSuffix=".Gb" />
+                <data android:pathSuffix=".gbc" />
+                <data android:pathSuffix=".GBC" />
+                <data android:pathSuffix=".Gbc" />
+                <data android:pathSuffix=".gBc" />
+                <data android:pathSuffix=".gbC" />
+                <data android:pathSuffix=".GBc" />
+                <data android:pathSuffix=".GbC" />
+                <data android:pathSuffix=".gBC" />
+            </intent-filter>
+
+            <!-- A URI with no MIME type needs its own filter. -->
+            <intent-filter tools:targetApi="31">
+                <action android:name="android.intent.action.VIEW" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <data android:scheme="content" />
+                <data android:host="*" />
+                <data android:pathPattern=".*\\.gb" />
+                <data android:pathPattern=".*\\..*\\.gb" />
+                <data android:pathPattern=".*\\.GB" />
+                <data android:pathPattern=".*\\..*\\.GB" />
+                <data android:pathPattern=".*\\.gbc" />
+                <data android:pathPattern=".*\\..*\\.gbc" />
+                <data android:pathPattern=".*\\.GBC" />
+                <data android:pathPattern=".*\\..*\\.GBC" />
+                <data android:pathSuffix=".gb" />
+                <data android:pathSuffix=".GB" />
+                <data android:pathSuffix=".gB" />
+                <data android:pathSuffix=".Gb" />
+                <data android:pathSuffix=".gbc" />
+                <data android:pathSuffix=".GBC" />
+                <data android:pathSuffix=".Gbc" />
+                <data android:pathSuffix=".gBc" />
+                <data android:pathSuffix=".gbC" />
+                <data android:pathSuffix=".GBc" />
+                <data android:pathSuffix=".GbC" />
+                <data android:pathSuffix=".gBC" />
             </intent-filter>
         </activity>
     </application>

@@ -24,8 +24,21 @@ export individual states before you remove an installation.
 
 ## Your library
 
-Name the game when you add it. Import it twice to keep separate playthroughs.
-Each copy has its own battery save, save states and last-played picture.
+To open a ROM from a file manager, tap the `.gb` or `.gbc` file and
+choose **vibeEmu**. For a new game, check the name and tap **Add and play**.
+vibeEmu copies the game to the library. You can move or rename the original
+file without losing your saves.
+
+When you open the same ROM again, vibeEmu uses its existing library entry.
+If you have several copies, choose a playthrough. A modified ROM gets its
+own entry even when the filename is the same. To keep separate playthroughs
+of the same ROM, use **Add game** in the library. Each copy has its own
+battery save, save states and last-played picture.
+
+Some file managers hide both the filename and file type from Android’s
+chooser. If vibeEmu is missing, use **Add game**. Android’s Downloads
+folder can also offer vibeEmu for other binary files. The app checks the
+filename and cartridge before adding a game.
 
 Tap a game to play. Use the heart to mark favorites and the magnifying
 glass to search by name or original filename. Sort by name, last played

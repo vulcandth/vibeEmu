@@ -87,7 +87,10 @@ internal fun ErrorDialog(title: String, message: String, dismiss: () -> Unit) {
 }
 
 @Composable
-internal fun LibraryDialog(request: LibraryRequest, dismiss: () -> Unit, confirm: (String) -> Unit) {
+internal fun LibraryDialog(
+    request: LibraryRequest, dismiss: () -> Unit, play: Boolean = false,
+    warning: String? = null, confirm: (String) -> Unit,
+) {
     val game = request.game?.nickname.orEmpty()
     when (request.action) {
         LibraryAction.Add, LibraryAction.Rename -> {
@@ -99,13 +102,14 @@ internal fun LibraryDialog(request: LibraryRequest, dismiss: () -> Unit, confirm
                 title = { Text(if (adding) "Add game" else "Rename game") },
                 text = {
                     Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                        warning?.let { Text(it) }
                         if (adding) Note(request.name)
                         OutlinedTextField(name, { name = it }, singleLine = true, label = { Text("Name") })
                     }
                 },
                 confirmButton = {
                     TextButton({ confirm(name.trim()) }, enabled = name.isNotBlank()) {
-                        Text(if (adding) "Add" else "Rename")
+                        Text(if (play) "Add and play" else if (adding) "Add" else "Rename")
                     }
                 },
                 dismissButton = { TextButton(dismiss) { Text("Cancel") } })

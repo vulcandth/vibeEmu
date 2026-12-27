@@ -42,7 +42,8 @@ internal fun PlayerApp(
     val game = vm.game
     val playing = page == Destination.Play && game != null
     val ready = !vm.busy && !states.busy && states.prepared == null && states.document == null
-    val localActive = playing && foregroundSession != null && ready && vm.error == null && states.error == null
+    val localActive = playing && foregroundSession != null && ready && vm.error == null && states.error == null &&
+        library.incoming == null && library.play == null
     val link = vm.link
     val active = localActive && !link.status.peerPaused
     SideEffect { link.localPaused = !localActive }
@@ -128,6 +129,13 @@ internal fun PlayerApp(
         if (playing) pause() else resume()
     }
     LaunchedEffect(states.launched) { states.launched?.let(vm::started) }
+    if (ready && states.launched == null && library.play != null) {
+        LaunchedEffect(library.play) {
+            val selected = library.play ?: return@LaunchedEffect
+            library.play = null
+            if (selected.id == vm.game?.id) vm.page = Destination.Play else vm.open(selected)
+        }
+    }
     LaunchedEffect(states.instanceId) {
         if (states.instanceId == null && vm.game != null) vm.closed()
     }
@@ -215,6 +223,10 @@ internal fun PlayerApp(
                     }
                 }
             }
+        }
+        if (ready && states.launched == null && states.confirmation == null && vm.error == null &&
+            states.error == null && !vm.showRecovery && library.pending == null && library.play == null) {
+            OpenRomDialog(library, vm)
         }
         if (states.prepared?.rows?.any { it.present } == true) ResumeStateDialog(states)
         else if (states.preparing || states.prepared != null) {

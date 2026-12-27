@@ -72,7 +72,6 @@ internal fun LibraryScreen(
 
     LaunchedEffect(Unit) { if (model.games == null || (picking == null && pickerId == null)) model.refresh() }
     LaunchedEffect(model.message) { model.message?.let { model.message = null; notify(it) } }
-    LaunchedEffect(model.play) { model.play?.let { model.play = null; onPlay(it) } }
 
     val visit = browserLink(notify)
     val games = model.games

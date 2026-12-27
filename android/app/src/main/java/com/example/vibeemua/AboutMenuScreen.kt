@@ -53,7 +53,7 @@ internal fun AboutMenuScreen(
             }
             SectionTitle("Playing a game")
             Panel {
-                ItemRow("Library", detail = "Add a .gb or .gbc file. Open Game details to rename it, transfer saves or change the ROM.")
+                ItemRow("Library", detail = "Tap Add game or open a .gb or .gbc file in your file manager. Manage saves in Game details.")
                 ItemRow("Controls", detail = "Adjust the layout and test buttons in Settings → Controls.")
                 ItemRow("Fast-forward", detail = "Tap to toggle or hold for a burst.")
                 ItemRow("Pause", detail = "Press Back to pause. Returning to the library ends the session.")

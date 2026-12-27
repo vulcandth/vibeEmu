@@ -101,18 +101,28 @@ internal fun LibraryRow(
     details: () -> Unit,
 ) {
     Panel {
-        Row(Modifier.fillMaxWidth().clickable(role = Role.Button, onClickLabel = "Play", onClick = play)
-            .padding(start = 12.dp, end = 2.dp, top = 12.dp, bottom = 12.dp),
-            verticalAlignment = Alignment.CenterVertically) {
-            GameArt(game, repository, Modifier.width(61.dp))
-            Column(Modifier.weight(1f).padding(horizontal = 12.dp), verticalArrangement = Arrangement.spacedBy(3.dp)) {
-                Text(game.nickname, style = MaterialTheme.typography.titleMedium, maxLines = 2, overflow = TextOverflow.Ellipsis)
-                Text(game.romDisplayName, color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    style = MaterialTheme.typography.bodyMedium, maxLines = 1, overflow = TextOverflow.Ellipsis)
-            }
+        PlaythroughRow(game, repository, game.romDisplayName, play) {
             FavoriteButton(game, favorite)
             ToolButton(Icons.Default.MoreVert, "Details for ${game.nickname}", details)
         }
+    }
+}
+
+@Composable
+internal fun PlaythroughRow(
+    game: GameInstance, repository: GameInstancesRepository, detail: String, play: () -> Unit,
+    detailLines: Int = 1, actions: @Composable RowScope.() -> Unit = {},
+) {
+    Row(Modifier.fillMaxWidth().clickable(role = Role.Button, onClickLabel = "Play", onClick = play)
+        .padding(start = 12.dp, end = 2.dp, top = 12.dp, bottom = 12.dp),
+        verticalAlignment = Alignment.CenterVertically) {
+        GameArt(game, repository, Modifier.width(61.dp))
+        Column(Modifier.weight(1f).padding(horizontal = 12.dp), verticalArrangement = Arrangement.spacedBy(3.dp)) {
+            Text(game.nickname, style = MaterialTheme.typography.titleMedium, maxLines = 2, overflow = TextOverflow.Ellipsis)
+            Text(detail, color = MaterialTheme.colorScheme.onSurfaceVariant,
+                style = MaterialTheme.typography.bodyMedium, maxLines = detailLines, overflow = TextOverflow.Ellipsis)
+        }
+        actions()
     }
 }
 

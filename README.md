@@ -66,8 +66,8 @@ cargo run --release -p vibe-emu-ui
 ```
 
 Drop a `.gb` or `.gbc` file onto the window. On [Android](docs/ANDROID.md),
-tap **Add game** in the library. An optional [demo ROM](examples/cloudrise/)
-comes with the source and the Android app.
+open the file with vibeEmu or tap **Add game** in the library. An optional
+[demo ROM](examples/cloudrise/) comes with the source and the Android app.
 
 [Desktop guide](docs/DESKTOP.md) · [Android guide](docs/ANDROID.md) · [Build the APK](BUILD.md#android-app) · [RetroArch core](docs/LIBRETRO.md)
 
