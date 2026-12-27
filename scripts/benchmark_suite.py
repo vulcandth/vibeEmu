@@ -3,7 +3,8 @@
 
 Run from the repository root after downloading the test ROM bundles. Timing
 is serial, alternating between binaries via benchmark_core.py. The optional
-Linux counters cover startup, warmup, hashing and draining as well as the core.
+Linux and Windows counters cover startup, warmup, hashing and draining as well
+as the core.
 """
 
 import argparse
@@ -22,7 +23,8 @@ def main() -> None:
     parser.add_argument("--polished-rom", type=Path, required=True)
     parser.add_argument("--output", type=Path, required=True)
     parser.add_argument("--runs", type=int, default=7)
-    parser.add_argument("--counters", action="store_true")
+    parser.add_argument("--counters", action="store_true",
+                        help="record Linux perf counters or Windows process cycles")
     args = parser.parse_args()
     if args.runs <= 0:
         parser.error("runs must be positive")
@@ -60,12 +62,14 @@ def main() -> None:
                    str(warmup), "--runs", str(args.runs)]
         if silent:
             command.append("--silent")
+        if args.counters and sys.platform == "win32":
+            command.append("--process-cycles")
         log = args.output / f"{name}.log"
         with log.open("w") as stream:
             subprocess.run(command, stdout=stream, stderr=subprocess.STDOUT,
                            check=True)
         print(name, log.read_text().splitlines()[-1], flush=True)
-        if not args.counters:
+        if not args.counters or sys.platform == "win32":
             continue
         expected = None
         for label, binary in binaries.items():

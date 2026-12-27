@@ -117,9 +117,13 @@ python3 scripts/benchmark_suite.py /absolute/baseline/profile_core \
 
 The output directory must be new. The script validates inputs, generates the
 synthetic ROM, runs every case serially, and saves raw logs and SHA-256 hashes.
-`--counters` requires Linux `perf` access; omit it on other hosts or when
-hardware counters are unavailable. Do not silently replace unavailable
-counters with zero. Use `benchmark_core.py` directly for an individual ROM.
+On Linux, `--counters` requires `perf` access. On Windows, it records
+`process_cycles` on each run with
+[`QueryProcessCycleTime`](https://learn.microsoft.com/en-us/windows/win32/api/realtimeapiset/nf-realtimeapiset-queryprocesscycletime).
+For an individual ROM on Windows, pass `--process-cycles` to
+`benchmark_core.py`. Compare these counts on the same machine. They
+include startup, warmup, hashing and audio drain. Use the harness's
+`seconds` field for throughput. Omit the counter option on other hosts.
 
 | Case | ROM beneath `crates/vibe-emu-core/test_roms/` | Measured / warmup |
 | --- | --- | ---: |
