@@ -33,11 +33,11 @@ fn cloudrise(mode: EmulationMode) -> (Box<GameBoy>, LoadConfig) {
     };
     let bytes = include_bytes!("../../../examples/cloudrise/Cloudrise.gb");
     let mut gb = create_machine(Some(Cartridge::from_bytes(bytes.to_vec())), &config).unwrap();
-    warm_up_cloudrise(&mut gb);
+    warm_up_player(&mut gb);
     (gb, config)
 }
 
-fn warm_up_cloudrise(gb: &mut GameBoy) {
+fn warm_up_player(gb: &mut GameBoy) {
     for _ in 0..158 {
         run_headless_frame(gb).unwrap();
     }

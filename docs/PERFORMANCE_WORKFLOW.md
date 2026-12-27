@@ -48,8 +48,10 @@ cargo run --locked --release -p vibe-emu-ui -- examples/cloudrise/Cloudrise.gb -
    and polls at 60 Hz. It warms up for 60 polls, then times 180. Compare
    completed frames per second, polls that received a fresh picture per
    second and the 95th percentile of CPU time for a UI pass. It exercises
-   Play at normal speed, 10× and Unlimited, then Develop at Unlimited
-   with Memory, an idle Profiler or the live Event Viewer. It excludes
+   Play at normal speed, 10× and Unlimited. A second Unlimited case enables
+   every exception before reset and repeats the same warmup, including
+   tracking uninitialized RAM. The Develop cases use Unlimited with Memory,
+   an idle Profiler or the live Event Viewer. The test excludes
    platform input, audio devices, GPU execution and display sync. For just
    texture preparation and layout, see the
    [rendering test](screenshots/#measure-play-frame-preparation).
@@ -66,6 +68,13 @@ processes about 597 frames per second even on a 60 Hz display. The UI
 can present just the latest picture and still count all ten frames
 between redraws. For comparisons, alternate which build goes first
 and keep the machine free of other builds and tests.
+
+To run only the two Unlimited Play cases with your own ROM, set
+`VIBE_PERF_PLAYER_ROM` to the ROM path before running the ignored test.
+The test uses the CGB model, a temporary profile and cartridge bytes with
+no battery file. It supplies no game input. A ROM that triggers a break
+cannot complete the all-exceptions case. Unset the variable for Cloudrise
+and the full desktop comparison.
 
 ## Build comparable binaries
 
@@ -157,13 +166,18 @@ python3 scripts/benchmark_core.py /absolute/room-baseline/profile_core \
 ```
 
 The printed binaries retain the name `profile_core` even for this workload.
-The zero-based frame input sequence is:
+The default input sequence uses Polished Crystal 3.2.3 and starts at frame 0.
 
 - Before frame 3000: Start for two frames every 120 frames.
 - Frames 3000–5999: Start for two frames every 600 frames; otherwise A for
   two frames every 30 frames.
 - Frames 6000–6005: Start to close the menu; neutral until frame 6120.
 - From frame 6120: right, down, left, up, each held for 90 frames, repeating.
+
+For Polished Crystal 3.3.0, set `VIBE_PERF_ROOM_VERSION=3.3.0` when you
+**run** the binaries. The dialogue inputs continue through frame 6299.
+Start closes the menu on frames 6300–6305. Movement begins at frame 6420.
+Use `--warmup 6900` to allow the same 480 movement frames before timing.
 
 This sequence was screenshot-verified to move around one indoor room. It is
 ROM-specific; after changing the ROM or setup, verify that it still reaches
@@ -176,6 +190,34 @@ both with 6600 warmup frames, then subtract. This cancels most setup cost;
 divide the difference by `3599 * 70224 / 4194304` emulated seconds. Compare
 both long-run and prefix signatures across revisions. This still includes
 hashing/draining and is not an exact core-only counter measurement.
+
+## Debugger exceptions
+
+Pass the same list of [exception names](../crates/vibe-emu-core/src/watchpoints/exceptions.rs)
+to both builds. The harness installs the rules before the first instruction.
+It fails on a hit or CPU fault, including during warmup. Inspect a hit before
+comparing timings. Omit `--exceptions` for the control builds.
+
+```bash
+checks=(SourceBreakpoint HaltBug InvalidOpcode EchoRam UninitializedRam
+        LockedRam BlockedOam OamDmaConflict BlockedVram LcdOffOutsideVBlank SgbPacket)
+python3 scripts/build_profile_revision.py --revision BASELINE_COMMIT \
+  --output target/perf/checked-before --exceptions "${checks[@]}"
+python3 scripts/build_profile_revision.py --revision CANDIDATE_COMMIT \
+  --output target/perf/checked-after --exceptions "${checks[@]}"
+python3 scripts/benchmark_core.py /absolute/checked-before/profile_core \
+  /absolute/checked-after/profile_core /path/to/polishedcrystal-3.3.0.gbc \
+  --runs 7 --frames 1800 --warmup 300
+```
+
+For all 13 rules, append `MapperWrite OamIncDec` to both lists. For a
+CPU-only comparison, use `--exceptions InvalidOpcode`. To measure movement,
+build both binaries with `--workload polished-room` and follow the version
+and warmup instructions above. Compare signatures across rule sets for the
+same scene as well as across revisions. Tests in
+[`exceptions.rs`](../crates/vibe-emu-core/tests/public_api/exceptions.rs)
+and [`clock_batch.rs`](../crates/vibe-emu-core/tests/integration/clock_batch.rs)
+cover the stops themselves.
 
 ## Profile, change, and prove equivalence
 
