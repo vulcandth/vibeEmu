@@ -1,5 +1,14 @@
 use std::ops::RangeInclusive;
 
+// Select once at a run boundary. Each level adds hooks to the previous one.
+// Const parameters let the decoder and memory bus drop unused checks entirely.
+pub(crate) mod hooks {
+    pub const NONE: u8 = 0;
+    pub const OPCODES: u8 = 1;
+    pub const BUS: u8 = 2;
+    pub const ALL: u8 = 3; // Single steps, address watchpoints and observers.
+}
+
 mod exceptions;
 pub use exceptions::Exception;
 
@@ -82,18 +91,18 @@ pub(crate) struct WatchpointEngine {
     has_execute: bool,
     has_jump: bool,
     pub(crate) instruction_pc: Option<u16>,
+    pub(crate) instruction_opcode: u8,
     suspended: bool,
     pending_hit: Option<WatchpointHit>,
 }
 
 impl WatchpointEngine {
-    pub(crate) fn active(&self) -> bool {
-        !self.suspended
-            && (self.has_read
-                || self.has_write
-                || self.has_execute
-                || self.has_jump
-                || self.diagnostics.is_some())
+    pub(crate) fn address_watchpoints_active(&self) -> bool {
+        !self.suspended && (self.has_read || self.has_write || self.has_execute || self.has_jump)
+    }
+
+    pub(crate) fn has_hit(&self) -> bool {
+        self.pending_hit.is_some()
     }
 
     /// Replace the active watchpoint list.
@@ -156,7 +165,6 @@ impl WatchpointEngine {
         if self.has_execute && !self.suspended && self.pending_hit.is_none() {
             self.record(WatchpointTrigger::Execute, Some(pc), pc, Some(opcode));
         }
-        self.decode(pc, opcode);
     }
 
     pub(crate) fn jump(&mut self, pc: u16, target: u16) {

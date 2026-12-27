@@ -61,6 +61,34 @@ fn a_normal_halt_and_cb_prefix_are_not_source_breakpoints_or_halt_bugs() {
 }
 
 #[test]
+fn changing_rules_during_play_takes_effect_at_the_next_run_boundary() {
+    // LD B,B / LD B,B / LD [E000],A / LD B,B / LD B,B / LD B,B
+    let mut gb = machine(&[0x40, 0x40, 0xea, 0, 0xe0, 0x40, 0x40, 0x40]);
+    assert_eq!(gb.run_unlinked(4).stop, RunStop::Budget);
+    gb.set_exception_watchpoints([(SourceBreakpoint, 1)]);
+    assert_eq!(gb.run_unlinked(0).stop, RunStop::Budget);
+    let first = hit(&mut gb);
+    assert_eq!((first.id, first.pc), (1, Some(0x101)));
+    gb.set_exception_watchpoints([(EchoRam, 2), (SourceBreakpoint, 3)]);
+    let access = hit(&mut gb);
+    assert_eq!(
+        (access.id, access.pc, access.addr),
+        (2, Some(0x102), 0xe000)
+    );
+    gb.set_watchpoints(vec![point(Execute, 0x105)]);
+    assert_eq!(hit(&mut gb).id, 7); // Address watchpoint wins over the marker.
+    gb.set_watchpoints(vec![]);
+    gb.set_exception_watchpoints([(SourceBreakpoint, 4)]);
+    let RunStop::Watchpoint(marker) = gb.run_unlinked(64).stop else {
+        panic!("expected source breakpoint");
+    };
+    assert_eq!((marker.id, marker.pc), (4, Some(0x106)));
+    gb.set_exception_watchpoints([]);
+    assert_eq!(gb.run_unlinked(4).stop, RunStop::Budget);
+    assert_eq!(gb.inspect().cpu().pc, 0x108);
+}
+
+#[test]
 fn diagnostic_and_address_watchpoints_coexist_and_preserve_access_order() {
     let mut gb = machine(&[0xea, 0x23, 0xe1, 0xfa, 0x23, 0xe1, 0x40, 0x40]);
     gb.set_exception_watchpoints([(EchoRam, 99), (SourceBreakpoint, 11)]);
@@ -98,10 +126,12 @@ fn increment_warning_uses_the_old_bus_address_and_taken_stack_accesses() {
         (0xcd, Register::SP),
     ] {
         for addr in [0xfdff, 0xfe00, 0xfeff, 0xff00] {
-            let mut gb = machine(&[opcode, 0, 0]);
-            gb.edit().set_register(reg, addr);
-            gb.set_exception_watchpoints([(OamIncDec, 31)]);
-            let actual = gb.step().hit;
+            let make = || {
+                let mut gb = machine(&[opcode, 0, 0]);
+                gb.edit().set_register(reg, addr);
+                gb.set_exception_watchpoints([(OamIncDec, 31)]);
+                gb
+            };
             let expected = (addr >> 8 == 0xfe).then_some(WatchpointHit {
                 id: 31,
                 trigger: Execute,
@@ -109,7 +139,12 @@ fn increment_warning_uses_the_old_bus_address_and_taken_stack_accesses() {
                 value: Some(opcode),
                 pc: Some(0x100),
             });
-            assert_eq!(actual, expected, "{opcode:02x} {addr:04x}");
+            assert_eq!(make().step().hit, expected, "{opcode:02x} {addr:04x}");
+            assert_eq!(
+                make().run_for_dots(1).stop,
+                expected.map_or(RunStop::Budget, RunStop::Watchpoint),
+                "{opcode:02x} {addr:04x}"
+            );
         }
     }
     // XOR A / CALL NZ (not taken) / INC [HL] (8-bit) / LD A,[HL]
@@ -274,6 +309,65 @@ fn actual_lcd_strobes_distinguish_idle_transfer_and_vblank() {
 }
 
 #[test]
+fn rom_fetches_still_report_dma_bus_conflicts() {
+    let mut gb = machine(&[0x00]);
+    gb.edit()
+        .write_region(
+            Region::HighRam,
+            0,
+            &[0x3e, 0x00, 0xe0, 0x46, 0x00, 0xc3, 0x00, 0x01], // DMA from ROM; JP $0100
+        )
+        .unwrap();
+    gb.edit().jump(0xff80);
+    gb.set_exception_watchpoints([(OamDmaConflict, 5)]);
+    let access = hit(&mut gb);
+    assert_eq!(
+        (access.trigger, access.pc, access.addr),
+        (Load, Some(0x100), 0x100)
+    );
+}
+
+#[test]
+fn an_exception_on_the_frame_boundary_preserves_frame_progress() {
+    // Replace the NOP that finishes the first frame with a four-dot marker.
+    let frame = machine(&[]).run_until_frame(140_448);
+    assert_eq!(frame.stop, RunStop::Frame);
+    let mut program = vec![0x00; (frame.dots / 4) as usize];
+    *program.last_mut().unwrap() = 0x40;
+    let mut gb = machine(&program);
+    gb.set_exception_watchpoints([(SourceBreakpoint, 19)]);
+    let result = gb.run_until_frame(frame.dots);
+    assert_eq!((result.dots, result.frames), (frame.dots, 1));
+    let RunStop::Watchpoint(marker) = result.stop else {
+        panic!("the exception must take precedence over frame and budget");
+    };
+    assert_eq!(marker.pc, Some(gb.inspect().cpu().pc - 1));
+    assert_eq!(gb.run_unlinked(4).stop, RunStop::Budget);
+}
+
+#[test]
+fn exceptions_preserve_serial_service_and_breakpoint_priority() {
+    let mut gb = machine(&[0x00, 0x40, 0x04, 0x04]);
+    gb.set_exception_watchpoints([(SourceBreakpoint, 19)]);
+    gb.edit().write(0xff02, 0x80).unwrap();
+    assert_eq!(gb.run_unlinked(100).stop, RunStop::Serial);
+    assert_eq!(gb.inspect().cpu().pc, 0x101);
+    let point = Breakpoint {
+        address: 0x101,
+        bank: BankMatch::Any,
+    };
+    assert_eq!(gb.run_until(100, &[point]).stop, RunStop::Breakpoint(point));
+    assert_eq!(gb.run_unlinked(0).stop, RunStop::Budget);
+    let RunStop::Watchpoint(h) = gb.run_unlinked(4).stop else {
+        panic!("hit must win over serial service and budget");
+    };
+    assert_eq!((h.id, h.pc), (19, Some(0x101)));
+    gb.set_exception_watchpoints([]);
+    assert_eq!(gb.run_unlinked(8).stop, RunStop::Budget);
+    assert_eq!(gb.inspect().cpu().pc, 0x104);
+}
+
+#[test]
 fn dma_warning_excludes_its_own_transfers_and_hram_code() {
     let mut gb = machine(&[0xfa, 0x00, 0xfe, 0xfa, 0x9f, 0xfe]);
     gb.set_exception_watchpoints([(OamDmaConflict, 10), (UninitializedRam, 20)]);
@@ -311,6 +405,13 @@ fn sgb_packet_waits_for_a_data_pulse_and_an_enabled_receiver() {
             assert_eq!(gb.step().hit, None);
         }
         assert_eq!(gb.step().hit.is_some(), enabled);
+        gb.reset();
+        if enabled {
+            let h = hit(&mut gb);
+            assert_eq!((h.id, h.addr, h.pc), (19, 0xff00, Some(0x109)));
+        } else {
+            assert_eq!(gb.run_for_dots(56).stop, RunStop::Budget);
+        }
     }
 }
 
@@ -328,7 +429,12 @@ fn mapper_diagnostics_report_masked_bank_values_without_changing_the_mapping() {
         GameBoy::with_cartridge(Model::default(), Cartridge::from_bytes(rom), None).unwrap()
     };
     let mut gb = setup();
-    gb.set_exception_watchpoints([(LockedRam, 12), (MapperWrite, 13)]);
+    let mut observed = setup();
+    let mut batched = setup();
+    let rules = [(LockedRam, 12), (MapperWrite, 13)];
+    gb.set_exception_watchpoints(rules);
+    observed.set_exception_watchpoints(rules);
+    observed.set_cpu_observer(Some(Box::new(|_| {})));
     for (id, pc, addr) in [
         (12, 0x100, 0xa000),
         (13, 0x112, 0x2000),
@@ -337,21 +443,28 @@ fn mapper_diagnostics_report_masked_bank_values_without_changing_the_mapping() {
     ] {
         let h = hit(&mut gb);
         assert_eq!((h.id, h.pc, h.addr), (id, Some(pc), addr));
+        assert_eq!(hit(&mut observed), h);
+        assert_eq!(gb.elapsed_dots(), observed.elapsed_dots());
+        // Use the same batch boundaries without diagnostic hooks. Check the
+        // whole machine, including the mapper, after each stop.
+        let dots = gb.elapsed_dots() - batched.elapsed_dots();
+        assert_eq!(batched.run_for_dots(dots).dots, dots);
+        assert!(
+            gb.save_state_at(UNIX_EPOCH).unwrap() == batched.save_state_at(UNIX_EPOCH).unwrap()
+        );
     }
     let mut steps = setup();
     while steps.elapsed_dots() < gb.elapsed_dots() {
         steps.step();
     }
-    let checked = gb.save_state_at(UNIX_EPOCH).unwrap();
-    assert!(checked == steps.save_state_at(UNIX_EPOCH).unwrap());
+    let scalar = steps.save_state_at(UNIX_EPOCH).unwrap();
+    assert!(observed.save_state_at(UNIX_EPOCH).unwrap() == scalar);
 
     // Batched playback can legitimately store a different number of
     // deferred waveform ticks at the same dot. Restore both checkpoints
     // and verify the observable continuation, including every sample.
-    let mut batched = setup();
-    batched.run_for_dots(gb.elapsed_dots());
-    let fast = batched.save_state_at(UNIX_EPOCH).unwrap();
-    batched.load_state(&fast).unwrap();
+    let checked = gb.save_state_at(UNIX_EPOCH).unwrap();
+    batched.load_state(&scalar).unwrap();
     gb.load_state(&checked).unwrap();
     let audio = gb.enable_audio(48_000);
     let reference = batched.enable_audio(48_000);

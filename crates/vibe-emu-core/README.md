@@ -85,9 +85,14 @@ and location on a scanline.
 These additions also require the workspace core. They add no runtime
 dependencies. Start with `gb.set_exception_watchpoints([(Exception::BlockedVram, 1)])`
 using `vibe_emu_core::watchpoints::Exception`. Give each rule its own ID
-across both exception and ordinary watchpoints. Check `step().hit` or
-`RunStop::Watchpoint` for the first hit, including the instruction PC
-when available. Pass `[]` to remove just the exception checks.
+across both exception and ordinary watchpoints. Pass `[]` to remove just
+the exception checks.
+
+`run_for_dots` and `run_unlinked` can batch peripheral clocks while checking
+each instruction. The CPU finishes the matching step and reports the first
+hit in `RunStop::Watchpoint` or `step().hit`. Use the hit's `pc` to locate
+the instruction. Interrupt entry can change the CPU's current PC during
+that step. Accesses during interrupt entry have no instruction PC.
 
 Enable `Exception::UninitializedRam` before running or reset to start
 tracking. `gb.inspect().tracking_ram_writes()` is false after loading a

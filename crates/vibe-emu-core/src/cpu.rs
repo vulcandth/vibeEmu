@@ -2,7 +2,7 @@ use crate::debug::CpuEvent;
 use crate::gameboy::StepKind;
 use crate::hardware::{CgbRevision, DmgRevision, Model};
 use crate::ppu::OamBugAccess;
-use crate::watchpoints::Exception;
+use crate::watchpoints::{Exception, hooks};
 
 // CPU flag bits as documented in gbdev.io/pandocs/The_CPU_Flags.html
 const FLAG_Z: u8 = 0x80; // Zero
@@ -516,7 +516,7 @@ impl Cpu {
     }
 
     #[inline(always)]
-    fn fetch8<const OBSERVE: bool>(&mut self, mmu: &mut crate::mmu::Mmu) -> u8 {
+    fn fetch8<const OBSERVE: u8>(&mut self, mmu: &mut crate::mmu::Mmu) -> u8 {
         self.synchronize_bus_access(mmu, self.pc, false);
         mmu.last_cpu_pc = Some(self.pc);
         let val = mmu.trace_read::<OBSERVE>(self.pc, OamBugAccess::ReadDuringIncDec, self.cycles);
@@ -526,25 +526,25 @@ impl Cpu {
     }
 
     #[inline(always)]
-    fn fetch16<const OBSERVE: bool>(&mut self, mmu: &mut crate::mmu::Mmu) -> u16 {
+    fn fetch16<const OBSERVE: u8>(&mut self, mmu: &mut crate::mmu::Mmu) -> u16 {
         let lo = self.fetch8::<OBSERVE>(mmu) as u16;
         let hi = self.fetch8::<OBSERVE>(mmu) as u16;
         (hi << 8) | lo
     }
 
     #[inline(always)]
-    fn read8<const OBSERVE: bool>(&mut self, mmu: &mut crate::mmu::Mmu, addr: u16) -> u8 {
+    fn read8<const OBSERVE: u8>(&mut self, mmu: &mut crate::mmu::Mmu, addr: u16) -> u8 {
         self.read_data::<OBSERVE>(mmu, addr, OamBugAccess::Read)
     }
 
     #[inline(always)]
-    fn read_data<const OBSERVE: bool>(
+    fn read_data<const OBSERVE: u8>(
         &mut self,
         mmu: &mut crate::mmu::Mmu,
         addr: u16,
         access: OamBugAccess,
     ) -> u8 {
-        if OBSERVE && matches!(access, OamBugAccess::ReadDuringIncDec) {
+        if OBSERVE >= hooks::BUS && matches!(access, OamBugAccess::ReadDuringIncDec) {
             mmu.watchpoints.idu(addr);
         }
         self.synchronize_bus_access(mmu, addr, false);
@@ -555,7 +555,7 @@ impl Cpu {
     }
 
     #[inline(always)]
-    fn write8<const OBSERVE: bool>(&mut self, mmu: &mut crate::mmu::Mmu, addr: u16, val: u8) {
+    fn write8<const OBSERVE: u8>(&mut self, mmu: &mut crate::mmu::Mmu, addr: u16, val: u8) {
         self.synchronize_bus_access(mmu, addr, true);
         mmu.last_cpu_pc = Some(self.pc);
         if addr == 0xff0f {
@@ -572,7 +572,7 @@ impl Cpu {
     }
 
     #[inline(always)]
-    fn write16<const OBSERVE: bool>(&mut self, mmu: &mut crate::mmu::Mmu, addr: u16, val: u16) {
+    fn write16<const OBSERVE: u8>(&mut self, mmu: &mut crate::mmu::Mmu, addr: u16, val: u16) {
         self.write8::<OBSERVE>(mmu, addr, val as u8);
         self.write8::<OBSERVE>(mmu, addr.wrapping_add(1), (val >> 8) as u8);
     }
@@ -593,11 +593,11 @@ impl Cpu {
     }
 
     #[inline(always)]
-    fn tick_idu<const OBSERVE: bool>(&mut self, mmu: &mut crate::mmu::Mmu, addr: u16) {
+    fn tick_idu<const OBSERVE: u8>(&mut self, mmu: &mut crate::mmu::Mmu, addr: u16) {
         // The 16-bit increment/decrement unit drives its input address
         // during this internal M-cycle, even without a CPU write strobe.
         if addr >> 8 == 0xfe {
-            if OBSERVE {
+            if OBSERVE >= hooks::BUS {
                 mmu.watchpoints.idu(addr);
             }
             self.synchronize_clocks(mmu);
@@ -607,7 +607,7 @@ impl Cpu {
         self.tick(mmu, 1);
     }
 
-    fn push_stack<const OBSERVE: bool>(&mut self, mmu: &mut crate::mmu::Mmu, val: u16) {
+    fn push_stack<const OBSERVE: u8>(&mut self, mmu: &mut crate::mmu::Mmu, val: u16) {
         self.tick_idu::<OBSERVE>(mmu, self.sp);
         self.sp = self.sp.wrapping_sub(1);
         self.write8::<OBSERVE>(mmu, self.sp, (val >> 8) as u8);
@@ -615,7 +615,7 @@ impl Cpu {
         self.write8::<OBSERVE>(mmu, self.sp, val as u8);
     }
 
-    fn pop_stack<const OBSERVE: bool>(&mut self, mmu: &mut crate::mmu::Mmu) -> u16 {
+    fn pop_stack<const OBSERVE: u8>(&mut self, mmu: &mut crate::mmu::Mmu) -> u16 {
         // Only the first stack read coincides with the IDU strobe.
         let lo = self.read_data::<OBSERVE>(mmu, self.sp, OamBugAccess::ReadDuringIncDec) as u16;
         self.sp = self.sp.wrapping_add(1);
@@ -627,7 +627,7 @@ impl Cpu {
     // LD, ALU and CB instructions use the same three-bit register selector.
     // Selector six performs a timed memory access through HL.
     #[inline(always)]
-    fn read_reg<const OBSERVE: bool>(&mut self, mmu: &mut crate::mmu::Mmu, index: u8) -> u8 {
+    fn read_reg<const OBSERVE: u8>(&mut self, mmu: &mut crate::mmu::Mmu, index: u8) -> u8 {
         match index & 7 {
             0 => self.b,
             1 => self.c,
@@ -641,7 +641,7 @@ impl Cpu {
     }
 
     #[inline(always)]
-    fn write_reg<const OBSERVE: bool>(&mut self, mmu: &mut crate::mmu::Mmu, index: u8, val: u8) {
+    fn write_reg<const OBSERVE: u8>(&mut self, mmu: &mut crate::mmu::Mmu, index: u8, val: u8) {
         match index & 7 {
             0 => self.b = val,
             1 => self.c = val,
@@ -657,7 +657,7 @@ impl Cpu {
         }
     }
 
-    fn handle_cb<const OBSERVE: bool>(&mut self, opcode: u8, mmu: &mut crate::mmu::Mmu) {
+    fn handle_cb<const OBSERVE: u8>(&mut self, opcode: u8, mmu: &mut crate::mmu::Mmu) {
         match opcode {
             0x00..=0x07 => {
                 let val = self.read_reg::<OBSERVE>(mmu, opcode);
@@ -738,7 +738,7 @@ impl Cpu {
         }
     }
 
-    fn handle_interrupts<const OBSERVE: bool>(&mut self, mmu: &mut crate::mmu::Mmu) {
+    fn handle_interrupts<const OBSERVE: u8>(&mut self, mmu: &mut crate::mmu::Mmu) {
         let pending = (mmu.if_reg & mmu.ie_reg) & 0x1F;
         if pending == 0 {
             return;
@@ -782,14 +782,16 @@ impl Cpu {
             // On CGB B/C an interrupt already pending at a speed-switching
             // STOP reuses one entry M-cycle. Interrupts arriving during the
             // settling wait discard the prefetch and use the normal entry.
-            if OBSERVE {
+            if OBSERVE >= hooks::BUS {
                 mmu.watchpoints.instruction_pc = None;
-                if let Some(listener) = &mut mmu.trace_observer {
-                    (listener.sink)(crate::debug::TraceEvent::InterruptStart {
-                        dot: self.cycles,
-                        lcd_position: mmu.ppu.lcd_position(),
-                    });
-                }
+            }
+            if OBSERVE == hooks::ALL
+                && let Some(listener) = &mut mmu.trace_observer
+            {
+                (listener.sink)(crate::debug::TraceEvent::InterruptStart {
+                    dot: self.cycles,
+                    lcd_position: mmu.ppu.lcd_position(),
+                });
             }
             let immediate_stop_irq = self.stop_prefetch.is_some()
                 && matches!(
@@ -866,7 +868,7 @@ impl Cpu {
                 self.pc = 0;
             }
 
-            if OBSERVE {
+            if OBSERVE == hooks::ALL {
                 mmu.observe(CpuEvent::Interrupt {
                     dot: self.cycles,
                     return_pc,
@@ -902,12 +904,13 @@ impl Cpu {
     /// combined between observations and synchronized before returning. Timer
     /// and PPU batches stop before events, preserving interrupt and DMA timing.
     /// Attached link endpoints retain instruction polling unless they opt out.
+    /// An exception hit returns after the matching step, including interrupt entry.
     /// Debuggers requiring instruction boundaries should use [`Self::step`].
     pub fn run_for_dots(&mut self, mmu: &mut crate::mmu::Mmu, dots: u16) {
         if dots == 0 {
             return;
         }
-        if mmu.observed() {
+        if mmu.requires_single_step() {
             self.step(mmu);
             return;
         }
@@ -915,6 +918,17 @@ impl Cpu {
             self.step_with_halt_batch(mmu, dots.min(256));
             return;
         }
+        // The rule set is stable until this run returns to the host.
+        if mmu.watchpoints.checking_bus() {
+            self.run_batch::<{ hooks::BUS }>(mmu, dots);
+        } else if mmu.watchpoints.checking_exceptions() {
+            self.run_batch::<{ hooks::OPCODES }>(mmu, dots);
+        } else {
+            self.run_batch::<{ hooks::NONE }>(mmu, dots);
+        }
+    }
+
+    fn run_batch<const OBSERVE: u8>(&mut self, mmu: &mut crate::mmu::Mmu, dots: u16) {
         self.clock_batch.link_from = self.cycles;
         let target = self.cycles + u64::from(dots);
         mmu.begin_peripheral_batch();
@@ -924,12 +938,16 @@ impl Cpu {
         self.clock_batch.remaining = mmu.cpu_batch_idle_cycles(self.double_speed);
         while self.cycles < target {
             let before = self.cycles;
-            if self.halted {
-                self.step_halt_inner(mmu, (target - self.cycles) as u16);
-            } else {
-                self.step_instruction::<false>(mmu);
+            if OBSERVE >= hooks::BUS {
+                mmu.watchpoints.instruction_pc = Some(self.pc);
             }
-            if mmu.ppu.frame_ready()
+            if !self.halted || !self.try_halt_batch(mmu, (target - self.cycles) as u16) {
+                self.step_instruction::<OBSERVE>(mmu);
+            }
+            // Retire the entire instruction (including any interrupt entry)
+            // before handing its first hit back to GameBoy::run_until.
+            if (OBSERVE != hooks::NONE && mmu.watchpoints.has_hit())
+                || mmu.ppu.frame_ready()
                 || mmu.serial.needs_service()
                 || self.faulted
                 || self.stopped
@@ -937,6 +955,9 @@ impl Cpu {
             {
                 break;
             }
+        }
+        if OBSERVE >= hooks::BUS {
+            mmu.watchpoints.instruction_pc = None;
         }
         self.synchronize_clocks(mmu);
         mmu.end_ppu_batch();
@@ -959,11 +980,13 @@ impl Cpu {
             return;
         }
         self.clock_batch.link_from = self.cycles;
-        self.step_halt_inner(mmu, max_idle_dots);
+        if !self.try_halt_batch(mmu, max_idle_dots) {
+            self.step_instruction::<{ hooks::NONE }>(mmu);
+        }
         self.synchronize_link(mmu);
     }
 
-    fn step_halt_inner(&mut self, mmu: &mut crate::mmu::Mmu, max_idle_dots: u16) {
+    fn try_halt_batch(&mut self, mmu: &mut crate::mmu::Mmu, max_idle_dots: u16) -> bool {
         self.synchronize_clocks(mmu);
         mmu.synchronize_ppu();
         mmu.synchronize_timer();
@@ -993,10 +1016,10 @@ impl Cpu {
                 let hblank = mmu.ppu.step(dots, &mut mmu.if_reg);
                 debug_assert!(!hblank);
                 mmu.dma_step(dots);
-                return;
+                return true;
             }
         }
-        self.step_instruction::<false>(mmu);
+        false
     }
 
     /// Execute one instruction and update internal state accordingly.
@@ -1007,7 +1030,7 @@ impl Cpu {
     pub(crate) fn step_report(&mut self, mmu: &mut crate::mmu::Mmu) -> StepKind {
         self.clock_batch.link_from = self.cycles;
         mmu.watchpoints.instruction_pc = Some(self.pc);
-        let result = self.step_instruction::<true>(mmu);
+        let result = self.step_instruction::<{ hooks::ALL }>(mmu);
         mmu.watchpoints.instruction_pc = None;
         self.synchronize_link(mmu);
         result
@@ -1015,11 +1038,11 @@ impl Cpu {
 
     // Keep the bounded runner's decoder in its loop, allowing clock-deadline
     // and register state to remain visible across instruction boundaries.
-    // The batch checks for observers and watchpoints before entering its loop.
+    // Each batch selects its debugger hooks before entering the loop.
     // Specialize all CPU bus strobes, including stack and interrupt accesses,
     // so playback keeps the same clocks without testing debugger hooks.
     #[inline(always)]
-    fn step_instruction<const OBSERVE: bool>(&mut self, mmu: &mut crate::mmu::Mmu) -> StepKind {
+    fn step_instruction<const OBSERVE: u8>(&mut self, mmu: &mut crate::mmu::Mmu) -> StepKind {
         if self.faulted {
             // Keep hardware clocks advancing after a CPU fault so callers that
             // wait on PPU/timer progress do not spin forever. Frontends can
@@ -1131,7 +1154,10 @@ impl Cpu {
                 mmu.trace_read::<OBSERVE>(self.pc, OamBugAccess::ReadDuringIncDec, self.cycles)
             }
         };
-        if OBSERVE {
+        if OBSERVE >= hooks::BUS {
+            mmu.watchpoints.instruction_opcode = opcode;
+        }
+        if OBSERVE == hooks::ALL {
             mmu.watchpoints.execute(instruction_pc, opcode);
             mmu.observe(CpuEvent::Instruction {
                 dot: self.cycles,
@@ -1454,7 +1480,7 @@ impl Cpu {
             }
             0x22 => {
                 let addr = self.get_hl();
-                if OBSERVE {
+                if OBSERVE >= hooks::BUS {
                     mmu.watchpoints.idu(addr);
                 }
                 self.write8::<OBSERVE>(mmu, addr, self.a);
@@ -1581,7 +1607,7 @@ impl Cpu {
             }
             0x32 => {
                 let addr = self.get_hl();
-                if OBSERVE {
+                if OBSERVE >= hooks::BUS {
                     mmu.watchpoints.idu(addr);
                 }
                 self.write8::<OBSERVE>(mmu, addr, self.a);
@@ -1681,6 +1707,14 @@ impl Cpu {
             0x3F => {
                 self.f = (self.f & FLAG_Z) | if self.f & FLAG_C != 0 { 0 } else { FLAG_C };
             }
+            // LD B,B has no register effect and can mark a source breakpoint.
+            0x40 if OBSERVE != hooks::NONE => {
+                mmu.watchpoints.opcode_exception(
+                    Exception::SourceBreakpoint,
+                    instruction_pc,
+                    opcode,
+                );
+            }
             0x40..=0x75 | 0x77..=0x7F => {
                 let val = self.read_reg::<OBSERVE>(mmu, opcode);
                 self.write_reg::<OBSERVE>(mmu, opcode >> 3, val);
@@ -1705,8 +1739,8 @@ impl Cpu {
                     mmu.dma_enter_halt();
                     self.enter_halt(self.pc, pending);
                 } else {
-                    if OBSERVE {
-                        mmu.watchpoints.instruction_exception(
+                    if OBSERVE != hooks::NONE {
+                        mmu.watchpoints.opcode_exception(
                             Exception::HaltBug,
                             instruction_pc,
                             opcode,
@@ -2134,8 +2168,8 @@ impl Cpu {
                     opcode,
                     self.pc.wrapping_sub(1)
                 );
-                if OBSERVE {
-                    mmu.watchpoints.instruction_exception(
+                if OBSERVE != hooks::NONE {
+                    mmu.watchpoints.opcode_exception(
                         Exception::InvalidOpcode,
                         instruction_pc,
                         opcode,

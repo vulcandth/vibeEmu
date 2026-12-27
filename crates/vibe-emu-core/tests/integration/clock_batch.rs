@@ -74,6 +74,7 @@ fn models() -> impl Iterator<Item = (Model, bool)> {
 fn compare_run(actual: &mut GameBoy, expected: &mut GameBoy, budget: u16) {
     actual.cpu.run_for_dots(&mut actual.mmu, budget);
     while expected.cpu.cycles < actual.cpu.cycles {
+        assert!(!expected.mmu.watchpoints.has_hit(), "batch passed a hit");
         let before = expected.cpu.cycles;
         expected.cpu.step(&mut expected.mmu);
         assert!(
@@ -106,6 +107,60 @@ fn compare_run(actual: &mut GameBoy, expected: &mut GameBoy, budget: u16) {
         crate::save_state::test_value(&actual.mmu.serial),
         crate::save_state::test_value(&expected.mmu.serial)
     );
+}
+
+#[test]
+fn exception_batches_retire_the_first_hit_including_halt_wakeup() {
+    use vibe_emu_core::watchpoints::{Exception, WatchpointTrigger};
+
+    for (model, double_speed) in models() {
+        let make = || {
+            // EI; HALT; LD B,B. The timer wakes HALT. Both bytes of the
+            // interrupt push and both reads by RETI go through echo RAM.
+            let mut gb = machine(model, double_speed, &[0xfb, 0x76, 0x40, 0x18, 0xfe]);
+            gb.cpu.sp = 0xe002;
+            gb.mmu.ie_reg = 4;
+            gb.mmu.write_byte(0xff05, 0xf8);
+            gb.mmu.write_byte(0xff07, 5);
+            gb.set_exception_watchpoints([
+                (Exception::EchoRam, 1),
+                (Exception::SourceBreakpoint, 2),
+            ]);
+            gb
+        };
+        let mut actual = make();
+        let mut expected = make();
+        let audio = actual.enable_audio(48_000);
+        let reference = expected.enable_audio(48_000);
+        // Only the RETI and LD B,B accesses belong to instructions.
+        let marker = ENTRY as u16 + 2;
+        for (id, trigger, addr, pc) in [
+            (1, WatchpointTrigger::Write, 0xe001, None),
+            (1, WatchpointTrigger::Read, 0xe000, Some(0x189)),
+            (2, WatchpointTrigger::Execute, marker, Some(marker)),
+        ] {
+            // One CPU run must get through all intervening instructions
+            // and idle clocks, without executing past the matching step.
+            compare_run(&mut actual, &mut expected, 4096);
+            let hit = actual.mmu.watchpoints.take_hit().unwrap();
+            assert_eq!(
+                (hit.id, hit.trigger, hit.addr, hit.pc),
+                (id, trigger, addr, pc)
+            );
+            assert_eq!(Some(hit), expected.mmu.watchpoints.take_hit());
+            assert_eq!(actual.mmu.watchpoints.instruction_pc, None);
+        }
+        // The marker is consumed. The next timer interrupt enters from
+        // the JR loop after another 4096 CPU clocks (2048 dots at 2x).
+        compare_run(&mut actual, &mut expected, 512);
+        assert!(actual.mmu.watchpoints.take_hit().is_none());
+        compare_run(&mut actual, &mut expected, 4096);
+        let next = actual.mmu.watchpoints.take_hit().unwrap();
+        assert_eq!((next.id, next.addr, next.pc), (1, 0xe001, None));
+        assert_eq!(Some(next), expected.mmu.watchpoints.take_hit());
+        compare_saved_observations(&actual, &expected);
+        assert!(drain_equal(&audio, &reference) > 0);
+    }
 }
 
 fn compare_saved_observations(actual: &GameBoy, expected: &GameBoy) {
