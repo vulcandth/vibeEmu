@@ -1166,7 +1166,7 @@ are excluded.
 
 ### Apache License 2.0
 
-- [cc 1.14.0](https://github.com/rust-lang/cc-rs)
+- [cc 1.15.0](https://github.com/rust-lang/cc-rs)
 - [find-msvc-tools 0.1.18](https://github.com/rust-lang/cc-rs)
 - [socket2 0.6.7](https://github.com/rust-lang/socket2)
 
@@ -1377,7 +1377,7 @@ limitations under the License.
 
 ### Apache License 2.0
 
-- [libc 0.2.191](https://github.com/rust-lang/libc)
+- [libc 0.2.192](https://github.com/rust-lang/libc)
 - [proc-macro2 1.0.107](https://github.com/dtolnay/proc-macro2)
 - [quote 1.0.47](https://github.com/dtolnay/quote)
 - [serde 1.0.230](https://github.com/serde-rs/serde)
@@ -1385,8 +1385,8 @@ limitations under the License.
 - [serde_derive 1.0.230](https://github.com/serde-rs/serde)
 - [shlex 2.0.1](https://github.com/comex/rust-shlex)
 - [syn 3.0.10](https://github.com/dtolnay/syn)
-- [thiserror-impl 2.0.21](https://github.com/dtolnay/thiserror)
-- [thiserror 2.0.21](https://github.com/dtolnay/thiserror)
+- [thiserror-impl 2.0.24](https://github.com/dtolnay/thiserror)
+- [thiserror 2.0.24](https://github.com/dtolnay/thiserror)
 - [unicode-ident 1.0.27](https://github.com/dtolnay/unicode-ident)
 
 These packages declare this license in their manifests. The text below is
