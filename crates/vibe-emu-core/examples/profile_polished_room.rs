@@ -1,4 +1,4 @@
-//! Repeatable Polished Crystal 3.2.3 indoor movement workload.
+//! Repeatable Polished Crystal 3.2.3 and 3.3.0 indoor movement workloads.
 //! See the [benchmark guide](https://github.com/vulcandth/vibeEmu/blob/main/docs/PERFORMANCE_WORKFLOW.md)
 //! for setup, inputs and measurement limits.
 use std::{env, error::Error, fs, time::Instant};
@@ -23,6 +23,14 @@ fn main() -> Result<(), Box<dyn Error>> {
         "silent" => false,
         _ => return Err("output must be audio or silent".into()),
     };
+    // The longer introduction in 3.3.0 needs another 300 frames of input.
+    // Keep the existing 3.2.3 sequence independent of the warmup duration.
+    let menu_frame = match env::var("VIBE_PERF_ROOM_VERSION").as_deref() {
+        Ok("3.2.3") | Err(env::VarError::NotPresent) => 6000,
+        Ok("3.3.0") => 6300,
+        _ => return Err("VIBE_PERF_ROOM_VERSION must be 3.2.3 or 3.3.0".into()),
+    };
+    let movement = menu_frame + 120;
     let rom = fs::read(&args[1])?;
     let model = if rom.get(0x143).is_some_and(|flag| flag & 0x80 != 0) {
         Model::Cgb(Default::default())
@@ -39,11 +47,10 @@ fn main() -> Result<(), Box<dyn Error>> {
     let mut elapsed = std::time::Duration::ZERO;
     let mut dots = 0;
     for frame in 0..warmup + frames {
-        // Active-low input, including menu setup; the measured room segment starts
-        // after 6,600 warmup frames. This sequence is specific to the named ROM.
+        // Active-low input. Allow 480 frames of movement before timing.
         let buttons = if frame < 3000 {
             if frame % 120 < 2 { 0x7f } else { 0xff }
-        } else if frame < 6000 {
+        } else if frame < menu_frame {
             if frame % 600 < 2 {
                 0x7f
             } else if frame % 30 < 2 {
@@ -51,10 +58,10 @@ fn main() -> Result<(), Box<dyn Error>> {
             } else {
                 0xff
             }
-        } else if frame < 6120 {
-            if frame < 6006 { 0x7f } else { 0xff }
+        } else if frame < movement {
+            if frame < menu_frame + 6 { 0x7f } else { 0xff }
         } else {
-            [0xfe, 0xf7, 0xfd, 0xfb][((frame - 6120) / 90 % 4) as usize]
+            [0xfe, 0xf7, 0xfd, 0xfb][((frame - movement) / 90 % 4) as usize]
         };
         gb.set_buttons(Player::One, Buttons::from_active_low(buttons));
         let start_dots = gb.elapsed_dots();

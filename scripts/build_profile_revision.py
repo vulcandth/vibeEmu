@@ -31,6 +31,30 @@ def lock_packages(path):
     }
 
 
+def with_exceptions(harness, names):
+    """Use the same selected rules and no-hit requirement on both revisions."""
+    # Install before warmup, including the first instruction for RAM history.
+    load = "gb.load_cart(Cartridge::from_bytes(rom));"
+    run = "gb.run_unlinked((target - gb.elapsed_dots()).min(4096))"
+    if harness.count(load) != 1 or harness.count(run + ";") != 1:
+        raise SystemExit("profiling harness changed; review the exception instrumentation")
+    rules = ", ".join(
+        f"(vibe_emu_core::watchpoints::Exception::{name}, {i})"
+        for i, name in enumerate(names, 1)
+    )
+    harness = harness.replace(load, f"{load}\n    gb.set_exception_watchpoints([{rules}]);")
+    # A debugger would stop here. Silently resuming would benchmark a different
+    # workload and could hide a regression in which access stops the machine.
+    checked_run = f"""match {run}.stop {{
+                vibe_emu_core::gameboy::RunStop::Watchpoint(hit) =>
+                    return Err(format!("exception at frame {{frame}}: {{hit:?}}").into()),
+                vibe_emu_core::gameboy::RunStop::Fault =>
+                    return Err(format!("CPU fault at frame {{frame}}").into()),
+                _ => {{}}
+            }}"""
+    return harness.replace(run + ";", checked_run)
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--revision", help="Git revision; omit to snapshot the working tree")
@@ -43,7 +67,16 @@ def main():
         "--workload", choices=("core", "polished-room"), default="core",
         help="shared harness from this checkout (used for both revisions)",
     )
+    parser.add_argument(
+        "--exceptions", nargs="+", metavar="RULE",
+        help="enable these Exception variants and fail on a hit, including during warmup",
+    )
     args = parser.parse_args()
+    if args.exceptions and (
+        len(set(args.exceptions)) != len(args.exceptions)
+        or any(not s.isascii() or not s.isidentifier() for s in args.exceptions)
+    ):
+        parser.error("expected distinct Rust variant names, e.g. InvalidOpcode HaltBug")
     repo = Path(__file__).resolve().parents[1]
     args.output.mkdir(parents=True, exist_ok=True)
     output = Path(tempfile.mkdtemp(prefix="run-", dir=args.output.resolve()))
@@ -74,11 +107,16 @@ def main():
         ))
 
     example = "profile_polished_room.rs" if args.workload == "polished-room" else "profile_core.rs"
-    harness = (repo / "crates/vibe-emu-core/examples" / example).read_text()
+    harness = (repo / "crates/vibe-emu-core/examples" / example).read_text(encoding="utf-8")
     revision += "\nworkload: " + args.workload
     runner = core / "src/gameboy/run.rs"
     if runner.is_file() and "pub fn run_unlinked(" in runner.read_text():
         revision += "\nharness CPU API: GameBoy::run_unlinked"
+        if args.exceptions:
+            harness = with_exceptions(harness, args.exceptions)
+            revision += "\nexceptions: " + " ".join(args.exceptions)
+    elif args.exceptions:
+        parser.error("exception benchmarks require a revision with GameBoy::run_unlinked")
     elif runner.is_file():
         harness = harness.replace("gb.run_unlinked(", "gb.run_for_dots(")
         revision += "\nharness CPU API: GameBoy::run_for_dots"
@@ -107,7 +145,7 @@ def main():
             revision += "\nharness CPU API: step"
         harness = harness.replace(call, replacement)
     harness_path = output / "profile_core.rs"
-    harness_path.write_text(harness)
+    harness_path.write_text(harness, encoding="utf-8")
     (output / "revision.txt").write_text(revision + "\n")
     compiler = subprocess.check_output([os.environ.get("RUSTC", "rustc"), "-vV"], text=True)
     (output / "compiler.txt").write_text(compiler)

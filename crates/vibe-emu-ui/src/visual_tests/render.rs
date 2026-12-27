@@ -270,31 +270,50 @@ fn play_frame_preparation() {
 #[ignore = "manual desktop playback benchmark"]
 fn playback_throughput() {
     let period = Duration::from_secs_f64(1. / 60.);
-    for (name, workspace, speed, panel) in [
-        ("Play", Workspace::Play, Speed::Percent(100), None),
-        ("Play", Workspace::Play, Speed::Percent(1000), None),
-        ("Play", Workspace::Play, Speed::Unlimited, None),
+    for (name, workspace, speed, panel, exceptions) in [
+        ("Play", Workspace::Play, Speed::Percent(100), None, false),
+        ("Play", Workspace::Play, Speed::Percent(1000), None, false),
+        ("Play", Workspace::Play, Speed::Unlimited, None, false),
+        (
+            "All exceptions",
+            Workspace::Play,
+            Speed::Unlimited,
+            None,
+            true,
+        ),
         (
             "Memory",
             Workspace::Develop,
             Speed::Unlimited,
             Some(Panel::Memory),
+            false,
         ),
         (
             "Idle profiler",
             Workspace::Develop,
             Speed::Unlimited,
             Some(Panel::Profiler),
+            false,
         ),
         (
             "Events",
             Workspace::Develop,
             Speed::Unlimited,
             Some(Panel::Events),
+            false,
         ),
     ] {
         let mut s = Desktop::new();
         s.app.ui_config.preferences.workspace = workspace;
+        if exceptions {
+            // Track writes from reset, then enter the same scene as normal play.
+            let mut gb = s.app.gb.lock().unwrap();
+            s.app.ui_config.exceptions.enable_all();
+            s.app.ui_config.exceptions.install(&mut gb);
+            gb.reset();
+            assert!(gb.inspect().tracking_ram_writes());
+            warm_up_cloudrise(&mut gb);
+        }
         if workspace == Workspace::Develop {
             s.size = desktop::DEVELOP;
         }

@@ -150,6 +150,10 @@ fn rules() -> impl Iterator<Item = (u32, &'static Rule)> {
 pub(crate) struct Choices(BTreeSet<String>);
 
 impl Choices {
+    pub(super) fn enable_all(&mut self) {
+        self.0.extend(rules().map(|(_, r)| r.key.to_owned()));
+    }
+
     pub(super) fn install(&self, gb: &mut GameBoy) {
         gb.set_exception_watchpoints(
             rules()
@@ -278,7 +282,7 @@ impl VibeEmuApp {
                 .add_enabled(checked < rules().count(), egui::Button::new("Enable all"))
                 .clicked()
             {
-                choices.0.extend(rules().map(|(_, r)| r.key.to_owned()));
+                choices.enable_all();
             }
             if ui
                 .add_enabled(checked > 0, egui::Button::new("Disable all"))
