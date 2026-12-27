@@ -28,7 +28,7 @@ internal fun playedAt(time: Long?): String = if (time == null) "Never" else
 
 @Composable
 internal fun GameArt(game: GameInstance?, repository: GameInstancesRepository, modifier: Modifier = Modifier) {
-    val image by produceState<ImageBitmap?>(null, game?.id, game?.lastPlayedMillis) {
+    val image by produceState<ImageBitmap?>(null, game?.id, game?.lastPlayedMillis, game?.romDisplayName) {
         value = withContext(Dispatchers.IO) {
             game?.let { repository.previewFile(it.id) }?.takeIf { it.isFile }
                 ?.let { BitmapFactory.decodeFile(it.absolutePath)?.asImageBitmap() }
@@ -53,10 +53,15 @@ internal fun FeaturedGame(
     repository: GameInstancesRepository,
     play: () -> Unit,
     details: (() -> Unit)? = null,
+    resume: Boolean = false,
 ) {
     val demo = game == null
     val name = game?.nickname ?: "Cloudrise"
-    val label = if (demo) "Play demo" else "Play"
+    val label = when {
+        demo -> "Play demo"
+        resume -> "Resume"
+        else -> "Play"
+    }
     Surface(Modifier.fillMaxWidth(), shape = panelShape, color = Shell, contentColor = Paper) {
         BoxWithConstraints(Modifier.background(Brush.linearGradient(
             listOf(Color(0xFF1C374A), Shell, Color(0xFF37273F))))) {
@@ -99,9 +104,11 @@ internal fun LibraryRow(
     play: () -> Unit,
     favorite: () -> Unit,
     details: () -> Unit,
+    resume: Boolean = false,
 ) {
     Panel {
-        PlaythroughRow(game, repository, game.romDisplayName, play) {
+        PlaythroughRow(game, repository, if (resume) "Resume · ${game.romDisplayName}" else game.romDisplayName,
+            play, resume = resume) {
             FavoriteButton(game, favorite)
             ToolButton(Icons.Default.MoreVert, "Details for ${game.nickname}", details)
         }
@@ -111,9 +118,9 @@ internal fun LibraryRow(
 @Composable
 internal fun PlaythroughRow(
     game: GameInstance, repository: GameInstancesRepository, detail: String, play: () -> Unit,
-    detailLines: Int = 1, actions: @Composable RowScope.() -> Unit = {},
+    detailLines: Int = 1, resume: Boolean = false, actions: @Composable RowScope.() -> Unit = {},
 ) {
-    Row(Modifier.fillMaxWidth().clickable(role = Role.Button, onClickLabel = "Play", onClick = play)
+    Row(Modifier.fillMaxWidth().clickable(role = Role.Button, onClickLabel = if (resume) "Resume" else "Play", onClick = play)
         .padding(start = 12.dp, end = 2.dp, top = 12.dp, bottom = 12.dp),
         verticalAlignment = Alignment.CenterVertically) {
         GameArt(game, repository, Modifier.width(61.dp))

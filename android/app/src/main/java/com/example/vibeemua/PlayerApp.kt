@@ -41,7 +41,7 @@ internal fun PlayerApp(
     val page = vm.page
     val game = vm.game
     val playing = page == Destination.Play && game != null
-    val ready = !vm.busy && !states.busy && states.prepared == null && states.document == null
+    val ready = !vm.busy && !states.busy && states.prepared == null && states.document == null && vm.closeGame == null
     val localActive = playing && foregroundSession != null && ready && vm.error == null && states.error == null &&
         library.incoming == null && library.play == null
     val link = vm.link
@@ -168,7 +168,7 @@ internal fun PlayerApp(
             Surface(Modifier.fillMaxSize(), color = background) {
                 Box(Modifier.fillMaxSize().windowInsetsPadding(insets), contentAlignment = Alignment.TopCenter) {
                     when (page) {
-                        Destination.Library -> LibraryScreen(library, vm::open,
+                        Destination.Library -> LibraryScreen(library, vm::open, options.saveSession,
                             vm::showSettings, { vm.page = Destination.About }, ::notify,
                             updates = updates,
                             achievements = if (achievements.hasAccount) ({ vm.page = Destination.Achievements }) else null
@@ -200,7 +200,7 @@ internal fun PlayerApp(
                         Destination.Prints -> PrintGallery(vm, printRevision, ::parent, ::notify)
                         Destination.Settings -> {
                             OptionsScreen(options, vm::changeOptions, ::parent, controllers, game != null && ready,
-                                onReload = { game?.let(vm::open) }, mobilePhoneNumber = vm.emulator::mobilePhoneNumber,
+                                onReload = { game?.let { vm.open(it, GameStart.Boot) } }, mobilePhoneNumber = vm.emulator::mobilePhoneNumber,
                                 link = LinkControls(link.status, game != null, ready, vm::startLink, vm::disconnectLink),
                                 pendingMachineChanges = vm.machine.pending,
                                 onDiscardMachineChanges = vm::discardSettings,
@@ -228,7 +228,13 @@ internal fun PlayerApp(
             states.error == null && !vm.showRecovery && library.pending == null && library.play == null) {
             OpenRomDialog(library, vm)
         }
-        if (states.prepared?.rows?.any { it.present } == true) ResumeStateDialog(states)
+        vm.closeGame?.let { choice ->
+            Prompt(if (choice.next == null) "Close game?" else "Switch games?",
+                "${choice.reason} Any unsaved progress will be lost.",
+                if (choice.next == null) "Close game" else "Switch games",
+                { vm.closeGame = null }, destructive = true) { vm.confirmClose(choice) }
+        }
+        if (states.prepared != null && !states.busy) LaunchChoice(states)
         else if (states.preparing || states.prepared != null) {
             AlertDialog(onDismissRequest = {}, confirmButton = {},
                 title = { Text("Opening game") }, text = { LinearProgressIndicator(Modifier.fillMaxWidth()) })

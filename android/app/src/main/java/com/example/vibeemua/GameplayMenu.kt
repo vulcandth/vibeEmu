@@ -19,7 +19,6 @@ import androidx.compose.ui.unit.dp
 import kotlinx.coroutines.withContext
 
 private val EmulatorViewModel.quickSlot get() = states.rows.firstOrNull { it.id == 11 }
-private val EmulatorViewModel.statesAllowed get() = options.attachment == null && !link.status.active
 internal val EmulatorViewModel.canQuickSave get() = statesAllowed && !busy && !states.busy &&
     states.confirmation == null && states.document == null && quickSlot != null
 internal val EmulatorViewModel.canQuickLoad get() = canQuickSave && quickSlot?.available == true

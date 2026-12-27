@@ -48,6 +48,7 @@ data class AppOptions(
     val fastForward: Int = 400,
     val touch: TouchStyle = TouchStyle(),
     val showTouch: Boolean = true,
+    val saveSession: Boolean = true,
 )
 
 class OptionsRepository(context: Context) {
@@ -157,6 +158,7 @@ class OptionsRepository(context: Context) {
             screenFilter = prefs.choice("display_filter", ScreenFilter.Sharp),
             immersive = prefs.getBoolean("immersive", true),
             showSpeed = prefs.getBoolean("speed_readout", false),
+            saveSession = prefs.getBoolean("save_session", true),
             fastForward = prefs.getInt("fast_forward", 400).takeIf { it in listOf(0, 200, 300, 400, 800) } ?: 400,
             showTouch = prefs.getBoolean("touch_enabled", true),
             touch = TouchStyle(
@@ -231,6 +233,7 @@ class OptionsRepository(context: Context) {
             putString("display_filter", options.screenFilter.name)
             putBoolean("immersive", options.immersive)
             putBoolean("speed_readout", options.showSpeed)
+            putBoolean("save_session", options.saveSession)
             putInt("fast_forward", options.fastForward)
             BootRomMode.entries.forEach { putBoolean(it.preferenceKey, it in options.enabledBootRoms) }
         }

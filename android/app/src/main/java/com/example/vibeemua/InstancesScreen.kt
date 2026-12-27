@@ -24,7 +24,8 @@ import androidx.compose.ui.unit.dp
 @Composable
 internal fun LibraryScreen(
     model: LibraryModel,
-    onPlay: (GameInstance) -> Unit,
+    onPlay: (GameInstance, GameStart) -> Unit,
+    saveSession: Boolean,
     settings: () -> Unit,
     about: () -> Unit,
     notify: (String) -> Unit,
@@ -68,7 +69,7 @@ internal fun LibraryScreen(
 
     // A hardware keyboard or TV remote can activate the focused row even
     // while the touch-blocking progress overlay is up.
-    fun play(game: GameInstance) { if (!model.busy) onPlay(game) }
+    fun play(game: GameInstance, start: GameStart = GameStart.Play) { if (!model.busy) onPlay(game, start) }
 
     LaunchedEffect(Unit) { if (model.games == null || (picking == null && pickerId == null)) model.refresh() }
     LaunchedEffect(model.message) { model.message?.let { model.message = null; notify(it) } }
@@ -80,7 +81,7 @@ internal fun LibraryScreen(
     Box(Modifier.fillMaxSize().onPreviewKeyEvent { model.busy }.then(input), contentAlignment = Alignment.TopCenter) {
         if (details != null) {
             val game = details.game
-            GameDetails(details, model.repository, { selectedId = null }, { play(game) },
+            GameDetails(details, model.repository, saveSession, { selectedId = null }, { play(game, it) },
                 { model.favorite(game) }, { export(game) }) { action ->
                 if (model.busy) return@GameDetails
                 if (action == LibraryAction.Replace || action == LibraryAction.Import) choose(action, game)
@@ -88,8 +89,8 @@ internal fun LibraryScreen(
             }
         } else if (games != null) {
             browser.SaveableStateProvider("games") {
-                LibraryBrowser(games, model.repository, settings, about, prints, achievements,
-                    updates, visit, { choose(LibraryAction.Add) }, model::runDemo, ::play, model::favorite) {
+                LibraryBrowser(games, model.repository, saveSession, settings, about, prints, achievements,
+                    updates, visit, { choose(LibraryAction.Add) }, model::runDemo, { play(it) }, model::favorite) {
                     selectedId = it.id
                 }
             }
@@ -116,6 +117,7 @@ internal fun LibraryScreen(
 private fun LibraryBrowser(
     games: List<LibraryGame>,
     repository: GameInstancesRepository,
+    saveSession: Boolean,
     settings: () -> Unit,
     about: () -> Unit,
     prints: () -> Unit,
@@ -133,8 +135,8 @@ private fun LibraryBrowser(
     var order by rememberSaveable { mutableStateOf(LibraryOrder.Played) }
     var stars by rememberSaveable { mutableStateOf(false) }
     val filtered = remember(games, query, order, stars) { games.filtered(query, stars, order) }
-    val recent = filtered.firstOrNull()?.game?.takeIf {
-        !searching && !stars && order == LibraryOrder.Played && it.lastPlayedMillis != null
+    val recent = filtered.firstOrNull()?.takeIf {
+        !searching && !stars && order == LibraryOrder.Played && it.game.lastPlayedMillis != null
     }
     fun clearSearch() { query = ""; searching = false }
     BackHandler(searching) { clearSearch() }
@@ -195,7 +197,8 @@ private fun LibraryBrowser(
                 item("demo") { FeaturedGame(null, repository, demo) }
             } else {
                 if (recent != null) item("last") {
-                    FeaturedGame(recent, repository, { play(recent) }, { details(recent) })
+                    FeaturedGame(recent.game, repository, { play(recent.game) }, { details(recent.game) },
+                        resume = saveSession && recent.hasSession)
                 }
                 if (games.size > 1 || searching || stars) item("sort") {
                     SortControls(order, { order = it }, stars, { stars = !stars })
@@ -209,9 +212,10 @@ private fun LibraryBrowser(
                         }
                     }
                 }
-                items(filtered.filter { it.game.id != recent?.id }, key = { it.game.id }) { entry ->
+                items(filtered.filter { it.game.id != recent?.game?.id }, key = { it.game.id }) { entry ->
                     val game = entry.game
-                    LibraryRow(game, repository, { play(game) }, { favorite(game) }, { details(game) })
+                    LibraryRow(game, repository, { play(game) }, { favorite(game) }, { details(game) },
+                        resume = saveSession && entry.hasSession)
                 }
                 if (games.none { it.game.demo } && !searching && !stars) item("try-demo") {
                     TextButton(demo, Modifier.fillMaxWidth().heightIn(min = 48.dp)) { Text("Try Cloudrise") }

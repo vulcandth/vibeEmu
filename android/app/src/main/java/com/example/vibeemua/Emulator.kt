@@ -120,6 +120,10 @@ class Emulator(private val native: NativeBridge = NativeBridge()) {
         private set
 
     private val nativeLock = Any()
+    // A second write after a lifecycle checkpoint would update the host
+    // timestamp inside an RTC save and invalidate the session we just wrote.
+    // Only access this flag under nativeLock.
+    private var batteryFlushed = false
 
     @Volatile
     private var paused: Boolean = false
@@ -128,6 +132,7 @@ class Emulator(private val native: NativeBridge = NativeBridge()) {
 
     fun stateOperation(root: String, operation: Int, slot: Int = 11, path: String = ""): String = synchronized(nativeLock) {
         check(isReady()) { "No game loaded" }
+        if (operation == 2 || operation == 3) batteryFlushed = false
         native.stateOperation(handle, root, operation, slot, path) ?: error("State operation failed")
     }
 
@@ -173,6 +178,7 @@ class Emulator(private val native: NativeBridge = NativeBridge()) {
                 beforeSwap()
                 if (handle != 0L) native.discard(handle)
                 handle = candidate
+                batteryFlushed = false
                 installed = true
                 romLoaded = true
                 isSgbHost = nextHost
@@ -215,13 +221,16 @@ class Emulator(private val native: NativeBridge = NativeBridge()) {
         if (!isReady() || isPaused()) return null
         synchronized(nativeLock) {
             if (!isReady() || isPaused()) return null
+            batteryFlushed = false
             return FrameSize.fromPacked(native.runFrame(handle, out))
         }
     }
 
     /** Skip only the display copy while catching up or fast-forwarding. */
     internal fun advanceFrame(): Boolean = synchronized(nativeLock) {
-        isReady() && !isPaused() && native.advanceFrame(handle)
+        if (!isReady() || isPaused()) return false
+        batteryFlushed = false
+        native.advanceFrame(handle)
     }
 
     fun updateInput(state: Int, player: Int = 0) {
@@ -243,6 +252,7 @@ class Emulator(private val native: NativeBridge = NativeBridge()) {
         if (!isReady()) return
         synchronized(nativeLock) {
             if (handle != 0L) {
+                batteryFlushed = false
                 native.reset(handle)
             }
         }
@@ -255,6 +265,7 @@ class Emulator(private val native: NativeBridge = NativeBridge()) {
             check(candidate.isReady()) { "Prepared game is no longer available" }
             if (handle != 0L) native.discard(handle)
             handle = candidate.handle
+            batteryFlushed = false
             romLoaded = true
             isSgbHost = candidate.isSgbHost
             frameDurationNs = candidate.frameDurationNs
@@ -266,7 +277,7 @@ class Emulator(private val native: NativeBridge = NativeBridge()) {
     fun close(save: Boolean = true) {
         synchronized(nativeLock) {
             if (handle != 0L) {
-                if (save) native.destroy(handle) else native.discard(handle)
+                if (save && !batteryFlushed) native.destroy(handle) else native.discard(handle)
                 handle = 0
             }
             romLoaded = false
@@ -282,16 +293,7 @@ class Emulator(private val native: NativeBridge = NativeBridge()) {
     }
 
     fun saveRam(): Boolean = synchronized(nativeLock) {
-        !isReady() || native.saveRam(handle)
-    }
-
-    /** Close under the same lock as periodic and lifecycle saves. When the
-     * library becomes visible, no background work can rewrite an imported save. */
-    fun returnToLibrary(): Boolean = synchronized(nativeLock) {
-        setPaused(true)
-        if (!saveRam()) return false
-        close(save = false)
-        true
+        !isReady() || native.saveRam(handle).also { batteryFlushed = it }
     }
 
     /** Bind to the current native ID. A queued sign-in must never identify a

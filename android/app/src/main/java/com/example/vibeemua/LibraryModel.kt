@@ -13,8 +13,10 @@ import kotlinx.coroutines.withContext
 
 internal data class LibraryGame(
     val game: GameInstance,
-    val lastWrite: Long?,
+    val hasSave: Boolean,
     val hasBackup: Boolean,
+    val hasSession: Boolean = false,
+    val hasStates: Boolean = false,
 )
 
 internal enum class LibraryOrder(val title: String) {
@@ -136,7 +138,8 @@ internal class LibraryModel(application: Application) : AndroidViewModel(applica
     fun refresh() = update()
 
     private fun entries() = repository.list().map { game ->
-        LibraryGame(game, repository.savLastWriteMillis(game.id), repository.backupFile(game.id).isFile)
+        LibraryGame(game, repository.savFile(game.id).isFile, repository.backupFile(game.id).isFile,
+            repository.lastSession(game.id).present, repository.stateDirectory(game.id).isDirectory)
     }
 
     private fun update(notice: String? = null, change: GameInstancesRepository.() -> Unit = {}) = work {
@@ -149,7 +152,7 @@ internal class LibraryModel(application: Application) : AndroidViewModel(applica
 
     fun runDemo() = work { play = withContext(Dispatchers.IO) { repository.demo() } }
     fun favorite(game: GameInstance) = update { toggleFavorite(game.id) }
-    fun export(id: String, uri: Uri) = update("Battery save exported.") { exportSavToUri(id, uri) }
+    fun export(id: String, uri: Uri) = update("In-game save exported.") { exportSavToUri(id, uri) }
 
     fun picked(action: LibraryAction, gameId: String?, uri: Uri) = work {
         pending = withContext(Dispatchers.IO) {
@@ -171,10 +174,10 @@ internal class LibraryModel(application: Application) : AndroidViewModel(applica
             LibraryAction.Replace -> update("Game updated.") {
                 replaceRomFromUri(checkNotNull(game).id, checkNotNull(request.uri), request.name)
             }
-            LibraryAction.Import -> update("Battery save imported.") {
+            LibraryAction.Import -> update("In-game save imported.") {
                 importSavFromUri(checkNotNull(game).id, checkNotNull(request.uri))
             }
-            LibraryAction.Restore -> update("Previous battery save restored.") { restoreBackup(checkNotNull(game).id) }
+            LibraryAction.Restore -> update("Previous save restored.") { restoreBackup(checkNotNull(game).id) }
             LibraryAction.Delete -> update("Removed from your library.") { deleteInstance(checkNotNull(game).id) }
         }
     }

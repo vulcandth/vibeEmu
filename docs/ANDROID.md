@@ -40,14 +40,17 @@ chooser. If vibeEmu is missing, use **Add game**. Android’s Downloads
 folder can also offer vibeEmu for other binary files. The app checks the
 filename and cartridge before adding a game.
 
-Tap a game to play. Use the heart to mark favorites and the magnifying
+Tap a game to play. **Resume** continues the last session for that copy.
+To use the game's own Continue command instead, open **⋮ → Game details**
+and tap **Start from title screen**. Use the heart to mark favorites and the magnifying
 glass to search by name or original filename. Sort by name, last played
 or when you added the game. To try the included [demo ROM](../examples/cloudrise/),
 tap **Play demo** in an empty library or **Try Cloudrise** below your games.
 
 The **⋮** button opens **Game details**. Rename the entry, export a save
-or replace a ROM here. Replacing the ROM keeps the battery file. A changed
-ROM can make earlier save states incompatible. **Remove game** deletes
+or replace a ROM here. Replacing the ROM keeps the in-game save and
+ends automatic resume. To use a manual state made with a different ROM
+version, restore that version first. **Remove game** deletes
 that copy and its private files, including its saves. Export anything
 you want to keep first.
 
@@ -74,8 +77,14 @@ speed, fast-forward multiplier, speed readout, immersive full screen and
 light or dark appearance. Away from the game or in a menu, playback pauses.
 
 **Pause → Resume** continues where you stopped. **Restart game** restores
-the initial cartridge banks and keeps battery RAM and the clock. **Return to library** saves the battery and closes the game.
-Make an in-game save or a save state before ending a session.
+the initial cartridge banks and keeps battery RAM and the clock.
+**Return to library** saves your session by default. This also works when
+you switch games from a file manager. Turn it off in **Settings → General →
+Save session automatically**.
+
+During a link session or with a serial accessory attached, save in the
+game before you leave. If vibeEmu cannot save your session, it asks before
+closing the game. If it cannot write the in-game save, the game stays open.
 
 [Portrait](screenshots/android-play.png) · [Four buttons held](screenshots/android-held.png) · [Pause menu](screenshots/save-states-android-menu.png)
 
@@ -147,22 +156,36 @@ four gamepads. In other modes the gamepads control the same player.
 
 ## Keep or move your progress
 
-Games without a battery hide the .sav actions unless you have an existing
-save or backup.
+Open **⋮** beside the game and find [Save files in Game details](screenshots/android-in-game-save.png).
+Games without a battery hide these actions unless you have a save or backup.
 
-For a **battery save**, use the game’s save command. vibeEmu writes this
-data periodically during play and when you leave. Open **Game details →
-Export .sav** to keep a copy outside the app. **Import .sav** checks the
-selected file against the cartridge before replacing your current save.
-**Restore previous save** recovers the copy kept before the last import.
+**Export in-game save (.sav)** copies the save the game reads on
+startup. To include recent progress, use the game's Save command first.
+Resuming a session can put you further along than the game's own save.
 
-For an **instant snapshot**, pause and tap **Quick save**. **Quick load**
-restores it. Open **Save states** for ten more slots, previews, import,
-export and **Undo load**. A saved machine includes the battery data and
-clock from that moment. **After importing a battery save, choose Start
-without loading** if the game offers to resume an older state.
+### Update a game that needs a save patch
 
-[Save states and compatibility](SAVE_STATES.md) · [Slot previews](screenshots/save-states-android.png) · [Resume choices](screenshots/save-states-android-resume.png)
+1. Use the game's Save command at the location the patcher recommends.
+2. Return to the library. Open **⋮ → Export in-game save (.sav)**.
+3. Keep the original file. Use the game's patcher on a copy.
+4. In the same library entry, choose **Replace ROM** and select the updated game.
+5. Choose **Import in-game save (.sav)** and select the patched file.
+6. Tap **Play**. Use **Continue** in the game.
+
+An import checks the save format and size against the cartridge. Only the
+game can verify your progress. **Restore previous save** recovers the
+in-game save kept before the last import. Both operations start the next
+game from its title screen.
+
+### Manual save states
+
+Pause and tap **Quick save** to capture a moment. **Quick load** restores
+it. Open **Save states** for ten numbered slots, previews, import, export
+and **Undo load**. You can also choose **⋮ → Load save state…** from the
+library. Loading a state replaces the in-game save and clock with the
+ones from that moment. A later .sav export includes that change.
+
+[Save states and compatibility](SAVE_STATES.md) · [Slot previews](screenshots/save-states-android.png) · [Manual state selection](screenshots/save-states-android-resume.png)
 
 ## Hardware and startup
 

@@ -76,8 +76,9 @@
   States/Help visible at default desktop 2x size and in wrapped layouts.
 - [x] Make Android Quick actions discoverable, confirm replacement/load, return to
   gameplay after restore, and retain visible errors and pending work across rotation.
-- [x] Offer a validated per-instance resume choice, explicit start without loading,
-  and safe cancellation; suggest the latest compatible manual save, excluding Recovery.
+- [x] Keep an automatic session for each Android library entry, separate from
+  Quick, numbered and recovery slots. Offer a title-screen start and a manual
+  state picker. Boot with the current in-game save after an import or ROM replacement.
 - [ ] On Windows, macOS and Linux, cancel imports and exports and reopen the
   [state browser](SAVE_STATES.md) while a file operation is pending.
 - [ ] On Android hardware, check the state picker with a cloud provider,

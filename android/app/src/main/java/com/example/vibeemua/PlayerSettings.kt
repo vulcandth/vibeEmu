@@ -96,6 +96,8 @@ internal fun GeneralSettings(options: AppOptions, update: (AppOptions) -> Unit) 
     Panel {
         ChoiceRow("Appearance", options.theme, ThemeChoice.entries, { it.label }) { update(options.copy(theme = it)) }
         ToggleRow("Full screen", options.immersive) { update(options.copy(immersive = it)) }
+        ToggleRow("Save session automatically", options.saveSession,
+            "Resume where you left off.") { update(options.copy(saveSession = it)) }
     }
     SectionTitle("Speed")
     Panel {

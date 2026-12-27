@@ -397,12 +397,18 @@ class PlayerJourneyTest {
         val settings = MachineSettingsStore(File(context.cacheDir, "sgb-test-${System.nanoTime()}"))
         scenario.onActivity {
             vm.states.prepare(context, game,
+                AppOptions(emulationMode = EmulationMode.ForceSgb, builtInBoot = true), settings, GameStart.ChooseState)
+        }
+        await(hasText("Load state for Cloudrise?"))
+        ui.onNodeWithTag("resume-slot-11").assertIsNotEnabled()
+        ui.onNodeWithText("Load state").assertIsNotEnabled()
+        tap("Cancel")
+        scenario.onActivity {
+            vm.states.prepare(context, game,
                 AppOptions(emulationMode = EmulationMode.ForceSgb, builtInBoot = true), settings)
         }
-        await(hasText("Resume Cloudrise?"))
-        ui.onNodeWithTag("resume-slot-11").assertIsNotEnabled()
-        ui.onNodeWithText("Resume saved game").assertIsNotEnabled()
-        tap("Start without loading")
+        await(hasText("Can’t resume Cloudrise"))
+        tap("Start game")
         ui.waitUntil(30_000) {
             fullscreenHint()
             !vm.emulator.isPaused() && vm.emulator.isSgbHost && vm.display.dimensions == FrameSize(256, 224)
@@ -532,7 +538,10 @@ class PlayerJourneyTest {
                     rotate(vm, UiAutomation.ROTATION_FREEZE_0, portrait)
                     openMenu()
                     tap("Return to library")
-                    await(hasText("Cloudrise"))
+                    // The game name is also visible while the pause menu saves.
+                    await(hasContentDescription("Search games"))
+                    await(hasText("Resume") and isEnabled())
+                    ui.onNodeWithText("Cloudrise").assertExists()
                     assertTrue(repo.previewFile(checkNotNull(gameId)).length() > 100)
                     capture("recent")
                     ui.onNodeWithContentDescription("Search games").performClick()
@@ -545,8 +554,9 @@ class PlayerJourneyTest {
                     ui.onNodeWithContentDescription("Details for Cloudrise").performClick()
                     await(hasText("Game details"))
                     capture("details")
-                    tap("Play")
-                    await(hasText("Resume Cloudrise?"))
+                    ui.onNodeWithText("Resume").assertExists()
+                    tap("Load save state…")
+                    await(hasText("Load state for Cloudrise?"))
                     capture("resume")
                     tap("Cancel")
                     assertFalse(vm.emulator.isReady())

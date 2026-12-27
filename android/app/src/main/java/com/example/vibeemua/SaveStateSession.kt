@@ -39,8 +39,18 @@ private fun Emulator.stateSlots(reply: JSONObject): List<StateSlot> {
 internal fun suggestedState(rows: List<StateSlot>): StateSlot? = rows.filter { it.available && it.id != 12 }
     .sortedWith(compareByDescending<StateSlot> { it.created }.thenBy { if (it.id == 11) 0 else it.id }).firstOrNull()
 
+internal fun Emulator.checkedState(root: File, operation: Int, slot: Int = 11, path: File? = null) =
+    JSONObject(stateOperation(root.absolutePath, operation, slot, path?.absolutePath.orEmpty())).also {
+        check(it.getBoolean("ok")) { it.getString("message") }
+    }
+
+internal enum class GameStart { Play, Boot, ChooseState }
+
+internal class SessionSaveFailure(cause: Exception) : Exception("Could not save the session.", cause)
+
 data class PreparedLaunch(val instance: GameInstance, val options: AppOptions, val candidate: Emulator,
-                          val root: File, val settings: MachineSettingsStore, val rows: List<StateSlot>)
+                          val root: File, val settings: MachineSettingsStore, val rows: List<StateSlot>,
+                          val resumed: Boolean, val resumeError: String?)
 data class LaunchedGame(val instance: GameInstance, val options: AppOptions)
 data class StateConfirmation(val operation: Int, val slot: StateSlot)
 data class StateDocument(val instanceId: String, val generation: Long, val import: Boolean)
@@ -63,9 +73,9 @@ class SaveStateSession(private val emulator: Emulator, private val dispatcher: C
     var instanceId by mutableStateOf<String?>(null); private set
     private var generation = 0L
 
-    private fun parse(reply: String): JSONObject = JSONObject(reply).also {
-        check(it.getBoolean("ok")) { it.getString("message") }
-    }
+    // Change ownership on the same worker as the native handle, before
+    // dispatching UI updates. A queued lifecycle flush must never cross games.
+    private var running: LastSession? = null
 
     fun bind(id: String, directory: File) {
         if (instanceId == id && root == directory) return
@@ -77,7 +87,8 @@ class SaveStateSession(private val emulator: Emulator, private val dispatcher: C
         message = ""
     }
 
-    fun prepare(context: Context, instance: GameInstance, options: AppOptions, settings: MachineSettingsStore) {
+    internal fun prepare(context: Context, instance: GameInstance, options: AppOptions, settings: MachineSettingsStore,
+                         start: GameStart = GameStart.Play) {
         if (busy || prepared != null || document != null) return
         val app = context.applicationContext
         busy = true
@@ -89,16 +100,31 @@ class SaveStateSession(private val emulator: Emulator, private val dispatcher: C
             var startImmediately = false
             try {
                 val next = withContext(dispatcher) {
-                    check(emulator.saveRam()) { SAVE_FAILED }
+                    // Reloading the same game from System & Boot must read its latest save.
+                    // When switching games the previous session has already been written.
+                    if (running?.id == instance.id) check(emulator.saveRam()) { SAVE_FAILED }
                     val repository = GameInstancesRepository(app)
                     check(candidate.loadRomFromFile(repository.romFile(instance.id).absolutePath,
                         options.emulationMode, settings.readBootRoms(options), options.builtInBoot, options.revisions)) { "Could not open this game. Check the ROM, battery save and boot settings." }
-                    val directory = File(repository.instanceDir(instance.id), "states")
-                    val slots = candidate.stateSlots(parse(candidate.stateOperation(directory.absolutePath, 0)))
-                    PreparedLaunch(instance, options, candidate, directory, settings, slots)
+                    val session = repository.lastSession(instance.id)
+                    // When loading a manual slot from the library, the native
+                    // Undo load slot should capture the last playable frame,
+                    // not a freshly booted machine. Only the candidate changes
+                    // until the player confirms a slot.
+                    val attempt = start != GameStart.Boot && options.saveSession && session.present
+                    val failure = if (attempt) {
+                        try { session.resume(candidate); null }
+                        catch (e: Exception) { e.message ?: "This session is unavailable." }
+                    } else null
+                    val directory = repository.stateDirectory(instance.id)
+                    val slots = candidate.stateSlots(candidate.checkedState(directory, 0))
+                    // An unreadable automatic session must not prevent the
+                    // player from explicitly choosing a valid manual state.
+                    PreparedLaunch(instance, options, candidate, directory, settings, slots,
+                        attempt && failure == null, failure.takeIf { start == GameStart.Play })
                 }
                 prepared = next
-                startImmediately = next.rows.none { it.present }
+                startImmediately = start != GameStart.ChooseState && next.resumeError == null
             } catch (e: CancellationException) { throw e }
             catch (e: Exception) { error = e.message ?: "Cannot prepare game" }
             finally {
@@ -129,13 +155,17 @@ class SaveStateSession(private val emulator: Emulator, private val dispatcher: C
                 val currentRows = withContext(dispatcher) {
                     // Revalidate on load: a file may have disappeared or changed since listing.
                     val slots = if (slot != null) {
-                        val reply = parse(next.candidate.stateOperation(next.root.absolutePath, 2, slot))
+                        val reply = next.candidate.checkedState(next.root, 2, slot)
                         restored = true
                         next.candidate.stateSlots(reply)
                     } else next.rows
+                    val repository = GameInstancesRepository(app)
+                    val session = repository.lastSession(next.instance.id)
                     next.settings.commit()
+                    if (slot != null || !next.resumed) session.retire()
                     emulator.adoptPrepared(next.candidate)
-                    runCatching { GameInstancesRepository(app).markPlayed(next.instance.id) }
+                    running = session
+                    runCatching { repository.markPlayed(next.instance.id) }
                     slots
                 }
                 generation++
@@ -164,34 +194,47 @@ class SaveStateSession(private val emulator: Emulator, private val dispatcher: C
     fun consumeLaunch() { launched = null }
     fun clearMessage() { message = "" }
 
-    /** Finish the machine before showing file operations. The ViewModel
-     * owns this transition so rotating mid-save cannot leave a half-open game. */
-    fun returnToLibrary() {
-        if (busy || prepared != null || document != null || instanceId == null) return
-        busy = true
-        message = "Saving game…"
-        scope.launch {
-            try {
-                if (!withContext(dispatcher) { emulator.returnToLibrary() }) {
-                    message = SAVE_FAILED
-                    return@launch
-                }
-                generation++
-                root = null
-                rows = emptyList()
-                confirmation = null
-                launched = null
-                message = ""
-                instanceId = null
-            } finally {
-                busy = false
-            }
+    /** Run on the emulation worker. No frame may separate the battery and
+     * snapshot writes. Only a failed session write can be waived by the player. */
+    internal fun checkpoint(id: String, saveSession: Boolean, close: Boolean = false): Boolean {
+        val session = running?.takeIf { it.id == id } ?: return false
+        check(emulator.saveRam()) { SAVE_FAILED }
+        if (saveSession) {
+            try { session.save(emulator) }
+            catch (error: Exception) { throw SessionSaveFailure(error) }
+        } else session.retire()
+        if (close) {
+            // A second battery flush could change the recorded RTC timestamp.
+            emulator.close(save = false)
+            running = null
         }
+        return true
+    }
+
+    /** A native player may be loaded without a library entry. Reset it in
+     * either case and retire only the session belonging to this machine. */
+    internal fun reset() {
+        running?.retire()
+        emulator.reset()
+    }
+
+    internal fun returnedToLibrary() {
+        generation++
+        root = null
+        rows = emptyList()
+        confirmation = null
+        launched = null
+        message = ""
+        instanceId = null
     }
 
     private companion object {
-        const val SAVE_FAILED = "Could not write the battery save. Check storage and try again. Your game is still open."
+        const val SAVE_FAILED = "Could not write the in-game save. Check storage and try again. Your game is still open."
     }
+
+    // Retire the automatic checkpoint before changing the active machine.
+    // A failed load retains both the old session and its in-game save.
+    private fun restore(action: () -> JSONObject) = running?.replacing(action) ?: action()
 
     fun refresh() = operate(0)
 
@@ -209,7 +252,9 @@ class SaveStateSession(private val emulator: Emulator, private val dispatcher: C
         scope.launch {
             try {
                 rows = withContext(dispatcher) {
-                    emulator.stateSlots(parse(emulator.stateOperation(directory.absolutePath, operation, slot)))
+                    val reply = if (operation == 2) restore { emulator.checkedState(directory, operation, slot) }
+                        else emulator.checkedState(directory, operation, slot)
+                    emulator.stateSlots(reply)
                 }
                 message = when (operation) {
                     1 -> if (slot == 11) "Quick save complete." else "Saved to slot $slot."
@@ -254,9 +299,9 @@ class SaveStateSession(private val emulator: Emulator, private val dispatcher: C
                             app.openDocument(uri).use { input ->
                                 temp.outputStream().use { output -> input.copyLimited(output, 16 * 1024 * 1024) }
                             }
-                            parse(emulator.stateOperation(directory.absolutePath, 3, path = temp.absolutePath))
+                            restore { emulator.checkedState(directory, 3, path = temp) }
                         } else {
-                            val result = parse(emulator.stateOperation(directory.absolutePath, 4, path = temp.absolutePath))
+                            val result = emulator.checkedState(directory, 4, path = temp)
                             app.contentResolver.openOutputStream(uri, "wt")?.use { output -> temp.inputStream().use { it.copyTo(output) } }
                                 ?: error("Cannot write state document")
                             result

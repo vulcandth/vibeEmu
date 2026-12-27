@@ -28,7 +28,7 @@ internal fun OpenRomDialog(library: LibraryModel, vm: EmulatorViewModel) {
         is ViewRom.Choose -> {
             val current = vm.game
             val match = request.matches.singleOrNull()
-            val warning = current?.let { "Switching games ends your session in ${it.nickname}. Save in the game first." }
+            val warning = current?.let { "Switch from ${it.nickname}?" }
             fun play(game: GameInstance) {
                 if (request !== library.incoming) return
                 dismiss()

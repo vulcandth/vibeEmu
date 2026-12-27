@@ -56,8 +56,8 @@ internal fun AboutMenuScreen(
                 ItemRow("Library", detail = "Tap Add game or open a .gb or .gbc file in your file manager. Manage saves in Game details.")
                 ItemRow("Controls", detail = "Adjust the layout and test buttons in Settings → Controls.")
                 ItemRow("Fast-forward", detail = "Tap to toggle or hold for a burst.")
-                ItemRow("Pause", detail = "Press Back to pause. Returning to the library ends the session.")
-                ItemRow("Saves", detail = "Each game has its own battery save. Save in the game before changing hardware or connecting an accessory.")
+                ItemRow("Pause", detail = "Press Back to pause. Choose Resume in the library to pick up where you left off.")
+                ItemRow("In-game saves", detail = "Use the game’s Save command before exporting a .sav file from Game details.")
                 ItemRow("Printing", detail = "Turn on Game Boy Printer in Print gallery, then print from the game. In the demo ROM, press A.")
             }
             SectionTitle("Community")
