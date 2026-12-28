@@ -83,19 +83,19 @@ TOUR = {
         ),
         (
             "develop-running", "Inspect during play",
-            "Keep the code in place while the game, registers and memory update. "
-            "Press F9 to pause. After a breakpoint, click the picture to continue.",
+            "The listing stays still while the registers and memory update. "
+            "Press F9 to pause, or Command+P on Mac.",
         ),
         (
             "game-preview", "Floating game",
-            "Right-click the Game preview tab and choose Open in separate window. "
-            "Click the picture to continue after a breakpoint. For a manual pause, "
-            "click Paused or press F9.",
+            "Right-click Game Preview and choose Open in Separate Window. "
+            "After a breakpoint, click the picture to continue. "
+            "After a manual pause, click Paused.",
         ),
         (
             "debugger", "Detached debugger",
-            "Keep the player at its usual size. Double-click a return address on the "
-            "stack to find the calling code.",
+            "Keep the player at its usual size. While paused, double-click a stack "
+            "value to open that address in Disassembly.",
         ),
         (
             "debugger-columns", "Disassembly columns",
@@ -217,7 +217,8 @@ TOUR = {
         ),
         (
             "controls", "Keyboard",
-            "Select an action to change its key. Escape cancels the assignment.",
+            "Open Controls from Emulation on Windows or Linux, or from vibeEmu on Mac. "
+            "Select an action to change its key. Escape cancels.",
         ),
         (
             "controller", "Controller",
