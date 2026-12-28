@@ -48,7 +48,7 @@ internal fun Context.romDisplayName(uri: Uri, type: String?): String {
 }
 
 /** Fixed memory use even for large multicarts. Most comparisons finish in the first block. */
-internal fun sameRom(incoming: File, existing: File): Boolean {
+internal fun sameContents(incoming: File, existing: File): Boolean {
     val length = incoming.length()
     if (length == 0L || existing.length() != length || !existing.isFile) return false
     val left = ByteArray(DEFAULT_BUFFER_SIZE)

@@ -26,7 +26,6 @@ internal fun closestShift(
     moving: ControlBoxes,
     fixed: ControlBoxes,
     bounds: Rect,
-    reserved: List<Rect>,
     overlay: Boolean,
     target: Offset = Offset.Zero,
 ): Offset? {
@@ -44,7 +43,6 @@ internal fun closestShift(
         if (area.right > left && area.left < right && area.bottom > top && area.top < bottom) blocked.add(area)
     }
     for ((key, box) in moving) {
-        for (area in reserved) exclude(box, area)
         for ((other, that) in fixed) {
             if (overlay && (key == Control.Screen || other == Control.Screen)) continue
             if (key.face && other.face) {

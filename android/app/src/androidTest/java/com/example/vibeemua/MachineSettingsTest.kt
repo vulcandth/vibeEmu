@@ -67,6 +67,28 @@ class MachineSettingsTest {
         assertEquals(changed, MachineSettingsStore(directory).load(initial))
     }
 
+    @Test fun supportPreviewReportsTheSelectedHardwareWithoutCartridgeDetails() = inDirectory { directory ->
+        val emulator = Emulator()
+        try {
+            assertTrue(checkNotNull(emulator.troubleshooting()).endsWith("No game loaded"))
+            val game = File(directory, "secret-name.gbc")
+            game.writeBytes(ByteArray(32768).apply {
+                this[0x100] = 0x18
+                this[0x101] = 0xfe.toByte()
+                this[0x143] = 0x80.toByte()
+            })
+            assertTrue(emulator.loadRomFromFile(game.path, EmulationMode.Auto, emptyMap()))
+            val lines = checkNotNull(emulator.troubleshooting()).lines()
+            assertEquals(5, lines.size)
+            assertEquals("vibeEmu ${BuildConfig.VERSION_NAME}", lines[0])
+            assertTrue(lines[1].startsWith("vibe-emu-core "))
+            assertTrue(lines[2].startsWith("Android ("))
+            assertEquals("Renderer: Canvas (API ${android.os.Build.VERSION.SDK_INT})", lines[3])
+            assertEquals("Model: CGB-E", lines[4])
+            assertFalse(lines.any { "secret" in it || directory.path in it })
+        } finally { emulator.close() }
+    }
+
     @Test fun saveSlotsRequireTheOriginalRevisionAndReturnWhenItIsRestored() = inDirectory { directory ->
         val emulator = Emulator()
         try {

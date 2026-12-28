@@ -12,7 +12,7 @@ class HelpTest {
     @get:Rule val ui = createComposeRule()
 
     @Test fun bothTheAuthorAndOriginalCreditsAreAvailableOffline() {
-        ui.setContent { VibeEmuATheme(false) { AboutMenuScreen({}, {}, {}, {}) } }
+        ui.setContent { VibeEmuATheme(false) { AboutMenuScreen({}, {}, {}, {}, { null }) } }
         ui.onNodeWithText("Read the full author’s note").performScrollTo().performClick()
         val full = hasText("I will never claim", substring = true)
         ui.waitUntil(10_000) { ui.onAllNodes(full).fetchSemanticsNodes().isNotEmpty() }
@@ -31,6 +31,21 @@ class HelpTest {
             val grant = block.groupValues[1].replace("\r\n", "\n").trim('\n')
             assertTrue("Missing legal text", entries.any { it.body.contains(grant) })
         }
+    }
+
+    @Test fun aPlayerCanReviewAndCancelTroubleshootingWithoutOpeningTheTracker() {
+        val sample = "vibeEmu test\nvibe-emu-core test\nAndroid (x86_64)\nRenderer: Canvas\nModel: CGB-E"
+        var requests = 0
+        ui.setContent { VibeEmuATheme(true) {
+            AboutMenuScreen({}, {}, {}, {}, { requests++; sample })
+        } }
+        ui.onNodeWithText("Copy troubleshooting info…").performScrollTo().performClick()
+        ui.onNodeWithText(sample).assertIsDisplayed()
+        ui.onNodeWithText("Copy").assertHasClickAction()
+        ui.onNodeWithText("Cancel").performClick()
+        ui.onNodeWithText(sample).assertDoesNotExist()
+        ui.onNodeWithText("Report a problem").performScrollTo().assertHasClickAction()
+        ui.runOnIdle { assertEquals(1, requests) }
     }
 
     @Test fun searchingPackagesOpensTheAssociatedGrantAndKeepsTheQueryOnBack() {

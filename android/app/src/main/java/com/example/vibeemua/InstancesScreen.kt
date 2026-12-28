@@ -31,9 +31,12 @@ internal fun LibraryScreen(
     notify: (String) -> Unit,
     achievements: (() -> Unit)? = null,
     updates: AndroidUpdates? = null,
+    touch: TouchStyle = TouchStyle(),
+    applyTouch: (TouchStyle) -> Unit = {},
     prints: () -> Unit = {},
 ) {
     val browser = rememberSaveableStateHolder()
+    val progress = progressActions(model, touch, applyTouch)
     var selectedId by rememberSaveable { mutableStateOf<String?>(null) }
     var pickerId by rememberSaveable { mutableStateOf<String?>(null) }
     var picking by rememberSaveable { mutableStateOf<LibraryAction?>(null) }
@@ -46,6 +49,11 @@ internal fun LibraryScreen(
         val action = picking
         if (action != null && uri != null) model.picked(action, pickerId, uri)
         picking = null
+        pickerId = null
+    }
+    val art = rememberOpenFile(::pickerFailed, "image/*") { uri ->
+        val id = pickerId
+        if (id != null && uri != null) model.changeArt(id, uri)
         pickerId = null
     }
     val save = rememberCreateFile(::pickerFailed) { uri ->
@@ -82,7 +90,9 @@ internal fun LibraryScreen(
         if (details != null) {
             val game = details.game
             GameDetails(details, model.repository, saveSession, { selectedId = null }, { play(game, it) },
-                { model.favorite(game) }, { export(game) }) { action ->
+                { model.favorite(game) }, { export(game) },
+                chooseArt = { if (!model.busy) { pickerId = game.id; art() } },
+                removeArt = { model.changeArt(game.id, null) }) { action ->
                 if (model.busy) return@GameDetails
                 if (action == LibraryAction.Replace || action == LibraryAction.Import) choose(action, game)
                 else model.pending = LibraryRequest(action, game)
@@ -90,7 +100,7 @@ internal fun LibraryScreen(
         } else if (games != null) {
             browser.SaveableStateProvider("games") {
                 LibraryBrowser(games, model.repository, saveSession, settings, about, prints, achievements,
-                    updates, visit, { choose(LibraryAction.Add) }, model::runDemo, { play(it) }, model::favorite) {
+                    updates, visit, progress, { choose(LibraryAction.Add) }, model::runDemo, { play(it) }, model::favorite) {
                     selectedId = it.id
                 }
             }
@@ -124,6 +134,7 @@ private fun LibraryBrowser(
     achievements: (() -> Unit)?,
     updates: AndroidUpdates?,
     visit: (String) -> Unit,
+    progress: ProgressActions,
     add: () -> Unit,
     demo: () -> Unit,
     play: (GameInstance) -> Unit,
@@ -175,6 +186,7 @@ private fun LibraryBrowser(
                             Text("Add")
                         }
                     }
+                    ProgressMenu(progress)
                 }
             }
             if (!searching) updates?.notice?.let { version ->
@@ -184,8 +196,6 @@ private fun LibraryBrowser(
                 item("empty") {
                     Panel {
                         Column(Modifier.padding(20.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                            Text("Add your first game", style = MaterialTheme.typography.titleLarge)
-                            Note("Each copy has its own saves.")
                             Button(add, Modifier.fillMaxWidth().heightIn(min = 48.dp), shape = itemShape) {
                                 Icon(Icons.Default.Add, null)
                                 Spacer(Modifier.width(6.dp))

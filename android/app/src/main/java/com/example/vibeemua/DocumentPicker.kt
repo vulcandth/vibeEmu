@@ -19,9 +19,9 @@ private inline fun requestFile(failed: (String) -> Unit, launch: () -> Unit) {
 }
 
 @Composable
-internal fun rememberOpenFile(failed: (String) -> Unit, receive: (Uri?) -> Unit): () -> Unit {
+internal fun rememberOpenFile(failed: (String) -> Unit, mime: String = "*/*", receive: (Uri?) -> Unit): () -> Unit {
     val launcher = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument(), receive)
-    return { requestFile(failed) { launcher.launch(arrayOf("*/*")) } }
+    return { requestFile(failed) { launcher.launch(arrayOf(mime)) } }
 }
 
 @Composable

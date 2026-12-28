@@ -4,9 +4,11 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.geometry.Size
 import com.example.vibeemua.Control.*
+import kotlin.math.abs
 import kotlin.math.round
 
 internal const val GRID_DP = 16f
+private val legacyTurboSize = Size(72f, 72f)
 
 /** The player's requested positions stay separate from the fitted ones.
  * Resizing a window or changing a cartridge must not write fitted values back. */
@@ -37,10 +39,9 @@ internal class LayoutCanvas(
     val width: Float, val height: Float, aspect: Float, style: TouchStyle,
 ) {
     private val base = TouchBoard(width, height, aspect, TouchStyle())
-    private val defaults = base.defaults.separate(base.game)
     val wide = base.wide
     val orientation = if (wide) "landscape" else "portrait"
-    private val bounds = Rect(0f, if (wide) 0f else 52f, width, height)
+    private val bounds = Rect(0f, 0f, width, height)
     // Older size presets could give the left rail a different width.
     // Preserve space for its menu and status without displacing the LCD.
     private val legacy = if (style.size == 100 && style.height == 0 && !style.mirror) base
@@ -48,8 +49,7 @@ internal class LayoutCanvas(
     val statusWidth = minOf(legacy.game.left, base.game.left)
     val menu = if (wide) centered(Offset(statusWidth / 2, 24f), Size(48f, 48f))
         else Rect(width - 56f, 2f, width - 8f, 50f)
-    private val reserved = if (!wide) emptyList() else
-        listOf(menu, Rect(0f, height - 52f, statusWidth, height))
+    private val defaults = base.defaults.separate(base.game) + (Pause to menu)
     private val dock = defaults.getValue(FastForward)
     private val automatic by lazy { fromBoard(base, TouchStyle()) }
     private val original by lazy { fromBoard(legacy, style) }
@@ -58,10 +58,10 @@ internal class LayoutCanvas(
     private fun fromBoard(board: TouchBoard, style: TouchStyle): LayoutScene {
         val positions = style.layout(wide)
         val buttons = board.arrange(positions)
-        val boxes = buttons.separate(board.game)
+        val boxes = buttons.separate(board.game) + (Pause to menu)
         val linked = positions[TouchGroup.Actions]?.pair?.let { it.linked && it != ActionPair.Default } == true
         val parts = boxes.mapValues { (key, box) ->
-            val inHeader = key == FastForward && !wide && box == dock
+            val inHeader = key == Pause || key == FastForward && !wide && box == dock
             spec(key, box, ControlSpec(Offset.Zero, opacity = if (key == Screen || inHeader) 100 else style.opacity,
                 group = if (linked && key.face) 1 else 0))
         }
@@ -69,21 +69,51 @@ internal class LayoutCanvas(
     }
 
     private fun baseSize(key: Control) = when {
-        key.quick -> Size(56f, 56f)
-        key.turbo -> Size(72f, 72f)
+        key.shortcut -> Size(56f, 56f)
+        key == Slow -> defaults.getValue(FastForward).size
+        key.turbo -> defaults.getValue(A).size
         else -> defaults.getValue(key.duplicate ?: key).size
     }
 
-    private fun spec(key: Control, box: Rect, old: ControlSpec) = old.copy(
-        center = Offset(box.center.x / width, box.center.y / height),
-        scale = scale(key, box).coerceIn(.1f, 500f),
-        inHeader = !wide && key == FastForward && box == dock,
-        heightRatio = if (key.menu) (box.height * baseSize(key).width) / (box.width * baseSize(key).height) else 1f,
-    )
+    private fun spec(key: Control, box: Rect, old: ControlSpec): ControlSpec {
+        val keepSize = old.legacyTurbo && abs(box.width - legacyTurboSize.width * (old.scale / 100)) < .01f
+        return old.copy(
+            center = Offset(box.center.x / width, box.center.y / height),
+            scale = if (keepSize) old.scale else scale(key, box).coerceIn(.1f, 500f),
+            legacyTurbo = keepSize,
+            inHeader = key == Pause && box == menu || !wide && key == FastForward && box == dock,
+            heightRatio = if (key.menu) (box.height * baseSize(key).width) / (box.width * baseSize(key).height) else 1f,
+        )
+    }
 
     fun scale(key: Control, box: Rect) = box.width * 100 / baseSize(key).width
 
-    fun isDocked(scene: LayoutScene) = !wide && scene.boxes[FastForward] == dock
+    // Status text and unlocks use empty space. They never reserve an invisible
+    // strip above the LCD or obscure a custom control.
+    fun statusBox(scene: LayoutScene): Rect? {
+        val depth = 52f
+        if (height < depth) return null
+        val boxes = scene.boxes.values.sortedBy { it.left }
+        val edges = if (wide) listOf(height - depth, 0f) else listOf(0f, height - depth)
+        val candidates = edges + boxes.flatMap { listOf(it.bottom, it.top - depth) }
+        var fallback: Rect? = null
+        for (y in candidates.distinct()) {
+            if (y < 0f || y > height - depth) continue
+            var x = 0f
+            val gaps = buildList {
+                for (b in boxes) {
+                    if (b.bottom <= y + .01f || b.top >= y + depth - .01f) continue
+                    if (b.left > x) add(Rect(x, y, b.left, y + depth))
+                    x = maxOf(x, b.right)
+                }
+                if (x < width) add(Rect(x, y, width, y + depth))
+            }
+            val gap = gaps.maxByOrNull { it.width } ?: continue
+            if (gap.width >= if (wide) 86f else minOf(width * .5f, 188f)) return gap
+            if (gap.width > (fallback?.width ?: 48f)) fallback = gap
+        }
+        return fallback
+    }
 
     fun showSpeaker(layout: PadLayout?) = !wide && when (layout) {
         null -> !hasPositions && legacy.speaker
@@ -91,7 +121,7 @@ internal class LayoutCanvas(
     }
 
     private fun place(key: Control, requested: Rect, fixed: ControlBoxes, overlay: Boolean): Rect? {
-        val shift = closestShift(mapOf(key to requested), fixed, bounds, reserved, overlay)
+        val shift = closestShift(mapOf(key to requested), fixed, bounds, overlay)
         return shift?.let { requested.translate(it) }
     }
 
@@ -112,24 +142,28 @@ internal class LayoutCanvas(
         return result
     }
 
-    fun resolve(record: PadLayout?): LayoutScene {
-        if (record == null) return original
-        if (record.parts.isEmpty()) return automatic
+    fun resolve(saved: PadLayout?): LayoutScene {
+        if (saved == null) return original
+        if (saved.parts.isEmpty()) return automatic
+        // The pause button was implicit before it became movable. Supply its
+        // old position in memory without rewriting the stored layout.
+        val record = if (Pause in saved.parts) saved else
+            saved.copy(parts = saved.parts + (Pause to spec(Pause, menu, ControlSpec(Offset.Zero))))
         val wanted = record.parts.mapValues { (key, value) ->
-            val size = baseSize(key) * (value.scale / 100)
+            if (key == Pause && value.inHeader) return@mapValues menu
+            if (!wide && key == FastForward && value.inHeader) return@mapValues dock
+            val size = (if (value.legacyTurbo) legacyTurboSize else baseSize(key)) * (value.scale / 100)
             centered(Offset(width * value.center.x, height * value.center.y), Size(size.width, size.height * value.heightRatio))
         }
         // A saved layout often needs no changes. In a narrower window place
         // the LCD first, then the largest controls, breaking ties by stable ID.
-        val order = wanted.keys.sortedWith(compareByDescending<Control> { it == Screen }
+        val order = wanted.keys.sortedWith(compareByDescending<Control> { it == Pause }
+            .thenByDescending { !wide && it == FastForward && record.parts.getValue(it).inHeader }
+            .thenByDescending { it == Screen }
             .thenByDescending { wanted.getValue(it).width * wanted.getValue(it).height }.thenBy { it.id })
         val boxes = mutableMapOf<Control, Rect>()
         for (key in order) {
             val box = wanted.getValue(key)
-            if (!wide && key == FastForward && record.parts.getValue(key).inHeader) {
-                boxes[key] = dock
-                continue
-            }
             val minimum = minOf(1f, 36f / box.size.minDimension)
             boxes[key] = fit(key, box, boxes, record.overlay, minimum) ?: return compact(record)
         }
@@ -156,7 +190,7 @@ internal class LayoutCanvas(
     // enable overlay. Divide the space beside/below the LCD into equal cells.
     private fun tiled(record: PadLayout): LayoutScene {
         val lcd = base.game
-        val boxes = mutableMapOf(Screen to lcd)
+        val boxes = mutableMapOf(Screen to lcd, Pause to menu)
         if (!wide && record.parts[FastForward]?.inHeader == true) boxes[FastForward] = dock
         val keys = Control.entries.filter { it in record.parts && it !in boxes }
         val areas = if (wide) base.regions else listOf(Rect(0f, lcd.bottom, width, height))
@@ -195,12 +229,10 @@ internal class LayoutCanvas(
 
     fun move(scene: LayoutScene, keys: Set<Control>, primary: Control, target: Offset, snap: Boolean): PadLayout {
         val anchor = scene.boxes[primary]?.center ?: return scene.layout
-        if (!wide && primary == FastForward && keys.size == 1 && target.y < 52f)
-            return update(scene, mapOf(FastForward to dock))
         val point = if (!snap) target else
             Offset(round(target.x / GRID_DP) * GRID_DP, round(target.y / GRID_DP) * GRID_DP)
         val selected = scene.boxes.filterKeys { it in keys }
-        val shift = closestShift(selected, scene.boxes - keys, bounds, reserved, scene.layout.overlay, point - anchor)
+        val shift = closestShift(selected, scene.boxes - keys, bounds, scene.layout.overlay, point - anchor)
             ?: return scene.layout
         return update(scene, selected.mapValues { it.value.translate(shift) })
     }
@@ -230,7 +262,7 @@ internal class LayoutCanvas(
             val boxes = selected.mapValues { (_, box) ->
                 centered(center + (box.center - center) * by, box.size * by)
             }
-            val shift = closestShift(boxes, fixed, bounds, reserved, scene.layout.overlay) ?: return null
+            val shift = closestShift(boxes, fixed, bounds, scene.layout.overlay) ?: return null
             return boxes.mapValues { it.value.translate(shift) }
         }
         sized(factor)?.let { return update(scene, it) }
@@ -259,7 +291,6 @@ internal class LayoutCanvas(
                 Offset(action.center.x, action.bottom + size.height / 2 + 6f)
             }
         }
-        if (!wide && key == FastForward) return update(scene, mapOf(key to dock))
         val box = fit(key, centered(anchor, size), scene.boxes, scene.layout.overlay,
             minOf(1f, 44f / size.minDimension)) ?: return null
         return update(scene, mapOf(key to box))

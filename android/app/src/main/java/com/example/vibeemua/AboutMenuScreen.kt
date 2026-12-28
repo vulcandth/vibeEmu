@@ -1,5 +1,7 @@
 package com.example.vibeemua
 
+import android.content.ClipData
+import android.content.ClipboardManager
 import androidx.compose.foundation.*
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.text.selection.SelectionContainer
@@ -8,7 +10,9 @@ import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.unit.dp
 
 @Composable
@@ -17,9 +21,32 @@ internal fun AboutMenuScreen(
     notify: (String) -> Unit,
     androidLicenses: () -> Unit,
     notices: () -> Unit,
+    troubleshooting: () -> String?,
     updates: AndroidUpdates? = null,
 ) {
     val visit = browserLink(notify)
+    val context = LocalContext.current
+    var report by rememberSaveable { mutableStateOf<String?>(null) }
+    report?.let { preview ->
+        AlertDialog(
+            onDismissRequest = { report = null },
+            title = { Text("Troubleshooting") },
+            text = {
+                SelectionContainer {
+                    Text(preview, Modifier.verticalScroll(rememberScrollState()), fontFamily = FontFamily.Monospace)
+                }
+            },
+            confirmButton = {
+                TextButton(onClick = {
+                    val clip = ClipData.newPlainText("vibeEmu", preview)
+                    context.getSystemService(ClipboardManager::class.java).setPrimaryClip(clip)
+                    report = null
+                    if (android.os.Build.VERSION.SDK_INT < 33) notify("Copied")
+                }) { Text("Copy") }
+            },
+            dismissButton = { TextButton(onClick = { report = null }) { Text("Cancel") } },
+        )
+    }
     var expanded by rememberSaveable { mutableStateOf(false) }
     Page("Help and about", back) {
         Column(Modifier.verticalScroll(rememberScrollState()).padding(16.dp),
@@ -55,16 +82,21 @@ internal fun AboutMenuScreen(
             Panel {
                 ItemRow("Library", detail = "Tap Add game or open a .gb or .gbc file in your file manager. Manage saves in Game details.")
                 ItemRow("Controls", detail = "Adjust the layout and test buttons in Settings → Controls.")
-                ItemRow("Fast-forward", detail = "Tap to toggle or hold for a burst.")
+                ItemRow("Speed buttons", detail = "Tap Fast-forward or Slow down to toggle. Hold either button for a temporary change.")
                 ItemRow("Pause", detail = "Press Back to pause. Choose Resume in the library to pick up where you left off.")
                 ItemRow("In-game saves", detail = "Use the game’s Save command before exporting a .sav file from Game details.")
-                ItemRow("Printing", detail = "Turn on Game Boy Printer in Print gallery, then print from the game. In the demo ROM, press A.")
+                ItemRow("Library backup", detail = "Open ⋮ beside Library to back up or restore progress. Keep your ROMs separately.")
+                ItemRow("Printing", detail = "Turn on Game Boy Printer in Print gallery, then print from the game. In Cloudrise, press A at the title, in free flight or after a win.")
             }
             SectionTitle("Community")
             Panel {
                 PageLink("vibeEmu website") { visit("https://vulcandth.github.io/vibeEmu/") }
                 PageLink("Join the Discord") { visit("https://discord.gg/nPUXg3PdcX") }
                 PageLink("Source code on GitHub") { visit("https://github.com/vulcandth/vibeEmu") }
+                PageLink("Copy troubleshooting info…") {
+                    report = troubleshooting()
+                    if (report == null) notify("Could not read system information.")
+                }
                 PageLink("Report a problem") { visit("https://github.com/vulcandth/vibeEmu/issues") }
             }
             SectionTitle("Offline licenses")

@@ -4,6 +4,29 @@ import org.junit.Assert.*
 import org.junit.Test
 
 class PlayerOptionsTest {
+    @Test fun libraryPreviewUsesTheSampleCartridgesBorderBeforeOpeningAGame() {
+        val options = AppOptions(integerScale = true)
+        for (mode in EmulationMode.entries) {
+            val sample = options.copy(emulationMode = mode, showSgbBorder = true)
+            val expected = when (mode) {
+                EmulationMode.Auto, EmulationMode.AutoPreferCgb, EmulationMode.ForceDmg,
+                EmulationMode.ForceMgb, EmulationMode.ForceCgb, EmulationMode.ForceAgb0,
+                EmulationMode.ForceAgb -> FrameSize(160, 144)
+                else -> FrameSize(256, 224)
+            }
+            assertEquals(mode.label, expected, sample.sampleFrame())
+            assertEquals(FrameSize(160, 144), sample.copy(showSgbBorder = false).sampleFrame())
+        }
+    }
+
+    @Test fun temporarySlowMotionHalvesTheChosenRateWithoutOverwritingIt() {
+        val options = AppOptions(speedPercent = 150, fastForward = 0)
+        assertEquals(75, options.playbackSpeed(boost = false, slow = true))
+        assertEquals(0, options.playbackSpeed(boost = true, slow = true))
+        assertEquals(150, options.playbackSpeed(boost = false, slow = false))
+        assertEquals(1, options.copy(speedPercent = 1).playbackSpeed(boost = false, slow = true))
+    }
+
     @Test fun revisionsUseTheHistoricalAndroidDefaultsAndStableLabels() {
         val defaults = AppOptions().revisions
         assertEquals(HardwareRevisions(3, 5), defaults)

@@ -22,9 +22,9 @@ import kotlinx.coroutines.launch
 
 @Composable
 internal fun TouchInput.Buttons(
-    scene: LayoutScene, style: TouchStyle, enabled: Boolean, docked: Boolean,
+    scene: LayoutScene, style: TouchStyle, enabled: Boolean, onPause: () -> Unit,
     boost: Boolean, onBoost: (Boolean) -> Unit, quickSave: Boolean, quickLoad: Boolean,
-    onQuick: (Control) -> Unit,
+    onShortcut: (Control) -> Unit,
 ) {
     DisposableEffect(this, enabled, scene) { onDispose { release() } }
     val face = remember(scene) { scene.boxes.filterKeys { it.face } }
@@ -36,10 +36,21 @@ internal fun TouchInput.Buttons(
         val at = Modifier.atBounds(box).alpha(spec.opacity / 100f)
         when {
             key == Control.DPad -> TouchDPad(style, directions, { directions = it }, at, enabled)
-            key == Control.FastForward && !docked -> SpeedButton(boost, onBoost, at, enabled)
+            key == Control.Pause -> PauseButton(onPause, at)
+            key == Control.FastForward -> SpeedButton(boost, { active ->
+                if (active) slow = false
+                onBoost(active)
+            }, at, enabled)
+            key == Control.Slow -> SpeedButton(slow && !boost, { active ->
+                if (active) onBoost(false)
+                slow = active
+            }, at, enabled, slowMotion = true)
             key.turbo -> TurboKey(key, spec, at, enabled, style.haptics)
-            key.quick -> QuickKey(key, at, enabled && if (key == Control.QuickSave) quickSave else quickLoad,
-                style.haptics, onQuick)
+            key.shortcut -> ShortcutKey(key, at, enabled && when (key) {
+                Control.QuickSave -> quickSave
+                Control.QuickLoad -> quickLoad
+                else -> true
+            }, style.haptics, onShortcut)
         }
     }
 }
@@ -142,7 +153,7 @@ private fun TouchInput.TurboKey(key: Control, spec: ControlSpec, modifier: Modif
 }
 
 @Composable
-private fun QuickKey(key: Control, modifier: Modifier, enabled: Boolean, haptics: Boolean, onQuick: (Control) -> Unit) {
+private fun ShortcutKey(key: Control, modifier: Modifier, enabled: Boolean, haptics: Boolean, onShortcut: (Control) -> Unit) {
     val view = LocalView.current
     val source = remember { MutableInteractionSource() }
     val down by source.collectIsPressedAsState()
@@ -150,6 +161,6 @@ private fun QuickKey(key: Control, modifier: Modifier, enabled: Boolean, haptics
         .semantics { contentDescription = key.label }
         .clickable(source, indication = null, enabled = enabled, role = Role.Button) {
             if (haptics) view.performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP)
-            onQuick(key)
+            onShortcut(key)
         })
 }

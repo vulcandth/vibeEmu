@@ -43,9 +43,14 @@ data class FrameSize(val width: Int, val height: Int) {
     val aspect: Float get() = width.toFloat() / height
     companion object {
         const val MAX_PIXELS = 256 * 224
+        internal val LCD = FrameSize(160, 144)
+        internal val BORDERED = FrameSize(256, 224)
         fun fromPacked(value: Int): FrameSize? {
-            val size = FrameSize(value ushr 16, value and 0xffff)
-            return size.takeIf { it == FrameSize(160, 144) || it == FrameSize(256, 224) }
+            return when (value) {
+                (LCD.width shl 16) or LCD.height -> LCD
+                (BORDERED.width shl 16) or BORDERED.height -> BORDERED
+                else -> null
+            }
         }
     }
 }
@@ -75,6 +80,7 @@ class NativeBridge {
     external fun setPlayerInput(handle: Long, player: Int, state: Int)
     external fun setShowBorder(handle: Long, show: Boolean)
     external fun clockHz(handle: Long): Int
+    external fun troubleshooting(handle: Long, version: String, api: Int): String?
     external fun sgbHost(handle: Long): Boolean
     external fun reset(handle: Long)
     external fun drainAudio(handle: Long, buffer: ShortArray): Int
@@ -290,6 +296,10 @@ class Emulator(private val native: NativeBridge = NativeBridge()) {
             if (!isReady() || isPaused()) return 0
             return native.drainAudio(handle, buffer)
         }
+    }
+
+    internal fun troubleshooting(): String? = synchronized(nativeLock) {
+        native.troubleshooting(if (romLoaded) handle else 0L, BuildConfig.VERSION_NAME, android.os.Build.VERSION.SDK_INT)
     }
 
     fun saveRam(): Boolean = synchronized(nativeLock) {

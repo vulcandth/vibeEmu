@@ -2,6 +2,7 @@ package com.example.vibeemua
 
 import androidx.compose.ui.geometry.Offset
 import com.example.vibeemua.Control.*
+import kotlin.math.roundToInt
 import org.junit.Assert.*
 import org.junit.Test
 
@@ -15,16 +16,93 @@ class LayoutCanvasTest {
         assertTrue("Expected $expected, got $actual", (actual - expected).getDistance() < .02f)
     }
 
+    @Test fun previewMatchesThePlayerInPhysicalPixelsAfterResizingAndRotating() {
+        for (frame in listOf(FrameSize(160, 144), FrameSize(256, 224))) {
+            for ((w, h) in listOf(411f to 914f, 914f to 411f, 640f to 240f)) {
+                val canvas = LayoutCanvas(w, h, frame.aspect, TouchStyle())
+                val start = canvas.resolve(null)
+                for (percent in listOf(42, 71, 89, 100, 122)) {
+                    val layout = canvas.resize(start, setOf(Screen), Screen, percent)
+                    val screen = canvas.resolve(layout).game
+                    for (density in listOf(1f, 1.75f, 2.625f, 3f)) {
+                        val width = (screen.width * density).roundToInt()
+                        val height = (screen.height * density).roundToInt()
+                        val preview = LayoutLcd(frame, width, height, integer = true)
+                        val n = minOf(width / frame.width, height / frame.height)
+                        if (n == 0) {
+                            assertEquals("Fit", preview.scaleLabel)
+                            assertEquals(frame.fit(width, height, false), preview.content)
+                        } else {
+                            assertEquals("${n}×", preview.scaleLabel)
+                            val dw = n * frame.width
+                            val dh = n * frame.height
+                            assertEquals(DisplayBounds((width - dw) / 2, (height - dh) / 2, dw, dh), preview.content)
+                        }
+                        assertNull(LayoutLcd(frame, width, height, integer = false).scaleLabel)
+                    }
+                }
+            }
+        }
+    }
+
+    @Test fun pauseMovesToBothScreenEdgesAndCannotBeRemoved() {
+        for ((width, height) in listOf(411f to 914f, 896f to 448f)) {
+            val canvas = LayoutCanvas(width, height, aspect, TouchStyle())
+            val legacy = PadLayout(mapOf(Screen to ControlSpec(Offset(.5f, .5f), 50f)))
+            val scene = canvas.resolve(legacy)
+            assertFalse(Pause in legacy.parts)
+            assertEquals(canvas.menu, scene.boxes[Pause])
+            assertEquals(scene.layout, scene.layout.without(setOf(Pause)))
+            for (y in listOf(0f, height)) {
+                val moved = canvas.resolve(canvas.move(scene, setOf(Pause), Pause, Offset(width / 2, y), false))
+                near(Offset(width / 2, if (y == 0f) 24f else height - 24f), moved.boxes.getValue(Pause).center)
+                check(canvas, moved)
+                val resized = canvas.resolve(canvas.resize(moved, setOf(Pause), Pause, 140))
+                assertEquals(67.2f, resized.boxes.getValue(Pause).width, .02f)
+            }
+            for (y in listOf(scene.game.top, scene.game.bottom)) {
+                val result = canvas.resolve(canvas.move(scene, setOf(Pause), Pause, Offset(width / 2, y), false))
+                val box = result.boxes.getValue(Pause)
+                assertEquals(y, if (y == scene.game.top) box.bottom else box.top, .02f)
+            }
+        }
+    }
+
+    @Test fun matchingFaceAndTurboSizesAndPreservedLegacyScale() {
+        for (canvas in listOf(phone, LayoutCanvas(896f, 448f, aspect, TouchStyle()))) {
+            val start = canvas.resolve(null)
+            for ((key, regular) in listOf(TurboA to A, TurboB to B)) {
+                val layout = PadLayout(mapOf(
+                    Screen to ControlSpec(Offset(.50f, .5f), 34f),
+                    key to ControlSpec(Offset(.75f, .75f)),
+                ))
+                val face = start.boxes.getValue(regular)
+                val same = canvas.resolve(layout).boxes.getValue(key)
+                assertEquals(face.width, same.width, .01f)
+                assertEquals(face.height, same.height, .01f)
+                val legacy = layout.change(setOf(key)) { it.copy(scale = 120f, legacyTurbo = true) }
+                val old = canvas.resolve(legacy)
+                assertEquals(86.4f, old.boxes.getValue(key).width, .01f)
+                val moved = canvas.move(old, setOf(key), key, Offset(canvas.width * .7f, 60f), false)
+                assertTrue(moved.parts.getValue(key).legacyTurbo)
+                val reset = canvas.resize(old, setOf(key), key, 100)
+                assertEquals(face.width, canvas.resolve(reset).boxes.getValue(key).width, .01f)
+                assertFalse(reset.parts.getValue(key).legacyTurbo)
+            }
+        }
+    }
+
     private fun check(canvas: LayoutCanvas, scene: LayoutScene, frame: Float = aspect) {
         val boxes = scene.boxes
+        assertTrue(Pause in boxes)
+        val status = canvas.statusBox(scene)
         assertEquals(scene.layout.parts.keys, boxes.keys)
         assertEquals(frame, scene.game.width / scene.game.height, .001f)
         for ((key, box) in boxes) {
             val caption = "$key $box in ${canvas.width} × ${canvas.height}"
             assertTrue(caption, box.width > 0f && box.height > 0f && box.left >= -.01f && box.top >= -.01f)
             assertTrue(caption, box.right <= canvas.width + .01f && box.bottom <= canvas.height + .01f)
-            assertFalse("$caption covers the menu", box.deflate(.01f).overlaps(canvas.menu))
-            if (!canvas.wide && !(key == FastForward && canvas.isDocked(scene))) assertTrue(caption, box.top >= 51.99f)
+            if (status != null) assertFalse("$caption covers status", box.deflate(.02f).overlaps(status))
             for ((other, that) in boxes) {
                 if (key == other || scene.layout.overlay && (key == Screen || other == Screen)) continue
                 if (key.face && other.face) {
@@ -96,23 +174,24 @@ class LayoutCanvasTest {
         near(Offset(176f, 304f), lcd.game.center)
         val inFront = phone.resolve(phone.move(lcd, setOf(FastForward), FastForward, lcd.game.center, false))
         check(phone, inFront)
-        assertFalse(phone.isDocked(inFront))
+        assertNotEquals(start.boxes[FastForward], inFront.boxes[FastForward])
         val overlapping = phone.resolve(phone.move(inFront.copy(layout = inFront.layout.copy(overlay = true)),
             setOf(FastForward), FastForward, lcd.game.center, false))
         near(lcd.game.center, overlapping.boxes.getValue(FastForward).center)
         check(phone, phone.resolve(overlapping.layout.copy(overlay = false)))
-        assertTrue(phone.isDocked(phone.resolve(phone.move(overlapping, setOf(FastForward), FastForward, Offset.Zero, false))))
+        val top = phone.resolve(phone.move(overlapping, setOf(FastForward), FastForward, Offset.Zero, false))
+        near(Offset.Zero, top.boxes.getValue(FastForward).topLeft)
     }
 
     @Test fun resizingAPortraitWindowDoesNotChangeTheChosenFastForwardLocation() {
         val original = phone.resolve(null)
         val tall = LayoutCanvas(520f, 2112f, aspect, TouchStyle())
-        assertTrue(tall.isDocked(tall.resolve(original.layout)))
+        assertEquals(tall.resolve(null).boxes[FastForward], tall.resolve(original.layout).boxes[FastForward])
         val small = LayoutCanvas(300f, 380f, aspect, TouchStyle())
         val over = original.copy(layout = original.layout.copy(overlay = true))
         val undocked = phone.move(over, setOf(FastForward), FastForward, Offset(215f, 95f), false)
         val fitted = small.resolve(undocked)
-        assertFalse(small.isDocked(fitted))
+        assertNotEquals(small.resolve(null).boxes[FastForward], fitted.boxes[FastForward])
         check(small, fitted)
         near(Offset(215f, 95f), phone.resolve(undocked).boxes.getValue(FastForward).center)
     }

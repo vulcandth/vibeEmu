@@ -47,7 +47,6 @@ internal fun PaletteSettings(palette: DmgPalette, change: (DmgPalette) -> Unit) 
             }
         }
     }
-    Note("Games with Game Boy Color or Super Game Boy palettes keep their own colors.")
     if (editing) PaletteEditor(colors, { editing = false }) {
         change(DmgPalette(PaletteChoice.Custom, it.toList()))
         editing = false

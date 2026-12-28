@@ -22,7 +22,7 @@ import androidx.compose.ui.unit.dp
 import com.example.vibeemua.ui.theme.*
 
 @Composable
-internal fun LayoutStage(canvas: LayoutCanvas, scene: LayoutScene, edits: LayoutHistory, snap: Boolean,
+internal fun LayoutStage(canvas: LayoutCanvas, scene: LayoutScene, edits: LayoutHistory, snap: Boolean, lcd: LayoutLcd,
                          modifier: Modifier) {
     BoxWithConstraints(modifier.padding(8.dp), contentAlignment = Alignment.Center) {
         val zoom = minOf(maxWidth.value / canvas.width, maxHeight.value / canvas.height)
@@ -37,14 +37,7 @@ internal fun LayoutStage(canvas: LayoutCanvas, scene: LayoutScene, edits: Layout
             if (!canvas.wide) {
                 Box(Modifier.atBounds(game.inflate(7f * zoom)).background(Bezel, RoundedCornerShape(7.dp)))
             }
-            LayoutImage(Modifier.atBounds(game))
-            Canvas(Modifier.atBounds(canvas.menu.scaled())) {
-                val u = size.minDimension / 48
-                drawCircle(Paper.copy(alpha = .10f), 17 * u)
-                for (x in listOf(19f, 26f)) {
-                    drawRoundRect(Paper.copy(alpha = .65f), Offset(x * u, 17 * u), Size(3 * u, 14 * u), CornerRadius(u))
-                }
-            }
+            LayoutImage(Modifier.atBounds(game), lcd)
             if (snap) Canvas(Modifier.fillMaxSize()) {
                 val step = GRID_DP.dp.toPx() * zoom
                 val dot = .95.dp.toPx()
@@ -87,11 +80,7 @@ private fun MoveTarget(
     fun nudge(delta: Offset) {
         val selected = edits.select(scene.layout, control)
         val origin = scene.boxes.getValue(control).center
-        val step = when {
-            control == Control.FastForward && canvas.isDocked(scene) && delta.y > 0f -> 52f
-            snap -> GRID_DP
-            else -> 1f
-        }
+        val step = if (snap) GRID_DP else 1f
         val next = canvas.move(scene, selected, control, origin + delta * step, snap)
         if (next != scene.layout) edits.commit(next, selected)
     }

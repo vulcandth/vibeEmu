@@ -44,6 +44,25 @@ pub fn model_label(model: Model) -> String {
     }
 }
 
+/// Build the text previewed and copied by both players. Pass the packaged
+/// app version and a renderer name, never a device name or a GPU driver dump.
+/// The machine contributes only its actual model, even in automatic mode.
+pub fn troubleshooting(version: &str, renderer: &str, model: Option<Model>) -> String {
+    use std::env::consts::{ARCH, OS};
+    let platform = match OS {
+        "android" => "Android",
+        "macos" => "macOS",
+        "windows" => "Windows",
+        "linux" => "Linux",
+        other => other,
+    };
+    let model = model.map_or_else(|| "No game loaded".to_owned(), model_label);
+    let core = vibe_emu_core::VERSION;
+    format!(
+        "vibeEmu {version}\nvibe-emu-core {core}\n{platform} ({ARCH})\nRenderer: {renderer}\nModel: {model}"
+    )
+}
+
 /// Revisions for the two console families with selectable hardware timing.
 /// Android historically used the core defaults (DMG-C and CGB-E). The desktop
 /// passes its saved indices, including its own default DMG-B.
@@ -177,6 +196,21 @@ impl EmulationMode {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn report_only_identifies_the_build_renderer_and_model() {
+        let report = troubleshooting("0.0.1-preview.6", "OpenGL", Some(Model::Sgb2));
+        let lines: Vec<_> = report.lines().collect();
+        assert_eq!(lines.len(), 5);
+        assert_eq!(lines[0], "vibeEmu 0.0.1-preview.6");
+        assert_eq!(
+            lines[1],
+            format!("vibe-emu-core {}", vibe_emu_core::VERSION)
+        );
+        assert!(lines[2].ends_with(&format!("({})", std::env::consts::ARCH)));
+        assert_eq!(&lines[3..], ["Renderer: OpenGL", "Model: SGB2"]);
+        assert!(troubleshooting("0.0.1", "Canvas", None).ends_with("No game loaded"));
+    }
 
     fn cartridge(cgb: bool, sgb: bool, licensee: u8) -> Cartridge {
         let mut rom = vec![0; 0x8000];

@@ -28,12 +28,12 @@ internal class LayoutHistory(initial: PadLayout?) {
         val selected = selection(layout)
         val group = layout.members(key)
         val keys = when {
-            !multiple || key == Control.Screen || Control.Screen in selected -> group
+            !multiple || key.required || selected.any { it.required } -> group
             toggle && key in selected && selected.size > group.size -> selected - group
             else -> selected + group
         }
         current = current.copy(keys = keys)
-        if (key == Control.Screen) multiple = false
+        if (key.required) multiple = false
         return keys
     }
 

@@ -18,6 +18,17 @@ internal data class LibraryGame(
     val hasSession: Boolean = false,
     val hasStates: Boolean = false,
     val currentDemo: Boolean = false,
+    val artRevision: Long? = null,
+)
+
+internal fun GameInstancesRepository.libraryEntry(game: GameInstance) = LibraryGame(
+    game,
+    hasSave = savFile(game.id).isFile,
+    hasBackup = backupFile(game.id).isFile,
+    hasSession = lastSession(game.id).present,
+    hasStates = stateDirectory(game.id).isDirectory,
+    currentDemo = isCurrentDemo(game),
+    artRevision = boxArt(game.id).takeIf { it.isFile }?.lastModified(),
 )
 
 internal enum class LibraryOrder(val title: String) {
@@ -65,6 +76,59 @@ internal class LibraryModel(application: Application) : AndroidViewModel(applica
     var incoming by mutableStateOf<ViewRom?>(null)
         private set
 
+    var restore by mutableStateOf<ProgressRestore?>(null)
+        private set
+
+    fun backUpProgress(uri: Uri, touch: TouchStyle) = work {
+        withContext(Dispatchers.IO) {
+            context.contentResolver.openOutputStream(uri, "wt")?.use {
+                repository.writeProgress(context.filesDir, touch, it)
+            } ?: error("Cannot write the backup.")
+        }
+        message = "Progress backed up. Keep your ROMs separately."
+    }
+
+    fun previewProgress(uri: Uri) = work(failed = {
+        error = if (it is IllegalStateException) it.message else "Cannot read this progress backup."
+    }) {
+        var next: ProgressRestore? = null
+        try {
+            withContext(Dispatchers.IO) {
+                next = context.openDocument(uri).use { ProgressRestore.prepare(context, repository, it) }
+            }
+            restore?.close()
+            restore = next
+        } finally {
+            if (restore !== next) next?.close()
+        }
+    }
+
+    fun locateRom(digest: String, uri: Uri) = work {
+        val pending = restore ?: return@work
+        restore = withContext(Dispatchers.IO) {
+            context.openDocument(uri).use { pending.attach(digest, it) }
+        }
+    }
+
+    fun cancelPreview() {
+        val pending = restore ?: return
+        restore = null
+        viewModelScope.launch(Dispatchers.IO) { pending.close() }
+    }
+
+    fun restoreProgress(chosen: Set<String>, prints: Boolean, applyControls: ((TouchStyle) -> Unit)?) = work {
+        val pending = restore ?: return@work
+        withContext(Dispatchers.IO) { repository.restore(pending, chosen, prints) }
+        cancelPreview()
+        applyControls?.invoke(pending.progress.touch)
+        games = withContext(Dispatchers.IO) { entries() }
+        message = when (chosen.size) {
+            0 -> "Backup restored."
+            1 -> "Restored one playthrough."
+            else -> "Restored ${chosen.size} playthroughs."
+        }
+    }
+
     private fun work(
         failed: (Exception) -> Unit = { error = it.message ?: "The file operation failed. Please try again." },
         block: suspend () -> Unit,
@@ -94,6 +158,7 @@ internal class LibraryModel(application: Application) : AndroidViewModel(applica
 
     override fun onCleared() {
         dismissRom()
+        restore?.close()
         super.onCleared()
     }
 
@@ -138,11 +203,7 @@ internal class LibraryModel(application: Application) : AndroidViewModel(applica
 
     fun refresh() = update()
 
-    private fun entries() = repository.list().map { game ->
-        LibraryGame(game, repository.savFile(game.id).isFile, repository.backupFile(game.id).isFile,
-            repository.lastSession(game.id).present, repository.stateDirectory(game.id).isDirectory,
-            currentDemo = repository.isCurrentDemo(game))
-    }
+    private fun entries() = repository.list().map(repository::libraryEntry)
 
     private fun update(notice: String? = null, change: GameInstancesRepository.() -> Unit = {}) = work {
         games = withContext(Dispatchers.IO) {
@@ -154,6 +215,7 @@ internal class LibraryModel(application: Application) : AndroidViewModel(applica
 
     fun runDemo() = work { play = withContext(Dispatchers.IO) { repository.demo() } }
     fun favorite(game: GameInstance) = update { toggleFavorite(game.id) }
+    fun changeArt(id: String, uri: Uri?) = update { setBoxArt(id, uri) }
     fun export(id: String, uri: Uri) = update("In-game save exported.") { exportSavToUri(id, uri) }
 
     fun picked(action: LibraryAction, gameId: String?, uri: Uri) = work {

@@ -33,7 +33,7 @@ internal fun ControlSettings(options: AppOptions, update: (AppOptions) -> Unit, 
         PageLink("Edit layout") { editing = true }
     }
     DirectionSettings(touch, ::change)
-    if (editing) LayoutEditor(touch, frame, options.immersive, ::change) { editing = false }
+    if (editing) LayoutEditor(options, frame, ::change) { editing = false }
     SectionTitle("Physical controls")
     Panel {
         PageLink("Gamepad buttons") { mapping = true }
@@ -47,7 +47,7 @@ internal fun ControlSettings(options: AppOptions, update: (AppOptions) -> Unit, 
     } else {
         Panel { connected.forEach { (index, name) -> ItemRow("Player ${index + 1}", detail = name) } }
     }
-    Note("Super Game Boy supports four gamepads. Touch and keyboard control player 1.")
+    if (connected.size > 1) Note("Touch and keyboard control player 1.")
 }
 
 @Composable

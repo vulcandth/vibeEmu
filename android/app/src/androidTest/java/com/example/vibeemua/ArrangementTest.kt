@@ -131,6 +131,26 @@ class ArrangementTest {
         b.assert(hasStateDescription("Released"))
     }
 
+    @Test fun resizingTheScreenPreservesIntegerScalingAndShowsTheEffectiveScale() {
+        options = options.copy(integerScale = true)
+        enter()
+        target(Screen).performClick()
+        slider("Size", 71)
+        tool("Test layout")
+        val screen = ui.onNode(hasTestTag("portrait-game") or hasTestTag("landscape-game"))
+            .fetchSemanticsNode().size
+        val n = minOf(screen.width / 160, screen.height / 144)
+        val label = if (n > 0) "${n}×" else "Fit"
+        ui.onNodeWithText("Done testing").performClick()
+        ui.onNodeWithText("Selected · $label").assertExists()
+        ui.captureGallery("integer-scaling")
+        tool("Apply")
+        ui.runOnIdle {
+            assertTrue(options.integerScale)
+            assertEquals(71f, saved().parts.getValue(Screen).scale, .02f)
+        }
+    }
+
     @Test fun screenSizeStartSelectAndGridAreIndependent() {
         enter()
         val original = position(Screen)
@@ -158,7 +178,9 @@ class ArrangementTest {
         add(TurboA)
         tap("Turbo")
         slider("Presses per second", 12)
-        tap("Tap to toggle")
+        ui.onNodeWithText("Hold for turbo").assertIsSelected()
+        tap("Tap to toggle turbo")
+        ui.onNodeWithText("Tap to toggle turbo").assertIsSelected()
         ui.onNodeWithText("Done").performClick()
         tool("Test layout")
         ui.onNodeWithContentDescription("Turbo A").performTouchInput { click() }.assert(hasStateDescription("On"))
@@ -185,6 +207,27 @@ class ArrangementTest {
         tool("Cancel")
         ui.onNodeWithText("Discard").performClick()
         ui.runOnIdle { assertTrue(TurboA in saved().parts) }
+    }
+
+    @Test fun selectPauseAndDuplicateOnlyTheSelectedAction() {
+        enter()
+        target(Pause).performClick()
+        target(Pause).assertIsSelected()
+        ui.onNodeWithContentDescription("Remove").assertDoesNotExist()
+        slider("Opacity", 75)
+        tool("Add button")
+        ui.onNodeWithText("Second A").assertDoesNotExist()
+        ui.onNodeWithText("Slow down").assertExists()
+        ui.onNodeWithText("Cancel").performClick()
+        target(A).performClick()
+        tool("Layout options")
+        ui.onNodeWithText("Duplicate A").performClick()
+        target(ExtraA).assertIsSelected()
+        tool("Apply")
+        ui.runOnIdle {
+            assertEquals(75, saved().parts.getValue(Pause).opacity)
+            assertTrue(ExtraA in saved().parts)
+        }
     }
 
     @Test fun restoreJustThisOrientationAndRemoveOrRestoreFastForward() {
