@@ -235,7 +235,15 @@ pub fn status_panel(ui: &mut Ui, draw: impl FnOnce(&mut Ui)) {
         .show_separator_line(false)
         .frame(egui::Frame::NONE.fill(ui.visuals().panel_fill))
         .exact_size(BAR)
-        .show(ui, draw);
+        .show(ui, |ui| {
+            // A 2× player can be narrower than 24 em with the Mac type
+            // scale. Use the small system size for this bar alone.
+            if width_in_ems(ui, ui.available_width()) < 24.0 {
+                let small = TextStyle::Small.resolve(ui.style()).size;
+                typography(ui.style_mut(), small);
+            }
+            draw(ui);
+        });
 }
 
 pub fn fit(area: egui::Vec2, (width, height): (usize, usize), integer: bool) -> f32 {

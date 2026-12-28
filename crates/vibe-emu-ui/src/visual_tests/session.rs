@@ -912,10 +912,24 @@ fn the_status_bar_preserves_field_boundaries_between_samples() {
 }
 
 #[test]
+fn compact_status_bar_fits_the_title_at_both_system_type_sizes() {
+    use egui::os::OperatingSystem::{Mac, Windows};
+    for os in [Mac, Windows] {
+        let mut s = Desktop::on_platform(os);
+        s.settle();
+        s.single_line("Cloudrise");
+        s.single_line("Running");
+        s.single_line("100%");
+        s.app.current_fps = 9999.9;
+        s.settle();
+        s.single_line("Cloudrise");
+        s.single_line("9999.9 FPS");
+    }
+}
+
+#[test]
 fn status_text_does_not_select_and_mute_is_next_to_playback() {
     let mut s = Desktop::new();
-    s.settle();
-    s.single_line("Cloudrise");
     s.size.x = 480.;
     s.settle();
     let name = s.label("Cloudrise.gb");
