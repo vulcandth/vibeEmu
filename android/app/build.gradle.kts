@@ -18,6 +18,18 @@ val defaultSdkRoot = File(System.getProperty("user.home"), "AppData/Local/Androi
 val sdkRoot = System.getenv("ANDROID_SDK_ROOT") ?: System.getenv("ANDROID_HOME") ?: defaultSdkRoot
 val ndkHome = "$sdkRoot/ndk/29.0.14206865"
 
+// Public releases have used the same application ID since the first preview.
+// A different ID would strand existing libraries in a separate installation.
+val playerVersion = providers.gradleProperty("vibeEmuPlayerVersion").orNull
+val playerCode = providers.gradleProperty("vibeEmuPlayerCode").orNull
+if (playerVersion != null || playerCode != null) {
+    require(Regex("""\d+\.\d+\.\d+(-preview\.[1-9]\d*)?""").matches(playerVersion.orEmpty()))
+    require((playerCode?.toIntOrNull() ?: 0) in 6..2_100_000_000)
+    androidComponents.beforeVariants(androidComponents.selector().withBuildType("debug")) {
+        it.enable = false
+    }
+}
+
 android {
     namespace = "com.example.vibeemua"
     compileSdk = 36
@@ -25,11 +37,11 @@ android {
     ndkVersion = "29.0.14206865"
 
     defaultConfig {
-        applicationId = "com.example.vibeemua"
+        applicationId = if (playerVersion == null) "com.example.vibeemua" else "io.github.vulcandth.vibeemu.preview"
         minSdk = 24
         targetSdk = 36
-        versionCode = 1
-        versionName = "1.0"
+        versionCode = playerCode?.toInt() ?: 1
+        versionName = playerVersion ?: "1.0"
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
     }
 
@@ -134,8 +146,8 @@ tasks.register<Exec>("cargoBuildAndroid") {
     description = "Build the monorepo Android JNI crate via cargo-ndk"
     workingDir = monorepoRoot.asFile
 
-    val playerVersion = requireNotNull(android.defaultConfig.versionName)
-    inputs.property("playerVersion", playerVersion)
+    val packagedVersion = requireNotNull(android.defaultConfig.versionName)
+    inputs.property("playerVersion", packagedVersion)
     inputs.property("cargoAbis", cargoAbis)
 
     inputs.file(monorepoRoot.file("Cargo.toml"))
@@ -159,7 +171,7 @@ tasks.register<Exec>("cargoBuildAndroid") {
     inputs.dir(monorepoRoot.dir("crates/vibe-emu-mobile/vendor/libmobile-0.2.2"))
     outputs.dir(generatedJniLibsDir)
 
-    environment("VIBEEMU_APP_VERSION", playerVersion)
+    environment("VIBEEMU_APP_VERSION", packagedVersion)
     environment("CARGO_TARGET_DIR", cargoTargetDir.get().asFile.absolutePath)
     environment("ANDROID_NDK_HOME", ndkHome)
     environment("NDK_HOME", ndkHome)
@@ -177,6 +189,7 @@ tasks.register<Exec>("cargoBuildAndroid") {
         "-p",
         "vibe-emu-android",
         "--release",
+        "--locked",
     )
 }
 

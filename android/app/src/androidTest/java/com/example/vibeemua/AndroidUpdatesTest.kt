@@ -49,6 +49,27 @@ class AndroidUpdatesTest {
         assertNull(androidRelease("[]", true))
     }
 
+    @Test fun previewOffersTheFirstStableApkAndStableIgnoresFuturePreviews() = runBlocking {
+        val version = "0.0.1"
+        val candidate = AppVersion.parse("$version-preview.6")!!
+        val stable = AppVersion.parse(version)!!
+        val older = release("app-v$version-preview.5")
+        val published = release("app-v$version", preview = false)
+        var response = "[$older," + release("app-v$version", preview = false, name = "vibeEmu.app.zip") + "]"
+        val preview = AndroidUpdates(prefs, candidate) { response }
+        preview.check(manual = true)
+        assertNull(preview.newer)
+        response = "[$older,$published]"
+        preview.check(manual = true)
+        assertEquals(stable, preview.notice)
+        assertEquals("https://github.com/vulcandth/vibeEmu/releases/tag/app-v$version", preview.newer?.url)
+        response = "[" + release("app-v0.0.2-preview.1") + ",$published]"
+        val installedStable = AndroidUpdates(prefs, stable) { response }
+        installedStable.check(manual = true)
+        assertEquals(stable, installedStable.latest)
+        assertNull(installedStable.notice)
+    }
+
     @Test fun dailyChecksSurviveRecreationAndOnlySkipOneVersion() = runBlocking {
         var calls = 0
         var time = 1234L
