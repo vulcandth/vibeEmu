@@ -332,6 +332,7 @@ impl VibeEmuApp {
                     Entry::item("System & Boot…", Command::Settings(OptionsTab::System)),
                     Separator,
                     action("Mute", Action::ToggleMute),
+                    action(&self.cheats.menu_label(), Action::Cheats),
                     Entry::item("Achievements…", Command::Achievements)
                         .enabled(
                             (self.current_rom_path.is_some() || self.achievements.has_account())

@@ -188,7 +188,7 @@ Resuming a session can put you further along than the game's own save.
 
 The ZIP contains library names, in-game saves, previous saves, clocks,
 manual slots, resume points, prints, box art and touch layouts. Keep it private.
-It excludes ROMs, boot ROMs, account details and network settings.
+It excludes ROMs, boot ROMs, cheat lists, account details and network settings.
 For a save patcher, export the individual `.sav` file instead.
 
 Restored playthroughs get new entries. If a name is taken, the new name
@@ -294,6 +294,18 @@ display filter at 4×. **Save image** writes a file, **Copy** puts the
 image on the clipboard and **Share** opens Android’s chooser.
 
 [Screenshot options](screenshots/android-capture.png)
+
+## Cheat codes
+
+Pause the game and tap **Cheats → Add cheat**. Paste a Game Genie or
+GameShark code and tap **Save**. Use **+** to add another cheat. Each
+playthrough has its own list. Tap the pencil to edit a cheat or delete it.
+Use **Duration** to apply a code once or for a set number of frames.
+Timed codes are off when you reopen the game.
+
+[Code formats, examples and save precautions](CHEATS.md)
+
+[Cheat list](screenshots/android-cheats.png) · [Code editor](screenshots/android-cheat-editor.png)
 
 ## RetroAchievements
 

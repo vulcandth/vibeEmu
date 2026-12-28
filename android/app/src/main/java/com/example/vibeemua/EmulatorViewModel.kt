@@ -10,7 +10,7 @@ import java.io.File
 import java.util.concurrent.Executors
 
 internal enum class Destination {
-    Library, Play, Pause, States, Screenshot, Prints, Achievements, Settings, About, Licenses, Notices,
+    Library, Play, Pause, States, Cheats, Screenshot, Prints, Achievements, Settings, About, Licenses, Notices,
 }
 
 internal data class CloseGame(val next: GameInstance?, val reason: String)
@@ -29,6 +29,7 @@ class EmulatorViewModel(application: Application) : AndroidViewModel(application
         DeviceAchievementStore(app.noBackupFilesDir))
     internal val link = LinkSession(emulator, emuDispatcher, viewModelScope)
     val states = SaveStateSession(emulator, emuDispatcher, viewModelScope)
+    internal val cheats = CheatSession(emuDispatcher, viewModelScope)
     private val settings = MachineSettingsStore(app.filesDir)
     private val prefs = OptionsRepository(app)
     internal var machine by mutableStateOf(readSettings())
@@ -166,6 +167,7 @@ class EmulatorViewModel(application: Application) : AndroidViewModel(application
     }
 
     fun started(next: LaunchedGame) {
+        cheats.open(emulator.cheatPort())
         achievements.opened()
         link.forget()
         game = next.instance
@@ -178,6 +180,7 @@ class EmulatorViewModel(application: Application) : AndroidViewModel(application
     }
 
     fun closed() {
+        cheats.close()
         achievements.detach()
         link.forget()
         game = null

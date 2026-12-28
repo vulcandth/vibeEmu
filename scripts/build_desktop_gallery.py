@@ -63,6 +63,14 @@ TOUR = {
             "Check the date and system for each slot. Undo load restores the previous machine and cartridge memory.",
         ),
         (
+            "cheats", "Cheats",
+            "Switch codes on or off individually or suspend the whole list for this ROM.",
+        ),
+        (
+            "cheat-editor", "Add a cheat",
+            "Check the address and value before saving a Game Genie or GameShark code.",
+        ),
+        (
             "achievements", "RetroAchievements",
             "Browse badges and filter challenges by title or lock status. This example uses a local sample set.",
         ),

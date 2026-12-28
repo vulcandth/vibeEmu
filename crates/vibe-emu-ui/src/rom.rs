@@ -32,6 +32,7 @@ pub(super) struct Loaded {
     path: PathBuf,
     config: LoadConfig,
     battery: Option<battery::Session>,
+    cheats: cheats::Panel,
 }
 
 pub(super) enum Pending {
@@ -121,12 +122,14 @@ impl VibeEmuApp {
             .name("rom-loader".into())
             .stack_size(ROM_LOADER_STACK_SIZE)
             .spawn(move || {
-                let result = read_machine(Some(&path), &config).map(|(machine, battery)| Loaded {
-                    machine,
-                    battery,
-                    path,
-                    config,
-                });
+                let result =
+                    read_machine(Some(&path), &config).map(|(mut machine, battery)| Loaded {
+                        cheats: cheats::Panel::load(&mut machine),
+                        machine,
+                        battery,
+                        path,
+                        config,
+                    });
                 let _ = tx.send(result);
             }) {
             Ok(_) => self.loading = Some(Pending::Opening(rx)),
@@ -216,6 +219,7 @@ impl VibeEmuApp {
         crash_report::set_rom(None);
         self.disconnect_serial_peripheral();
         self.current_rom_path = None;
+        self.cheats = Default::default();
         self.playback.stop();
         // Release the old cartridge and save path even when the player stays open.
         if let Ok(mut gb) = self.gb.lock() {
@@ -241,6 +245,7 @@ impl VibeEmuApp {
         let Loaded {
             mut machine,
             battery,
+            cheats,
             config,
             path,
         } = loaded;
@@ -285,6 +290,7 @@ impl VibeEmuApp {
             self.activate_serial_peripheral();
         }
         self.battery = battery::Panel::new(battery);
+        self.cheats = cheats;
         self.active_load_config = config;
         self.remember_rom(path);
         self.debugger_state.resume();
