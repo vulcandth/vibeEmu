@@ -193,7 +193,11 @@ impl VibeEmuApp {
             if let Some(link) = link {
                 ui.separator();
                 if self.serial_peripheral == SerialPeripheral::Printer {
-                    if ui.button(link).on_hover_text("Open print gallery").clicked() {
+                    if ui
+                        .button(link)
+                        .on_hover_text("Open print gallery")
+                        .clicked()
+                    {
                         self.gallery.open(ui.ctx());
                     }
                 } else {
@@ -215,24 +219,26 @@ impl VibeEmuApp {
             }
             ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
                 ui.add_space(3.0);
-                let just_saved=self.recent_file(ui.ctx()).is_some();
+                let just_saved = self.recent_file(ui.ctx()).is_some();
                 if loaded && !notify {
                     // Keep the state, speed and mute controls accessible when
                     // the filename gives way to a brief confirmation.
                     let min_fps_room = if just_saved { 248.0 } else { 108.0 };
                     if !fps.is_empty() && ui.available_width() >= min_fps_room {
                         ui.label(fps).on_hover_text(format!(
-                            "Emulated frames per second ({:.1}× normal speed)\nThe display shows the latest frame.",
+                            "Emulated frames per second ({:.1}× normal speed)",
                             self.current_fps / self.console.fps,
                         ));
                         ui.separator();
                     }
                     if ui.available_width() >= 52.0 {
-                        ui.label(&speed_text).on_hover_text(if self.target_speed() != Speed::Unlimited {
-                            "Target speed"
-                        } else {
-                            "Unlimited fast-forward"
-                        });
+                        ui.label(&speed_text).on_hover_text(
+                            if self.target_speed() != Speed::Unlimited {
+                                "Target speed"
+                            } else {
+                                "Unlimited fast-forward"
+                            },
+                        );
                     }
                 }
                 if ui.available_width() >= 36.0
@@ -253,8 +259,9 @@ impl VibeEmuApp {
                     }
                 }
                 if notify {
-                    self.achievements.draw_notice(ui, ui.available_rect_before_wrap());
-                } else if let Some((saved,label)) = self.recent_file(ui.ctx()) {
+                    self.achievements
+                        .draw_notice(ui, ui.available_rect_before_wrap());
+                } else if let Some((saved, label)) = self.recent_file(ui.ctx()) {
                     ui.separator();
                     saved.label(ui, label);
                 } else if ui.available_width() > 78.0
@@ -319,17 +326,15 @@ impl VibeEmuApp {
         &self,
         ctx: &egui::Context,
     ) -> Option<(&desktop::paths::SavedFile, &'static str)> {
-        self.battery
-            .exported
-            .as_ref()
-            .filter(|file| file.recent(ctx))
-            .map(|file| (file, "Save exported"))
-            .or_else(|| {
-                self.last_screenshot
-                    .as_ref()
-                    .filter(|file| file.recent(ctx))
-                    .map(|file| (file, "Screenshot saved"))
-            })
+        // Both confirmations share one place. The latest action owns the
+        // clickable path even if the previous notice has time left.
+        [
+            (self.battery.exported.as_ref(), "Save exported"),
+            (self.last_screenshot.as_ref(), "Screenshot saved"),
+        ]
+        .into_iter()
+        .filter_map(|(file, label)| file.filter(|f| f.recent(ctx)).map(|f| (f, label)))
+        .max_by_key(|(file, _)| file.created)
     }
 
     pub(super) fn dispatch_action(&mut self, ctx: &egui::Context, action: Action) {
@@ -406,6 +411,7 @@ impl VibeEmuApp {
                 }
                 if self.show_options {
                     self.show_options = false;
+                    self.cancel_control_capture();
                 } else {
                     self.show_game_menu = !self.show_game_menu;
                 }

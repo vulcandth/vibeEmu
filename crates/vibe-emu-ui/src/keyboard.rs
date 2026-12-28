@@ -74,11 +74,11 @@ impl VibeEmuApp {
 
         #[cfg(not(target_os = "android"))]
         let (pads, pad_ff) = if let Some(gamepad) = &mut self.gamepad {
-            let sample = gamepad.sample(self.console.multiplayer);
+            let sample = gamepad.sample(self.console.multiplayer, &self.ui_config.controller);
             // Unlike keyboard events, gilrs events don't wake a paused window.
             // Keep sampling only when a connected pad can affect an inspector.
             if (self.paused || self.focus_paused)
-                && gamepad.players.iter().any(Option::is_some)
+                && gamepad.connected()
                 && self.debug_menu_visible()
             {
                 ctx.request_repaint_after_for(INPUT_POLL_INTERVAL, egui::ViewportId::ROOT);

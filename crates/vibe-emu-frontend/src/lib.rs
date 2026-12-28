@@ -131,6 +131,40 @@ pub enum SettingsCategory {
     Exceptions,
 }
 
+/// Input pages use the same search terms for filtering and navigation.
+#[derive(Debug, Default, Clone, Copy, PartialEq, Eq)]
+pub enum ControlsPage {
+    #[default]
+    Keyboard,
+    Controller,
+}
+
+impl ControlsPage {
+    fn matches(self, query: &str) -> bool {
+        let terms = match self {
+            Self::Keyboard => "keyboard keybind shortcut hotkey",
+            Self::Controller => "controller gamepad joypad button stick d-pad trigger test",
+        };
+        query.split_whitespace().all(|word| {
+            let word = word.to_lowercase();
+            "controls input binding rebind remap".contains(&word) || terms.contains(&word)
+        })
+    }
+
+    /// Leave the current page alone for searches such as "input" that
+    /// describe both pages, or searches outside the Controls section.
+    pub fn for_search(query: &str) -> Option<Self> {
+        match (
+            Self::Keyboard.matches(query),
+            Self::Controller.matches(query),
+        ) {
+            (true, false) => Some(Self::Keyboard),
+            (false, true) => Some(Self::Controller),
+            _ => None,
+        }
+    }
+}
+
 impl SettingsCategory {
     /// All sections in display order.
     pub const ALL: [Self; 10] = [
@@ -175,9 +209,12 @@ impl SettingsCategory {
             Self::Video => {
                 "palette color sampling filter border lcd scanlines sgb nearest blur bilinear"
             }
-            Self::Audio => "sound mute volume mono stereo",
+            Self::Audio => {
+                "sound mute volume mono stereo device output system default headphones speakers"
+            }
             Self::Controls => {
-                "keyboard controller gamepad keybind shortcut input binding rebind joypad"
+                return ControlsPage::Keyboard.matches(query)
+                    || ControlsPage::Controller.matches(query);
             }
             Self::Capture => "screenshot png capture directory folder",
             Self::Peripherals => {
@@ -314,6 +351,17 @@ mod tests {
         assert!(SettingsCategory::System.matches("boot model"));
         assert!(SettingsCategory::General.matches("FAST-forward speed"));
         assert!(SettingsCategory::Video.matches("blur"));
+        assert!(SettingsCategory::Controls.matches("gamepad stick"));
+        assert_eq!(
+            ControlsPage::for_search("test CONTROLLER"),
+            Some(ControlsPage::Controller)
+        );
+        assert_eq!(
+            ControlsPage::for_search("shortcut"),
+            Some(ControlsPage::Keyboard)
+        );
+        assert_eq!(ControlsPage::for_search("remap"), None);
+        assert!(SettingsCategory::Audio.matches("output device"));
         assert!(SettingsCategory::Peripherals.matches("four player"));
         assert!(SettingsCategory::Peripherals.matches("DMG-07 room"));
         assert!(SettingsCategory::Developer.matches("syntax color"));

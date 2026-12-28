@@ -348,7 +348,7 @@ impl VibeEmuApp {
     /// Modal editors and key capture own input even when a native menu
     /// delivers its command to a different viewport.
     pub(super) fn commands_blocked(&self) -> bool {
-        self.value_editor.is_some() || self.problem.is_some() || self.rebinding.is_some()
+        self.value_editor.is_some() || self.problem.is_some() || self.capturing_control()
     }
 
     pub(super) fn handle_shortcuts(&mut self, ctx: &egui::Context) {

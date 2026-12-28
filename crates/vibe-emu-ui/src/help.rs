@@ -64,6 +64,54 @@ impl VibeEmuApp {
         }
     }
 
+    pub(super) fn open_troubleshooting(&mut self, ctx: &egui::Context) {
+        // Take one snapshot so the clipboard always matches the preview.
+        let model = self
+            .current_rom_path
+            .as_ref()
+            .and_then(|_| self.gb.lock().ok().map(|gb| gb.model()));
+        self.troubleshooting = Some(vibe_emu_frontend::machine::troubleshooting(
+            APP_VERSION,
+            &self.renderer,
+            model,
+        ));
+        desktop::window::focus(ctx, *VIEWPORT_SUPPORT);
+    }
+
+    pub(super) fn draw_troubleshooting(&mut self, ctx: &egui::Context) {
+        if self.troubleshooting.is_none() {
+            return;
+        }
+        if desktop::Window::new(*VIEWPORT_SUPPORT, "Troubleshooting", [370.0, 198.0])
+            .min([318.0, 176.0])
+            .show(ctx, |ui| self.draw_support_content(ui))
+        {
+            self.troubleshooting = None;
+        }
+    }
+
+    pub(super) fn draw_support_content(&mut self, ui: &mut Ui) {
+        let Some(preview) = self.troubleshooting.as_ref() else {
+            return;
+        };
+        let close = desktop::footer(ui, |ui| {
+            if ui.button("Copy troubleshooting info").clicked() {
+                ui.ctx().copy_text(preview.clone());
+            }
+        });
+        egui::ScrollArea::vertical().show(ui, |ui| {
+            ui.monospace(preview);
+            ui.add_space(6.0);
+            ui.hyperlink_to(
+                "Report a problem on GitHub",
+                concat!(env!("CARGO_PKG_REPOSITORY"), "/issues"),
+            );
+        });
+        if close {
+            self.troubleshooting = None;
+        }
+    }
+
     pub(super) fn draw_about_window(&mut self, ctx: &egui::Context) {
         if desktop::Window::new(*VIEWPORT_ABOUT, format!("About {APP_NAME}"), [504.0, 390.0])
             .show(ctx, |ui| self.draw_about_content(ui))

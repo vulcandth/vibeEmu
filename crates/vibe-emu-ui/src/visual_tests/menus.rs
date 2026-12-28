@@ -12,6 +12,110 @@ fn assert_menu_focus(s: &Desktop, label: &str) {
     );
 }
 
+#[cfg(not(target_os = "android"))]
+#[test]
+fn settings_search_opens_the_matching_page_and_allows_switching() {
+    let mut s = Desktop::new();
+    s.view = View::Settings;
+    s.size = vec2(490., 480.);
+    s.app.show_options = true;
+    s.settle();
+    s.click("Search settings");
+    s.pass(vec![Event::Text("test gamepad".into())]);
+    s.settle();
+    s.single_line("Bottom face");
+    s.click("Keyboard");
+    s.label("Up arrow");
+    s.click("Clear");
+    s.pass(vec![Event::Text("output device".into())]);
+    s.settle();
+    s.single_line("System default");
+}
+
+#[cfg(not(target_os = "android"))]
+#[test]
+fn test_a_controller_and_swap_clear_cancel_and_restore_its_bindings() {
+    use gamepad::{Input::*, Sample};
+    let mut s = Desktop::new();
+    s.view = View::Settings;
+    s.size = vec2(700., 520.);
+    s.app.show_options = true;
+    s.app.options_tab = OptionsTab::Controls;
+    let pad = &mut s.app.pad_editor;
+    pad.test_sample = Some(Sample::preview(&[South]));
+    s.settle();
+    s.click("Controller");
+    s.single_line("Player 1  ·  Gamepad");
+    s.single_line("P1 Bottom face");
+    s.click("Right face");
+    s.label("Press a button or move a stick.");
+    s.app.pad_editor.test_sample = Some(Sample::preview(&[]));
+    s.settle();
+    s.app.pad_editor.test_sample = Some(Sample::preview(&[South]));
+    s.settle();
+    s.single_line("New button");
+    s.click("Swap buttons");
+    assert_eq!(s.app.ui_config.controller.binding((4, 0)), East);
+    assert_eq!(s.app.ui_config.controller.binding((5, 0)), South);
+    s.single_line("D-pad right");
+    s.single_line("L stick down");
+    s.click("L stick up");
+    s.key(egui::Key::Escape);
+    assert!(s.app.show_options && !s.app.capturing_control());
+    assert_eq!(s.app.ui_config.controller.binding((2, 1)), LeftUp);
+    s.click("R trigger");
+    s.click("Unbind");
+    let saved = ui_config::load_from_file(&s.app.ui_config_path);
+    assert_eq!(saved.controller.binding((8, 1)), Unbound);
+    assert_eq!(saved.controller.binding((4, 0)), East);
+    s.click("Restore defaults");
+    assert_eq!(s.app.ui_config.controller, gamepad::Layout::default());
+    s.click("Keyboard");
+    s.label("Up arrow");
+}
+
+#[test]
+fn troubleshooting_copies_exactly_the_preview_and_opens_no_links() {
+    use crate::workspace::menus::{Command, Entry, MainMenu};
+    let mut s = Desktop::new();
+    assert!(s.app.entries(MainMenu::Help, true).iter().any(|item| {
+        matches!(
+            item,
+            Entry::Item {
+                command: Command::Troubleshooting,
+                enabled: true,
+                ..
+            }
+        )
+    }));
+    s.settle();
+    s.click("Help");
+    s.click("Troubleshooting…");
+    let preview = s.app.troubleshooting.clone().unwrap();
+    assert!(preview.contains("Renderer: Offscreen"));
+    assert!(preview.contains("Model: CGB-"));
+    assert!(!preview.contains("Cloudrise"));
+    s.view = View::Troubleshooting;
+    s.size = vec2(318.0, 176.0);
+    s.settle();
+    s.label("Report a problem on GitHub");
+    s.click("Copy troubleshooting info");
+    let copies: Vec<_> = s
+        .output
+        .platform_output
+        .commands
+        .iter()
+        .filter_map(|cmd| match cmd {
+            egui::OutputCommand::CopyText(text) => Some(text),
+            egui::OutputCommand::OpenUrl(_) => panic!("copy must stay offline"),
+            _ => None,
+        })
+        .collect();
+    assert_eq!(copies, [&preview]);
+    s.click("Close");
+    assert!(s.app.troubleshooting.is_none());
+}
+
 #[test]
 fn help_links_send_each_public_url_to_the_native_browser() {
     // egui still emits these commands when the native backend silently
