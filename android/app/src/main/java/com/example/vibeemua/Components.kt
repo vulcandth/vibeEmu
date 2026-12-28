@@ -47,10 +47,7 @@ internal fun EditorWindow(
     Dialog(onDismissRequest = close, properties = DialogProperties(
         usePlatformDefaultWidth = false, decorFitsSystemWindows = false,
     )) {
-        PlayerBars(immersive = immersive, background = color)
-        val insets = if (immersive) WindowInsets.displayCutout else WindowInsets.safeDrawing
-        Box(Modifier.fillMaxSize().background(color).windowInsetsPadding(insets),
-            contentAlignment = Alignment.TopCenter, content = content)
+        PlayerSurface(immersive, color, content)
     }
 }
 

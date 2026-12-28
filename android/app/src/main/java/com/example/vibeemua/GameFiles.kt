@@ -25,12 +25,12 @@ internal fun Context.documentName(uri: Uri, fallback: String): String = runCatch
 }.getOrNull() ?: fallback
 
 /** Bound even a provider that doesn't report its file size or never reaches EOF. */
-internal fun InputStream.copyLimited(output: java.io.OutputStream, limit: Int) {
+internal fun InputStream.copyLimited(output: java.io.OutputStream, limit: Int): Int {
     val block = ByteArray(DEFAULT_BUFFER_SIZE)
     var remaining = limit
     while (true) {
         val count = read(block, 0, minOf(remaining + 1, block.size))
-        if (count < 0) return
+        if (count < 0) return limit - remaining
         require(count > 0 && count <= remaining) { "The selected file is too large or unreadable." }
         output.write(block, 0, count)
         remaining -= count

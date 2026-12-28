@@ -30,7 +30,7 @@ internal fun FrameSize.fit(w: Int, h: Int, integer: Boolean): DisplayBounds {
 internal class PlayerDisplay {
     private val frame = IntArray(FrameSize.MAX_PIXELS)
     private var available = false
-    var dimensions by mutableStateOf(FrameSize(160, 144))
+    var dimensions by mutableStateOf(FrameSize.LCD)
         private set
     var speed by mutableIntStateOf(0)
         private set
@@ -54,9 +54,14 @@ internal class PlayerDisplay {
         result
     }
 
+    /** Read the current frame on the emulation dispatcher without running the CPU. */
+    fun refresh(emulator: Emulator, pixels: IntArray = IntArray(FrameSize.MAX_PIXELS)) {
+        emulator.copyFrame(pixels)?.let { present(pixels, it) }
+    }
+
     suspend fun play(emulator: Emulator, room: Boolean = false, buttons: FrameButtons = FrameButtons()) = coroutineScope {
         val pixels = IntArray(FrameSize.MAX_PIXELS)
-        emulator.copyFrame(pixels)?.let { present(pixels, it) }
+        refresh(emulator, pixels)
         var deadline = System.nanoTime()
         var sampleStart = deadline
         var frames = 0L

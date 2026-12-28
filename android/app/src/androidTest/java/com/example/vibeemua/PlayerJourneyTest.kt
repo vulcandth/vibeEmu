@@ -419,6 +419,18 @@ class PlayerJourneyTest {
             capture("sgb")
         }
         openMenu()
+        // Changing the border in Settings must update the editor even if
+        // we go straight to Controls without ever resuming the game.
+        val options = vm.options
+        try {
+            scenario.onActivity { vm.changeOptions(options.copy(showSgbBorder = false)) }
+            ui.waitUntil(10_000) { vm.display.dimensions == FrameSize(160, 144) }
+            assertTrue(vm.emulator.isPaused())
+        } finally {
+            scenario.onActivity { vm.changeOptions(options) }
+        }
+        ui.waitUntil(10_000) { vm.display.dimensions == FrameSize(256, 224) }
+        assertTrue(vm.emulator.isPaused())
         tap("Return to library")
         ui.waitUntil(20_000) { vm.states.instanceId == null && !vm.emulator.isReady() }
         assertArrayEquals("Changing models must preserve the CGB slot", colorSave, state.readBytes())

@@ -18,6 +18,7 @@ SCENES = {
     "sgb": ("android-sgb", "Super Game Boy border and palettes"),
     "controls": ("android-controls", "D-pad diagonal zones and touch settings"),
     "arrange": ("android-arrange", "Placing fast-forward beside the action buttons"),
+    "integer-scaling": ("android-integer-scaling", "The whole-number scale after resizing the game screen"),
     "unlink": ("android-unlink", "Changing the spacing between A and B"),
     "turbo": ("android-turbo", "An optional Turbo A button and the snap grid"),
     "palette": ("android-palette", "Editing four shades with a live Cloudrise preview"),
@@ -31,6 +32,8 @@ SCENES = {
     "library": ("android-library", "First launch and the included demo"),
     "recent": ("android-recent", "Most recently played game"),
     "details": ("android-details", "Game details and file actions"),
+    "in-game-save": ("android-in-game-save", "Export a battery save, restore the previous one or change the cover"),
+    "restore-progress": ("android-restore-progress", "Review new playthroughs before restoring a library"),
     "pause": ("save-states-android-menu", "Pause menu and quick actions"),
     "slots": ("save-states-android", "Save slots with previews"),
     "resume": ("save-states-android-resume", "Choosing a compatible state"),
@@ -45,7 +48,10 @@ def capture(serial: str, install: bool) -> dict[str, bytes]:
     # only saves frames when the player owns the active window.
     scenes = (
         f"{APP}.PlayerJourneyTest",
+        f"{APP}.ArrangementTest#resizingTheScreenPreservesIntegerScalingAndShowsTheEffectiveScale",
         f"{APP}.AchievementsTest#credentialsAreTemporaryAndResultsAreSearchable",
+        f"{APP}.ProgressUiTest#previewShowsBothCopiesAndProtectsExistingLayouts",
+        f"{APP}.ProgressUiTest#changingBoxArtNeverInvokesRomOrSaveActionsAndRemovalCanBeCanceled",
     )
     result = run(
         "shell", "am", "instrument", "--user", "0", "--no-window-animation", "-w",

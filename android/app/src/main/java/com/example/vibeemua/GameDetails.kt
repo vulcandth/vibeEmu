@@ -24,11 +24,16 @@ internal fun GameDetails(
     play: (GameStart) -> Unit,
     favorite: () -> Unit,
     export: () -> Unit,
+    chooseArt: () -> Unit,
+    removeArt: () -> Unit,
     choose: (LibraryAction) -> Unit,
 ) {
     val game = entry.game
     val resume = saveSession && entry.hasSession
     var boot by rememberSaveable(game.id) { mutableStateOf(false) }
+    var remove by rememberSaveable(game.id) { mutableStateOf(false) }
+    if (remove) Prompt("Remove box art?", "The original image stays on your device.", "Remove",
+        { remove = false }, destructive = true) { remove = false; removeArt() }
     if (boot) Prompt("Start from the title screen?", "This ends your last session. Your in-game save and manual states stay available.",
         "Start game", { boot = false }) { boot = false; play(GameStart.Boot) }
     val features by produceState(game.features, game) {
@@ -41,7 +46,7 @@ internal fun GameDetails(
             verticalArrangement = Arrangement.spacedBy(10.dp)) {
             Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(16.dp)) {
-                key(entry.hasSession, entry.hasBackup) {
+                key(entry.hasSession, entry.hasBackup, entry.artRevision) {
                     GameArt(game, repository, Modifier.widthIn(max = 162.dp).fillMaxWidth(.32f))
                 }
                 Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
@@ -88,6 +93,11 @@ internal fun GameDetails(
             Panel {
                 ItemRow("Last played", detail = playedAt(game.lastPlayedMillis))
                 ItemRow("Rename", icon = Icons.Default.Edit, action = { choose(LibraryAction.Rename) })
+                ItemRow(if (entry.artRevision == null) "Add box art…" else "Change box art…",
+                    icon = PlayerIcons.Screenshot, action = chooseArt)
+                if (entry.artRevision != null) {
+                    ItemRow("Remove box art", icon = Icons.Default.Delete, action = { remove = true })
+                }
                 ItemRow("Replace ROM", icon = Icons.Default.Refresh, action = { choose(LibraryAction.Replace) })
                 ItemRow("Remove game", icon = Icons.Default.Delete, destructive = true,
                     action = { choose(LibraryAction.Delete) })

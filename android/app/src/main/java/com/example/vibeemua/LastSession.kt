@@ -43,12 +43,21 @@ internal class LastSession(val id: String, private val directory: File, private 
     /** Native import verifies the ROM, hardware and complete snapshot before
      * changing the candidate. Never combine its WRAM with a different SRAM. */
     fun resume(candidate: Emulator) {
+        val point = checkpoint()
+        check(point.matchesBattery) { "The in-game save has changed." }
+        candidate.checkedState(directory, 3, path = point.state)
+    }
+
+    internal class Checkpoint(val record: File, val state: File, val matchesBattery: Boolean)
+
+    /** Keep the older point exportable even if a newer .sav reached disk
+     * just before an interrupted checkpoint. Only a matching pair may resume. */
+    internal fun checkpoint(): Checkpoint {
         check(current.length() in 1..128) { "Unreadable session." }
         val record = current.readText()
         val name = record.substringBefore(':')
         check(name == "a" || name == "b") { "Unreadable session." }
-        check(record.substringAfter(':') == batteryKey()) { "The in-game save has changed." }
-        candidate.checkedState(directory, 3, path = File(directory, "$name.vstate"))
+        return Checkpoint(current, File(directory, "$name.vstate"), record.substringAfter(':') == batteryKey())
     }
 
     /** Retire *before* the replacement becomes visible, including identical

@@ -7,6 +7,10 @@ on:
         description: "App tag (app-vX.Y.Z or app-vX.Y.Z-preview.N). Leave blank for a development build."
         type: string
         required: false
+      android_code:
+        description: "Android version code. Leave blank for desktop only."
+        type: string
+        required: false
 
 permissions:
   contents: read
@@ -26,3 +30,10 @@ jobs:
     uses: ./.github/workflows/build-mac-release.yml
     with:
       app_tag: ${{ inputs.app_tag }}
+
+  android:
+    if: inputs.android_code != ''
+    uses: ./.github/workflows/build-release-android.yml
+    with:
+      app_tag: ${{ inputs.app_tag }}
+      android_code: ${{ inputs.android_code }}

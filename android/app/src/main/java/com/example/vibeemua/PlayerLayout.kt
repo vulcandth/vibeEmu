@@ -12,7 +12,6 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.AbsoluteAlignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.*
 import androidx.compose.ui.graphics.*
@@ -43,7 +42,7 @@ internal fun PlayerLayout(
     unlock: AchievementUnlock? = null,
     quickSave: Boolean = true,
     quickLoad: Boolean = true,
-    onQuick: (Control) -> Unit = {},
+    onShortcut: (Control) -> Unit = {},
     screen: @Composable (Modifier) -> Unit,
 ) {
     BoxWithConstraints(modifier.fillMaxSize().background(Shell), contentAlignment = AbsoluteAlignment.TopLeft) {
@@ -55,26 +54,25 @@ internal fun PlayerLayout(
             }
             val layout = style.custom(canvas.wide)
             val scene = remember(canvas, layout) { canvas.resolve(layout) }
-            val docked = canvas.isDocked(scene)
+            val status = remember(canvas, scene) { canvas.statusBox(scene) }
             // Rotating to a layout without the shortcut must not strand a latched boost.
             if (boost && Control.FastForward !in scene.boxes) SideEffect { onBoost(false) }
             Box(Modifier.fillMaxSize().testTag("${canvas.orientation}-layout"),
                 contentAlignment = AbsoluteAlignment.TopLeft) {
-                if (canvas.wide) {
-                    PauseButton(onPause, Modifier.atBounds(canvas.menu))
-                    val rail = Modifier.width(canvas.statusWidth.dp).align(AbsoluteAlignment.BottomLeft)
-                    if (unlock != null) UnlockBanner(unlock, rail.padding(4.dp))
-                    else if (speed != null) SpeedLabel(speed, rail.padding(bottom = 16.dp))
-                } else {
+                if (!canvas.wide) {
                     Box(Modifier.atBounds(scene.game.inflate(7f)).background(Bezel, RoundedCornerShape(11.dp)))
-                    PlayBar(name, onPause, boost, onBoost, speed, unlock, docked, enabled,
-                        scene.layout.parts[Control.FastForward]?.opacity ?: 100)
                     if (canvas.showSpeaker(layout)) {
                         Speaker(Modifier.align(Alignment.BottomEnd).padding(end = 22.dp, bottom = 16.dp))
                     }
                 }
+                if (status != null) {
+                    Row(Modifier.atBounds(status).padding(horizontal = 8.dp),
+                        verticalAlignment = Alignment.CenterVertically) {
+                        PlayStatus(name, boost, speed, unlock, !canvas.wide && status.width >= 160f)
+                    }
+                }
                 screen(Modifier.atBounds(scene.game).testTag("${canvas.orientation}-game"))
-                touch.Buttons(scene, style, enabled, docked, boost, onBoost, quickSave, quickLoad, onQuick)
+                touch.Buttons(scene, style, enabled, onPause, boost, onBoost, quickSave, quickLoad, onShortcut)
             }
         } else {
             val wide = widePlayer(width.value, height.value)
@@ -99,21 +97,25 @@ internal fun PlayerLayout(
 
 @Composable
 private fun PlayBar(name: String, pause: () -> Unit, boost: Boolean, change: (Boolean) -> Unit, speed: Int?,
-                    unlock: AchievementUnlock?, boostInBar: Boolean = true, enabled: Boolean = true,
-                    opacity: Int = 100) {
+                    unlock: AchievementUnlock?, enabled: Boolean = true) {
     Row(Modifier.fillMaxWidth().height(52.dp).padding(horizontal = 8.dp),
         verticalAlignment = Alignment.CenterVertically) {
-        if (unlock != null) {
-            UnlockBanner(unlock, Modifier.weight(1f))
-        } else {
-            Box(Modifier.padding(horizontal = 8.dp).size(7.dp).background(if (boost) Sunset else Sky, CircleShape))
-            Text(name, Modifier.weight(1f), maxLines = 1, overflow = TextOverflow.Ellipsis, color = Paper,
-                style = MaterialTheme.typography.titleSmall)
-            if (speed != null) SpeedLabel(speed)
-        }
-        if (boostInBar) SpeedButton(boost, change, Modifier.alpha(opacity / 100f), enabled)
+        PlayStatus(name, boost, speed, unlock, true)
+        SpeedButton(boost, change, Modifier, enabled)
         PauseButton(pause)
     }
+}
+
+@Composable
+private fun RowScope.PlayStatus(name: String, boost: Boolean, speed: Int?, unlock: AchievementUnlock?, title: Boolean) {
+    if (unlock != null) {
+        UnlockBanner(unlock, Modifier.weight(1f))
+    } else if (title) {
+        Box(Modifier.padding(horizontal = 8.dp).size(7.dp).background(if (boost) Sunset else Sky, CircleShape))
+        Text(name, Modifier.weight(1f), maxLines = 1, overflow = TextOverflow.Ellipsis, color = Paper,
+            style = MaterialTheme.typography.titleSmall)
+        if (speed != null) SpeedLabel(speed)
+    } else if (speed != null) SpeedLabel(speed, Modifier.fillMaxWidth())
 }
 
 @Composable
@@ -124,25 +126,30 @@ private fun SpeedLabel(speed: Int, modifier: Modifier = Modifier) {
 }
 
 @Composable
-private fun PauseButton(onPause: () -> Unit, modifier: Modifier = Modifier) {
-    IconButton(onPause, modifier.size(48.dp).semantics { contentDescription = "Menu" }) {
-        Canvas(Modifier.size(34.dp)) {
-            drawCircle(Color(0xFF2B3852))
-            val unit = size.width / 34
-            for (x in listOf(11.5f, 19f)) {
-                drawRoundRect(Paper, Offset(x * unit, 10 * unit), Size(3.5f * unit, 14 * unit), CornerRadius(unit))
-            }
+internal fun PauseButton(onPause: () -> Unit, modifier: Modifier = Modifier) {
+    Box(modifier.size(48.dp).clip(CircleShape).clickable(role = Role.Button, onClick = onPause)
+        .semantics { contentDescription = "Menu" }, contentAlignment = Alignment.Center) { PauseGlyph() }
+}
+
+@Composable
+internal fun PauseGlyph() {
+    Canvas(Modifier.fillMaxSize(34f / 48f)) {
+        drawCircle(Color(0xFF2B3852))
+        val unit = size.width / 34
+        for (x in listOf(11.5f, 19f)) {
+            drawRoundRect(Paper, Offset(x * unit, 10 * unit), Size(3.5f * unit, 14 * unit), CornerRadius(unit))
         }
     }
 }
 
 @Composable
-internal fun SpeedButton(active: Boolean, change: (Boolean) -> Unit, modifier: Modifier, enabled: Boolean) {
+internal fun SpeedButton(active: Boolean, change: (Boolean) -> Unit, modifier: Modifier, enabled: Boolean,
+                         slowMotion: Boolean = false) {
     val current by rememberUpdatedState(active)
     val update by rememberUpdatedState(change)
     Box(modifier.size(48.dp).clip(CircleShape).semantics {
         role = Role.Switch
-        contentDescription = "Fast-forward"
+        contentDescription = if (slowMotion) Control.Slow.label else Control.FastForward.label
         stateDescription = if (active) "On" else "Off"
         if (enabled) onClick { change(!active); true } else disabled()
     }.onKeyEvent { event ->
@@ -169,21 +176,25 @@ internal fun SpeedButton(active: Boolean, change: (Boolean) -> Unit, modifier: M
             } finally { update(next) }
         }
     }, contentAlignment = Alignment.Center) {
-        SpeedGlyph(active)
+        SpeedGlyph(active, slowMotion)
     }
 }
 
 @Composable
-internal fun SpeedGlyph(active: Boolean) {
+internal fun SpeedGlyph(active: Boolean, slowMotion: Boolean = false) {
     Canvas(Modifier.fillMaxSize(34f / 48f)) {
         drawCircle(if (active) Sky else Color(0xFF2B3852))
         val u = size.width / 34
-        for (x in listOf(8f, 17f)) drawPath(Path().apply {
+        val ink = if (active) Bezel else Paper
+        if (slowMotion) for (x in listOf(8f, 12f)) {
+            drawRoundRect(ink, Offset(x * u, 10.5f * u), Size(2f * u, 13f * u), CornerRadius(u))
+        }
+        for (x in if (slowMotion) listOf(17f) else listOf(8f, 17f)) drawPath(Path().apply {
             moveTo(x * u, 10.5f * u)
             lineTo((x + 9) * u, 17 * u)
             lineTo(x * u, 23.5f * u)
             close()
-        }, if (active) Bezel else Paper)
+        }, ink)
     }
 }
 

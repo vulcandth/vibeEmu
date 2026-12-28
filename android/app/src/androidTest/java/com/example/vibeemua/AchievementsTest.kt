@@ -1,7 +1,6 @@
 package com.example.vibeemua
 
 import androidx.compose.foundation.layout.*
-import androidx.compose.material3.Surface
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.ui.Modifier
@@ -46,8 +45,7 @@ class AchievementsTest {
         var submitted = false
         restoration.setContent {
             VibeEmuATheme {
-                PlayerBars()
-                Surface(Modifier.fillMaxSize().safeDrawingPadding()) {
+                PlayerSurface {
                     CompositionLocalProvider(LocalBadgeImages provides images) {
                         AchievementScreen(state.value, { name, pass, remember ->
                             assertTrue(remember)

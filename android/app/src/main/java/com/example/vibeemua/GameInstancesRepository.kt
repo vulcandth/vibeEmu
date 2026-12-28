@@ -41,6 +41,18 @@ class GameInstancesRepository(
     fun rtcFile(id: String) = File(instanceDir(id), "rom.rtc")
     fun backupFile(id: String) = File(instanceDir(id), "previous.sav")
     fun previewFile(id: String) = File(instanceDir(id), "preview.png")
+    internal fun boxArt(id: String) = File(instanceDir(id), ART_NAME)
+
+    internal fun setBoxArt(id: String, uri: Uri?) {
+        val picture = uri?.let { context.readBoxArt(it) }
+        synchronized(lock) {
+            checkNotNull(get(id)) { "This game is no longer in your library." }
+            val file = boxArt(id)
+            if (picture != null) file.saveBoxArt(picture)
+            else check(!file.exists() || file.delete()) { "Could not remove the box art." }
+        }
+    }
+
     internal fun lastSession(id: String) = LastSession(id, File(instanceDir(id), "session"), savFile(id))
     internal fun stateDirectory(id: String) = File(instanceDir(id), "states")
     fun ensureRoot() = check(rootDir.isDirectory || rootDir.mkdirs()) { "Could not open library storage." }
@@ -88,7 +100,7 @@ class GameInstancesRepository(
         try {
             file.outputStream().use { output -> context.openDocument(uri).use { it.copyLimited(output, ROM_LIMIT) } }
             val matches = synchronized(lock) {
-                index.read().filter { sameRom(file, romFile(it.id)) }
+                index.read().filter { sameContents(file, romFile(it.id)) }
                     .sortedByDescending { it.lastPlayedMillis }
             }
             if (matches.isEmpty()) inspect(file)
@@ -183,6 +195,36 @@ class GameInstancesRepository(
                 ?: error("Could not write to the selected destination.")
         }
         change(id) { it.copy(lastSavExportMillis = System.currentTimeMillis()) }
+    }
+
+    /** Create separate playthroughs. Nothing is visible in the library until
+     * the complete batch has been validated and the new index is durable. */
+    internal fun restore(request: ProgressRestore, chosen: Set<String>, prints: Boolean) = synchronized(lock) {
+        val before = index.read()
+        val rows = request.available.filter { it.game.id in chosen }
+        require(rows.size == chosen.size) { "Choose the matching ROM first." }
+        val names = before.mapTo(mutableSetOf()) { it.nickname.lowercase() }
+        val created = mutableListOf<File>()
+        ensureRoot()
+        try {
+            val games = rows.map { row ->
+                val game = row.game
+                check(names.add(game.nickname.lowercase())) { "The library changed. Open the backup again." }
+                val directory = instanceDir(game.id)
+                check(directory.mkdir()) { "Cannot create a new playthrough." }
+                created.add(directory)
+                request.populate(row, directory)
+                val rom = romFile(game.id)
+                val save = savFile(game.id).takeIf(File::exists)
+                game.copy(features = inspect(rom, save))
+            }
+            if (prints) request.addPrints(context.filesDir, created)
+            if (games.isNotEmpty()) index.write(before + games)
+        } catch (failure: Exception) {
+            // Every path here was exclusively created by this attempt.
+            created.asReversed().forEach { it.deleteRecursively() }
+            throw failure
+        }
     }
 
     fun deleteInstance(id: String) = synchronized(lock) {

@@ -24,13 +24,14 @@ internal fun PeripheralSettings(
             enabled = !link.status.active) { update(options.copy(serialPeripheral = it)) }
     }
     when (selected) {
-        SerialPeripheral.None -> Unit
-        SerialPeripheral.Printer -> Note("Open Print gallery from the library or game menu.")
+        SerialPeripheral.None, SerialPeripheral.Printer -> Unit
         SerialPeripheral.LinkCable -> LinkSettings(options.link, link, four = false)
         SerialPeripheral.FourPlayer -> LinkSettings(options.room, link, four = true)
         SerialPeripheral.MobileAdapterGb -> AdapterSettings(options, update, phone, link.loaded)
     }
-    if (link.status.active || options.attachment != null) Note("Disconnect to use save states.")
+    if (link.status.active || options.attachment != null) {
+        Note("Save states and automatic sessions are off while connected.")
+    }
 }
 
 @Composable
@@ -74,7 +75,6 @@ private fun AdapterSettings(
                 Endpoint("Relay IP", relay) { relay = it }
                 Endpoint("P2P port", port, true) { port = it }
                 if (error.isNotEmpty()) Note(error, danger = true)
-                else Note("Blank addresses are disabled.")
                 Button({ update(options.copy(mobile = candidate)) },
                     enabled = error.isEmpty() && candidate != current,
                     modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp), shape = itemShape) {

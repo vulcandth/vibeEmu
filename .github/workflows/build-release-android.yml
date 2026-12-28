@@ -1,0 +1,43 @@
+name: Build Android Release
+
+on:
+  workflow_call:
+    inputs:
+      app_tag:
+        type: string
+        required: true
+      android_code:
+        type: string
+        required: true
+  workflow_dispatch:
+    inputs:
+      app_tag:
+        description: "App tag (app-vX.Y.Z or app-vX.Y.Z-preview.N)"
+        type: string
+        required: true
+      android_code:
+        description: "Android version code above the last distributed APK"
+        type: string
+        required: true
+
+permissions:
+  contents: read
+
+jobs:
+  package:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: ./.github/actions/android
+      - name: Verify the app version and build an unsigned player
+        env:
+          APP_TAG: ${{ inputs.app_tag }}
+          ANDROID_CODE: ${{ inputs.android_code }}
+        run: python3 scripts/android_release.py --tag "$APP_TAG" --code "$ANDROID_CODE"
+      - name: Upload for offline signing
+        uses: actions/upload-artifact@v4
+        with:
+          name: vibeEmu-android-unsigned
+          path: android/app/build/outputs/apk/release/app-release-unsigned.apk
+          if-no-files-found: error
+          retention-days: 7

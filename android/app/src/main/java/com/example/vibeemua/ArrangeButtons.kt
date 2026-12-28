@@ -1,6 +1,7 @@
 package com.example.vibeemua
 
-import androidx.compose.foundation.Image
+import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.*
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.*
@@ -9,18 +10,22 @@ import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.FilterQuality
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.imageResource
 import androidx.compose.ui.semantics.*
-import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.*
 import com.example.vibeemua.ui.theme.*
 import kotlinx.coroutines.launch
+import kotlin.math.roundToInt
 
 @Composable
-internal fun LayoutEditor(style: TouchStyle, frame: FrameSize, immersive: Boolean,
-                          save: (TouchStyle) -> Unit, close: () -> Unit) {
+internal fun LayoutEditor(options: AppOptions, frame: FrameSize, save: (TouchStyle) -> Unit, close: () -> Unit) {
+    val style = options.touch
     val portrait = rememberSaveable(saver = LayoutHistory.saver) { LayoutHistory(style.customPortrait) }
     val landscape = rememberSaveable(saver = LayoutHistory.saver) { LayoutHistory(style.customLandscape) }
     var snap by rememberSaveable { mutableStateOf(style.snap) }
@@ -35,8 +40,8 @@ internal fun LayoutEditor(style: TouchStyle, frame: FrameSize, immersive: Boolea
         }
     }
     VibeEmuATheme(darkTheme = true) {
-        EditorWindow(::back, if (testing) Shell else Bezel, immersive) {
-            if (testing) TestLayout(edited(), frame) { testing = false }
+        EditorWindow(::back, if (testing) Shell else Bezel, options.immersive) {
+            if (testing) TestLayout(edited(), frame, options.integerScale) { testing = false }
             else BoxWithConstraints(Modifier.fillMaxSize()) {
                 val canvas = remember(maxWidth, maxHeight, frame, style) {
                     LayoutCanvas(maxWidth.value, maxHeight.value, frame.aspect, style)
@@ -44,6 +49,7 @@ internal fun LayoutEditor(style: TouchStyle, frame: FrameSize, immersive: Boolea
                 val edits = if (canvas.wide) landscape else portrait
                 key(edits) {
                     ArrangeButtons(canvas, edits, snap, { snap = !snap }, ::back,
+                        frame = frame, integer = options.integerScale,
                         test = { testing = true },
                         apply = { save(edited()); close() })
                 }
@@ -54,13 +60,48 @@ internal fun LayoutEditor(style: TouchStyle, frame: FrameSize, immersive: Boolea
     }
 }
 
-@Composable
-internal fun LayoutImage(modifier: Modifier) {
-    Image(ImageBitmap.imageResource(R.drawable.cloudrise), null, modifier, filterQuality = FilterQuality.None)
+/** The library preview uses the bundled sample, a dual-mode cartridge with an
+ * SGB border. During play we use the actual renderer's dimensions instead. */
+internal fun AppOptions.sampleFrame(): FrameSize {
+    if (!showSgbBorder) return FrameSize.LCD
+    return when (emulationMode) {
+        EmulationMode.ForceSgb, EmulationMode.ForceSgb2, EmulationMode.CgbSgb,
+        EmulationMode.CgbInitialBorder, EmulationMode.AutoPreferSgb -> FrameSize.BORDERED
+        else -> FrameSize.LCD
+    }
+}
+
+/** Fit the LCD in physical player pixels before shrinking the editor's preview.
+ * Doing this in the miniature's coordinates can lose a whole scale step. */
+internal class LayoutLcd(val frame: FrameSize, val width: Int, val height: Int, integer: Boolean) {
+    val content = frame.fit(width, height, integer)
+    val scaleLabel = if (!integer) null else if (content.width < frame.width) "Fit"
+        else "${content.width / frame.width}×"
 }
 
 @Composable
-private fun TestLayout(style: TouchStyle, frame: FrameSize, done: () -> Unit) {
+internal fun LayoutImage(modifier: Modifier, lcd: LayoutLcd) {
+    val sample = ImageBitmap.imageResource(R.drawable.cloudrise)
+    Canvas(modifier.background(Color.Black)) {
+        if (lcd.width == 0 || lcd.height == 0) return@Canvas
+        val (x, y, w, h) = lcd.content
+        val sx = size.width / lcd.width
+        val sy = size.height / lcd.height
+        // Leave room around the sample for the Super Game Boy border.
+        val dw = w * sx * sample.width / lcd.frame.width
+        val dh = h * sy * sample.height / lcd.frame.height
+        if (lcd.frame.width > sample.width) {
+            drawRect(Bezel, Offset(x * sx, y * sy), Size(w * sx, h * sy))
+        }
+        drawImage(sample,
+            dstOffset = IntOffset(((x + w * .5f) * sx - dw * .5f).roundToInt(),
+                ((y + h * .5f) * sy - dh * .5f).roundToInt()),
+            dstSize = IntSize(dw.roundToInt(), dh.roundToInt()), filterQuality = FilterQuality.None)
+    }
+}
+
+@Composable
+private fun TestLayout(style: TouchStyle, frame: FrameSize, integer: Boolean, done: () -> Unit) {
     val touch = remember { TouchInput() }
     var boost by remember { mutableStateOf(false) }
     val snackbar = remember { SnackbarHostState() }
@@ -68,14 +109,14 @@ private fun TestLayout(style: TouchStyle, frame: FrameSize, done: () -> Unit) {
     // Use a local input session and sample image. A quick key here must
     // never reach the open game's save slots.
     PlayerLayout("Test layout", frame, touch, style, true, true, done, boost, { boost = it }, null,
-        onQuick = { key ->
+        onShortcut = { key ->
             scope.launch {
                 snackbar.currentSnackbarData?.dismiss()
                 snackbar.showSnackbar(key.label, duration = SnackbarDuration.Short)
             }
         }) {
-        Box(it, contentAlignment = Alignment.Center) {
-            LayoutImage(Modifier.fillMaxSize())
+        BoxWithConstraints(it, contentAlignment = Alignment.Center) {
+            LayoutImage(Modifier.fillMaxSize(), LayoutLcd(frame, constraints.maxWidth, constraints.maxHeight, integer))
             Button(done, Modifier.align(Alignment.BottomCenter).padding(6.dp)) { Text("Done testing") }
             SnackbarHost(snackbar, Modifier.align(Alignment.TopCenter))
         }
@@ -86,17 +127,32 @@ private fun TestLayout(style: TouchStyle, frame: FrameSize, done: () -> Unit) {
 internal fun ArrangeButtons(
     canvas: LayoutCanvas, edits: LayoutHistory, snap: Boolean, toggleSnap: () -> Unit,
     cancel: () -> Unit, test: () -> Unit, apply: () -> Unit,
+    frame: FrameSize = FrameSize.LCD, integer: Boolean = false,
 ) {
     val scene = remember(canvas, edits.record) { canvas.resolve(edits.record) }
+    val lcd = with(LocalDensity.current) {
+        LayoutLcd(frame, scene.game.width.dp.roundToPx(), scene.game.height.dp.roundToPx(), integer)
+    }
     val selection = edits.selection(scene.layout)
     val primary = selection.first()
     var add by rememberSaveable { mutableStateOf(false) }
     var noRoom by rememberSaveable { mutableStateOf<String?>(null) }
+    val available = scene.layout.available()
+    val addable = available.filter { it.duplicate == null }
+    fun insert(key: Control) {
+        add = false
+        val next = canvas.add(scene, key)
+        if (next != null) edits.commit(next, setOf(key))
+        else noRoom = key.label
+    }
     val compact = canvas.width < 340f
     val tiny = canvas.width < 288f
     val inspector: @Composable (Modifier) -> Unit = { modifier ->
         LayoutInspector(canvas, edits, scene, selection, primary, modifier,
-            snap = snap, snapInMenu = compact, toggleSnap = toggleSnap, redoInMenu = tiny)
+            screenScale = lcd.scaleLabel,
+            snap = snap, snapInMenu = compact, toggleSnap = toggleSnap, redoInMenu = tiny,
+            duplicate = available.firstOrNull { it.duplicate == primary && selection.size == 1 },
+            insert = ::insert)
     }
     Column(Modifier.fillMaxSize()) {
         Surface(color = Shell) {
@@ -110,7 +166,7 @@ internal fun ArrangeButtons(
                 ToolButton(PlayerIcons.Undo, "Undo", edits::undo, enabled = edits.canUndo)
                 if (!tiny) ToolButton(PlayerIcons.Redo, "Redo", edits::redo, enabled = edits.canRedo)
                 if (!compact) ToggleTool(PlayerIcons.Snap, "Snap to grid", snap, toggleSnap)
-                ToolButton(Icons.Default.Add, "Add button", { add = true }, enabled = scene.layout.available().isNotEmpty())
+                ToolButton(Icons.Default.Add, "Add button", { add = true }, enabled = addable.isNotEmpty())
                 ToolButton(Icons.Default.PlayArrow, "Test layout", test)
                 IconHint("Apply") {
                     IconButton(apply, Modifier.size(48.dp)) {
@@ -123,20 +179,15 @@ internal fun ArrangeButtons(
         }
         if (canvas.wide) {
             Row(Modifier.fillMaxSize()) {
-                LayoutStage(canvas, scene, edits, snap, Modifier.weight(1f).fillMaxHeight())
+                LayoutStage(canvas, scene, edits, snap, lcd, Modifier.weight(1f).fillMaxHeight())
                 inspector(Modifier.width((canvas.width * .34f).coerceIn(182f, 310f).dp).fillMaxHeight())
             }
         } else {
-            LayoutStage(canvas, scene, edits, snap, Modifier.weight(1f).fillMaxWidth())
+            LayoutStage(canvas, scene, edits, snap, lcd, Modifier.weight(1f).fillMaxWidth())
             inspector(Modifier.fillMaxWidth().height(minOf(158f, canvas.height * .43f).dp))
         }
     }
-    if (add) AddButtonDialog(scene.layout.available(), { add = false }) { key ->
-        add = false
-        val next = canvas.add(scene, key)
-        if (next != null) edits.commit(next, setOf(key))
-        else noRoom = key.label
-    }
+    if (add) AddButtonDialog(addable, { add = false }, ::insert)
     noRoom?.let {
         AlertDialog(onDismissRequest = { noRoom = null }, title = { Text("No room for $it") },
             text = { Text("Move or shrink a control, or allow buttons over the game screen.") },

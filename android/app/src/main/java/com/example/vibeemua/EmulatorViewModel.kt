@@ -98,7 +98,12 @@ class EmulatorViewModel(application: Application) : AndroidViewModel(application
         emulator.monoOutput = current.mono
         if (!emulator.isReady()) return
         if (current.dmgPalette != previous?.dmgPalette) emulator.setDmgPalette(current.dmgPalette)
-        if (current.showSgbBorder != previous?.showSgbBorder) emulator.setShowBorder(current.showSgbBorder)
+        if (current.showSgbBorder != previous?.showSgbBorder) {
+            emulator.setShowBorder(current.showSgbBorder)
+            // The layout editor can open before the next frame of play. Ask
+            // the renderer for the current size, including borrowed borders.
+            if (previous != null) viewModelScope.launch(emuDispatcher) { display.refresh(emulator) }
+        }
         if (options.attachment != appliedDevice) worker()
     }
 

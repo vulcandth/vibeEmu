@@ -28,17 +28,20 @@ internal fun playedAt(time: Long?): String = if (time == null) "Never" else
 
 @Composable
 internal fun GameArt(game: GameInstance?, repository: GameInstancesRepository, modifier: Modifier = Modifier) {
-    val image by produceState<ImageBitmap?>(null, game?.id, game?.lastPlayedMillis, game?.romDisplayName) {
+    val image by produceState<Pair<ImageBitmap, FilterQuality>?>(null, game?.id, game?.lastPlayedMillis, game?.romDisplayName) {
         value = withContext(Dispatchers.IO) {
-            game?.let { repository.previewFile(it.id) }?.takeIf { it.isFile }
-                ?.let { BitmapFactory.decodeFile(it.absolutePath)?.asImageBitmap() }
+            val id = game?.id ?: return@withContext null
+            fun picture(file: java.io.File, quality: FilterQuality) = if (!file.isFile) null else
+                BitmapFactory.decodeFile(file.absolutePath)?.let { it.asImageBitmap() to quality }
+            picture(repository.boxArt(id), FilterQuality.Medium) ?: picture(repository.previewFile(id), FilterQuality.None)
         }
     }
     Box(modifier.aspectRatio(160f / 144f).clip(RoundedCornerShape(9.dp)).background(Bezel),
         contentAlignment = Alignment.Center) {
-        val frame = image
-        if (frame != null) {
-            Image(frame, null, Modifier.fillMaxSize(), contentScale = ContentScale.Fit, filterQuality = FilterQuality.None)
+        val picture = image
+        if (picture != null) {
+            val (frame, quality) = picture
+            Image(frame, null, Modifier.fillMaxSize(), contentScale = ContentScale.Fit, filterQuality = quality)
         } else if (game == null || game.demo) {
             Image(painterResource(R.drawable.cloudrise), null, Modifier.fillMaxSize(), contentScale = ContentScale.Fit)
         } else {

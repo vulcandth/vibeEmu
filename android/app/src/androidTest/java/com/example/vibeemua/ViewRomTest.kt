@@ -63,15 +63,15 @@ class ViewRomTest {
         val right = File.createTempFile("renamed", ".gbc", context.cacheDir)
         try {
             val cart = ByteArray(DEFAULT_BUFFER_SIZE * 2 + 9) { it.toByte() }
-            assertFalse(sameRom(left, right))
+            assertFalse(sameContents(left, right))
             left.writeBytes(cart)
             right.writeBytes(cart)
-            assertTrue(sameRom(left, right))
+            assertTrue(sameContents(left, right))
             cart[cart.lastIndex]++
             right.writeBytes(cart)
-            assertFalse(sameRom(left, right))
+            assertFalse(sameContents(left, right))
             right.writeBytes(cart.copyOf(cart.size - 1))
-            assertFalse(sameRom(left, right))
+            assertFalse(sameContents(left, right))
         } finally {
             left.delete()
             right.delete()

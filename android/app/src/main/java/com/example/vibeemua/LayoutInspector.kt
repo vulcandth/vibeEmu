@@ -42,13 +42,14 @@ internal fun AddButtonDialog(available: List<Control>, close: () -> Unit, add: (
 internal fun LayoutInspector(
     canvas: LayoutCanvas, edits: LayoutHistory, scene: LayoutScene, selection: Set<Control>, primary: Control,
     modifier: Modifier, snap: Boolean, snapInMenu: Boolean, toggleSnap: () -> Unit, redoInMenu: Boolean,
+    duplicate: Control?, insert: (Control) -> Unit, screenScale: String?,
 ) {
     val layout = scene.layout
     val spec = layout.parts.getValue(primary)
     var turbo by rememberSaveable { mutableStateOf(false) }
     val group = selection.size > 1
     val linked = group && layout.members(primary) == selection
-    val canGroup = primary != Control.Screen
+    val canGroup = !primary.required
     val controls: @Composable () -> Unit = {
         if (group) {
             TextButton({
@@ -70,7 +71,7 @@ internal fun LayoutInspector(
                 edits.commit(layout.without(selection))
             }, tint = Sunset)
         }
-        LayoutOptions(canvas, edits, snap, snapInMenu, toggleSnap, redoInMenu)
+        LayoutOptions(canvas, edits, snap, snapInMenu, toggleSnap, redoInMenu, duplicate, insert)
     }
     Surface(modifier, color = Shell) {
         BoxWithConstraints(Modifier.padding(horizontal = 10.dp)) {
@@ -80,7 +81,7 @@ internal fun LayoutInspector(
                 Column(Modifier.widthIn(max = 680.dp).align(Alignment.TopCenter).fillMaxWidth()
                     .verticalScroll(rememberScrollState()).padding(vertical = 3.dp)) {
                     Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                        SelectionMenu(edits, scene, selection, primary, Modifier.weight(1f))
+                        SelectionMenu(edits, scene, selection, primary, Modifier.weight(1f), screenScale)
                         if (!twoRows) controls()
                     }
                     if (twoRows) {
@@ -125,7 +126,7 @@ internal fun LayoutInspector(
 
 @Composable
 private fun SelectionMenu(edits: LayoutHistory, scene: LayoutScene, selection: Set<Control>,
-                          primary: Control, modifier: Modifier) {
+                          primary: Control, modifier: Modifier, screenScale: String?) {
     var menu by remember { mutableStateOf(false) }
     Box(modifier) {
         Row(Modifier.fillMaxWidth().clip(itemShape).clickable { menu = true }.heightIn(min = 48.dp)
@@ -135,11 +136,17 @@ private fun SelectionMenu(edits: LayoutHistory, scene: LayoutScene, selection: S
                 selection == setOf(Control.A, Control.B) -> "A + B"
                 else -> "${selection.size} buttons"
             }
-            Text(label, Modifier.weight(1f, false), maxLines = 1, overflow = TextOverflow.Ellipsis,
-                color = Sky, style = MaterialTheme.typography.titleMedium)
+            Column(Modifier.weight(1f, false)) {
+                val heading = if (primary == Control.Screen && screenScale != null) "Selected · $screenScale" else "Selected"
+                Text(heading, color = Paper, style = MaterialTheme.typography.labelSmall)
+                Text(label, maxLines = 1, overflow = TextOverflow.Ellipsis,
+                    color = Sky, style = MaterialTheme.typography.titleMedium)
+            }
             Icon(Icons.Default.ArrowDropDown, "Select control", tint = Sky)
         }
         DropdownMenu(menu, { menu = false }) {
+            Text("Select control", Modifier.padding(horizontal = 16.dp, vertical = 8.dp),
+                style = MaterialTheme.typography.labelLarge)
             for (key in Control.entries.filter { it in scene.boxes }) {
                 DropdownMenuItem(text = { Text(key.label) }, trailingIcon = {
                     if (key in selection) Icon(Icons.Default.Check, null, tint = Sky)
@@ -154,11 +161,14 @@ private fun SelectionMenu(edits: LayoutHistory, scene: LayoutScene, selection: S
 
 @Composable
 private fun LayoutOptions(canvas: LayoutCanvas, edits: LayoutHistory,
-                          snap: Boolean, snapInMenu: Boolean, toggleSnap: () -> Unit, redoInMenu: Boolean) {
+                          snap: Boolean, snapInMenu: Boolean, toggleSnap: () -> Unit, redoInMenu: Boolean,
+                          duplicate: Control?, insert: (Control) -> Unit) {
     var open by remember { mutableStateOf(false) }
     Box {
         ToolButton(Icons.Default.MoreVert, "Layout options", { open = true })
         DropdownMenu(open, { open = false }) {
+            if (duplicate != null) DropdownMenuItem(text = { Text("Duplicate ${duplicate.duplicate!!.label}") },
+                onClick = { open = false; insert(duplicate) })
             if (snapInMenu) DropdownMenuItem(text = { Text("Snap to grid") },
                 trailingIcon = { Checkbox(snap, null) }, onClick = { toggleSnap(); open = false })
             if (redoInMenu) DropdownMenuItem(text = { Text("Redo") }, enabled = edits.canRedo,
@@ -201,7 +211,9 @@ private fun TurboDialog(key: Control, spec: ControlSpec, close: () -> Unit, chan
     AlertDialog(onDismissRequest = close, title = { Text(key.label) }, text = {
         Column(Modifier.verticalScroll(rememberScrollState())) {
             RangeRow("Presses per second", rate, 2..15, label = { it.toString() }) { rate = it }
-            ToggleRow("Tap to toggle", toggle, if (toggle) "Tap again to stop" else "Hold to repeat") { toggle = it }
+            ChoiceList(toggle, listOf(false, true), { if (it) "Tap to toggle turbo" else "Hold for turbo" }) {
+                toggle = it
+            }
         }
     }, confirmButton = {
         TextButton({ change(spec.copy(rate = rate, toggle = toggle)) }) { Text("Done") }

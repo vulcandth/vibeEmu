@@ -18,6 +18,40 @@ import org.junit.Test
 class PlayerControlsTest {
     @get:Rule val ui = createComposeRule()
 
+    @Test fun audioOnlyExplainsAConflictWithTheSelectedSpeed() {
+        var options by mutableStateOf(AppOptions(soundEnabled = true, speedPercent = 100))
+        ui.setContent { VibeEmuATheme { androidx.compose.foundation.layout.Column { AudioSettings(options) { options = it } } } }
+        ui.onNodeWithText("Audio plays", substring = true).assertDoesNotExist()
+        ui.onNodeWithText("Muted", substring = true).assertDoesNotExist()
+        ui.runOnIdle { options = options.copy(speedPercent = 125) }
+        ui.onNodeWithText("Muted at 125%", substring = true).assertIsDisplayed()
+        ui.onNodeWithText("Enable sound").performClick()
+        ui.onNodeWithText("Muted", substring = true).assertDoesNotExist()
+    }
+
+    @Test fun resizedLcdKeepsEverySourcePixelAtTheSameIntegerScale() {
+        val painter = LcdPainter()
+        for (frame in listOf(FrameSize(160, 144), FrameSize(256, 224))) {
+            val source = Bitmap.createBitmap(frame.width, frame.height, Bitmap.Config.ARGB_8888)
+            source.eraseColor(Color.CYAN)
+            source.setPixel(3, 5, Color.RED)
+            for ((w, h) in listOf(552 to 497, 853 to 463, 741 to 768)) {
+                val destination = Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888)
+                painter.draw(android.graphics.Canvas(destination), source, true, ScreenFilter.Sharp)
+                val n = minOf(w / frame.width, h / frame.height)
+                val x = (w - n * frame.width) / 2
+                val y = (h - n * frame.height) / 2
+                val pixels = IntArray(w * h)
+                destination.getPixels(pixels, 0, w, 0, 0, w, h)
+                assertEquals(n * n, pixels.count { it == Color.RED })
+                assertEquals(n * n * frame.width * frame.height, pixels.count { it != Color.TRANSPARENT })
+                assertEquals(Color.RED, destination.getPixel(x + 3 * n, y + 5 * n))
+                assertEquals(Color.CYAN, destination.getPixel(x + 4 * n, y + 5 * n))
+                assertEquals(Color.CYAN, destination.getPixel(x + n * frame.width - 1, y + n * frame.height - 1))
+            }
+        }
+    }
+
     @Test fun boostTapsHoldAndCancellationUseTouchTimeDuringAnUnlock() {
         var boost by mutableStateOf(false)
         val touch = TouchInput()
@@ -59,7 +93,7 @@ class PlayerControlsTest {
             VibeEmuATheme {
                 PlayerLayout("Test", FrameSize(160, 144), touch,
                     TouchStyle(customPortrait = keys, customLandscape = keys), true, true, {},
-                    boost, { boost = it }, null, quickSave = false, onQuick = { pressed = it }) { Box(it) }
+                    boost, { boost = it }, null, quickSave = false, onShortcut = { pressed = it }) { Box(it) }
             }
         }
         ui.onNodeWithContentDescription("Quick save").assertIsNotEnabled().performTouchInput { click() }
@@ -81,6 +115,36 @@ class PlayerControlsTest {
             assertFalse(boost)
             assertEquals(0, touch.turboA)
         }
+    }
+
+    @Test fun optionalShortcutsAndSlowMotionWorkIndependentlyOfQuickStates() {
+        val keys = PadLayout(mapOf(
+            Control.Screen to ControlSpec(Offset(.5f, .4f), scale = 45f),
+            Control.Pause to ControlSpec(Offset(.2f, .8f)),
+            Control.FastForward to ControlSpec(Offset(.9f, .25f)),
+            Control.Slow to ControlSpec(Offset(.65f, .75f)),
+            Control.Restart to ControlSpec(Offset(.3f, .6f)),
+            Control.Screenshot to ControlSpec(Offset(.9f, .6f)),
+        ))
+        val touch = TouchInput()
+        var boost by mutableStateOf(false)
+        val pressed = mutableListOf<Control>()
+        ui.setContent { VibeEmuATheme {
+            PlayerLayout("Test", FrameSize(160, 144), touch,
+                TouchStyle(customPortrait = keys, customLandscape = keys), true, true,
+                { pressed += Control.Pause }, boost, { boost = it }, null,
+                quickSave = false, quickLoad = false, onShortcut = { pressed += it }) { Box(it) }
+        } }
+        val slow = ui.onNodeWithContentDescription("Slow down")
+        slow.performTouchInput { click() }.assert(hasStateDescription("On"))
+        ui.onNodeWithContentDescription("Fast-forward").performClick()
+        slow.assert(hasStateDescription("Off"))
+        slow.performClick()
+        ui.runOnIdle { assertTrue(touch.slow && !boost) }
+        slow.performClick()
+        slow.performTouchInput { down(center); advanceEventTime(350L); up() }.assert(hasStateDescription("Off"))
+        for (name in listOf("Menu", "Screenshot", "Restart game")) ui.onNodeWithContentDescription(name).performClick()
+        ui.runOnIdle { assertEquals(listOf(Control.Pause, Control.Screenshot, Control.Restart), pressed) }
     }
 
     @Test fun longPrintPreviewKeepsAllRowsIncludingTheLastShortStrip() {

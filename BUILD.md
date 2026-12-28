@@ -134,12 +134,43 @@ bash android/gradlew --project-dir android :app:assembleDebug
 
 Install `android/app/build/outputs/apk/debug/app-debug.apk` on your device.
 The debug build includes the original Cloudrise demo and offline licenses.
-`:app:assembleRelease` produces an **unsigned** APK for release signing.
+By default, both debug and release use the development ID `com.example.vibeemua`.
+Use the packaging command below for the APK that updates players’ installations.
 
 For the same Android checks as CI, add `:app:testDebugUnitTest`,
 `:app:assembleDebugAndroidTest` and `:app:lintDebug` to the build command.
 See [Android verification](docs/ANDROID.md#verify-the-player) to exercise
 the app and capture screenshots on a disposable emulator.
+
+#### Package an Android update
+
+Keep the application ID `io.github.vulcandth.vibeemu.preview` on the first
+stable release and on later updates. Android uses this ID and the signing
+certificate to find the installed player. The launcher label is **vibeEmu**.
+
+Use the same app tag as the desktop packages. Choose an integer version code
+above the last distributed APK, including any test builds with this ID.
+The release script requires Python 3.11 or newer and Android Build Tools 36.1.0.
+Set `APP_TAG` and `ANDROID_CODE` before you run these commands.
+
+```sh
+python scripts/android_release.py --tag "$APP_TAG" --code "$ANDROID_CODE" --previous previous.apk
+```
+
+Sign `android/app/build/outputs/apk/release/app-release-unsigned.apk`
+locally with [apksigner](https://developer.android.com/tools/apksigner)
+and the existing player key. Keep signing material outside the repository
+and GitHub Actions. Check the finished APK.
+
+```sh
+python scripts/android_release.py --tag "$APP_TAG" --code "$ANDROID_CODE" --previous previous.apk --verify signed.apk
+```
+
+This checks the package ID, version, supported architectures, Android
+versions, label, demo ROM and signing certificate. Test an in-place upgrade
+before distributing the APK. Use `vibeEmu-android-preview.apk` for a
+prerelease or `vibeEmu-android.apk` for a stable release. Android’s update
+checker looks for these names.
 
 #### Check an Android upgrade
 
@@ -147,15 +178,19 @@ Use a separate virtual device for upgrades. Keep the application ID and
 signing certificate the same for both APKs. Increase the version code.
 For local testing, build both revisions with a shared test ID and key.
 
-1. Install the previous build. Add a game, mark it as a favorite, change
-   a few settings and make an in-game save and a quick save. Export the
-   battery save for comparison. Close the app.
+1. Install the previous build. Add two playthroughs of one game. Make a
+   different in-game save in each. Create a Quick save, a numbered slot
+   and a resume point. Edit the touch layout, mark a print as a favorite
+   and open the demo. Export both in-game saves for comparison. Close the app.
 2. Run `adb -s emulator-5554 install -r path/to/candidate.apk` with the
    test device's serial. If the update fails, check the installer error.
    Uninstalling or clearing storage would invalidate the test.
-3. Check the library and settings. Export the battery save again and
-   compare the two files before resuming play. Load the quick save.
-   Change a control, restart the app and check both old and new settings.
+3. Export both in-game saves again. Compare each file with its original
+   before resuming. Check both sessions and load the manual slots. Check
+   the favorite print, touch layout and old demo. Restart and repeat.
+4. On a separate clean device, restore a progress backup. Try a game with
+   the same filename and different data before you select the correct ROM.
+   Check both playthroughs and all slots.
 
 When a storage format changes, add a test with the previous on-disk
 format. Keep the original data until the replacement has been validated
@@ -497,7 +532,9 @@ cargo semver-checks check-release -p vibe-emu-core --baseline-version 0.1.0 --on
 ## Manual Release Binary Workflows (GitHub Actions)
 
 The **Build All Release Binaries** workflow runs the Windows, Linux and
-macOS desktop workflows. You can also run any of them separately.
+macOS desktop workflows. To include the unsigned Android APK, also supply
+the app tag and Android version code. **Build Android Release** runs just
+the [Android packaging step](#package-an-android-update).
 These jobs produce artifacts for review. Publishing a release is a separate step.
 
 ### Running a Single Platform Workflow

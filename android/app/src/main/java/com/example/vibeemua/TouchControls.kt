@@ -3,6 +3,9 @@ package com.example.vibeemua
 import android.view.HapticFeedbackConstants
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.layout.*
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Refresh
+import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
@@ -25,6 +28,8 @@ import androidx.compose.ui.semantics.*
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.example.vibeemua.ui.theme.Bezel
+import com.example.vibeemua.ui.theme.Paper
 import com.example.vibeemua.ui.theme.Sky
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
@@ -135,7 +140,15 @@ internal fun ControlArt(key: Control, held: Boolean, modifier: Modifier = Modifi
     BoxWithConstraints(modifier, contentAlignment = Alignment.Center) {
         when {
             key == Control.DPad -> Canvas(Modifier.fillMaxSize()) { drawCross(mask) }
-            key == Control.FastForward -> SpeedGlyph(held)
+            key == Control.Pause -> PauseGlyph()
+            key == Control.FastForward || key == Control.Slow -> SpeedGlyph(held, key == Control.Slow)
+            key == Control.Restart || key == Control.Screenshot -> {
+                Canvas(Modifier.fillMaxSize()) {
+                    drawCircle(if (held) Sky else Color(0xFF2B3852), size.minDimension * .40f)
+                }
+                Icon(if (key == Control.Restart) Icons.Default.Refresh else PlayerIcons.Screenshot, null,
+                    Modifier.fillMaxSize(.45f), tint = if (held) Bezel else Paper)
+            }
             key.quick -> Canvas(Modifier.fillMaxSize()) { drawQuick(key == Control.QuickSave, held) }
             else -> {
                 Canvas(Modifier.fillMaxSize()) {

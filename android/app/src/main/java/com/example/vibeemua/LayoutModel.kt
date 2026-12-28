@@ -20,12 +20,18 @@ enum class Control(val id: String, val label: String, val action: InputAction? =
     ExtraA("a2", "Second A", InputAction.A),
     ExtraB("b2", "Second B", InputAction.B),
     ExtraSelect("select2", "Second Select", InputAction.Select),
-    ExtraStart("start2", "Second Start", InputAction.Start);
+    ExtraStart("start2", "Second Start", InputAction.Start),
+    Pause("pause", "Pause"),
+    Screenshot("screenshot", "Screenshot"),
+    Slow("slow", "Slow down"),
+    Restart("restart", "Restart game");
 
     internal val turbo get() = this == TurboA || this == TurboB
     internal val face get() = !turbo && (action == InputAction.A || action == InputAction.B)
     internal val menu get() = action == InputAction.Start || action == InputAction.Select
     internal val quick get() = this == QuickSave || this == QuickLoad
+    internal val shortcut get() = quick || this == Screenshot || this == Restart
+    internal val required get() = this == Screen || this == Pause
     internal val duplicate get() = when (this) {
         ExtraA -> A
         ExtraB -> B
@@ -42,6 +48,9 @@ data class ControlSpec(
     val group: Int = 0, val rate: Int = 8, val toggle: Boolean = false,
     // Earlier landscape presets changed the width of Start/Select but kept their height.
     val heightRatio: Float = 1f, val inHeader: Boolean = false,
+    // Preview 5 used a fixed 72 dp reference for Turbo instead of A/B.
+    // Retain that geometry until the player actually edits its size.
+    val legacyTurbo: Boolean = false,
 )
 
 data class PadLayout(val parts: Map<Control, ControlSpec>, val overlay: Boolean = false) {
@@ -55,10 +64,10 @@ data class PadLayout(val parts: Map<Control, ControlSpec>, val overlay: Boolean 
 
     internal fun grouped(keys: Set<Control>, together: Boolean): PadLayout {
         val id = if (together) (1..Control.entries.size).first { n -> parts.values.none { it.group == n } } else 0
-        return change(keys - Control.Screen) { it.copy(group = id) }.trimGroups()
+        return change(keys.filterNot { it.required }.toSet()) { it.copy(group = id) }.trimGroups()
     }
 
-    internal fun without(keys: Set<Control>) = copy(parts = parts - (keys - Control.Screen)).trimGroups()
+    internal fun without(keys: Set<Control>) = copy(parts = parts - keys.filterNot { it.required }.toSet()).trimGroups()
 
     private fun trimGroups(): PadLayout {
         val counts = parts.values.groupingBy { it.group }.eachCount()
@@ -68,7 +77,7 @@ data class PadLayout(val parts: Map<Control, ControlSpec>, val overlay: Boolean 
     }
 
     internal fun available() = Control.entries.filter { key ->
-        key != Control.Screen && key !in parts && (key.duplicate == null || key.duplicate in parts)
+        !key.required && key !in parts && (key.duplicate == null || key.duplicate in parts)
     }
 
     // One value per orientation. An empty record is an explicit reset to
@@ -80,10 +89,13 @@ data class PadLayout(val parts: Map<Control, ControlSpec>, val overlay: Boolean 
             val part = JSONObject()
                 .put("x", value.center.x.toDouble()).put("y", value.center.y.toDouble())
                 .put("scale", value.scale.toDouble()).put("opacity", value.opacity)
-            if (key == Control.FastForward && value.inHeader) part.put("header", true)
+            if ((key == Control.FastForward || key == Control.Pause) && value.inHeader) part.put("header", true)
             if (key.menu && value.heightRatio != 1f) part.put("heightRatio", value.heightRatio.toDouble())
             if (value.group > 0) part.put("group", value.group)
-            if (key.turbo) part.put("rate", value.rate).put("toggle", value.toggle)
+            if (key.turbo) {
+                part.put("rate", value.rate).put("toggle", value.toggle)
+                if (!value.legacyTurbo) part.put("matchFace", true)
+            }
             data.put(key.id, part)
         }
         return data.toString()
@@ -106,11 +118,12 @@ data class PadLayout(val parts: Map<Control, ControlSpec>, val overlay: Boolean 
                         // A truncated or malformed layout must not silently hide keys.
                         if (point.x !in 0f..1f || point.y !in 0f..1f || scale !in .1f..500f) return null
                         put(key, ControlSpec(point, scale, item.getInt("opacity").coerceIn(20, 100),
-                            if (key == Control.Screen) 0 else item.optInt("group").coerceIn(0, Control.entries.size),
+                            if (key.required) 0 else item.optInt("group").coerceIn(0, Control.entries.size),
                             item.optInt("rate", 8).coerceIn(2, 15), item.optBoolean("toggle", false),
                             if (key.menu) item.optDouble("heightRatio", 1.0).toFloat()
                                 .takeIf { it in .6f..1.6f } ?: 1f else 1f,
-                            key == Control.FastForward && item.optBoolean("header", false)))
+                            (key == Control.FastForward || key == Control.Pause) && item.optBoolean("header", false),
+                            legacyTurbo = key.turbo && !item.optBoolean("matchFace", false)))
                     }
                 }
                 if (parts.isNotEmpty() && Control.Screen !in parts) return null

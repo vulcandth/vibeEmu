@@ -184,6 +184,23 @@ class TouchUpgradeTest {
         assertEquals(before, prefs.all.filterKeys { !it.startsWith("touch_layout_") })
     }
 
+    @Test fun previewFiveKeepsItsTurboGeometryAndDuplicateButtons() {
+        val json = """{"schema":1,"screen":{"x":0.5,"y":0.3,"scale":60,"opacity":100},
+            "turbo_a":{"x":0.2,"y":0.7,"scale":125,"opacity":76,"rate":9,"toggle":true},
+            "b2":{"x":0.8,"y":0.7,"scale":80,"opacity":65}}"""
+        val old = requireNotNull(PadLayout.decode(json))
+        val canvas = LayoutCanvas(411f, 914f, 160f / 144f, TouchStyle())
+        val shown = canvas.resolve(old)
+        assertEquals(90f, shown.boxes.getValue(Control.TurboA).width, .01f)
+        assertTrue(Control.ExtraB in shown.boxes && Control.Pause in shown.boxes)
+        assertEquals(old, PadLayout.decode(old.encode()))
+        val resized = canvas.resize(shown, setOf(Control.TurboA), Control.TurboA, 100)
+        val after = requireNotNull(PadLayout.decode(resized.encode()))
+        assertEquals(resized, after)
+        assertFalse(after.parts.getValue(Control.TurboA).legacyTurbo)
+        assertEquals(old.parts.getValue(Control.ExtraB), after.parts.getValue(Control.ExtraB))
+    }
+
     @Test fun truncatedOrNewerLayoutsFallBackWithoutDestructiveRepair() = isolated { app, prefs ->
         val key = "touch_layout_landscape_v1"
         for (bad in listOf("{", """{"schema":2}""", """{"schema":1,"screen":{"x":0.2}}""",

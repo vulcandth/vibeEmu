@@ -668,6 +668,25 @@ pub extern "system" fn Java_com_example_vibeemua_NativeBridge_setShowBorder(
 }
 
 #[unsafe(no_mangle)]
+pub extern "system" fn Java_com_example_vibeemua_NativeBridge_troubleshooting(
+    env: EnvUnowned,
+    _this: JObject,
+    handle: jlong,
+    version: JString,
+    api: jint,
+) -> jstring {
+    text_reply(env, |env| {
+        let version = version.mutf8_chars(env)?.to_str().into_owned();
+        let model = handles::with(handle, |h| h.gb.model());
+        Ok(vibe_emu_frontend::machine::troubleshooting(
+            &version,
+            &format!("Canvas (API {api})"),
+            model,
+        ))
+    })
+}
+
+#[unsafe(no_mangle)]
 pub extern "system" fn Java_com_example_vibeemua_NativeBridge_clockHz(
     _env: EnvUnowned,
     _this: JObject,

@@ -35,6 +35,11 @@ own entry even when the filename is the same. To keep separate playthroughs
 of the same ROM, use **Add game** in the library. Each copy has its own
 battery save, save states and last-played picture.
 
+To show a cover instead of the last frame, open **Game details → Add box art…**.
+Choose a PNG, JPEG or WebP file up to 16 MiB and 8192 pixels per side.
+The app keeps a copy up to 512 pixels per side for that playthrough.
+**Remove box art** restores the usual preview and leaves your original image alone.
+
 Some file managers hide both the filename and file type from Android’s
 chooser. If vibeEmu is missing, use **Add game**. Android’s Downloads
 folder can also offer vibeEmu for other binary files. The app checks the
@@ -103,10 +108,10 @@ does not affect a keyboard or a physical controller.
 ### Edit the layout
 
 1. Tap **Edit layout**. Drag a button or the game screen. You can move
-   A, B, Select and Start independently. The pause button stays in place.
-2. Tap a control to adjust its **Size** or **Opacity**. The game screen
-   keeps its aspect ratio. To put buttons on it, tap the screen in the
-   editor and enable **Allow buttons over screen**.
+   A, B, Select, Start and Pause independently.
+2. Select a control on the preview or from the **Selected** menu.
+   Adjust **Size** or **Opacity**. To put buttons over the game, select
+   the screen and turn on **Allow buttons over screen**.
 3. Tap **▶** to test at full size. **Done testing** returns to the editor.
    The test uses a sample image and cannot change an open game or its saves.
 4. Rotate the device to edit the other orientation. Tap **✓** to apply
@@ -124,7 +129,7 @@ portrait title bar, drag it back to the top.
 To move several buttons together, tap one, then **Select multiple**
 (the overlapping squares). Tap the other buttons and drag the selection.
 **Group** keeps them together for later edits. Use **Ungroup** to move
-them separately. Tap the selected name to choose a control from a list.
+them separately. The game screen and Pause stay independent.
 With a keyboard, focus a control and press **Shift** and an arrow key
 to move it one step.
 
@@ -133,13 +138,16 @@ to move it one step.
 ### Add or remove buttons
 
 Tap **+** to add a button. To remove one, select it and tap the trash
-icon. You can add it back later. You can also add a second A, B, Start
-or Select button.
+icon. You can add it back later. Pause stays available in every layout.
+For a second A, B, Start or Select, select the original and tap **⋮ → Duplicate**.
 
-- **Turbo A** and **Turbo B** repeat their input while held. Select a
-  turbo button and tap **Turbo** to set 2–15 presses per second of game
-  time. Enable **Tap to toggle** to start and stop with a tap. Pausing
-  the game stops turbo.
+- **Turbo A** and **Turbo B** repeat their input 2–15 times per second of
+  game time. Select the button and tap **Turbo** to choose the rate and
+  **Hold for turbo** or **Tap to toggle turbo**. Pausing stops turbo.
+- **Slow down** halves your gameplay speed. Tap to toggle or hold for a
+  temporary change. Fast-forward and Slow down cancel each other.
+- **Screenshot** opens the screenshot preview. **Restart game** asks
+  for confirmation before restarting.
 - **Quick save** and **Quick load** use the same slot as the pause menu.
   Saving over an existing state and loading a state require confirmation.
   These buttons are unavailable while a link or accessory uses the serial port.
@@ -165,6 +173,30 @@ Games without a battery hide these actions unless you have a save or backup.
 **Export in-game save (.sav)** copies the save the game reads on
 startup. To include recent progress, use the game's Save command first.
 Resuming a session can put you further along than the game's own save.
+
+### Back up a library
+
+1. Open **⋮ → Back up progress…** beside the **Library** heading.
+2. Save the ZIP outside the app. Keep a copy of each ROM, including the
+   exact revision of each patched game.
+3. On the destination device, choose **⋮ → Restore progress…** and open
+   the ZIP. Tap **Locate** for any missing games. One matching ROM works
+   for all of its playthroughs, even if the file name has changed.
+4. Review the list. Select the playthroughs, print gallery and touch
+   settings you want, then confirm.
+
+The ZIP contains library names, in-game saves, previous saves, clocks,
+manual slots, resume points, prints, box art and touch layouts. Keep it private.
+It excludes ROMs, boot ROMs, account details and network settings.
+For a save patcher, export the individual `.sav` file instead.
+
+Restored playthroughs get new entries. If a name is taken, the new name
+ends in **(restored)** or a number. Existing saves stay in place.
+An older resume point that no longer matches the in-game save stays in
+the ZIP. You can extract its `.vstate` for manual recovery. Restoring
+touch settings replaces the current layouts for both orientations.
+
+[Review a restore before confirming](screenshots/android-restore-progress.png)
 
 ### Update a game that needs a save patch
 
@@ -220,8 +252,19 @@ boot files stay in place.
 ## Picture, sound and screenshots
 
 In **Video & Colors**, choose sharp pixels, smoothing, scanlines or an LCD
-grid. Integer scaling uses whole pixels where space permits. Scanlines
-and the grid appear at 3× and larger. You can also hide the SGB border.
+grid. Scanlines and the grid appear at 3× and larger. You can also hide
+the SGB border.
+
+With **Integer scaling** on, the picture uses the largest whole multiple
+of 160 × 144 pixels that fits inside the screen area (256 × 224 with an
+SGB border). Resizing that area leaves the setting on. Select **Game screen**
+in **Edit layout** to [see the scale](screenshots/android-integer-scaling.png).
+A 552 × 497 area shows a 480 × 432 picture at 3×. If the area is smaller
+than the original frame, **Fit** means the picture shrinks to stay visible.
+
+From the library, the editor uses the demo ROM’s screen size for the
+selected hardware. During play it uses the current game’s size. You can
+change **Show SGB border** and open the editor without resuming the game.
 
 For monochrome games, **Palette** offers Classic, LCD green,
 Greyscale and Sunset. Existing Neutral settings appear as LCD green. Choose
@@ -373,6 +416,10 @@ Open **Help and about** for the author’s note, links to SameBoy and BGB,
 the community and bug tracker, and offline licenses. Search **Licenses and
 credits** by package or license name. **Android libraries** lists the app’s
 Android dependencies.
+
+**Copy troubleshooting info…** shows the app and core versions, Android
+architecture and API level, renderer and emulated model. Tap **Copy** to
+put that text on the clipboard. **Report a problem** opens GitHub.
 
 ## Verify the player
 

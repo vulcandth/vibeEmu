@@ -3,6 +3,7 @@ package com.example.vibeemua
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.selection.selectable
+import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
@@ -39,19 +40,25 @@ internal fun <T> ChoiceRow(
         AlertDialog(onDismissRequest = { visible = false }, title = { Text(title) },
             text = {
                 Column(Modifier.verticalScroll(rememberScrollState())) {
-                    choices.forEach { option ->
-                        val selected = option == value
-                        Row(Modifier.fillMaxWidth().selectable(selected,
-                            role = Role.RadioButton, onClick = { visible = false; changed(option) })
-                            .heightIn(min = 48.dp).padding(vertical = 6.dp),
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(14.dp)) {
-                            RadioButton(selected, null)
-                            Text(display(option))
-                        }
-                    }
+                    ChoiceList(value, choices, display) { option -> visible = false; changed(option) }
                 }
             }, confirmButton = { TextButton({ visible = false }) { Text("Cancel") } })
+    }
+}
+
+@Composable
+internal fun <T> ChoiceList(value: T, choices: List<T>, display: (T) -> String, changed: (T) -> Unit) {
+    Column(Modifier.selectableGroup()) {
+        for (option in choices) {
+            val selected = option == value
+            Row(Modifier.fillMaxWidth().selectable(selected, role = Role.RadioButton, onClick = { changed(option) })
+                .heightIn(min = 48.dp).padding(vertical = 6.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(14.dp)) {
+                RadioButton(selected, null)
+                Text(display(option))
+            }
+        }
     }
 }
 
@@ -88,7 +95,9 @@ internal fun AudioSettings(options: AppOptions, update: (AppOptions) -> Unit) {
         RangeRow("Volume", options.volume, 0..100) { update(options.copy(volume = it)) }
         ToggleRow("Mono output", options.mono) { update(options.copy(mono = it)) }
     }
-    Note("Audio plays at 100% speed.")
+    if (options.soundEnabled && options.speedPercent != 100) {
+        Note("Muted at ${options.speedPercent}% speed. Set General → Gameplay speed to 100%.")
+    }
 }
 
 @Composable
@@ -96,8 +105,7 @@ internal fun GeneralSettings(options: AppOptions, update: (AppOptions) -> Unit) 
     Panel {
         ChoiceRow("Appearance", options.theme, ThemeChoice.entries, { it.label }) { update(options.copy(theme = it)) }
         ToggleRow("Full screen", options.immersive) { update(options.copy(immersive = it)) }
-        ToggleRow("Save session automatically", options.saveSession,
-            "Resume where you left off.") { update(options.copy(saveSession = it)) }
+        ToggleRow("Save session automatically", options.saveSession) { update(options.copy(saveSession = it)) }
     }
     SectionTitle("Speed")
     Panel {
@@ -126,13 +134,12 @@ internal fun GeneralSettings(options: AppOptions, update: (AppOptions) -> Unit) 
             { if (it == 0) "Unlimited" else "${it / 100}×" }) { update(options.copy(fastForward = it)) }
         ToggleRow("Show speed", options.showSpeed) { update(options.copy(showSpeed = it)) }
     }
-    Note("Tap fast-forward to toggle it. Hold for a short burst.")
 }
 
 @Composable
 internal fun VideoSettings(options: AppOptions, update: (AppOptions) -> Unit) {
     Panel {
-        ToggleRow("Integer scaling", options.integerScale, "Scale in whole steps when possible.") {
+        ToggleRow("Integer scaling", options.integerScale) {
             update(options.copy(integerScale = it))
         }
         ChoiceRow("Display filter", options.screenFilter, ScreenFilter.entries, { it.label }) {
@@ -142,6 +149,8 @@ internal fun VideoSettings(options: AppOptions, update: (AppOptions) -> Unit) {
             update(options.copy(showSgbBorder = it))
         }
     }
-    Note("Scanlines and LCD grid need at least 3× scale.")
+    if (options.screenFilter == ScreenFilter.Scanlines || options.screenFilter == ScreenFilter.Grid) {
+        Note("Minimum scale for this filter is 3×.")
+    }
     PaletteSettings(options.dmgPalette) { update(options.copy(dmgPalette = it)) }
 }

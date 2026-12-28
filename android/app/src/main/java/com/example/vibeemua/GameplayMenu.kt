@@ -33,16 +33,15 @@ internal fun EmulatorViewModel.requestQuick(key: Control) {
 }
 
 @Composable
-internal fun PauseScreen(vm: EmulatorViewModel, game: GameInstance, resume: () -> Unit) {
+internal fun PauseScreen(vm: EmulatorViewModel, game: GameInstance, resume: () -> Unit, restart: () -> Unit) {
     val states = vm.states
     val cable = vm.link.status
     val linked = !vm.statesAllowed
-    var reset by rememberSaveable { mutableStateOf(false) }
     val preview by produceState<ImageBitmap?>(null, game.id, vm.options.showSgbBorder) {
         value = withContext(vm.emuDispatcher) { vm.emulator.snapshot()?.asImageBitmap() }
     }
     GameplayMenu(
-        game.nickname, resume, vm::showSettings, { reset = true },
+        game.nickname, resume, vm::showSettings, restart,
         vm::returnToLibrary, { vm.page = Destination.About },
         onStates = { vm.page = Destination.States },
         onQuickSave = { vm.requestQuick(Control.QuickSave) },
@@ -66,9 +65,6 @@ internal fun PauseScreen(vm: EmulatorViewModel, game: GameInstance, resume: () -
         sound = vm.options.soundEnabled,
     )
     StateConfirmationDialog(states, quick = true)
-    if (reset) Prompt("Restart ${game.nickname}?", "Unsaved progress will be lost." +
-        if (cable.active) " Restarting disconnects the cable." else "",
-        "Restart", { reset = false }, destructive = true) { reset = false; vm.reset() }
 }
 
 @Composable

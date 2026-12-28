@@ -15,6 +15,7 @@ internal class TouchInput {
         private set
     var turboB by mutableIntStateOf(0)
         private set
+    var slow by mutableStateOf(false)
 
     fun update(source: Any, bits: Int) {
         if (bits == 0) sources.remove(source) else sources[source] = bits
@@ -35,7 +36,15 @@ internal class TouchInput {
         directions = 0
         turboA = 0
         turboB = 0
+        slow = false
     }
+}
+
+/** Temporary shortcuts never change the player's saved speed. */
+internal fun AppOptions.playbackSpeed(boost: Boolean, slow: Boolean): Int = when {
+    boost -> fastForward
+    slow -> (speedPercent / 2).coerceAtLeast(1)
+    else -> speedPercent
 }
 
 /** Owned by the emulation dispatcher. Step the oscillators on completed
