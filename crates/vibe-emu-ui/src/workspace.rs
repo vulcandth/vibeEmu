@@ -1,5 +1,6 @@
 use super::*;
 pub(crate) mod menus;
+mod status;
 use desktop::{
     Icon,
     menu::{command_button, submenu},
@@ -29,25 +30,17 @@ impl VibeEmuApp {
     pub(super) fn draw_empty_game(&mut self, ui: &mut egui::Ui) {
         let area = ui.available_rect_before_wrap();
         let shortcut = self.shortcut_text(ui.ctx(), Action::OpenRom);
-        let over = ui.input(|i| !i.raw.hovered_files.is_empty());
+        let over = self.hovering_rom(ui.ctx());
         let recent = self
             .ui_config
             .recent_roms
             .first()
             .cloned()
             .filter(|_| area.height() >= 208.0);
-        let footer = if recent.is_some() { 102.0 } else { 72.0 };
+        let footer = if recent.is_some() { 78.0 } else { 48.0 };
         let side = (area.height() - footer - 24.0)
             .clamp(0.0, 144.0)
             .min(area.width());
-        if over {
-            ui.painter().rect_stroke(
-                area.shrink(4.0),
-                3.0,
-                (2.0, ui.visuals().hyperlink_color),
-                egui::StrokeKind::Inside,
-            );
-        }
         let top = ((area.height() - side - footer) / 2.0).max(0.0);
         ui.vertical_centered(|ui| {
             ui.add_space(top);
@@ -62,8 +55,13 @@ impl VibeEmuApp {
                 ui.label("Opening ROM…");
                 return;
             }
-            let open = egui::Button::new((Icon::Open.atom(), "Open ROM…"))
-                .min_size(egui::vec2(124.0, 30.0));
+            let label = if over {
+                "Release to Open"
+            } else {
+                "Open ROM…"
+            };
+            let open =
+                egui::Button::new((Icon::Open.atom(), label)).min_size(egui::vec2(124.0, 30.0));
             if ui
                 .add_enabled(self.action_enabled(Action::OpenRom), open)
                 .on_hover_text(format!("Open ROM ({shortcut})"))
@@ -71,11 +69,6 @@ impl VibeEmuApp {
             {
                 self.dispatch_action(ui.ctx(), Action::OpenRom);
             }
-            ui.weak(if over {
-                "Release to open"
-            } else {
-                "or drop a .gb or .gbc file here"
-            });
             if let Some(path) = recent {
                 ui.add_space(5.0);
                 let name = path.file_name().unwrap_or_default().to_string_lossy();
@@ -97,183 +90,6 @@ impl VibeEmuApp {
                 egui::Rect::from_min_size(area.left_top(), egui::vec2(area.width(), desktop::BAR));
             self.achievements.draw_notice(ui, rect);
         }
-    }
-
-    /// Keep the playback button, pause reason and stop menu consistent
-    /// between the status bar and a floating Game preview.
-    pub(super) fn draw_playback_state(&mut self, ui: &mut egui::Ui, show_detail: bool) {
-        let loaded = self.current_rom_path.is_some();
-        let loading = self.loading.is_some();
-        let suspended = loaded && !loading && self.focus_paused && !self.paused;
-        let state = if suspended {
-            "Inactive"
-        } else if self.analysis.recording() {
-            "Recording"
-        } else if let Some(pending) = &self.loading {
-            pending.status()
-        } else if !loaded {
-            "Ready"
-        } else if self.paused {
-            match self.debugger_state.pause_reason().filter(|_| !show_detail) {
-                Some(DebuggerPauseReason::Breakpoint { .. }) => "Breakpoint",
-                Some(reason) if reason.is_exception() => "Exception",
-                Some(DebuggerPauseReason::Watchpoint { .. }) => "Watchpoint",
-                Some(DebuggerPauseReason::Fault) => "CPU fault",
-                Some(DebuggerPauseReason::Remote) => "Link paused",
-                _ => "Paused",
-            }
-        } else if self.fast_forward {
-            "Fast"
-        } else {
-            "Running"
-        };
-        if loaded && !loading {
-            let icon = if self.paused || suspended {
-                Icon::Pause
-            } else {
-                Icon::Play
-            };
-            let hint = self.pause_action_label();
-            let response = ui
-                .add(egui::Button::new((icon.atom(), state)).frame_when_inactive(false))
-                .on_hover_ui(|ui| {
-                    if self.paused && !show_detail {
-                        let status = self.debugger_status();
-                        if !status.is_empty() {
-                            ui.label(status);
-                        }
-                    }
-                    ui.label(format!(
-                        "{hint} ({})",
-                        self.shortcut_text(ui.ctx(), Action::TogglePause)
-                    ));
-                });
-            if self.paused
-                && !show_detail
-                && let Some(DebuggerPauseReason::Watchpoint { id, addr, .. }) =
-                    self.debugger_state.pause_reason()
-            {
-                self.stop_menu(&response, id, addr);
-            }
-            if response.clicked() {
-                self.dispatch_action(ui.ctx(), Action::TogglePause);
-            }
-        } else {
-            ui.add_space(4.0);
-            ui.label(state);
-        }
-    }
-
-    pub(super) fn draw_status_bar(&mut self, ui: &mut egui::Ui) {
-        let width = ui.available_width();
-        let loaded = self.current_rom_path.is_some();
-        let loading = self.loading.is_some();
-        let notify = self.achievements.has_notice();
-        let show_detail =
-            !notify && self.ui_config.preferences.workspace == Workspace::Develop && width > 600.0;
-        let speed_text = match self.target_speed() {
-            Speed::Percent(percent) => format!("{percent}%"),
-            Speed::Unlimited => "Max".to_owned(),
-        };
-        let link = match self.serial_peripheral {
-            SerialPeripheral::None => None,
-            SerialPeripheral::MobileAdapter => Some("Mobile"),
-            SerialPeripheral::LinkCable | SerialPeripheral::FourPlayer => Some(self.link_label()),
-            SerialPeripheral::Printer => Some(self.gallery.label(ui.ctx())),
-        };
-        let fps = if !self.paused && loaded && !loading && self.current_fps > 0.0 {
-            format!("{:.1} FPS", self.current_fps)
-        } else {
-            String::new()
-        };
-        ui.horizontal_centered(|ui| {
-            ui.spacing_mut().item_spacing.x = 4.0;
-            ui.add_space(3.0);
-            self.draw_playback_state(ui, show_detail);
-            if let Some(link) = link {
-                ui.separator();
-                if self.serial_peripheral == SerialPeripheral::Printer {
-                    if ui
-                        .button(link)
-                        .on_hover_text("Open print gallery")
-                        .clicked()
-                    {
-                        self.gallery.open(ui.ctx());
-                    }
-                } else {
-                    ui.label(link);
-                }
-            }
-            if show_detail {
-                let status = self.debugger_status();
-                if !status.is_empty() {
-                    ui.separator();
-                    ui.allocate_ui_with_layout(
-                        egui::vec2(width * 0.46, desktop::BAR),
-                        egui::Layout::left_to_right(egui::Align::Center),
-                        |ui| {
-                            self.draw_debugger_status(ui, status);
-                        },
-                    );
-                }
-            }
-            ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                ui.add_space(3.0);
-                let just_saved = self.recent_file(ui.ctx()).is_some();
-                if loaded && !notify {
-                    // Keep the state, speed and mute controls accessible when
-                    // the filename gives way to a brief confirmation.
-                    let min_fps_room = if just_saved { 248.0 } else { 108.0 };
-                    if !fps.is_empty() && ui.available_width() >= min_fps_room {
-                        ui.label(fps).on_hover_text(format!(
-                            "Emulated frames per second ({:.1}× normal speed)",
-                            self.current_fps / self.console.fps,
-                        ));
-                        ui.separator();
-                    }
-                    if ui.available_width() >= 52.0 {
-                        ui.label(&speed_text).on_hover_text(
-                            if self.target_speed() != Speed::Unlimited {
-                                "Target speed"
-                            } else {
-                                "Unlimited fast-forward"
-                            },
-                        );
-                    }
-                }
-                if ui.available_width() >= 36.0
-                    && (loaded || !self.sound_enabled.load(Ordering::Relaxed))
-                {
-                    let sound = self.sound_enabled.load(Ordering::Relaxed);
-                    let icon = if sound { Icon::Speaker } else { Icon::Muted };
-                    let label = if sound { "Mute" } else { "Unmute" };
-                    if ui
-                        .add(egui::Button::new(icon.atom()).frame_when_inactive(false))
-                        .on_hover_text(format!(
-                            "{label} ({})",
-                            self.shortcut_text(ui.ctx(), Action::ToggleMute)
-                        ))
-                        .clicked()
-                    {
-                        self.dispatch_action(ui.ctx(), Action::ToggleMute);
-                    }
-                }
-                if notify {
-                    self.achievements
-                        .draw_notice(ui, ui.available_rect_before_wrap());
-                } else if let Some((saved, label)) = self.recent_file(ui.ctx()) {
-                    ui.separator();
-                    saved.label(ui, label);
-                } else if ui.available_width() > 78.0
-                    && let Some(path) = &self.current_rom_path
-                {
-                    ui.separator();
-                    let name = path.file_name().unwrap_or_default().to_string_lossy();
-                    ui.add(egui::Label::new(egui::RichText::new(name).weak()).truncate())
-                        .on_hover_text(path.display().to_string());
-                }
-            });
-        });
     }
 
     pub(super) fn action_button(&mut self, ui: &mut egui::Ui, label: &str, action: Action) {
@@ -321,21 +137,6 @@ impl VibeEmuApp {
             Action::PictureOnly if self.picture_only => Icon::Check,
             _ => Icon::Blank,
         }
-    }
-
-    fn recent_file(
-        &self,
-        ctx: &egui::Context,
-    ) -> Option<(&desktop::paths::SavedFile, &'static str)> {
-        // Both confirmations share one place. The latest action owns the
-        // clickable path even if the previous notice has time left.
-        [
-            (self.battery.exported.as_ref(), "Save exported"),
-            (self.last_screenshot.as_ref(), "Screenshot saved"),
-        ]
-        .into_iter()
-        .filter_map(|(file, label)| file.filter(|f| f.recent(ctx)).map(|f| (f, label)))
-        .max_by_key(|(file, _)| file.created)
     }
 
     pub(super) fn dispatch_action(&mut self, ctx: &egui::Context, action: Action) {
@@ -551,7 +352,7 @@ impl VibeEmuApp {
             "Unmute"
         };
         let screen = if self.fullscreen(ctx) {
-            "Exit fullscreen"
+            "Exit Fullscreen"
         } else {
             "Fullscreen"
         };
@@ -563,7 +364,7 @@ impl VibeEmuApp {
         [
             [primary, ("Reset", Action::Reset)],
             [
-                ("Save states…", Action::SaveStates),
+                ("Save States…", Action::SaveStates),
                 ("Screenshot", Action::Screenshot),
             ],
             [
@@ -930,8 +731,8 @@ mod tests {
                             ui.add_space(menu_x);
                             rects[0] = ui
                                 .menu_button("Tools", |ui| {
-                                    let _ = ui.button("Capture screenshot");
-                                    let _ = ui.button("Mute / unmute");
+                                    let _ = ui.button("Capture Screenshot");
+                                    let _ = ui.button("Mute / Unmute");
                                     rects[1] = submenu(ui, "Peripherals", |ui| {
                                         let _ = ui.radio(false, "None");
                                         let _ = ui.radio(false, "Mobile Adapter");
@@ -940,7 +741,7 @@ mod tests {
                                         rects[2] = ui.min_rect();
                                     })
                                     .rect;
-                                    rects[3] = ui.button("Detached debugger").rect;
+                                    rects[3] = ui.button("Detached Debugger").rect;
                                 })
                                 .response
                                 .rect;

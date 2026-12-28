@@ -86,7 +86,7 @@ impl VibeEmuApp {
             }
         });
         if let Some(error) = &self.gallery.problem {
-            ui.colored_label(ui.visuals().error_fg_color, error);
+            crate::desktop::error(ui, error);
         }
         if self.gallery.attached() {
             ui.weak("Disconnect to use save states.");
@@ -362,7 +362,11 @@ impl Gallery {
                 .add_enabled(index > 0, egui::Button::new("Newer"))
                 .on_hover_text("Previous print (Left)")
                 .clicked();
-            ui.label(format!("{} / {}", index + 1, last + 1));
+            crate::desktop::readout(
+                ui,
+                format!("{} / {}", index + 1, last + 1),
+                &["8888 / 8888"],
+            );
             let older = ui
                 .add_enabled(index < last, egui::Button::new("Older"))
                 .on_hover_text("Next print (Right)")
@@ -467,7 +471,7 @@ impl Gallery {
             let remove = ui
                 .horizontal(|ui| {
                     let button = ui.button("Dismiss").clicked();
-                    ui.colored_label(ui.visuals().error_fg_color, problem);
+                    crate::desktop::error(ui, problem);
                     button
                 })
                 .inner;
@@ -518,10 +522,7 @@ impl Gallery {
                     Self::preview(ui, current, &tex);
                 }
                 Err(message) => {
-                    ui.colored_label(
-                        ui.visuals().error_fg_color,
-                        format!("Could not open this print. {message}"),
-                    );
+                    crate::desktop::error(ui, format!("Could not open this print. {message}"));
                 }
             }
         }

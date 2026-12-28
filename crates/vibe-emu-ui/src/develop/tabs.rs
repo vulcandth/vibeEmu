@@ -69,20 +69,20 @@ fn menu(ui: &mut egui::Ui, layout: &mut DevelopLayout, panel: Panel, path: TabPa
     let here = path.node_path();
     let count = layout.dock[here].tabs_count();
     let mut destination = None;
-    if ui.button("Open in separate window").clicked() {
+    if ui.button("Open in Separate Window").clicked() {
         layout.pending_float = Some(panel);
         ui.close();
     }
-    if ui.button("Maximize panel").clicked() {
+    if ui.button("Maximize Panel").clicked() {
         layout.maximized = Some(panel);
         ui.close();
     }
     if count > 1 {
         ui.separator();
         for (label, index) in [
-            ("Move tab left", path.tab.0.checked_sub(1)),
+            ("Move Tab Left", path.tab.0.checked_sub(1)),
             (
-                "Move tab right",
+                "Move Tab Right",
                 (path.tab.0 + 1 < count).then_some(path.tab.0 + 1),
             ),
         ] {
@@ -93,7 +93,7 @@ fn menu(ui: &mut egui::Ui, layout: &mut DevelopLayout, panel: Panel, path: TabPa
                 destination = index.map(|i| (here, TabInsert::Insert(TabIndex(i))));
             }
         }
-        for (label, side) in [("Split right", Split::Right), ("Split below", Split::Below)] {
+        for (label, side) in [("Split Right", Split::Right), ("Split Below", Split::Below)] {
             if ui.button(label).clicked() {
                 destination = Some((here, TabInsert::Split(side)));
             }
@@ -101,7 +101,7 @@ fn menu(ui: &mut egui::Ui, layout: &mut DevelopLayout, panel: Panel, path: TabPa
     }
     if layout.dock.iter_leaves().any(|(node, _)| node != here) {
         ui.separator();
-        desktop::menu::text_submenu(ui, "Group with", |ui| {
+        desktop::menu::text_submenu(ui, "Group With", |ui| {
             for (node, leaf) in layout.dock.iter_leaves() {
                 if node != here && ui.button(leaf.tabs[leaf.active.0].title()).clicked() {
                     destination = Some((node, TabInsert::Append));
@@ -111,7 +111,7 @@ fn menu(ui: &mut egui::Ui, layout: &mut DevelopLayout, panel: Panel, path: TabPa
         });
     }
     ui.separator();
-    if ui.button("Close panel").clicked() {
+    if ui.button("Close Panel").clicked() {
         layout.set_visible(panel, false);
         ui.close();
     } else if let Some(destination) = destination {

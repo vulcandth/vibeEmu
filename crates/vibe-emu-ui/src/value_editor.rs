@@ -174,7 +174,7 @@ impl Editor {
                 .as_deref()
                 .or_else(|| parsed.as_ref().err().copied());
             if let Some(error) = warning {
-                ui.colored_label(ui.visuals().error_fg_color, error);
+                crate::desktop::error(ui, error);
                 if enter {
                     response.request_focus();
                 }

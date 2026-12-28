@@ -398,7 +398,7 @@ impl Viewer {
     fn filters(&mut self, ui: &mut egui::Ui, report: &Report, sidebar: bool) {
         let width = ui.available_width();
         let compact = !sidebar && (width < 680.0 || ui.available_height() < 155.0);
-        desktop::toolbar(ui, desktop::width_in_ems(ui, width) < 23.0, |ui| {
+        desktop::toolbar(ui, tight_toolbar(ui), |ui| {
             let next = self.frame + 1 < report.traces.len();
             if desktop::step_button(
                 ui,
@@ -412,26 +412,7 @@ impl Viewer {
                 self.previous_frame = true;
             }
             let frame = &report.traces[self.frame];
-            let suffix = if frame.partial() { " (partial)" } else { "" };
-            let label = format!("Frame {}{suffix}", frame.number);
-            if width < 440.0 {
-                // Keep both arrows stationary. At 60 Hz the frame count
-                // passes three digits in less than 17 seconds.
-                let reserve = desktop::text_width(ui, egui::TextStyle::Body, "Frame 888")
-                    .ceil()
-                    .max(65.0);
-                let short = if frame.partial() {
-                    format!("#{}*", frame.number)
-                } else if frame.number >= 1000 {
-                    format!("#{}", frame.number)
-                } else {
-                    label.clone()
-                };
-                ui.add_sized([reserve, 22.0], egui::Label::new(short).truncate())
-                    .on_hover_text(label);
-            } else {
-                ui.label(label);
-            }
+            frame_readout(ui, frame.number, frame.partial(), width < 440.0);
             if desktop::step_button(ui, desktop::Icon::Next, next, "Next frame").clicked() {
                 self.set_frame(self.frame + 1);
                 self.previous_frame = self.frame + 1 < report.traces.len();
@@ -587,24 +568,24 @@ impl Viewer {
         if let Some(point) = e.source {
             address_menu(ui, point, debugger, intent);
         }
-        if ui.button("Show address in memory").clicked() {
+        if ui.button("Show Address in Memory").clicked() {
             *intent = Some(Intent::Memory(e.address));
         }
         if matches!(e.access, Access::Read(_) | Access::Write(_))
-            && ui.button("Watch this address…").clicked()
+            && ui.button("Watch This Address…").clicked()
         {
             *intent = Some(Intent::Watch(
                 e.address,
                 matches!(e.access, Access::Write(_)),
             ));
         }
-        if ui.button("Set measurement start").clicked() {
+        if ui.button("Set Measurement Start").clicked() {
             self.mark = Some((frame, *e));
         }
-        if ui.button("Copy event details").clicked() {
+        if ui.button("Copy Event Details").clicked() {
             ui.ctx().copy_text(event_detail(e, debugger));
         }
-        if ui.button("Filter to this address").clicked() {
+        if ui.button("Filter to This Address").clicked() {
             self.filter = format!("{:04X}", e.address);
         }
     }
@@ -687,9 +668,56 @@ impl Viewer {
     }
 }
 
+/// Leave space for the frame count on both sides of the compact breakpoint.
+/// A live session crosses three digits in under 17 seconds at normal speed.
+fn frame_readout(ui: &mut egui::Ui, number: u64, partial: bool, compact: bool) {
+    let suffix = if partial { " (partial)" } else { "" };
+    let label = format!("Frame {number}{suffix}");
+    if compact {
+        let text = if partial {
+            format!("#{number}*")
+        } else if number >= 1000 {
+            format!("#{number}")
+        } else {
+            label.clone()
+        };
+        desktop::readout(ui, text, &["Frame 888", "#88888888*"]).on_hover_text(label);
+    } else {
+        desktop::readout(ui, label, &["Frame 88888888 (partial)"]);
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn changing_frame_numbers_never_move_the_next_button() {
+        egui::__run_test_ui(|ui| {
+            for compact in [false, true] {
+                let mut previous = None;
+                for (frame, partial) in [
+                    (1, false),
+                    (9, true),
+                    (999, false),
+                    (1000, false),
+                    (27995, true),
+                    (12345678, false),
+                    (12345678, true),
+                ] {
+                    let x = ui
+                        .horizontal_wrapped(|ui| {
+                            frame_readout(ui, frame, partial, compact);
+                            desktop::step_button(ui, desktop::Icon::Next, true, "Next frame")
+                                .rect
+                                .left()
+                        })
+                        .inner;
+                    assert_eq!(*previous.get_or_insert(x), x);
+                }
+            }
+        });
+    }
 
     #[test]
     fn chart_zoom_stays_on_the_cursor_and_pan_cannot_leave_the_frame() {

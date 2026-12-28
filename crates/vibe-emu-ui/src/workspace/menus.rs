@@ -53,6 +53,8 @@ impl MainMenu {
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub(crate) enum Command {
     Action(Action),
+    #[cfg(any(target_os = "macos", test))]
+    CloseTool(egui::ViewportId),
     Recent(PathBuf),
     ClearHistory,
     Battery(battery::Action),
@@ -88,6 +90,26 @@ pub(crate) enum Entry {
 }
 
 impl Entry {
+    /// Only the front document or tool owns Command-W. Bind the tool's
+    /// identity when building the menu, never a late "close key window"
+    /// action which can quit the player after a focus change.
+    #[cfg(any(target_os = "macos", test))]
+    pub(crate) fn native_close(items: &mut [Self], front: egui::ViewportId) {
+        if front != egui::ViewportId::ROOT
+            && let Some(close) = items.iter_mut().find(|entry| {
+                matches!(
+                    entry,
+                    Self::Item {
+                        command: Command::Action(Action::CloseRom),
+                        ..
+                    }
+                )
+            })
+        {
+            *close = Self::item("Close Window", Command::CloseTool(front));
+        }
+    }
+
     /// AppKit's fullscreen action belongs to the key window, which may
     /// be an inspector. None means that window cannot enter fullscreen.
     #[cfg(any(target_os = "macos", test))]
@@ -142,6 +164,22 @@ impl Entry {
                     action == candidate && !shortcuts::while_editing(*action, shortcut)
                 })
         }
+    }
+
+    fn settings(tab: OptionsTab) -> Self {
+        Self::item(format!("{}…", tab.label()), Command::Settings(tab))
+    }
+
+    /// AppKit owns the system actions below this part of the application menu.
+    #[cfg(any(target_os = "macos", test))]
+    pub(crate) fn application() -> [Self; 5] {
+        [
+            Self::item("About vibeEmu", Command::Action(Action::About)),
+            Self::item("Check for Updates…", Command::CheckUpdates),
+            Self::Separator,
+            Self::item("Settings…", Command::Action(Action::Settings)),
+            Self::settings(OptionsTab::Controls),
+        ]
     }
 
     fn item(label: impl Into<String>, command: Command) -> Self {
@@ -212,7 +250,7 @@ impl VibeEmuApp {
             ));
         }
         items.push(
-            Entry::item("Clear list", Command::ClearHistory)
+            Entry::item("Clear List", Command::ClearHistory)
                 .enabled(cfg.recent_roms.iter().any(|p| !cfg.pinned_roms.contains(p))),
         );
         items
@@ -230,9 +268,9 @@ impl VibeEmuApp {
                 .checked(self.ui_config.window_size.is_fullscreen()),
         ];
         if preferences.workspace == Workspace::Play {
-            items.push(self.action_entry("Picture only", Action::PictureOnly));
+            items.push(self.action_entry("Picture Only", Action::PictureOnly));
             items.push(Branch(
-                "Window scale",
+                "Window Scale",
                 WindowSize::SCALES
                     .into_iter()
                     .enumerate()
@@ -243,17 +281,17 @@ impl VibeEmuApp {
                     .collect(),
             ));
             items.push(
-                item("Fit to screen", Command::Fit)
+                item("Fit to Screen", Command::Fit)
                     .checked(self.ui_config.window_size == WindowSize::FullscreenStretched),
             );
         }
         items
-            .push(item("Show SGB border", Command::Border).checked(self.ui_config.show_sgb_border));
-        items.push(item("Status bar", Command::Status).checked(preferences.show_status));
+            .push(item("Show SGB Border", Command::Border).checked(self.ui_config.show_sgb_border));
+        items.push(item("Status Bar", Command::Status).checked(preferences.show_status));
         if preferences.workspace == Workspace::Develop {
             items.push(Separator);
             items.push(Branch(
-                "Develop panels",
+                "Develop Panels",
                 Panel::ALL
                     .into_iter()
                     .map(|p| {
@@ -262,12 +300,12 @@ impl VibeEmuApp {
                     })
                     .collect(),
             ));
-            items.push(item("Reset layout", Command::ResetLayout));
+            items.push(item("Reset Layout", Command::ResetLayout));
         }
         items
     }
 
-    /// AppKit puts Settings, About, Check for updates and Quit in the application menu.
+    /// AppKit groups preferences, updates, About and Quit in the application menu.
     pub(crate) fn entries(&self, menu: MainMenu, native: bool) -> Vec<Entry> {
         use Entry::{Branch, Separator};
         let action = |name: &str, a| self.action_entry(name, a);
@@ -285,12 +323,12 @@ impl VibeEmuApp {
                     items.extend([
                         Separator,
                         Entry::item(
-                            "Export in-game save (.sav)…",
+                            "Export In-Game Save (.sav)…",
                             Command::Battery(battery::Action::Export),
                         )
                         .enabled(ready),
                         Entry::item(
-                            "Import in-game save (.sav)…",
+                            "Import In-Game Save (.sav)…",
                             Command::Battery(battery::Action::Import),
                         )
                         .enabled(can_import),
@@ -298,7 +336,7 @@ impl VibeEmuApp {
                     if self.battery.can_restore() {
                         items.push(
                             Entry::item(
-                                "Restore previous save…",
+                                "Restore Previous Save…",
                                 Command::Battery(battery::Action::Restore),
                             )
                             .enabled(can_import),
@@ -325,11 +363,16 @@ impl VibeEmuApp {
                 speeds.push(
                     Entry::item(label, Command::Settings(OptionsTab::General)).checked(custom),
                 );
-                vec![
+                let mut items = vec![
                     action(self.pause_action_label(), Action::TogglePause),
                     action("Reset", Action::Reset),
                     Branch("Speed", speeds),
-                    Entry::item("System & Boot…", Command::Settings(OptionsTab::System)),
+                    Entry::settings(OptionsTab::System),
+                ];
+                if !native {
+                    items.push(Entry::settings(OptionsTab::Controls));
+                }
+                items.extend([
                     Separator,
                     action("Mute", Action::ToggleMute),
                     action(&self.cheats.menu_label(), Action::Cheats),
@@ -339,14 +382,15 @@ impl VibeEmuApp {
                                 && self.loading.is_none(),
                         )
                         .icon(Icon::Trophy),
-                ]
+                ]);
+                items
             }
             MainMenu::View => self.view_entries(),
             MainMenu::States => vec![
-                action("Save states…", Action::SaveStates),
-                action("Quick save", Action::QuickSave),
-                action("Quick load", Action::QuickLoad),
-                action("Undo load", Action::UndoLoad),
+                action("Save States…", Action::SaveStates),
+                action("Quick Save", Action::QuickSave),
+                action("Quick Load", Action::QuickLoad),
+                action("Undo Load", Action::UndoLoad),
             ],
             MainMenu::Tools => {
                 let mut items = Vec::new();
@@ -354,9 +398,9 @@ impl VibeEmuApp {
                     items.push(action("Settings…", Action::Settings));
                 }
                 items.extend([
-                    action("Capture screenshot", Action::Screenshot),
-                    Entry::item("Print gallery…", Command::PrintGallery),
-                    Entry::item("Peripherals…", Command::Settings(OptionsTab::Peripherals)),
+                    action("Capture Screenshot", Action::Screenshot),
+                    Entry::item("Print Gallery…", Command::PrintGallery),
+                    Entry::settings(OptionsTab::Peripherals),
                     Separator,
                 ]);
                 for panel in Panel::INSPECTORS {
@@ -369,7 +413,7 @@ impl VibeEmuApp {
                     items.push(Entry::item(panel.tool_name(), Command::Inspect(panel)).icon(icon));
                 }
                 items.push(
-                    Entry::item("Detached debugger", Command::ToggleDebugger)
+                    Entry::item("Detached Debugger", Command::ToggleDebugger)
                         .checked(self.show_debugger),
                 );
                 items
@@ -388,10 +432,7 @@ impl VibeEmuApp {
                     }
                     items.push(action(label, a));
                     if a == Action::EditBreakpoint {
-                        items.push(Entry::item(
-                            "Exceptions…",
-                            Command::Settings(OptionsTab::Exceptions),
-                        ));
+                        items.push(Entry::settings(OptionsTab::Exceptions));
                     }
                 }
                 items
@@ -399,21 +440,20 @@ impl VibeEmuApp {
             MainMenu::Help => {
                 let mut items = vec![
                     action("vibeEmu Help", Action::Help),
-                    Entry::item("Controls…", Command::Settings(OptionsTab::Controls)),
                     Entry::item("Troubleshooting…", Command::Troubleshooting),
                     Separator,
                 ];
                 if !native {
-                    items.push(Entry::item("Check for updates…", Command::CheckUpdates));
+                    items.push(Entry::item("Check for Updates…", Command::CheckUpdates));
                 }
                 items.extend([
-                    Entry::item("Project website…", Command::OpenUrl(APP_WEBSITE_URL)),
-                    Entry::item("View releases…", Command::OpenUrl(APP_RELEASES_URL)),
-                    Entry::item("Discord community…", Command::OpenUrl(APP_DISCORD_URL)),
+                    Entry::item("Project Website…", Command::OpenUrl(APP_WEBSITE_URL)),
+                    Entry::item("View Releases…", Command::OpenUrl(APP_RELEASES_URL)),
+                    Entry::item("Discord Community…", Command::OpenUrl(APP_DISCORD_URL)),
                     Separator,
-                    Entry::item("From the author…", Command::Read(help::Document::Author)),
+                    Entry::item("From the Author…", Command::Read(help::Document::Author)),
                     Entry::item(
-                        "Third-party licenses…",
+                        "Third-Party Licenses…",
                         Command::Read(help::Document::Notices),
                     ),
                 ]);
@@ -495,6 +535,12 @@ impl VibeEmuApp {
     pub(crate) fn dispatch_command(&mut self, ctx: &egui::Context, command: Command) {
         match command {
             Command::Action(action) => self.dispatch_action(ctx, action),
+            #[cfg(any(target_os = "macos", test))]
+            Command::CloseTool(front) => {
+                if front != egui::ViewportId::ROOT && desktop::window::active(ctx) == front {
+                    ctx.send_viewport_cmd_to(front, egui::ViewportCommand::Close);
+                }
+            }
             Command::Battery(action) => self.battery_command(action),
             Command::Recent(path) => {
                 if self.action_enabled(Action::OpenRom) {

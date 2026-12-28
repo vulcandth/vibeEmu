@@ -12,7 +12,7 @@ For just the game, use [F12 in the player](../HELP.md#screenshots).
 ![The quick game menu over Cloudrise](game-menu.png)
 
 The game fills the space between the menu and the optional status bar.
-The player starts at 2×. **View → Window scale** offers 1× through 6×.
+The player starts at 2×. **View → Window Scale** offers 1× through 6×.
 
 ![The 2× player showing a kitten flying over the coast in color](play.png)
 ![The same frame on the original Game Boy in four shades](play-dmg.png)
@@ -26,10 +26,10 @@ full Game Boy Color scene.
 
 ![The 1× picture-only player](picture-only.png)
 
-**View → Picture only** hides both bars for a 160 × 144 client area
+**View → Picture Only** hides both bars for a 160 × 144 client area
 at 1×. Right-click the game to bring them back.
 
-Open **Tools → Print gallery** to browse pictures printed by your games.
+Open **Tools → Print Gallery** to browse pictures printed by your games.
 These three postcards came from pressing **A** in Cloudrise with the
 [printer](../DESKTOP.md#game-boy-printer) connected.
 
@@ -66,19 +66,19 @@ The gallery never signs in to a real account.
 The [debugger walkthrough](../DEBUGGER.md) follows a change to the
 horizontal scroll register from a scanline to the instruction responsible.
 
-Press **F9** to run. The listing keeps the selected address and its bank
+Press **F9** (**Cmd+P** on macOS) to run. The listing keeps the selected address and its bank
 while the game, registers and memory advance. After a breakpoint, click
 the picture to continue.
 
 ![Running Cloudrise with the ScrollLayer routine and its local labels held in view](develop-running.png)
 
-Right-click the **Game preview** tab and choose **Open in separate window**.
+Right-click the **Game Preview** tab and choose **Open in Separate Window**.
 The preview opens at the player’s scale. After a manual pause, click
 **Paused** to resume.
 
-![Floating Game preview with a manual pause and a button to return to Develop](game-preview.png)
+![Floating Game Preview with a manual pause and a button to return to Develop](game-preview.png)
 
-**Tools → Detached debugger** combines Disassembly, Registers and Memory
+**Tools → Detached Debugger** combines Disassembly, Registers and Memory
 in a separate window. Follow a stack return address or inspect a byte
 without opening another window.
 

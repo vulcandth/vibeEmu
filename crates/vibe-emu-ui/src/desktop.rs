@@ -5,10 +5,12 @@ use eframe::egui::{
 };
 
 mod controls;
+#[cfg(any(target_os = "macos", test))]
+pub mod edit;
 mod grid;
 pub use controls::{
     actions, choice, dismiss_button, dropdown, entry, labeled, labeled_column, modal,
-    navigation_key, options, step_button, submitted, toolbar, triangle, widget_key,
+    navigation_key, options, readout, step_button, submitted, toolbar, triangle, widget_key,
 };
 pub use grid::{GridCursor, move_row};
 pub mod menu;
@@ -22,6 +24,13 @@ pub use window::{Window, footer};
 pub fn count(n: impl std::fmt::Display + PartialEq + From<u8>, one: &str, many: &str) -> String {
     let unit = if n == 1u8.into() { one } else { many };
     format!("{n} {unit}")
+}
+
+/// Leave ordinary controls static. A player can select and copy a
+/// diagnostic to include it in a report.
+pub fn error(ui: &mut Ui, text: impl Into<String>) {
+    let message = egui::RichText::new(text).color(ui.visuals().error_fg_color);
+    ui.add(egui::Label::new(message).selectable(true));
 }
 
 pub const PROPERTY_GAP: f32 = 16.0;
@@ -226,7 +235,15 @@ pub fn status_panel(ui: &mut Ui, draw: impl FnOnce(&mut Ui)) {
         .show_separator_line(false)
         .frame(egui::Frame::NONE.fill(ui.visuals().panel_fill))
         .exact_size(BAR)
-        .show(ui, draw);
+        .show(ui, |ui| {
+            // A 2× player can be narrower than 24 em with the Mac type
+            // scale. Use the small system size for this bar alone.
+            if width_in_ems(ui, ui.available_width()) < 24.0 {
+                let small = TextStyle::Small.resolve(ui.style()).size;
+                typography(ui.style_mut(), small);
+            }
+            draw(ui);
+        });
 }
 
 pub fn fit(area: egui::Vec2, (width, height): (usize, usize), integer: bool) -> f32 {
@@ -251,14 +268,11 @@ pub fn install(ctx: &egui::Context) {
 pub(super) fn system_fonts() -> impl Iterator<Item = egui::FontDefinitions> {
     use egui::FontFamily::{Monospace, Proportional};
     let (ui, code) = font_candidates();
-    let read = |path| {
-        std::fs::read(path)
-            .ok()
-            .map(|bytes| std::sync::Arc::new(egui::FontData::from_owned(bytes)))
-    };
-    let mono = code.into_iter().find_map(read);
+    let read = |path| std::fs::read(path).ok().map(egui::FontData::from_owned);
+    let mono = code.into_iter().find_map(read).map(std::sync::Arc::new);
     ui.into_iter()
         .filter_map(read)
+        .map(|face| std::sync::Arc::new(interface_face(face)))
         .map(Some)
         .chain([None])
         .map(move |face| {
@@ -272,6 +286,20 @@ pub(super) fn system_fonts() -> impl Iterator<Item = egui::FontDefinitions> {
             }
             fonts
         })
+}
+
+fn interface_face(face: egui::FontData) -> egui::FontData {
+    // AppKit normally selects optical size and weight. The raw variable
+    // font is rendered by egui, which doesn't get that selection for free.
+    #[cfg(target_os = "macos")]
+    {
+        let mut face = face;
+        face.tweak.coords.push(b"opsz", MAC_BODY);
+        face.tweak.coords.push(b"wght", 440.0);
+        face
+    }
+    #[cfg(not(target_os = "macos"))]
+    face
 }
 
 fn font_candidates() -> (Vec<std::path::PathBuf>, Vec<std::path::PathBuf>) {
@@ -290,7 +318,8 @@ fn font_candidates() -> (Vec<std::path::PathBuf>, Vec<std::path::PathBuf>) {
     let (ui, code) = (
         vec![
             "/System/Library/Fonts/SFNS.ttf".into(),
-            "/System/Library/Fonts/Helvetica.ttc".into(),
+            "/System/Library/Fonts/SFNSText.ttf".into(),
+            "/System/Library/Fonts/LucidaGrande.ttc".into(),
         ],
         vec![
             "/System/Library/Fonts/SFNSMono.ttf".into(),
@@ -336,11 +365,13 @@ pub(crate) fn typography(s: &mut Style, body: f32) {
         .insert(TextStyle::Small, FontId::proportional(body - 1.0));
 }
 
+const MAC_BODY: f32 = 14.0;
+
 pub(crate) fn platform_typography(s: &mut Style, os: egui::os::OperatingSystem) {
     typography(
         s,
         if os == egui::os::OperatingSystem::Mac {
-            14.0
+            MAC_BODY
         } else {
             13.0
         },
@@ -349,12 +380,18 @@ pub(crate) fn platform_typography(s: &mut Style, os: egui::os::OperatingSystem) 
 
 fn style(s: &mut Style, os: egui::os::OperatingSystem) {
     platform_typography(s, os);
+    // Static controls do not start a text-selection drag. Enable selection
+    // where the text is the content (documents, diagnostics and About).
+    s.interaction.selectable_labels = false;
     s.animation_time = 0.0; // The popup background must be opaque with its first row.
     s.spacing.button_padding = vec2(8.0, 2.0);
     s.spacing.interact_size.y = 22.0;
     s.spacing.item_spacing = vec2(6.0, 4.0);
     s.spacing.window_margin = Margin::same(12);
-    s.spacing.menu_margin = Margin::symmetric(0, 2);
+    // egui uses the popup frame for both menus and tooltips. Menu rows
+    // supply their own inset. Tooltips need breathing room around the text.
+    let em = s.text_styles[&TextStyle::Body].size;
+    s.spacing.menu_margin = Margin::symmetric((em * 0.6).round() as i8, (em * 0.32).round() as i8);
     s.spacing.scroll = egui::style::ScrollStyle::solid();
     s.spacing.scroll.bar_width = 12.0;
     let v = &mut s.visuals;
@@ -417,8 +454,15 @@ pub fn focus_and_select(response: &egui::Response, value: &str) {
     }
 }
 
+const MENU_MARGIN: Margin = Margin::symmetric(0, 2);
+
+pub fn menu_frame(ui: &Ui) -> egui::Frame {
+    egui::Frame::menu(ui.style()).inner_margin(MENU_MARGIN)
+}
+
 pub fn popup(s: &mut Style) {
     egui::containers::menu::menu_style(s);
+    s.spacing.menu_margin = MENU_MARGIN;
     s.spacing.item_spacing = vec2(5.0, 0.0);
     s.spacing.interact_size.y = BAR;
     s.spacing.button_padding = vec2(8.0, 1.0);
@@ -435,6 +479,7 @@ pub fn popup(s: &mut Style) {
 
 pub fn bar_style(s: &mut Style) {
     egui::containers::menu::menu_style(s);
+    s.spacing.menu_margin = MENU_MARGIN;
     s.spacing.interact_size.y = BAR;
     s.spacing.item_spacing = egui::Vec2::ZERO;
     s.spacing.button_padding = vec2(6.0, 0.0);
@@ -475,7 +520,7 @@ pub enum Icon {
 }
 
 impl Icon {
-    const SIZE: f32 = 16.0;
+    pub const SIZE: f32 = 16.0;
 
     /// A decorative icon next to a label without a second click target.
     pub fn show(self, ui: &mut Ui) {

@@ -10,6 +10,12 @@ use recorder::{Plan, Report};
 use std::io::Write;
 use std::{ops::RangeInclusive, sync::atomic::AtomicUsize};
 
+// The recording and frame controls share the same narrow pane. Wrapping
+// either row takes a line of height away from the chart.
+fn tight_toolbar(ui: &egui::Ui) -> bool {
+    desktop::width_in_ems(ui, ui.available_width()) < 26.0
+}
+
 struct Pending {
     progress: Arc<AtomicUsize>,
     reply: mpsc::Receiver<Report>,
@@ -86,21 +92,24 @@ fn address_menu(
     debugger: &DebuggerState,
     intent: &mut Option<Intent>,
 ) {
-    if ui.button("Go to disassembly").clicked() {
+    if ui.button("Go to Disassembly").clicked() {
         *intent = Some(Intent::Code(point));
     }
     let action = if debugger.has_breakpoint(&point) == Some(true) {
-        "Disable breakpoint"
+        "Disable Breakpoint"
     } else {
-        "Set breakpoint"
+        "Set Breakpoint"
     };
     if ui.button(action).clicked() {
         *intent = Some(Intent::Break(point));
     }
-    if ui.button("Breakpoint condition…").clicked() {
+    if ui
+        .button(crate::shortcuts::debug_label(crate::Action::EditBreakpoint))
+        .clicked()
+    {
         *intent = Some(Intent::Condition(point));
     }
-    if ui.button("Copy address").clicked() {
+    if ui.button("Copy Address").clicked() {
         ui.ctx().copy_text(format_address(point));
     }
 }
@@ -311,7 +320,7 @@ impl Analysis {
                 .desired_width(102.0);
             desktop::labeled(ui, "Include", 102.0, |ui| ui.add(text)).on_hover_text("Also capture ROM reads and instruction fetches in this hex range on the next recording, e.g. 0200-023F.");
             if !valid {
-                ui.colored_label(ui.visuals().error_fg_color, "Use 0000–7FFF");
+                crate::desktop::error(ui, "Use 0000–7FFF");
             }
         }
     }
@@ -342,9 +351,7 @@ impl Analysis {
         debugger: &DebuggerState,
     ) -> Option<Intent> {
         let compact = ui.available_width() < 680.0 || ui.available_height() < 190.0;
-        // Keep enough space for “Until stopped” even at the smallest size.
-        let tight = desktop::width_in_ems(ui, ui.available_width()) < 26.0;
-        desktop::toolbar(ui, tight, |ui| {
+        desktop::toolbar(ui, tight_toolbar(ui), |ui| {
             if let Some(pending) = &mut self.pending {
                 return pending.controls(ui);
             }
@@ -430,36 +437,40 @@ impl Analysis {
         debugger: &DebuggerState,
         compact: bool,
     ) {
-        if events && self.mode != EventMode::Recording {
-            if !self.recent.traces.is_empty() {
-                ui.separator();
-                let confirmed = !compact && self.show_export(ui, events);
-                if !confirmed && self.mode == EventMode::Frozen {
-                    ui.label("Frozen");
-                }
-                self.exports(ui, events, debugger, compact);
-            }
-        } else if let Some(report) = &self.report {
-            ui.separator();
-            if compact || !self.show_export(ui, events) {
-                let summary = format!("{}  ·  {} dots", recorded(report), report.dots);
-                let interrupts = if report.nest_interrupts {
-                    "Nested IRQs"
-                } else {
-                    "Separate IRQs"
-                };
-                ui.label(summary).on_hover_text(format!(
-                    "{interrupts}. Elapsed dots include idle time. A stop can leave a partial frame."
-                ));
-            }
-            self.exports(ui, events, debugger, compact);
-            if ui
+        let live = events && self.mode != EventMode::Recording;
+        if (live && self.recent.traces.is_empty()) || (!live && self.report.is_none()) {
+            return;
+        }
+        ui.separator();
+        // Place variable-length feedback after the buttons so they stay
+        // under the pointer when the confirmation disappears.
+        self.exports(ui, events, debugger, compact);
+        if !live
+            && ui
                 .button("Clear")
                 .on_hover_text("Discard the shared recording")
                 .clicked()
-            {
-                self.clear_recording();
+        {
+            self.clear_recording();
+            return;
+        }
+        if !compact && self.show_export(ui, events) {
+            return;
+        }
+        if live {
+            if self.mode == EventMode::Frozen {
+                ui.label("Frozen");
             }
+        } else if let Some(report) = &self.report {
+            let summary = format!("{}  ·  {} dots", recorded(report), report.dots);
+            let interrupts = if report.nest_interrupts {
+                "Nested IRQs"
+            } else {
+                "Separate IRQs"
+            };
+            ui.add(egui::Label::new(summary).truncate()).on_hover_text(format!(
+                "{interrupts}. Elapsed dots include idle time. A stop can leave a partial frame."
+            ));
         }
     }
 
@@ -482,7 +493,7 @@ impl Analysis {
         if events {
             let mut choices = |ui: &mut egui::Ui| {
                 for (label, visible_only) in
-                    [("Visible events…", true), ("All retained frames…", false)]
+                    [("Visible Events…", true), ("All Retained Frames…", false)]
                 {
                     if ui.button(label).clicked() {
                         export = Some(visible_only);
@@ -559,7 +570,7 @@ impl Analysis {
         self.viewer_drawn |= events && enabled;
         let mut intent = self.record_bar(ui, events, enabled, debugger);
         if let Some(Feedback::Error(error)) = &self.feedback {
-            ui.colored_label(ui.visuals().error_fg_color, error);
+            crate::desktop::error(ui, error);
         }
         if events && self.mode != EventMode::Recording {
             if !self.recent.traces.is_empty() {

@@ -1,5 +1,192 @@
 use super::*;
 
+#[test]
+fn tooltip_insets_are_independent_of_menu_rows() {
+    let s = Desktop::new();
+    for os in [
+        egui::os::OperatingSystem::Windows,
+        egui::os::OperatingSystem::Mac,
+    ] {
+        s.ctx
+            .all_styles_mut(|style| desktop::platform_typography(style, os));
+        for _ in 0..2 {
+            viewport_pass(&s.ctx, Default::default(), |ui| {
+                let value = ui.monospace("E2");
+                let tip = egui::Tooltip::for_widget(&value)
+                    .show(|ui| ui.label("IF  %11100010  226").rect)
+                    .unwrap();
+                let margin = tip.response.rect.size() - tip.inner.size();
+                assert!(margin.x >= 14. && margin.y >= 8., "{margin:?}");
+                let menu = desktop::menu_frame(ui);
+                assert_eq!(menu.inner_margin.left, 0);
+                assert_eq!(menu.inner_margin.top, 2);
+            });
+        }
+    }
+}
+
+#[test]
+fn mac_edit_commands_follow_the_selection_in_the_front_window() {
+    use desktop::edit::{Edit, Router};
+    use egui::{Event, OutputCommand, PointerButton, ViewportId};
+    let mut s = Desktop::on_platform(egui::os::OperatingSystem::Mac);
+    s.ctx.set_embed_viewports(false);
+    s.ctx.add_plugin(Router::default());
+    let about = *VIEWPORT_ABOUT;
+    let mut about_pass = |events| {
+        let mut input = egui::RawInput {
+            viewport_id: about,
+            focused: true,
+            events,
+            screen_rect: Some(Rect::from_min_size(Pos2::ZERO, vec2(504.0, 390.0))),
+            ..Default::default()
+        };
+        input.viewports.entry(about).or_default().focused = Some(true);
+        viewport_pass(&s.ctx, input, |ui| {
+            desktop::window::panel(ui, 12, |ui| s.app.draw_about_content(ui))
+        })
+    };
+    let out = about_pass(vec![]);
+    let line = out
+        .shapes
+        .iter()
+        .find_map(|shape| match &shape.shape {
+            egui::Shape::Text(text)
+                if text
+                    .galley
+                    .text()
+                    .starts_with("Game Boy and Game Boy Color") =>
+            {
+                Some(text.visual_bounding_rect())
+            }
+            _ => None,
+        })
+        .unwrap();
+    let mouse = |pos, pressed| Event::PointerButton {
+        pos,
+        button: PointerButton::Primary,
+        pressed,
+        modifiers: Default::default(),
+    };
+    let from = line.left_center() + vec2(2., 0.);
+    let to = line.right_center() - vec2(2., 0.);
+    about_pass(vec![Event::PointerMoved(from), mouse(from, true)]);
+    about_pass(vec![Event::PointerMoved(to)]);
+    about_pass(vec![mouse(to, false)]);
+    about_pass(vec![]);
+    let actions = Router::availability(&s.ctx, about);
+    assert!(actions.allows(Edit::Copy));
+    assert!(!actions.allows(Edit::Cut));
+    assert!(!actions.allows(Edit::Paste));
+    assert!(!Router::availability(&s.ctx, ViewportId::ROOT).allows(Edit::Copy));
+    Router::send(&s.ctx, about, Event::Copy);
+    let copied = |out: egui::FullOutput| {
+        out.platform_output
+            .commands
+            .iter()
+            .any(|cmd| matches!(cmd, OutputCommand::CopyText(s) if s.contains("Game Boy Color")))
+    };
+    assert!(copied(about_pass(vec![])));
+    assert!(!copied(about_pass(vec![])));
+}
+
+#[test]
+fn mac_edit_commands_work_in_a_secondary_text_field() {
+    use desktop::edit::{Edit, Router};
+    let ctx = egui::Context::default();
+    ctx.add_plugin(Router::default());
+    let target = egui::ViewportId::from_hash_of("editor");
+    let mut text = String::new();
+    let mut pass = |events| {
+        let mut input = egui::RawInput {
+            viewport_id: target,
+            events,
+            focused: true,
+            ..Default::default()
+        };
+        input.viewports.entry(target).or_default().focused = Some(true);
+        viewport_pass(&ctx, input, |ui| {
+            ui.text_edit_singleline(&mut text).request_focus();
+        })
+    };
+    pass(vec![]);
+    pass(vec![]);
+    assert!(Router::availability(&ctx, target).allows(Edit::Paste));
+    assert!(!Router::availability(&ctx, target).allows(Edit::Cut));
+    Router::send(&ctx, target, egui::Event::Paste("VBlankUpdateSound".into()));
+    pass(vec![]);
+    pass(vec![egui::Event::Key {
+        key: egui::Key::A,
+        physical_key: None,
+        pressed: true,
+        repeat: false,
+        modifiers: egui::Modifiers::COMMAND,
+    }]);
+    assert!(Router::availability(&ctx, target).allows(Edit::Cut));
+    Router::send(&ctx, target, egui::Event::Cut);
+    let output = pass(vec![]);
+    assert!(output.platform_output.commands.iter().any(|cmd| {
+        matches!(cmd, egui::OutputCommand::CopyText(value) if value == "VBlankUpdateSound")
+    }));
+    assert!(text.is_empty());
+}
+
+#[test]
+fn mac_close_targets_the_front_tool_or_rom_and_never_quits() {
+    use crate::workspace::menus::{Command, Entry, MainMenu};
+    use egui::{Key, Modifiers, ViewportId};
+    let mut s = Desktop::on_platform(egui::os::OperatingSystem::Mac);
+    s.ctx.set_embed_viewports(false);
+    let tool = *VIEWPORT_ABOUT;
+    for front in [tool, ViewportId::ROOT] {
+        let mut file = s.app.entries(MainMenu::File, true);
+        Entry::native_close(&mut file, front);
+        let close: Vec<_> = file
+            .iter()
+            .filter_map(|item| match item {
+                Entry::Item {
+                    label,
+                    command,
+                    enabled: true,
+                    ..
+                } if label.starts_with("Close ") => Some((label.as_str(), command.clone())),
+                _ => None,
+            })
+            .collect();
+        if front == tool {
+            assert_eq!(close, [("Close Window", Command::CloseTool(tool))]);
+            let mut input = egui::RawInput::default();
+            input.viewports.entry(tool).or_default().focused = Some(true);
+            let out = viewport_pass(&s.ctx, input, |ui| {
+                ui.ctx()
+                    .show_viewport_deferred(tool, Default::default(), |_, _| {});
+                s.app.dispatch_command(ui.ctx(), close[0].1.clone())
+            });
+            assert!(
+                out.viewport_output[&tool]
+                    .commands
+                    .contains(&egui::ViewportCommand::Close)
+            );
+            assert!(
+                !out.viewport_output[&ViewportId::ROOT]
+                    .commands
+                    .contains(&egui::ViewportCommand::Close)
+            );
+            assert!(s.app.current_rom_path.is_some());
+        } else {
+            assert_eq!(close, [("Close ROM", Command::Action(Action::CloseRom))]);
+            s.shortcut(Modifiers::COMMAND, Key::P);
+            assert!(s.app.paused);
+            s.shortcut(Modifiers::COMMAND, Key::P);
+            assert!(!s.app.paused);
+            s.shortcut(Modifiers::COMMAND, Key::W);
+            s.flush_rom();
+            assert!(s.app.current_rom_path.is_none());
+            assert!(s.app.quit == rom::Quit::Idle);
+        }
+    }
+}
+
 fn assert_menu_focus(s: &Desktop, label: &str) {
     let id = s.ctx.memory(|m| m.focused()).expect("menu focus");
     let focus = s.ctx.read_response(id).unwrap();
@@ -140,12 +327,12 @@ fn help_links_send_each_public_url_to_the_native_browser() {
     use crate::workspace::menus::{Command, Entry, MainMenu};
     let mut s = Desktop::new();
     for (label, expected) in [
-        ("Project website…", "https://vulcandth.github.io/vibeEmu/"),
+        ("Project Website…", "https://vulcandth.github.io/vibeEmu/"),
         (
-            "View releases…",
+            "View Releases…",
             "https://github.com/vulcandth/vibeEmu/releases",
         ),
-        ("Discord community…", "https://discord.gg/nPUXg3PdcX"),
+        ("Discord Community…", "https://discord.gg/nPUXg3PdcX"),
     ] {
         assert!(s.app.entries(MainMenu::Help, true).iter().any(|item| {
             matches!(item, Entry::Item { label: name, command: Command::OpenUrl(url), enabled: true, .. } if name == label && *url == expected)
@@ -182,7 +369,7 @@ fn short_menus_follow_the_keyboard_and_wrap_after_pointer_or_key_open() {
     s.shortcut(Modifiers::ALT, Key::T);
     assert_menu_focus(&s, "Settings…");
     s.key(Key::ArrowUp);
-    assert_menu_focus(&s, "Detached debugger");
+    assert_menu_focus(&s, "Detached Debugger");
     s.key(Key::ArrowDown);
     assert_menu_focus(&s, "Settings…");
     s.key(Key::Escape);
@@ -190,7 +377,7 @@ fn short_menus_follow_the_keyboard_and_wrap_after_pointer_or_key_open() {
     s.key(Key::ArrowDown);
     assert_menu_focus(&s, "Settings…");
     s.key(Key::ArrowUp);
-    assert_menu_focus(&s, "Detached debugger");
+    assert_menu_focus(&s, "Detached Debugger");
     s.key(Key::ArrowUp);
     assert_menu_focus(&s, "Sound Viewer");
     s.key(Key::ArrowDown);
@@ -222,7 +409,7 @@ fn keyboard_switch_ignores_a_resting_pointer_until_it_moves_again() {
     assert_menu_focus(&s, "Pause");
     s.pass(vec![Event::PointerMoved(view)]);
     s.settle();
-    s.label("Window scale");
+    s.label("Window Scale");
     s.key(egui::Key::Escape);
     assert!(!egui::Popup::is_any_open(&s.ctx));
 }
@@ -273,7 +460,7 @@ fn access_the_menu_bar_and_a_submenu_entirely_from_the_keyboard() {
     assert_eq!(screen.app.ui_config.preferences.speed_percent, 50);
     assert!(!Popup::is_any_open(&screen.ctx));
     screen.shortcut(Modifiers::ALT, Key::V);
-    screen.label("Window scale");
+    screen.label("Window Scale");
     screen.key(Key::End);
     screen.key(Key::Escape);
     assert!(!Popup::is_any_open(&screen.ctx));
@@ -290,10 +477,10 @@ fn check_compact_view_menu(mut screen: Desktop) {
     screen.size = vec2(320.0, 192.0);
     screen.settle();
     screen.click("View");
-    screen.click("Window scale");
-    screen.check_cascade("Picture only", "1×");
-    screen.single_line("Status bar");
-    screen.click("Picture only");
+    screen.click("Window Scale");
+    screen.check_cascade("Picture Only", "1×");
+    screen.single_line("Status Bar");
+    screen.click("Picture Only");
     assert!(screen.app.picture_only);
 }
 
@@ -386,11 +573,11 @@ fn a_submenu_never_blocks_clicks_in_the_parent_menu() {
             "Reload blocked at {size:?}"
         );
         screen.click("View");
-        screen.click("Window scale");
-        screen.check_cascade("Fit to screen", "1×");
+        screen.click("Window Scale");
+        screen.check_cascade("Fit to Screen", "1×");
         screen.single_line("6×");
         let scale = screen.app.ui_config.window_size;
-        screen.click("Fit to screen");
+        screen.click("Fit to Screen");
         assert_eq!(
             screen.app.ui_config.window_size,
             WindowSize::FullscreenStretched,
@@ -491,6 +678,17 @@ fn dropdown_hit_targets_and_keyboard_preview_work_in_wide_and_narrow_settings() 
 }
 
 #[test]
+fn controls_opens_preferences_from_emulation_without_a_rom() {
+    let mut s = Desktop::new();
+    s.app.current_rom_path = None;
+    s.settle();
+    s.click("Emulation");
+    s.click("Controls…");
+    assert!(s.app.show_options);
+    assert_eq!(s.app.options_tab, OptionsTab::Controls);
+}
+
+#[test]
 fn application_menu_mirrors_action_availability_and_native_menu_placement() {
     use crate::workspace::menus::{Command, Entry, MainMenu};
     let mut s = Desktop::new();
@@ -503,27 +701,51 @@ fn application_menu_mirrors_action_availability_and_native_menu_placement() {
         (MainMenu::Help, Command::Action(Action::About)),
         (MainMenu::Help, Command::CheckUpdates),
         (MainMenu::Tools, Command::Action(Action::Settings)),
+        (MainMenu::Emulation, Command::Settings(OptionsTab::Controls)),
         (MainMenu::File, Command::Action(Action::Quit)),
     ] {
         assert!(has(&s.app.entries(menu, false), cmd.clone()));
         assert!(!has(&s.app.entries(menu, true), cmd));
     }
-    let action = Command::Action(Action::QuickSave);
+    let controls = Entry::application();
+    assert!(matches!(
+        &controls[3..],
+        [
+            Entry::Item {
+                command: Command::Action(Action::Settings),
+                ..
+            },
+            Entry::Item {
+                command: Command::Settings(OptionsTab::Controls),
+                ..
+            },
+        ]
+    ));
     for native in [true, false] {
-        assert!(has(
-            &s.app.entries(MainMenu::States, native),
-            action.clone()
+        assert!(!has(
+            &s.app.entries(MainMenu::Help, native),
+            Command::Settings(OptionsTab::Controls)
         ));
     }
+    let game_commands = |app: &VibeEmuApp, enabled: bool| {
+        for native in [true, false] {
+            for (menu, action) in [
+                (MainMenu::States, Action::QuickSave),
+                (MainMenu::Emulation, Action::Cheats),
+            ] {
+                assert_eq!(
+                    has(&app.entries(menu, native), Command::Action(action)),
+                    enabled,
+                    "{action:?} in {menu:?} (native: {native})"
+                );
+            }
+        }
+    };
+    game_commands(&s.app, true);
     s.app.dispatch_action(&s.ctx, Action::CloseRom);
     s.flush_rom();
     assert!(s.app.current_rom_path.is_none());
-    for native in [true, false] {
-        assert!(!has(
-            &s.app.entries(MainMenu::States, native),
-            action.clone()
-        ));
-    }
+    game_commands(&s.app, false);
 }
 
 #[test]
@@ -559,7 +781,7 @@ fn native_key_equivalents_yield_to_text_inputs_and_binding_capture() {
     fn enabled(entries: &[Entry], expected: Action) -> bool {
         entries.iter().any(|item|matches!(item,Entry::Item{command:Command::Action(action),enabled:true,..} if *action==expected))
     }
-    let mut s = Desktop::new();
+    let mut s = Desktop::on_platform(egui::os::OperatingSystem::Mac);
     s.app.ui_config.preferences.workspace = Workspace::Develop;
     s.size = desktop::DEVELOP;
     s.stop(DebuggerPauseReason::Manual);
@@ -572,7 +794,7 @@ fn native_key_equivalents_yield_to_text_inputs_and_binding_capture() {
     assert!(shortcuts::editing_text(&s.ctx));
     let before = s.app.gb.lock().unwrap().elapsed_dots();
     s.key(egui::Key::F3);
-    s.key(egui::Key::F9);
+    s.toggle_pause();
     assert!(s.app.paused);
     assert_eq!(s.app.gb.lock().unwrap().elapsed_dots(), before);
     Entry::restrict_input(&mut debug, false, true);

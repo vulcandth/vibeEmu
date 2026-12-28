@@ -49,7 +49,7 @@ impl Panel {
 
     pub fn tool_name(self) -> &'static str {
         match self {
-            Self::Video => "VRAM viewer",
+            Self::Video => "VRAM Viewer",
             _ => self.title(),
         }
     }
@@ -57,14 +57,14 @@ impl Panel {
     pub fn title(self) -> &'static str {
         match self {
             Self::Disassembly => "Disassembly",
-            Self::Registers => "Registers & stack",
+            Self::Registers => "Registers & Stack",
             Self::Memory => "Memory",
             Self::Events => "Event Viewer",
             Self::Profiler => "Profiler",
             Self::Video => "Video",
             Self::Sound => "Sound Viewer",
             Self::Watchpoints => "Watchpoints",
-            Self::Game => "Game preview",
+            Self::Game => "Game Preview",
         }
     }
 }

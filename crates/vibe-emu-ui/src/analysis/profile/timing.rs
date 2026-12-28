@@ -103,7 +103,7 @@ impl Timing {
                 && !start.has_focus()
                 && !end.has_focus()
             {
-                ui.colored_label(ui.visuals().error_fg_color, "Unknown address or symbol");
+                crate::desktop::error(ui, "Unknown address or symbol");
             }
         });
     }

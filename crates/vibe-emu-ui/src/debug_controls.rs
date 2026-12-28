@@ -33,23 +33,33 @@ impl VibeEmuApp {
                 ui.horizontal_wrapped(|ui| {
                     ui.spacing_mut().item_spacing.x = 1.0;
                     ui.spacing_mut().button_padding = egui::vec2(5.0, 1.0);
-                    for (action, label) in [
-                        (
-                            Action::TogglePause,
-                            if self.paused_here() { "Run" } else { "Pause" },
-                        ),
-                        (Action::StepInto, "Step into"),
-                        (Action::StepOver, "Step over"),
-                        (Action::StepOut, "Step out"),
-                        (Action::StepFrame, "Next frame"),
-                        (Action::RunToCursor, "Run to cursor"),
-                        (Action::ToggleBreakpoint, "Breakpoint"),
+                    for action in [
+                        Action::TogglePause,
+                        Action::StepInto,
+                        Action::StepOver,
+                        Action::StepOut,
+                        Action::StepFrame,
+                        Action::RunToCursor,
+                        Action::ToggleBreakpoint,
                     ] {
+                        let label = match action {
+                            Action::TogglePause if self.paused_here() => "Run",
+                            Action::TogglePause => "Pause",
+                            Action::ToggleBreakpoint => "Breakpoint",
+                            _ => shortcuts::debug_label(action),
+                        };
                         if matches!(action, Action::StepInto | Action::RunToCursor) {
                             ui.separator();
                         }
                         let icon = self.action_icon(action);
-                        let button = if wide || action == Action::TogglePause {
+                        let button = if action == Action::TogglePause {
+                            let gap = ui.spacing().icon_spacing;
+                            let width =
+                                desktop::button_width(ui, &["Run", "Pause"], 0.) + Icon::SIZE + gap;
+                            egui::Button::new((icon.atom(), label))
+                                .gap(gap)
+                                .min_size(egui::vec2(width, 0.))
+                        } else if wide {
                             egui::Button::new((icon.atom(), label))
                         } else {
                             egui::Button::new(icon.atom())
@@ -77,11 +87,11 @@ impl VibeEmuApp {
                         } else {
                             egui::Button::new((icon.atom(), panel.title()))
                         };
-                        if ui
-                            .add(button.frame_when_inactive(false))
-                            .on_hover_text(panel.title())
-                            .clicked()
-                        {
+                        let response = ui.add(button.frame_when_inactive(false));
+                        if tiny {
+                            response.clone().on_hover_text(panel.title());
+                        }
+                        if response.clicked() {
                             self.inspect_panel(ui.ctx(), panel);
                         }
                     }
@@ -145,7 +155,7 @@ impl VibeEmuApp {
                 .debugger_snapshot
                 .as_ref()
                 .is_some_and(|s| self.analysis.has_stop(s.cpu.dots, id))
-                && ui.button("Show stop in Event Viewer").clicked()
+                && ui.button("Show Stop in Event Viewer").clicked()
             {
                 self.analysis.reveal_stop();
                 self.inspect_panel(ui.ctx(), Panel::Events);
@@ -153,7 +163,7 @@ impl VibeEmuApp {
             if ui.button(format!("Show ${addr:04X} in Memory")).clicked() {
                 self.show_memory(ui.ctx(), addr);
             }
-            if ui.button("Copy stop details").clicked() {
+            if ui.button("Copy Stop Details").clicked() {
                 ui.ctx().copy_text(self.debugger_status());
             }
             self.stop_rule_menu(ui, id);
@@ -165,18 +175,18 @@ impl VibeEmuApp {
         let (enabled, name, edit) = if exception {
             (
                 self.exception_enabled(id),
-                "exception",
-                "Exception settings…",
+                "Exception",
+                "Exception Settings…",
             )
         } else if let Some(watch) = self.watchpoints.get(id) {
-            (watch.enabled, "watchpoint", "Edit watchpoint…")
+            (watch.enabled, "Watchpoint", "Edit Watchpoint…")
         } else {
             // The hit outlives a rule deleted while paused.
             return;
         };
         ui.separator();
         let action = if enabled { "Disable" } else { "Enable" };
-        if ui.button(format!("{action} this {name}")).clicked() {
+        if ui.button(format!("{action} This {name}")).clicked() {
             if exception {
                 self.set_exception_enabled(id, !enabled);
             } else if self.watchpoints.set_enabled(id, !enabled) {

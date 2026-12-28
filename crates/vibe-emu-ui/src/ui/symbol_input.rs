@@ -156,7 +156,7 @@ fn popup<'a>(
 ) -> Option<&'a Symbol> {
     let screen = ui.ctx().content_rect();
     let room = (field.rect.top() - screen.top()).max(screen.bottom() - field.rect.bottom());
-    let frame = egui::Frame::menu(ui.style());
+    let frame = desktop::menu_frame(ui);
     let margin = frame.total_margin().sum();
     let row = desktop::BAR;
     let lines = ((room - margin.y - 2.0) / row).floor().min(6.0);

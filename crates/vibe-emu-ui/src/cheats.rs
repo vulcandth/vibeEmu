@@ -224,7 +224,7 @@ impl Panel {
             return;
         }
         if let Some(error) = self.error.as_deref().or(self.session.problem()) {
-            ui.colored_label(ui.visuals().error_fg_color, error);
+            desktop::error(ui, error);
         }
         let list = self.session.list();
         if failed {
@@ -403,7 +403,7 @@ impl Draft {
                             }
                         }
                         Err(message) => {
-                            ui.colored_label(ui.visuals().error_fg_color, message);
+                            desktop::error(ui, message);
                         }
                     }
                 } else {
@@ -435,7 +435,7 @@ impl Draft {
                     });
                 });
                 if let Some(error) = error {
-                    ui.colored_label(ui.visuals().error_fg_color, error);
+                    desktop::error(ui, error);
                 }
                 if self.help {
                     let help = ui.scope(|ui| help::guide_topic(ui, help::CHEAT_FORMATS, 140.0));

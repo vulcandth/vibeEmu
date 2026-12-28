@@ -388,7 +388,7 @@ fn disassembly_navigation_survives_worker_steps_without_capturing_live_input() {
         s.step(Key::F3, "016B");
         s.screen.key(Key::ArrowUp);
         assert_eq!(s.screen.app.debugger_state.cursor().unwrap().addr, 0x0168);
-        s.screen.key(Key::F9);
+        s.screen.toggle_pause();
         assert!(!s.screen.app.paused);
         assert!(!s.screen.ctx.egui_wants_keyboard_input());
     }
@@ -500,7 +500,7 @@ fn clicking_the_game_runs_through_the_current_breakpoint_and_stops_at_the_next_a
         s.select(addr);
         s.screen.key(Key::F2);
     }
-    s.screen.key(Key::F9);
+    s.screen.toggle_pause();
     assert!(matches!(
         s.wait(),
         DebuggerPauseReason::Breakpoint { addr: 0x180, .. }
@@ -542,7 +542,7 @@ fn run_and_cursor_skip_current_break_then_rearm_across_ignored_hits() {
     s.screen.key(Key::F2);
     s.select("0180");
     s.screen.key(Key::F2);
-    s.screen.key(Key::F9);
+    s.screen.toggle_pause();
     assert!(matches!(
         s.wait(),
         DebuggerPauseReason::Breakpoint { addr: 0x180, .. }
@@ -568,13 +568,13 @@ fn run_and_cursor_skip_current_break_then_rearm_across_ignored_hits() {
     ));
     // This time the routine was called after the first interrupt.
     assert_eq!(s.screen.app.gb.lock().unwrap().inspect().cpu().c, 3);
-    s.screen.key(Key::F9);
+    s.screen.toggle_pause();
     assert!(matches!(
         s.wait(),
         DebuggerPauseReason::Breakpoint { addr: 0x280, .. }
     ));
     s.check("0280");
-    s.screen.key(Key::F9);
+    s.screen.toggle_pause();
     assert!(matches!(
         s.wait(),
         DebuggerPauseReason::Breakpoint { addr: 0x280, .. }
@@ -598,7 +598,7 @@ fn wildcard_cursor_and_breakpoint_follow_a_bank_switch() {
         if permanent {
             s.key(Key::F2);
             assert_eq!(s.app.debugger_state.has_breakpoint(&point), Some(true));
-            s.key(Key::F9);
+            s.toggle_pause();
             assert_eq!(
                 session.wait(),
                 DebuggerPauseReason::Breakpoint {
@@ -711,7 +711,7 @@ fn step_out_dispatch_and_real_breakpoints_inside_recursive_step_over() {
         DebuggerPauseReason::Breakpoint { addr: 0x1b5, .. }
     ));
     s.check("01B5"); // explicit rule wins, even on the inner return
-    s.screen.key(Key::F9);
+    s.screen.toggle_pause();
     assert!(matches!(
         s.wait(),
         DebuggerPauseReason::Breakpoint { addr: 0x1b5, .. }
@@ -762,12 +762,12 @@ fn ignoring_all_breaks_is_temporary_and_pause_still_works() {
         assert!(Instant::now() < deadline);
         thread::sleep(Duration::from_millis(1));
     }
-    s.screen.key(Key::F9);
+    s.screen.toggle_pause();
     assert_eq!(s.wait(), DebuggerPauseReason::Manual);
     // Pause may have landed on either instruction of the loop.
     s.select("0280");
     s.screen.key(Key::F6);
-    s.screen.key(Key::F9);
+    s.screen.toggle_pause();
     assert!(matches!(
         s.wait(),
         DebuggerPauseReason::Watchpoint {
@@ -813,7 +813,7 @@ fn exception_preferences_survive_restart_and_reveal_the_source_in_play() {
     s.app.ui_config.preferences.workspace = Workspace::Play;
     s.size = vec2(320., 336.);
     s.settle();
-    s.key(Key::F9);
+    s.toggle_pause();
     assert!(session.wait().is_exception());
     let s = &mut session.screen;
     assert!(s.app.show_debugger);
@@ -825,7 +825,7 @@ fn exception_preferences_survive_restart_and_reveal_the_source_in_play() {
     s.app.show_debugger = false;
     s.settle();
     s.click_button(s.label("Exception"), egui::PointerButton::Secondary);
-    s.single_line("Disable this exception");
+    s.single_line("Disable This Exception");
     s.single_line("Show $0160 in Memory");
     s.key(Key::Escape);
     assert!(s.app.paused);
@@ -869,12 +869,12 @@ fn recorded_exception_links_to_its_stop_and_disables_only_that_check() {
     assert!(s.app.analysis.has_stop(dot, id));
     assert!(!s.app.analysis.has_stop(dot + 1, id));
     s.click_button(s.label(&status), egui::PointerButton::Secondary);
-    s.click("Show stop in Event Viewer");
+    s.click("Show Stop in Event Viewer");
     assert_eq!(s.app.develop_layout.maximized, Some(Panel::Events));
     s.single_line("Break");
     s.single_line("LD B,B ($40)");
     s.click_button(s.label(&status), egui::PointerButton::Secondary);
-    s.click("Disable this exception");
+    s.click("Disable This Exception");
     let expected: UiConfig = toml::from_str(r#"exceptions = ["halt_bug"]"#).unwrap();
     assert_eq!(s.app.ui_config.exceptions, expected.exceptions);
     assert_eq!(
@@ -882,7 +882,7 @@ fn recorded_exception_links_to_its_stop_and_disables_only_that_check() {
         expected.exceptions
     );
     s.click_button(s.label(&status), egui::PointerButton::Secondary);
-    s.click("Enable this exception");
+    s.click("Enable This Exception");
     assert!(s.app.exception_enabled(id));
     assert_eq!(
         ui_config::load_from_file(&s.app.ui_config_path).exceptions,
@@ -919,7 +919,7 @@ fn a_condition_edited_by_keyboard_stops_at_the_matching_recursive_return() {
     s.screen.shortcut(Modifiers::SHIFT, Key::F2);
     s.screen.pass(vec![Event::Text("SP = $DFFC".into())]);
     s.screen.key(Key::Enter);
-    s.screen.key(Key::F9);
+    s.screen.toggle_pause();
     assert!(matches!(
         s.wait(),
         DebuggerPauseReason::Breakpoint { addr: 0x1b5, .. }

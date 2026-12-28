@@ -160,7 +160,7 @@ impl Viewer {
                 let count = (0..40)
                     .filter(|&n| model::ObjectBounds::at(ppu, n).overlaps_lcd())
                     .count();
-                ui.add(egui::Label::new(format!("{count} of 40 on screen  ·  8 × {}",model::sprite_height(ppu))).extend())
+                desktop::readout(ui, format!("{count} of 40 on screen  ·  8 × {}", model::sprite_height(ppu)), &["88 of 40 on screen  ·  8 × 18"])
                         .on_hover_text("Dimmed entries are off screen. Priority and scanline limits can hide other sprites.");
             }
             Tab::Palettes => {

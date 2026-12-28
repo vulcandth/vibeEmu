@@ -1286,23 +1286,49 @@ impl VibeEmuApp {
         }
     }
 
+    fn is_rom_path(path: &std::path::Path) -> bool {
+        path.extension()
+            .and_then(|s| s.to_str())
+            .is_some_and(|ext| ext.eq_ignore_ascii_case("gb") || ext.eq_ignore_ascii_case("gbc"))
+    }
+
+    fn hovering_rom(&self, ctx: &egui::Context) -> bool {
+        ctx.input(|i| {
+            i.raw
+                .hovered_files
+                .iter()
+                .any(|file| file.path.as_deref().is_none_or(Self::is_rom_path))
+        }) && !self.commands_blocked()
+            && self.action_enabled(Action::OpenRom)
+    }
+
+    fn draw_drop_target(&self, ui: &egui::Ui) {
+        if self.hovering_rom(ui.ctx()) {
+            let layer = egui::LayerId::new(egui::Order::Foreground, egui::Id::unique("rom-drop"));
+            ui.ctx().layer_painter(layer).rect_stroke(
+                ui.ctx().content_rect().shrink(3.0),
+                3.0,
+                (2.0, ui.visuals().hyperlink_color),
+                egui::StrokeKind::Inside,
+            );
+        }
+    }
+
     fn handle_file_drop(&mut self, ctx: &egui::Context) {
-        let dropped_paths: Vec<std::path::PathBuf> = ctx.input(|i| {
+        if self.commands_blocked() || !self.action_enabled(Action::OpenRom) {
+            return;
+        }
+        let Some(rom_path) = ctx.input(|i| {
             i.raw
                 .dropped_files
                 .iter()
-                .map(|file| file.path().to_path_buf())
-                .collect()
-        });
-
-        let Some(rom_path) = dropped_paths.into_iter().find(|path| {
-            path.extension()
-                .and_then(|ext| ext.to_str())
-                .is_some_and(|ext| matches!(ext.to_ascii_lowercase().as_str(), "gb" | "gbc"))
+                .map(|file| file.path())
+                .find(|path| Self::is_rom_path(path))
+                .map(std::path::Path::to_owned)
         }) else {
             return;
         };
-
+        ctx.request_repaint_of(egui::ViewportId::ROOT);
         self.pending_rom_load = Some(rom_path);
     }
 }
@@ -1416,6 +1442,7 @@ impl eframe::App for VibeEmuApp {
                 }
             });
 
+        self.draw_drop_target(ui);
         self.draw_detached_panels(&ctx);
 
         if self.show_debugger {

@@ -26,21 +26,18 @@ impl Default for Columns {
 
 impl Columns {
     fn options(&mut self, ui: &mut egui::Ui) {
-        ui.checkbox(&mut self.address, "Address")
-            .on_hover_text("Show the address of each instruction or data byte.");
+        ui.checkbox(&mut self.address, "Address");
         ui.add_enabled(
             self.address,
-            egui::Checkbox::new(&mut self.bank, "Bank prefix"),
+            egui::Checkbox::new(&mut self.bank, "Bank Prefix"),
         )
-        .on_hover_text("Include the bank before the address, as in 02:4000.")
-        .on_disabled_hover_text("Show addresses to include their bank numbers.");
-        ui.checkbox(&mut self.bytes, "Instruction bytes")
-            .on_hover_text("Show the hexadecimal bytes before the mnemonic.");
-        ui.checkbox(&mut self.hints, "Value hints")
-            .on_hover_text("Show values and branch conditions at the end of a line when they fit.");
+        .on_disabled_hover_text("Select Address first.");
+        ui.checkbox(&mut self.bytes, "Instruction Bytes");
+        ui.checkbox(&mut self.hints, "Value Hints")
+            .on_hover_text("Register values and branch conditions");
         ui.separator();
         if ui
-            .add_enabled(*self != Self::default(), egui::Button::new("Show all"))
+            .add_enabled(*self != Self::default(), egui::Button::new("Show All"))
             .clicked()
         {
             *self = Self::default();
@@ -95,8 +92,7 @@ impl VibeEmuApp {
     pub(crate) fn disassembly_columns_button(&mut self, ui: &mut egui::Ui) {
         let columns = &mut self.ui_config.disassembly_columns;
         let before = *columns;
-        desktop::options(ui, "Columns", 170.0, |ui| columns.options(ui))
-            .on_hover_text("Choose the columns shown in all disassembly views.");
+        desktop::options(ui, "Columns", 170.0, |ui| columns.options(ui));
         if before != *columns {
             self.save_ui_config();
             ui.ctx().request_repaint();

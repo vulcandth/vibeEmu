@@ -3,23 +3,32 @@ use super::*;
 use egui::{Key, KeyboardShortcut, Modifiers};
 
 pub const DEBUG_COMMANDS: &[(Action, &str)] = &[
-    (Action::TogglePause, "Run / pause"),
-    (Action::RunNoBreak, "Run ignoring breaks"),
-    (Action::StepInto, "Step into"),
-    (Action::StepOver, "Step over"),
-    (Action::StepOut, "Step out"),
-    (Action::StepFrame, "Next frame"),
-    (Action::RunToCursor, "Run to cursor"),
-    (Action::RunToCursorNoBreak, "Run to cursor ignoring breaks"),
-    (Action::JumpToCursor, "Jump to cursor"),
-    (Action::CallCursor, "Call cursor"),
-    (Action::JumpStack, "Jump to stack return address"),
-    (Action::ToggleBreakpoint, "Toggle cursor breakpoint"),
-    (Action::EditBreakpoint, "Breakpoint condition…"),
-    (Action::GoToAddress, "Go to address or symbol…"),
-    (Action::FindMemory, "Find in memory…"),
-    (Action::ReloadSymbols, "Reload symbols"),
+    (Action::TogglePause, "Run / Pause"),
+    (Action::RunNoBreak, "Run Ignoring Breaks"),
+    (Action::StepInto, "Step Into"),
+    (Action::StepOver, "Step Over"),
+    (Action::StepOut, "Step Out"),
+    (Action::StepFrame, "Next Frame"),
+    (Action::RunToCursor, "Run to Cursor"),
+    (Action::RunToCursorNoBreak, "Run to Cursor Ignoring Breaks"),
+    (Action::JumpToCursor, "Jump to Cursor"),
+    (Action::CallCursor, "Call Cursor"),
+    (Action::JumpStack, "Jump to Stack Return Address"),
+    (Action::ToggleBreakpoint, "Toggle Breakpoint"),
+    (Action::EditBreakpoint, "Breakpoint Condition…"),
+    (Action::GoToAddress, "Go to Address or Symbol…"),
+    (Action::FindMemory, "Find in Memory…"),
+    (Action::ReloadSymbols, "Reload Symbols"),
 ];
+
+/// Shared by the Debug menu, disassembly context menu and keyboard reference.
+pub fn debug_label(action: Action) -> &'static str {
+    DEBUG_COMMANDS
+        .iter()
+        .find(|(key, _)| *key == action)
+        .expect("debug action missing a label")
+        .1
+}
 
 type Bindings = Vec<(Action, KeyboardShortcut)>;
 
@@ -49,11 +58,7 @@ fn bindings(mac: bool) -> Bindings {
             Action::ReloadRom,
             KeyboardShortcut::new(shift_command, Key::R),
         ),
-        // AppKit reserves ⌘W for the front window and ⌘M for Minimize.
-        (
-            Action::CloseRom,
-            KeyboardShortcut::new(if mac { shift_command } else { command }, Key::W),
-        ),
+        (Action::CloseRom, KeyboardShortcut::new(command, Key::W)),
         (Action::Reset, KeyboardShortcut::new(command, Key::R)),
         (Action::Cheats, KeyboardShortcut::new(command, Key::K)),
         (
@@ -78,7 +83,11 @@ fn bindings(mac: bool) -> Bindings {
         ),
         (
             Action::TogglePause,
-            KeyboardShortcut::new(Modifiers::NONE, Key::F9),
+            if mac {
+                KeyboardShortcut::new(command, Key::P)
+            } else {
+                KeyboardShortcut::new(Modifiers::NONE, Key::F9)
+            },
         ),
         (
             Action::RunNoBreak,
@@ -273,7 +282,9 @@ pub(super) fn editing_text(ctx: &egui::Context) -> bool {
 }
 
 pub(super) fn while_editing(action: Action, shortcut: &KeyboardShortcut) -> bool {
-    shortcut.modifiers.command && !action.is_debugger()
+    // The debugger must stay stopped while its address or value is being
+    // edited, including when AppKit owns Command-P.
+    shortcut.modifiers.command && action != Action::TogglePause && !action.is_debugger()
 }
 
 impl VibeEmuApp {
@@ -364,7 +375,8 @@ impl VibeEmuApp {
             // A disabled item (e.g. a fixed-size dialog) must not fall
             // through and toggle the player instead.
             #[cfg(target_os = "macos")]
-            if action == Action::ToggleFullscreen && self.menu.is_some() {
+            if matches!(action, Action::ToggleFullscreen | Action::CloseRom) && self.menu.is_some()
+            {
                 continue;
             }
             if editing && !while_editing(action, &shortcut) {
@@ -426,18 +438,18 @@ impl VibeEmuApp {
                     (Action::OpenRom, "Open ROM"),
                     (Action::ReloadRom, "Reload ROM"),
                     (Action::CloseRom, "Close ROM"),
-                    (Action::ToggleMute, "Mute / unmute"),
+                    (Action::ToggleMute, "Mute / Unmute"),
                     (Action::Reset, "Reset"),
-                    (Action::QuickSave, "Quick save"),
-                    (Action::QuickLoad, "Quick load"),
-                    (Action::UndoLoad, "Undo load"),
+                    (Action::QuickSave, "Quick Save"),
+                    (Action::QuickLoad, "Quick Load"),
+                    (Action::UndoLoad, "Undo Load"),
                     (Action::Cheats, "Cheats"),
                     (Action::Settings, "Settings"),
                     (Action::Help, "vibeEmu Help"),
                     (Action::ToggleFullscreen, "Fullscreen"),
-                    (Action::Play, "Play workspace"),
-                    (Action::Develop, "Develop workspace"),
-                    (Action::PictureOnly, "Picture only"),
+                    (Action::Play, "Play Workspace"),
+                    (Action::Develop, "Develop Workspace"),
+                    (Action::PictureOnly, "Picture Only"),
                     (Action::Quit, "Quit"),
                 ]
                 .into_iter()
@@ -465,22 +477,32 @@ mod tests {
         assert_eq!(appkit_key(Key::F9), Some('\u{f70c}'));
         assert_eq!(appkit_key(Key::Comma), Some(','));
         assert_eq!(appkit_key(Key::Num2), Some('2'));
-        for key in [Key::W, Key::M, Key::H] {
+        for key in [Key::M, Key::H] {
             assert!(
                 !shortcuts.iter().any(
                     |(_, shortcut)| *shortcut == KeyboardShortcut::new(Modifiers::COMMAND, key)
                 )
             );
         }
-        for (action, key) in [(Action::CloseRom, Key::W), (Action::ToggleMute, Key::M)] {
-            assert!(shortcuts.contains(&(
-                action,
-                KeyboardShortcut::new(Modifiers::COMMAND | Modifiers::SHIFT, key)
-            )));
-            assert!(
-                defaults(false).contains(&(action, KeyboardShortcut::new(Modifiers::COMMAND, key)))
-            );
+        for (action, key) in [
+            (Action::CloseRom, Key::W),
+            (Action::TogglePause, Key::P),
+            (Action::Cheats, Key::K),
+        ] {
+            assert!(shortcuts.contains(&(action, KeyboardShortcut::new(Modifiers::COMMAND, key))));
         }
+        assert!(shortcuts.contains(&(
+            Action::ToggleMute,
+            KeyboardShortcut::new(Modifiers::COMMAND | Modifiers::SHIFT, Key::M)
+        )));
+        assert!(defaults(false).contains(&(
+            Action::TogglePause,
+            KeyboardShortcut::new(Modifiers::NONE, Key::F9)
+        )));
+        assert!(defaults(false).contains(&(
+            Action::ToggleMute,
+            KeyboardShortcut::new(Modifiers::COMMAND, Key::M)
+        )));
     }
     #[test]
     fn each_shortcut_dispatches_only_its_exact_command() {

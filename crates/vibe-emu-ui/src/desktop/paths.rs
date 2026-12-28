@@ -19,7 +19,7 @@ pub fn row(ui: &mut Ui, name: &str, path: &Path) {
     });
     let response = ui.add(egui::Label::new(&text).wrap());
     menu::context_menu(&response, |ui| {
-        if ui.button("Copy path").clicked() {
+        if ui.button("Copy Path").clicked() {
             ui.ctx().copy_text(text);
         }
     });

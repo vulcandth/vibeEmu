@@ -2,7 +2,8 @@
 
 [Player guide](HELP.md) · [Debugger walkthrough](DEBUGGER.md) · [Save states](SAVE_STATES.md) · [Build instructions](../BUILD.md)
 
-Open a `.gb` or `.gbc` file in **File → Open ROM** or drop it onto the player.
+Choose **File → Open ROM** or drop a `.gb` or `.gbc` file onto the player
+or the detached **Game Preview** window.
 Add `--debug` to the launch command to pause before the first instruction.
 Use `cargo run --release -p vibe-emu-ui -- --help` for the full list of options.
 
@@ -26,7 +27,7 @@ app to the Trash on macOS, or remove the `vibeemu` package on Linux.
 
 ## Check for updates
 
-Select **Help → Check for updates** on Windows or Linux. On macOS,
+Select **Help → Check for Updates** on Windows or Linux. On macOS,
 select **vibeEmu → Check for Updates**. The player requests the public
 GitHub release list only when you run this command. It sends no ROM or
 account data.
@@ -48,24 +49,31 @@ leave your settings, battery saves and save states in place.
 | Tab, Enter | Select, Start |
 | Space | Hold to fast-forward |
 | P | Pause or resume |
-| Escape | Close a menu, leave fullscreen or Picture only, or open the game menu |
-| Ctrl/Cmd+O, Ctrl/Cmd+Shift+R | Open ROM, reload ROM |
+| Escape | Close a menu, leave fullscreen or Picture Only, or open the game menu |
+| Ctrl/Cmd+O, Ctrl/Cmd+Shift+R | Open ROM, Reload ROM |
+| Ctrl/Cmd+W | Close ROM. On macOS, close the front tool instead when it has focus. |
 | Ctrl/Cmd+1, Ctrl/Cmd+2 | Play, Develop |
-| Ctrl/Cmd+3 | Toggle Picture only in windowed Play |
+| Ctrl/Cmd+3 | Toggle Picture Only in windowed Play |
 | F10, Alt+first letter on Windows or Linux | Open File, open a menu by name |
 | Ctrl/Cmd+Comma | Settings |
 | Ctrl/Cmd+K | Cheats |
 | F1 on Windows or Linux, Cmd+Shift+/ on macOS | Help |
 | Ctrl/Cmd+G, Ctrl/Cmd+F in the debugger | Pause and go to code, search memory |
 | F2, Shift+F2 in the debugger | Toggle the breakpoint at the cursor, edit its condition |
-| F9, F7, F3, F8 in the debugger | Run or pause, step into, step over, step out |
+| F9 on Windows or Linux, Cmd+P on macOS | Run or pause |
+| F7, F3, F8 in the debugger | Step Into, Step Over, Step Out |
 | Shift+F7, F4, Shift+F4 in the debugger | Next frame, run to cursor, run to cursor ignoring other breaks |
 | F6, Shift+F6, Ctrl/Cmd+F8 in the debugger | Jump to cursor, call cursor, pop and jump to a return address |
-| F5, Shift+F5, Ctrl/Cmd+F5 | Quick save, quick load, undo load |
+| F5, Shift+F5, Ctrl/Cmd+F5 | Quick Save, Quick Load, Undo Load |
 | F12 | Capture a screenshot |
 | F11 on Windows or Linux, Ctrl+Cmd+F on macOS | Toggle fullscreen |
 
-Change gameplay keys and review shortcuts in **Settings → Controls → Keyboard**.
+On macOS, use **Edit** to copy selected text from About, Help and error
+messages. Cut and Paste work in text fields. Use **Cmd+Q** to quit.
+
+Choose **Emulation → Controls** on Windows or Linux, or **vibeEmu → Controls**
+on macOS. This opens **Settings → Controls**. Select **Keyboard** to change
+gameplay keys and review shortcuts.
 Select a binding to assign a key, swap two keys or unbind it. Escape
 cancels the change. Escape can still be bound to Quit in an ordinary
 window. In fullscreen it returns to the window first.
@@ -94,7 +102,7 @@ it, vibeEmu tries the default output until that device returns.
 
 F12 saves the game at its original resolution, including a visible
 Super Game Boy border. Scaling, filters and menus stay out of the PNG.
-Click **Screenshot saved** in the status bar to copy the path. Open
+Click **Screenshot saved** (**Saved** in a small window) to copy the path. Open
 **Settings → Capture** to see the last path or change the default
 `screenshots/` folder beside the ROM. **Video & Colors** controls
 filtering, palettes and borders. For monochrome games, start with
@@ -139,12 +147,12 @@ the clock survive. With boot disabled, execution resumes at `$0100`.
 
 ## Moving saves between emulators
 
-Use the game's Save command, then choose **File → Export in-game save (.sav)…**.
+Use the game's Save command, then choose **File → Export In-Game Save (.sav)…**.
 Choose a different filename for the copy. Export works during link play.
 
 To use a patched save, open the matching ROM. Disconnect any serial device
-and choose **File → Import in-game save (.sav)…**. Confirm the restart,
-then use Continue in the game. **File → Restore previous save…** swaps
+and choose **File → Import In-Game Save (.sav)…**. Confirm the restart,
+then use Continue in the game. **File → Restore Previous Save…** swaps
 back to the in-game save from before the import. A save has no ROM
 identifier. Only the game can verify its contents.
 
@@ -248,7 +256,7 @@ are unavailable.
 1. Open **Tools → Peripherals** and choose **Game Boy Printer**.
 2. Use the print command in a compatible game. To try it with
    the [demo ROM](../examples/cloudrise/), press **A**.
-3. Click **Print saved** in the status bar or open **Tools → Print gallery**.
+3. Click **Print saved** in the status bar or open **Tools → Print Gallery**.
    Browse with the arrow keys, choose **Favorite** to collect a picture, or
    **Export PNG** to save it at its full 160-pixel width.
 
@@ -275,7 +283,7 @@ player without a password.
 1. Open a compatible game on each device. On desktop choose **Tools →
    Peripherals → Link Cable (Network)**.
 2. Choose **Listen** on one device. The default TCP port is 5000.
-   Choose **Copy IP address** to copy its private IPv4 address.
+   Choose **Copy IP Address** to copy its private IPv4 address.
 3. On the other device enter the listener’s local IP address and the same
    port, then choose **Connect**. Use `127.0.0.1` for two copies on the
    same computer. Give each copy its own battery save.
@@ -306,7 +314,7 @@ room. The connection is unencrypted.
 1. Open the game on each device. Choose **Tools → Peripherals →
    Four Player Adapter**.
 2. On one device, choose **Host room**. The host is Player 1.
-   Choose **Copy IP address** and select the address on your shared
+   Choose **Copy IP Address** and select the address on your shared
    network. Give the other players that address and the TCP port
    (5001 by default).
 3. On each other device, enter the host address and port. Choose

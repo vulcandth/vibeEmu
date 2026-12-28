@@ -711,7 +711,7 @@ impl VibeEmuApp {
             }
         });
         for error in errors {
-            ui.colored_label(ui.visuals().error_fg_color, error);
+            crate::desktop::error(ui, error);
         }
         if self.current_rom_path.is_some() && self.load_config() != self.active_load_config {
             ui.separator();

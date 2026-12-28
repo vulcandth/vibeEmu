@@ -100,7 +100,7 @@ impl VibeEmuApp {
             }
         });
         egui::ScrollArea::vertical().show(ui, |ui| {
-            ui.monospace(preview);
+            ui.add(egui::Label::new(egui::RichText::new(preview).monospace()).selectable(true));
             ui.add_space(6.0);
             ui.hyperlink_to(
                 "Report a problem on GitHub",
@@ -129,6 +129,7 @@ impl VibeEmuApp {
             self.show_about = false;
         }
         egui::ScrollArea::vertical().show(ui, |ui| {
+            ui.style_mut().interaction.selectable_labels = true;
             ui.horizontal(|ui| {
                 if let Some(logo) = self.logo(ui, 56.0) {
                     ui.add(logo);

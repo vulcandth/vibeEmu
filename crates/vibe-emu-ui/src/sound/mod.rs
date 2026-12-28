@@ -223,9 +223,13 @@ impl Viewer {
             {
                 self.mix = Mix::default();
             }
+            if muted {
+                ui.add(egui::Label::new(RichText::new("Output muted").color(ui.visuals().warn_fg_color)).extend());
+            }
+            // Keep the variable-width selection at the trailing edge.
             let data = self.frozen.as_ref().unwrap_or(live);
             if data.samples.is_empty() {
-                ui.add(egui::Label::new(RichText::new("Run or step to collect samples.").weak()).extend());
+                ui.weak("No samples");
             } else if ui.available_size_before_wrap().x >= 164.0 {
                 let length = data.span(self.window).len();
                 let ms = 1000.0 / data.rate as f32;
@@ -235,11 +239,8 @@ impl Viewer {
                 } else {
                     format!("{:.1} ms at {} Hz", length as f32 * ms, data.rate)
                 };
-                ui.add(egui::Label::new(RichText::new(label).weak()).extend())
+                ui.add(egui::Label::new(RichText::new(label).weak()).truncate())
                     .on_hover_text("Samples before routing, volume and filtering. Click a trace to freeze and inspect.");
-            }
-            if muted {
-                ui.add(egui::Label::new(RichText::new("Output muted").color(ui.visuals().warn_fg_color)).extend());
             }
         });
     }
@@ -247,9 +248,7 @@ impl Viewer {
     fn draw(&mut self, ui: &mut Ui, snapshot: &UiSnapshot, muted: bool) -> Option<Link> {
         self.drawn = true;
         let Some(live) = &snapshot.sound else {
-            ui.weak("Starting Sound Viewer…");
-            ui.ctx()
-                .request_repaint_after(std::time::Duration::from_millis(16));
+            ui.ctx().request_repaint_after(crate::FRAME_TIME);
             return None;
         };
         self.toolbar(ui, live, muted);

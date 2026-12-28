@@ -1,5 +1,28 @@
 use super::*;
 
+fn dot_counter(ui: &mut egui::Ui, start: &mut Option<u64>, now: u64, frame: u64) {
+    if start.is_some_and(|start| start > now) {
+        *start = None;
+    }
+    let title = if start.is_some() { "Elapsed" } else { "Total" };
+    let dots = desktop::count(now - start.unwrap_or_default(), "dot", "dots");
+    // Keep the buttons on their own row even at the first frame. Increasing
+    // the dot count must never move a button while the user clicks it.
+    ui.add(egui::Label::new(egui::RichText::new(format!("{title} {dots}")).monospace()).truncate())
+        .on_hover_text(format!("Frame {frame}\nTotal {now} LCD dots"));
+    ui.horizontal(|ui| {
+        if ui.small_button("Reset Counter").clicked() {
+            *start = Some(now);
+        }
+        if ui
+            .add_enabled(start.is_some(), egui::Button::new("Show Total").small())
+            .clicked()
+        {
+            *start = None;
+        }
+    });
+}
+
 impl VibeEmuApp {
     pub(super) fn draw_state_panes(&mut self, ui: &mut egui::Ui, snapshot: &UiSnapshot) {
         let cpu = &snapshot.cpu;
@@ -76,37 +99,7 @@ impl VibeEmuApp {
             self.problem = Some(Problem::Edit(error));
             ui.ctx().request_repaint();
         }
-        if self.stopwatch_start.is_some_and(|start| start > cpu.dots) {
-            self.stopwatch_start = None;
-        }
-        ui.horizontal_wrapped(|ui| {
-            let dots = cpu.dots - self.stopwatch_start.unwrap_or_default();
-            let title = if self.stopwatch_start.is_some() {
-                "Elapsed"
-            } else {
-                "Total"
-            };
-            let label = if ui.available_width() >= 228.0 && dots < 1_000_000_000 {
-                format!("{title} {dots} dots")
-            } else {
-                format!("{dots} dots")
-            };
-            ui.add(egui::Label::new(egui::RichText::new(label).monospace()).extend())
-                .on_hover_text(format!(
-                    "{title} {dots} LCD dots\nFrame {} · {} total LCD dots",
-                    ppu.frame_counter, cpu.dots
-                ));
-            if ui
-                .small_button("Zero")
-                .on_hover_text("Measure LCD dots from this snapshot")
-                .clicked()
-            {
-                self.stopwatch_start = Some(cpu.dots);
-            }
-            if self.stopwatch_start.is_some() && ui.small_button("Total").clicked() {
-                self.stopwatch_start = None;
-            }
-        });
+        dot_counter(ui, &mut self.stopwatch_start, cpu.dots, ppu.frame_counter);
         ui.separator();
         self.breakpoint_editor(ui, snapshot);
         ui.separator();
@@ -143,10 +136,10 @@ impl VibeEmuApp {
                         self.show_code(ui.ctx(), point, snapshot);
                     }
                     crate::desktop::menu::context_menu(&response, |ui| {
-                        if ui.button(format!("View stack at ${addr:04X}")).clicked() {
+                        if ui.button(format!("View Stack at ${addr:04X}")).clicked() {
                             self.show_memory(ui.ctx(), addr);
                         }
-                        if ui.button(format!("View ${val:04X} in memory")).clicked() {
+                        if ui.button(format!("View ${val:04X} in Memory")).clicked() {
                             self.show_memory(ui.ctx(), val);
                         }
                     });

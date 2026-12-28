@@ -5,7 +5,7 @@
 Open a ROM and choose **View → Develop** to see the [docked workspace](screenshots/develop.png).
 **Tools → Event Viewer** and **Tools → Profiler** open those tools directly.
 Double-click a tab to give one panel the workspace. **Restore layout**
-brings back the other panels. **View → Develop panels** restores closed panels.
+brings back the other panels. **View → Develop Panels** restores closed panels.
 
 Place an RGBDS `.sym` file beside your ROM with the same base name to
 see your labels in the instruction listing, breakpoints and profiler.
@@ -14,21 +14,21 @@ eight KiB. A symbol such as `00:D35D` therefore matches `01:D35D`
 in Memory when bank 1 is active. A different upper work RAM bank
 has its own labels.
 Use `--debug` at launch to pause before the first instruction.
-Press **F9** to run or pause.
+Press **F9** (**Cmd+P** on macOS) to run or pause.
 
 Drag a tab to a tab bar to reorder it, the center of another panel to
 group it, or an edge to split the workspace. The highlight previews
 the drop. Release over the toolbar to cancel. The tab’s right-click
-menu offers the same moves and **Open in separate window**.
+menu offers the same moves and **Open in Separate Window**.
 
 From Play, these commands open separate windows. Following a link to
 Memory or Disassembly leaves the player at its chosen scale. Close a
 window to put its tab back, or choose **Dock in Develop** to return to
 that tab immediately.
 
-**Tools → Detached debugger** keeps the instruction listing, registers,
+**Tools → Detached Debugger** keeps the instruction listing, registers,
 stack and memory together. Double-click a stack value while paused to
-see it as code. Right-click a memory byte and choose **Disassemble here**
+see it as code. Right-click a memory byte and choose **Disassemble Here**
 to follow it in the same window.
 
 ### Running and paused views
@@ -44,32 +44,36 @@ Choose [**Columns**](screenshots/debugger-columns.png) in the listing
 or **Settings → Developer**. Hide just the bank prefix, the entire address,
 the instruction bytes or the inline value hints. The remaining columns
 move left. Hover over a paused line to see hidden details. These choices
-apply to all listings and persist across restarts. **Show all** restores
+apply to all listings and persist across restarts. **Show All** restores
 the default layout.
 
 Registers, the stack and memory keep updating. Video, including the tile
 map, VRAM and palettes, can follow every displayed frame. Sound Viewer
-and the live Event Viewer have their own freeze controls. Press **F9**
+and the live Event Viewer have their own freeze controls. Pause the game
 to see the stopped CPU and its current instructions together.
+
+In **Registers & Stack**, choose **Reset Counter** to measure LCD dots
+from the displayed sample. **Show Total** returns to the machine's total
+dot count. Neither button changes the game clock.
 
 To check input while paused, watch **JOYP** at `$FF00` in Memory and
 **IF** in Registers. A button in a selected row can request a joypad
 interrupt even while the CPU and dot counter stay still.
 
 After a breakpoint, watchpoint, step or automatic recording stop, click
-the game picture in Play or **Game preview** to run again. This includes
+the game picture in Play or **Game Preview** to run again. This includes
 the undocked preview, which also accepts game keys when focused. Like
-**F9**, the click lets the stopped instruction execute once and breaks
+**Resume**, the click lets the stopped instruction execute once and breaks
 again on the next visit. Right-click opens the menu.
 Manual pauses, link pauses and CPU lockups stay in place when you click.
 
 When a [link partner](DESKTOP.md#network-link-cable) or a player in a
 [four-player room](DESKTOP.md#four-player-adapter) pauses, a recording
-or a run to the cursor waits for them. **Step into** and **Step over**
+or a run to the cursor waits for them. **Step Into** and **Step Over**
 become available again when the other player resumes and your game is
 paused locally. Press **P** to set or clear your own pause while you wait.
 
-Right-click the **Game preview** tab and choose **Open in separate window**
+Right-click the **Game Preview** tab and choose **Open in Separate Window**
 to put the game on a second monitor. The [floating preview](screenshots/game-preview.png)
 starts at your Play scale. Click **Paused** to resume a manual pause.
 Fullscreen applies to the focused window. Press **Escape** to return to
@@ -106,7 +110,7 @@ cargo run --release -p vibe-emu-ui -- examples/cloudrise/Cloudrise.gb --model cg
    how the scroll register changed. Hover for the full address and symbol.
 4. Double-click the row to visit the instruction. In this build it’s in
    `ScrollLayer.wait`, a few bytes after the label. With that instruction
-   selected, press **F2** and resume with **F9** to catch the next visit.
+   selected, press **F2** and resume with **F9** (**Cmd+P** on macOS) to catch the next visit.
    Press **F2** again to disable the breakpoint. The × beside its address
    removes it from the list.
 
@@ -147,10 +151,10 @@ selection of filtered events or all retained frames.
 
 ## Stop on one scanline
 
-Select `00:0224` and press **Shift+F2** or choose **Breakpoint condition**
+Select `00:0224` and press **Shift+F2** or choose **Breakpoint Condition**
 from the context menu. For the Cloudrise frame shown here, try
 `LY = 123 && A & %11 = 1`. Enable the breakpoint if it was disabled,
-then press **F9**. The check happens before the instruction runs, so A
+then resume. The check happens before the instruction runs, so A
 holds the proposed value and SCX still contains the previous value.
 When comparing with an Event Viewer row, remember that the write takes
 place later in the instruction.
@@ -188,8 +192,8 @@ The debugger stops on the next matching write to SCX. Look for
 tracks the current program counter, which may have advanced. During
 interrupt entry, a stack write can have no instruction to mark.
 
-Right-click the stop message and choose **Edit watchpoint…** to select
-the rule that fired. **Disable this watchpoint** leaves the editor and
+Right-click the stop message and choose **Edit Watchpoint…** to select
+the rule that fired. **Disable This Watchpoint** leaves the editor and
 other rules alone. Right-click the same message to turn the rule back on.
 
 Double-click the rule to visit its address in Memory. Check or uncheck
@@ -222,7 +226,7 @@ review the rule in Settings. Right-click to disable just that check, copy
 the diagnostic or inspect the address in Memory. An attempted write can
 have a different value from the byte visible in memory afterward. The
 machine still enforces access restrictions and invalid opcodes still
-lock the CPU. Use reset or **Jump to cursor** to recover from a lockup.
+lock the CPU. Use reset or **Jump to Cursor** to recover from a lockup.
 
 **Uninitialized RAM read** tracks work RAM by physical bank, high RAM
 and OAM. Enable it before loading the ROM or reset after enabling it.
@@ -249,7 +253,7 @@ the exception key or watchpoint ID in `break_rule`.
 
 ## Follow a tile or sprite
 
-1. Choose **Tools → VRAM viewer**. In **BG map**, pick the lighthouse at
+1. Choose **Tools → VRAM Viewer**. In **BG map**, pick the lighthouse at
    column 17, row 8. The cell at `$9911` refers to a tile at `0:$8B90`.
 2. Press **Enter** for **Tiles**. Click the reference to return to that
    map cell. References cover both maps and all OAM entries.
@@ -284,7 +288,7 @@ Click a graph to freeze all four at one time. Drag the cursor or move it
 with the arrow keys. The displayed offset is relative to the end of the
 sample buffer. Right-click a graph to inspect its registers in Memory,
 prepare a watchpoint, or follow register writes in the Event Viewer.
-Choose **Show wave RAM** on Wave to inspect the instrument data.
+Choose **Show Wave RAM** on Wave to inspect the instrument data.
 
 ## Measure a routine
 
@@ -339,7 +343,7 @@ sort order. **Back** restores your selection, filter and tree expansion.
 
 ### Find a symbol
 
-After a rebuild, use **Debug → Reload symbols**. Type the start of a
+After a rebuild, use **Debug → Reload Symbols**. Type the start of a
 label in Disassembly, Memory, Breakpoints, Watchpoints or **Profiler →
 Timing**. For example, `drawb` lists `DrawBalloon` and its local labels.
 Each row shows the bank and address.
@@ -368,23 +372,24 @@ cancels. Consider making a [save state](SAVE_STATES.md) first.
 
 Drag from one byte to another, Shift-click an endpoint, or hold Shift
 while moving with the keyboard. **Find** selects the matching bytes.
-**Copy bytes** gives a space-separated hex string in address order.
-**Copy as text** uses a period for each nonprinting byte. **Watch**
+**Copy Bytes** gives a space-separated hex string in address order.
+**Copy as Text** uses a period for each nonprinting byte. **Watch**
 prepares a rule covering the whole selection, including both endpoints.
 
 To separate a lookup table from the surrounding code, pause and select
 its bytes in a single mapped ROM bank. Right-click and choose **Mark as
-data**, then **Disassemble here**. The marked bytes appear as RGBDS
+data**, then **Disassemble Here**. The marked bytes appear as RGBDS
 `db` directives. A partial instruction just before the table also
 appears as data if decoding it would consume bytes from the table.
-Select the marked range and choose **Clear data mark** to undo the
+Select the marked range and choose **Clear Data Mark** to undo the
 annotation. Marks stay with the physical ROM bank for this session.
 Reloading or replacing the ROM clears them. The ROM is never modified.
 
 | Shortcut | Action |
 | --- | --- |
-| F9 / Shift+F9 | Run or pause / run ignoring breaks |
-| F7 / F3 / F8 | Step into / over / out |
+| F9 on Windows or Linux, Cmd+P on macOS | Run or pause |
+| Shift+F9 | Run Ignoring Breaks |
+| F7 / F3 / F8 | Step Into / over / out |
 | Shift+F7 | Advance a frame |
 | Up / Down, Page Up / Page Down | Navigate the selected list or memory grid |
 | Enter | Follow an operand, open the selected result, or edit a byte while paused |
@@ -393,11 +398,11 @@ Reloading or replacing the ROM clears them. The ROM is never modified.
 | Ctrl+C in Memory | Copy selected bytes |
 | Space in Watchpoints | Toggle the selected rule |
 | F2 / Shift+F2 | Toggle the cursor breakpoint / edit its condition |
-| F4 / Shift+F4 | Run to cursor / run to cursor ignoring other breaks |
-| F6 / Shift+F6 | Jump to cursor / call cursor |
+| F4 / Shift+F4 | Run to Cursor / run to cursor ignoring other breaks |
+| F6 / Shift+F6 | Jump to Cursor / call cursor |
 | Ctrl+F8 | Jump to the return address on the stack |
 | Ctrl+G / Ctrl+F | Pause and go to an address or symbol / search memory |
-| Ctrl+Shift+L | Reload symbols |
+| Ctrl+Shift+L | Reload Symbols |
 
 Use Command in place of Ctrl on macOS. Enter `02:4005` to refer to
 one physical ROM bank or `*:4005` to accept any mapping. Pressing F2
@@ -412,22 +417,22 @@ keyboard focus at the stop unless you moved to another control.
 
 ### What a step does
 
-- **Step into** completes one instruction, including any interrupt entry
+- **Step Into** completes one instruction, including any interrupt entry
   it triggers. If already asleep, the debugger waits for wake-up for at
   most 70,224 dots. It can stop at the interrupt vector before its first
-  instruction. **Next frame** runs to a display boundary.
-- **Step over** follows a taken CALL or RST to the return address at the
+  instruction. **Next Frame** runs to a display boundary.
+- **Step Over** follows a taken CALL or RST to the return address at the
   original stack depth. This avoids stopping on an inner recursive
   return. Other instructions, including untaken calls, take a single step.
-- **Step out** follows stack releases and taken RET or RETI instructions.
+- **Step Out** follows stack releases and taken RET or RETI instructions.
   It also recognizes an immediate POP HL followed by JP HL. An unusual
-  stack switch or a function that never returns may require **F9** to pause.
+  stack switch or a function that never returns may require a manual pause.
 - Both commands respect intermediate breakpoints and watchpoints.
   **Shift+F4** and **Shift+F9** temporarily ignore saved breakpoints,
   watchpoints and exceptions. A CPU lockup still stops the run.
-- **Run to cursor** executes the intervening code. **Jump to cursor**
+- **Run to Cursor** executes the intervening code. **Jump to Cursor**
   immediately redirects the PC, releasing HALT, STOP or a CPU lockup.
-  **Call cursor** also pushes the current PC. It requires two bytes of
+  **Call Cursor** also pushes the current PC. It requires two bytes of
   work or high RAM below SP. **Ctrl+F8** pops a return address. These
   edits advance no device clocks.
 
@@ -470,8 +475,8 @@ for a fetch, so the HALT case checks the state after stepping into HALT.
 ### Compare the keys by hand
 
 Open [commands.gb](../crates/vibe-emu-ui/tests/fixtures/commands.gb) in
-DMG mode and break at `$0161`. Use **F7** for Step into (Trace in BGB),
-**F3** for Step over and **F8** for Step out. Try these in order in
+DMG mode and break at `$0161`. Use **F7** for Step Into (Trace in BGB),
+**F3** for Step Over and **F8** for Step Out. Try these in order in
 either debugger. PC and SP are hexadecimal.
 
 | Keys | PC after each key | Final SP | What to check |
@@ -492,7 +497,7 @@ either step waits for wake-up, up to the limit above.
 
 Finally, run to `$0245`. **F3** should stop at `$0248` with ROM bank 2
 selected and DE equal to `$0302`. Set a breakpoint at `$0280` and press
-**F9** twice. B goes from 01 to 02 on the second visit.
+**F9** (**Cmd+P** on macOS) twice. B goes from 01 to 02 on the second visit.
 
 #### SameBoy cross-check
 
