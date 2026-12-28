@@ -5,10 +5,11 @@ use crate::{
     host::Options,
     memory::Memory,
 };
-use std::time::UNIX_EPOCH;
+use std::{collections::BTreeMap, time::UNIX_EPOCH};
 use vibe_emu_core::{
     Cartridge, GameBoy,
     audio_queue::AudioConsumer,
+    cheats::CheatCode,
     gameboy::{Buttons, FrameSource, Player, RunStop},
     save_state::MAX_STATE_BYTES,
 };
@@ -52,6 +53,7 @@ pub struct Session {
     audio: AudioConsumer,
     options: Options,
     overshoot: u64,
+    cheats: BTreeMap<u32, Vec<CheatCode>>,
     pub ports: usize,
     pub memory: Memory,
 }
@@ -74,9 +76,27 @@ impl Session {
             audio,
             options,
             overshoot: 0,
+            cheats: BTreeMap::new(),
             ports,
             memory,
         })
+    }
+
+    pub fn clear_cheats(&mut self) {
+        self.cheats.clear();
+        self.gb.set_cheats(&[]);
+    }
+
+    pub fn set_cheat(&mut self, index: u32, input: Option<&str>) {
+        // Indices can be sparse. Replacing a slot with malformed text must
+        // neither keep a stale rule running nor apply half a group.
+        if let Some(codes) = input.and_then(|s| vibe_emu_frontend::cheats::parse_group(s).ok()) {
+            self.cheats.insert(index, codes);
+        } else {
+            self.cheats.remove(&index);
+        }
+        let codes: Vec<_> = self.cheats.values().flatten().copied().collect();
+        self.gb.set_cheats(&codes);
     }
 
     pub fn av(&self) -> Av {

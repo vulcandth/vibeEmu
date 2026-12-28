@@ -1,6 +1,7 @@
 //! Shared frontend preferences, firmware, save states and network link play.
 //! Applications own the windows and machines, and opt in to each service.
 pub mod achievement_memory;
+pub mod cheats;
 pub mod firmware;
 pub mod image;
 pub mod machine;
@@ -8,6 +9,7 @@ pub mod network_link;
 pub mod palette;
 pub mod prints;
 pub mod states;
+pub mod storage;
 
 use serde::{Deserialize, Serialize};
 
@@ -34,6 +36,7 @@ pub enum Action {
     Reset,
     Screenshot,
     SaveStates,
+    Cheats,
     QuickSave,
     QuickLoad,
     UndoLoad,
@@ -98,6 +101,7 @@ impl Action {
                     | Self::PictureOnly
                     | Self::Screenshot
                     | Self::SaveStates
+                    | Self::Cheats
                     | Self::QuickSave
                     | Self::QuickLoad
                     | Self::UndoLoad
@@ -346,6 +350,9 @@ mod tests {
         assert_eq!(neutralize_opposites(0xff), 0xf0);
         assert_eq!(neutralize_opposites(0x95), 0x95);
         assert!(!Action::Reset.available(false, false));
+        assert!(!Action::Cheats.available(false, false));
+        assert!(!Action::Cheats.available(true, true));
+        assert!(Action::Cheats.available(true, false));
         assert!(!Action::OpenRom.available(true, true));
         assert!(Action::Settings.available(false, true));
         assert!(SettingsCategory::System.matches("boot model"));

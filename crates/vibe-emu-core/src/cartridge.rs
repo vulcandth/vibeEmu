@@ -126,6 +126,8 @@ pub struct Cartridge {
     // of the ROM buffer during state restoration. Offsets cache mapping, never ROM bytes or pointers.
     rom_mapping_len: usize,
     rom_windows: Option<[usize; 2]>,
+    // Host controls are keyed to this cartridge, never part of the snapshot.
+    pub(crate) cheats: crate::cheats::Cheats,
 }
 
 // Version-1 snapshots omit ROM bytes and filesystem paths. Only the validated
@@ -134,6 +136,7 @@ state_fields!(Cartridge {
     ram, mbc, cgb, title, cart_type, mbc_state, cart_bus,
 } skip {
     rom: Vec::new(), save_path: None, rom_mapping_len: 0, rom_windows: None,
+    cheats: Default::default(),
 });
 
 #[derive(Debug)]
@@ -903,6 +906,7 @@ impl Cartridge {
             cart_bus: Cell::new(0xFF),
             rom_mapping_len: usize::MAX,
             rom_windows: None,
+            cheats: Default::default(),
         }
     }
 
@@ -1055,7 +1059,8 @@ impl Cartridge {
             let Some(bank) = self.mapped_rom_bank(addr) else {
                 return 0xff;
             };
-            return self.rom[usize::from(bank) * 0x4000 + usize::from(addr & 0x3fff)];
+            let offset = usize::from(bank) * 0x4000 + usize::from(addr & 0x3fff);
+            return self.cheats.read(addr, self.rom[offset]);
         }
         self.read_external(addr, open_bus, &Cell::new(open_bus))
     }
@@ -1071,10 +1076,11 @@ impl Cartridge {
         match self.rom_windows {
             Some(windows) => {
                 let offset = windows[(addr >> 14) as usize] + (addr as usize & 0x3FFF);
-                Self::bus_read(
-                    &self.cart_bus,
-                    self.rom.get(offset).copied().unwrap_or(0xFF),
-                )
+                let byte = self
+                    .rom
+                    .get(offset)
+                    .map_or(0xff, |&raw| self.cheats.read(addr, raw));
+                Self::bus_read(&self.cart_bus, byte)
             }
             None => 0xFF,
         }
@@ -1507,6 +1513,41 @@ impl Cartridge {
         }
     }
 
+    // GameShark can select a bank and enable RAM temporarily. Access the
+    // backing bytes directly so we never disturb the mapper, RTC or bus.
+    pub(crate) fn write_cheat_ram(&mut self, addr: u16, bank: Option<u8>, value: u8) {
+        if matches!(self.mbc_state, MbcState::Mbc2 { .. }) {
+            if bank.unwrap_or(0) == 0
+                && let Some(byte) = self.ram.get_mut(usize::from(addr & 0x1ff))
+            {
+                *byte = value & 0x0f;
+            }
+            return;
+        }
+        let index = if let Some(bank) = bank {
+            // Never fold a non-existent explicit bank onto a player's bank 0.
+            let start = usize::from(bank) * 0x2000;
+            if start >= self.ram.len() {
+                return;
+            }
+            start + usize::from(addr & 0x1fff) % (self.ram.len() - start).min(0x2000)
+        } else {
+            match self.mbc_state {
+                MbcState::Mbc3 { ram_bank: 4.., .. }
+                | MbcState::Mbc30 { ram_bank: 8.., .. }
+                | MbcState::Tpp1 {
+                    mapping: Tpp1Mapping::ControlRegisters | Tpp1Mapping::RtcLatched,
+                    ..
+                }
+                | MbcState::Unknown => return,
+                _ => self.ram_index(addr),
+            }
+        };
+        if let Some(byte) = self.ram.get_mut(index) {
+            *byte = value;
+        }
+    }
+
     fn read_sram(&self, addr: u16, missing: u8) -> u8 {
         self.ram
             .get(self.ram_index(addr))
@@ -1647,6 +1688,7 @@ impl Cartridge {
         &self.ram
     }
     /// Complete immutable ROM bytes, including any in-memory debugger patches.
+    /// Game Genie substitutions affect mapped reads only and do not appear here.
     pub fn rom(&self) -> &[u8] {
         &self.rom
     }

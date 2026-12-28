@@ -240,7 +240,8 @@ impl<'a> Inspector<'a> {
             dots: c.cycles,
         }
     }
-    /// Read one mapped byte with passive debugger semantics.
+    /// Read one mapped byte with passive debugger semantics. This includes
+    /// active Game Genie substitutions. [`Region::Rom`] reads the underlying bytes.
     pub fn peek(self, address: u16) -> u8 {
         self.0.mmu.peek_byte(address)
     }
@@ -467,7 +468,8 @@ pub struct Editor<'a>(&'a mut GameBoy);
 impl Editor<'_> {
     /// Patch the visible ROM/RAM byte, or apply the normal register effect for
     /// I/O and cartridge RAM. No CPU cycles elapse. A disabled SRAM write is
-    /// ignored by its mapper. ROM changes affect subsequent state identity.
+    /// ignored by its mapper. ROM changes affect subsequent state identity
+    /// and take place underneath any Game Genie substitutions.
     ///
     /// # Errors
     ///

@@ -54,6 +54,8 @@ def check(path, info_text):
     core.retro_load_game.restype = c.c_bool
     core.retro_get_memory_size.restype = c.c_size_t
     core.retro_get_memory_data.restype = c.c_void_p
+    core.retro_cheat_set.argtypes = [c.c_uint, c.c_bool, c.c_char_p]
+    core.retro_cheat_reset.argtypes = []
     core.retro_serialize_size.restype = c.c_size_t
     core.retro_serialize.restype = core.retro_unserialize.restype = c.c_bool
     core.retro_serialize.argtypes = core.retro_unserialize.argtypes = [c.c_void_p, c.c_size_t]
@@ -83,7 +85,22 @@ def check(path, info_text):
             core.retro_reset()
             if not core.retro_unserialize(buf, len(buf)) or core.retro_get_memory_data(2) != ram:
                 raise RuntimeError("Could not restore the demo with stable RAM pointers")
+            # Cloudrise uses WRAM banks 0 and 1. Exercise the two cheat exports
+            # through the host ABI in unused bank 7, including a joined code.
+            scratch = (c.c_ubyte * 2).from_address(ram + 0x7123)
+            scratch[:] = (0, 0)
+            core.retro_cheat_set(0, True, b"97AB23D1+97CD24D1")
+            for _ in range(300):  # Give the built-in startup ROM time to finish.
+                core.retro_run()
+                if scratch[:] == [0xAB, 0xCD]:
+                    break
+            else:
+                raise RuntimeError("GameShark codes did not reach work RAM")
+            core.retro_cheat_reset()
+            scratch[:] = (0, 0)
             core.retro_run()
+            if scratch[:] != [0, 0]:
+                raise RuntimeError("GameShark codes still active after reset")
         finally:
             core.retro_unload_game()
     finally:
@@ -102,7 +119,7 @@ def main():
     shutil.copyfile(CRATE / "THIRD_PARTY_LICENSES.md", out / "THIRD_PARTY_LICENSES.md")
     shutil.copyfile(ROOT / "docs/LIBRETRO.md", out / "README.md")
     check(path, info.read_text(encoding="utf-8"))
-    print(f"Verified {len(ENTRY_POINTS)} exports, demo startup and save/restore in {path}")
+    print(f"Verified {len(ENTRY_POINTS)} exports, demo startup, save/restore and cheats in {path}")
 
 
 if __name__ == "__main__":

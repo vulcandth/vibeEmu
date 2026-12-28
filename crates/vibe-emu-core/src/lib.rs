@@ -82,6 +82,7 @@ pub mod audio_queue;
 /// Cartridge mappers (MBC) and ROM/RAM/RTC handling.
 pub mod cartridge;
 mod cgb_boot;
+pub mod cheats;
 mod persistence;
 
 /// LR35902 CPU core.
