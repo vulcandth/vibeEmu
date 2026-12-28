@@ -49,3 +49,36 @@ pub fn lock_directory(path: &Path) -> io::Result<DirectoryLock> {
     })?;
     Ok(DirectoryLock(lock))
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_transaction_locks_siblings_but_not_other_directories() {
+        let dir = tempfile::tempdir().unwrap();
+        let other = tempfile::tempdir().unwrap();
+        let guard = lock_directory(&dir.path().join("first.sav")).unwrap();
+        let sibling = dir.path().join("second.sav");
+        assert!(lock_directory(&sibling).is_err());
+        assert!(lock_directory(&other.path().join("first.sav")).is_ok());
+        drop(guard);
+        assert!(lock_directory(&sibling).is_ok());
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn a_duplicated_descriptor_does_not_extend_the_save_transaction() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("shared.sav");
+        let guard = lock_directory(&path).unwrap();
+        let copy = guard.0.try_clone().unwrap();
+        assert!(lock_directory(&path).is_err());
+        drop(guard);
+        let next = lock_directory(&path).unwrap();
+        drop(copy);
+        assert!(lock_directory(&path).is_err());
+        drop(next);
+        assert!(lock_directory(&path).is_ok());
+    }
+}
