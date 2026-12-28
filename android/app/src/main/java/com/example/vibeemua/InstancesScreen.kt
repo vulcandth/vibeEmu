@@ -217,8 +217,10 @@ private fun LibraryBrowser(
                     LibraryRow(game, repository, { play(game) }, { favorite(game) }, { details(game) },
                         resume = saveSession && entry.hasSession)
                 }
-                if (games.none { it.game.demo } && !searching && !stars) item("try-demo") {
-                    TextButton(demo, Modifier.fillMaxWidth().heightIn(min = 48.dp)) { Text("Try Cloudrise") }
+                if (games.none { it.currentDemo } && !searching && !stars) item("try-demo") {
+                    TextButton(demo, Modifier.fillMaxWidth().heightIn(min = 48.dp)) {
+                        Text(if (games.any { it.game.demo }) "Play Cloudrise · Air Mail" else "Try Cloudrise")
+                    }
                 }
             }
         }

@@ -134,15 +134,19 @@ impl Analysis {
         self.report.as_ref().map(recorded).unwrap_or_default()
     }
 
+    pub(super) fn latest_trace(&self) -> Option<&recorder::Trace> {
+        match self.mode {
+            EventMode::Recording => self.report.as_ref()?,
+            _ => &self.recent,
+        }
+        .traces
+        .back()
+    }
+
     /// Only offer a link for the actual paused boundary. A frozen view
     /// or an older recording can contain a previous hit of the same rule.
     pub(super) fn has_stop(&self, dot: u64, id: u32) -> bool {
-        let report = match self.mode {
-            EventMode::Recording => self.report.as_ref(),
-            _ => Some(&self.recent),
-        };
-        report
-            .and_then(|r| r.traces.back())
+        self.latest_trace()
             .and_then(|trace| trace.events.last())
             .is_some_and(|e| {
                 e.dot == dot

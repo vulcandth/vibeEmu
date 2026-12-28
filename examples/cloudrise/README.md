@@ -1,16 +1,54 @@
 # Cloudrise
 
-Fly the kitten’s balloon over a lighthouse at sunrise. Use the D-pad to
-steer. The same ROM runs on Game Boy, Game Boy Color and Super Game Boy.
-The code, tile art, sprites and music are original and shared under the
-[project’s MIT license](../../LICENSE).
+The lighthouse keeper has a boat to catch. Pilot a kitten’s mail balloon,
+collect the winged letters and drop them onto the sailboat before time runs
+out. Three routes take you from sunrise to moonlight. The 32 KiB cartridge
+runs on Game Boy, Game Boy Color and Super Game Boy.
+
+![Air Mail title screen](title.png)
+![A winged letter over the bay at sunset](sunset.png)
+![Diving toward the boat on the night route](night.png)
+![A printed Silver Wings postcard](postmark.png)
+
+## Air Mail
+
+Press **Start** on the title screen. Read the controls and press **Start**
+again to take off. You have 30 seconds on each route. Deliver 3 letters
+on the first, 4 on the second and 5 on the last.
+
+| Control | Action |
+| --- | --- |
+| D-pad | Steer. Touch a winged letter to pick it up. |
+| A | Drop the letter from your basket. Aim ahead of the boat. |
+| Hold B during a drop | Dive straight down at three times the speed. |
+| Start | Pause or resume. Press B while paused to return to the title. |
+
+You start each route with a letter. **MAIL** counts how many you still
+need to deliver. The arrows show which way the wind will carry the next
+letter. A dash means calm air. Watch the direction after each delivery.
+If you miss, fly out for a replacement.
+
+Each delivery earns 10 points. A center hit adds 10. Keeping the wings
+open for the entire drop adds another 10. Each previous hit in the same
+streak adds 10, up to 30. A miss or a new route ends the streak.
+
+Finish all three routes for Bronze Wings. Silver needs 340 points,
+Gold needs 450 and a perfect flight earns 540. Press **A** at the finish
+to print a postcard with your award and score. **Start** tries again.
+The best score lasts until you reset the cartridge or turn it off.
+
+## Free flight
+
+Press **B** on the title screen to hide the menus. Steer with the D-pad.
+Press **A** to print the view or **B** to return. The code, pixel art and
+music are original and shared under the [project’s MIT license](../../LICENSE).
 
 ![Cloudrise in the Game Boy Color player](../../docs/screenshots/play.png)
 ![The same scene on the original Game Boy](../../docs/screenshots/play-dmg.png)
 
 ![Super Game Boy with a seaside frame and four palettes](../../docs/screenshots/play-sgb.png)
 
-From the workspace root, pick a version of the flight.
+From the workspace root, choose a model.
 
 ```sh
 cargo run --release -p vibe-emu-ui -- examples/cloudrise/Cloudrise.gb --model cgb
@@ -26,7 +64,7 @@ from the Event Viewer to the instruction that moved it.
 
 On desktop, choose **Tools → Peripherals → Game Boy Printer**. On Android,
 open **Print gallery** from the pause menu and turn on **Game Boy Printer**.
-Steer the balloon into position and press **A** once. A gull appears over the water
+In free flight, steer the balloon into position and press **A** once. A gull appears over the water
 for each strip of paper. When the flock leaves, open **Print gallery** to see
 the postcard. Try a few different positions and pick a favorite.
 
@@ -80,6 +118,16 @@ Create `../../target` first if you have never built the workspace. Use
 
 ## Things to inspect
 
+* During Air Mail, watch `Waterline` in [harbor.asm](harbor.asm).
+  The top 96 lines use signed background tiles. In the bay, alternate
+  pairs of lines sample the coast and the balloon in reverse order.
+  One pair uses the second map. The next switches to unsigned tile
+  numbers so the background can reuse the same 40 tiles as the balloon
+  sprites. The reflection uses no additional objects. Line 128 switches
+  to the window for the score. The code writes the
+  [scroll registers](https://eldred.fr/pandocs/Scrolling.html) and
+  [LCDC](https://eldred.fr/pandocs/LCDC.html) in HBlank.
+* Press **B** on the title screen for the following free-flight examples.
 * Open **Sound Viewer** and solo Wave to hear the bass line of
   “Headwind”. Pulse 1 plays the melody, Pulse 2 plays an arpeggio on
   the right, and Noise plays drums on the left. Each sixteenth note

@@ -35,6 +35,23 @@ class LibraryFilesTest {
         assertTrue(runCatching { instanceDir("../test") }.isFailure)
     }
 
+    @Test fun revisedDemoKeepsThePreviousFlightAndItsStates() = isolated {
+        val prior = demo()
+        val old = romFile(prior.id).readBytes().apply { this[lastIndex] = (last() + 1).toByte() }
+        romFile(prior.id).writeBytes(old)
+        val state = File(stateDirectory(prior.id), "old.vstate")
+        check(state.parentFile!!.mkdirs())
+        state.writeBytes(byteArrayOf(9, 8, 7))
+        assertFalse(isCurrentDemo(prior))
+        val next = demo()
+        assertNotEquals(prior.id, next.id)
+        assertTrue(isCurrentDemo(next))
+        assertEquals(next, demo())
+        assertEquals(2, list().size)
+        assertArrayEquals(old, romFile(prior.id).readBytes())
+        assertArrayEquals(byteArrayOf(9, 8, 7), state.readBytes())
+    }
+
     @Test fun validateBeforeReplacingAndRestoreBatteryBackups() = isolated { dir ->
         val rom = File(dir, "source.gb")
         val cart = ByteArray(32768).apply { this[0x147] = 3; this[0x149] = 2 }
