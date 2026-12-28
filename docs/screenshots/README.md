@@ -1,9 +1,9 @@
 # Desktop gallery
 
 These pictures use [Cloudrise](../../examples/cloudrise/), a Game Boy,
-Game Boy Color and Super Game Boy demo built with RGBDS. The gallery
-shows gameplay and the interface together. Click any picture for the full
-capture. For just the game, use [F12 in the player](../HELP.md#screenshots).
+Game Boy Color and Super Game Boy game built with RGBDS. Press **Start**
+to play Air Mail or **B** for the free flight shown in these captures.
+For just the game, use [F12 in the player](../HELP.md#screenshots).
 
 ## Play
 
@@ -150,8 +150,8 @@ Use **Options** for recording settings and export.
 ![A scroll write and the resulting stop four dots later](event-break.png)
 
 The Water scroll rule matches a write of $01 to SCX. In the captured
-frame the bus write occurs on line 123 at dot 322. The stop marker at
-dot 326 follows the completed instruction.
+frame the bus write occurs on line 123 at dot 374. The stop marker at
+dot 378 follows the completed instruction.
 
 ## Startup
 

@@ -141,7 +141,7 @@ TOUR = {
         ),
         (
             "event-break", "When a rule fires",
-            "The bus write occurs at dot 322. The debugger stops four dots later, after "
+            "The bus write occurs at dot 374. The debugger stops four dots later, after "
             "the instruction finishes. The white ring marks the stop.",
         ),
         (

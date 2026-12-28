@@ -189,9 +189,26 @@ pub(super) fn tour_with(mut screen: Desktop, mut take: impl FnMut(&mut Desktop, 
     });
     screen.click_at(chart.min + vec2(42.5 / 456.0, 12.5 / 154.0) * chart.size());
     screen.label("Line 12  ·  Dot 42  ·  OAM scan");
-    screen.click_at(chart.min + vec2(322.5 / 456.0, 123.5 / 154.0) * chart.size());
+    let (_, dot) = screen
+        .app
+        .analysis
+        .latest_trace()
+        .unwrap()
+        .events
+        .iter()
+        .filter(|event| {
+            event.address == 0xff43 && matches!(event.access, recorder::Access::Write(_))
+        })
+        .filter_map(|event| event.beam)
+        .find(|(line, _)| *line == 123)
+        .expect("Cloudrise scroll write on line 123");
+    assert!(
+        (252..456).contains(&dot),
+        "write outside HBlank at dot {dot}"
+    );
+    screen.click_at(chart.min + vec2((f32::from(dot) + 0.5) / 456.0, 123.5 / 154.0) * chart.size());
     let selected = screen.label("123");
-    for label in ["SCX", "322", "ScrollLayer.wait+$7", "00:0224"] {
+    for label in ["SCX", &dot.to_string(), "ScrollLayer.wait+$7", "00:0224"] {
         screen.label_in_row(label, Some(selected.y));
     }
     take(&mut screen, "event-scroll");
@@ -285,7 +302,7 @@ pub(super) fn tour_with(mut screen: Desktop, mut take: impl FnMut(&mut Desktop, 
     take(&mut screen, "routine");
     screen.click("Callers");
     screen.label("Call site and target");
-    screen.label("ScrollLayer.water+$5 to Ripple");
+    screen.label("Waterline.shore to Ripple");
     take(&mut screen, "routine-callers");
     screen.click("Callees");
     screen.label("No routines were called directly.");
@@ -386,7 +403,7 @@ pub(super) fn tour_with(mut screen: Desktop, mut take: impl FnMut(&mut Desktop, 
     let y = screen.label("Break").y;
     screen.label_in_row("00:0224", Some(y));
     screen.label_in_row("01", Some(y));
-    screen.label_in_row("326", Some(y));
+    screen.label_in_row(&(dot + 4).to_string(), Some(y));
     screen.label_in_row("123", Some(y));
     screen.single_line("SCX");
     take(&mut screen, "event-break");
@@ -711,7 +728,9 @@ pub(super) fn compact_with(mut s: Desktop, mut take: impl FnMut(&mut Desktop, &s
     s.settle();
     s.label("Filter profile");
     s.label("Self dots");
-    s.label("8952");
+    // The STAT wrapper varies with the scene. The 25 calls to Ripple
+    // always cost 80 dots each, as checked against the CPU bus.
+    s.label_in_row("2000", Some(s.label("Ripple").y));
     take(&mut s, "profiler-compact");
     s.settle();
     s.click("Options");
