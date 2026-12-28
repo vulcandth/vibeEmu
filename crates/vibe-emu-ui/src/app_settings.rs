@@ -1,3 +1,7 @@
+#[cfg(not(target_os = "android"))]
+mod controller;
+#[cfg(not(target_os = "android"))]
+pub(crate) use controller::PadEditor;
 mod controls;
 mod peripherals;
 use super::*;
@@ -7,9 +11,25 @@ use desktop::{PropertyColumns, choice, properties};
 use vibe_emu_frontend::palette::{CLASSIC, GREYSCALE, PRESETS, interpolate};
 
 impl VibeEmuApp {
+    pub(super) fn capturing_control(&self) -> bool {
+        #[cfg(not(target_os = "android"))]
+        if self.pad_editor.capture.is_some() {
+            return true;
+        }
+        self.rebinding.is_some()
+    }
+
+    pub(super) fn cancel_control_capture(&mut self) {
+        self.rebinding = None;
+        #[cfg(not(target_os = "android"))]
+        {
+            self.pad_editor.capture = None;
+        }
+    }
+
     pub(super) fn draw_options_window(&mut self, ctx: &egui::Context) {
         if desktop::Window::new(*VIEWPORT_OPTIONS, "Settings", [700.0, 520.0])
-            .escape(self.rebinding.is_none() && self.problem.is_none())
+            .escape(!self.capturing_control() && self.problem.is_none())
             .show(ctx, |ui| {
                 let ctx = ui.ctx().clone();
                 self.draw_options_content(ui, &ctx);
@@ -17,7 +37,7 @@ impl VibeEmuApp {
             })
         {
             self.show_options = false;
-            self.rebinding = None;
+            self.cancel_control_capture();
         }
     }
 
@@ -43,7 +63,7 @@ impl VibeEmuApp {
                     .desired_width((ui.available_width() - 64.0).min(246.0))
                     .hint_text("Search settings"),
             );
-            if self.rebinding.is_none()
+            if !self.capturing_control()
                 && shortcuts::consume(ui.ctx(), egui::Modifiers::COMMAND, egui::Key::F)
             {
                 search.request_focus();
@@ -130,7 +150,7 @@ impl VibeEmuApp {
             || !self.show_options
             || !categories.contains(&self.options_tab)
         {
-            self.rebinding = None;
+            self.cancel_control_capture();
         }
         if previous != self.ui_config.preferences {
             self.ui_config.preferences.normalize();
@@ -176,8 +196,6 @@ impl VibeEmuApp {
         match self.options_tab {
             OptionsTab::Controls => {
                 self.draw_control_settings(ui);
-                ui.separator();
-                self.draw_shortcuts_reference(ui);
             }
             OptionsTab::System => self.draw_system_settings(ui),
             OptionsTab::Exceptions => self.draw_exception_settings(ui),
@@ -261,7 +279,25 @@ impl VibeEmuApp {
                     self.sound_enabled.store(enabled, Ordering::Relaxed);
                     self.persist_runtime_settings();
                 }
+                let output = self.playback.settings();
+                ui.ctx().request_repaint_after(Duration::from_millis(400));
+                let mut choices = vec![(None, "System default")];
+                choices.extend(
+                    output
+                        .devices
+                        .iter()
+                        .map(|(id, name)| (Some(id.as_str()), name.as_str())),
+                );
+                let mut selected = self.ui_config.output_device.as_deref();
+                if selected.is_some() && !choices.iter().any(|(id, _)| *id == selected) {
+                    choices.push((selected, "Disconnected"));
+                }
+                let width = (ui.available_width() - 84.).clamp(96., 300.);
+                let before = selected;
                 properties("audio").show(ui, |ui| {
+                    ui.label("Device");
+                    desktop::dropdown(ui, "output-device", width, &mut selected, &choices);
+                    ui.end_row();
                     ui.label("Volume");
                     ui.add(
                         egui::Slider::new(&mut self.ui_config.preferences.volume, 0..=100)
@@ -275,6 +311,20 @@ impl VibeEmuApp {
                         &[(false, "Stereo"), (true, "Mono")],
                     );
                 });
+                if selected != before {
+                    self.ui_config.output_device = selected.map(str::to_owned);
+                    self.playback.select(self.ui_config.output_device.clone());
+                    self.save_ui_config();
+                }
+                match output.status {
+                    audio::Status::Fallback => {
+                        ui.weak("Using the system default until the selected device is available.");
+                    }
+                    audio::Status::Unavailable => {
+                        ui.weak("No audio output available.");
+                    }
+                    _ => {}
+                }
             }
             OptionsTab::Capture => {
                 desktop::paths::row(ui, "Screenshot folder", &self.screenshot_output_dir());
@@ -413,6 +463,8 @@ impl VibeEmuApp {
                 self.apply_exceptions();
             }
             OptionsTab::Audio => {
+                self.ui_config.output_device = None;
+                self.playback.select(None);
                 self.ui_config.preferences.volume = 100;
                 self.ui_config.preferences.mono = false;
                 self.sound_enabled.store(true, Ordering::Relaxed);
@@ -423,6 +475,12 @@ impl VibeEmuApp {
                 self.set_monochrome_palette(None);
             }
             OptionsTab::Controls => {
+                #[cfg(not(target_os = "android"))]
+                if self.pad_editor.selected {
+                    self.ui_config.controller = Default::default();
+                    self.persist_runtime_settings();
+                    return;
+                }
                 self.save_bindings(KeyBindings::default());
             }
             _ => {}
@@ -431,6 +489,18 @@ impl VibeEmuApp {
     }
 
     fn draw_control_settings(&mut self, ui: &mut egui::Ui) {
+        #[cfg(not(target_os = "android"))]
+        {
+            ui.horizontal(|ui| {
+                ui.selectable_value(&mut self.pad_editor.selected, false, "Keyboard");
+                ui.selectable_value(&mut self.pad_editor.selected, true, "Controller");
+            });
+            ui.separator();
+            if self.pad_editor.selected {
+                self.controller_controls(ui);
+                return;
+            }
+        }
         self.keyboard_controls(ui);
         if self.keybinds.escape_quits() {
             ui.colored_label(
@@ -438,24 +508,8 @@ impl VibeEmuApp {
                 "Escape quits in windowed mode. Right-click for the menu.",
             );
         }
-        #[cfg(not(target_os = "android"))]
-        if let Some(gamepad) = &self.gamepad {
-            ui.separator();
-            ui.strong("Controllers");
-            if gamepad.players.iter().all(Option::is_none) {
-                ui.weak("No controller connected.");
-            } else {
-                for (player, id) in gamepad.players.iter().enumerate() {
-                    if let Some(id) = id {
-                        ui.label(format!(
-                            "Player {}  ·  {}",
-                            player + 1,
-                            gamepad.gilrs.gamepad(*id).name()
-                        ));
-                    }
-                }
-            }
-        }
+        ui.separator();
+        self.draw_shortcuts_reference(ui);
     }
 
     fn draw_system_settings(&mut self, ui: &mut egui::Ui) {

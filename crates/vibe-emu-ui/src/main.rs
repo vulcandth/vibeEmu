@@ -42,6 +42,8 @@ use vibe_emu_frontend::{
 };
 mod input_timing;
 use input_timing::{InputFrame, Speed};
+#[cfg(not(target_os = "android"))]
+mod gamepad;
 mod keybinds;
 mod keyboard;
 use vibe_emu_frontend::network_link::{self, Status as LinkStatus};
@@ -62,7 +64,7 @@ use vibe_emu_core::{cartridge::Cartridge, gameboy::GameBoy, hardware::Model};
 use vibe_emu_mobile::{MobileAdapter, MobileAdapterDevice, MobileLinkPort};
 
 #[cfg(not(target_os = "android"))]
-use gilrs::{Axis as GamepadAxis, Button as GamepadButton, GamepadId, Gilrs};
+use gamepad::GamepadInput;
 
 use keybinds::{KeyBindings, RebindTarget};
 use ui::debugger::{BreakpointSpec, DebuggerPauseReason, DebuggerState};
@@ -87,125 +89,13 @@ const APP_GITHUB_URL: &str = env!("CARGO_PKG_REPOSITORY");
 const APP_RELEASES_URL: &str = concat!(env!("CARGO_PKG_REPOSITORY"), "/releases");
 const APP_WEBSITE_URL: &str = "https://vulcandth.github.io/vibeEmu/";
 const APP_DISCORD_URL: &str = "https://discord.gg/nPUXg3PdcX";
-#[cfg(not(target_os = "android"))]
-struct GamepadInput {
-    gilrs: Gilrs,
-    active: Option<GamepadId>,
-    players: [Option<GamepadId>; 4],
-    axis_deadzone: f32,
-}
-
-#[cfg(not(target_os = "android"))]
-impl GamepadInput {
-    fn try_new() -> Option<Self> {
-        let gilrs = Gilrs::new().ok()?;
-        Some(Self {
-            gilrs,
-            active: None,
-            players: [None; 4],
-            axis_deadzone: 0.45,
-        })
-    }
-
-    fn sample(&mut self, multiplayer: bool) -> ([u8; 4], bool) {
-        while let Some(ev) = self.gilrs.next_event() {
-            self.active = Some(ev.id);
-        }
-        for slot in &mut self.players {
-            if slot.is_some_and(|id| !self.gilrs.gamepad(id).is_connected()) {
-                *slot = None;
-            }
-        }
-        for (id, _) in self.gilrs.gamepads().filter(|(_, gp)| gp.is_connected()) {
-            if !self.players.contains(&Some(id))
-                && let Some(slot) = self.players.iter_mut().find(|slot| slot.is_none())
-            {
-                *slot = Some(id);
-            }
-        }
-        let mut states = [0xff; 4];
-        let mut fast_forward = false;
-        if multiplayer {
-            for (player, id) in self.players.iter().enumerate() {
-                if let Some(id) = id {
-                    let (state, fast) = self.sample_pad(*id);
-                    states[player] = state;
-                    if player == 0 {
-                        fast_forward = fast;
-                    }
-                }
-            }
-        } else if let Some(id) = self
-            .active
-            .filter(|&id| self.gilrs.gamepad(id).is_connected())
-            .or_else(|| self.players.iter().flatten().next().copied())
-        {
-            (states[0], fast_forward) = self.sample_pad(id);
-        }
-        (states, fast_forward)
-    }
-
-    fn sample_pad(&self, id: GamepadId) -> (u8, bool) {
-        let gp = self.gilrs.gamepad(id);
-
-        let mut state = 0xFFu8;
-
-        let pressed =
-            |btn: GamepadButton| gp.button_data(btn).map(|d| d.is_pressed()).unwrap_or(false);
-
-        if pressed(GamepadButton::DPadRight) {
-            state &= !0x01;
-        }
-        if pressed(GamepadButton::DPadLeft) {
-            state &= !0x02;
-        }
-        if pressed(GamepadButton::DPadUp) {
-            state &= !0x04;
-        }
-        if pressed(GamepadButton::DPadDown) {
-            state &= !0x08;
-        }
-
-        if pressed(GamepadButton::South) {
-            state &= !0x10;
-        }
-        if pressed(GamepadButton::East) {
-            state &= !0x20;
-        }
-        if pressed(GamepadButton::Select) {
-            state &= !0x40;
-        }
-        if pressed(GamepadButton::Start) {
-            state &= !0x80;
-        }
-
-        if let Some(x) = gp.axis_data(GamepadAxis::LeftStickX).map(|d| d.value()) {
-            if x > self.axis_deadzone {
-                state &= !0x01;
-            } else if x < -self.axis_deadzone {
-                state &= !0x02;
-            }
-        }
-        if let Some(y) = gp.axis_data(GamepadAxis::LeftStickY).map(|d| d.value()) {
-            if y < -self.axis_deadzone {
-                state &= !0x04;
-            } else if y > self.axis_deadzone {
-                state &= !0x08;
-            }
-        }
-
-        let fast_forward =
-            pressed(GamepadButton::RightTrigger) || pressed(GamepadButton::RightTrigger2);
-
-        (state, fast_forward)
-    }
-}
-
 use std::sync::LazyLock;
 static VIEWPORT_DEBUGGER: LazyLock<egui::ViewportId> =
     LazyLock::new(|| egui::ViewportId::from_hash_of("debugger"));
 static VIEWPORT_OPTIONS: LazyLock<egui::ViewportId> =
     LazyLock::new(|| egui::ViewportId::from_hash_of("options"));
+static VIEWPORT_SUPPORT: LazyLock<egui::ViewportId> =
+    LazyLock::new(|| egui::ViewportId::from_hash_of("troubleshooting"));
 static VIEWPORT_ABOUT: LazyLock<egui::ViewportId> =
     LazyLock::new(|| egui::ViewportId::from_hash_of("about"));
 static VIEWPORT_STATES: LazyLock<egui::ViewportId> =
@@ -903,7 +793,7 @@ struct VibeEmuApp {
     gb: Arc<Mutex<Box<GameBoy>>>,
     emu_tx: mpsc::Sender<EmuCommand>,
     frames: display::Frames,
-    _audio_stream: Option<cpal::Stream>,
+    playback: audio::Playback,
 
     sound_enabled: Arc<AtomicBool>,
 
@@ -926,10 +816,14 @@ struct VibeEmuApp {
 
     #[cfg(not(target_os = "android"))]
     gamepad: Option<GamepadInput>,
+    #[cfg(not(target_os = "android"))]
+    pad_editor: app_settings::PadEditor,
 
     show_debugger: bool,
     show_options: bool,
     updates: help::Updates,
+    renderer: String,
+    troubleshooting: Option<String>,
     show_about: bool,
     reader: Option<help::Reader>,
 
@@ -1043,16 +937,13 @@ impl VibeEmuApp {
         if native {
             frames.connect(&cc.egui_ctx);
         }
-        let audio_stream = if native && let Ok(mut gb_lock) = gb.lock() {
-            audio::start_stream(
-                &mut gb_lock,
-                true,
-                sound_enabled.clone(),
-                audio_controls.clone(),
-            )
-        } else {
-            None
-        };
+        let playback = audio::Playback::new(
+            native,
+            &gb,
+            ui_config.output_device.clone(),
+            sound_enabled.clone(),
+            audio_controls.clone(),
+        );
 
         if let Some(palette) = ui_config.dmg_palette
             && let Ok(mut gb) = gb.lock()
@@ -1075,7 +966,7 @@ impl VibeEmuApp {
             gb,
             emu_tx,
             frames,
-            _audio_stream: audio_stream,
+            playback,
 
             sound_enabled,
 
@@ -1102,6 +993,8 @@ impl VibeEmuApp {
 
             #[cfg(not(target_os = "android"))]
             gamepad: native.then(GamepadInput::try_new).flatten(),
+            #[cfg(not(target_os = "android"))]
+            pad_editor: Default::default(),
             active_load_config,
             show_game_menu: false,
             picture_only: false,
@@ -1112,6 +1005,14 @@ impl VibeEmuApp {
             show_debugger: false,
             show_options: false,
             updates: help::Updates::default(),
+            renderer: if let Some(state) = &cc.wgpu_render_state {
+                format!("wgpu ({:?})", state.adapter.get_info().backend)
+            } else if cc.gl.is_some() {
+                "OpenGL".into()
+            } else {
+                "Offscreen".into()
+            },
+            troubleshooting: None,
             show_about: false,
             reader: None,
             emulation_mode,
@@ -1160,6 +1061,7 @@ impl VibeEmuApp {
 
         if let Some(path) = rom_path {
             app.remember_rom(path);
+            app.playback.attach();
         }
 
         app
@@ -1532,6 +1434,7 @@ impl eframe::App for VibeEmuApp {
         }
 
         self.updates.show(&ctx);
+        self.draw_troubleshooting(&ctx);
         self.draw_document_window(&ctx);
         self.analysis.sync_live(&self.emu_tx);
         self.sound.sync_live(&self.emu_tx);
@@ -1861,8 +1764,7 @@ fn main() {
                     .set_pause_reason(DebuggerPauseReason::Inspection);
             }
             // Report the actual context after graphics and the player are ready.
-            let graphics = if cc.gl.is_some() { "OpenGL" } else { "wgpu" };
-            info!("Player initialized with {graphics}");
+            info!("Player initialized with {}", app.renderer);
             Ok(Box::new(app))
         }),
     ) {

@@ -126,6 +126,9 @@ impl WindowSize {
 #[derive(Debug, Clone, Serialize, Deserialize)]
 #[serde(default)]
 pub struct UiConfig {
+    #[cfg(not(target_os = "android"))]
+    pub(crate) controller: crate::gamepad::Layout,
+    pub output_device: Option<String>,
     pub debugger_colors: crate::ui::highlight::Colors,
     pub disassembly_columns: crate::disassembly::Columns,
     pub exceptions: crate::exceptions::Choices,
@@ -157,6 +160,9 @@ pub struct UiConfig {
 impl Default for UiConfig {
     fn default() -> Self {
         Self {
+            #[cfg(not(target_os = "android"))]
+            controller: Default::default(),
+            output_device: None,
             debugger_colors: crate::ui::highlight::Colors::default(),
             disassembly_columns: Default::default(),
             exceptions: Default::default(),

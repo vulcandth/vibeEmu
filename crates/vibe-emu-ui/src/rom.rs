@@ -216,7 +216,7 @@ impl VibeEmuApp {
         crash_report::set_rom(None);
         self.disconnect_serial_peripheral();
         self.current_rom_path = None;
-        self._audio_stream = None;
+        self.playback.stop();
         // Release the old cartridge and save path even when the player stays open.
         if let Ok(mut gb) = self.gb.lock() {
             self.achievements.detach(&self.emu_tx);
@@ -268,12 +268,7 @@ impl VibeEmuApp {
             // Even an in-flight sign-in can no longer see the new cartridge.
             self.achievements.detach(&self.emu_tx);
             *gb = machine;
-            self._audio_stream = audio::start_stream(
-                &mut gb,
-                true,
-                self.sound_enabled.clone(),
-                self.audio_controls.clone(),
-            );
+            self.playback.attach();
             gb.restore_buttons(Player::One, Buttons::from_active_low(self.joypad_state));
             for (i, state) in self.sgb_joypad_states.iter().enumerate() {
                 gb.restore_buttons(

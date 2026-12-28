@@ -425,6 +425,16 @@ pub(super) fn tour_with(mut screen: Desktop, mut take: impl FnMut(&mut Desktop, 
     screen.label("Pause / resume");
     screen.label("Up arrow");
     take(&mut screen, "controls");
+    #[cfg(not(target_os = "android"))]
+    {
+        use gamepad::Input::{LeftUp, South};
+        screen.app.pad_editor.test_sample = Some(gamepad::Sample::preview(&[South, LeftUp]));
+        screen.click("Controller");
+        screen.single_line("P1 Bottom face  ·  P1 L stick ↑");
+        take(&mut screen, "controller");
+        screen.click("Keyboard");
+        screen.app.pad_editor.test_sample = None;
+    }
     screen.click("S");
     screen.key(egui::Key::A);
     screen.label("Swap keys");

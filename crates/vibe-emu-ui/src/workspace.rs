@@ -406,6 +406,7 @@ impl VibeEmuApp {
                 }
                 if self.show_options {
                     self.show_options = false;
+                    self.cancel_control_capture();
                 } else {
                     self.show_game_menu = !self.show_game_menu;
                 }

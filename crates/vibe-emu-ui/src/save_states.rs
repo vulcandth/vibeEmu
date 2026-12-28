@@ -189,12 +189,7 @@ impl VibeEmuApp {
                     );
                 }
                 self.screen.refresh(&gb);
-                self._audio_stream = audio::start_stream(
-                    &mut gb,
-                    true,
-                    self.sound_enabled.clone(),
-                    self.audio_controls.clone(),
-                );
+                self.playback.attach();
             }
         }
     }

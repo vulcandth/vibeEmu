@@ -166,6 +166,8 @@ start at the cartridge so startup timing never changes the frames they compare.
 ## Settings, saves and credits
 
 ![Light theme showing general settings](settings.png)
+![Keyboard bindings and application shortcuts](controls.png)
+![A controller test with the bottom face button and left stick up](controller.png)
 
 ![System and boot ROMs with a pending change to built-in startup](system-boot.png)
 
