@@ -9933,7 +9933,7 @@ SOFTWARE.
 
 ### MIT License
 
-- [vibe-emu-core 0.1.0](https://github.com/vulcandth/vibeEmu)
+- [vibe-emu-core 0.1.1](https://github.com/vulcandth/vibeEmu)
 - [vibe-emu-frontend 0.0.1](https://github.com/vulcandth/vibeEmu)
 - [vibe-emu-mobile 0.0.1](https://github.com/vulcandth/vibeEmu)
 - [vibe-emu-mobile-sys 0.0.1](https://github.com/vulcandth/vibeEmu)

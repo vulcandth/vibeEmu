@@ -458,12 +458,20 @@ Use the last [published crate](https://crates.io/crates/vibe-emu-core/versions)
 as the starting point for release notes and migration advice. A version that
 only appeared in a development manifest is not a release.
 
-The desktop builds against the workspace core. Its new
-[trace, audio and exception APIs](crates/vibe-emu-core/README.md#inspecting-the-lcd-and-bus)
-are additions since `core-v0.1.0`. Check compatibility before choosing
-the next version. Under [Cargo’s pre-1.0 conventions](https://doc.rust-lang.org/cargo/reference/semver.html),
-compatible additions can ship in the same `0.1.x` line. A breaking
-change would start a new line such as `0.2.0`.
+The next core release is `0.1.1`. Its API extends the published `0.1.0` API.
+See [changes since 0.1.0](crates/vibe-emu-core/README.md#changes-since-010).
+Before publication, use a path dependency on `crates/vibe-emu-core` to
+try the new APIs. The desktop and Android apps have separate versions.
+
+Compare the candidate with the published archive. Update the baseline for
+later releases. Under [Cargo’s pre-1.0 conventions](https://doc.rust-lang.org/cargo/reference/semver.html),
+compatible additions can ship in the same `0.1.x` line. A breaking change
+would start a new line such as `0.2.0`.
+
+```sh
+cargo semver-checks check-release -p vibe-emu-core --baseline-version 0.1.0 --all-features
+cargo semver-checks check-release -p vibe-emu-core --baseline-version 0.1.0 --only-explicit-features
+```
 
 1. Check out the tested commit on `main` with a clean working tree. Check
    `cargo package --list --locked -p vibe-emu-core` for missing fixtures or
