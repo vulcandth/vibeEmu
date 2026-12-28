@@ -59,8 +59,9 @@
   border policies and remaining desktop screenshot options.
 - [ ] Add memory and register edit history, expressions beyond the existing
   watchpoint value filter and a diagnostic console.
-- [ ] Add audio device, rate and latency controls and dirty-aware periodic saves.
-- [ ] Preserve conflicting battery saves and add explicit desktop save import/export.
+- [ ] Add audio device, rate and latency controls.
+- [x] Check for changed battery saves during desktop play, preserve conflicts
+  and offer import, export and recovery. Show slot thumbnails and local time.
 
 ## Save states
 

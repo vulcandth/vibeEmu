@@ -7,6 +7,7 @@ mod achievements;
 mod analysis;
 mod app_settings;
 mod audio;
+mod battery;
 mod capture;
 mod crash_report;
 mod debug_controls;
@@ -531,7 +532,7 @@ impl Console {
 
 enum EmuCommand {
     Achievements(achievements::Request),
-    FlushBattery(mpsc::Sender<Result<(), String>>),
+    FlushBattery(battery::Work),
     State {
         request: save_states::Request,
         root: PathBuf,
@@ -618,10 +619,10 @@ fn run_emulator_thread(
                         achievements.command(request, &gb, &frames);
                     }
                 }
-                EmuCommand::FlushBattery(reply) => {
+                EmuCommand::FlushBattery(work) => {
                     // The pause command immediately preceding this in the
                     // queue completes the last frame before SRAM is flushed.
-                    let _ = reply.send(rom::flush_battery(&gb));
+                    work.run(&gb);
                 }
                 EmuCommand::Suspend(value) => {
                     // A window losing focus or a link partner stopping
@@ -895,6 +896,7 @@ fn run_emulator_thread(
 struct VibeEmuApp {
     #[cfg(target_os = "macos")]
     menu: Option<macos::MenuBar>,
+    battery: battery::Panel,
     states: save_states::StateUi,
     gallery: print_gallery::Gallery,
     achievements: achievements::Panel,
@@ -1081,6 +1083,7 @@ impl VibeEmuApp {
                 ui_config_path.with_file_name("workspace.json"),
             ),
             states: Default::default(),
+            battery: battery::Panel::new(None),
             ui_config_path,
             ui_config,
             screen: display::Screen::new(framebuffer),
@@ -1423,6 +1426,7 @@ impl eframe::App for VibeEmuApp {
         let previous_dimensions = self.frame_dimensions();
         self.poll_rom_change(ctx);
         self.poll_state_operation();
+        self.poll_battery(ctx);
         self.gallery.poll(ctx);
         self.achievements.poll(
             ctx,
@@ -1547,7 +1551,8 @@ impl eframe::App for VibeEmuApp {
         self.persist_runtime_settings();
         if self.quit != rom::Quit::Ready
             && self.current_rom_path.is_some()
-            && let Err(error) = rom::flush_battery(&self.gb)
+            && let Some(battery) = &self.battery.session
+            && let Err(error) = battery.flush(&self.gb)
         {
             log::error!("Battery save failed: {error}");
         }
@@ -1680,14 +1685,14 @@ fn main() {
         .expect("startup loader thread")
         .join()
         .expect("startup loader panicked");
-    let (mut gb, initial_error) = match machine {
-        Ok(gb) => (gb, None),
+    let (mut gb, battery, initial_error) = match machine {
+        Ok((gb, battery)) => (gb, battery, None),
         Err(e) => {
             error!("{}", e.detail());
             if headless {
                 std::process::exit(1);
             }
-            (Box::<GameBoy>::default(), Some(e))
+            (Box::<GameBoy>::default(), None, Some(e))
         }
     };
 
@@ -1848,6 +1853,7 @@ fn main() {
             app.achievements
                 .configure(ui_config_path.with_file_name("retroachievements.enabled"));
             app.initial_surface = surface.get().copied();
+            app.battery = battery::Panel::new(battery);
             app.problem = initial_error;
             app.paused = initial_paused;
             if args.debug && app.current_rom_path.is_some() {

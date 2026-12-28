@@ -8,6 +8,8 @@ pub(super) enum Problem {
     System(String),
     Screenshot(String),
     Battery { detail: String, quitting: bool },
+    SaveFile(String),
+    ConfirmImport { path: PathBuf, restore: bool },
     Controls(String),
     Layout(String),
     Edit(String),
@@ -20,6 +22,9 @@ impl Problem {
             Self::System(_) => "Could not start the emulator",
             Self::Screenshot(_) => "Could not save the screenshot",
             Self::Battery { .. } => "Could not save game progress",
+            Self::SaveFile(_) => "Could not transfer the in-game save",
+            Self::ConfirmImport { restore: true, .. } => "Restore previous save?",
+            Self::ConfirmImport { .. } => "Import in-game save?",
             Self::Controls(_) => "Could not save the key bindings",
             Self::Layout(_) => "Could not save the workspace layout",
             Self::Edit(_) => "Could not apply the edit",
@@ -28,7 +33,11 @@ impl Problem {
 
     pub fn detail(&self) -> &str {
         match self {
-            Self::Rom(s)
+            Self::ConfirmImport { .. } => {
+                "The game will restart. Your current in-game save will be kept as a backup."
+            }
+            Self::SaveFile(s)
+            | Self::Rom(s)
             | Self::System(s)
             | Self::Screenshot(s)
             | Self::Controls(s)
@@ -67,19 +76,48 @@ impl VibeEmuApp {
             .settings()
             .filter(|tab| !self.show_options || *tab != self.options_tab);
         let quitting = matches!(problem, Problem::Battery { quitting: true, .. });
+        let mut save_copy = false;
         let response = desktop::modal(ctx, egui::Id::unique("operation_error")).show(ctx, |ui| {
             ui.set_width((ctx.content_rect().width() - 36.0).clamp(196.0, 420.0));
             ui.heading(problem.title());
-            let extra = if matches!(problem, Problem::Battery{..}) { 132.0 } else { 94.0 };
+            let extra = if matches!(problem, Problem::Battery { .. }) {
+                132.0
+            } else {
+                94.0
+            };
             egui::ScrollArea::vertical()
                 .max_height((ctx.content_rect().height() - extra).max(32.0))
                 .show(ui, |ui| {
+                    if let Problem::ConfirmImport {
+                        path,
+                        restore: false,
+                    } = problem
+                    {
+                        ui.label(path.file_name().unwrap_or_default().to_string_lossy());
+                    }
                     ui.label(problem.detail());
                 });
-            if matches!(problem, Problem::Battery {..}) {
-                ui.label("The game is still open. You can export a state from the States menu before trying again.");
+            if matches!(problem, Problem::Battery { .. }) {
+                save_copy = ui
+                    .button(if quitting {
+                        "Save a copy and quit…"
+                    } else {
+                        "Save a copy…"
+                    })
+                    .clicked();
             }
-            if quitting {
+            if let Problem::ConfirmImport { restore, .. } = problem {
+                desktop::actions(
+                    ui,
+                    if *restore {
+                        "Restore and restart"
+                    } else {
+                        "Import and restart"
+                    },
+                    true,
+                    "Cancel",
+                )
+            } else if quitting {
                 desktop::actions(ui, "Quit without saving", true, "Cancel")
             } else if settings.is_some() {
                 desktop::actions(ui, "Settings…", true, "Close")
@@ -87,8 +125,28 @@ impl VibeEmuApp {
                 desktop::dismiss_button(ui, "Close").then_some(false)
             }
         });
+        if save_copy {
+            match self.export_copy() {
+                Ok(false) => (),
+                Ok(true) => {
+                    self.problem = None;
+                    if let Some(change) = self.battery.retry.take() {
+                        self.complete_change(change, ctx);
+                    }
+                }
+                Err(e) => {
+                    self.problem = Some(Problem::Battery {
+                        detail: e.to_string(),
+                        quitting,
+                    })
+                }
+            }
+            return;
+        }
         if response.inner == Some(true) {
-            if quitting {
+            if let Problem::ConfirmImport { path, .. } = problem {
+                self.begin_rom_change(rom::Change::Import(path.clone()));
+            } else if quitting {
                 self.confirm_quit(ctx);
             } else if let Some(tab) = settings {
                 self.open_settings(ctx, tab);
@@ -96,6 +154,7 @@ impl VibeEmuApp {
         }
         if response.should_close() || response.inner.is_some() {
             self.problem = None;
+            self.battery.retry = None;
         }
     }
 }

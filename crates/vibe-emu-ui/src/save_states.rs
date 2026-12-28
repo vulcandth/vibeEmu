@@ -4,7 +4,41 @@ use vibe_emu_core::state_store::{Slot, StateStore};
 pub use vibe_emu_frontend::states::Request;
 use vibe_emu_frontend::{machine::model_label, states::SlotInfo};
 
+pub(super) struct Preview {
+    slot: Slot,
+    image: egui::ColorImage,
+    texture: std::sync::OnceLock<egui::TextureHandle>,
+}
+
+impl Preview {
+    pub(super) fn capture(slot: Slot, machine: &GameBoy) -> Self {
+        let frame = machine.frame(FrameSource::GameArea);
+        let (w, h) = frame.dimensions();
+        let pixels = frame.rows().flatten().copied().map(desktop::rgb).collect();
+        Self {
+            slot,
+            image: egui::ColorImage::new([w, h], pixels),
+            texture: Default::default(),
+        }
+    }
+
+    fn show(&self, ui: &mut egui::Ui) {
+        let texture = self.texture.get_or_init(|| {
+            ui.ctx().load_texture(
+                format!("slot-{}", self.slot.label()),
+                self.image.clone(),
+                egui::TextureOptions::NEAREST,
+            )
+        });
+        ui.add(egui::Image::new(texture).fit_to_exact_size(egui::vec2(50., 45.)))
+            .on_hover_ui(|ui| {
+                ui.image(texture);
+            });
+    }
+}
+
 pub struct Reply {
+    pub(super) previews: Vec<Preview>,
     pub message: String,
     pub restored: bool,
     pub rows: Option<Vec<SlotInfo>>,
@@ -15,6 +49,7 @@ impl Reply {
             message,
             restored: false,
             rows: Some(Vec::new()),
+            previews: Vec::new(),
         }
     }
 }
@@ -25,6 +60,7 @@ pub struct StateUi {
     message: String,
     notify_until: Option<Instant>,
     rows: Vec<SlotInfo>,
+    previews: Vec<Preview>,
 }
 
 pub fn execute(
@@ -52,14 +88,16 @@ pub fn execute(
     };
     // Quick save and quick load while playing need no directory scan or
     // decoding of the other eleven slots.
+    let mut previews = Vec::new();
     let rows = refresh_slots.then(|| {
         Slot::ALL
             .into_iter()
             .map(|slot| {
-                SlotInfo::inspect(&store, slot, gb, |meta, _| {
+                SlotInfo::inspect(&store, slot, gb, |meta, snapshot| {
+                    previews.push(Preview::capture(slot, snapshot));
                     format!(
                         "{}  ·  {}",
-                        desktop::paths::utc_time(meta.created_unix),
+                        desktop::paths::local_time(meta.created_unix),
                         model_label(meta.model)
                     )
                 })
@@ -70,6 +108,7 @@ pub fn execute(
         message,
         restored,
         rows,
+        previews,
     }
 }
 
@@ -124,6 +163,7 @@ impl VibeEmuApp {
             .then(|| Instant::now() + Duration::from_secs(4));
         if let Some(rows) = reply.rows {
             self.states.rows = rows;
+            self.states.previews = reply.previews;
         } else if self.states.open {
             // The browser opened during a keyboard quick save or load.
             self.start_state_operation(Request::List);
@@ -261,75 +301,108 @@ impl StateUi {
             .auto_shrink([false, false])
             .show(ui, |ui| {
                 ui.spacing_mut().item_spacing.y = 2.0;
-                let load_width = desktop::button_width(ui, &["Load", "Undo load"], 80.0);
-                let save_width = desktop::button_width(ui, &["Save", "Overwrite"], 80.0);
+                let actions = SlotButtons {
+                    load: desktop::button_width(ui, &["Load", "Undo load"], 80.),
+                    save: desktop::button_width(ui, &["Save", "Overwrite"], 80.),
+                };
                 for (index, row) in self.rows.iter().enumerate() {
-                    let SlotInfo {
-                        slot,
-                        description: metadata,
-                        available,
-                        ..
-                    } = row;
+                    let preview = self
+                        .previews
+                        .iter()
+                        .find(|preview| preview.slot == row.slot);
                     egui::Frame::NONE
                         .fill(desktop::stripe(ui, index))
                         .inner_margin(egui::Margin::symmetric(5, 2))
                         .show(ui, |ui| {
-                            ui.horizontal(|ui| {
-                                let recovery = *slot == Slot::Recovery;
-                                let label = if recovery {
-                                    "Recovery".into()
-                                } else {
-                                    slot.label()
-                                };
-                                ui.allocate_ui(egui::vec2(62.0, 22.0), |ui| {
-                                    ui.set_min_width(62.0);
-                                    ui.strong(label);
-                                });
-                                let width = (ui.available_width()
-                                    - save_width
-                                    - load_width
-                                    - ui.spacing().item_spacing.x * 2.0)
-                                    .max(32.0);
-                                ui.allocate_ui(egui::vec2(width, 22.0), |ui| {
-                                    let mut text = egui::RichText::new(metadata);
-                                    if !*available {
-                                        text = text.weak();
-                                    }
-                                    ui.add(egui::Label::new(text).truncate())
-                                        .on_hover_text(metadata);
-                                });
-                                ui.with_layout(
-                                    egui::Layout::right_to_left(egui::Align::Center),
-                                    |ui| {
-                                        let load = if recovery { "Undo load" } else { "Load" };
-                                        if ui
-                                            .add_enabled(
-                                                ready && *available,
-                                                egui::Button::new(load)
-                                                    .min_size(egui::vec2(load_width, 22.0)),
-                                            )
-                                            .clicked()
-                                        {
-                                            request = Some(Request::Load(*slot));
-                                        }
-                                        let save = if row.present { "Overwrite" } else { "Save" };
-                                        if !recovery
-                                            && ui
-                                                .add_enabled(
-                                                    ready,
-                                                    egui::Button::new(save)
-                                                        .min_size(egui::vec2(save_width, 22.0)),
-                                                )
-                                                .clicked()
-                                        {
-                                            request = Some(Request::Save(*slot));
-                                        }
-                                    },
-                                );
-                            });
+                            if let Some(chosen) = actions.row(ui, row, preview, ready) {
+                                request = Some(chosen);
+                            }
                         });
                 }
             });
+        request
+    }
+}
+
+struct SlotButtons {
+    save: f32,
+    load: f32,
+}
+
+impl SlotButtons {
+    fn row(
+        &self,
+        ui: &mut egui::Ui,
+        row: &SlotInfo,
+        preview: Option<&Preview>,
+        ready: bool,
+    ) -> Option<Request> {
+        let recovery = row.slot == Slot::Recovery;
+        let label = if recovery {
+            "Recovery".into()
+        } else {
+            row.slot.label()
+        };
+        let gap = ui.spacing().item_spacing.x;
+        let buttons = self.load + self.save + gap * 2.;
+        let narrow = ui.available_width() < buttons + if preview.is_some() { 336. } else { 122. };
+        let height = if preview.is_some() { 45. } else { 22. };
+        let mut request = None;
+        let mut actions = |ui: &mut egui::Ui| {
+            ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                let button = |text: &'static str, width| {
+                    egui::Button::new(text).min_size(egui::vec2(width, 22.))
+                };
+                let load = if recovery { "Undo load" } else { "Load" };
+                if ui
+                    .add_enabled(ready && row.available, button(load, self.load))
+                    .clicked()
+                {
+                    request = Some(Request::Load(row.slot));
+                }
+                let save = if row.present { "Overwrite" } else { "Save" };
+                if !recovery && ui.add_enabled(ready, button(save, self.save)).clicked() {
+                    request = Some(Request::Save(row.slot));
+                }
+            });
+        };
+        ui.horizontal(|ui| {
+            ui.allocate_ui_with_layout(
+                egui::vec2(62., height),
+                egui::Layout::left_to_right(egui::Align::Center),
+                |ui| {
+                    ui.set_min_width(62.);
+                    ui.strong(label);
+                },
+            );
+            if let Some(picture) = preview {
+                picture.show(ui);
+            }
+            let room = if narrow {
+                ui.available_width()
+            } else {
+                ui.available_width() - buttons
+            };
+            ui.allocate_ui(egui::vec2(room.max(20.), height), |ui| {
+                let mut text = egui::RichText::new(&row.description);
+                if !row.available {
+                    text = text.weak()
+                }
+                let label = egui::Label::new(text);
+                ui.add(if narrow {
+                    label.wrap()
+                } else {
+                    label.truncate()
+                })
+                .on_hover_text(&row.description);
+            });
+            if !narrow {
+                actions(ui)
+            }
+        });
+        if narrow {
+            ui.horizontal(actions);
+        }
         request
     }
 }
@@ -415,7 +488,11 @@ mod tests {
         let store = StateStore::new(&root, &gb).unwrap();
         store.save(&gb, Slot::Number(1)).unwrap();
         std::fs::write(store.path(Slot::Number(2)).unwrap(), b"invalid").unwrap();
-        let here = offline(&mut gb, &root, Request::List, true).rows.unwrap();
+        let reply = offline(&mut gb, &root, Request::List, true);
+        assert_eq!(reply.previews.len(), 1);
+        assert_eq!(reply.previews[0].slot, Slot::Number(1));
+        assert_eq!(reply.previews[0].image.resolution(), [160, 144]);
+        let here = reply.rows.unwrap();
         assert!(here[0].available && here[0].description.contains("DMG-C"));
         assert!(!here[1].available && here[1].present);
         assert!(!here[2].available && !here[2].present);

@@ -14,6 +14,7 @@ pub(super) fn absolute_path(path: PathBuf) -> PathBuf {
 
 pub(super) enum Change {
     Open(PathBuf),
+    Import(PathBuf),
     Close,
     Quit,
 }
@@ -30,6 +31,7 @@ pub(super) struct Loaded {
     machine: Box<GameBoy>,
     path: PathBuf,
     config: LoadConfig,
+    battery: Option<battery::Session>,
 }
 
 pub(super) enum Pending {
@@ -46,24 +48,23 @@ impl Pending {
     }
 }
 
-pub(super) fn flush_battery(gb: &Mutex<Box<GameBoy>>) -> Result<(), String> {
-    gb.lock()
-        .map_err(|_| "The emulation thread stopped unexpectedly.".to_owned())?
-        .flush_battery()
-        .map_err(|err| err.to_string())
-}
-
 /// Startup, File/Open, drag and drop and model reloads use the same errors.
 pub(super) fn read_machine(
     path: Option<&Path>,
     config: &LoadConfig,
-) -> Result<Box<GameBoy>, Problem> {
-    let cartridge = path
-        .map(|path| {
-            Cartridge::from_file(path).map_err(|e| Problem::Rom(format!("{}\n{e}", path.display())))
-        })
-        .transpose()?;
-    create_machine(cartridge, config).map_err(Problem::System)
+) -> Result<(Box<GameBoy>, Option<battery::Session>), Problem> {
+    let (cartridge, battery) = match path {
+        Some(path) => {
+            let (cart, battery) = battery::Session::load(path)
+                .map_err(|e| Problem::Rom(format!("{}\n{e}", path.display())))?;
+            (Some(cart), battery)
+        }
+        None => (None, None),
+    };
+    Ok((
+        create_machine(cartridge, config).map_err(Problem::System)?,
+        battery,
+    ))
 }
 
 impl VibeEmuApp {
@@ -98,7 +99,17 @@ impl VibeEmuApp {
         // Ordered with SetPaused. No CPU, DMA or pending debugger command can
         // alter SRAM between this acknowledgement and re-reading the file.
         let (tx, rx) = mpsc::channel();
-        let _ = self.emu_tx.send(EmuCommand::FlushBattery(tx));
+        let import = if let Change::Import(path) = &change {
+            Some(path.clone())
+        } else {
+            None
+        };
+        self.battery.retry = None;
+        let _ = self.emu_tx.send(EmuCommand::FlushBattery(battery::Work {
+            session: self.battery.session.clone(),
+            import,
+            reply: tx,
+        }));
         self.loading = Some(Pending::Saving(change, rx));
     }
 
@@ -110,8 +121,9 @@ impl VibeEmuApp {
             .name("rom-loader".into())
             .stack_size(ROM_LOADER_STACK_SIZE)
             .spawn(move || {
-                let result = read_machine(Some(&path), &config).map(|machine| Loaded {
+                let result = read_machine(Some(&path), &config).map(|(machine, battery)| Loaded {
                     machine,
+                    battery,
                     path,
                     config,
                 });
@@ -164,14 +176,16 @@ impl VibeEmuApp {
                 if let Err(detail) = result {
                     let quitting = matches!(change, Change::Quit) || self.quit == Quit::Requested;
                     self.quit = Quit::Idle;
-                    self.problem = Some(Problem::Battery { detail, quitting });
+                    if matches!(change, Change::Import(_)) {
+                        self.problem = Some(Problem::SaveFile(detail));
+                    } else {
+                        self.battery.retry = Some(if quitting { Change::Quit } else { change });
+                        self.problem = Some(Problem::Battery { detail, quitting });
+                    }
                     return;
                 }
-                match change {
-                    Change::Open(path) => self.start_loader(path),
-                    Change::Close => self.close_rom(),
-                    Change::Quit => self.confirm_quit(ctx),
-                }
+                self.battery.warned = false;
+                self.complete_change(change, ctx);
             }
             Some(Pending::Opening(rx)) => match rx.try_recv() {
                 Err(Empty) => self.loading = Some(Pending::Opening(rx)),
@@ -185,7 +199,20 @@ impl VibeEmuApp {
         }
     }
 
+    pub(super) fn complete_change(&mut self, change: Change, ctx: &egui::Context) {
+        match change {
+            Change::Open(path) => self.start_loader(path),
+            Change::Close => self.close_rom(),
+            Change::Quit => self.confirm_quit(ctx),
+            Change::Import(_) => {
+                self.dispatch_action(ctx, Action::Reset);
+                self.start_run(Default::default(), execution::RunMode::Continue);
+            }
+        }
+    }
+
     fn close_rom(&mut self) {
+        self.battery = battery::Panel::new(None);
         crash_report::set_rom(None);
         self.disconnect_serial_peripheral();
         self.current_rom_path = None;
@@ -213,6 +240,7 @@ impl VibeEmuApp {
     fn install_rom(&mut self, loaded: Loaded) {
         let Loaded {
             mut machine,
+            battery,
             config,
             path,
         } = loaded;
@@ -261,6 +289,7 @@ impl VibeEmuApp {
         if self.mobile_adapter.is_none() {
             self.activate_serial_peripheral();
         }
+        self.battery = battery::Panel::new(battery);
         self.active_load_config = config;
         self.remember_rom(path);
         self.debugger_state.resume();

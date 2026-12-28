@@ -445,7 +445,7 @@ impl Desktop {
             })
             .expect("saving the old cartridge was requested");
         assert!(paused, "save only after the worker is paused");
-        reply.send(rom::flush_battery(&self.app.gb)).unwrap();
+        reply.run(&self.app.gb);
         self.app.poll_rom_change(&self.ctx);
     }
 
@@ -569,6 +569,10 @@ impl Desktop {
             })
             .collect();
         tx.send(save_states::Reply {
+            previews: vec![save_states::Preview::capture(
+                Slot::Quick,
+                &self.app.gb.lock().unwrap(),
+            )],
             message: String::new(),
             rows: Some(rows),
             restored: false,

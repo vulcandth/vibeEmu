@@ -1126,7 +1126,7 @@ Each entry lists the packages that share a license text. Test-only dependencies
 are excluded.
 
 - [Apache License 2.0](#Apache-2.0) (336)
-- [MIT License](#MIT) (97)
+- [MIT License](#MIT) (99)
 - [Unicode License v3](#Unicode-3.0) (20)
 - [ISC License](#ISC) (7)
 - [BSD 3-Clause &quot;New&quot; or &quot;Revised&quot; License](#BSD-3-Clause) (3)
@@ -10305,6 +10305,8 @@ SOFTWARE.
 - [byteorder-lite 0.1.0](https://github.com/image-rs/byteorder-lite)
 - [byteorder 1.5.1](https://github.com/BurntSushi/byteorder)
 - [jiff-core 1.1.0](https://github.com/BurntSushi/jiff)
+- [jiff-tzdb-platform 1.0.0](https://github.com/BurntSushi/jiff)
+- [jiff-tzdb 1.0.0](https://github.com/BurntSushi/jiff)
 - [jiff 1.1.0](https://github.com/BurntSushi/jiff)
 - [memchr 2.8.4](https://github.com/BurntSushi/memchr)
 
