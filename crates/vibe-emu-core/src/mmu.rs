@@ -6,6 +6,7 @@ use crate::{
     ppu::Ppu,
     serial::Serial,
     timer::Timer,
+    watchpoints::hooks,
 };
 
 use crate::ppu::OamBugAccess;
@@ -266,15 +267,21 @@ impl std::fmt::Debug for Mmu {
 
 impl Mmu {
     #[inline(always)]
-    pub(crate) fn note_branch<const OBSERVE: bool>(&mut self, pc: u16, target: u16, dot: u64) {
-        if OBSERVE {
+    pub(crate) fn note_branch<const OBSERVE: u8>(&mut self, pc: u16, target: u16, dot: u64) {
+        if OBSERVE == hooks::ALL {
             self.watchpoints.jump(pc, target);
             self.observe(crate::debug::CpuEvent::Branch { dot, pc, target });
         }
     }
 
     pub(crate) fn observed(&self) -> bool {
-        self.observer.is_some() || self.trace_observer.is_some() || self.watchpoints.active()
+        self.requires_single_step() || self.watchpoints.checking_exceptions()
+    }
+
+    pub(crate) fn requires_single_step(&self) -> bool {
+        self.observer.is_some()
+            || self.trace_observer.is_some()
+            || self.watchpoints.address_watchpoints_active()
     }
 
     #[inline(always)]
@@ -310,14 +317,14 @@ impl Mmu {
     }
 
     #[inline(always)]
-    pub(crate) fn trace_read<const OBSERVE: bool>(
+    pub(crate) fn trace_read<const OBSERVE: u8>(
         &mut self,
         address: u16,
         access: OamBugAccess,
         dot: u64,
     ) -> u8 {
         let value = self.read_cpu_bus::<OBSERVE>(address, access);
-        if OBSERVE {
+        if OBSERVE == hooks::ALL {
             self.observe(crate::debug::CpuEvent::Bus {
                 dot,
                 pc: self.watchpoints.instruction_pc,
@@ -330,8 +337,8 @@ impl Mmu {
     }
 
     #[inline(always)]
-    pub(crate) fn trace_write<const OBSERVE: bool>(&mut self, address: u16, value: u8, dot: u64) {
-        if OBSERVE {
+    pub(crate) fn trace_write<const OBSERVE: u8>(&mut self, address: u16, value: u8, dot: u64) {
+        if OBSERVE == hooks::ALL {
             self.observe(crate::debug::CpuEvent::Bus {
                 dot,
                 pc: self.watchpoints.instruction_pc,
@@ -1320,32 +1327,38 @@ impl Mmu {
     #[cfg(test)]
     /// Read a byte from the memory map, subject to DMA blocking and bus-open rules.
     pub fn read_byte(&mut self, addr: u16) -> u8 {
-        self.read_cpu_bus::<true>(addr, OamBugAccess::Read)
+        self.read_cpu_bus::<{ hooks::ALL }>(addr, OamBugAccess::Read)
     }
 
     #[cfg(test)]
     /// Read while the CPU's 16-bit increment/decrement unit drives the address bus.
     pub(crate) fn read_byte_with_idu(&mut self, addr: u16) -> u8 {
-        self.read_cpu_bus::<true>(addr, OamBugAccess::ReadDuringIncDec)
+        self.read_cpu_bus::<{ hooks::ALL }>(addr, OamBugAccess::ReadDuringIncDec)
+    }
+
+    #[inline]
+    fn check_bus_exceptions<const OBSERVE: u8>(&self) -> bool {
+        OBSERVE == hooks::BUS || OBSERVE == hooks::ALL && self.watchpoints.checking_bus()
     }
 
     /// Finish direct memory reads and synchronized device accesses at
     /// the same bus boundary, before the CPU advances the next clock.
     #[inline]
-    fn finish_cpu_read<const OBSERVE: bool>(&mut self, addr: u16, value: u8) -> u8 {
+    fn finish_cpu_read<const OBSERVE: u8>(&mut self, addr: u16, value: u8) -> u8 {
         self.latch_cpu_bus(addr, value, false);
-        if OBSERVE {
+        if OBSERVE == hooks::ALL {
             self.watchpoints
                 .note_read(self.watchpoints.instruction_pc, addr, value);
-            if self.watchpoints.checking_exceptions() {
-                self.check_bus(addr, value, false);
-            }
+        }
+        // ROM reads can only trigger a bus exception under DMA.
+        if self.check_bus_exceptions::<OBSERVE>() && (addr >= 0x8000 || self.dma_cycles != 0) {
+            self.check_bus(addr, value, false);
         }
         value
     }
 
     #[inline]
-    fn read_cpu_bus<const OBSERVE: bool>(&mut self, addr: u16, access: OamBugAccess) -> u8 {
+    fn read_cpu_bus<const OBSERVE: u8>(&mut self, addr: u16, access: OamBugAccess) -> u8 {
         // Ordinary memory neither observes peripheral clocks nor changes bus
         // ownership. Keep it in this small dispatcher; device reads and ROM
         // overlays/conflicts retain the synchronized path below.
@@ -1366,7 +1379,7 @@ impl Mmu {
     }
 
     #[inline(never)]
-    fn read_byte_observed<const OBSERVE: bool>(&mut self, addr: u16, access: OamBugAccess) -> u8 {
+    fn read_byte_observed<const OBSERVE: u8>(&mut self, addr: u16, access: OamBugAccess) -> u8 {
         self.synchronize_ppu_access(addr);
         if (0xff04..=0xff07).contains(&addr) {
             self.synchronize_timer();
@@ -1406,18 +1419,18 @@ impl Mmu {
 
     #[cfg(test)]
     pub fn write_byte(&mut self, addr: u16, val: u8) {
-        self.write_cpu_bus::<true>(addr, val);
+        self.write_cpu_bus::<{ hooks::ALL }>(addr, val);
     }
 
-    fn write_cpu_bus<const OBSERVE: bool>(&mut self, addr: u16, val: u8) {
+    fn write_cpu_bus<const OBSERVE: u8>(&mut self, addr: u16, val: u8) {
         self.synchronize_ppu_access(addr);
         self.latch_cpu_bus(addr, val, true);
-        if OBSERVE {
+        if OBSERVE == hooks::ALL {
             self.watchpoints
                 .note_write(self.watchpoints.instruction_pc, addr, val);
-            if self.watchpoints.checking_exceptions() {
-                self.check_bus(addr, val, true);
-            }
+        }
+        if self.check_bus_exceptions::<OBSERVE>() {
+            self.check_bus(addr, val, true);
         }
         if self.dma_cycles > 0 {
             match self.oam_dma_access(addr) {

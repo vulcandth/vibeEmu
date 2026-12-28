@@ -113,6 +113,10 @@ impl GameBoy {
     /// or serial service point. The last instruction may overshoot even in CGB
     /// double speed. A zero budget leaves the machine untouched.
     ///
+    /// With [exception checks](Self::set_exception_watchpoints) enabled,
+    /// the CPU can still batch device clocks. It checks each instruction
+    /// and stops after the first matching step, including interrupt entry.
+    ///
     /// ```
     /// use vibe_emu_core::{Cartridge, GameBoy, Model, gameboy::RunStop};
     ///
@@ -135,9 +139,10 @@ impl GameBoy {
     /// started transfer can still return [`RunStop::Serial`], as can an SB
     /// write during a transfer. Resume with the remaining budget.
     ///
-    /// Attached devices, loopback, CPU and serial observers, watchpoints and
-    /// internally clocked bytes keep their usual service points. Hosts driving
-    /// a link should use [`Self::run_until_frame`] or [`Self::run_for_dots`].
+    /// Attached devices, loopback, CPU and serial observers, watchpoints
+    /// (including exceptions) and internally clocked bytes keep their usual
+    /// service points. Hosts driving a link should use
+    /// [`Self::run_until_frame`] or [`Self::run_for_dots`].
     ///
     /// ```
     /// use vibe_emu_core::{Cartridge, GameBoy, gameboy::RunStop};
@@ -240,7 +245,7 @@ impl GameBoy {
                         break RunStop::Breakpoint(*point);
                     }
                 }
-                if breaks.is_empty() && !self.mmu.observed() {
+                if breaks.is_empty() {
                     self.cpu.run_for_dots(
                         &mut self.mmu,
                         (budget - elapsed).min(u64::from(u16::MAX)) as u16,

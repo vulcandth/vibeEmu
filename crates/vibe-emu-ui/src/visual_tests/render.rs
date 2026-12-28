@@ -270,31 +270,63 @@ fn play_frame_preparation() {
 #[ignore = "manual desktop playback benchmark"]
 fn playback_throughput() {
     let period = Duration::from_secs_f64(1. / 60.);
-    for (name, workspace, speed, panel) in [
-        ("Play", Workspace::Play, Speed::Percent(100), None),
-        ("Play", Workspace::Play, Speed::Percent(1000), None),
-        ("Play", Workspace::Play, Speed::Unlimited, None),
+    let rom = std::env::var_os("VIBE_PERF_PLAYER_ROM")
+        .map(|path| std::fs::read(path).expect("read VIBE_PERF_PLAYER_ROM"));
+    for (name, workspace, speed, panel, exceptions) in [
+        ("Play", Workspace::Play, Speed::Percent(100), None, false),
+        ("Play", Workspace::Play, Speed::Percent(1000), None, false),
+        ("Play", Workspace::Play, Speed::Unlimited, None, false),
+        (
+            "All exceptions",
+            Workspace::Play,
+            Speed::Unlimited,
+            None,
+            true,
+        ),
         (
             "Memory",
             Workspace::Develop,
             Speed::Unlimited,
             Some(Panel::Memory),
+            false,
         ),
         (
             "Idle profiler",
             Workspace::Develop,
             Speed::Unlimited,
             Some(Panel::Profiler),
+            false,
         ),
         (
             "Events",
             Workspace::Develop,
             Speed::Unlimited,
             Some(Panel::Events),
+            false,
         ),
     ] {
+        // A local cartridge only needs the two Unlimited player cases.
+        if rom.is_some() && (workspace != Workspace::Play || speed != Speed::Unlimited) {
+            continue;
+        }
         let mut s = Desktop::new();
         s.app.ui_config.preferences.workspace = workspace;
+        if exceptions || rom.is_some() {
+            let mut gb = s.app.gb.lock().unwrap();
+            if let Some(bytes) = &rom {
+                // Never associate a benchmark with the player's save directory.
+                s.app.current_rom_path = Some(s._profile.path().join("benchmark.gbc"));
+                gb.load_cart(Cartridge::try_from_bytes(bytes.clone()).unwrap());
+            }
+            if exceptions {
+                s.app.ui_config.exceptions.enable_all();
+                s.app.ui_config.exceptions.install(&mut gb);
+            }
+            // Track writes from reset, then enter the same scene as normal play.
+            gb.reset();
+            assert_eq!(gb.inspect().tracking_ram_writes(), exceptions);
+            warm_up_player(&mut gb);
+        }
         if workspace == Workspace::Develop {
             s.size = desktop::DEVELOP;
         }
@@ -349,6 +381,10 @@ fn playback_throughput() {
         worker.join().unwrap();
         assert!(frames > 0 && fresh > 0);
         assert_eq!(s.app.fast_forward, speed.accelerated());
+        assert_eq!(
+            s.app.gb.lock().unwrap().inspect().tracking_ram_writes(),
+            exceptions
+        );
         if let Some(panel) = panel {
             assert!(s.app.inspection.listing.is_some());
             let snapshot = s.app.debugger_snapshot.as_ref().unwrap();

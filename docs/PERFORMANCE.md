@@ -2,9 +2,111 @@
 
 The [benchmark workflow](PERFORMANCE_WORKFLOW.md) describes the ROMs,
 gameplay inputs, build settings and signature checks. These measurements
-cover the core on Linux x86-64. **Console speed is unverified.**
+cover Windows and Linux on x86-64. **Console speed is unverified.**
 For the Windows player, frame counter and input measurements, see
 [desktop playback](screenshots/#measure-desktop-playback).
+
+## Debugger exceptions during playback
+
+Previously, selecting even one exception made the core advance each CPU
+step separately. Now the core selects the required checks when a bounded
+run starts. It can combine peripheral clocks between observable events.
+It checks opcodes and bus accesses at their normal points and reports the
+first hit after the step finishes, including any interrupt entry.
+
+The `LD B,B` marker, HALT bug and invalid opcode checks run inside the
+CPU decoder. Other checks inspect bus accesses or the value on the
+increment/decrement unit. Address watchpoints, pre-execution
+breakpoints and CPU or trace observers still use single steps. Attached
+links retain their polling requirements.
+
+We compared `d1541ee` and `1d1b177` on Windows 11, Core i5-9600K,
+rustc 1.98.1, thin LTO, one codegen unit. The
+[paired runs](benchmarks/2026-12-27-exceptions.json) use
+Polished Crystal 3.3.0 on CGB-E with 48 kHz stereo. Each row reports
+the median throughput for seven runs per build. We alternated which
+build ran first. Each run measured 1,800 frames after 300 warmup frames
+for the opening or 6,900 for the walk. The 11-rule configuration omits
+nonstandard mapper writes and 16-bit increments or decrements in
+`$FE00–$FEFF`.
+
+| Scene | Exception checks | Before (FPS) | After (FPS) | Speed ratio |
+| --- | --- | ---: | ---: | ---: |
+| Opening | 11 rules | 392 | 2,143 | 5.47× |
+| Walking indoors | 11 rules | 378 | 2,022 | 5.34× |
+| Opening | All 13 rules | 417 | 2,154 | 5.17× |
+| Opening | Invalid opcode only | 430 | 2,403 | 5.59× |
+
+The table measures emulation with audio generation. No rule fired.
+The video and stereo hashes, sample counts, elapsed dots and final PC
+matched across revisions and rule sets for each scene. For the cost of
+the checks themselves, separate pairs alternated between the optimized
+build with no checks and with 11 checks. Throughput fell **5.8%** in the
+opening and **5.1%** while walking. The extra decoder variants added
+about 77 KiB to the standalone Windows profiling executable.
+
+We also compared exception stops on 4,538 cached test ROMs. For each ROM,
+we ran up to 12 frame intervals with all rules and eight with the three
+CPU rules. We resumed after each hit and stopped on CPU faults. Both
+versions produced identical signatures for the stop details and timing,
+CPU registers, pictures and audio. On SGB and SGB2, Cloudrise triggered
+nine matching packet stops per model. This comparison checks for changes
+from the previous core.
+
+### Desktop player
+
+The [desktop test](PERFORMANCE_WORKFLOW.md#measure-desktop-playback)
+runs the emulation thread in Unlimited mode and polls the UI at 60 Hz.
+The table reports median emulated FPS in Polished Crystal. On the usual
+Windows scheduler, the new build delivered a median of 60 fresh pictures
+per second with all checks enabled.
+
+| Scheduling | Pairs | Exceptions | Before (FPS) | After (FPS) |
+| --- | ---: | --- | ---: | ---: |
+| Default | 7 | All 13 | 378.7 | 2,652.7 |
+| Default | 7 | Off | 2,790.5 | 2,585.0 |
+| Logical CPUs 2 and 3 | 10 | All 13 | 362.8 | 2,595.3 |
+| Logical CPUs 2 and 3 | 10 | Off | 2,621.0 | 2,520.2 |
+
+The test includes egui layout and tessellation. It uses no native window,
+audio device or GPU. Each run measures 180 polls, so the builds can reach
+different parts of the game. The frame counts also vary with host load.
+Use fixed frame budgets to compare the cost of checks.
+
+With all checks enabled, the median of seven Cloudrise pairs under default
+scheduling rose from 815 to 2,592 FPS in Unlimited mode. Normal play
+held 59.7 FPS in both builds. With checks off, median Unlimited throughput
+fell 8.6% in Play, 18.9% in Memory, 7.1% with the idle Profiler and 8.8%
+with the live Event Viewer. The ranges overlapped in every unchecked
+case. The raw results include these runs and a second set on CPUs 2 and 3.
+
+With checks off, a separate core test used 7,200 frames after 158 warmup
+frames and 11 pairs. With audio disabled, Polished Crystal gained 0.3%
+and Cloudrise lost 2.5%. With 48 kHz stereo, Cloudrise lost 1.2%.
+
+### Playback without exception checks
+
+Across the seven [control cases](PERFORMANCE_WORKFLOW.md#build-comparable-binaries),
+the geometric mean of the before/after median times was **1.016×**.
+The same ratio for whole-process CPU cycles was **1.014×**. Ratios over
+one favor the new build. We used Polished Crystal 3.3.0 in place of 3.2.3
+and excluded the synthetic window test from both means.
+
+Individual results varied with run length and scheduling. The table shows
+the change in median FPS. Longer runs used 3,600 frames for the test ROMs
+and 4,800 for Polished Crystal. The last column repeats the longer runs
+with the benchmark process restricted to logical CPU 2.
+
+| Checks off | Standard (7 pairs) | Longer (9 pairs) | Longer, fixed CPU (10 pairs) |
+| --- | ---: | ---: | ---: |
+| DMG Acid2 | −8.0% | −6.6% | −1.4% |
+| CPU Instrs | +4.3% | −4.0% | +9.2% |
+| Polished Crystal opening | −3.4% | −5.0% | −1.1% |
+
+The other standard cases were CGB Acid2 (−1.1%), Polished Crystal with
+audio disabled (+4.1%), wave channel (+5.2%) and CGB Acid Hell (+11.6%).
+The separate window test gained 7.5%. These figures apply to this Windows
+desktop and these workloads.
 
 ## Disconnected serial waits on TAS replays
 

@@ -65,7 +65,7 @@ fn memory_dispatch_preserves_full_bus_reads_and_observation_state() {
                 for addr in 0..=u16::MAX {
                     assert_eq!(
                         fast.read_byte(addr),
-                        reference.read_byte_observed::<true>(addr, OamBugAccess::Read),
+                        reference.read_byte_observed::<{ hooks::ALL }>(addr, OamBugAccess::Read),
                         "{model:?}, boot={boot}, DMA={dma_source:?}, address={addr:04x}"
                     );
                     assert_eq!(
