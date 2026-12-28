@@ -7,6 +7,7 @@ use vibe_emu_frontend::{machine::model_label, states::SlotInfo};
 pub(super) struct Preview {
     slot: Slot,
     image: egui::ColorImage,
+    thumbnail: std::sync::OnceLock<egui::TextureHandle>,
     texture: std::sync::OnceLock<egui::TextureHandle>,
 }
 
@@ -18,22 +19,53 @@ impl Preview {
         Self {
             slot,
             image: egui::ColorImage::new([w, h], pixels),
+            thumbnail: Default::default(),
             texture: Default::default(),
         }
     }
 
+    fn thumbnail(&self) -> egui::ColorImage {
+        // The game area is 160×144 even on SGB. Average each 4×4 block
+        // once. Sampling a 50×45 quad with NEAREST put some output pixels
+        // exactly between source texels, which differed across GPU backends.
+        let [w, h] = self.image.resolution();
+        let mut pixels = Vec::with_capacity(w * h / 16);
+        for y in 0..h / 4 {
+            for x in 0..w / 4 {
+                let (mut r, mut g, mut b) = (0u16, 0u16, 0u16);
+                for dy in 0..4 {
+                    let start = (y * 4 + dy) * w + x * 4;
+                    for p in &self.image.pixels()[start..start + 4] {
+                        r += u16::from(p.r());
+                        g += u16::from(p.g());
+                        b += u16::from(p.b());
+                    }
+                }
+                let mean = |v: u16| ((v + 8) / 16) as u8;
+                pixels.push(egui::Color32::from_rgb(mean(r), mean(g), mean(b)));
+            }
+        }
+        egui::ColorImage::new([w / 4, h / 4], pixels)
+    }
+
     fn show(&self, ui: &mut egui::Ui) {
-        let texture = self.texture.get_or_init(|| {
+        let small = self.thumbnail.get_or_init(|| {
             ui.ctx().load_texture(
-                format!("slot-{}", self.slot.label()),
-                self.image.clone(),
+                format!("slot-small-{}", self.slot.label()),
+                self.thumbnail(),
                 egui::TextureOptions::NEAREST,
             )
         });
-        ui.add(egui::Image::new(texture).fit_to_exact_size(egui::vec2(50., 45.)))
-            .on_hover_ui(|ui| {
-                ui.image(texture);
+        ui.image(small).on_hover_ui(|ui| {
+            let full = self.texture.get_or_init(|| {
+                ui.ctx().load_texture(
+                    format!("slot-{}", self.slot.label()),
+                    self.image.clone(),
+                    egui::TextureOptions::NEAREST,
+                )
             });
+            ui.image(full);
+        });
     }
 }
 
@@ -341,7 +373,7 @@ impl SlotButtons {
         let gap = ui.spacing().item_spacing.x;
         let buttons = self.load + self.save + gap * 2.;
         let narrow = ui.available_width() < buttons + if preview.is_some() { 336. } else { 122. };
-        let height = if preview.is_some() { 45. } else { 22. };
+        let height = if preview.is_some() { 36. } else { 22. };
         let mut request = None;
         let mut actions = |ui: &mut egui::Ui| {
             ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
@@ -487,6 +519,7 @@ mod tests {
         assert_eq!(reply.previews.len(), 1);
         assert_eq!(reply.previews[0].slot, Slot::Number(1));
         assert_eq!(reply.previews[0].image.resolution(), [160, 144]);
+        assert_eq!(reply.previews[0].thumbnail().resolution(), [40, 36]);
         let here = reply.rows.unwrap();
         assert!(here[0].available && here[0].description.contains("DMG-C"));
         assert!(!here[1].available && here[1].present);

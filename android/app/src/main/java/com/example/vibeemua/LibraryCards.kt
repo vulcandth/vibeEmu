@@ -76,7 +76,7 @@ internal fun FeaturedGame(
                             style = MaterialTheme.typography.labelSmall)
                         Text(name, Modifier.clickable(role = Role.Button, onClickLabel = label, onClick = play),
                             maxLines = 3, overflow = TextOverflow.Ellipsis, style = MaterialTheme.typography.headlineSmall)
-                        Text(if (demo) "Fly with the D-pad." else playedAt(game.lastPlayedMillis),
+                        Text(if (demo) "Press Start for Air Mail." else playedAt(game.lastPlayedMillis),
                             style = MaterialTheme.typography.bodyMedium, color = Color(0xFFC8D4E5))
                     }
                 }

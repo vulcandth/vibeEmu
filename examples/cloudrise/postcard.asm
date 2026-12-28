@@ -4,9 +4,7 @@
 DEF rSB EQU $ff01
 DEF rSC EQU $ff02
 
-; The last (hidden) sprite is zeroed at startup. Use its unused flag byte
-; to debounce A. The paper spans fixed RAM and the default second bank.
-DEF wMailHeld EQU wShadowOAM + 159
+; The paper spans fixed RAM and the default second bank.
 SECTION "Paper", WRAM0[$c100]
 wPaper: ds $f00
 SECTION "Paper end", WRAMX[$d000], BANK[1]
@@ -15,22 +13,10 @@ SECTION "Paper end", WRAMX[$d000], BANK[1]
 SECTION "Post office", ROM0[$1b00]
 PlayAndPost:
     call AnimateAndPlay
-    ld a, $10
-    ldh [rP1], a
-    ldh a, [rP1]
-    ldh a, [rP1]
-    ldh a, [rP1]
-    cpl
-    and 1
-    ld hl, wMailHeld
-    ld b, [hl]
-    ld [hl], a
-    ld a, $30
-    ldh [rP1], a
-    bit 0, b
-    ret nz
-    bit 0, [hl]
+    ld a, [wNewKeys]
+    bit 0, a
     ret z
+PrintMail:
     ld a, 15
     call EmptyPacket
     ret c
@@ -65,7 +51,12 @@ PlayAndPost:
     add LOW(wShadowOAM + 92)
     ld l, a
     ld h, HIGH(wShadowOAM)
+    ld a, [wMode]
+    cp Photo
     ld a, 151
+    jr z, .water
+    ld a, 114
+.water
     ld [hli], a
     ld a, e
     swap a
@@ -199,7 +190,7 @@ ComposePostcard:
     pop bc
     dec b
     jr nz, .group
-    ret
+    jp Endorse
 
 StampTile:
     ld b, 8

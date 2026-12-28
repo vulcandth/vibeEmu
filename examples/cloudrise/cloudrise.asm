@@ -1,6 +1,6 @@
 ; Cloudrise • an original DMG / CGB / Super Game Boy program for vibeEmu.
-; One background, two scrolling cloud layers, a wavy reflection and a
-; steerable balloon. No libraries, cartridge RAM, boot ROM or timer needed.
+; Run a balloon post route across the bay, or take a postcard home.
+; No libraries, cartridge RAM, boot ROM or timer needed.
 
 DEF rP1   EQU $FF00
 DEF rIF   EQU $FF0F
@@ -69,7 +69,7 @@ Start:
     ld [wX], a
     ld a, 38
     ld [wY], a
-    call LoadScene
+    call OpenPostOffice
     ld hl, TransferCode
     ld de, hTransfer
     ld bc, TransferCode.end - TransferCode
@@ -96,9 +96,9 @@ Flight:
     jr z, Flight
     xor a
     ld [wReady], a
-    call Steer
+    call Pilot
     call DrawBalloon
-    call PlayAndPost
+    call MailFrame
     jr Flight
 
 NewFrame:
@@ -106,7 +106,7 @@ NewFrame:
     push hl
     ld a, 23
     ldh [rLYC], a
-    call hTransfer
+    call PresentBay
     ld hl, wFrame
     inc [hl]
     ld a, [hl]
@@ -150,8 +150,8 @@ ScrollLayer:
     ld b, a
     add 2
     ldh [rLYC], a
-    call Ripple
-    jr .wait
+    ldh a, [hVisible]
+    jp Waterline
 .set
     ld c, a
     ld a, b
@@ -412,6 +412,7 @@ wStep:      ds 1
 
 SECTION "DMA", HRAM[$FF80]
 hTransfer: ds TransferCode.end - TransferCode
+hVisible:  ds 1
 
 ; Write the artwork as horizontal strips, one row per string. Slice columns
 ; into Game Boy 2bpp tiles at assembly time. Sprites use 16 rows, BG uses 8.
@@ -433,3 +434,6 @@ INCLUDE "music.asm"
 INCLUDE "adapter.asm"
 INCLUDE "border.asm"
 INCLUDE "postcard.asm"
+INCLUDE "lettering.asm"
+INCLUDE "airmail.asm"
+INCLUDE "harbor.asm"

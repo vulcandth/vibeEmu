@@ -17,6 +17,7 @@ internal data class LibraryGame(
     val hasBackup: Boolean,
     val hasSession: Boolean = false,
     val hasStates: Boolean = false,
+    val currentDemo: Boolean = false,
 )
 
 internal enum class LibraryOrder(val title: String) {
@@ -139,7 +140,8 @@ internal class LibraryModel(application: Application) : AndroidViewModel(applica
 
     private fun entries() = repository.list().map { game ->
         LibraryGame(game, repository.savFile(game.id).isFile, repository.backupFile(game.id).isFile,
-            repository.lastSession(game.id).present, repository.stateDirectory(game.id).isDirectory)
+            repository.lastSession(game.id).present, repository.stateDirectory(game.id).isDirectory,
+            currentDemo = repository.isCurrentDemo(game))
     }
 
     private fun update(notice: String? = null, change: GameInstancesRepository.() -> Unit = {}) = work {

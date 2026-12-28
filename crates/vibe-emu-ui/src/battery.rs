@@ -30,9 +30,19 @@ fn read(path: &Path) -> io::Result<Option<Vec<u8>>> {
     Ok(Some(bytes))
 }
 
+struct DirectoryLock(File);
+
+impl Drop for DirectoryLock {
+    fn drop(&mut self) {
+        // A fork or duplicated descriptor may outlive this guard on Unix.
+        // End the transaction here, without waiting for the last close.
+        let _ = self.0.unlock();
+    }
+}
+
 // Lock a stable sibling, not the inode replaced by the atomic rename. An OS lock
 // is released on process exit. Never unlink the lock while a peer can open it.
-fn lock_directory(path: &Path) -> io::Result<File> {
+fn lock_directory(path: &Path) -> io::Result<DirectoryLock> {
     let lock = OpenOptions::new()
         .create(true)
         .truncate(false)
@@ -44,7 +54,7 @@ fn lock_directory(path: &Path) -> io::Result<File> {
         }
         std::fs::TryLockError::Error(e) => e,
     })?;
-    Ok(lock)
+    Ok(DirectoryLock(lock))
 }
 
 #[derive(Clone)]

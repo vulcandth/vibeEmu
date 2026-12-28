@@ -86,7 +86,8 @@ short pane.
 
 The examples below use the [demo ROM](../examples/cloudrise/). Open
 `Cloudrise.gb` with `Cloudrise.sym` beside it, or run this from the
-workspace root. Wait for the balloon to appear before recording.
+workspace root. Press **B** on the title screen to enter free flight before
+recording. The water and timing examples below use that mode.
 
 ```sh
 cargo run --release -p vibe-emu-ui -- examples/cloudrise/Cloudrise.gb --model cgb
@@ -293,7 +294,7 @@ Choose **Show wave RAM** on Wave to inspect the instrument data.
    at 80 dots per call. That’s 2,000 dots out of 70,224.
 3. Select `Ripple` and choose **Inspect routine**. The 11 instructions
    include a return at `00:024A`. In **Callers**, the call from
-   `ScrollLayer.water+$5` accounts for all 25 entries. **Callees** is
+   `Waterline.shore` accounts for all 25 entries. **Callees** is
    empty because Ripple makes no calls. Select **Back**.
 4. Open **Call tree** to see where those calls came from. Use **Callers**
    for individual call sites and **Instructions** for execution counts and

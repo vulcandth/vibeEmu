@@ -7,6 +7,7 @@ use eframe::App;
 use egui::{Event, Pos2, Rect, Vec2, vec2};
 use vibe_emu_frontend::Theme;
 
+mod airmail;
 mod baseline;
 mod commands;
 mod inspections;
@@ -34,6 +35,17 @@ fn cloudrise(mode: EmulationMode) -> (Box<GameBoy>, LoadConfig) {
     let bytes = include_bytes!("../../../examples/cloudrise/Cloudrise.gb");
     let mut gb = create_machine(Some(Cartridge::from_bytes(bytes.to_vec())), &config).unwrap();
     warm_up_player(&mut gb);
+    // B enters free flight. Keep the debugger's water and timing examples
+    // independent of the Air Mail title card and its window interrupt.
+    gb.set_buttons(
+        Player::One,
+        Buttons::default().with(vibe_emu_core::gameboy::Button::B, true),
+    );
+    run_headless_frame(&mut gb).unwrap();
+    gb.set_buttons(Player::One, Buttons::default());
+    for _ in 0..2 {
+        run_headless_frame(&mut gb).unwrap();
+    }
     (gb, config)
 }
 

@@ -107,9 +107,23 @@ class GameInstancesRepository(
         }
     }
 
+    // Existing copies can have save states bound to the old ROM. Never replace
+    // one in place when an update ships a new game, even if the title matches.
+    internal fun isCurrentDemo(game: GameInstance): Boolean {
+        if (!game.demo) return false
+        val rom = romFile(game.id)
+        if (!rom.isFile) return false
+        val bundled = context.openDemo().use { it.readBytes() }
+        return rom.length() == bundled.size.toLong() && rom.readBytes().contentEquals(bundled)
+    }
+
     fun demo(): GameInstance = synchronized(lock) {
-        list().firstOrNull { it.demo } ?: add(
-            GameInstance(nickname = "Cloudrise", romDisplayName = DEMO_ROM, demo = true),
+        val copies = list().filter { it.demo }
+        copies.firstOrNull(::isCurrentDemo) ?: add(
+            GameInstance(
+                nickname = if (copies.isEmpty()) "Cloudrise" else "Cloudrise · Air Mail",
+                romDisplayName = DEMO_ROM, demo = true,
+            ),
         ) { context.openDemo() }
     }
 
