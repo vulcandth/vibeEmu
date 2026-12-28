@@ -31,6 +31,7 @@ fn formats_preserve_leading_zeroes_and_compare_digits() {
         ("0f0-00b-afe", "0F0-00B-AFE", 0x4000, 15, Some(0x11), None),
         ("AAFFF8E0A", "AAF-FF8-E0A", 0x7fff, 170, Some(0), None),
         ("010238cd", "010238CD", 0xcd38, 2, None, None),
+        ("97aa23c1", "97AA23C1", 0xc123, 0xaa, None, Some(0)),
         ("91003fd0", "91003FD0", 0xd03f, 0, None, Some(1)),
         ("90013fd0", "90013FD0", 0xd03f, 1, None, Some(1)),
         ("8f34ffbf", "8F34FFBF", 0xbfff, 0x34, None, Some(15)),
@@ -43,6 +44,34 @@ fn formats_preserve_leading_zeroes_and_compare_digits() {
         );
         assert_eq!(normalized.parse::<CheatCode>(), Ok(code));
     }
+}
+
+#[test]
+fn formatting_reports_incomplete_output_including_the_compare_suffix() {
+    use std::io::Write;
+
+    for text in ["001-00F", "0F0-00B-AFE", "91003FD0"] {
+        let code: CheatCode = text.parse().unwrap();
+        for capacity in 0..=text.len() {
+            let mut output = [0; 11];
+            let result = write!(&mut output[..capacity], "{code}");
+            assert_eq!(result.is_ok(), capacity == text.len());
+            assert_eq!(&output[..capacity], &text.as_bytes()[..capacity]);
+        }
+    }
+}
+
+#[test]
+fn misplaced_genie_separators_are_distinct_from_bad_digits() {
+    for input in ["0F0000B-AFE", "0F0-00B0AFE"] {
+        let error = input.parse::<CheatCode>().unwrap_err();
+        assert_eq!(
+            error.to_string(),
+            "Use groups of three digits for Game Genie."
+        );
+    }
+    let error = "0F0-00B-AFG".parse::<CheatCode>().unwrap_err();
+    assert_eq!(error.to_string(), "Use hexadecimal digits 0–9 and A–F.");
 }
 
 #[test]
@@ -132,6 +161,21 @@ fn original_byte_and_cpu_window_select_the_last_matching_rule() {
 }
 
 #[test]
+fn empty_slot_does_not_defer_a_one_frame_write_to_the_next_game() {
+    let mut gb = GameBoy::default();
+    gb.mmu.write_byte(0xff40, 0x91);
+    assert!(gb.mmu.ppu.lcd_enabled());
+    assert!(gb.cartridge().is_none());
+    gb.set_cheats_with_limits(&[("01AA23C1".parse().unwrap(), NonZeroU32::new(1))]);
+    gb.mmu.apply_vblank_cheats();
+    assert_eq!(gb.cheat_frames_elapsed(), 0);
+    gb.load_cart(Cartridge::from_bytes(vec![0; 0x8000]));
+    gb.mmu.write_byte(0xc123, 0x42);
+    gb.mmu.apply_vblank_cheats();
+    assert_eq!(gb.inspect().peek(0xc123), 0x42);
+}
+
+#[test]
 fn boot_rom_wins_and_cartridge_replacement_clears_rules() {
     let mut gb = GameBoy::default();
     enable(&mut gb, &["AA0-00F"]);
@@ -178,6 +222,17 @@ fn snapshot_contains_ram_but_never_installs_cheats_or_changes_the_list() {
 }
 
 #[test]
+#[should_panic(expected = "validated GameShark address")]
+fn invalid_internal_rule_cannot_reach_an_io_register() {
+    let mut gb = game();
+    // A parser regression must never turn a RAM write into a write to LCDC.
+    let mut code: CheatCode = "010000C0".parse().unwrap();
+    code.address = 0xff40;
+    gb.set_cheats(&[code]);
+    gb.mmu.apply_vblank_cheats();
+}
+
+#[test]
 fn shark_writes_once_per_vblank_without_an_interrupt_or_a_frame_consumer() {
     let mut gb = game();
     gb.mmu.ie_reg = 0;
@@ -200,6 +255,20 @@ fn shark_writes_once_per_vblank_without_an_interrupt_or_a_frame_consumer() {
     gb.edit().write(0xff40, 0x91).unwrap();
     gb.run_until_frame(80000);
     assert_eq!(gb.inspect().peek(0xc002), 9);
+}
+
+#[test]
+fn one_frame_shark_write_leaves_the_game_in_control_on_the_next_frame() {
+    let mut gb = game();
+    gb.edit().write(0xd86d, 0x30).unwrap();
+    gb.set_cheats_with_limits(&[("01596DD8".parse().unwrap(), NonZeroU32::new(1))]);
+    assert_eq!(gb.inspect().peek(0xd86d), 0x30);
+    assert_eq!(gb.run_until_frame(80_000).frames, 1);
+    assert_eq!(gb.inspect().peek(0xd86d), 0x59);
+    gb.edit().write(0xd86d, 0x58).unwrap();
+    assert_eq!(gb.run_until_frame(80_000).frames, 1);
+    assert_eq!(gb.inspect().peek(0xd86d), 0x58);
+    assert_eq!(gb.cheat_frames_elapsed(), 1);
 }
 
 #[test]
