@@ -46,6 +46,22 @@ impl Player {
     }
 }
 
+#[cfg(unix)]
+#[test]
+fn a_duplicated_descriptor_does_not_extend_the_save_transaction() {
+    let dir = tempfile::tempdir().unwrap();
+    let path = dir.path().join("shared.sav");
+    let guard = lock_directory(&path).unwrap();
+    let copy = guard.0.try_clone().unwrap();
+    assert!(lock_directory(&path).is_err());
+    drop(guard);
+    let next = lock_directory(&path).unwrap();
+    drop(copy);
+    assert!(lock_directory(&path).is_err());
+    drop(next);
+    assert!(lock_directory(&path).is_ok());
+}
+
 #[test]
 fn unchanged_or_conflicting_windows_never_replace_a_newer_save() {
     let dir = tempfile::tempdir().unwrap();
@@ -59,12 +75,8 @@ fn unchanged_or_conflicting_windows_never_replace_a_newer_save() {
     b.save().unwrap();
     assert_eq!(fs::read(&sav).unwrap(), a.bytes());
     b.edit(3);
-    assert!(
-        b.save()
-            .unwrap_err()
-            .to_string()
-            .contains("changed outside")
-    );
+    let error = b.save().unwrap_err();
+    assert!(error.to_string().contains("changed outside"), "{error:?}");
     assert_eq!(fs::read(&sav).unwrap(), a.bytes());
     let copy = dir.path().join("second.sav");
     {
