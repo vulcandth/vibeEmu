@@ -60,17 +60,17 @@ fn sound_links_select_complete_ranges_and_reuse_the_existing_recording() {
         s.click_button(point, egui::PointerButton::Secondary);
     };
     open(&mut s, "Wave");
-    s.click("Show wave RAM");
+    s.click("Show Wave RAM");
     assert_eq!(s.app.memory.selection.bounds(), (0xff30, 0xff3f));
     open(&mut s, "Pulse 2");
-    s.click("Show registers in Memory");
+    s.click("Show Registers in Memory");
     assert_eq!(s.app.memory.selection.bounds(), (0xff16, 0xff19));
     open(&mut s, "Noise");
-    s.click("Watch writes…");
+    s.click("Watch Writes…");
     s.label("FF20-FF23");
     assert!(s.app.watchpoints.points().is_empty());
     open(&mut s, "Pulse 1");
-    s.click("Filter writes in Event Viewer");
+    s.click("Filter Writes in Event Viewer");
     s.label("FF10-FF14");
     s.label("Clear filter");
 }
@@ -121,7 +121,7 @@ fn a_watchpoint_installed_in_the_editor_stops_at_the_responsible_instruction() {
     let status = s.app.debugger_status();
     let menu = |s: &mut Desktop| s.click_button(s.label(&status), egui::PointerButton::Secondary);
     menu(&mut s);
-    s.click("Disable this watchpoint");
+    s.click("Disable This Watchpoint");
     let points = s.app.watchpoints.points();
     assert!(!points[0].enabled && points[1].enabled);
     assert!(s.app.paused);
@@ -129,12 +129,12 @@ fn a_watchpoint_installed_in_the_editor_stops_at_the_responsible_instruction() {
     let run_frame = || s.app.gb.lock().unwrap().run_until_frame(140_448).stop;
     assert_eq!(run_frame(), RunStop::Frame);
     menu(&mut s);
-    s.click("Enable this watchpoint");
+    s.click("Enable This Watchpoint");
     assert!(s.app.watchpoints.get(hit.id).unwrap().enabled);
     s.app.inspect_panel(&s.ctx, Panel::Memory);
     s.settle();
     menu(&mut s);
-    s.click("Edit watchpoint…");
+    s.click("Edit Watchpoint…");
     assert_eq!(s.app.develop_layout.maximized, Some(Panel::Watchpoints));
     s.click("Delete");
     let remaining = s.app.watchpoints.points();
@@ -199,7 +199,7 @@ fn dragging_a_tool_rearranges_the_workspace_and_survives_restoration() {
     screen.stop(DebuggerPauseReason::Manual);
     screen.settle();
     let start = screen.label("Video");
-    let target = screen.label("Game preview");
+    let target = screen.label("Game Preview");
     screen.drag(start, target, 24);
     let layout = &mut screen.app.develop_layout;
     let video = layout.dock.find_tab(&Panel::Video).unwrap();
@@ -232,7 +232,7 @@ fn a_running_listing_holds_its_instruction_image_while_graphics_and_registers_ad
         s.stop(DebuggerPauseReason::Manual);
         s.settle();
         let frozen = s.app.debugger_snapshot.clone().unwrap();
-        s.key(egui::Key::F9);
+        s.toggle_pause();
         s.single_line("Running · Listing frozen");
         s.single_line("Pause");
         let viewer = s.view;
@@ -256,7 +256,7 @@ fn a_running_listing_holds_its_instruction_image_while_graphics_and_registers_ad
             &frozen
         ));
         assert!(!s.app.action_enabled(Action::StepInto));
-        s.key(egui::Key::F9);
+        s.toggle_pause();
         s.app.refresh_inspectors(&s.ctx);
         s.settle();
         assert!(s.app.paused);
@@ -545,6 +545,26 @@ fn debugger_links_keep_the_combined_window_and_select_invalid_input() {
 }
 
 #[test]
+fn resetting_the_dot_counter_leaves_both_buttons_in_place() {
+    let mut s = Desktop::new();
+    s.stop(DebuggerPauseReason::Manual);
+    s.view = View::Tool(Panel::Registers);
+    s.size = vec2(242., 480.);
+    s.settle();
+    let reset = s.label("Reset Counter");
+    let total = s.label("Show Total");
+    let before = s.app.debugger_snapshot.as_ref().unwrap().cpu.dots;
+    s.single_line(&format!("Total {before} dots"));
+    s.click_at(reset);
+    s.single_line("Elapsed 0 dots");
+    assert_eq!(s.label("Reset Counter"), reset);
+    assert_eq!(s.label("Show Total"), total);
+    s.click_at(total);
+    s.single_line(&format!("Total {before} dots"));
+    assert_eq!(s.label("Reset Counter"), reset);
+}
+
+#[test]
 fn hiding_disassembly_columns_compacts_each_row_without_changing_its_address() {
     use egui::Key;
     let mut s = Desktop::new();
@@ -565,11 +585,11 @@ fn hiding_disassembly_columns_compacts_each_row_without_changing_its_address() {
     s.single_line(complete);
     let cursor = s.app.debugger_state.cursor().unwrap();
     s.click("Columns");
-    s.click("Bank prefix");
+    s.click("Bank Prefix");
     s.single_line("> 0040  C3 CE 01  jp NewFrame");
     s.click("Address");
     s.single_line("> C3 CE 01  jp NewFrame");
-    s.click("Instruction bytes");
+    s.click("Instruction Bytes");
     s.single_line("> jp NewFrame");
     s.key(Key::Escape);
     let saved = ui_config::load_from_file(&s.app.ui_config_path);
@@ -587,14 +607,14 @@ fn hiding_disassembly_columns_compacts_each_row_without_changing_its_address() {
     s.key(Key::ArrowLeft);
 
     // A different viewport can change the same preferences during play.
-    s.key(Key::F9);
+    s.toggle_pause();
     s.view = View::Tool(Panel::Disassembly);
     s.settle();
     s.single_line("> jp NewFrame");
     s.click("Columns");
     s.click("Address");
     s.single_line("> 0040  jp NewFrame");
-    s.click("Show all");
+    s.click("Show All");
     s.key(Key::Escape);
     s.single_line(complete);
     assert_eq!(s.app.ui_config.disassembly_columns, Default::default());
@@ -621,7 +641,7 @@ fn value_hints_and_developer_defaults_apply_to_every_listing() {
     };
     assert!(hints(&s));
     s.click("Columns");
-    s.click("Value hints");
+    s.click("Value Hints");
     s.key(egui::Key::Escape);
     assert!(!hints(&s));
     s.app.options_tab = OptionsTab::Developer;
@@ -652,10 +672,10 @@ fn disassembly_columns_fit_the_compact_toolbar() {
             s.click("Columns");
             for item in [
                 "Address",
-                "Bank prefix",
-                "Instruction bytes",
-                "Value hints",
-                "Show all",
+                "Bank Prefix",
+                "Instruction Bytes",
+                "Value Hints",
+                "Show All",
             ] {
                 s.single_line(item);
             }
@@ -766,7 +786,7 @@ fn a_stop_respects_memory_focus_chosen_during_a_run() {
     s.shortcut(Modifiers::COMMAND, Key::G);
     s.pass(vec![Event::Text("VBlank".into())]);
     s.key(Key::Enter);
-    s.key(Key::F9);
+    s.toggle_pause();
     assert!(!s.app.paused);
     let y = s.label("WR00:C000").y;
     s.click_at(s.label_in_row("2A", Some(y)));
@@ -816,7 +836,7 @@ fn select_copy_and_mark_memory_ranges_without_writing_the_rom() {
     let first = s.label_in_row("00", Some(s.label("RO00:0100").y));
     s.click_button(first, egui::PointerButton::Secondary);
     assert_eq!(s.app.memory.selection.bounds(), (0x100, 0x101));
-    s.click("Mark as data");
+    s.click("Mark as Data");
     assert!(!egui::Popup::is_any_open(&s.ctx));
     assert_eq!(s.app.memory.selection.bounds(), (0x100, 0x101));
     assert!(s.app.debugger_state.is_data(&snapshot, 0x100));
@@ -825,7 +845,7 @@ fn select_copy_and_mark_memory_ranges_without_writing_the_rom() {
     assert_eq!(s.app.gb.lock().unwrap().inspect().peek(0x101), original);
     let first = s.label_in_row("00", Some(s.label("RO00:0100").y));
     s.click_button(first, egui::PointerButton::Secondary);
-    s.click("Clear data mark");
+    s.click("Clear Data Mark");
     assert!(!s.app.debugger_state.is_data(&snapshot, 0x100));
     s.click("Watch…");
     s.click("Add");
@@ -942,7 +962,7 @@ fn tab_commands_move_the_same_panel_across_groups() {
     s.settle();
     let menu = |s: &mut Desktop| s.click_button(s.label("Video"), egui::PointerButton::Secondary);
     menu(&mut s);
-    s.click("Move tab left");
+    s.click("Move Tab Left");
     assert_eq!(
         s.app
             .develop_layout
@@ -954,15 +974,15 @@ fn tab_commands_move_the_same_panel_across_groups() {
         2
     );
     menu(&mut s);
-    s.click("Group with");
-    let popup = s.menu_frame("Group with");
+    s.click("Group With");
+    let popup = s.menu_frame("Group With");
     let item = s
         .output
         .shapes
         .iter()
         .find_map(|shape| {
             if let egui::Shape::Text(text) = &shape.shape
-                && text.galley.text() == "Game preview"
+                && text.galley.text() == "Game Preview"
                 && text.pos.y > 200.0
             {
                 Some(text.visual_bounding_rect())
@@ -979,7 +999,7 @@ fn tab_commands_move_the_same_panel_across_groups() {
         dock.find_tab(&Panel::Game).unwrap().node_path()
     );
     menu(&mut s);
-    s.click("Split below");
+    s.click("Split Below");
     let dock = &s.app.develop_layout.dock;
     assert_eq!(dock.iter_leaves().count(), 5);
     assert_eq!(dock.iter_all_tabs().count(), Panel::ALL.len());

@@ -144,12 +144,9 @@ impl VibeEmuApp {
         self.inspection = Default::default();
     }
 
-    fn wait_for_inspection(&self, ui: &mut egui::Ui) {
+    pub(super) fn wait_for_inspection(&self, ui: &egui::Ui) {
         if self.current_rom_path.is_some() {
-            ui.weak("Waiting for the next sample…");
             ui.ctx().request_repaint_after(FRAME_TIME);
-        } else {
-            ui.label("Open a ROM to inspect the machine.");
         }
     }
 
@@ -190,7 +187,13 @@ impl VibeEmuApp {
             ui.text_style_height(&egui::TextStyle::Body) + spacing
         };
         let available = ui.available_height() - footer;
-        let memory_height = (available * 0.35).clamp(120.0, 280.0);
+        // At minimum size reserve the register rows, dot counter and
+        // breakpoint field before distributing extra height to memory.
+        let controls = 6. * ui.text_style_height(&egui::TextStyle::Monospace).max(18.)
+            + 6. * ui.spacing().interact_size.y;
+        let memory_height = (available * 0.35)
+            .min(available - controls - 2.0 * spacing - 6.0)
+            .clamp(90.0, 280.0);
         let separator = ui.spacing().item_spacing.x;
         let top_height = (available - memory_height - 2.0 * spacing - 6.0).max(80.0);
         let (top, _) = ui.allocate_exact_size(
@@ -408,8 +411,13 @@ impl VibeEmuApp {
 
     pub(super) fn draw_detached_tool(&mut self, ui: &mut egui::Ui, mut panel: Panel) {
         let ctx = ui.ctx().clone();
+        let player = panel == Panel::Game && ctx.viewport_id() != egui::ViewportId::ROOT;
+        if player {
+            self.handle_file_drop(&ctx);
+            self.draw_drop_target(ui);
+        }
         if ctx.input(|i| i.focused) {
-            if panel == Panel::Game && ctx.viewport_id() != egui::ViewportId::ROOT {
+            if player {
                 self.handle_player_input(&ctx);
             } else {
                 self.handle_shortcuts(&ctx);

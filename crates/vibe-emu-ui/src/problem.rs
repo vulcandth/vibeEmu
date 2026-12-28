@@ -95,7 +95,7 @@ impl VibeEmuApp {
                     {
                         ui.label(path.file_name().unwrap_or_default().to_string_lossy());
                     }
-                    ui.label(problem.detail());
+                    ui.add(egui::Label::new(problem.detail()).selectable(true));
                 });
             if matches!(problem, Problem::Battery { .. }) {
                 save_copy = ui

@@ -124,9 +124,7 @@ impl VibeEmuApp {
 
     pub(super) fn draw_memory_viewer(&mut self, ui: &mut egui::Ui, snapshot: &UiSnapshot) {
         let Some(mem) = snapshot.debugger.mem_image.as_ref() else {
-            ui.weak("Waiting for memory…");
-            ui.ctx().request_repaint_after(FRAME_TIME);
-            return;
+            return self.wait_for_inspection(ui);
         };
         let focus_id = ui.make_persistent_id("memory-bytes");
         if self.paused {
@@ -287,29 +285,29 @@ impl VibeEmuApp {
         mem: &[u8],
         addr: u16,
     ) {
-        if ui.button("Copy address").clicked() {
+        if ui.button("Copy Address").clicked() {
             ui.ctx().copy_text(format!("${addr:04X}"));
         }
         let (start, end) = self.memory.selection.bounds();
         if ui
             .button(if start == end {
-                "Copy byte"
+                "Copy Byte"
             } else {
-                "Copy bytes"
+                "Copy Bytes"
             })
             .clicked()
         {
             self.memory.selection.copy(ui.ctx(), mem);
         }
-        if ui.button("Copy as text").clicked() {
+        if ui.button("Copy as Text").clicked() {
             ui.ctx().copy_text(ascii(self.memory.selection.bytes(mem)));
         }
         if self.paused && snapshot.rom_range_bank(start, end).is_some() {
             let marked = (start..=end).all(|a| self.debugger_state.is_data(snapshot, a));
             let label = if marked {
-                "Clear data mark"
+                "Clear Data Mark"
             } else {
-                "Mark as data"
+                "Mark as Data"
             };
             if ui
                 .button(label)
@@ -321,10 +319,10 @@ impl VibeEmuApp {
                 self.debugger_state.mark_data(snapshot, start, end, !marked);
             }
         }
-        if ui.button("Watch writes…").clicked() {
+        if ui.button("Watch Writes…").clicked() {
             self.prepare_watchpoint(start..=end, true);
         }
-        if ui.button("Disassemble here").clicked() {
+        if ui.button("Disassemble Here").clicked() {
             self.show_code(
                 ui.ctx(),
                 BreakpointSpec {
@@ -397,6 +395,9 @@ impl VibeEmuApp {
 
         let mut scroll_area = egui::ScrollArea::both()
             .id_salt("mem_viewer_scroll")
+            // Leave space for the debugger footer and Find bar even in a
+            // compact window with both scrollbars visible.
+            .min_scrolled_height(row_height_with_spacing)
             .auto_shrink([false, false]);
 
         // Set scroll offset using the same row height that show_rows uses internally

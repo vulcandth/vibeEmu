@@ -412,10 +412,8 @@ impl Panel {
         if let Some(message) = self.account.warning {
             ui.colored_label(ui.visuals().warn_fg_color, message);
         }
-        if phase == Phase::SignedOut && !self.in_game {
-            ui.label("Open a game to load its achievements.");
-        } else if !waiting
-            && matches!(phase, Phase::Failed | Phase::SignedOut)
+        if !waiting
+            && (phase == Phase::Failed || (phase == Phase::SignedOut && self.in_game))
             && ui.button("Retry").clicked()
         {
             if self.account.token.is_some() {
@@ -470,7 +468,7 @@ impl Panel {
             ui.end_row();
         });
         if !self.progress.message.is_empty() {
-            ui.colored_label(ui.visuals().error_fg_color, &self.progress.message);
+            crate::desktop::error(ui, &self.progress.message);
         }
         ui.add_space(4.0);
         if let Some(message) = self.account.warning {

@@ -2,7 +2,9 @@
 use super::{Icon, egui, popup};
 
 pub fn context_menu(response: &egui::Response, content: impl FnOnce(&mut egui::Ui)) {
-    response.context_menu(|ui| popup_body(ui, content));
+    egui::Popup::context_menu(response)
+        .style(popup)
+        .show(|ui| popup_body(ui, content));
 }
 
 pub fn menu_button(
@@ -10,11 +12,14 @@ pub fn menu_button(
     title: &str,
     content: impl FnOnce(&mut egui::Ui),
 ) -> egui::Response {
-    ui.menu_button(title, |ui| popup_body(ui, content)).response
+    use egui::containers::menu::{MenuButton, MenuConfig};
+    MenuButton::new(title)
+        .config(MenuConfig::new().style(popup))
+        .ui(ui, |ui| popup_body(ui, content))
+        .0
 }
 
 fn popup_body(ui: &mut egui::Ui, content: impl FnOnce(&mut egui::Ui)) {
-    popup(ui.style_mut());
     let room = ui.ctx().content_rect().size() - egui::Vec2::splat(12.0);
     scroll(ui, room, content);
 }
@@ -147,7 +152,7 @@ pub fn bar_item(
     }
     let bounds = ui.ctx().content_rect();
     let room = egui::vec2(bounds.width(), bounds.bottom() - response.rect.bottom())
-        - egui::Frame::menu(ui.style()).total_margin().sum();
+        - super::menu_frame(ui).total_margin().sum();
     Popup::menu(&response).id(id).style(popup).show(|ui| {
         ui.data_mut(|data| data.insert_temp(bar, id));
         if !ui.is_sizing_pass()
@@ -245,10 +250,15 @@ fn cascade(
         .read_response(root)
         .map_or(response.rect, |r| r.rect);
     let screen = ui.ctx().content_rect();
+    // SubMenu offsets its anchor by the parent frame, even if the parent
+    // uses egui's default style. Only the child uses our compact menu inset.
     let margin = egui::Frame::menu(ui.style()).total_margin().sum();
-    let gap = menu::MenuConfig::find(ui).submenu_gap;
+    let config = menu::MenuConfig::find(ui).style(popup);
     let side_room = (parent.left() - screen.left()).max(screen.right() - parent.right());
-    let room = egui::vec2(side_room - gap - 1.0, screen.bottom() - parent.top()) - margin;
+    let room = egui::vec2(
+        side_room - config.submenu_gap - 1.0,
+        screen.bottom() - parent.top(),
+    ) - super::menu_frame(ui).total_margin().sum();
 
     // Start level with the invoking row when possible. Slide the popup up
     // before introducing a scrollbar, keeping the menu bar accessible.
@@ -263,8 +273,7 @@ fn cascade(
     // SubMenu adds half the frame on every side of the anchor.
     anchor.interact_rect.min = egui::pos2(parent.left(), top) + margin * 0.5;
     anchor.interact_rect.max.x = parent.right() - margin.x * 0.5;
-    SubMenu::new().show(ui, &anchor, |ui| {
-        popup(ui.style_mut());
+    SubMenu::new().config(config).show(ui, &anchor, |ui| {
         scroll(ui, room, content);
     });
     response

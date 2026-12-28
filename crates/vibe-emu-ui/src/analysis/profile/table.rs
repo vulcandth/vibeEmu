@@ -239,12 +239,12 @@ impl Table<'_> {
         }
         let mut action = row.node.filter(|_| toggle).map(TableAction::Toggle);
         desktop::menu::context_menu(&response, |ui| {
-            if self.inspect && ui.button("Inspect routine").clicked() {
+            if self.inspect && ui.button("Inspect Routine").clicked() {
                 action = Some(TableAction::Inspect(row.key()));
             }
             address_menu(ui, row.pc, self.debugger, intent);
             if let Some(caller) = row.caller
-                && ui.button("Go to call site").clicked()
+                && ui.button("Go to Call Site").clicked()
             {
                 *intent = Some(Intent::Code(caller));
             }

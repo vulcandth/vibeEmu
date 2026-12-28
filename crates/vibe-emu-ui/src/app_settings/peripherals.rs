@@ -20,7 +20,7 @@ fn address_menu(ui: &mut egui::Ui) {
     // Only query on demand. Keep the list stable while the menu is open.
     let id = ui.make_persistent_id("host_addresses");
     let mut open = false;
-    desktop::menu::menu_button(ui, "Copy IP address", |ui| {
+    desktop::menu::menu_button(ui, "Copy IP Address", |ui| {
         open = true;
         let addresses = ui.data_mut(|d| {
             d.get_temp_mut_or_insert_with(id, || {
@@ -205,50 +205,47 @@ impl VibeEmuApp {
         let listen_request = request(true);
         let connect_request = request(false);
         if number.is_none() {
-            ui.colored_label(
-                ui.visuals().error_fg_color,
-                "Enter a port between 1 and 65535.",
-            );
+            crate::desktop::error(ui, "Enter a port between 1 and 65535.");
         }
         if !host.trim().is_empty() && number.is_some() && connect_request.is_none() {
-            ui.colored_label(
-                ui.visuals().error_fg_color,
-                "Enter a host name or IP address without spaces.",
-            );
+            crate::desktop::error(ui, "Enter a host name or IP address without spaces.");
         }
         if changed {
             self.persist_serial_settings();
         }
         if let LinkStatus::Error(message) = self.link.status() {
-            ui.colored_label(ui.visuals().error_fg_color, message);
+            crate::desktop::error(ui, message);
         }
         let loaded = self.current_rom_path.is_some();
-        if !loaded {
-            ui.weak("Open a game before starting a link.");
-        }
         ui.horizontal_wrapped(|ui| {
-            let enabled = loaded
+            let ready = loaded
                 && self.loading.is_none()
                 && self.states.pending.is_none()
                 && number.is_some();
-            let listen = ui
-                .add_enabled(
-                    enabled,
-                    egui::Button::new(if four { "Host room" } else { "Listen" }),
+            let mut action = |label: &str, valid: bool, hint: &str| {
+                let button = ui
+                    .add_enabled(ready && valid, egui::Button::new(label))
+                    .on_hover_text(hint);
+                if !loaded {
+                    button.on_disabled_hover_text("Open a game first.");
+                    return false;
+                }
+                button.clicked()
+            };
+            let listen = if four {
+                action(
+                    "Host room",
+                    true,
+                    "Host up to three other players on this port.",
                 )
-                .on_hover_text(if four {
-                    "Host up to three other players on this port."
-                } else {
-                    "Wait for another player on this port."
-                })
-                .clicked();
-            let connect = ui
-                .add_enabled(
-                    enabled && connect_request.is_some(),
-                    egui::Button::new(if four { "Join room" } else { "Connect" }),
-                )
-                .on_hover_text("Join the player listening at this address.")
-                .clicked();
+            } else {
+                action("Listen", true, "Wait for another player on this port.")
+            };
+            let connect = action(
+                if four { "Join room" } else { "Connect" },
+                connect_request.is_some(),
+                "Join the player listening at this address.",
+            );
             if let Some(request) = if listen {
                 listen_request
             } else if connect {
@@ -308,7 +305,7 @@ impl VibeEmuApp {
             }
         }
         if let Some(error) = &self.mobile_error {
-            ui.colored_label(ui.visuals().error_fg_color, error);
+            crate::desktop::error(ui, error);
         }
         if let Some(adapter) = &self.mobile_adapter
             && let Ok(adapter) = adapter.lock()

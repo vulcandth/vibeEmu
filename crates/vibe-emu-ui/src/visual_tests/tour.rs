@@ -14,6 +14,14 @@ pub(super) fn tour_with(mut screen: Desktop, mut take: impl FnMut(&mut Desktop, 
     screen.settle();
     screen.single_line("Recent: Cloudrise.gb");
     take(&mut screen, "welcome-recent");
+    let size = screen.size;
+    screen.size = desktop::DEVELOP;
+    screen.app.ui_config.preferences.workspace = Workspace::Develop;
+    screen.settle();
+    screen.single_line("Open ROM…");
+    take(&mut screen, "develop-empty");
+    screen.app.ui_config.preferences.workspace = Workspace::Play;
+    screen.size = size;
     screen.app.current_rom_path = demo;
     screen.settle();
     screen.image_rect(|r| r.size() == vec2(320.0, 288.0));
@@ -82,9 +90,9 @@ pub(super) fn tour_with(mut screen: Desktop, mut take: impl FnMut(&mut Desktop, 
     assert!(!screen.app.sound_enabled.load(Ordering::Relaxed));
     screen.app.dispatch_action(&screen.ctx, Action::ToggleMute);
     screen.click("Help");
-    screen.label("Third-party licenses…");
+    screen.label("Third-Party Licenses…");
     screen.label("vibeEmu Help");
-    screen.single_line("Check for updates…");
+    screen.single_line("Check for Updates…");
     take(&mut screen, "help-menu");
     screen.key(egui::Key::Escape);
 
@@ -92,10 +100,10 @@ pub(super) fn tour_with(mut screen: Desktop, mut take: impl FnMut(&mut Desktop, 
     screen.size = vec2(320.0, 192.0);
     screen.settle();
     screen.click("View");
-    screen.click("Window scale");
+    screen.click("Window Scale");
     take(&mut screen, "scale-menu");
-    screen.check_cascade("Fit to screen", "1×");
-    screen.single_line("Status bar");
+    screen.check_cascade("Fit to Screen", "1×");
+    screen.single_line("Status Bar");
     screen.click("1×");
     assert_eq!(screen.app.ui_config.window_size, WindowSize::X1);
     screen.click("Emulation");
@@ -103,11 +111,11 @@ pub(super) fn tour_with(mut screen: Desktop, mut take: impl FnMut(&mut Desktop, 
     screen.key(egui::Key::Escape);
     screen.click("Tools");
     take(&mut screen, "tools-menu");
-    screen.single_line("Capture screenshot");
-    screen.single_line("VRAM viewer");
+    screen.single_line("Capture Screenshot");
+    screen.single_line("VRAM Viewer");
     screen.key(egui::Key::Escape);
     screen.click("View");
-    screen.click("Picture only");
+    screen.click("Picture Only");
     assert!(screen.app.picture_only);
     screen.size = screen.app.chrome().play_size((160, 144), 1);
     assert_eq!(screen.size, vec2(160.0, 144.0));
@@ -135,7 +143,7 @@ pub(super) fn tour_with(mut screen: Desktop, mut take: impl FnMut(&mut Desktop, 
     );
     screen.settle();
     screen.label("Breakpoints");
-    screen.label("Step over");
+    screen.label("Step Over");
     take(&mut screen, "develop");
 
     // Show both the global routine name and a local branch in the
@@ -147,7 +155,7 @@ pub(super) fn tour_with(mut screen: Desktop, mut take: impl FnMut(&mut Desktop, 
             .goto_address("01FC", screen.app.debugger_snapshot.as_ref().unwrap())
     );
     screen.settle();
-    screen.key(egui::Key::F9);
+    screen.toggle_pause();
     screen.app.current_fps = GB_FPS;
     screen.app.refresh_inspectors(&screen.ctx);
     screen.settle();
@@ -417,7 +425,7 @@ pub(super) fn tour_with(mut screen: Desktop, mut take: impl FnMut(&mut Desktop, 
     let message = screen.app.debugger_status();
     assert!(message.contains("Water scroll"));
     screen.click_button(screen.label(&message), egui::PointerButton::Secondary);
-    screen.click("Show stop in Event Viewer");
+    screen.click("Show Stop in Event Viewer");
     let y = screen.label("Break").y;
     screen.label_in_row("00:0224", Some(y));
     screen.label_in_row("01", Some(y));
@@ -807,23 +815,23 @@ pub(super) fn compact_with(mut s: Desktop, mut take: impl FnMut(&mut Desktop, &s
             "Find…",
             "Edit byte…",
             "LCDC",
-            "Zero",
+            "Reset Counter",
+            "Show Total",
             "Add",
         ] {
             s.single_line(label);
         }
-        if name == "debugger" {
-            s.single_line("Byte colors");
-        }
+        assert!(!s.has_label("Byte colors"));
         s.single_line("Columns");
+        s.single_line("Recorded 1 frame");
         take(&mut s, name);
         if name == "debugger" {
             s.click("Columns");
             s.click("Address");
-            s.click("Instruction bytes");
-            s.single_line("Value hints");
+            s.click("Instruction Bytes");
+            s.single_line("Value Hints");
             take(&mut s, "debugger-columns");
-            s.click("Show all");
+            s.click("Show All");
             s.key(egui::Key::Escape);
         }
     }

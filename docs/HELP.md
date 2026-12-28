@@ -11,14 +11,19 @@ Use the arrow keys to move. A and S press the Game Boy’s A and B buttons.
 Press Enter for Start and Tab for Select. Hold Space to fast-forward.
 Press P to pause or resume and F12 to save a picture.
 
+On Mac, Command+P also pauses or resumes. Command+W closes the front
+tool window or closes the ROM in the player. Command+Q quits vibeEmu.
+
 In an ordinary window, Escape opens the game menu unless you assigned
-it to Quit. Escape closes an open menu first. Open Help > Controls to
-check your bindings, change a key or see the application shortcuts.
+it to Quit. Escape closes an open menu first.
+
+Open Emulation > Controls on Windows or Linux. On Mac, open
+vibeEmu > Controls. Choose Keyboard to change keys or check shortcuts.
 Select a binding and press a new key. If it’s taken, you can swap the two
 keys. Choose Unbind to clear a binding or Escape to cancel. For Quit,
 choose Use Escape to quit if you want Escape to close the app.
 
-In Help > Controls, choose Controller. Move the sticks and press buttons
+In Controls, choose Controller. Move the sticks and press buttons
 to check the highlighted bindings. Select a Primary or Alternate binding
 and press the new button. To assign a stick direction, move the stick
 from the center. Swap buttons exchanges two assignments. Move button
@@ -34,13 +39,13 @@ menu bar.
 
 ### Picture size
 
-View > Window scale picks an integer multiple of the original picture.
-For a larger picture, try Fit to screen or Fullscreen. On Mac, use
+View > Window Scale picks an integer multiple of the original picture.
+For a larger picture, try Fit to Screen or Fullscreen. On Mac, use
 View > Enter Full Screen or Control+Command+F on the active window.
 Press Escape to leave fullscreen, even if Escape is bound to Quit.
 Hide the status bar from View.
 
-For a window the size of the picture, choose View > Picture only or
+For a window the size of the picture, choose View > Picture Only or
 press Ctrl+3 (Command+3 on Mac). Right-click the picture or press Escape
 to bring the bars back. The player remembers your status bar preference.
 
@@ -51,21 +56,21 @@ Hold Space for fast-forward and release it to return to normal speed.
 The default is 200% (twice normal). Choose Unlimited to run as fast as
 your computer allows. Clear it to use your previous limit again.
 
-The status bar shows the target speed or Max. FPS counts emulated
-frames, including those between screen updates. Hover over FPS to see
-the measured speed. The screen shows the latest picture. Sound output
+The status bar groups Pause and Mute on the left. The percentage on
+the right is the target speed. Max means unlimited speed. Hover over FPS
+to see the measured speed, including frames between redraws. Sound
 is muted during fast-forward or when normal speed differs from 100%.
 
 ### Screenshots
 
-Press F12 or choose Tools > Capture screenshot to save a PNG at the
+Press F12 or choose Tools > Capture Screenshot to save a PNG at the
 original resolution. The picture includes the Super Game Boy border
 when shown. Window scaling, filters and menus stay out of the PNG.
 
 By default, pictures go in a screenshots folder next to the ROM.
-Hover over Screenshot saved in the status bar to see the path or click
+Hover over Screenshot saved (Saved in a small window) to see the path. Click
 it to copy the path. Settings > Capture shows the most recent path for
-this game and lets you choose another folder. Picture only stays clear
+this game and lets you choose another folder. Picture Only stays clear
 while you take a screenshot.
 
 ### RetroAchievements
@@ -92,20 +97,20 @@ Use the topic list above to browse. Find searches every topic. Press
 Ctrl+F (Command+F on Mac) to search, Enter for the next match, Shift+Enter
 for the previous one and Escape to dismiss the search bar.
 
-Help > Project website opens the guides, screenshots and demo ROM.
+Help > Project Website opens the guides, screenshots and demo ROM.
 Help > Troubleshooting shows the app and core versions, platform,
 renderer and emulated model. Copy troubleshooting info puts just that
 text on the clipboard. Report a problem on GitHub opens the issue list.
 
-Choose Help > Discord community to open the public vibeEmu invite in your
-browser. View releases opens the project’s GitHub releases.
+Choose Help > Discord Community to open the public vibeEmu invite in your
+browser. View Releases opens the project’s GitHub releases.
 
-Choose Help > Check for updates on Windows or Linux. On macOS, choose
+Choose Help > Check for Updates on Windows or Linux. On macOS, choose
 vibeEmu > Check for Updates. The player checks GitHub only when you ask.
 Select Include preview builds to see prereleases. View release opens
 the download page in your browser.
 
-Help > Third-party licenses works offline. Find the package name and use
+Help > Third-Party Licenses works offline. Find the package name and use
 License text to skip past the list of packages. Copy all copies the entire
 report. F3 and Shift+F3 move between matches while Find is open.
 
@@ -118,25 +123,25 @@ you want to keep later progress in the game.
 
 ### Move an in-game save
 
-Use the game's Save command. File > Export in-game save (.sav) makes a
+Use the game's Save command. File > Export In-Game Save (.sav) makes a
 copy of the current cartridge save. Choose a different filename.
 
 Open the matching ROM and disconnect any serial device. File > Import
-in-game save (.sav) restarts the game with that save. File > Restore
-previous save brings back the one you had before the import.
+In-Game Save (.sav) restarts the game with that save. File > Restore
+Previous Save brings back the one you had before the import.
 
 The player checks for changes every 30 seconds and saves on exit.
 If two windows change the same save, choose Save a copy to keep both.
 
 ### Quick save and undo
 
-F5 saves to Quick. Shift+F5 loads it. Use States > Undo load to return to
+F5 saves to Quick. Shift+F5 loads it. Use States > Undo Load to return to
 the moment before the last load. Repeat to swap between those two moments.
 The Recovery slot survives a restart and changes on the next successful load.
 
 ### Keeping a copy
 
-Open States > Save states for ten numbered slots. Export writes the current
+Open States > Save States for ten numbered slots. Export writes the current
 machine to a .vstate file. Import loads one. Use the same ROM bytes and a
 compatible machine configuration. For other emulators, use the game’s .sav
 file instead.
@@ -177,7 +182,7 @@ built-in sunset to preview a palette. Add A or B for more colors.
 Choose Tools > Peripherals > Game Boy Printer and print from the game.
 Wait for printing to finish before you reset or close the game.
 
-Open Tools > Print gallery or click Printer in the status bar. Use the
+Open Tools > Print Gallery or click Printer in the status bar. Use the
 arrow keys to browse. Choose Favorite to keep a print in Favorites.
 Copy image puts it on the clipboard. Export PNG saves a full-size copy.
 The gallery remains available after you close the game or disconnect.
@@ -201,7 +206,7 @@ Open a game with Four Player Adapter support on each device. Choose
 Four Player Adapter in Peripherals. Use a trusted network.
 
 Choose Host room on one device. Give the other players your local IP
-address and TCP port (5001 by default). Use Copy IP address on desktop.
+address and TCP port (5001 by default). Use Copy IP Address on desktop.
 Each guest enters that address and port and chooses Join room.
 
 Resume all games and select multiplayer in each. Ready means the game
@@ -217,7 +222,7 @@ edge to split the panel. Release outside the dock to cancel.
 
 Right-click a tab to move, split, group or open it in a separate window.
 Double-click to maximize it. Restore layout brings the other panels back.
-View > Develop panels reopens a closed panel.
+View > Develop Panels reopens a closed panel.
 
 In Play, Tools opens each inspector in its own window. Following a link
 to code or memory keeps the player at its current size. Dock in Develop
@@ -229,14 +234,18 @@ former group if the neighboring panels are still there.
 Opening a tool leaves the game running. The disassembly holds the last
 stopped instruction, or the first sample if you opened it during play.
 Registers, stack, memory, video and sound keep updating. Event Viewer
-follows the game in Live mode. Press F9 to pause and refresh the listing.
+follows the game in Live mode. Use F9 (Command+P on Mac) to pause.
+
+To measure time between instructions, choose Reset Counter in Registers
+& Stack. Step or run to the next stop. Read the elapsed LCD dots.
+Choose Show Total to see the total dot count again.
 
 After a breakpoint, watchpoint, step or completed recording, click the
-picture in Play or Game preview to continue. Right-click for the menu.
-If you paused the game yourself, click Paused or press P or F9 to resume.
+picture in Play or Game Preview to continue. Right-click for the menu.
+If you paused the game yourself, click Paused or press P to resume.
 A locked CPU needs a reset or jump.
 
-Right-click the Game preview tab and choose Open in separate window.
+Right-click the Game Preview tab and choose Open in Separate Window.
 The preview starts at the player’s scale and accepts game keys when
 focused. Use F11 (Control+Command+F on Mac) or double-click the picture
 to fill the screen. Escape restores the preview. The main window keeps
@@ -252,12 +261,12 @@ P and F12 also work from a debugger window. If you change those keys,
 use your bindings here too. A text field keeps its typing keys, and a
 focused list keeps its navigation keys.
 
-F9 pauses or resumes. F7 steps one instruction, including any interrupt
+F9 (Command+P on Mac) pauses or resumes. F7 steps one instruction, including any interrupt
 entry it triggers. If the CPU is asleep, F7 waits up to one frame for
 it to wake. Shift+F7 runs to the next display frame.
 
 F3 steps over CALL and RST, including recursive calls. F8 steps out of
-the current routine. Both honor breakpoints along the way. F9 pauses
+the current routine. Both honor breakpoints. Use Pause to stop
 a run if the routine never returns.
 
 Global labels start at the left edge. A small indent marks local labels.
@@ -322,10 +331,10 @@ to the ends of the listing. Escape releases the keyboard.
 Choose Columns above the listing or in Settings > Developer to hide the
 address, bank prefix, instruction bytes or value hints. The other columns
 move left to use the space. Hover over a paused instruction to check its
-address and bytes. Show all restores the defaults in every window.
+address and bytes. Show All restores the defaults in every window.
 
 Keep a .sym file beside the ROM with the same base name. After rebuilding,
-use Debug > Reload symbols. If rgblink uses -w, a bank 00 symbol in
+use Debug > Reload Symbols. If rgblink uses -w, a bank 00 symbol in
 $D000–DFFF refers to the first upper work RAM bank (01).
 
 ## Breakpoint conditions
@@ -396,14 +405,14 @@ byte while paused.
 
 Drag across bytes or hold Shift while clicking or navigating to select
 a range. Ctrl+C (Command+C on Mac) copies the bytes in address order.
-Right-click and choose Copy as text for printable ASCII. Periods stand
+Right-click and choose Copy as Text for printable ASCII. Periods stand
 in for nonprinting bytes. Watch uses the whole selection.
 
 ### Code and data
 
 Pause and select bytes within a single ROM bank. Right-click and choose
-Mark as data to display them as db directives in Disassembly. Select
-the marked bytes and choose Clear data mark to decode them again.
+Mark as Data to display them as db directives in Disassembly. Select
+the marked bytes and choose Clear Data Mark to decode them again.
 Marks follow the bank when it is remapped, last until you reload or
 change the ROM, and leave the cartridge untouched.
 
@@ -434,7 +443,7 @@ machine. Save a state before experimenting.
 
 ## Video memory
 
-Open Tools > VRAM viewer or the Video tab in Develop. Click a cell and
+Open Tools > VRAM Viewer or the Video tab in Develop. Click a cell and
 move with the arrow keys. Home and End jump to the first and last cell.
 Select a zoom or choose Fit. Inspection leaves the hardware bank alone.
 
@@ -506,7 +515,7 @@ counter to visit the instruction. Right-click a row for related tools.
 Switch back to Live to follow the running game.
 
 When a watchpoint or exception stops a live view or recording, a diamond
-marks the stop. Right-click the stop message and choose Show stop in
+marks the stop. Right-click the stop message and choose Show Stop in
 Event Viewer to find the matching Break row. It marks the end of the CPU
 step. Look just before it for the actual bus access. When the LCD is off
 the row still has a timestamp, but there is no mark on the chart.

@@ -132,21 +132,6 @@ impl VibeEmuApp {
                 );
             }
             self.disassembly_columns_button(ui);
-            if self.ui_config.disassembly_columns.bytes
-                && ui.available_rect_before_wrap().width() > 96.0
-            {
-                ui.separator();
-                ui.weak("Byte colors").on_hover_ui(|ui| {
-                    for (label, role) in [
-                        ("Opcode", Role::Opcode),
-                        ("8-bit operand", Role::Operand8),
-                        ("16-bit operand", Role::Operand16),
-                    ] {
-                        ui.colored_label(self.ui_config.debugger_colors.color(ui, role), label);
-                    }
-                    ui.label("Change colors in Settings > Developer.");
-                });
-            }
         });
     }
 
@@ -167,9 +152,7 @@ impl VibeEmuApp {
         let listing = self.inspection.listing.clone();
         let snapshot = listing.as_deref().unwrap_or(snapshot);
         let Some(mem) = &snapshot.debugger.mem_image else {
-            ui.weak("Waiting for the instruction listing…");
-            ui.ctx().request_repaint_after(FRAME_TIME);
-            return;
+            return self.wait_for_inspection(ui);
         };
         let pc = snapshot.cpu.pc;
         let bank = snapshot.debugger.active_rom_bank;
@@ -460,7 +443,7 @@ impl VibeEmuApp {
                     crate::desktop::menu::context_menu(&response, |ui| {
                         if let Some(dest) = follow
                             && ui
-                                .button(format!("View ${:04X} in memory", dest.addr))
+                                .button(format!("View ${:04X} in Memory", dest.addr))
                                 .clicked()
                         {
                             self.show_memory(ui.ctx(), dest.addr);
@@ -479,32 +462,32 @@ impl VibeEmuApp {
                         }
                         if ui
                             .button(if is_data {
-                                "View byte in memory"
+                                "View Byte in Memory"
                             } else {
-                                "View instruction bytes"
+                                "View Instruction Bytes"
                             })
                             .clicked()
                         {
                             self.show_memory(ui.ctx(), addr);
                         }
                         if self.debugger_state.is_data(snapshot, addr)
-                            && ui.button("Clear data mark").clicked()
+                            && ui.button("Clear Data Mark").clicked()
                         {
                             self.debugger_state.mark_data(snapshot, addr, addr, false);
                         }
-                        if !is_data && ui.button("Time from here…").clicked() {
+                        if !is_data && ui.button("Time from Here…").clicked() {
                             self.analysis.time_from(bp);
                             self.develop_layout.pending_focus =
                                 Some(develop_layout::Panel::Profiler);
                         }
-                        if ui.button("Copy bytes").clicked() {
+                        if ui.button("Copy Bytes").clicked() {
                             ui.ctx().copy_text(ui::disasm::format_bytes(line_bytes));
                         }
                         if ui
                             .button(if is_data {
-                                "Copy data line"
+                                "Copy Data Line"
                             } else {
-                                "Copy instruction"
+                                "Copy Instruction"
                             })
                             .clicked()
                         {
@@ -512,10 +495,14 @@ impl VibeEmuApp {
                                 .copy_text(format!("{:02X}:{addr:04X}  {text}", bp.bank));
                         }
                         ui.separator();
-                        self.action_button(ui, "Toggle breakpoint", Action::ToggleBreakpoint);
-                        self.action_button(ui, "Breakpoint condition…", Action::EditBreakpoint);
-                        self.action_button(ui, "Run to cursor", Action::RunToCursor);
-                        self.action_button(ui, "Jump to cursor", Action::JumpToCursor);
+                        for action in [
+                            Action::ToggleBreakpoint,
+                            Action::EditBreakpoint,
+                            Action::RunToCursor,
+                            Action::JumpToCursor,
+                        ] {
+                            self.action_button(ui, shortcuts::debug_label(action), action);
+                        }
                     });
                 });
             }

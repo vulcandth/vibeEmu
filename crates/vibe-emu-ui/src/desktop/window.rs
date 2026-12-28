@@ -144,14 +144,6 @@ impl Window {
             } else {
                 panel(ui, self.inset, &mut content);
             }
-            #[cfg(target_os = "macos")]
-            {
-                // AppKit resolves shortcuts through the root window. Keep
-                // the key window's text focus available after its egui pass.
-                let editing = crate::shortcuts::editing_text(ui.ctx());
-                ui.ctx()
-                    .data_mut(|d| d.insert_temp(self.id.0.with("editing"), editing));
-            }
             false
         })
     }

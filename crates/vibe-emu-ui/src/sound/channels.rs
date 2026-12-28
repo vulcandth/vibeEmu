@@ -42,16 +42,16 @@ const CHANNELS: [Channel; 4] = [
 impl Channel {
     fn menu(&self, scope: &Scope, link: &mut Option<Link>) {
         desktop::menu::context_menu(&scope.response, |ui| {
-            if ui.button("Show registers in Memory").clicked() {
+            if ui.button("Show Registers in Memory").clicked() {
                 *link = Some(Link::Memory(self.registers.clone()));
             }
-            if self.registers.contains(&0xff1a) && ui.button("Show wave RAM").clicked() {
+            if self.registers.contains(&0xff1a) && ui.button("Show Wave RAM").clicked() {
                 *link = Some(Link::Memory(0xff30..=0xff3f));
             }
-            if ui.button("Filter writes in Event Viewer").clicked() {
+            if ui.button("Filter Writes in Event Viewer").clicked() {
                 *link = Some(Link::Writes(self.registers.clone()));
             }
-            if ui.button("Watch writes…").clicked() {
+            if ui.button("Watch Writes…").clicked() {
                 *link = Some(Link::Watch(self.registers.clone()));
             }
         });

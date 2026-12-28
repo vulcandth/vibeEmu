@@ -3,6 +3,7 @@
 use std::sync::mpsc;
 
 use super::{APP_NAME, Action, VibeEmuApp, desktop::Icon, egui, shortcuts};
+use crate::desktop::edit::{Edit, Router};
 use crate::workspace::menus::{Command, Entry, MainMenu};
 use objc2::{
     DefinedClass, MainThreadMarker, MainThreadOnly, define_class, msg_send,
@@ -24,7 +25,17 @@ pub(super) fn configure_windows() {
 #[derive(Clone)]
 enum Event {
     Invoke(Command),
-    Clipboard(egui::ViewportCommand),
+    Clipboard(Edit),
+}
+
+impl Event {
+    fn action(&self) -> Option<Action> {
+        match self {
+            Self::Invoke(Command::Action(action)) => Some(*action),
+            Self::Invoke(Command::CloseTool(_)) => Some(Action::CloseRom),
+            _ => None,
+        }
+    }
 }
 
 struct Callback {
@@ -47,8 +58,8 @@ define_class!(
         #[unsafe(method(vibeEmuInvoke:))]
         fn invoke(&self, _sender: &NSMenuItem) {
             let state = self.ivars();
-            if let Event::Invoke(Command::Action(action)) = &state.event
-                && !shortcuts::repeats(*action)
+            if let Some(action) = state.event.action()
+                && !shortcuts::repeats(action)
                 && let Some(e) = NSApplication::sharedApplication(self.mtm()).currentEvent()
                 && e.r#type() == objc2_app_kit::NSEventType::KeyDown && e.isARepeat()
             {
@@ -105,10 +116,10 @@ impl Actions {
         let mtm = menu.mtm();
         let item = NSMenuItem::new(mtm);
         item.setTitle(&NSString::from_str(title));
-        if let Event::Invoke(Command::Action(action)) = &event
+        if let Some(action) = event.action()
             && let Some((_, binding)) = shortcuts::defaults(true)
                 .iter()
-                .find(|(key, _)| key == action)
+                .find(|(key, _)| *key == action)
             && let Some(key) = shortcuts::appkit_key(binding.logical_key)
         {
             let mut flags = Flags::empty();
@@ -150,6 +161,12 @@ impl Actions {
 
     fn populate(&self, menu: &NSMenu, entries: &[Entry], targets: &mut Vec<Retained<MenuAction>>) {
         menu.setAutoenablesItems(false);
+        self.append(menu, entries, targets);
+    }
+
+    // The application menu has native actions (Hide, Services, …) below
+    // our own commands. Keep AppKit validation enabled for those items.
+    fn append(&self, menu: &NSMenu, entries: &[Entry], targets: &mut Vec<Retained<MenuAction>>) {
         for entry in entries {
             match entry {
                 Entry::Separator => menu.addItem(&NSMenuItem::separatorItem(menu.mtm())),
@@ -190,7 +207,7 @@ fn set_key(item: &NSMenuItem, key: &str, flags: Flags) {
 }
 
 /// System selectors deliberately use a nil target so the key window receives
-/// Minimize and Close, even when a debugger tool is in front of the game.
+/// Minimize and Zoom, even when a debugger tool is in front of the game.
 fn system(menu: &NSMenu, name: &str, selector: Sel, key: &str, flags: Flags) {
     let item = NSMenuItem::new(menu.mtm());
     item.setTitle(&NSString::from_str(name));
@@ -206,6 +223,7 @@ pub(super) struct MenuBar {
     actions: Actions,
     rx: mpsc::Receiver<Event>,
     _fixed_targets: Vec<Retained<MenuAction>>,
+    edit: Vec<(Edit, Retained<NSMenuItem>)>,
     debug: Retained<NSMenuItem>,
     dynamic: Vec<(MainMenu, Section)>,
 }
@@ -215,6 +233,7 @@ impl MenuBar {
         let mtm = MainThreadMarker::new()?;
         let app = NSApplication::sharedApplication(mtm);
         let (tx, rx) = mpsc::channel();
+        ctx.add_plugin(Router::default());
         let actions = Actions {
             ctx: ctx.clone(),
             tx,
@@ -223,25 +242,7 @@ impl MenuBar {
         let bar = NSMenu::new(mtm);
 
         let application = branch(&bar, APP_NAME);
-        actions.add(
-            &application,
-            &mut fixed,
-            "About vibeEmu",
-            Event::Invoke(Command::Action(Action::About)),
-        );
-        actions.add(
-            &application,
-            &mut fixed,
-            "Check for Updates…",
-            Event::Invoke(Command::CheckUpdates),
-        );
-        application.addItem(&NSMenuItem::separatorItem(mtm));
-        actions.add(
-            &application,
-            &mut fixed,
-            "Settings…",
-            Event::Invoke(Command::Action(Action::Settings)),
-        );
+        actions.append(&application, &Entry::application(), &mut fixed);
         application.addItem(&NSMenuItem::separatorItem(mtm));
         app.setServicesMenu(Some(&branch(&application, "Services")));
         application.addItem(&NSMenuItem::separatorItem(mtm));
@@ -275,16 +276,10 @@ impl MenuBar {
         );
 
         let mut dynamic = Vec::new();
+        let mut edit_items = Vec::new();
         for name in MainMenu::ALL {
             if name == MainMenu::Help {
                 let window = branch(&bar, "Window");
-                system(
-                    &window,
-                    "Close Window",
-                    sel!(performClose:),
-                    "w",
-                    Flags::Command,
-                );
                 system(
                     &window,
                     "Minimize",
@@ -310,13 +305,16 @@ impl MenuBar {
             dynamic.push((name, Section::new(menu)));
             if name == MainMenu::File {
                 let edit = branch(&bar, "Edit");
+                edit.setAutoenablesItems(false);
                 for (title, key, op) in [
-                    ("Cut", "x", egui::ViewportCommand::RequestCut),
-                    ("Copy", "c", egui::ViewportCommand::RequestCopy),
-                    ("Paste", "v", egui::ViewportCommand::RequestPaste),
+                    ("Cut", "x", Edit::Cut),
+                    ("Copy", "c", Edit::Copy),
+                    ("Paste", "v", Edit::Paste),
                 ] {
                     let item = actions.add(&edit, &mut fixed, title, Event::Clipboard(op));
                     set_key(&item, key, Flags::Command);
+                    item.setEnabled(false);
+                    edit_items.push((op, item));
                 }
             }
         }
@@ -326,6 +324,7 @@ impl MenuBar {
             actions,
             rx,
             _fixed_targets: fixed,
+            edit: edit_items,
             dynamic,
             debug,
         })
@@ -337,10 +336,36 @@ impl VibeEmuApp {
         while let Some(event) = self.menu.as_ref().and_then(|m| m.rx.try_recv().ok()) {
             match event {
                 Event::Invoke(_) if self.commands_blocked() => {}
+                // A focus change can race the native menu's key equivalent.
+                Event::Invoke(Command::Action(Action::CloseRom))
+                    if crate::desktop::window::active(ctx) != egui::ViewportId::ROOT => {}
                 Event::Invoke(command) => self.dispatch_command(ctx, command),
                 Event::Clipboard(cmd) => {
                     let focused = crate::desktop::window::active(ctx);
-                    ctx.send_viewport_cmd_to(focused, cmd);
+                    if !Router::availability(ctx, focused).allows(cmd) {
+                        continue;
+                    }
+                    let event = match cmd {
+                        Edit::Cut => egui::Event::Cut,
+                        Edit::Copy => egui::Event::Copy,
+                        Edit::Paste => {
+                            use objc2_app_kit::{NSPasteboard, NSPasteboardTypeString};
+                            // SAFETY: this is AppKit's immutable plain-text type.
+                            // Read only when the player invokes Paste in an editor.
+                            let pasteboard = NSPasteboard::generalPasteboard();
+                            let Some(text) =
+                                pasteboard.stringForType(unsafe { NSPasteboardTypeString })
+                            else {
+                                continue;
+                            };
+                            let text = text.to_string().replace("\r\n", "\n");
+                            if text.is_empty() {
+                                continue;
+                            }
+                            egui::Event::Paste(text)
+                        }
+                    };
+                    Router::send(ctx, focused, event);
                 }
             }
         }
@@ -354,14 +379,14 @@ impl VibeEmuApp {
         // Settings window. AppKit processes key equivalents before egui.
         let active = crate::desktop::window::active(&bar.actions.ctx);
         let blocked = self.commands_blocked();
-        let editing = if active == egui::ViewportId::ROOT {
-            shortcuts::editing_text(&bar.actions.ctx)
-        } else {
-            bar.actions
-                .ctx
-                .data(|d| d.get_temp::<bool>(active.0.with("editing")))
-                .unwrap_or(false)
-        };
+        let edit = Router::availability(&bar.actions.ctx, active);
+        for (command, item) in &bar.edit {
+            let enabled = edit.allows(*command);
+            if item.isEnabled() != enabled {
+                item.setEnabled(enabled);
+            }
+        }
+        let editing = edit.editing;
         let debugging = active == egui::ViewportId::ROOT
             || active == *crate::VIEWPORT_DEBUGGER
             || self
@@ -379,6 +404,9 @@ impl VibeEmuApp {
             } else {
                 Vec::new()
             };
+            if *name == MainMenu::File {
+                Entry::native_close(&mut entries, active);
+            }
             if *name == MainMenu::View {
                 use objc2_app_kit::{
                     NSWindowCollectionBehavior as Behavior, NSWindowStyleMask as Style,

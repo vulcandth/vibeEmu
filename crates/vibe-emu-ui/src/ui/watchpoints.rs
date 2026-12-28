@@ -315,7 +315,7 @@ impl WatchpointsState {
             }
         });
         if let Some(error) = warning {
-            ui.colored_label(ui.visuals().error_fg_color, error);
+            crate::desktop::error(ui, error);
         }
         changed
     }
@@ -411,10 +411,10 @@ impl WatchpointsState {
             changes.memory = Some(addr);
         }
         desktop::menu::context_menu(&response, |ui| {
-            if ui.button("Show in memory").clicked() {
+            if ui.button("Show in Memory").clicked() {
                 changes.memory = Some(addr);
             }
-            if ui.button("Copy address").clicked() {
+            if ui.button("Copy Address").clicked() {
                 ui.ctx().copy_text(address.clone());
             }
         });

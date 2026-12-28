@@ -11,7 +11,7 @@ spent on disk adds nothing to the clock in a save state.
 
 ## Save, load and undo
 
-On desktop, open **States → Save states** in either workspace. On Android,
+On desktop, open **States → Save States** in either workspace. On Android,
 open **Pause → Save states**. Disconnect any serial accessory first, including
 the printer. End any pending connection or listener. Each side of
 a link can still use its own in-game battery save. A disconnected port

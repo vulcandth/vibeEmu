@@ -258,10 +258,10 @@ impl Viewer {
                     ui.scroll_to_rect(frame.expand(2.0), None);
                 }
                 desktop::menu::context_menu(&response, |ui| {
-                    if !matches!(sheet, Sheet::Tiles(_)) && ui.button("Show tile").clicked() {
+                    if !matches!(sheet, Sheet::Tiles(_)) && ui.button("Show Tile").clicked() {
                         open = true;
                     }
-                    if ui.button("Copy details").clicked() {
+                    if ui.button("Copy Details").clicked() {
                         ui.ctx().copy_text(cell_name(ppu, sheet, grid, *selected));
                     }
                 });

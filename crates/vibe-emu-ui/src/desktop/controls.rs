@@ -25,6 +25,15 @@ pub fn toolbar<R>(
     })
 }
 
+/// Keep neighboring controls still when a live value changes. Size for
+/// representative wide values in the active font. egui shows the full
+/// string on hover if an exceptional value exceeds that space.
+pub fn readout(ui: &mut Ui, text: impl Into<egui::WidgetText>, samples: &[&str]) -> Response {
+    let width = super::label_width(ui, samples) + 2.0;
+    let size = vec2(width, ui.spacing().interact_size.y);
+    ui.add_sized(size, egui::Label::new(text).truncate())
+}
+
 /// Reserve a label and its control as one item in a wrapping toolbar.
 pub fn labeled<R>(ui: &mut Ui, label: &str, width: f32, control: impl FnOnce(&mut Ui) -> R) -> R {
     labeled_column(ui, label, 0.0, width, control)
@@ -167,7 +176,7 @@ pub fn dropdown<T: Copy + PartialEq, S: AsRef<str>>(
     let top = ui.available_rect_before_wrap().top();
     let bottom = top + ui.spacing().interact_size.y;
     let room = (top - screen.top()).max(screen.bottom() - bottom)
-        - egui::Frame::menu(ui.style()).total_margin().sum().y
+        - super::menu_frame(ui).total_margin().sum().y
         - 2.0;
     let height = (room / BAR).floor() * BAR;
     let cursor_id = ui.make_persistent_id(("choice-cursor", salt));

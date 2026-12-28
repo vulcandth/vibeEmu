@@ -18,6 +18,16 @@ mod session;
 mod tour;
 use tour::tour;
 
+fn viewport_pass(
+    ctx: &egui::Context,
+    input: egui::RawInput,
+    draw: impl FnMut(&mut egui::Ui),
+) -> egui::FullOutput {
+    let mut output = ctx.run_ui(input, draw);
+    output.textures_delta.clear();
+    output
+}
+
 fn workspace() -> PathBuf {
     PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../..")
 }
@@ -249,6 +259,12 @@ impl Desktop {
         )
     }
 
+    fn has_label(&self, name: &str) -> bool {
+        self.output.shapes.iter().any(
+            |shape| matches!(&shape.shape, egui::Shape::Text(text) if text.galley.text() == name),
+        )
+    }
+
     fn label(&self, name: &str) -> Pos2 {
         self.label_in_row(name, None)
     }
@@ -287,6 +303,15 @@ impl Desktop {
 
     fn key(&mut self, key: egui::Key) {
         self.shortcut(egui::Modifiers::NONE, key);
+    }
+
+    fn toggle_pause(&mut self) {
+        let binding = shortcuts::defaults(self.ctx.os() == egui::os::OperatingSystem::Mac)
+            .iter()
+            .find(|(action, _)| *action == Action::TogglePause)
+            .unwrap()
+            .1;
+        self.shortcut(binding.modifiers, binding.logical_key);
     }
 
     fn shortcut(&mut self, modifiers: egui::Modifiers, key: egui::Key) {

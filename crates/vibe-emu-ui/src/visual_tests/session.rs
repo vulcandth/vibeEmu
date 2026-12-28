@@ -761,6 +761,9 @@ fn physical_shifts_stay_independent_and_repeat_does_not_toggle_pause() {
     s.pass(vec![Event::WindowFocused(false)]);
     assert_eq!(s.app.joypad_state, 0xff);
     s.pass(vec![Event::WindowFocused(true)]);
+    // The unmodified gameplay binding must ignore Control-P. Command-P
+    // is the native Run/Pause shortcut, so use a Windows input map here.
+    s.ctx.set_os(egui::os::OperatingSystem::Windows);
     s.shortcut(Modifiers::COMMAND, Key::P);
     assert!(!s.app.paused);
     s.pass(vec![event(Key::P, true, Modifiers::NONE)]);
@@ -822,6 +825,130 @@ fn bound_commands_follow_debugger_focus_and_leave_editing_and_navigation_alone()
 }
 
 #[test]
+fn empty_panes_leave_one_open_action_and_only_light_up_for_games() {
+    let mut s = Desktop::new();
+    s.app.current_rom_path = None;
+    s.app.clear_debug_history();
+    s.app.ui_config.preferences.workspace = Workspace::Develop;
+    s.size = desktop::DEVELOP;
+    s.settle();
+    if let Some(status) = s.app.debugger_state.status_line() {
+        assert!(!s.has_label(status));
+    }
+    assert!(!s.has_label("Open a ROM to inspect the machine."));
+    assert!(!s.has_label("or drop a .gb or .gbc file here"));
+    let initial = s.label("Open ROM…");
+    for (name, accepted) in [
+        ("cartridge.GBC", true),
+        ("save.sav", false),
+        ("test.gb", true),
+        ("", false),
+    ] {
+        let mut input = egui::RawInput {
+            screen_rect: Some(Rect::from_min_size(Pos2::ZERO, s.size)),
+            ..Default::default()
+        };
+        if !name.is_empty() {
+            input.hovered_files.push(egui::HoveredFile {
+                path: Some(name.into()),
+                ..Default::default()
+            });
+        }
+        s.output.append(viewport_pass(&s.ctx, input, |ui| {
+            s.app.ui(ui, &mut eframe::Frame::_new_kittest());
+        }));
+        if accepted {
+            s.single_line("Release to Open");
+        } else {
+            assert_eq!(s.label("Open ROM…"), initial);
+        }
+        assert!(s.app.pending_rom_load.is_none());
+    }
+}
+
+#[test]
+fn the_status_bar_preserves_field_boundaries_between_samples() {
+    let check = |mut screen: Desktop| {
+        for width in [320., 480., 960.] {
+            screen.size.x = width;
+            screen.app.paused = false;
+            screen.app.current_rom_path = Some("My long test cartridge filename.gbc".into());
+            screen.app.current_fps = 59.7;
+            screen.settle();
+            let speed = screen.label("100%");
+            let state = screen.label("Running");
+            for (rate, expected) in [
+                (0., "— FPS"),
+                (0.9, "0.9 FPS"),
+                (60., "60.0 FPS"),
+                (1000., "1000.0 FPS"),
+                (9999.9, "9999.9 FPS"),
+            ] {
+                screen.app.current_fps = rate;
+                screen.settle();
+                screen.single_line(expected);
+                assert_eq!(screen.label("100%"), speed);
+                assert_eq!(screen.label("Running"), state);
+                assert!(screen.label(expected).x > speed.x);
+            }
+            screen.app.paused = true;
+            screen.settle();
+            screen.single_line("0.0 FPS");
+            screen.single_line("Paused");
+            assert_eq!(screen.label("100%"), speed);
+            screen.app.paused = false;
+            screen.app.ui_config.preferences.fast_forward_unlimited = true;
+            screen.pass(vec![fast_forward_key(true)]);
+            screen.app.current_fps = 9999.9;
+            screen.settle();
+            screen.single_line("Max");
+            screen.single_line("Fast");
+            screen.single_line("9999.9 FPS");
+            screen.pass(vec![fast_forward_key(false)]);
+        }
+    };
+    Desktop::each_native_font(check);
+    check(Desktop::on_platform(egui::os::OperatingSystem::Mac));
+}
+
+#[test]
+fn status_text_does_not_select_and_mute_is_next_to_playback() {
+    let mut s = Desktop::new();
+    s.settle();
+    s.single_line("Cloudrise");
+    s.size.x = 480.;
+    s.settle();
+    let name = s.label("Cloudrise.gb");
+    let rate = s.label("100%");
+    let state = s.label("Running");
+    let mouse = |pos, pressed| Event::PointerButton {
+        pos,
+        button: egui::PointerButton::Primary,
+        pressed,
+        modifiers: Default::default(),
+    };
+    s.pass(vec![Event::PointerMoved(name), mouse(name, true)]);
+    s.pass(vec![Event::PointerMoved(rate)]);
+    s.pass(vec![mouse(rate, false)]);
+    s.pass(vec![Event::Copy]);
+    assert!(
+        !s.output
+            .platform_output
+            .commands
+            .iter()
+            .any(|cmd| matches!(cmd, egui::OutputCommand::CopyText(_)))
+    );
+    let sound = s.app.sound_enabled.load(Ordering::Relaxed);
+    let mute = egui::pos2((state.x + name.x) / 2., state.y);
+    s.click_at(mute);
+    assert_eq!(s.app.sound_enabled.load(Ordering::Relaxed), !sound);
+    assert_eq!(s.label("Cloudrise.gb"), name);
+    s.click_at(mute);
+    assert_eq!(s.app.sound_enabled.load(Ordering::Relaxed), sound);
+    assert_eq!(s.label("100%"), rate);
+}
+
+#[test]
 fn capture_feedback_fits_the_status_bar_without_obscuring_the_picture() {
     let mut s = Desktop::new();
     let pictures = s
@@ -834,14 +961,19 @@ fn capture_feedback_fits_the_status_bar_without_obscuring_the_picture() {
     s.app.battery.exported = Some(desktop::paths::SavedFile::new(
         pictures.join("previous.sav"),
     ));
-    for paused in [false, true] {
+    for (width, feedback, paused) in [
+        (320., "Saved", false),
+        (480., "Screenshot saved", false),
+        (480., "Screenshot saved", true),
+    ] {
+        s.size.x = width;
         s.app.paused = paused;
         s.settle();
         s.key(egui::Key::F12);
-        s.single_line("Screenshot saved");
+        s.single_line(feedback);
         s.single_line(if paused { "Paused" } else { "Running" });
         s.single_line("100%");
-        let label = s.label("Screenshot saved");
+        let label = s.label(feedback);
         let game = s.image_rect(|r| r.size() == vec2(320.0, 288.0));
         assert!(label.y > game.bottom());
         let path = s.app.last_screenshot.as_ref().unwrap().path.clone();
@@ -860,7 +992,7 @@ fn capture_feedback_fits_the_status_bar_without_obscuring_the_picture() {
     s.size = vec2(160.0, 144.0);
     s.key(egui::Key::F12);
     assert!(s.app.picture_only);
-    assert_eq!(pictures.read_dir().unwrap().count(), 3);
+    assert_eq!(pictures.read_dir().unwrap().count(), 4);
     assert!(
         !s.output
             .shapes
@@ -876,7 +1008,7 @@ fn capture_feedback_fits_the_status_bar_without_obscuring_the_picture() {
     s.single_line("Screenshot folder");
     s.single_line("Last screenshot");
     s.click("Capture PNG");
-    assert_eq!(pictures.read_dir().unwrap().count(), 4);
+    assert_eq!(pictures.read_dir().unwrap().count(), 5);
     s.app.ui_config.screenshot_directory =
         Some(s.app.last_screenshot.as_ref().unwrap().path.clone());
     s.settle();
@@ -1012,17 +1144,20 @@ fn delayed_presentation_gets_the_latest_frame_and_counts_all_of_them() {
     assert!(s.app.picture().pixels().all(|pixel| pixel == 600));
 }
 
-#[test]
-fn the_fast_forward_limit_only_applies_while_held() {
-    let mut s = Desktop::new();
-    s.app.ui_config.preferences.fast_forward_percent = 1000;
-    let press = |pressed| Event::Key {
+fn fast_forward_key(pressed: bool) -> Event {
+    Event::Key {
         key: egui::Key::Space,
         physical_key: None,
         pressed,
         repeat: false,
         modifiers: Default::default(),
-    };
+    }
+}
+
+#[test]
+fn the_fast_forward_limit_only_applies_while_held() {
+    let mut s = Desktop::new();
+    s.app.ui_config.preferences.fast_forward_percent = 1000;
     let speed = |s: &Desktop| {
         s.commands
             .try_iter()
@@ -1033,17 +1168,17 @@ fn the_fast_forward_limit_only_applies_while_held() {
             .last()
             .unwrap()
     };
-    s.pass(vec![press(true)]);
+    s.pass(vec![fast_forward_key(true)]);
     let target = speed(&s);
     assert_eq!(target, Speed::Percent(1000));
     s.single_line("1000%");
-    s.pass(vec![press(false)]);
+    s.pass(vec![fast_forward_key(false)]);
     assert_eq!(speed(&s), Speed::Percent(100));
     s.app.ui_config.preferences.fast_forward_unlimited = true;
-    s.pass(vec![press(true)]);
+    s.pass(vec![fast_forward_key(true)]);
     assert_eq!(speed(&s), Speed::Unlimited);
     s.single_line("Max");
-    s.pass(vec![press(false)]);
+    s.pass(vec![fast_forward_key(false)]);
     let normal = speed(&s);
     assert_eq!(normal, Speed::Percent(100));
     assert_eq!(s.app.ui_config.preferences.fast_forward_percent, 1000);
