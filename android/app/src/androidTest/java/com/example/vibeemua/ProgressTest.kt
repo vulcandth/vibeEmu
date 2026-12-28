@@ -133,6 +133,23 @@ class ProgressTest {
         }
     }
 
+    @Test fun boxArtKeepsOriginalProportionsAfterSubsampling() = isolated { context, _ ->
+        val file = File(context.filesDir, "cover.png")
+        fun checkSize(w: Int, h: Int, expectedWidth: Int, expectedHeight: Int) {
+            val source = Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888).apply { eraseColor(Color.BLUE) }
+            file.outputStream().use { assertTrue(source.compress(Bitmap.CompressFormat.PNG, 100, it)) }
+            // Exercise the pre-Android 9 decoder even on a current device.
+            for (cover in listOf(file.sampleBoxArt(), context.readBoxArt(Uri.fromFile(file)))) {
+                assertEquals("$w × $h", expectedWidth, cover.width)
+                assertEquals("$w × $h", expectedHeight, cover.height)
+            }
+        }
+        checkSize(1025, 520, 512, 260)
+        checkSize(519, 1025, 259, 512)
+        checkSize(37, 53, 37, 53)
+        checkSize(1, 2048, 1, 512)
+    }
+
     @Test fun boxArtIsOptionalPerCopyAndSurvivesRestoreWithoutReplacingTheLastFrame() = isolated { context, library ->
         val files = context.filesDir
         val rom = progressCartridge(files)
