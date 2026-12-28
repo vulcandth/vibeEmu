@@ -53,7 +53,7 @@ class SaveStateWorkflowTest {
                 }
             }
             fun ready(tag: String) {
-                compose.waitUntil(20_000) { compose.onAllNodes(hasTestTag(tag) and isEnabled()).fetchSemanticsNodes().isNotEmpty() }
+                compose.waitUntil(20_000) { compose.onAllNodes(hasTestTag(tag) and isEnabled()).hasMatch() }
             }
             fun cancelPicker() {
                 var nextBack = 0L
@@ -71,7 +71,7 @@ class SaveStateWorkflowTest {
                     }
                 }
             }
-            compose.waitUntil(20_000) { compose.onAllNodesWithText("State workflow test").fetchSemanticsNodes().isNotEmpty() }
+            compose.waitUntil(20_000) { compose.onAllNodesWithText("State workflow test").hasMatch() }
             compose.onNodeWithText("State workflow test").performClick()
             compose.waitUntil(20_000) { vm.emulator.isReady() }
             compose.onNodeWithContentDescription("Menu").performClick()
@@ -101,8 +101,7 @@ class SaveStateWorkflowTest {
             fun menu() {
                 compose.onNodeWithContentDescription("Menu").performClick()
                 compose.waitUntil(20_000) {
-                    compose.onAllNodes(hasText("Save states") and isEnabled())
-                        .fetchSemanticsNodes(atLeastOneRootRequired = false).isNotEmpty()
+                    compose.onAllNodes(hasText("Save states") and isEnabled()).hasMatch()
                 }
                 assertTrue(vm.states.rows.isNotEmpty())
             }
@@ -190,7 +189,7 @@ class SaveStateWorkflowTest {
             InstrumentationRegistry.getInstrumentation().uiAutomation.setRotation(android.app.UiAutomation.ROTATION_FREEZE_0)
             compose.waitUntil(20_000) {
                 context.resources.configuration.orientation == initialOrientation &&
-                    compose.onAllNodesWithText("Import and load a state").fetchSemanticsNodes().isNotEmpty()
+                    compose.onAllNodesWithText("Import and load a state").hasMatch()
             }
             compose.onNodeWithText("Import and load a state").performScrollTo().performClick()
             compose.onNodeWithText("Choose state file").performClick()
@@ -215,7 +214,7 @@ class SaveStateWorkflowTest {
             // deliberate choice in Game details opens the old manual slots.
             fun details() {
                 compose.waitUntil(20_000) {
-                    compose.onAllNodesWithContentDescription("Details for State workflow test").fetchSemanticsNodes().isNotEmpty()
+                    compose.onAllNodesWithContentDescription("Details for State workflow test").hasMatch()
                 }
                 compose.onNodeWithContentDescription("Details for State workflow test").performClick()
             }

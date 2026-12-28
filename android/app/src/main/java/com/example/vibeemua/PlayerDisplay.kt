@@ -119,11 +119,11 @@ internal class PlayerDisplay {
  * view cannot leave behind a SurfaceHolder owned by a previous Activity. */
 // Created exclusively by AndroidView, never inflated from XML.
 @android.annotation.SuppressLint("ViewConstructor")
-private class LcdView(context: Context, private val display: PlayerDisplay) : View(context) {
+private class LcdView(context: Context, private val display: PlayerDisplay, options: AppOptions) : View(context) {
     private var bitmap: Bitmap? = null
     private val lcd = LcdPainter()
-    var integer = false
-    var filter = ScreenFilter.Sharp
+    var integer = options.integerScale
+    var filter = options.screenFilter
 
     override fun onAttachedToWindow() {
         super.onAttachedToWindow()
@@ -181,7 +181,7 @@ internal class LcdPainter {
 @Composable
 internal fun Lcd(display: PlayerDisplay, options: AppOptions, modifier: Modifier) {
     key(display) {
-        AndroidView(factory = { LcdView(it, display).apply { setBackgroundColor(android.graphics.Color.BLACK) } },
+        AndroidView(factory = { LcdView(it, display, options).apply { setBackgroundColor(android.graphics.Color.BLACK) } },
             modifier = modifier.clipToBounds()) {
             if (it.integer != options.integerScale || it.filter != options.screenFilter) {
                 it.integer = options.integerScale

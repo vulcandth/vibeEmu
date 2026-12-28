@@ -137,9 +137,14 @@ internal fun GeneralSettings(options: AppOptions, update: (AppOptions) -> Unit) 
 }
 
 @Composable
+internal fun IntegerScalingRow(checked: Boolean, compact: Boolean = false, change: (Boolean) -> Unit) {
+    ToggleRow("Integer scaling", checked, compact = compact, changed = change)
+}
+
+@Composable
 internal fun VideoSettings(options: AppOptions, update: (AppOptions) -> Unit) {
     Panel {
-        ToggleRow("Integer scaling", options.integerScale) {
+        IntegerScalingRow(options.integerScale) {
             update(options.copy(integerScale = it))
         }
         ChoiceRow("Display filter", options.screenFilter, ScreenFilter.entries, { it.label }) {

@@ -173,7 +173,7 @@ class ViewRomTest {
                     second = repo.createFromRomUri(uri, "Second.gb", "Second run").also { added.add(it) }
                     repo.savFile(second.id).writeBytes(otherSave)
                     activity.onActivity { it.startActivity(view(uri)) }
-                    ui.waitUntil(30_000) { ui.onAllNodesWithText("Choose a playthrough").fetchSemanticsNodes().isNotEmpty() }
+                    ui.waitUntil(30_000) { ui.onAllNodesWithText("Choose a playthrough").hasMatch() }
                     ui.onNodeWithText("Playing now").assertExists()
                     ui.onNodeWithText("Second run").performScrollTo().performClick()
                     ui.waitUntil(30_000) { vm.game?.id == second.id && !vm.emulator.isPaused() }
@@ -199,7 +199,7 @@ class ViewRomTest {
         val bytes = context.openDemo().use { it.readBytes() }
         name.encodeToByteArray().copyInto(bytes, bytes.size - name.length)
         fun waitForText(value: String) = ui.waitUntil(30_000) {
-            ui.onAllNodesWithText(value).fetchSemanticsNodes().isNotEmpty()
+            ui.onAllNodesWithText(value).hasMatch()
         }
         try {
             download("$name.gb", bytes) { uri ->

@@ -132,9 +132,9 @@ class ArrangementTest {
     }
 
     @Test fun resizingTheScreenPreservesIntegerScalingAndShowsTheEffectiveScale() {
-        options = options.copy(integerScale = true)
         enter()
         target(Screen).performClick()
+        ui.onNodeWithText("Integer scaling").assertIsOn()
         slider("Size", 71)
         tool("Test layout")
         val screen = ui.onNode(hasTestTag("portrait-game") or hasTestTag("landscape-game"))
@@ -144,6 +144,49 @@ class ArrangementTest {
         ui.onNodeWithText("Done testing").performClick()
         ui.onNodeWithText("Selected · $label").assertExists()
         ui.captureGallery("integer-scaling")
+        tool("Apply")
+        ui.runOnIdle {
+            assertTrue(options.integerScale)
+            assertEquals(71f, saved().parts.getValue(Screen).scale, .02f)
+        }
+    }
+
+    @Test fun gameScreenAndVideoSettingsUseTheSamePreference() {
+        enter()
+        val scaling = ui.onNodeWithText("Integer scaling")
+        scaling.assertDoesNotExist()
+        target(Screen).performClick()
+        val before = position(Screen)
+        scaling.performScrollTo().assertIsOn().performClick().assertIsOff()
+        ui.onNodeWithText("Selected").assertExists()
+        near(before, position(Screen))
+        tool("Test layout")
+        ui.onNodeWithText("Done testing").performClick()
+        scaling.assertIsOff()
+        ui.runOnIdle { assertTrue(options.integerScale) }
+        tool("Apply")
+        ui.runOnIdle { assertEquals(AppOptions(integerScale = false), options) }
+
+        tool("Back")
+        ui.onNode(hasText("Video & Colors") and hasClickAction()).performScrollTo().performClick()
+        scaling.performScrollTo().assertIsOff().performClick().assertIsOn()
+        tool("Back")
+        ui.onNode(hasText("Controls") and hasClickAction()).performScrollTo().performClick()
+        tap("Edit layout")
+        target(Screen).performClick()
+        scaling.assertIsOn()
+        ui.onNodeWithText("Selected · ", substring = true).assertExists()
+        target(A).performClick()
+        scaling.assertDoesNotExist()
+    }
+
+    @Test fun resizingAndTurningScalingOnApplyTogether() {
+        options = options.copy(integerScale = false)
+        enter()
+        target(Screen).performClick()
+        slider("Size", 71)
+        ui.onNodeWithText("Integer scaling").performScrollTo().assertIsOff().performClick().assertIsOn()
+        ui.onNodeWithText("Selected · ", substring = true).assertExists()
         tool("Apply")
         ui.runOnIdle {
             assertTrue(options.integerScale)

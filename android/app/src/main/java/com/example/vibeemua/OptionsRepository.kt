@@ -21,6 +21,8 @@ data class MobileSettings(
 enum class ThemeChoice(val label: String) { System("System"), Light("Light"), Dark("Dark") }
 enum class ScreenFilter(val label: String) { Sharp("Sharp"), Smooth("Smooth"), Scanlines("Scanlines"), Grid("LCD grid") }
 
+private const val DEFAULT_INTEGER_SCALE = true
+
 private inline fun <reified E : Enum<E>> android.content.SharedPreferences.choice(key: String, fallback: E) =
     enumValues<E>().firstOrNull { it.name == getString(key, null) } ?: fallback
 
@@ -41,7 +43,7 @@ data class AppOptions(
     val enabledBootRoms: Set<BootRomMode> = emptySet(),
     val showSgbBorder: Boolean = true,
     val theme: ThemeChoice = ThemeChoice.System,
-    val integerScale: Boolean = false,
+    val integerScale: Boolean = DEFAULT_INTEGER_SCALE,
     val screenFilter: ScreenFilter = ScreenFilter.Sharp,
     val immersive: Boolean = true,
     val showSpeed: Boolean = false,
@@ -154,7 +156,7 @@ class OptionsRepository(context: Context) {
             },
             showSgbBorder = prefs.getBoolean("show_sgb_border", true),
             theme = prefs.choice("theme", ThemeChoice.System),
-            integerScale = prefs.getBoolean("integer_scale", false),
+            integerScale = prefs.getBoolean("integer_scale", DEFAULT_INTEGER_SCALE),
             screenFilter = prefs.choice("display_filter", ScreenFilter.Sharp),
             immersive = prefs.getBoolean("immersive", true),
             showSpeed = prefs.getBoolean("speed_readout", false),
@@ -201,10 +203,13 @@ class OptionsRepository(context: Context) {
             if (options.showTouch != previous?.showTouch) putBoolean("touch_enabled", options.showTouch)
             if (options.hideTouchWithController != previous?.hideTouchWithController)
                 putBoolean("hide_touch_with_controller", options.hideTouchWithController)
-            val controlsOnly = previous?.copy(
+            if (options.integerScale != previous?.integerScale)
+                putBoolean("integer_scale", options.integerScale)
+            val layoutOnly = previous?.copy(
                 touch = touch, showTouch = options.showTouch, hideTouchWithController = options.hideTouchWithController,
+                integerScale = options.integerScale,
             )
-            if (options == controlsOnly) return@edit
+            if (options == layoutOnly) return@edit
             putBoolean("sound_enabled", options.soundEnabled)
             putInt("volume", options.volume.coerceIn(0, 100))
             putBoolean("mono", options.mono)
@@ -229,7 +234,6 @@ class OptionsRepository(context: Context) {
             putBoolean("built_in_boot", options.builtInBoot)
             putBoolean("show_sgb_border", options.showSgbBorder)
             putString("theme", options.theme.name)
-            putBoolean("integer_scale", options.integerScale)
             putString("display_filter", options.screenFilter.name)
             putBoolean("immersive", options.immersive)
             putBoolean("speed_readout", options.showSpeed)

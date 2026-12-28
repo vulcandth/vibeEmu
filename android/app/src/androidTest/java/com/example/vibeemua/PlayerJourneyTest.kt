@@ -26,7 +26,7 @@ class PlayerJourneyTest {
     private val gallery = galleryEnabled
 
     private fun await(matcher: SemanticsMatcher) {
-        ui.waitUntil(30_000) { ui.onAllNodes(matcher).fetchSemanticsNodes(atLeastOneRootRequired = false).isNotEmpty() }
+        ui.waitUntil(30_000) { ui.onAllNodes(matcher).hasMatch() }
     }
     private fun tap(label: String) {
         await(hasText(label) and isEnabled())

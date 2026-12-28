@@ -53,7 +53,7 @@ class LibraryBatteryTest {
                 ActivityScenario.launch(MainActivity::class.java).use { scenario ->
                     lateinit var vm: EmulatorViewModel
                     scenario.onActivity { vm = ViewModelProvider(it)[EmulatorViewModel::class.java] }
-                    compose.waitUntil(20_000) { compose.onAllNodesWithText(game.nickname).fetchSemanticsNodes().isNotEmpty() }
+                    compose.waitUntil(20_000) { compose.onAllNodesWithText(game.nickname).hasMatch() }
                     compose.onNodeWithText(game.nickname).performClick()
                     compose.waitUntil(20_000) { vm.game?.id == game.id && !vm.emulator.isPaused() }
                     val slot = vm.states.rows.single { it.id == 11 }
@@ -108,7 +108,7 @@ class LibraryBatteryTest {
                 lateinit var vm: EmulatorViewModel
                 scenario.onActivity { vm = ViewModelProvider(it)[EmulatorViewModel::class.java] }
                 fun playAndReturn(failFirst: Boolean = false) {
-                    compose.waitUntil(20_000) { compose.onAllNodesWithText(game.nickname).fetchSemanticsNodes().isNotEmpty() }
+                    compose.waitUntil(20_000) { compose.onAllNodesWithText(game.nickname).hasMatch() }
                     compose.onNodeWithText(game.nickname).performClick()
                     compose.waitUntil(20_000) { vm.emulator.isReady() && !vm.emulator.isPaused() }
                     compose.onNodeWithContentDescription("Menu").performClick()

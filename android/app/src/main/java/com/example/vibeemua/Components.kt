@@ -214,6 +214,7 @@ internal fun ItemRow(
     enabled: Boolean = true,
     destructive: Boolean = false,
     action: (() -> Unit)? = null,
+    compact: Boolean = false,
     end: @Composable RowScope.() -> Unit = {},
 ) {
     val colors = MaterialTheme.colorScheme
@@ -223,12 +224,14 @@ internal fun ItemRow(
         else -> colors.onSurface
     }
     val tap = if (action == null) Modifier else Modifier.clickable(enabled, role = Role.Button, onClick = action)
-    Row(modifier.fillMaxWidth().then(tap).heightIn(min = 54.dp)
-        .padding(horizontal = 16.dp, vertical = 10.dp),
-        verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+    Row(modifier.fillMaxWidth().then(tap).heightIn(min = if (compact) 48.dp else 54.dp)
+        .padding(horizontal = if (compact) 6.dp else 16.dp, vertical = if (compact) 4.dp else 10.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(if (compact) 6.dp else 12.dp)) {
         if (icon != null) Icon(icon, null, Modifier.size(23.dp), tint = if (destructive) foreground else colors.primary)
         Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-            Text(label, color = foreground, style = MaterialTheme.typography.bodyLarge)
+            Text(label, color = foreground,
+                style = if (compact) MaterialTheme.typography.bodyMedium else MaterialTheme.typography.bodyLarge)
             if (!detail.isNullOrBlank()) Note(detail)
         }
         end()
@@ -260,10 +263,11 @@ internal fun ToggleRow(
     checked: Boolean,
     detail: String? = null,
     enabled: Boolean = true,
+    compact: Boolean = false,
     changed: (Boolean) -> Unit,
 ) {
     ItemRow(label, Modifier.toggleable(checked, enabled, Role.Switch, onValueChange = changed),
-        detail = detail, enabled = enabled) {
+        detail = detail, enabled = enabled, compact = compact) {
         Switch(checked, onCheckedChange = null, enabled = enabled)
     }
 }

@@ -24,24 +24,29 @@ import kotlinx.coroutines.launch
 import kotlin.math.roundToInt
 
 @Composable
-internal fun LayoutEditor(options: AppOptions, frame: FrameSize, save: (TouchStyle) -> Unit, close: () -> Unit) {
+internal fun LayoutEditor(options: AppOptions, frame: FrameSize, save: (AppOptions) -> Unit, close: () -> Unit) {
     val style = options.touch
     val portrait = rememberSaveable(saver = LayoutHistory.saver) { LayoutHistory(style.customPortrait) }
     val landscape = rememberSaveable(saver = LayoutHistory.saver) { LayoutHistory(style.customLandscape) }
     var snap by rememberSaveable { mutableStateOf(style.snap) }
+    // Scaling belongs to both orientations. Keep it in the draft until Apply.
+    var integer by rememberSaveable { mutableStateOf(options.integerScale) }
     var testing by rememberSaveable { mutableStateOf(false) }
     var discard by rememberSaveable { mutableStateOf(false) }
-    fun edited() = style.copy(customPortrait = portrait.record, customLandscape = landscape.record, snap = snap)
+    fun edited() = options.copy(
+        touch = style.copy(customPortrait = portrait.record, customLandscape = landscape.record, snap = snap),
+        integerScale = integer,
+    )
     fun back() {
         when {
             testing -> testing = false
-            edited() != style -> discard = true
+            edited() != options -> discard = true
             else -> close()
         }
     }
     VibeEmuATheme(darkTheme = true) {
         EditorWindow(::back, if (testing) Shell else Bezel, options.immersive) {
-            if (testing) TestLayout(edited(), frame, options.integerScale) { testing = false }
+            if (testing) TestLayout(edited(), frame) { testing = false }
             else BoxWithConstraints(Modifier.fillMaxSize()) {
                 val canvas = remember(maxWidth, maxHeight, frame, style) {
                     LayoutCanvas(maxWidth.value, maxHeight.value, frame.aspect, style)
@@ -49,7 +54,7 @@ internal fun LayoutEditor(options: AppOptions, frame: FrameSize, save: (TouchSty
                 val edits = if (canvas.wide) landscape else portrait
                 key(edits) {
                     ArrangeButtons(canvas, edits, snap, { snap = !snap }, ::back,
-                        frame = frame, integer = options.integerScale,
+                        frame = frame, integer = integer, setInteger = { integer = it },
                         test = { testing = true },
                         apply = { save(edited()); close() })
                 }
@@ -73,7 +78,7 @@ internal fun AppOptions.sampleFrame(): FrameSize {
 
 /** Fit the LCD in physical player pixels before shrinking the editor's preview.
  * Doing this in the miniature's coordinates can lose a whole scale step. */
-internal class LayoutLcd(val frame: FrameSize, val width: Int, val height: Int, integer: Boolean) {
+internal class LayoutLcd(val frame: FrameSize, val width: Int, val height: Int, val integer: Boolean) {
     val content = frame.fit(width, height, integer)
     val scaleLabel = if (!integer) null else if (content.width < frame.width) "Fit"
         else "${content.width / frame.width}×"
@@ -101,14 +106,14 @@ internal fun LayoutImage(modifier: Modifier, lcd: LayoutLcd) {
 }
 
 @Composable
-private fun TestLayout(style: TouchStyle, frame: FrameSize, integer: Boolean, done: () -> Unit) {
+private fun TestLayout(draft: AppOptions, frame: FrameSize, done: () -> Unit) {
     val touch = remember { TouchInput() }
     var boost by remember { mutableStateOf(false) }
     val snackbar = remember { SnackbarHostState() }
     val scope = rememberCoroutineScope()
     // Use a local input session and sample image. A quick key here must
     // never reach the open game's save slots.
-    PlayerLayout("Test layout", frame, touch, style, true, true, done, boost, { boost = it }, null,
+    PlayerLayout("Test layout", frame, touch, draft.touch, true, true, done, boost, { boost = it }, null,
         onShortcut = { key ->
             scope.launch {
                 snackbar.currentSnackbarData?.dismiss()
@@ -116,7 +121,8 @@ private fun TestLayout(style: TouchStyle, frame: FrameSize, integer: Boolean, do
             }
         }) {
         BoxWithConstraints(it, contentAlignment = Alignment.Center) {
-            LayoutImage(Modifier.fillMaxSize(), LayoutLcd(frame, constraints.maxWidth, constraints.maxHeight, integer))
+            LayoutImage(Modifier.fillMaxSize(),
+                LayoutLcd(frame, constraints.maxWidth, constraints.maxHeight, draft.integerScale))
             Button(done, Modifier.align(Alignment.BottomCenter).padding(6.dp)) { Text("Done testing") }
             SnackbarHost(snackbar, Modifier.align(Alignment.TopCenter))
         }
@@ -127,7 +133,7 @@ private fun TestLayout(style: TouchStyle, frame: FrameSize, integer: Boolean, do
 internal fun ArrangeButtons(
     canvas: LayoutCanvas, edits: LayoutHistory, snap: Boolean, toggleSnap: () -> Unit,
     cancel: () -> Unit, test: () -> Unit, apply: () -> Unit,
-    frame: FrameSize = FrameSize.LCD, integer: Boolean = false,
+    integer: Boolean, setInteger: (Boolean) -> Unit, frame: FrameSize = FrameSize.LCD,
 ) {
     val scene = remember(canvas, edits.record) { canvas.resolve(edits.record) }
     val lcd = with(LocalDensity.current) {
@@ -149,7 +155,7 @@ internal fun ArrangeButtons(
     val tiny = canvas.width < 288f
     val inspector: @Composable (Modifier) -> Unit = { modifier ->
         LayoutInspector(canvas, edits, scene, selection, primary, modifier,
-            screenScale = lcd.scaleLabel,
+            lcd = lcd, setInteger = setInteger,
             snap = snap, snapInMenu = compact, toggleSnap = toggleSnap, redoInMenu = tiny,
             duplicate = available.firstOrNull { it.duplicate == primary && selection.size == 1 },
             insert = ::insert)
@@ -184,7 +190,7 @@ internal fun ArrangeButtons(
             }
         } else {
             LayoutStage(canvas, scene, edits, snap, lcd, Modifier.weight(1f).fillMaxWidth())
-            inspector(Modifier.fillMaxWidth().height(minOf(158f, canvas.height * .43f).dp))
+            inspector(Modifier.fillMaxWidth().heightIn(max = (canvas.height * .43f).dp))
         }
     }
     if (add) AddButtonDialog(addable, { add = false }, ::insert)

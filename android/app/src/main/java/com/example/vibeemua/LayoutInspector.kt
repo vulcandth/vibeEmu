@@ -42,7 +42,7 @@ internal fun AddButtonDialog(available: List<Control>, close: () -> Unit, add: (
 internal fun LayoutInspector(
     canvas: LayoutCanvas, edits: LayoutHistory, scene: LayoutScene, selection: Set<Control>, primary: Control,
     modifier: Modifier, snap: Boolean, snapInMenu: Boolean, toggleSnap: () -> Unit, redoInMenu: Boolean,
-    duplicate: Control?, insert: (Control) -> Unit, screenScale: String?,
+    duplicate: Control?, insert: (Control) -> Unit, lcd: LayoutLcd, setInteger: (Boolean) -> Unit,
 ) {
     val layout = scene.layout
     val spec = layout.parts.getValue(primary)
@@ -50,6 +50,7 @@ internal fun LayoutInspector(
     val group = selection.size > 1
     val linked = group && layout.members(primary) == selection
     val canGroup = !primary.required
+    val screen = primary == Control.Screen
     val controls: @Composable () -> Unit = {
         if (group) {
             TextButton({
@@ -75,13 +76,30 @@ internal fun LayoutInspector(
     }
     Surface(modifier, color = Shell) {
         BoxWithConstraints(Modifier.padding(horizontal = 10.dp)) {
-            val wideText = LocalDensity.current.fontScale > 1.25f
-            val twoRows = maxWidth < (if (group || primary.turbo || wideText) 324.dp else 260.dp)
+            val fontScale = LocalDensity.current.fontScale
+            // Reserve space for the selection and the overflow button. On small
+            // phones the label can wrap beside its switch. With large text or
+            // a narrow side panel use a separate row below the size slider.
+            val scale = fontScale.coerceAtLeast(1f)
+            val switchSpace = maxWidth - 130.dp * scale - 48.dp
+            val roomForSwitch = switchSpace >= 120.dp * scale
+            // Keep the stage stationary during a drag, even when selecting
+            // another control. Reserve another touch row when the switch wraps.
+            val height = if (canvas.wide) Modifier else Modifier.height(
+                158.dp * scale + if (roomForSwitch) 0.dp else 48.dp
+            )
+            val scaling: @Composable () -> Unit = {
+                IntegerScalingRow(lcd.integer, compact = true, change = setInteger)
+            }
+            val twoRows = canGroup && maxWidth < (if (group || primary.turbo || fontScale > 1.25f) 324.dp else 260.dp)
             key(selection) {
-                Column(Modifier.widthIn(max = 680.dp).align(Alignment.TopCenter).fillMaxWidth()
+                Column(height.widthIn(max = 680.dp).align(Alignment.TopCenter).fillMaxWidth()
                     .verticalScroll(rememberScrollState()).padding(vertical = 3.dp)) {
                     Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                        SelectionMenu(edits, scene, selection, primary, Modifier.weight(1f), screenScale)
+                        SelectionMenu(edits, scene, selection, primary, Modifier.weight(1f), lcd.scaleLabel)
+                        if (screen && roomForSwitch) Box(Modifier.widthIn(max = switchSpace).width(IntrinsicSize.Max)) {
+                            scaling()
+                        }
                         if (!twoRows) controls()
                     }
                     if (twoRows) {
@@ -103,8 +121,9 @@ internal fun LayoutInspector(
                         edits.finish()
                         original = null
                     }
-                    if (primary == Control.Screen) {
-                        ToggleRow("Allow buttons over screen", layout.overlay) {
+                    if (screen) {
+                        if (!roomForSwitch) scaling()
+                        ToggleRow("Allow buttons over screen", layout.overlay, compact = true) {
                             edits.commit(layout.copy(overlay = it), selection)
                         }
                     } else {

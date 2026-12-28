@@ -33,7 +33,7 @@ internal fun ControlSettings(options: AppOptions, update: (AppOptions) -> Unit, 
         PageLink("Edit layout") { editing = true }
     }
     DirectionSettings(touch, ::change)
-    if (editing) LayoutEditor(options, frame, ::change) { editing = false }
+    if (editing) LayoutEditor(options, frame, update) { editing = false }
     SectionTitle("Physical controls")
     Panel {
         PageLink("Gamepad buttons") { mapping = true }
