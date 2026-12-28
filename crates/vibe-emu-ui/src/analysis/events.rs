@@ -398,7 +398,7 @@ impl Viewer {
     fn filters(&mut self, ui: &mut egui::Ui, report: &Report, sidebar: bool) {
         let width = ui.available_width();
         let compact = !sidebar && (width < 680.0 || ui.available_height() < 155.0);
-        desktop::toolbar(ui, desktop::width_in_ems(ui, width) < 23.0, |ui| {
+        desktop::toolbar(ui, tight_toolbar(ui), |ui| {
             let next = self.frame + 1 < report.traces.len();
             if desktop::step_button(
                 ui,

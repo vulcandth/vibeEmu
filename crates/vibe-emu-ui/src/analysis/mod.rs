@@ -10,6 +10,12 @@ use recorder::{Plan, Report};
 use std::io::Write;
 use std::{ops::RangeInclusive, sync::atomic::AtomicUsize};
 
+// The recording and frame controls share the same narrow pane. Wrapping
+// either row takes a line of height away from the chart.
+fn tight_toolbar(ui: &egui::Ui) -> bool {
+    desktop::width_in_ems(ui, ui.available_width()) < 26.0
+}
+
 struct Pending {
     progress: Arc<AtomicUsize>,
     reply: mpsc::Receiver<Report>,
@@ -345,9 +351,7 @@ impl Analysis {
         debugger: &DebuggerState,
     ) -> Option<Intent> {
         let compact = ui.available_width() < 680.0 || ui.available_height() < 190.0;
-        // Keep enough space for “Until stopped” even at the smallest size.
-        let tight = desktop::width_in_ems(ui, ui.available_width()) < 26.0;
-        desktop::toolbar(ui, tight, |ui| {
+        desktop::toolbar(ui, tight_toolbar(ui), |ui| {
             if let Some(pending) = &mut self.pending {
                 return pending.controls(ui);
             }

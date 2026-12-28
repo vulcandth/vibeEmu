@@ -1035,7 +1035,11 @@ fn compact_inspectors_keep_the_chart_and_recording_controls_accessible() {
 fn check_compact_chart(screen: &Desktop) {
     screen.label_in_row("Options", Some(screen.label("Record").y));
     let recorded = screen.app.analysis.latest_trace().unwrap();
-    screen.single_line(&format!("Frame {}", recorded.number));
+    let frame = format!("Frame {}", recorded.number);
+    screen.single_line(&frame);
+    for field in ["Sources", "1×"] {
+        screen.label_in_row(field, Some(screen.label(&frame).y));
+    }
     screen.image_rect(|r| r.width() >= 180.0 && (r.aspect_ratio() - 456.0 / 154.0).abs() < 0.02);
 }
 
