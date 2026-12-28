@@ -13,7 +13,7 @@ resolver = "2"
 
 [workspace.dependencies]
 ureq = { version = "3.6", default-features = false, features = ["rustls"] }
-vibe-emu-core = { version = "0.1.0", path = "crates/vibe-emu-core" }
+vibe-emu-core = { version = "0.1.1", path = "crates/vibe-emu-core" }
 
 [profile.dev]
 opt-level = 1

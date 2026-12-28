@@ -51,11 +51,23 @@ The [profiling examples](https://github.com/vulcandth/vibeEmu/blob/main/docs/PER
 measure audio queue throughput and emulator speed. The two that run games
 take a path to your own ROM.
 
-## Inspecting the LCD and bus
+## Changes since 0.1.0
 
-The workspace core adds detailed tracing alongside the CPU observer.
-These additions require a build from this checkout. For a published
-crate, use its versioned API documentation.
+The frame example above works with 0.1.0. The new APIs require 0.1.1.
+Before publication, use a path dependency on `crates/vibe-emu-core` in
+your checkout. For the published release, set `vibe-emu-core = "0.1.1"`.
+Rust 1.88 is still the minimum.
+
+- [Trace the bus](#inspecting-the-lcd-and-bus), inspect LCD timing and
+  audio channels, or break on a hardware exception.
+- [Run standalone games](#driving-a-game) with `run_unlinked`, or attach
+  a Game Boy Printer or DMG-07 Four Player Adapter. The new
+  `LinkPort::is_disconnected` method defaults to `false`.
+- [Restart a game or save frontend data](#checkpoints-and-resets) with
+  `restart_game` and `StateStore::with_frontend_data`. Existing `StateStore`
+  load methods still return `io::Result<()>`. Snapshots keep the v1 format.
+
+## Inspecting the LCD and bus
 
 Run `cargo run -p vibe-emu-core --example trace` from the workspace to
 locate a scroll write and inspect the next available scanline. The
@@ -82,8 +94,7 @@ and location on a scanline.
 
 ### Optional debugger checks and audio
 
-These additions also require the workspace core. They add no runtime
-dependencies. Start with `gb.set_exception_watchpoints([(Exception::BlockedVram, 1)])`
+Start with `gb.set_exception_watchpoints([(Exception::BlockedVram, 1)])`
 using `vibe_emu_core::watchpoints::Exception`. Give each rule its own ID
 across both exception and ordinary watchpoints. Pass `[]` to remove just
 the exception checks.
@@ -109,7 +120,7 @@ game registers remain unchanged. Pass `None` to detach.
 
 When comparing recordings with 0.1.0, you may hear a difference during
 HALT on monochrome models. In 0.1.0, batched playback sometimes sampled
-a different channel level than single-stepping. The workspace core keeps
+a different channel level than single-stepping. Version 0.1.1 keeps
 the same sample timing with or without a passive debugger attached.
 
 ## Migrating from 0.0.2
@@ -172,9 +183,11 @@ filesystem slots and recovery. Set `default-features = false` to use just
 the buffer API for checkpoints.
 
 Use `StateStore::with_frontend_data` to save up to 1 MiB of application
-data alongside the machine. Each load returns the saved bytes and writes
-the previous bytes to Recovery. Validate data before use. Keep secrets
-out of state files. The machine-only methods discard application data.
+data alongside the machine. The returned `FrontendStates` view saves the
+current machine and data to Recovery before a load. Its load methods
+return the incoming bytes, or an empty vector for a machine-only state.
+Validate imported data before use. Keep secrets out of state files.
+The machine-only methods discard application data.
 
 | State | `reset()` | `reset_power_on()` | Successful `load_state()` |
 | --- | --- | --- | --- |
