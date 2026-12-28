@@ -39,6 +39,8 @@ const CURATED: &[&str] = &[
     "sound-frozen",
     "exceptions",
     "settings",
+    "controls",
+    "controller",
     "system-boot",
     "mobile-adapter",
     "link-cable",

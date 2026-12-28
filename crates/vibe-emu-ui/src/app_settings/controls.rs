@@ -70,45 +70,67 @@ impl KeyCapture {
             ui.strong(format!("Change {}", self.binding.label));
             if let Some((key, used)) = &self.conflict {
                 let names = used.iter().map(|r| r.label).collect::<Vec<_>>().join(", ");
-                ui.label(format!("{} is already assigned to {names}.", caption(*key)));
                 if matches!(self.binding.target, RebindTarget::Quit)
                     || used.iter().any(|r| r.target == RebindTarget::Quit)
                 {
-                    ui.label(format!("Choose a different key or unbind {names} first. Quit needs its own key."));
+                    ui.label(format!(
+                        "{} is assigned to {names}. Quit needs its own key.",
+                        caption(*key)
+                    ));
                     return cancel(ui);
                 }
                 if let [previous] = used.as_slice() {
-                    let label = if let Some(old) = self.binding.key {
-                        ui.label(format!("Swapping assigns {} to {}.", caption(old), previous.label));
+                    let label = if self.binding.key.is_some() {
                         "Swap keys"
                     } else {
-                        ui.label(format!("Moving the key leaves {} unbound.", previous.label));
                         "Move key"
                     };
-                    return desktop::actions(ui, label, true, "Cancel").map(|ok| {
-                        if ok { Choice::Swap(*key, previous.target) } else { Choice::Cancel }
+                    let rows = [
+                        (self.binding.label, caption(*key)),
+                        (previous.label, self.binding.key.map_or("Unbound", caption)),
+                    ];
+                    return confirm_reassignment(ui, "New key", rows, label).map(|ok| {
+                        if ok {
+                            Choice::Swap(*key, previous.target)
+                        } else {
+                            Choice::Cancel
+                        }
                     });
                 }
-                ui.label("This key has multiple assignments. Clear them first or choose a different key.");
+                ui.label(format!(
+                    "{} is assigned to {names}. Unbind those actions first.",
+                    caption(*key)
+                ));
                 return cancel(ui);
             }
             ui.label("Press a key to assign it. Escape cancels.");
             if let Some(key) = self.reserved {
-                ui.colored_label(ui.visuals().warn_fg_color, format!(
-                    "{} is an application shortcut. Choose another key.", caption(key)
-                ));
+                ui.colored_label(
+                    ui.visuals().warn_fg_color,
+                    format!(
+                        "{} is an application shortcut. Choose another key.",
+                        caption(key)
+                    ),
+                );
             }
             if self.binding.target == RebindTarget::Quit
                 && self.binding.key != Some(Key::Escape)
-                && ui.button("Use Escape to quit")
-                    .on_hover_text("In fullscreen or Picture only, Escape restores the window first.")
+                && ui
+                    .button("Use Escape to quit")
+                    .on_hover_text(
+                        "In fullscreen or Picture only, Escape restores the window first.",
+                    )
                     .clicked()
             {
                 return Some(Choice::Assign(Some(Key::Escape)));
             }
             if self.binding.key.is_some() {
                 desktop::actions(ui, "Unbind", true, "Cancel").map(|ok| {
-                    if ok { Choice::Assign(None) } else { Choice::Cancel }
+                    if ok {
+                        Choice::Assign(None)
+                    } else {
+                        Choice::Cancel
+                    }
                 })
             } else {
                 cancel(ui)

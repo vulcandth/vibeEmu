@@ -830,6 +830,10 @@ fn capture_feedback_fits_the_status_bar_without_obscuring_the_picture() {
         .join("Folder with spaces")
         .join("pictures");
     s.app.ui_config.screenshot_directory = Some(pictures.clone());
+    // A preceding battery export must not intercept clicks on a fresh capture.
+    s.app.battery.exported = Some(desktop::paths::SavedFile::new(
+        pictures.join("previous.sav"),
+    ));
     for paused in [false, true] {
         s.app.paused = paused;
         s.settle();

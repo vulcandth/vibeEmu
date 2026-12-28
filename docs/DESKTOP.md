@@ -64,16 +64,32 @@ leave your settings, battery saves and save states in place.
 | F12 | Capture a screenshot |
 | F11 on Windows or Linux, Ctrl+Cmd+F on macOS | Toggle fullscreen |
 
-Change gameplay keys and review shortcuts in **Settings → Controls**.
+Change gameplay keys and review shortcuts in **Settings → Controls → Keyboard**.
 Select a binding to assign a key, swap two keys or unbind it. Escape
 cancels the change. Escape can still be bound to Quit in an ordinary
 window. In fullscreen it returns to the window first.
+
+In **Settings → Controls → Controller**, press a button to see its name
+and highlight the matching actions. Select a **Primary** or **Alternate**
+binding, then press a button or move a stick to assign it. If the input
+is already in use, confirm the swap or move. **Restore defaults** affects
+only the selected tab.
+
+By default, the D-pad and left stick move the player. The bottom and
+right face buttons act as A and B. Hold the right bumper or trigger to
+fast-forward. The button names describe their position on the controller.
+
+[Keyboard assignments](screenshots/controls.png) · [Controller test](screenshots/controller.png)
 
 Fast-forward defaults to 2×. Set a limit up to 10× or choose **Unlimited**
 in **Settings → General**. Hold Space to use it and release to restore
 the normal speed. The FPS counter measures emulated frames, including
 frames between screen updates. At altered speeds the app mutes output
 while audio emulation continues.
+
+In **Settings → Audio → Device**, select **System default** to follow
+the computer’s audio output. If you select a specific device and unplug
+it, vibeEmu tries the default output until that device returns.
 
 F12 saves the game at its original resolution, including a visible
 Super Game Boy border. Scaling, filters and menus stay out of the PNG.
@@ -330,6 +346,11 @@ TCP, DNS over UDP, direct calls and relays. General UDP open and close
 commands are unavailable.
 
 ## Configuration, logs and crash reports
+
+Open **Help → Troubleshooting** to check the app and core versions,
+operating system, processor architecture, renderer and active console.
+**Copy troubleshooting info** copies the preview. You can paste it into
+a [bug report](https://github.com/vulcandth/vibeEmu/issues).
 
 Desktop keeps `ui.toml`, key bindings and save states in the same profile.
 

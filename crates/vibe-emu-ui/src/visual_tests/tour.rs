@@ -458,13 +458,14 @@ pub(super) fn tour_with(mut screen: Desktop, mut take: impl FnMut(&mut Desktop, 
         use gamepad::Input::{LeftUp, South};
         screen.app.pad_editor.test_sample = Some(gamepad::Sample::preview(&[South, LeftUp]));
         screen.click("Controller");
-        screen.single_line("P1 Bottom face  ·  P1 L stick ↑");
+        screen.single_line("P1 Bottom face  ·  P1 L stick up");
         take(&mut screen, "controller");
         screen.click("Keyboard");
         screen.app.pad_editor.test_sample = None;
     }
     screen.click("S");
     screen.key(egui::Key::A);
+    screen.single_line("New key");
     screen.label("Swap keys");
     take(&mut screen, "key-conflict");
     screen.click("Cancel");

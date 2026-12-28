@@ -3,9 +3,13 @@
 use super::*;
 use crate::gamepad::{ACTIONS, Held, Input, Slot};
 
+const COLUMNS: [&str; 2] = ["Primary", "Alternate"];
+// Match the keyboard page without changing the persisted joypad bit order.
+const ROWS: [usize; ACTIONS.len()] = [2, 3, 1, 0, 4, 5, 6, 7, 8];
+
 #[derive(Default)]
 pub(crate) struct PadEditor {
-    pub selected: bool,
+    pub selected: ControlsPage,
     #[cfg(test)]
     pub test_sample: Option<gamepad::Sample>,
     pub capture: Option<Capture>,
@@ -48,19 +52,20 @@ impl Capture {
             ui.set_width((ctx.content_rect().width() - 36.).clamp(188., 320.));
             ui.strong(format!("Change {}", ACTIONS[self.slot.0]));
             if let Some(input) = self.conflict
-                && let Some((action, _)) = layout.conflict(self.slot, input)
+                && let Some((action, other)) = layout.conflict(self.slot, input)
             {
-                ui.label(format!(
-                    "{} is assigned to {}.",
-                    input.label(),
-                    ACTIONS[action]
-                ));
+                let (first, second) = if self.slot.0 == action {
+                    (COLUMNS[self.slot.1], COLUMNS[other])
+                } else {
+                    (ACTIONS[self.slot.0], ACTIONS[action])
+                };
+                let rows = [(first, input.label()), (second, current.label())];
                 let ok = if current == Input::Unbound {
                     "Move button"
                 } else {
                     "Swap buttons"
                 };
-                return desktop::actions(ui, ok, true, "Cancel").map(|yes| {
+                return confirm_reassignment(ui, "New button", rows, ok).map(|yes| {
                     if yes {
                         Response::Assign(input)
                     } else {
@@ -133,10 +138,12 @@ impl VibeEmuApp {
                 if !small {
                     ui.strong("Action");
                 }
-                ui.strong("Primary");
-                ui.strong("Alternate");
+                for heading in COLUMNS {
+                    ui.strong(heading);
+                }
                 ui.end_row();
-                for (i, &action) in ACTIONS.iter().enumerate() {
+                for i in ROWS {
+                    let action = ACTIONS[i];
                     if small {
                         ui.strong(action);
                         ui.end_row();

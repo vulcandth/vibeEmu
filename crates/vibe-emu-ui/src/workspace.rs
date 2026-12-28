@@ -215,7 +215,7 @@ impl VibeEmuApp {
             }
             ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
                 ui.add_space(3.0);
-                let just_saved=self.recent_file(ui.ctx()).is_some();
+                let just_saved = self.recent_file(ui.ctx()).is_some();
                 if loaded && !notify {
                     // Keep the state, speed and mute controls accessible when
                     // the filename gives way to a brief confirmation.
@@ -319,17 +319,15 @@ impl VibeEmuApp {
         &self,
         ctx: &egui::Context,
     ) -> Option<(&desktop::paths::SavedFile, &'static str)> {
-        self.battery
-            .exported
-            .as_ref()
-            .filter(|file| file.recent(ctx))
-            .map(|file| (file, "Save exported"))
-            .or_else(|| {
-                self.last_screenshot
-                    .as_ref()
-                    .filter(|file| file.recent(ctx))
-                    .map(|file| (file, "Screenshot saved"))
-            })
+        // Both confirmations share one place. The latest action owns the
+        // clickable path even if the previous notice has time left.
+        [
+            (self.battery.exported.as_ref(), "Save exported"),
+            (self.last_screenshot.as_ref(), "Screenshot saved"),
+        ]
+        .into_iter()
+        .filter_map(|(file, label)| file.filter(|f| f.recent(ctx)).map(|f| (f, label)))
+        .max_by_key(|(file, _)| file.created)
     }
 
     pub(super) fn dispatch_action(&mut self, ctx: &egui::Context, action: Action) {

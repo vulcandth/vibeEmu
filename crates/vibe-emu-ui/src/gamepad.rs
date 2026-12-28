@@ -29,14 +29,14 @@ macro_rules! inputs {
             pub fn label(self) -> &'static str {
                 match self {
                     $(Self::$name => $label,)+
-                    Self::LeftUp => "L stick ↑",
-                    Self::LeftDown => "L stick ↓",
-                    Self::LeftLeft => "L stick ←",
-                    Self::LeftRight => "L stick →",
-                    Self::RightUp => "R stick ↑",
-                    Self::RightDown => "R stick ↓",
-                    Self::RightLeft => "R stick ←",
-                    Self::RightRight => "R stick →",
+                    Self::LeftUp => "L stick up",
+                    Self::LeftDown => "L stick down",
+                    Self::LeftLeft => "L stick left",
+                    Self::LeftRight => "L stick right",
+                    Self::RightUp => "R stick up",
+                    Self::RightDown => "R stick down",
+                    Self::RightLeft => "R stick left",
+                    Self::RightRight => "R stick right",
                     Self::Unbound => "Unbound",
                 }
             }
@@ -46,7 +46,7 @@ macro_rules! inputs {
 
 inputs! {
     South => "Bottom face", East => "Right face", West => "Left face", North => "Top face",
-    DPadUp => "D-pad ↑", DPadDown => "D-pad ↓", DPadLeft => "D-pad ←", DPadRight => "D-pad →",
+    DPadUp => "D-pad up", DPadDown => "D-pad down", DPadLeft => "D-pad left", DPadRight => "D-pad right",
     Select => "Select", Start => "Start",
     LeftTrigger => "L bumper", RightTrigger => "R bumper",
     LeftTrigger2 => "L trigger", RightTrigger2 => "R trigger",

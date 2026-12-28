@@ -8,7 +8,33 @@ use super::*;
 pub(crate) use controls::KeyCapture;
 
 use desktop::{PropertyColumns, choice, properties};
+#[cfg(not(target_os = "android"))]
+use vibe_emu_frontend::ControlsPage;
 use vibe_emu_frontend::palette::{CLASSIC, GREYSCALE, PRESETS, interpolate};
+
+/// Preview both results, including a displaced binding that will be cleared.
+/// One-letter keys can have exactly the same name as a Game Boy button.
+fn confirm_reassignment(
+    ui: &mut egui::Ui,
+    input_heading: &str,
+    rows: [(&str, &str); 2],
+    confirm: &str,
+) -> Option<bool> {
+    egui::Grid::new("binding_preview")
+        .num_columns(2)
+        .spacing(egui::vec2(18., 4.))
+        .show(ui, |ui| {
+            ui.strong("Action");
+            ui.strong(input_heading);
+            ui.end_row();
+            for (action, input) in rows {
+                ui.label(action);
+                ui.label(input);
+                ui.end_row();
+            }
+        });
+    desktop::actions(ui, confirm, true, "Cancel")
+}
 
 impl VibeEmuApp {
     pub(super) fn capturing_control(&self) -> bool {
@@ -63,6 +89,14 @@ impl VibeEmuApp {
                     .desired_width((ui.available_width() - 64.0).min(246.0))
                     .hint_text("Search settings"),
             );
+            // Only change tabs as the query changes. A manual selection
+            // must still stick while a search is active.
+            #[cfg(not(target_os = "android"))]
+            if search.changed()
+                && let Some(page) = ControlsPage::for_search(&self.settings_search)
+            {
+                self.pad_editor.selected = page;
+            }
             if !self.capturing_control()
                 && shortcuts::consume(ui.ctx(), egui::Modifiers::COMMAND, egui::Key::F)
             {
@@ -476,7 +510,7 @@ impl VibeEmuApp {
             }
             OptionsTab::Controls => {
                 #[cfg(not(target_os = "android"))]
-                if self.pad_editor.selected {
+                if self.pad_editor.selected == ControlsPage::Controller {
                     self.ui_config.controller = Default::default();
                     self.persist_runtime_settings();
                     return;
@@ -492,11 +526,19 @@ impl VibeEmuApp {
         #[cfg(not(target_os = "android"))]
         {
             ui.horizontal(|ui| {
-                ui.selectable_value(&mut self.pad_editor.selected, false, "Keyboard");
-                ui.selectable_value(&mut self.pad_editor.selected, true, "Controller");
+                ui.selectable_value(
+                    &mut self.pad_editor.selected,
+                    ControlsPage::Keyboard,
+                    "Keyboard",
+                );
+                ui.selectable_value(
+                    &mut self.pad_editor.selected,
+                    ControlsPage::Controller,
+                    "Controller",
+                );
             });
             ui.separator();
-            if self.pad_editor.selected {
+            if self.pad_editor.selected == ControlsPage::Controller {
                 self.controller_controls(ui);
                 return;
             }

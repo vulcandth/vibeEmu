@@ -14,6 +14,26 @@ fn assert_menu_focus(s: &Desktop, label: &str) {
 
 #[cfg(not(target_os = "android"))]
 #[test]
+fn settings_search_opens_the_matching_page_and_allows_switching() {
+    let mut s = Desktop::new();
+    s.view = View::Settings;
+    s.size = vec2(490., 480.);
+    s.app.show_options = true;
+    s.settle();
+    s.click("Search settings");
+    s.pass(vec![Event::Text("test gamepad".into())]);
+    s.settle();
+    s.single_line("Bottom face");
+    s.click("Keyboard");
+    s.label("Up arrow");
+    s.click("Clear");
+    s.pass(vec![Event::Text("output device".into())]);
+    s.settle();
+    s.single_line("System default");
+}
+
+#[cfg(not(target_os = "android"))]
+#[test]
 fn test_a_controller_and_swap_clear_cancel_and_restore_its_bindings() {
     use gamepad::{Input::*, Sample};
     let mut s = Desktop::new();
@@ -33,10 +53,13 @@ fn test_a_controller_and_swap_clear_cancel_and_restore_its_bindings() {
     s.settle();
     s.app.pad_editor.test_sample = Some(Sample::preview(&[South]));
     s.settle();
+    s.single_line("New button");
     s.click("Swap buttons");
     assert_eq!(s.app.ui_config.controller.binding((4, 0)), East);
     assert_eq!(s.app.ui_config.controller.binding((5, 0)), South);
-    s.click("L stick ↑");
+    s.single_line("D-pad right");
+    s.single_line("L stick down");
+    s.click("L stick up");
     s.key(egui::Key::Escape);
     assert!(s.app.show_options && !s.app.capturing_control());
     assert_eq!(s.app.ui_config.controller.binding((2, 1)), LeftUp);
