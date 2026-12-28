@@ -234,6 +234,12 @@ pub(super) fn tour_with(mut screen: Desktop, mut take: impl FnMut(&mut Desktop, 
     // Exercise both native action orders on every runner. A capture on
     // Windows must not overwrite the reference used on Linux and macOS.
     let original_os = screen.ctx.os();
+    // Fit the game preview at 2×. Fractional nearest-neighbor sampling
+    // can pick different source pixels on Mesa and native GPUs.
+    let original_width = screen.size.x;
+    screen.size.x = 1068.0;
+    screen.settle();
+    screen.image_rect(|r| r.size() == vec2(320.0, 288.0));
     for (os, name, primary_first) in [
         (
             egui::os::OperatingSystem::Windows,
@@ -250,6 +256,7 @@ pub(super) fn tour_with(mut screen: Desktop, mut take: impl FnMut(&mut Desktop, 
         take(&mut screen, name);
     }
     screen.ctx.set_os(original_os);
+    screen.size.x = original_width;
     screen.settle();
     screen.click("Condition syntax");
     screen.single_line("Breakpoint conditions");
