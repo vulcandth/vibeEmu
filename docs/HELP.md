@@ -105,6 +105,18 @@ file. A save state captures the entire machine, including the cartridge
 RAM and clock. Loading one rewinds both. Back up your .sav file first if
 you want to keep later progress in the game.
 
+### Move an in-game save
+
+Use the game's Save command. File > Export in-game save (.sav) makes a
+copy of the current cartridge save. Choose a different filename.
+
+Open the matching ROM and disconnect any serial device. File > Import
+in-game save (.sav) restarts the game with that save. File > Restore
+previous save brings back the one you had before the import.
+
+The player checks for changes every 30 seconds and saves on exit.
+If two windows change the same save, choose Save a copy to keep both.
+
 ### Quick save and undo
 
 F5 saves to Quick. Shift+F5 loads it. Use States > Undo load to return to
@@ -118,7 +130,7 @@ machine to a .vstate file. Import loads one. Use the same ROM bytes and a
 compatible machine configuration. For other emulators, use the game’s .sav
 file instead.
 
-Disconnect the serial device in Peripherals before saving or loading.
+Disconnect the serial device in Peripherals before using save states.
 Stop listening or cancel a pending connection first. Restoring one side
 cannot rewind the other device.
 

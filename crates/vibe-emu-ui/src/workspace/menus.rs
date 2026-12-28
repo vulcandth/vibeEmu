@@ -55,6 +55,7 @@ pub(crate) enum Command {
     Action(Action),
     Recent(PathBuf),
     ClearHistory,
+    Battery(battery::Action),
     PinCurrent,
     Speed(u16),
     Settings(OptionsTab),
@@ -277,6 +278,32 @@ impl VibeEmuApp {
                     action("Reload ROM", Action::ReloadRom),
                     action("Close ROM", Action::CloseRom),
                 ];
+                if self.battery.session.is_some() {
+                    let ready = self.action_enabled(Action::CloseRom);
+                    let can_import = ready && !self.serial_in_use();
+                    items.extend([
+                        Separator,
+                        Entry::item(
+                            "Export in-game save (.sav)…",
+                            Command::Battery(battery::Action::Export),
+                        )
+                        .enabled(ready),
+                        Entry::item(
+                            "Import in-game save (.sav)…",
+                            Command::Battery(battery::Action::Import),
+                        )
+                        .enabled(can_import),
+                    ]);
+                    if self.battery.can_restore() {
+                        items.push(
+                            Entry::item(
+                                "Restore previous save…",
+                                Command::Battery(battery::Action::Restore),
+                            )
+                            .enabled(can_import),
+                        );
+                    }
+                }
                 if !native {
                     items.extend([Separator, action("Exit", Action::Quit)]);
                 }
@@ -465,6 +492,7 @@ impl VibeEmuApp {
     pub(crate) fn dispatch_command(&mut self, ctx: &egui::Context, command: Command) {
         match command {
             Command::Action(action) => self.dispatch_action(ctx, action),
+            Command::Battery(action) => self.battery_command(action),
             Command::Recent(path) => {
                 if self.action_enabled(Action::OpenRom) {
                     self.pending_rom_load = Some(path);

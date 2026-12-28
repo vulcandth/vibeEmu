@@ -122,8 +122,27 @@ the clock survive. With boot disabled, execution resumes at `$0100`.
 
 ## Moving saves between emulators
 
-Copy the `.sav` beside the matching ROM.
-vibeEmu replaces this one file atomically. MBC3/MBC30 timers (types `0x0F`
+Use the game's Save command, then choose **File → Export in-game save (.sav)…**.
+Choose a different filename for the copy. Export works during link play.
+
+To use a patched save, open the matching ROM. Disconnect any serial device
+and choose **File → Import in-game save (.sav)…**. Confirm the restart,
+then use Continue in the game. **File → Restore previous save…** swaps
+back to the in-game save from before the import. A save has no ROM
+identifier. Only the game can verify its contents.
+
+The desktop player checks for changes every 30 seconds and saves at
+close, reload and quit. It writes the `.sav` next to the ROM. If another
+window or a patcher changed that file, use **Save a copy…** to keep both
+versions. Use separate ROM folders for two players with independent saves.
+
+The hidden `.vibeemu-saves.lock` coordinates writes between windows. The
+operating system releases the lock when the writer exits. The last import
+backup ends in `.sav.vibeemu-backup`. If an interrupted import leaves
+`.sav.vibeemu-pending`, move it to a safe location before importing again.
+It contains the in-game save from before the import.
+
+MBC3/MBC30 timers (types `0x0F`
 and `0x10`) use the same [48-byte clock footer](https://bgb.bircd.org/rtcsave.html)
 as BGB and SameBoy. Type `0x13` stores RAM only. A clock in `.sav` takes
 precedence over a separate `.rtc`. vibeEmu leaves any `.rtc` untouched.

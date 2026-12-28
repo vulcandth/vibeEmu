@@ -1159,6 +1159,72 @@ fn moving_between_inspectors_keeps_auto_pause_separate_from_manual_stops() {
 }
 
 #[test]
+fn occupied_slots_keep_both_actions_visible_in_a_narrow_window() {
+    let mut screen = Desktop::new();
+    screen.slots();
+    screen.size = vec2(340., 510.);
+    screen.settle();
+    for name in ["Quick", "Overwrite", "Load"] {
+        screen.single_line(name);
+        assert!(screen.label(name).x < screen.size.x - 16.);
+    }
+}
+
+#[test]
+fn import_requires_confirmation_and_restarts_before_resuming() {
+    let mut screen = Desktop::new();
+    let dir = screen.app.ui_config_path.parent().unwrap().to_owned();
+    std::fs::create_dir_all(&dir).unwrap();
+    let path = dir.join("game.gb");
+    let mut rom = vec![0; 32768];
+    rom[0x147] = 0x1b;
+    rom[0x149] = 2;
+    std::fs::write(&path, rom).unwrap();
+    let (cart, session) = battery::Session::load(&path).unwrap();
+    screen.app.gb.lock().unwrap().load_cart(cart);
+    screen.app.current_rom_path = Some(path.clone());
+    screen.app.battery = battery::Panel::new(session);
+    let patch = dir.join("patched.sav");
+    std::fs::write(&patch, vec![42; 8192]).unwrap();
+    for confirm in [false, true] {
+        screen.app.problem = Some(Problem::ConfirmImport {
+            path: patch.clone(),
+            restore: false,
+        });
+        screen.settle();
+        screen.single_line("Import in-game save?");
+        screen.click(if confirm {
+            "Import and restart"
+        } else {
+            "Cancel"
+        });
+        assert!(screen.app.problem.is_none());
+        if !confirm {
+            assert!(screen.app.loading.is_none());
+            assert!(!path.with_extension("sav").exists());
+        }
+    }
+    screen.flush_rom();
+    assert_eq!(
+        std::fs::read(path.with_extension("sav")).unwrap(),
+        vec![42; 8192]
+    );
+    let mut commands = screen.commands.try_iter();
+    assert!(commands.any(|cmd| matches!(cmd, EmuCommand::Reset { .. })));
+    assert!(commands.any(|cmd| matches!(cmd, EmuCommand::Run(..))));
+    assert!(screen.app.battery.can_restore());
+    screen.app.battery_command(battery::Action::Restore);
+    screen.settle();
+    screen.single_line("Restore previous save?");
+    screen.click("Restore and restart");
+    screen.flush_rom();
+    assert_ne!(
+        std::fs::read(path.with_extension("sav")).unwrap(),
+        vec![42; 8192]
+    );
+}
+
+#[test]
 fn a_failed_battery_write_preserves_the_game_during_reload_close_and_exit() {
     let mut screen = Desktop::new();
     let dir = screen.app.ui_config_path.parent().unwrap().to_owned();
@@ -1168,7 +1234,8 @@ fn a_failed_battery_write_preserves_the_game_during_reload_close_and_exit() {
     rom[0x147] = 3;
     rom[0x149] = 2;
     std::fs::write(&path, rom).unwrap();
-    let cart = Cartridge::from_file(&path).unwrap();
+    let (cart, battery) = battery::Session::load(&path).unwrap();
+    screen.app.battery = battery::Panel::new(battery);
     screen.app.gb.lock().unwrap().load_cart(cart);
     screen.app.current_rom_path = Some(path.clone());
     // A directory at the save file destination gives a real, repeatable

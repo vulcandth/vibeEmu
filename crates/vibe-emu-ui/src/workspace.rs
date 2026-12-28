@@ -215,10 +215,7 @@ impl VibeEmuApp {
             }
             ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
                 ui.add_space(3.0);
-                let just_saved = self
-                    .last_screenshot
-                    .as_ref()
-                    .is_some_and(|file| file.recent(ui.ctx()));
+                let just_saved=self.recent_file(ui.ctx()).is_some();
                 if loaded && !notify {
                     // Keep the state, speed and mute controls accessible when
                     // the filename gives way to a brief confirmation.
@@ -257,9 +254,9 @@ impl VibeEmuApp {
                 }
                 if notify {
                     self.achievements.draw_notice(ui, ui.available_rect_before_wrap());
-                } else if just_saved && let Some(saved) = &self.last_screenshot {
+                } else if let Some((saved,label)) = self.recent_file(ui.ctx()) {
                     ui.separator();
-                    saved.label(ui, "Screenshot saved");
+                    saved.label(ui, label);
                 } else if ui.available_width() > 78.0
                     && let Some(path) = &self.current_rom_path
                 {
@@ -316,6 +313,23 @@ impl VibeEmuApp {
             Action::PictureOnly if self.picture_only => Icon::Check,
             _ => Icon::Blank,
         }
+    }
+
+    fn recent_file(
+        &self,
+        ctx: &egui::Context,
+    ) -> Option<(&desktop::paths::SavedFile, &'static str)> {
+        self.battery
+            .exported
+            .as_ref()
+            .filter(|file| file.recent(ctx))
+            .map(|file| (file, "Save exported"))
+            .or_else(|| {
+                self.last_screenshot
+                    .as_ref()
+                    .filter(|file| file.recent(ctx))
+                    .map(|file| (file, "Screenshot saved"))
+            })
     }
 
     pub(super) fn dispatch_action(&mut self, ctx: &egui::Context, action: Action) {

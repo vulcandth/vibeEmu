@@ -44,8 +44,9 @@ instance, even if two instances use the same ROM.
 A load requires the same ROM, hardware revision, boot image and SGB mode.
 States exclude ROM images, file paths, external devices, host audio queues
 and debugger settings. Both apps show the hardware and capture time.
-Desktop gives the elapsed LCD dots. [Android](ANDROID.md) converts them
-to elapsed emulation time and shows a preview for each compatible state.
+Both show the captured frame for compatible slots. On desktop, hover
+over a preview to see it at full size. The date uses local time when
+available. [Android](ANDROID.md) also gives elapsed emulation time.
 Both browsers check a state before offering Load. If the revision
 differs, the slot names the hardware it needs. Switch to that revision
 and reload the game to try again. An unavailable slot is still occupied.
