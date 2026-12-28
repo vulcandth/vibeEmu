@@ -231,15 +231,26 @@ pub(super) fn tour_with(mut screen: Desktop, mut take: impl FnMut(&mut Desktop, 
     screen.single_line("Condition syntax");
     screen.pass(vec![Event::Text("LY = 123 && A & %11 = 1".into())]);
     screen.settle();
-    let apply = screen.label("Apply");
-    let cancel = screen.label_in_row("Cancel", Some(apply.y));
-    match screen.ctx.os() {
-        egui::os::OperatingSystem::Mac | egui::os::OperatingSystem::Nix => {
-            assert!(cancel.x < apply.x)
-        }
-        _ => assert!(apply.x < cancel.x),
+    // Exercise both native action orders on every runner. A capture on
+    // Windows must not overwrite the reference used on Linux and macOS.
+    let original_os = screen.ctx.os();
+    for (os, name, primary_first) in [
+        (
+            egui::os::OperatingSystem::Windows,
+            "condition-windows",
+            true,
+        ),
+        (egui::os::OperatingSystem::Nix, "condition", false),
+    ] {
+        screen.ctx.set_os(os);
+        screen.settle();
+        let apply = screen.label("Apply");
+        let cancel = screen.label_in_row("Cancel", Some(apply.y));
+        assert_eq!(apply.x < cancel.x, primary_first);
+        take(&mut screen, name);
     }
-    take(&mut screen, "condition");
+    screen.ctx.set_os(original_os);
+    screen.settle();
     screen.click("Condition syntax");
     screen.single_line("Breakpoint conditions");
     screen.single_line("Hide syntax");
