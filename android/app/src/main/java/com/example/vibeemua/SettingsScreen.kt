@@ -28,7 +28,8 @@ private enum class OptionsPage(
             "arrange move touch fast-forward fast forward boost d-pad dpad diagonals zones four-way " +
             "pause menu turbo slow screenshot restart quick load save opacity snap grid screen"),
     Video("Video & Colors", "Screen size, filters and palettes", PlayerIcons.Screen,
-        "display color border sgb grid lcd pixel scanline full screen immersive gray grayscale grey greyscale classic green sunset custom palette shades hex rgb dmg integer"),
+        "display color border sgb grid lcd pixel scanline full screen immersive gray grayscale grey greyscale " +
+            "classic green sunset custom palette shades hex rgb dmg integer scale scaling"),
     Audio("Audio", "Volume and stereo output", PlayerIcons.Sound, "sound mono mute"),
     System("System & Boot", "Hardware model and startup ROMs", PlayerIcons.Hardware,
         "dmg mgb agb cgb gbc sgb bios boot revision hybrid reload"),

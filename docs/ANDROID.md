@@ -110,8 +110,8 @@ does not affect a keyboard or a physical controller.
 1. Tap **Edit layout**. Drag a button or the game screen. You can move
    A, B, Select, Start and Pause independently.
 2. Select a control on the preview or from the **Selected** menu.
-   Adjust **Size** or **Opacity**. To put buttons over the game, select
-   the screen and turn on **Allow buttons over screen**.
+   Adjust **Size** or **Opacity**. Select **Game screen** to change
+   **Integer scaling** or **Allow buttons over screen**.
 3. Tap **▶** to test at full size. **Done testing** returns to the editor.
    The test uses a sample image and cannot change an open game or its saves.
 4. Rotate the device to edit the other orientation. Tap **✓** to apply
@@ -121,7 +121,8 @@ does not affect a keyboard or a physical controller.
 
 Hold a toolbar icon to see its name. Tap the grid icon to snap a button’s
 center to the nearest grid point. Turn it off for free movement.
-Use **Undo** and **Redo** to step through your edits. Open **⋮** and choose
+Use **Undo** and **Redo** to step through changes to the current layout.
+Open **⋮** and choose
 **Reset portrait layout** or **Reset landscape layout** to restore the
 default positions for that orientation. To return fast-forward to the
 portrait title bar, drag it back to the top.
@@ -255,12 +256,17 @@ In **Video & Colors**, choose sharp pixels, smoothing, scanlines or an LCD
 grid. Scanlines and the grid appear at 3× and larger. You can also hide
 the SGB border.
 
-With **Integer scaling** on, the picture uses the largest whole multiple
-of 160 × 144 pixels that fits inside the screen area (256 × 224 with an
-SGB border). Resizing that area leaves the setting on. Select **Game screen**
-in **Edit layout** to [see the scale](screenshots/android-integer-scaling.png).
+**Integer scaling** is on by default. The same setting applies in portrait
+and landscape. Change it in **Video & Colors** or select **Game screen** in
+**Edit layout** to [see the scale](screenshots/android-integer-scaling.png).
+In the editor, tap **✓** to save the setting. Resizing the screen leaves it
+unchanged.
+
+With integer scaling on, the picture uses the largest whole multiple of
+160 × 144 pixels that fits in the screen area (256 × 224 with an SGB border).
 A 552 × 497 area shows a 480 × 432 picture at 3×. If the area is smaller
 than the original frame, **Fit** means the picture shrinks to stay visible.
+Turn off integer scaling to fill more of the area while keeping the aspect ratio.
 
 From the library, the editor uses the demo ROM’s screen size for the
 selected hardware. During play it uses the current game’s size. You can

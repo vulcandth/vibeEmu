@@ -24,11 +24,11 @@ import org.junit.Test
 class CompactWindowTest {
     @get:Rule val compose = createComposeRule()
 
-    private fun window(content: @Composable () -> Unit) {
+    private fun window(fontScale: Float = 1.6f, height: Int = 480, content: @Composable () -> Unit) {
         compose.setContent {
-            CompositionLocalProvider(LocalDensity provides Density(LocalDensity.current.density, 1.6f)) {
+            CompositionLocalProvider(LocalDensity provides Density(LocalDensity.current.density, fontScale)) {
                 MaterialTheme {
-                    Box(Modifier.size(320.dp, 480.dp)) { content() }
+                    Box(Modifier.size(320.dp, height.dp)) { content() }
                 }
             }
         }
@@ -47,12 +47,33 @@ class CompactWindowTest {
         assertTrue("The title exceeds its layout. $details", title.getLineRight(0) <= title.size.width + 1f)
     }
 
+    @Test fun smallPhoneShowsBothScreenOptionsWithoutScrolling() = screenOptions(1f, 480)
+
+    @Test fun largerTextGetsRoomBelowThePreview() = screenOptions(1.5f, 680)
+
+    private fun screenOptions(fontScale: Float, height: Int) {
+        val canvas = LayoutCanvas(320f, height.toFloat(), 160f / 144f, TouchStyle())
+        val history = LayoutHistory(null)
+        window(fontScale, height) {
+            ArrangeButtons(canvas, history, false, {}, cancel = {}, test = {}, apply = {},
+                integer = true, setInteger = {})
+        }
+        val stage = compose.onNodeWithTag("layout-stage")
+        val before = stage.fetchSemanticsNode().boundsInRoot
+        compose.onNodeWithTag("move-Screen").performClick()
+        titleFits("Game screen")
+        assertEquals(before, stage.fetchSemanticsNode().boundsInRoot)
+        compose.onNodeWithText("Integer scaling").assertIsDisplayed().assertIsOn()
+        compose.onNodeWithText("Allow buttons over screen").assertIsDisplayed().performClick().assertIsOn()
+    }
+
     @Test fun arrangementKeepsLargeLabelsAndTheApplyButtonReachable() {
         var applied = false
         val canvas = LayoutCanvas(320f, 480f, 160f / 144f, TouchStyle())
         val history = LayoutHistory(null)
         window {
-            ArrangeButtons(canvas, history, false, {}, cancel = {}, test = {}, apply = { applied = true })
+            ArrangeButtons(canvas, history, false, {}, cancel = {}, test = {}, apply = { applied = true },
+                integer = true, setInteger = {})
         }
         compose.onNodeWithTag("move-FastForward").performClick()
         compose.onNodeWithText("Fast-forward").performScrollTo()
@@ -66,6 +87,9 @@ class CompactWindowTest {
         compose.onNodeWithText("Ungroup").performScrollTo()
         titleFits("Ungroup")
         compose.onNodeWithContentDescription("Opacity").performScrollTo().assertIsDisplayed()
+        compose.onNodeWithTag("move-Screen").performClick()
+        compose.onNodeWithText("Integer scaling").performScrollTo().assertIsDisplayed().assertIsOn()
+        compose.onNodeWithText("Allow buttons over screen").performScrollTo().assertIsDisplayed()
         compose.onNodeWithContentDescription("Apply").assertIsDisplayed().performClick()
         compose.runOnIdle { assertTrue(applied) }
     }

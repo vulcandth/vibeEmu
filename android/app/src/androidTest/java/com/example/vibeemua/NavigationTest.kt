@@ -82,6 +82,15 @@ class NavigationTest {
         }
     }
 
+    @Test fun searchFindsIntegerScalingByItsFullLabel() {
+        compose.setContent {
+            MaterialTheme { OptionsScreen(AppOptions(), {}, {}, emptyList(), false, {}) }
+        }
+        compose.onNodeWithText("Search settings").performTextInput("integer scaling")
+        compose.onNode(hasText("Video & Colors") and hasClickAction()).performScrollTo().performClick()
+        compose.onNodeWithText("Integer scaling").performScrollTo().assertIsDisplayed().assertIsOn()
+    }
+
     @Test fun searchFindsSettingsByOptionAndPendingChangesCanBeDiscarded() {
         var discarded = 0
         var reloaded = 0

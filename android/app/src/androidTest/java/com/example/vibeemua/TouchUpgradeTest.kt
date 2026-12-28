@@ -32,6 +32,28 @@ class TouchUpgradeTest {
         }
     }
 
+    @Test fun integerScalingDefaultsOnAndPreservesAnExplicitChoice() = isolated { app, prefs ->
+        val repository = OptionsRepository(app)
+        assertTrue(AppOptions().integerScale)
+        assertTrue(repository.load().integerScale)
+        prefs.edit(commit = true) {
+            putBoolean("integer_scale", false)
+            putString("touch_layout_landscape_v1", """{"schema":2}""")
+            putString("unknown_setting", "keep")
+        }
+        val before = prefs.all
+        val off = OptionsRepository(app).load()
+        assertFalse(off.integerScale)
+        assertEquals(before, prefs.all)
+        val on = off.copy(integerScale = true, touch = off.touch.copy(snap = true))
+        repository.save(on, off)
+        assertEquals(before + mapOf("integer_scale" to true, "touch_layout_snap" to true), prefs.all)
+        assertEquals(on, OptionsRepository(app).load())
+        repository.save(on.copy(integerScale = false), on)
+        assertEquals(before + ("touch_layout_snap" to true), prefs.all)
+        assertFalse(OptionsRepository(app).load().integerScale)
+    }
+
     @Test fun existingLibraryAndControlsSurviveEditingAndResettingLayouts() = isolated { app, prefs ->
         val directory = File(app.filesDir, "instances")
         val game = File(directory, "test-1").apply { check(mkdirs()) }

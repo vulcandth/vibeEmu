@@ -38,6 +38,21 @@ class EditorRecreationTest {
         ui.onNodeWithContentDescription("Test layout").assertExists()
     }
 
+    @Test fun scalingAloneSurvivesRecreationAndCanBeDiscarded() = edit("Controls", "Edit layout") { scenario ->
+        ui.onNodeWithTag("move-Screen").performClick()
+        val scaling = ui.onNodeWithText("Integer scaling")
+        val original = isOn().matches(scaling.fetchSemanticsNode())
+        scaling.activateEditorControl()
+        scenario.recreate()
+        ui.onNodeWithTag("move-Screen").assertIsSelected()
+        org.junit.Assert.assertEquals(!original, isOn().matches(scaling.fetchSemanticsNode()))
+        ui.onNodeWithContentDescription("Cancel").performClick()
+        ui.onNodeWithText("Discard").performClick()
+        ui.onNodeWithText("Edit layout").activateEditorControl()
+        ui.onNodeWithTag("move-Screen").performClick()
+        org.junit.Assert.assertEquals(original, isOn().matches(scaling.fetchSemanticsNode()))
+    }
+
     @Test fun unsavedArrangementSurvivesRecreation() = edit("Controls", "Edit layout") { scenario ->
         ui.onNodeWithContentDescription("Snap to grid").performClick()
         ui.onNodeWithContentDescription("Add button").performClick()
