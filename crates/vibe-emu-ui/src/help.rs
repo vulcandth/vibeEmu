@@ -176,6 +176,7 @@ impl VibeEmuApp {
 }
 
 pub(super) const CONDITION_SYNTAX: &str = "Breakpoint conditions";
+pub(super) const CHEAT_FORMATS: &str = "Cheat codes";
 
 /// Keep contextual help inside the modal that requested it. A second
 /// window could open behind the modal when egui embeds child viewports.

@@ -145,6 +145,41 @@ Disconnect the serial device in Peripherals before using save states.
 Stop listening or cancel a pending connection first. Restoring one side
 cannot rewind the other device.
 
+## Cheat codes
+
+Open Emulation > Cheats (Ctrl+K or Command+K). Choose Add cheat, paste
+the codes, and select Save. Put one code on each line to switch several
+codes on or off together. A plus sign also separates codes.
+
+### Game Genie
+
+Use six or nine hexadecimal digits. Hyphens are optional. A six-digit
+code replaces a byte when the game reads a ROM address. A nine-digit
+code also checks the original byte. Use a code for your game revision.
+Some changes take effect only when you restart the game.
+
+### GameShark
+
+Use eight hexadecimal digits. At each vertical blank, the emulator
+writes a byte to RAM. Type 01 uses the current bank. Types 80–8F select
+cartridge RAM and 90–97 select work RAM. Back up your in-game save
+before you use a code that writes to cartridge RAM.
+
+### Duration
+
+Select Once (1 frame) for one GameShark write. A Game Genie code replaces
+ROM reads until the next vertical blank. For a longer interval, choose
+Set frame count. Turn the entry on again to repeat it.
+
+The count stops while the game is paused or cheats are off. Loading a
+state does not rewind it. Timed entries are off when you reopen the game.
+
+### Turn off cheats
+
+Clear Enable cheats to suspend all the codes for this game. This stops
+future writes. It cannot undo changes to RAM or to an in-game save.
+Loading a state keeps your current cheat settings.
+
 ## Settings and peripherals
 
 Open Settings from Tools, or from the vibeEmu menu on a Mac. Use the

@@ -91,6 +91,10 @@ pub fn prints() -> PathBuf {
     base(true).join("prints")
 }
 
+pub fn cheats() -> PathBuf {
+    base(true).join("cheats")
+}
+
 pub fn mobile() -> PathBuf {
     base(true).join("mobile.config")
 }

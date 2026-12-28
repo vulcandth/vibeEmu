@@ -55,6 +55,7 @@ fn bindings(mac: bool) -> Bindings {
             KeyboardShortcut::new(if mac { shift_command } else { command }, Key::W),
         ),
         (Action::Reset, KeyboardShortcut::new(command, Key::R)),
+        (Action::Cheats, KeyboardShortcut::new(command, Key::K)),
         (
             Action::ToggleMute,
             KeyboardShortcut::new(if mac { shift_command } else { command }, Key::M),
@@ -430,6 +431,7 @@ impl VibeEmuApp {
                     (Action::QuickSave, "Quick save"),
                     (Action::QuickLoad, "Quick load"),
                     (Action::UndoLoad, "Undo load"),
+                    (Action::Cheats, "Cheats"),
                     (Action::Settings, "Settings"),
                     (Action::Help, "vibeEmu Help"),
                     (Action::ToggleFullscreen, "Fullscreen"),

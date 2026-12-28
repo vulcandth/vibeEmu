@@ -1,5 +1,6 @@
 #![deny(unsafe_code)]
 
+mod cheats;
 mod handles;
 #[allow(unsafe_code)] // Edition 2024 requires unsafe(no_mangle) on JNI exports.
 mod jni_bridge;
@@ -42,6 +43,7 @@ fn opaque_pixel(pixel: u32) -> jint {
 
 struct EmulatorHandle {
     gb: Box<GameBoy>,
+    cheats: vibe_emu_frontend::cheats::Session,
     revisions: Revisions,
     frame: Vec<u32>,
     argb: Vec<i32>,
@@ -66,6 +68,7 @@ impl EmulatorHandle {
         let audio = gb.enable_audio(44_100);
         Self {
             gb,
+            cheats: Default::default(),
             revisions,
             frame: vec![0; FB_PIXELS],
             argb: vec![0; FB_PIXELS],
@@ -172,6 +175,7 @@ impl EmulatorHandle {
         let port = self.gb.take_link();
         self.achievements.sign_out();
         self.gb = startup.machine;
+        self.cheats = Default::default();
         self.audio = self.gb.enable_audio(44_100);
         self.gb.replace_link(port);
         self.set_dmg_palette(self.dmg_palette);
@@ -188,10 +192,19 @@ impl EmulatorHandle {
         if !self.save() {
             return false;
         }
-        match Cartridge::from_file(&path) {
-            Ok(cart) => self.load_cart(cart),
-            Err(_) => false,
+        let Ok(cart) = Cartridge::from_file(&path) else {
+            return false;
+        };
+        if !self.load_cart(cart) {
+            return false;
         }
+        // Each library entry owns a private copy of rom.gb and its own list.
+        // Attach before the first instruction, including for a prepared resume.
+        if let Some(root) = path.parent() {
+            self.cheats =
+                vibe_emu_frontend::cheats::Session::open(&root.join("cheats"), &mut self.gb);
+        }
+        true
     }
 
     fn reset(&mut self) {

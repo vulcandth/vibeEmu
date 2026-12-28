@@ -34,6 +34,7 @@ internal fun EmulatorViewModel.requestQuick(key: Control) {
 
 @Composable
 internal fun PauseScreen(vm: EmulatorViewModel, game: GameInstance, resume: () -> Unit, restart: () -> Unit) {
+    LaunchedEffect(game.id) { vm.cheats.refreshTimers() }
     val states = vm.states
     val cable = vm.link.status
     val linked = !vm.statesAllowed
@@ -44,6 +45,8 @@ internal fun PauseScreen(vm: EmulatorViewModel, game: GameInstance, resume: () -
         game.nickname, resume, vm::showSettings, restart,
         vm::returnToLibrary, { vm.page = Destination.About },
         onStates = { vm.page = Destination.States },
+        onCheats = { vm.page = Destination.Cheats },
+        activeCheats = vm.cheats.activeCount,
         onQuickSave = { vm.requestQuick(Control.QuickSave) },
         onQuickLoad = { vm.requestQuick(Control.QuickLoad) },
         quickAvailable = vm.canQuickLoad,
@@ -76,6 +79,8 @@ internal fun GameplayMenu(
     onInstances: () -> Unit,
     onAbout: () -> Unit,
     onStates: () -> Unit = {},
+    onCheats: () -> Unit = {},
+    activeCheats: Int = 0,
     onQuickSave: () -> Unit = {},
     onQuickLoad: () -> Unit = {},
     quickAvailable: Boolean = false,
@@ -131,6 +136,9 @@ internal fun GameplayMenu(
                 if (cable.active) ItemRow(cable.stopLabel, icon = PlayerIcons.Cable,
                     enabled = enabled, action = disconnect)
                 if (statesEnabled) ItemRow("Save states", icon = Icons.AutoMirrored.Filled.List, enabled = enabled, action = onStates)
+                ItemRow("Cheats", icon = PlayerIcons.Cheats, enabled = enabled, action = onCheats) {
+                    if (activeCheats > 0) Text("$activeCheats active", color = MaterialTheme.colorScheme.primary)
+                }
                 ItemRow("Achievements", icon = PlayerIcons.Trophy, enabled = enabled, action = achievements)
                 ItemRow("Screenshot", icon = PlayerIcons.Screenshot, enabled = enabled, action = screenshot)
                 ItemRow("Print gallery", icon = PlayerIcons.Printer, enabled = enabled, action = prints)

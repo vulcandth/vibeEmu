@@ -462,7 +462,7 @@ impl Cpu {
                 } else if self.stopped && vram_dma_running {
                     mmu.vram_dma_dot();
                 }
-                mmu.ppu.step(1, &mut mmu.if_reg);
+                mmu.advance_ppu(1);
                 if !self.halted && !self.stopped {
                     mmu.observe_hdma_dot();
                 }
@@ -1020,7 +1020,7 @@ impl Cpu {
                 let prev_cpu_div = mmu.step_cpu_peripherals(cpu_cycles, dots);
                 mmu.apu
                     .run_halt_steps(dots, prev_cpu_div, prev_dot_div, self.double_speed, first);
-                let hblank = mmu.ppu.step(dots, &mut mmu.if_reg);
+                let hblank = mmu.advance_ppu(dots);
                 debug_assert!(!hblank);
                 mmu.dma_step(dots);
                 return true;

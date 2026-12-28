@@ -224,6 +224,8 @@ impl GameBoy {
     /// Load a cartridge and apply header-dependent CPU state when skipping boot.
     /// Replacing a running cartridge keeps CPU and device clocks. Flush a file-backed
     /// battery before replacement. Construct a fresh machine to start a new game.
+    /// [Cheats](Self::set_cheats) belong to the cartridge and do not transfer
+    /// to its replacement.
     pub fn load_cart(&mut self, cart: Cartridge) {
         if !self.mmu.boot_mapped && self.cpu.pc == 0x100 && self.cpu.cycles == 0 {
             if self.model == Model::Mgb {

@@ -466,6 +466,7 @@ pub enum Icon {
     Events,
     Profile,
     Trophy,
+    Cheats,
     Check,
     Save,
     Camera,
@@ -637,6 +638,13 @@ impl Icon {
                     line(pt(1.0, y), pt(15.0, y), ui.visuals().window_stroke.color);
                     block([3.0, 9.0, 6.0][i], y - 2.0, 4.0, 4.0, c);
                 }
+            }
+            Self::Cheats => {
+                for (x, edge) in [(5.0, 1.5), (11.0, 14.5)] {
+                    line(pt(x, 4.0), pt(edge, 8.0), blue);
+                    line(pt(edge, 8.0), pt(x, 12.0), blue);
+                }
+                line(pt(9.3, 2.5), pt(6.7, 13.5), fg);
             }
             Self::Trophy => {
                 for x in [1.5, 14.5] {

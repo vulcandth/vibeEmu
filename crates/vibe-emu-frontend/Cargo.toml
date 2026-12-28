@@ -6,7 +6,12 @@ repository = "https://github.com/vulcandth/vibeEmu"
 license = "MIT"
 description = "Platform-neutral frontend settings and commands for vibeEmu"
 
+[features]
+# RetroArch supplies its own list and storage.
+cheat-files = ["dep:serde_json"]
+
 [dependencies]
+serde_json = { version = "1", optional = true }
 log = "0.4"
 png = "0.18"
 vibe-emu-core.workspace = true

@@ -3,58 +3,18 @@
 use super::*;
 #[cfg(test)]
 mod tests;
-use std::fs::{File, OpenOptions};
-use std::io::{self, Read};
+use std::io;
 use std::path::Path;
 use std::time::{SystemTime, UNIX_EPOCH};
 use vibe_emu_core::{cartridge::BatteryClock, state_store::write_atomic};
+use vibe_emu_frontend::storage::{lock_directory, read_optional};
 
 const INTERVAL: Duration = Duration::from_secs(30);
 // TPP1 has up to 2 MiB of SRAM. The largest supported clock footer is 48 bytes.
 const MAX_SAVE: u64 = 2 * 1024 * 1024 + 48;
 
 fn read(path: &Path) -> io::Result<Option<Vec<u8>>> {
-    let file = match File::open(path) {
-        Ok(f) => f,
-        Err(e) if e.kind() == io::ErrorKind::NotFound => return Ok(None),
-        Err(e) => return Err(e),
-    };
-    if !file.metadata()?.is_file() {
-        return Err(io::Error::other("Expected a regular save file."));
-    }
-    let mut bytes = Vec::new();
-    file.take(MAX_SAVE + 1).read_to_end(&mut bytes)?;
-    if bytes.len() as u64 > MAX_SAVE {
-        return Err(io::Error::other("The save file is too large."));
-    }
-    Ok(Some(bytes))
-}
-
-struct DirectoryLock(File);
-
-impl Drop for DirectoryLock {
-    fn drop(&mut self) {
-        // A fork or duplicated descriptor may outlive this guard on Unix.
-        // End the transaction here, without waiting for the last close.
-        let _ = self.0.unlock();
-    }
-}
-
-// Lock a stable sibling, not the inode replaced by the atomic rename. An OS lock
-// is released on process exit. Never unlink the lock while a peer can open it.
-fn lock_directory(path: &Path) -> io::Result<DirectoryLock> {
-    let lock = OpenOptions::new()
-        .create(true)
-        .truncate(false)
-        .write(true)
-        .open(path.with_file_name(".vibeemu-saves.lock"))?;
-    lock.try_lock().map_err(|e| match e {
-        std::fs::TryLockError::WouldBlock => {
-            io::Error::other("Another window is saving here. Try again.")
-        }
-        std::fs::TryLockError::Error(e) => e,
-    })?;
-    Ok(DirectoryLock(lock))
+    read_optional(path, MAX_SAVE, "save file")
 }
 
 #[derive(Clone)]

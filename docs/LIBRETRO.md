@@ -57,6 +57,16 @@ Back up the battery save before you load an earlier state.
 A state includes the cartridge RAM and clock at the time of capture.
 Use the same game, model and startup firmware to restore it.
 
+## Cheat codes
+
+In RetroArch, open **Quick Menu → Cheats**. Add a cheat and set
+**Handler** to **Emulator**. Enter a
+[Game Genie or GameShark code](https://github.com/vulcandth/vibeEmu/blob/main/docs/CHEATS.md).
+Join codes with `+` to apply them as a group. Turn on the entry and select
+**Apply Changes**. RetroArch manages the list and its own achievement rules.
+
+[RetroArch cheat options](https://docs.libretro.com/guides/cheat-codes/)
+
 ## Achievements and other devices
 
 RetroArch handles sign-in, game identification and achievements.

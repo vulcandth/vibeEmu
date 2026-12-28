@@ -66,6 +66,7 @@ class NativeBridge {
     external fun inspectCartridge(rom: String, save: String): String?
     external fun statePreview(handle: Long, slot: Int, buffer: IntArray): Boolean
     external fun stateOperation(handle: Long, root: String, operation: Int, slot: Int, path: String): String?
+    external fun cheatOperation(handle: Long, request: String): String?
 
     external fun create(emulationMode: Int): Long
     external fun destroy(handle: Long)
@@ -140,6 +141,18 @@ class Emulator(private val native: NativeBridge = NativeBridge()) {
         check(isReady()) { "No game loaded" }
         if (operation == 2 || operation == 3) batteryFlushed = false
         native.stateOperation(handle, root, operation, slot, path) ?: error("State operation failed")
+    }
+
+    /** Bind queued edits to this game even if another cartridge replaces it. */
+    internal fun cheatPort(): CheatPort = synchronized(nativeLock) {
+        // The native registry never reuses an ID, even after a close.
+        val game = handle
+        CheatPort { request ->
+            synchronized(nativeLock) {
+                check(game == handle && isReady()) { "The game changed. Reopen Cheats." }
+                native.cheatOperation(game, request) ?: error("Could not access cheats.")
+            }
+        }
     }
 
     internal fun statePreview(slot: Int, buffer: IntArray): Boolean = synchronized(nativeLock) {

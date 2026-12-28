@@ -227,7 +227,48 @@ fn frontend_callbacks_use_live_memory_and_run_the_demo() {
     assert!(load(ROM));
     assert_ne!(retro_serialize_size(), 0);
     retro_unload_game();
+    exercise_cheat_callbacks();
     retro_deinit();
+}
+
+fn exercise_cheat_callbacks() {
+    let mut rom = vec![0; 0x8000];
+    // LD A,$11 / LD [$C000],A / JR -2
+    rom[0x100..0x107].copy_from_slice(&[0x3e, 0x11, 0xea, 0, 0xc0, 0x18, 0xfe]);
+    assert!(load(&rom));
+    let ram = retro_get_memory_data(SYSTEM).cast::<u8>();
+    assert!(!ram.is_null());
+    // SAFETY: Strings are terminated and RAM remains live until unload.
+    unsafe {
+        retro_cheat_set(u32::MAX, true, c"AA1-01F+012301C0".as_ptr());
+        retro_cheat_set(0, true, c"BB1-01F".as_ptr());
+        retro_run();
+        assert_eq!((*ram, *ram.add(1)), (0xaa, 0x23));
+        retro_cheat_set(u32::MAX, false, ptr::null());
+        retro_reset();
+        retro_run();
+        assert_eq!(*ram, 0xbb);
+        retro_cheat_set(0, true, c"CC1-01F".as_ptr());
+        retro_reset();
+        retro_run();
+        assert_eq!(*ram, 0xcc);
+        retro_cheat_set(0, true, c"DD1-01F+BAD".as_ptr());
+        retro_reset();
+        retro_run();
+        assert_eq!(*ram, 0x11);
+        retro_cheat_set(2, true, c"AA1-01F".as_ptr());
+        retro_cheat_reset();
+        retro_reset();
+        retro_run();
+        assert_eq!(*ram, 0x11);
+        retro_cheat_set(1, true, c"EE1-01F".as_ptr());
+    }
+    retro_unload_game();
+    assert!(load(&rom));
+    retro_run();
+    // SAFETY: This pointer belongs to the newly loaded game.
+    unsafe { assert_eq!(*retro_get_memory_data(SYSTEM).cast::<u8>(), 0x11) };
+    retro_unload_game();
 }
 
 #[test]

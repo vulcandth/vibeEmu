@@ -194,6 +194,7 @@ internal fun PlayerApp(
                     }
                     Destination.Pause -> if (game != null) PauseScreen(vm, game, ::resume) { restart = true }
                     Destination.States -> SaveStatesScreen(states, game?.nickname ?: "game") { vm.page = Destination.Pause }
+            Destination.Cheats -> CheatScreen(vm.cheats, game?.nickname.orEmpty(), ::parent)
                     Destination.Screenshot -> CaptureScreen(vm, ::parent, ::notify)
                     Destination.Achievements -> AchievementScreen(
                         achievements.progress, achievements::signIn, {
