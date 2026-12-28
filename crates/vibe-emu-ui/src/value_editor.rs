@@ -15,12 +15,15 @@ impl Target {
             Self::Byte(address) => format!("Edit byte at ${address:04X}"),
         }
     }
-    fn hint(self) -> &'static str {
+    fn hint(self) -> Option<&'static str> {
         match self {
-            Self::Register(RegisterId::AF) => "The low four flag bits are always zero.",
-            Self::Register(_) => "Enter a hexadecimal word, 0000–FFFF.",
-            Self::Byte(..=0x7fff) => "ROM changes last until you reload the game.",
-            Self::Byte(_) => "This writes to the mapped byte, including I/O and cartridge RAM.",
+            Self::Register(RegisterId::AF) => Some("The low four flag bits are always zero."),
+            Self::Byte(..=0x7fff) => Some("ROM changes last until you reload the game."),
+            Self::Byte(0xa000..=0xbfff) => Some("This can change the in-game save."),
+            Self::Byte(0xff00..=0xff7f | 0xffff) => {
+                Some("Writing to this register can trigger hardware actions.")
+            }
+            _ => None,
         }
     }
     fn parse(self, text: &str) -> Option<u16> {
@@ -175,8 +178,10 @@ impl Editor {
                 if enter {
                     response.request_focus();
                 }
-            } else if let Field::Value(target) = self.field {
-                ui.weak(target.hint());
+            } else if let Field::Value(target) = self.field
+                && let Some(hint) = target.hint()
+            {
+                ui.weak(hint);
             }
             if self.syntax {
                 help::guide_topic(
@@ -283,6 +288,19 @@ impl VibeEmuApp {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn edit_hints_appear_only_for_targets_with_special_behavior() {
+        assert_eq!(Target::Register(RegisterId::PC).hint(), None);
+        assert!(Target::Register(RegisterId::AF).hint().is_some());
+        for addr in [0x8000, 0x9fff, 0xc000, 0xfe00, 0xff80, 0xfffe] {
+            assert_eq!(Target::Byte(addr).hint(), None);
+        }
+        for addr in [0, 0x7fff, 0xa000, 0xbfff, 0xff00, 0xff7f, 0xffff] {
+            assert!(Target::Byte(addr).hint().is_some());
+        }
+    }
+
     #[test]
     fn byte_and_word_edits_validate_width_and_use_the_same_prefixes() {
         for text in ["FF", "$ff", "0xFF", " ff "] {

@@ -110,7 +110,7 @@ pub fn execute(
         Request::List => String::new(),
         Request::Save(slot) => format!("Saved to {}.", slot.label()),
         Request::Export(_) => "State exported.".into(),
-        Request::Load(_) | Request::Import(_) => "State loaded. Use Undo load to go back.".into(),
+        Request::Load(_) | Request::Import(_) => "State loaded.".into(),
     };
     let result = session.state_operation(&request, &store, gb);
     let restored = matches!(result, Ok(true));

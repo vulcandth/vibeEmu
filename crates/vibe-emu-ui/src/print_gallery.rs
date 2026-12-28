@@ -88,7 +88,9 @@ impl VibeEmuApp {
         if let Some(error) = &self.gallery.problem {
             ui.colored_label(ui.visuals().error_fg_color, error);
         }
-        ui.weak("Disconnect to use save states.");
+        if self.gallery.attached() {
+            ui.weak("Disconnect to use save states.");
+        }
         desktop::paths::row(ui, "Print folder", self.gallery.album.folder());
     }
 

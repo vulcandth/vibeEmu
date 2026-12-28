@@ -352,7 +352,7 @@ impl VibeEmuApp {
                 }
                 match output.status {
                     audio::Status::Fallback => {
-                        ui.weak("Using the system default until the selected device is available.");
+                        ui.weak("Device unavailable. Using system default.");
                     }
                     audio::Status::Unavailable => {
                         ui.weak("No audio output available.");
@@ -545,10 +545,7 @@ impl VibeEmuApp {
         }
         self.keyboard_controls(ui);
         if self.keybinds.escape_quits() {
-            ui.colored_label(
-                ui.visuals().warn_fg_color,
-                "Escape quits in windowed mode. Right-click for the menu.",
-            );
+            ui.colored_label(ui.visuals().warn_fg_color, "Escape quits in windowed mode.");
         }
         ui.separator();
         self.draw_shortcuts_reference(ui);
@@ -767,7 +764,8 @@ impl VibeEmuApp {
     }
 
     fn draw_video_settings(&mut self, ui: &mut egui::Ui) {
-        ui.strong("Monochrome palette");
+        ui.strong("Monochrome palette")
+            .on_hover_text("Games with CGB or SGB palettes keep their own colors.");
         let mut palette = self.settings_sample().dmg_palette;
         let original = palette;
         ui.horizontal_wrapped(|ui| {
@@ -797,7 +795,6 @@ impl VibeEmuApp {
             self.set_monochrome_palette(Some(palette));
             self.save_ui_config();
         }
-        ui.weak("Games with CGB or SGB palettes keep their own colors.");
         ui.separator();
         ui.strong("Display filter");
         let filter = &mut self.ui_config.video_filter;

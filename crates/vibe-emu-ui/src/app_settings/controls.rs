@@ -103,7 +103,7 @@ impl KeyCapture {
                 ));
                 return cancel(ui);
             }
-            ui.label("Press a key to assign it. Escape cancels.");
+            ui.label("Press a key.");
             if let Some(key) = self.reserved {
                 ui.colored_label(
                     ui.visuals().warn_fg_color,
