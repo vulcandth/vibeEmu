@@ -9,6 +9,7 @@ use vibe_emu_frontend::Theme;
 
 mod airmail;
 mod baseline;
+mod cheat_editor;
 mod commands;
 mod inspections;
 mod menus;
@@ -72,6 +73,7 @@ enum View {
     Debugger,
     Settings,
     States,
+    Cheats,
     Prints,
     Achievements,
     Updates,
@@ -208,6 +210,9 @@ impl Desktop {
                     app.states.contents(ui, true, false);
                 });
             }
+            View::Cheats => desktop::window::panel(ui, 12, |ui| {
+                app.cheats.contents(ui, &app.gb);
+            }),
             View::Prints => desktop::window::panel(ui, 12, |ui| {
                 app.gallery.contents(ui);
             }),
@@ -640,6 +645,10 @@ fn screenshots() {
     let mut gallery = render::Gallery::new(dir.clone());
     tour(|screen, name| gallery.capture(screen, name));
     tour::compact(|screen, name| gallery.capture(screen, name));
+    // Pin the captured button order, and test each native order separately.
+    let cheats = Desktop::new();
+    cheats.ctx.set_os(egui::os::OperatingSystem::Nix);
+    cheat_editor::visit(cheats, |screen, name| gallery.capture(screen, name));
     for (mode, name) in [
         (EmulationMode::ForceDmg, "play-dmg"),
         (EmulationMode::ForceSgb, "play-sgb"),

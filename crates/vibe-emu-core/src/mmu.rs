@@ -558,15 +558,25 @@ impl Mmu {
         self.ppu_idle_remaining = 0;
         let dots = std::mem::take(&mut self.pending_ppu_dots);
         if dots != 0 {
-            let hblank = self.ppu.step(dots, &mut self.if_reg);
+            let hblank = self.advance_ppu(dots);
             debug_assert!(!hblank);
         }
     }
 
     #[inline]
+    pub(crate) fn advance_ppu(&mut self, dots: u16) -> bool {
+        let before = self.ppu.frames();
+        let hblank = self.ppu.step(dots, &mut self.if_reg);
+        if self.ppu.frames() != before {
+            self.apply_vblank_cheats();
+        }
+        hblank
+    }
+
+    #[inline]
     pub(crate) fn step_ppu(&mut self, dots: u16) -> bool {
         if !self.defer_ppu_ticks {
-            return self.ppu.step(dots, &mut self.if_reg);
+            return self.advance_ppu(dots);
         }
         self.refresh_ppu_deadline();
         if dots <= self.ppu_idle_remaining {
@@ -575,7 +585,7 @@ impl Mmu {
             return false;
         }
         self.synchronize_ppu();
-        let hblank = self.ppu.step(dots, &mut self.if_reg);
+        let hblank = self.advance_ppu(dots);
         self.ppu_idle_remaining = self.ppu.idle_dots();
         hblank
     }

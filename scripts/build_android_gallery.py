@@ -24,6 +24,8 @@ SCENES = {
     "palette": ("android-palette", "Editing four shades with a live Cloudrise preview"),
     "hardware": ("android-hardware", "Hardware revisions and startup images"),
     "cable": ("android-cable", "Network link cable settings"),
+    "cheats": ("android-cheats", "Individual codes and groups for one playthrough"),
+    "cheat-editor": ("android-cheat-editor", "Review a Game Genie code before saving"),
     "achievements": ("android-achievements", "Sign in to RetroAchievements in Casual mode"),
     "achievement-list": ("android-achievement-list", "Unlocked achievements and progress in a sample set"),
     "room": ("android-room", "Four Player Adapter lobby"),
@@ -50,13 +52,17 @@ def capture(serial: str, install: bool) -> dict[str, bytes]:
         f"{APP}.PlayerJourneyTest",
         f"{APP}.ArrangementTest#resizingTheScreenPreservesIntegerScalingAndShowsTheEffectiveScale",
         f"{APP}.AchievementsTest#credentialsAreTemporaryAndResultsAreSearchable",
+        f"{APP}.CheatTest#editCodesAndReopenGame",
         f"{APP}.ProgressUiTest#previewShowsBothCopiesAndProtectsExistingLayouts",
         f"{APP}.ProgressUiTest#changingBoxArtNeverInvokesRomOrSaveActionsAndRemovalCanBeCanceled",
     )
     result = run(
         "shell", "am", "instrument", "--user", "0", "--no-window-animation", "-w",
         "-e", "gallery", "true", "-e", "class", ",".join(scenes),
-        f"{APP}.test/androidx.test.runner.AndroidJUnitRunner", timeout=480,
+        f"{APP}.test/androidx.test.runner.AndroidJUnitRunner",
+        # A snapshot waits for window focus, then copies and compresses the display.
+        # Allow the gallery to grow without changing individual UI wait limits.
+        timeout=180 + 30 * len(SCENES),
     ).decode(errors="replace")
     print(result.strip())
     if not re.search(rf"(?m)^OK \({len(scenes)} tests\)\s*$", result):

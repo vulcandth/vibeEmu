@@ -9,6 +9,7 @@ mod app_settings;
 mod audio;
 mod battery;
 mod capture;
+mod cheats;
 mod crash_report;
 mod debug_controls;
 mod debug_run;
@@ -788,6 +789,7 @@ struct VibeEmuApp {
     menu: Option<macos::MenuBar>,
     battery: battery::Panel,
     states: save_states::StateUi,
+    cheats: cheats::Panel,
     gallery: print_gallery::Gallery,
     achievements: achievements::Panel,
     gb: Arc<Mutex<Box<GameBoy>>>,
@@ -974,6 +976,7 @@ impl VibeEmuApp {
                 ui_config_path.with_file_name("workspace.json"),
             ),
             states: Default::default(),
+            cheats: Default::default(),
             battery: battery::Panel::new(None),
             ui_config_path,
             ui_config,
@@ -1134,6 +1137,7 @@ impl VibeEmuApp {
             return 0;
         }
         let (count, stop) = self.frames.receive(&mut self.screen);
+        self.cheats.sync(&self.gb);
         self.frame_count_since_update += count;
         if let Some(reason) = stop {
             self.note_debugger_stop(reason);
@@ -1401,6 +1405,7 @@ impl eframe::App for VibeEmuApp {
         let ctx = ui.ctx().clone();
         let was_loading = self.loading.is_some();
         self.draw_save_states(&ctx);
+        self.draw_cheats(&ctx);
         self.draw_print_gallery(&ctx);
         self.achievements.show(&ctx, &self.emu_tx);
 
@@ -1693,6 +1698,9 @@ fn main() {
     let keybinds = KeyBindings::load_from_file(&keybinds_path);
 
     ui_config.exceptions.install(&mut gb);
+    // Keep GUI preferences out of headless runs. Apply saved codes before
+    // the worker can fetch even the first instruction of the cartridge.
+    let cheats = cheats::Panel::load(&mut gb);
     let gb = Arc::new(Mutex::new(gb));
     let link_clock = LinkClock::default();
 
@@ -1784,6 +1792,7 @@ fn main() {
                 .configure(ui_config_path.with_file_name("retroachievements.enabled"));
             app.initial_surface = surface.get().copied();
             app.battery = battery::Panel::new(battery);
+            app.cheats = cheats;
             app.problem = initial_error;
             app.paused = initial_paused;
             if args.debug && app.current_rom_path.is_some() {

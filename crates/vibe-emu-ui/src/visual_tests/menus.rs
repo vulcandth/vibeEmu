@@ -727,22 +727,25 @@ fn application_menu_mirrors_action_availability_and_native_menu_placement() {
             Command::Settings(OptionsTab::Controls)
         ));
     }
-    let action = Command::Action(Action::QuickSave);
-    for native in [true, false] {
-        assert!(has(
-            &s.app.entries(MainMenu::States, native),
-            action.clone()
-        ));
-    }
+    let game_commands = |app: &VibeEmuApp, enabled: bool| {
+        for native in [true, false] {
+            for (menu, action) in [
+                (MainMenu::States, Action::QuickSave),
+                (MainMenu::Emulation, Action::Cheats),
+            ] {
+                assert_eq!(
+                    has(&app.entries(menu, native), Command::Action(action)),
+                    enabled,
+                    "{action:?} in {menu:?} (native: {native})"
+                );
+            }
+        }
+    };
+    game_commands(&s.app, true);
     s.app.dispatch_action(&s.ctx, Action::CloseRom);
     s.flush_rom();
     assert!(s.app.current_rom_path.is_none());
-    for native in [true, false] {
-        assert!(!has(
-            &s.app.entries(MainMenu::States, native),
-            action.clone()
-        ));
-    }
+    game_commands(&s.app, false);
 }
 
 #[test]

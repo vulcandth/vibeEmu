@@ -60,6 +60,7 @@ fn bindings(mac: bool) -> Bindings {
         ),
         (Action::CloseRom, KeyboardShortcut::new(command, Key::W)),
         (Action::Reset, KeyboardShortcut::new(command, Key::R)),
+        (Action::Cheats, KeyboardShortcut::new(command, Key::K)),
         (
             Action::ToggleMute,
             KeyboardShortcut::new(if mac { shift_command } else { command }, Key::M),
@@ -442,6 +443,7 @@ impl VibeEmuApp {
                     (Action::QuickSave, "Quick Save"),
                     (Action::QuickLoad, "Quick Load"),
                     (Action::UndoLoad, "Undo Load"),
+                    (Action::Cheats, "Cheats"),
                     (Action::Settings, "Settings"),
                     (Action::Help, "vibeEmu Help"),
                     (Action::ToggleFullscreen, "Fullscreen"),
@@ -482,7 +484,11 @@ mod tests {
                 )
             );
         }
-        for (action, key) in [(Action::CloseRom, Key::W), (Action::TogglePause, Key::P)] {
+        for (action, key) in [
+            (Action::CloseRom, Key::W),
+            (Action::TogglePause, Key::P),
+            (Action::Cheats, Key::K),
+        ] {
             assert!(shortcuts.contains(&(action, KeyboardShortcut::new(Modifiers::COMMAND, key))));
         }
         assert!(shortcuts.contains(&(

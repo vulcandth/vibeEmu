@@ -243,7 +243,7 @@ impl GameBoy {
     }
 
     /// Decode and check a state without mutating this machine or its battery file.
-    /// The returned candidate has no host resources or persistence paths.
+    /// The returned candidate has no cheats, host resources or persistence paths.
     /// It can be stepped independently with the same ROM and boot image.
     /// Any optional frontend record is size-checked and discarded.
     ///
@@ -309,7 +309,7 @@ impl GameBoy {
     /// Restore a checked state atomically in memory. Callers needing durable
     /// undo should persist [`Self::save_state`] before calling this method.
     /// A successful restore retains audio output, the monitor mix, battery
-    /// file paths, watchpoint and exception rules, and CPU, trace and serial
+    /// file paths, cheats, watchpoint and exception rules, and CPU, trace and serial
     /// observers. It clears the monitor history and any pending hit, restores
     /// the saved portable link stub and leaves battery files untouched.
     /// It ignores optional frontend data, just like [`Self::prepare_state`].
@@ -326,11 +326,10 @@ impl GameBoy {
     }
 
     pub(crate) fn install_state(&mut self, mut next: GameBoy) {
-        next.mmu
-            .cart
-            .as_mut()
-            .unwrap()
-            .inherit_save_path(self.mmu.cart.as_ref().unwrap());
+        let current = self.mmu.cart.as_mut().unwrap();
+        let restored = next.mmu.cart.as_mut().unwrap();
+        restored.inherit_save_path(current);
+        restored.cheats = std::mem::take(&mut current.cheats);
         next.mmu.take_host_state(&mut self.mmu);
         next.mmu.watchpoints.forget_ram_history();
         *self = next;

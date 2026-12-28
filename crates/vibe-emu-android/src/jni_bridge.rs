@@ -707,6 +707,22 @@ pub extern "system" fn Java_com_example_vibeemua_NativeBridge_sgbHost(
 }
 
 #[unsafe(no_mangle)]
+pub extern "system" fn Java_com_example_vibeemua_NativeBridge_cheatOperation(
+    env: EnvUnowned,
+    _this: JObject,
+    handle: jlong,
+    request: JString,
+) -> jstring {
+    with_env_handle(env, handle, |env, h| {
+        let text = request.mutf8_chars(env)?;
+        let result = h
+            .cheat_operation(&text.to_str())
+            .unwrap_or_else(|error| serde_json::json!({"error": error}));
+        Ok(env.new_string(result.to_string())?.into_raw())
+    })
+}
+
+#[unsafe(no_mangle)]
 pub extern "system" fn Java_com_example_vibeemua_NativeBridge_stateOperation(
     env: EnvUnowned,
     _this: JObject,

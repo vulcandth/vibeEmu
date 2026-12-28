@@ -58,6 +58,17 @@ internal object PlayerIcons {
         lineTo(18f, 7f)
     }
 
+    val Cheats = lineIcon("Cheats") {
+        moveTo(7f, 6f)
+        lineTo(2f, 12f)
+        lineTo(7f, 18f)
+        moveTo(17f, 6f)
+        lineTo(22f, 12f)
+        lineTo(17f, 18f)
+        moveTo(14f, 4f)
+        lineTo(10f, 20f)
+    }
+
     val Trophy = lineIcon("Achievements") {
         moveTo(6f, 3f)
         lineTo(18f, 3f)

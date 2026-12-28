@@ -60,6 +60,8 @@ Rust 1.88 is still the minimum.
 
 - [Trace the bus](#inspecting-the-lcd-and-bus), inspect LCD timing and
   audio channels, or break on a hardware exception.
+- [Apply Game Genie and GameShark codes](#cheat-codes) with
+  `GameBoy::set_cheats`. The original ROM and save state format stay unchanged.
 - [Run standalone games](#driving-a-game) with `run_unlinked`, or attach
   a Game Boy Printer or DMG-07 Four Player Adapter. The new
   `LinkPort::is_disconnected` method defaults to `false`.
@@ -172,6 +174,48 @@ now owns the CPU and memory bus privately. Import `Cartridge`, `GameBoy` and
   effects, while `write_region` targets physical storage. Neither advances
   time. `run_until` checks breakpoints before execution. Watchpoints report
   the first matching event of the step.
+
+## Cheat codes
+
+Parse each code into a `cheats::CheatCode`. Pass the complete list of enabled
+codes to the machine after you insert a cartridge.
+
+```rust
+use vibe_emu_core::{Cartridge, GameBoy, cheats::CheatCode};
+
+let mut gb = GameBoy::default();
+gb.load_cart(Cartridge::from_bytes(vec![0; 0x8000]));
+let patch = "AA1-00F".parse::<CheatCode>().unwrap();
+gb.set_cheats(&[patch]);
+assert_eq!(gb.inspect().peek(0x0100), 0xaa);
+gb.set_cheats(&[]);
+assert_eq!(gb.inspect().peek(0x0100), 0);
+```
+
+Game Genie changes what the CPU and debugger read. GameShark writes
+to RAM at VBlank. Removing a code stops future writes. Resetting the
+machine or loading a state keeps the active codes. Save states include
+the contents of RAM. Store your cheat list separately.
+
+Use `GameBoy::set_cheats_with_limits` to stop individual codes after a set
+number of in-game VBlanks. For example, write once to work RAM.
+
+```rust
+use std::num::NonZeroU32;
+use vibe_emu_core::{Cartridge, GameBoy};
+
+let mut gb = GameBoy::with_cartridge(
+    Default::default(), Cartridge::from_bytes(vec![0; 0x8000]), None,
+).unwrap();
+gb.set_cheats_with_limits(&[("015923C1".parse().unwrap(), NonZeroU32::new(1))]);
+gb.run_until_frame(80_000);
+assert_eq!(gb.inspect().peek(0xc123), 0x59);
+assert_eq!(gb.cheat_frames_elapsed(), 1);
+```
+
+Pass `None` to leave a code active. Each installation starts the counter
+at zero. If you replace a live list, subtract the elapsed frames first
+and omit expired codes. A reset or a state load preserves the counter.
 
 ## Checkpoints and resets
 

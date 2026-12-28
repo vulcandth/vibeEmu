@@ -21,6 +21,55 @@ fn rom(cgb: bool, sgb: bool) -> Vec<u8> {
 }
 
 #[test]
+fn cheats_persist_per_playthrough_and_follow_restarts_and_reloads() {
+    let root = std::env::temp_dir().join(format!("vibe-cheats-{}", std::process::id()));
+    let mut h = EmulatorHandle::new(EmulationMode::Auto);
+    let first = root.join("one/rom.gb");
+    let second = root.join("two/rom.gb");
+    for path in [&first, &second] {
+        std::fs::create_dir_all(path.parent().unwrap()).unwrap();
+        std::fs::write(path, rom(false, false)).unwrap();
+    }
+    assert!(h.cheat_operation(r#"{"op":"list"}"#).is_err());
+    assert!(h.load_rom_from_file(first.clone()));
+    assert!(
+        h.cheat_operation(r#"{"op":"check","codes":"AA1-00F"}"#)
+            .unwrap()["summary"]
+            .as_str()
+            .unwrap()
+            .contains("Game Genie")
+    );
+    assert_eq!(h.gb.inspect().peek(0x100), 0x18);
+    let saved = h
+        .cheat_operation(r#"{"op":"save","entry":{"name":"Jump","codes":"aa100f","enabled":true}}"#)
+        .unwrap();
+    assert_eq!(saved["list"]["entries"][0]["codes"], "AA1-00F");
+    assert!(h.cheat_operation(r#"{"op":"delete","index":-1}"#).is_err());
+    h.reset();
+    assert_eq!(h.gb.inspect().peek(0x100), 0xaa);
+    assert!(h.load_rom_from_file(second));
+    assert_eq!(h.gb.inspect().peek(0x100), 0x18);
+    assert!(h.load_rom_from_file(first));
+    assert_eq!(h.gb.inspect().peek(0x100), 0xaa);
+    h.cheat_operation(r#"{"op":"toggle","index":0,"enabled":false}"#)
+        .unwrap();
+    assert_eq!(h.gb.inspect().peek(0x100), 0x18);
+    let deleted = h.cheat_operation(r#"{"op":"delete","index":0}"#).unwrap();
+    assert_eq!(deleted["list"]["entries"], serde_json::json!([]));
+    let temporary = h
+        .cheat_operation(
+            r#"{"op":"save","entry":{"name":"Once","codes":"015912C1","enabled":true,"frames":1}}"#,
+        )
+        .unwrap();
+    assert_eq!(temporary["list"]["entries"][0]["frames"], 1);
+    h.gb.run_until_frame(80_000);
+    assert_eq!(h.gb.inspect().peek(0xc112), 0x59);
+    let expired = h.cheat_operation(r#"{"op":"list"}"#).unwrap();
+    assert_eq!(expired["list"]["entries"][0]["enabled"], false);
+    std::fs::remove_dir_all(root).unwrap();
+}
+
+#[test]
 fn printer_collects_a_demo_picture_and_releases_the_serial_port() {
     use vibe_emu_core::gameboy::Button;
     use vibe_emu_frontend::prints::Album;

@@ -127,6 +127,7 @@ impl VibeEmuApp {
             Action::RunToCursor => Icon::RunTo,
             Action::QuickSave => Icon::Save,
             Action::Screenshot => Icon::Camera,
+            Action::Cheats => Icon::Cheats,
             Action::ToggleBreakpoint => Icon::Breakpoint,
             Action::ToggleMute if !self.sound_enabled.load(Ordering::Relaxed) => Icon::Check,
             Action::Play if self.ui_config.preferences.workspace == Workspace::Play => Icon::Check,
@@ -174,6 +175,7 @@ impl VibeEmuApp {
                 // Otherwise the old program can run and write another frame.
                 self.sync_partner_pause();
             }
+            Action::Cheats => self.cheats.open(ctx),
             Action::SaveStates => {
                 desktop::window::focus(ctx, *VIEWPORT_STATES);
                 self.states.open = true;

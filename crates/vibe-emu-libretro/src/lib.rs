@@ -281,16 +281,36 @@ extern "C" fn retro_get_memory_size(id: u32) -> usize {
     memory(id).1
 }
 
-// The v1 ABI requires these symbols even without special content or a
-// core-specific cheat language.
+// The v1 ABI requires this symbol even without special content.
 #[unsafe(no_mangle)]
 extern "C" fn retro_load_game_special(_kind: u32, _games: *const Game, _count: usize) -> bool {
     false
 }
+
 #[unsafe(no_mangle)]
-extern "C" fn retro_cheat_reset() {}
+extern "C" fn retro_cheat_reset() {
+    guarded(|| {
+        if let Some(session) = runtime().running() {
+            session.clear_cheats();
+        }
+    });
+}
+
 #[unsafe(no_mangle)]
-extern "C" fn retro_cheat_set(_index: u32, _enabled: bool, _code: *const c_char) {}
+unsafe extern "C" fn retro_cheat_set(index: u32, enabled: bool, code: *const c_char) {
+    guarded(|| {
+        if let Some(session) = runtime().running() {
+            let input = if enabled && !code.is_null() {
+                // SAFETY: libretro supplies a terminated string for this call.
+                // Parse it now. No pointer to the host's text survives the call.
+                unsafe { std::ffi::CStr::from_ptr(code) }.to_str().ok()
+            } else {
+                None
+            };
+            session.set_cheat(index, input);
+        }
+    });
+}
 
 #[cfg(test)]
 mod tests;

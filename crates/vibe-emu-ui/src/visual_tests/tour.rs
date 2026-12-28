@@ -108,6 +108,8 @@ pub(super) fn tour_with(mut screen: Desktop, mut take: impl FnMut(&mut Desktop, 
     assert_eq!(screen.app.ui_config.window_size, WindowSize::X1);
     screen.click("Emulation");
     screen.single_line("Achievements…");
+    screen.single_line("Controls…");
+    screen.single_line("Cheats…");
     screen.key(egui::Key::Escape);
     screen.click("Tools");
     take(&mut screen, "tools-menu");

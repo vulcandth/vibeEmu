@@ -37,6 +37,14 @@ These three postcards came from pressing **A** in Cloudrise with the
 
 [Android print gallery](android-prints.png) · [Save and share a print](android-print.png)
 
+## Cheat codes
+
+![Per-game cheat switches](cheats.png)
+![Editing a Game Genie code](cheat-editor.png)
+
+[Android list](android-cheats.png) · [Android editor](android-cheat-editor.png) ·
+[Formats and examples](../CHEATS.md)
+
 ## RetroAchievements
 
 Open **Emulation → Achievements** or **Pause → Achievements** on Android.

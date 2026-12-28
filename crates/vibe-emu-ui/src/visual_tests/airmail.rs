@@ -10,6 +10,10 @@ struct Flight {
 
 impl Flight {
     fn start(model: EmulationMode) -> Self {
+        Self::start_with(model, &[])
+    }
+
+    fn start_with(model: EmulationMode, codes: &[vibe_emu_core::cheats::CheatCode]) -> Self {
         let mut s = Self {
             gb: cloudrise(model).0,
             symbols: ui::debugger::RgbdsSymbols::parse(include_str!(
@@ -17,6 +21,7 @@ impl Flight {
             ))
             .unwrap(),
         };
+        s.gb.set_cheats(codes);
         // The debugger fixtures start in free flight. B returns to the title.
         s.tap(Button::B);
         s.tap(Button::Start);
@@ -72,6 +77,25 @@ impl Flight {
             .with(Button::Up, y > altitude)
             .with(Button::A, drop)
             .with(Button::B, drop || self.read("wMailY") > 0)
+    }
+}
+
+// Keep the examples in the cheat help playable if Air Mail moves in ROM.
+#[test]
+fn cloudrise_cheat_examples() {
+    for model in [
+        EmulationMode::ForceDmg,
+        EmulationMode::ForceCgb,
+        EmulationMode::ForceSgb,
+    ] {
+        let mut game = Flight::start_with(model, &["99E-3BE-2AA".parse().unwrap()]);
+        assert_eq!(game.read("wTime"), 0x99);
+        game.gb.set_cheats(&["01596DD8".parse().unwrap()]);
+        game.play(Buttons::default(), 65);
+        assert_eq!(game.read("wTime"), 0x59);
+        game.gb.set_cheats(&[]);
+        game.play(Buttons::default(), 60);
+        assert_eq!(game.read("wTime"), 0x58);
     }
 }
 

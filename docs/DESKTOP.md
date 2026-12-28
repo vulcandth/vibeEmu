@@ -56,6 +56,7 @@ leave your settings, battery saves and save states in place.
 | Ctrl/Cmd+3 | Toggle Picture Only in windowed Play |
 | F10, Alt+first letter on Windows or Linux | Open File, open a menu by name |
 | Ctrl/Cmd+Comma | Settings |
+| Ctrl/Cmd+K | Cheats |
 | F1 on Windows or Linux, Cmd+Shift+/ on macOS | Help |
 | Ctrl/Cmd+G, Ctrl/Cmd+F in the debugger | Pause and go to code, search memory |
 | F2, Shift+F2 in the debugger | Toggle the breakpoint at the cursor, edit its condition |
@@ -185,6 +186,19 @@ cargo run --release -p vibe-emu-ui -- game.gb --headless --frames 120
 The default is 600 frames. `--seconds` takes precedence over `--frames` and
 rounds up to a whole frame. See `cargo run -p vibe-emu-ui -- --help` for all
 options.
+
+## Cheat codes
+
+Open a game and choose **Emulation → Cheats → Add cheat…**. Paste a Game
+Genie or GameShark code and select **Save**. Use **Edit…** to change a code
+or delete it. Copies of the same ROM share a list. A different revision or
+patch gets its own list.
+Use **Duration** to apply a code once or for a set number of frames.
+Timed codes are off when you reopen the game.
+
+[Code formats, examples and save precautions](CHEATS.md)
+
+![Game Genie and GameShark codes for the demo ROM](screenshots/cheats.png)
 
 ## RetroAchievements
 
@@ -369,7 +383,7 @@ Desktop keeps `ui.toml`, key bindings and save states in the same profile.
 | Linux | `~/.config/vibeemu` |
 
 Linux honors `XDG_CONFIG_HOME` for configuration and `XDG_DATA_HOME`
-for `mobile.config` (default `~/.local/share/vibeemu`). On macOS, existing
+for `mobile.config` and `cheats/` (default `~/.local/share/vibeemu`). On macOS, existing
 profiles in the earlier Unix locations remain in use.
 
 Rust panics write timestamped text reports in `crashes/` beside `ui.toml`
