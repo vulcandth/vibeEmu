@@ -70,6 +70,7 @@ pub(crate) enum Command {
     PrintGallery,
     Achievements,
     CheckUpdates,
+    Troubleshooting,
     Read(help::Document),
     OpenUrl(&'static str),
 }
@@ -398,6 +399,7 @@ impl VibeEmuApp {
                 let mut items = vec![
                     action("vibeEmu Help", Action::Help),
                     Entry::item("Controls…", Command::Settings(OptionsTab::Controls)),
+                    Entry::item("Troubleshooting…", Command::Troubleshooting),
                     Separator,
                 ];
                 if !native {
@@ -559,6 +561,7 @@ impl VibeEmuApp {
                 }
             }
             Command::CheckUpdates => self.updates.open(ctx),
+            Command::Troubleshooting => self.open_troubleshooting(ctx),
             Command::Read(doc) => self.open_document(ctx, doc),
             Command::OpenUrl(url) => ctx.open_url(egui::OpenUrl::new_tab(url)),
         }

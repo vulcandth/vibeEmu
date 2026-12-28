@@ -216,6 +216,15 @@ TOUR = {
             "Search for a setting or browse by category. This is the light theme.",
         ),
         (
+            "controls", "Keyboard",
+            "Select an action to change its key. Escape cancels the assignment.",
+        ),
+        (
+            "controller", "Controller",
+            "The left stick points up and the bottom face button is held. "
+            "Each action accepts a primary and an alternate input.",
+        ),
+        (
             "system-boot", "System and startup",
             "Choose the hardware and set the startup behavior for empty slots. "
             "A file chosen for one model takes priority over the default.",

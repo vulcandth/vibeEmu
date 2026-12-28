@@ -1,10 +1,11 @@
-use cpal::traits::{DeviceTrait, HostTrait, StreamTrait};
-use log::{error, info, warn};
+mod output;
+use cpal::traits::DeviceTrait;
+pub use output::{Playback, Status};
 use std::sync::{
     Arc,
     atomic::{AtomicBool, AtomicU8, Ordering},
 };
-use vibe_emu_core::GameBoy;
+use vibe_emu_core::audio_queue::AudioConsumer;
 
 pub struct OutputControls {
     volume: AtomicU8,
@@ -48,149 +49,121 @@ impl OutputControls {
     }
 }
 
-/// Build an audio stream using `cpal` and hook it up to the APU sample queue.
-///
-/// If `autoplay` is true the stream starts immediately; otherwise the caller is
-/// responsible for invoking [`cpal::Stream::play`] once any warm-up work
-/// completes. Returns the configured stream on success.
-pub fn start_stream(
-    gb: &mut GameBoy,
-    autoplay: bool,
-    sound_enabled: Arc<AtomicBool>,
+// The callback takes ownership of the queue only when CPAL has opened
+// and started the device. A failed switch leaves the old queue intact.
+struct Feed {
+    inbox: std::sync::mpsc::Receiver<AudioConsumer>,
+    queue: Option<AudioConsumer>,
+    enabled: Arc<AtomicBool>,
     controls: Arc<OutputControls>,
-) -> Option<cpal::Stream> {
-    let host = cpal::default_host();
-    let device = match host.default_output_device() {
-        Some(device) => device,
-        None => {
-            error!("no default audio output device available");
-            return None;
+}
+
+impl Feed {
+    fn fill<T: cpal::SizedSample + cpal::FromSample<i16>>(
+        &mut self,
+        data: &mut [T],
+        channels: usize,
+    ) {
+        if self.queue.is_none() {
+            self.queue = self.inbox.try_recv().ok();
         }
-    };
-    let device_name = match device.description() {
-        Ok(description) => match description.manufacturer() {
-            Some(manufacturer) => {
-                format!("{} ({manufacturer})", description.name())
+        let enabled = self.enabled.load(Ordering::Relaxed);
+        for frame in data.chunks_exact_mut(channels) {
+            let (l, r) = self
+                .queue
+                .as_ref()
+                .and_then(AudioConsumer::pop_stereo)
+                .unwrap_or_default();
+            let (l, r) = if enabled {
+                self.controls.process(l, r)
+            } else {
+                (0, 0)
+            };
+            if channels == 1 {
+                frame[0] = T::from_sample(((i32::from(l) + i32::from(r)) / 2) as i16);
+            } else {
+                frame[0] = T::from_sample(l);
+                frame[1] = T::from_sample(r);
+                frame[2..].fill(T::EQUILIBRIUM);
             }
-            None => description.name().to_string(),
-        },
-        Err(_) => "<unknown>".to_string(),
-    };
-    let supported = match device.default_output_config() {
-        Ok(c) => c,
-        Err(e) => {
-            error!("no supported output config: {e}");
-            return None;
         }
-    };
-    let sample_format = supported.sample_format();
-    let config: cpal::StreamConfig = supported.into();
-    let consumer = gb.enable_audio(config.sample_rate);
-    let channels = config.channels as usize;
-    let buffer_label = match &config.buffer_size {
-        cpal::BufferSize::Default => "default".to_string(),
-        cpal::BufferSize::Fixed(size) => format!("fixed {size}"),
-    };
-    info!(
-        "Audio stream config: device='{device_name}', format={sample_format:?}, rate={} Hz, channels={}, buffer={buffer_label}",
-        config.sample_rate, channels,
-    );
-    let err_fn = |err| error!("cpal stream error: {err}");
-
-    let stream = match sample_format {
-        cpal::SampleFormat::I16 => device.build_output_stream(
-            config,
-            move |data: &mut [i16], _| {
-                for frame in data.chunks_mut(channels) {
-                    let (left, right) = consumer.pop_stereo().unwrap_or((0, 0));
-                    let (left, right) = if sound_enabled.load(Ordering::Relaxed) {
-                        controls.process(left, right)
-                    } else {
-                        (0, 0)
-                    };
-                    frame.fill(0);
-                    frame[0] = left;
-                    if channels > 1 {
-                        frame[1] = right;
-                    }
-                }
-            },
-            err_fn,
-            None,
-        ),
-        cpal::SampleFormat::U16 => device.build_output_stream(
-            config,
-            move |data: &mut [u16], _| {
-                for frame in data.chunks_mut(channels) {
-                    let (left, right) = consumer.pop_stereo().unwrap_or((0, 0));
-                    let (left, right) = if sound_enabled.load(Ordering::Relaxed) {
-                        controls.process(left, right)
-                    } else {
-                        (0, 0)
-                    };
-                    frame.fill(32768);
-                    frame[0] = (left as i32 + 32768) as u16;
-                    if channels > 1 {
-                        frame[1] = (right as i32 + 32768) as u16;
-                    }
-                }
-            },
-            err_fn,
-            None,
-        ),
-        cpal::SampleFormat::F32 => device.build_output_stream(
-            config,
-            move |data: &mut [f32], _| {
-                for frame in data.chunks_mut(channels) {
-                    let (left, right) = consumer.pop_stereo().unwrap_or((0, 0));
-                    let (left, right) = if sound_enabled.load(Ordering::Relaxed) {
-                        controls.process(left, right)
-                    } else {
-                        (0, 0)
-                    };
-                    let left = left as f32 / 32768.0;
-                    let right = right as f32 / 32768.0;
-                    frame.fill(0.0);
-                    frame[0] = left;
-                    if channels > 1 {
-                        frame[1] = right;
-                    }
-                }
-            },
-            err_fn,
-            None,
-        ),
-        other => {
-            error!("Unsupported sample format: {other:?}");
-            return None;
-        }
-    };
-
-    let stream = match stream {
-        Ok(stream) => stream,
-        Err(e) => {
-            error!("Failed to build audio output stream: {e}");
-            return None;
-        }
-    };
-
-    if autoplay {
-        if let Err(e) = stream.play() {
-            warn!("Failed to start audio stream: {e}");
-            None
-        } else {
-            info!("Audio stream started");
-            Some(stream)
-        }
-    } else {
-        info!("Audio stream prepared (playback deferred)");
-        Some(stream)
     }
+
+    fn stream<T: cpal::SizedSample + cpal::FromSample<i16>>(
+        mut self,
+        device: &cpal::Device,
+        config: cpal::StreamConfig,
+        failed: Arc<AtomicBool>,
+    ) -> Result<cpal::Stream, cpal::Error> {
+        let channels = config.channels as usize;
+        device.build_output_stream(
+            config,
+            move |data: &mut [T], _| self.fill(data, channels),
+            move |e| {
+                // A late buffer is recoverable. Reopening on every underrun
+                // makes the dropout worse on a heavily loaded machine.
+                if should_restart(e.kind()) {
+                    failed.store(true, Ordering::Relaxed);
+                }
+            },
+            None,
+        )
+    }
+}
+
+fn should_restart(error: cpal::ErrorKind) -> bool {
+    !matches!(
+        error,
+        cpal::ErrorKind::Xrun | cpal::ErrorKind::RealtimeDenied
+    )
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn fold_both_channels_for_mono_hardware_and_clear_surround_speakers() {
+        let (send, inbox) = std::sync::mpsc::sync_channel(1);
+        let mut feed = Feed {
+            inbox,
+            queue: None,
+            enabled: Arc::new(AtomicBool::new(true)),
+            controls: Arc::new(OutputControls::default()),
+        };
+        let mut silent = [1u16; 6];
+        feed.fill(&mut silent, 6);
+        assert_eq!(silent, [32768; 6]);
+        let (producer, consumer) = vibe_emu_core::audio_queue::audio_queue(16);
+        send.send(consumer).unwrap();
+        producer.push_stereo(20, 80);
+        let mut mono = [0i16; 1];
+        feed.fill(&mut mono, 1);
+        assert_eq!(mono, [50]);
+        producer.push_stereo(-16384, 8192);
+        let mut surround = [1f32; 6];
+        feed.fill(&mut surround, 6);
+        assert_eq!(surround, [-0.5, 0.25, 0., 0., 0., 0.]);
+        feed.enabled.store(false, Ordering::Relaxed);
+        producer.push_stereo(22, 90);
+        feed.fill(&mut mono, 1);
+        assert_eq!(mono, [0]);
+    }
+
+    #[test]
+    fn a_transient_underrun_keeps_the_device_open() {
+        use cpal::ErrorKind::*;
+        assert!(!should_restart(Xrun));
+        assert!(!should_restart(RealtimeDenied));
+        for failure in [
+            DeviceChanged,
+            StreamInvalidated,
+            DeviceNotAvailable,
+            BackendError,
+        ] {
+            assert!(should_restart(failure));
+        }
+    }
 
     #[test]
     fn gain_mono_and_suppression_do_not_overflow_or_change_preferences() {

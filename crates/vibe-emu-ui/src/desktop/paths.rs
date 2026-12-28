@@ -2,6 +2,7 @@
 //! reports follow ui.toml, including when upgrading an existing installation.
 use super::{Ui, egui, menu};
 use std::{
+    cell::OnceCell,
     env,
     path::{Path, PathBuf},
     time::{Duration, Instant},
@@ -28,21 +29,32 @@ pub fn row(ui: &mut Ui, name: &str, path: &Path) {
 /// separately so a short-lived message need never cover the game or a plot.
 pub struct SavedFile {
     pub path: PathBuf,
-    until: Instant,
+    pub created: Instant,
+    shown: OnceCell<f64>,
 }
 
 impl SavedFile {
     pub fn new(path: PathBuf) -> Self {
         Self {
             path: std::path::absolute(&path).unwrap_or(path),
-            until: Instant::now() + Duration::from_secs(4),
+            created: Instant::now(),
+            shown: OnceCell::new(),
         }
     }
 
     pub fn recent(&self, ctx: &egui::Context) -> bool {
-        if let Some(remaining) = self.until.checked_duration_since(Instant::now()) {
+        const SECONDS: f64 = 4.0;
+        // Don't surface old captures when a hidden status bar is restored.
+        // Once visible, use the same frame clock as pointer events. A slow
+        // file dialog or a stalled paint cannot expire a click mid-frame.
+        if self.shown.get().is_none() && self.created.elapsed().as_secs_f64() >= SECONDS {
+            return false;
+        }
+        let now = ctx.input(|i| i.time);
+        let remaining = self.shown.get_or_init(|| now) + SECONDS - now;
+        if remaining > 0.0 {
             // A paused player or frozen inspector may have no other repaints.
-            ctx.request_repaint_after(remaining);
+            ctx.request_repaint_after(Duration::from_secs_f64(remaining));
             true
         } else {
             false
@@ -157,6 +169,26 @@ fn time_in(seconds: u64, zone: jiff::tz::TimeZone) -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn confirmations_follow_frame_time_and_do_not_reappear_after_picture_only() {
+        let ctx = egui::Context::default();
+        let file = SavedFile::new("recent.png".into());
+        let mut hidden = SavedFile::new("hidden.png".into());
+        hidden.created -= Duration::from_secs(8);
+        for (time, visible) in [(1.0, true), (4.9, true), (5.0, false), (9.0, false)] {
+            let input = egui::RawInput {
+                time: Some(time),
+                ..Default::default()
+            };
+            let mut frame = ctx.run_ui(input, |ui| {
+                assert_eq!(file.recent(ui.ctx()), visible);
+                assert!(!hidden.recent(ui.ctx()));
+            });
+            frame.textures_delta.clear();
+        }
+    }
+
     #[test]
     fn platform_overrides_and_legacy_mac_installations_keep_their_profiles() {
         let home = Path::new("home");

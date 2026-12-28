@@ -19,6 +19,7 @@ const CURATED: &[&str] = &[
     "debugger-columns",
     "symbol-suggestions",
     "condition",
+    "condition-windows",
     "event-compact",
     "profiler-compact",
     "event-scroll",
@@ -38,6 +39,8 @@ const CURATED: &[&str] = &[
     "sound-frozen",
     "exceptions",
     "settings",
+    "controls",
+    "controller",
     "system-boot",
     "mobile-adapter",
     "link-cable",
@@ -99,13 +102,7 @@ pub(super) fn compare(dir: &Path) {
     let reference = workspace().join("docs/screenshots");
     let mut issues = Vec::new();
     for &name in CURATED {
-        // The modal follows the desktop's button order. Compare the entire
-        // dialog in both layouts, including the two button labels.
-        let expected_name = match name {
-            "condition" if cfg!(windows) => "condition-windows",
-            _ => name,
-        };
-        let (size, expected) = read_image(&reference.join(format!("{expected_name}.png")));
+        let (size, expected) = read_image(&reference.join(format!("{name}.png")));
         let (actual, pixels) = read_image(&dir.join(format!("{name}.png")));
         if size != actual {
             issues.push(format!("{name}: expected {size:?}, got {actual:?}"));

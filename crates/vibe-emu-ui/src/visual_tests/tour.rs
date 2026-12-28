@@ -231,15 +231,33 @@ pub(super) fn tour_with(mut screen: Desktop, mut take: impl FnMut(&mut Desktop, 
     screen.single_line("Condition syntax");
     screen.pass(vec![Event::Text("LY = 123 && A & %11 = 1".into())]);
     screen.settle();
-    let apply = screen.label("Apply");
-    let cancel = screen.label_in_row("Cancel", Some(apply.y));
-    match screen.ctx.os() {
-        egui::os::OperatingSystem::Mac | egui::os::OperatingSystem::Nix => {
-            assert!(cancel.x < apply.x)
-        }
-        _ => assert!(apply.x < cancel.x),
+    // Exercise both native action orders on every runner. A capture on
+    // Windows must not overwrite the reference used on Linux and macOS.
+    let original_os = screen.ctx.os();
+    // Fit the game preview at 2×. Fractional nearest-neighbor sampling
+    // can pick different source pixels on Mesa and native GPUs.
+    let original_width = screen.size.x;
+    screen.size.x = 1068.0;
+    screen.settle();
+    screen.image_rect(|r| r.size() == vec2(320.0, 288.0));
+    for (os, name, primary_first) in [
+        (
+            egui::os::OperatingSystem::Windows,
+            "condition-windows",
+            true,
+        ),
+        (egui::os::OperatingSystem::Nix, "condition", false),
+    ] {
+        screen.ctx.set_os(os);
+        screen.settle();
+        let apply = screen.label("Apply");
+        let cancel = screen.label_in_row("Cancel", Some(apply.y));
+        assert_eq!(apply.x < cancel.x, primary_first);
+        take(&mut screen, name);
     }
-    take(&mut screen, "condition");
+    screen.ctx.set_os(original_os);
+    screen.size.x = original_width;
+    screen.settle();
     screen.click("Condition syntax");
     screen.single_line("Breakpoint conditions");
     screen.single_line("Hide syntax");
@@ -442,8 +460,19 @@ pub(super) fn tour_with(mut screen: Desktop, mut take: impl FnMut(&mut Desktop, 
     screen.label("Pause / resume");
     screen.label("Up arrow");
     take(&mut screen, "controls");
+    #[cfg(not(target_os = "android"))]
+    {
+        use gamepad::Input::{LeftUp, South};
+        screen.app.pad_editor.test_sample = Some(gamepad::Sample::preview(&[South, LeftUp]));
+        screen.click("Controller");
+        screen.single_line("P1 Bottom face  ·  P1 L stick up");
+        take(&mut screen, "controller");
+        screen.click("Keyboard");
+        screen.app.pad_editor.test_sample = None;
+    }
     screen.click("S");
     screen.key(egui::Key::A);
+    screen.single_line("New key");
     screen.label("Swap keys");
     take(&mut screen, "key-conflict");
     screen.click("Cancel");

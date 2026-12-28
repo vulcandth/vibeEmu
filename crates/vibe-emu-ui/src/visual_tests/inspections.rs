@@ -551,6 +551,14 @@ fn hiding_disassembly_columns_compacts_each_row_without_changing_its_address() {
     s.view = View::Debugger;
     s.app.show_debugger = true;
     s.size = vec2(920., 650.);
+    // Show the VBlank jump regardless of which instruction happens to
+    // finish on the last warm-up frame of the current demo.
+    s.app
+        .gb
+        .lock()
+        .unwrap()
+        .edit()
+        .set_register(RegisterId::PC, 0x0040);
     s.stop(DebuggerPauseReason::Manual);
     s.settle();
     let complete = "> 00:0040  C3 CE 01  jp NewFrame";
@@ -1006,7 +1014,8 @@ fn compact_inspectors_keep_the_chart_and_recording_controls_accessible() {
 
 fn check_compact_chart(screen: &Desktop) {
     screen.label_in_row("Options", Some(screen.label("Record").y));
-    screen.single_line("Frame 159");
+    let recorded = screen.app.analysis.latest_trace().unwrap();
+    screen.single_line(&format!("Frame {}", recorded.number));
     screen.image_rect(|r| r.width() >= 180.0 && (r.aspect_ratio() - 456.0 / 154.0).abs() < 0.02);
 }
 

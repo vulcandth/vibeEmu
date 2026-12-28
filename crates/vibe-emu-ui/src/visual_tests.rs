@@ -65,6 +65,7 @@ enum View {
     Prints,
     Achievements,
     Updates,
+    Troubleshooting,
     About,
     Reader,
 }
@@ -206,6 +207,9 @@ impl Desktop {
             View::Updates => desktop::window::panel(ui, 12, |ui| {
                 app.updates.contents(ui);
             }),
+            View::Troubleshooting => {
+                desktop::window::panel(ui, 12, |ui| app.draw_support_content(ui))
+            }
             View::About => desktop::window::panel(ui, 12, |ui| app.draw_about_content(ui)),
             View::Reader => desktop::window::panel(ui, 12, |ui| {
                 app.reader.as_mut().unwrap().contents(ui);

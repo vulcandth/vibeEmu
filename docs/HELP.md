@@ -18,6 +18,13 @@ Select a binding and press a new key. If it’s taken, you can swap the two
 keys. Choose Unbind to clear a binding or Escape to cancel. For Quit,
 choose Use Escape to quit if you want Escape to close the app.
 
+In Help > Controls, choose Controller. Move the sticks and press buttons
+to check the highlighted bindings. Select a Primary or Alternate binding
+and press the new button. To assign a stick direction, move the stick
+from the center. Swap buttons exchanges two assignments. Move button
+transfers an assignment to an empty slot. Escape cancels the change.
+Restore defaults affects the selected tab.
+
 On Windows and Linux, F10 opens File. Press Alt with the first letter
 of a menu to open it directly. Up and Down follow the commands, including
 rows that start outside the window. Right enters a submenu and Left
@@ -86,6 +93,10 @@ Ctrl+F (Command+F on Mac) to search, Enter for the next match, Shift+Enter
 for the previous one and Escape to dismiss the search bar.
 
 Help > Project website opens the guides, screenshots and demo ROM.
+Help > Troubleshooting shows the app and core versions, platform,
+renderer and emulated model. Copy troubleshooting info puts just that
+text on the clipboard. Report a problem on GitHub opens the issue list.
+
 Choose Help > Discord community to open the public vibeEmu invite in your
 browser. View releases opens the project’s GitHub releases.
 
@@ -138,7 +149,14 @@ cannot rewind the other device.
 
 Open Settings from Tools, or from the vibeEmu menu on a Mac. Use the
 search field to narrow the list of settings. General includes the theme
-and emulation speed. Controls lists the current keyboard assignments.
+and emulation speed. Controls lists keyboard and controller assignments.
+
+### Audio output
+
+In Settings > Audio, choose System default to follow changes to the
+computer’s audio output. Choose a device by name to use it whenever
+it’s available. If you unplug it, the player tries the default output
+and switches back when the selected device returns.
 
 ### Choosing hardware
 

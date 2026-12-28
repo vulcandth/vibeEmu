@@ -290,7 +290,8 @@ impl VibeEmuApp {
             {
                 choices.0.clear();
             }
-            ui.weak(format!("{checked} of {} enabled", rules().count()));
+            ui.weak(format!("{checked} of {} enabled", rules().count()))
+                .on_hover_text("Exception checks can slow down emulation.");
         });
         if *choices != before {
             self.exceptions_changed();
@@ -303,9 +304,6 @@ impl VibeEmuApp {
                 ui.visuals().warn_fg_color,
                 "Uninitialized RAM tracking starts on reset or ROM load.",
             );
-        }
-        if !self.ui_config.exceptions.0.is_empty() {
-            ui.weak("Exception checks can slow down emulation.");
         }
     }
 }
