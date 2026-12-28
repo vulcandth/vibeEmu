@@ -46,6 +46,9 @@ and tap **Start from title screen**. Use the heart to mark favorites and the mag
 glass to search by name or original filename. Sort by name, last played
 or when you added the game. To try the included [demo ROM](../examples/cloudrise/),
 tap **Play demo** in an empty library or **Try Cloudrise** below your games.
+Press **Start** for Air Mail. Press **B** on the title screen for free flight.
+If an earlier copy is in the library, **Play Cloudrise · Air Mail** adds a
+separate copy. Your original game and its states stay together.
 
 The **⋮** button opens **Game details**. Rename the entry, export a save
 or replace a ROM here. Replacing the ROM keeps the in-game save and
