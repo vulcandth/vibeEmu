@@ -1,6 +1,6 @@
 <img align="right" width="96" src="gfx/vibeEmu_logo_no_text_407px.png" alt="" />
 
-# vibeEmu
+# vibeEmu<br clear="right" />
 
 [![Join the vibeEmu Discord](https://img.shields.io/badge/Discord-Join-5865F2?logo=discord&logoColor=white)](https://discord.gg/nPUXg3PdcX)
 [![GitHub License](https://img.shields.io/github/license/vulcandth/vibeEmu?logo=github)](https://github.com/vulcandth/vibeEmu/blob/main/LICENSE)
