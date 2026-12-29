@@ -43,6 +43,12 @@ priority only for unfocused, non-minimized playback at 100% or below.
 The audio callback follows audible output. The program leaves process
 priority, CPU affinity, timer resolution and the audio buffer size alone.
 
+The measurements above count missing samples before the desktop output
+stage. If the queue empties, the desktop player fades to silence over 32
+stereo frames (0.67 ms at 48 kHz). When samples return, it blends from
+the last output for the same duration. This softens clicks without
+delaying the queue. Pause and mute still take effect immediately.
+
 ## Debugger exceptions during playback
 
 Previously, selecting even one exception made the core advance each CPU

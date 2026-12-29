@@ -4,6 +4,7 @@ pub use output::{Device, Playback, Status};
 use std::sync::{
     Arc,
     atomic::{AtomicBool, AtomicU8, Ordering},
+    mpsc,
 };
 use vibe_emu_core::audio_queue::AudioConsumer;
 use vibe_emu_frontend::{Preferences, audio::FastForwardAudio};
@@ -72,15 +73,64 @@ impl OutputControls {
     }
 }
 
+// A late emulated frame used to cut the waveform straight to zero.
+// Blend from the last output on either edge of a gap, including a gap
+// shorter than the fade itself. Never hold back or replay queued audio.
+#[derive(Default)]
+struct GapRamp {
+    last: (i16, i16),
+    from: (i16, i16),
+    remaining: i32,
+    missing: bool,
+}
+
+impl GapRamp {
+    // Two thirds of a millisecond at 48 kHz.
+    const FRAMES: i32 = 32;
+
+    fn next(&mut self, sample: Option<(i16, i16)>) -> (i16, i16) {
+        if sample.is_none() != self.missing {
+            self.missing = sample.is_none();
+            self.from = self.last;
+            self.remaining = Self::FRAMES;
+        }
+        let target = sample.unwrap_or_default();
+        self.last = if self.remaining == 0 {
+            target
+        } else {
+            self.remaining -= 1;
+            let mix = |from: i16, to: i16| {
+                let a = i32::from(from) * self.remaining;
+                let b = i32::from(to) * (Self::FRAMES - self.remaining);
+                ((a + b) / Self::FRAMES) as i16
+            };
+            (mix(self.from.0, target.0), mix(self.from.1, target.1))
+        };
+        self.last
+    }
+}
+
 // The callback takes ownership of the queue only when CPAL has opened
 // and started the device. A failed switch leaves the old queue intact.
 struct Feed {
-    inbox: std::sync::mpsc::Receiver<AudioConsumer>,
+    inbox: mpsc::Receiver<AudioConsumer>,
+    gap: GapRamp,
     queue: Option<AudioConsumer>,
     controls: Arc<OutputControls>,
 }
 
 impl Feed {
+    fn channel(controls: Arc<OutputControls>) -> (mpsc::SyncSender<AudioConsumer>, Self) {
+        let (send, inbox) = mpsc::sync_channel(1);
+        let feed = Self {
+            inbox,
+            gap: GapRamp::default(),
+            queue: None,
+            controls,
+        };
+        (send, feed)
+    }
+
     fn fill<T: cpal::SizedSample + cpal::FromSample<i16>>(
         &mut self,
         data: &mut [T],
@@ -89,23 +139,22 @@ impl Feed {
         if self.queue.is_none() {
             self.queue = self.inbox.try_recv().ok();
         }
+        let Some(queue) = &self.queue else {
+            data.fill(T::EQUILIBRIUM);
+            return;
+        };
         if self.controls.silent() {
-            // Discard everything already queued for this callback. Do not
-            // replay a fast-forward tail when playback returns to 1×.
-            if let Some(queue) = &self.queue {
-                for _ in 0..queue.len() {
-                    queue.pop_stereo();
-                }
+            // A deliberate mute takes effect immediately. Do not replay a
+            // fast-forward tail when playback returns to 1×.
+            self.gap = GapRamp::default();
+            for _ in 0..queue.len() {
+                queue.pop_stereo();
             }
             data.fill(T::EQUILIBRIUM);
             return;
         }
         for frame in data.chunks_exact_mut(channels) {
-            let (l, r) = self
-                .queue
-                .as_ref()
-                .and_then(AudioConsumer::pop_stereo)
-                .unwrap_or_default();
+            let (l, r) = self.gap.next(queue.pop_stereo());
             let (l, r) = self.controls.process(l, r);
             if channels == 1 {
                 frame[0] = T::from_sample(((i32::from(l) + i32::from(r)) / 2) as i16);
@@ -158,12 +207,7 @@ mod tests {
 
     #[test]
     fn fold_both_channels_for_mono_hardware_and_clear_surround_speakers() {
-        let (send, inbox) = std::sync::mpsc::sync_channel(1);
-        let mut feed = Feed {
-            inbox,
-            queue: None,
-            controls: Arc::new(OutputControls::default()),
-        };
+        let (send, mut feed) = Feed::channel(Arc::new(OutputControls::default()));
         let mut silent = [1u16; 6];
         feed.fill(&mut silent, 6);
         assert_eq!(silent, [32768; 6]);
@@ -177,6 +221,8 @@ mod tests {
         let mut surround = [1f32; 6];
         feed.fill(&mut surround, 6);
         assert_eq!(surround, [-0.5, 0.25, 0., 0., 0., 0.]);
+        feed.fill(&mut surround, 6);
+        assert_ne!(surround[0], 0.0);
         feed.controls.set_enabled(false);
         for _ in 0..8 {
             producer.push_stereo(22, 90);
@@ -197,6 +243,37 @@ mod tests {
         producer.push_stereo(42, 42);
         feed.fill(&mut mono, 1);
         assert_eq!(mono, [42]);
+    }
+
+    #[test]
+    fn short_and_long_audio_gaps_have_no_hard_cut_or_added_delay() {
+        let (send, mut feed) = Feed::channel(Arc::new(OutputControls::default()));
+        let (producer, consumer) = vibe_emu_core::audio_queue::audio_queue(128);
+        send.send(consumer).unwrap();
+        let mut out = [0i16; 2];
+        for gap in [1, 11, 32, 100] {
+            let mut previous = [i16::MAX, i16::MIN];
+            // A healthy stream, even at full scale, must pass through exactly.
+            for sample in [[0, 1], [i16::MIN, i16::MAX], previous] {
+                assert!(producer.push_stereo(sample[0], sample[1]));
+                feed.fill(&mut out, 2);
+                assert_eq!(out, sample);
+            }
+            for i in 0..gap + GapRamp::FRAMES {
+                if i >= gap {
+                    assert!(producer.push_stereo(i16::MIN, i16::MAX));
+                }
+                feed.fill(&mut out, 2);
+                for channel in 0..2 {
+                    assert!(out[channel].abs_diff(previous[channel]) <= 2048);
+                }
+                if (GapRamp::FRAMES - 1..gap).contains(&i) {
+                    assert_eq!(out, [0, 0]);
+                }
+                previous = out;
+            }
+            assert_eq!(out, [i16::MIN, i16::MAX]);
+        }
     }
 
     #[test]

@@ -267,12 +267,7 @@ impl Worker {
         if config.channels == 0 || rate == 0 {
             return None;
         }
-        let (send, inbox) = mpsc::sync_channel(1);
-        let feed = Feed {
-            inbox,
-            queue: None,
-            controls: self.controls.clone(),
-        };
+        let (send, feed) = Feed::channel(self.controls.clone());
         let failed = Arc::new(AtomicBool::new(false));
         use cpal::SampleFormat::*;
         let stream = match supported.sample_format() {
