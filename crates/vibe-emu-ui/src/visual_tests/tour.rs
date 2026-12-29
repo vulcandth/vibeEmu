@@ -362,7 +362,7 @@ pub(super) fn tour_with(mut screen: Desktop, mut take: impl FnMut(&mut Desktop, 
     screen.label("$9911");
     take(&mut screen, "video-map");
     screen.key(egui::Key::Enter);
-    screen.label("Show in memory");
+    screen.label("Go to memory");
     screen.click("Grid");
     // Give the two banks enough room for an exact 3× fit. At 2.5×,
     // nearest-neighbor ties select different pixels on Mesa and Windows.
@@ -450,7 +450,7 @@ pub(super) fn tour_with(mut screen: Desktop, mut take: impl FnMut(&mut Desktop, 
     assert_eq!(screen.app.ui_config.preferences.theme, Theme::Light);
     screen.app.show_options = true;
     screen.click("System & Boot");
-    screen.single_line("Empty slots");
+    screen.single_line("Empty slots:");
     screen.click("Skip boot");
     screen.click("Built-in vibeEmu ROM");
     assert_eq!(screen.app.ui_config.boot_fallback, BootFallback::BuiltIn);
@@ -461,7 +461,7 @@ pub(super) fn tour_with(mut screen: Desktop, mut take: impl FnMut(&mut Desktop, 
     assert_eq!(screen.app.ui_config.boot_fallback, BootFallback::Skip);
     assert!(screen.app.load_config() == screen.app.active_load_config);
     screen.click("Controls");
-    screen.label("Pause / resume");
+    screen.label("Pause / resume:");
     screen.label("Up arrow");
     take(&mut screen, "controls");
     #[cfg(not(target_os = "android"))]
@@ -481,7 +481,7 @@ pub(super) fn tour_with(mut screen: Desktop, mut take: impl FnMut(&mut Desktop, 
     take(&mut screen, "key-conflict");
     screen.click("Cancel");
     screen.click("Peripherals");
-    screen.label("Serial device");
+    screen.label("Serial device:");
     screen.label("None");
     let serial_x = screen.button_rect("None").left();
     take(&mut screen, "peripherals");
@@ -492,8 +492,8 @@ pub(super) fn tour_with(mut screen: Desktop, mut take: impl FnMut(&mut Desktop, 
     for label in [
         "Link Cable (Network)",
         "Link off",
-        "Host",
-        "Port",
+        "Host:",
+        "Port:",
         "Listen",
         "Connect",
     ] {
@@ -535,10 +535,10 @@ pub(super) fn tour_with(mut screen: Desktop, mut take: impl FnMut(&mut Desktop, 
     assert!(screen.app.mobile_adapter.is_none());
     for label in [
         "Mobile Adapter",
-        "P2P port",
-        "Primary DNS",
-        "Secondary DNS",
-        "Relay",
+        "P2P port:",
+        "Primary DNS:",
+        "Secondary DNS:",
+        "Relay:",
         "Unmetered",
         "Apply and reconnect",
     ] {
@@ -605,8 +605,8 @@ pub(super) fn tour_with(mut screen: Desktop, mut take: impl FnMut(&mut Desktop, 
     screen.settle();
     for name in [
         "RetroAchievements",
-        "Username",
-        "Password",
+        "Username:",
+        "Password:",
         "Remember me",
         "Sign in",
         "Create account",
@@ -643,7 +643,7 @@ pub(super) fn tour_with(mut screen: Desktop, mut take: impl FnMut(&mut Desktop, 
     screen.click("Sign out");
     screen.size = vec2(334.0, 204.0);
     screen.settle();
-    screen.single_line("Username");
+    screen.single_line("Username:");
     screen.single_line("Create account");
     screen.view = View::Updates;
     screen.size = vec2(368.0, 162.0);
@@ -731,7 +731,7 @@ pub(super) fn compact_with(mut s: Desktop, mut take: impl FnMut(&mut Desktop, &s
     s.record();
     s.click("Options");
     s.label("Pause at end");
-    s.label("Include");
+    s.label("Include:");
     take(&mut s, "event-options");
     s.settle();
     s.key(egui::Key::Escape);
@@ -778,8 +778,8 @@ pub(super) fn compact_with(mut s: Desktop, mut take: impl FnMut(&mut Desktop, &s
     s.view = View::Tool(Panel::Video);
     s.settle();
     let y = s.label("Background").y;
-    s.label_in_row("Map", Some(y));
-    s.label_in_row("Tiles", Some(s.label("Auto").y));
+    s.label_in_row("Map:", Some(y));
+    s.label_in_row("Tiles:", Some(s.label("Auto").y));
     take(&mut s, "video-compact");
     s.settle();
     s.click("OAM");

@@ -9,9 +9,9 @@ mod controls;
 pub mod edit;
 mod grid;
 pub use controls::{
-    actions, choice, dialog_button, dropdown, entry, labeled, labeled_column, modal,
-    navigation_key, options, readout, step_button, submitted, toolbar, trailing_button, triangle,
-    widget_key,
+    actions, choice, dialog_button, dropdown, entry, field_label, field_width, labeled,
+    labeled_column, modal, navigation_key, options, readout, step_button, submitted, toolbar,
+    trailing_button, triangle, widget_key,
 };
 pub use grid::{GridCursor, move_row};
 pub mod menu;
@@ -51,7 +51,12 @@ pub struct PropertyColumns(f32);
 
 impl PropertyColumns {
     pub fn new(ui: &Ui, labels: &[&str]) -> Self {
-        Self(label_width(ui, labels))
+        Self(
+            labels
+                .iter()
+                .map(|s| controls::field_width(ui, s))
+                .fold(0.0, f32::max),
+        )
     }
 
     pub fn grid(self, id: &str) -> egui::Grid {
@@ -560,6 +565,16 @@ impl Icon {
             p.add(Shape::convex_polygon(points, c, Stroke::NONE));
         };
         let dark = ui.visuals().dark_mode;
+        // All atom, menu and toolbar icons share this painter. Preserve
+        // luminance and alpha so disabled details also work on light themes.
+        let ink = |c: Color32| {
+            if ui.is_enabled() {
+                return c;
+            }
+            let [r, g, b, a] = c.to_array();
+            let y = (54 * u16::from(r) + 183 * u16::from(g) + 19 * u16::from(b) + 128) >> 8;
+            Color32::from_rgba_premultiplied(y as u8, y as u8, y as u8, a)
+        };
         let blue = ui.visuals().hyperlink_color;
         let green = if dark {
             Color32::from_rgb(99, 213, 152)
@@ -576,6 +591,7 @@ impl Icon {
         } else {
             Color32::from_rgb(205, 45, 70)
         };
+        let [fg, blue, green, amber, red] = [fg, blue, green, amber, red].map(ink);
         match self {
             Self::Blank => {}
             Self::Previous | Self::Next => {
@@ -597,19 +613,19 @@ impl Icon {
                 block(3.0, 5.0, 9.0, 6.0, Color32::WHITE);
                 polygon(
                     vec![pt(3.5, 7.0), pt(15.5, 7.0), pt(13.0, 14.0), pt(1.0, 14.0)],
-                    Color32::from_rgb(248, 175, 54),
+                    ink(Color32::from_rgb(248, 175, 54)),
                 );
             }
             Self::Save => {
                 block(1.5, 1.5, 13.0, 13.0, blue);
-                block(4.0, 1.5, 7.0, 5.0, ui.visuals().extreme_bg_color);
+                block(4.0, 1.5, 7.0, 5.0, ink(ui.visuals().extreme_bg_color));
                 block(4.0, 9.0, 8.0, 5.5, Color32::from_gray(222));
                 block(8.5, 2.0, 1.5, 3.5, blue);
             }
             Self::Camera => {
                 block(1.0, 4.0, 14.0, 9.0, fg);
                 block(5.0, 2.0, 6.0, 3.0, fg);
-                p.circle_filled(pt(8.0, 8.5), 3.5, ui.visuals().extreme_bg_color);
+                p.circle_filled(pt(8.0, 8.5), 3.5, ink(ui.visuals().extreme_bg_color));
                 p.circle_filled(pt(8.0, 8.5), 2.0, blue);
             }
             Self::Speaker | Self::Muted => {
@@ -643,12 +659,12 @@ impl Icon {
                     egui::Align2::CENTER_CENTER,
                     "?",
                     FontId::proportional(13.0),
-                    ui.visuals().extreme_bg_color,
+                    ink(ui.visuals().extreme_bg_color),
                 );
             }
             Self::NextFrame => {
                 block(1.0, 2.0, 14.0, 12.0, blue);
-                block(2.5, 3.5, 11.0, 9.0, ui.visuals().extreme_bg_color);
+                block(2.5, 3.5, 11.0, 9.0, ink(ui.visuals().extreme_bg_color));
                 polygon(vec![pt(6.0, 5.0), pt(11.0, 8.0), pt(6.0, 11.0)], blue);
             }
             Self::StepInto | Self::StepOut => {
@@ -681,7 +697,11 @@ impl Icon {
             Self::Events => {
                 for (i, c) in [amber, blue, green].into_iter().enumerate() {
                     let y = 3.0 + 5.0 * i as f32;
-                    line(pt(1.0, y), pt(15.0, y), ui.visuals().window_stroke.color);
+                    line(
+                        pt(1.0, y),
+                        pt(15.0, y),
+                        ink(ui.visuals().window_stroke.color),
+                    );
                     block([3.0, 9.0, 6.0][i], y - 2.0, 4.0, 4.0, c);
                 }
             }
@@ -725,6 +745,45 @@ impl Icon {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn disabled_command_icons_are_grayscale_in_both_themes() {
+        for visuals in [egui::Visuals::dark(), egui::Visuals::light()] {
+            let ctx = egui::Context::default();
+            ctx.set_visuals(visuals);
+            for enabled in [true, false] {
+                let mut output = ctx.run_ui(Default::default(), |ui| {
+                    ui.horizontal(|ui| {
+                        for icon in [
+                            Icon::Open,
+                            Icon::StepInto,
+                            Icon::RunTo,
+                            Icon::Breakpoint,
+                            Icon::Profile,
+                        ] {
+                            ui.add_enabled(enabled, egui::Button::new(icon.atom()).frame(false));
+                        }
+                    });
+                });
+                output.textures_delta.clear();
+                let mut colored = false;
+                let mut painted = 0;
+                for primitive in ctx.tessellate(output.shapes, output.pixels_per_point) {
+                    if let egui::epaint::Primitive::Mesh(mesh) = primitive.primitive {
+                        for vertex in mesh.vertices {
+                            let [r, g, b, a] = vertex.color.to_array();
+                            if a != 0 {
+                                painted += 1;
+                                colored |= r != g || r != b;
+                            }
+                        }
+                    }
+                }
+                assert!(painted > 40);
+                assert_eq!(colored, enabled);
+            }
+        }
+    }
 
     #[test]
     fn counts_use_the_singular_only_for_one() {

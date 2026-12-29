@@ -275,7 +275,14 @@ impl VibeEmuApp {
                     .into_iter()
                     .enumerate()
                     .map(|(i, size)| {
-                        Entry::item(format!("{}×", i + 1), Command::Scale(size))
+                        let command = if self.ui_config.adjacent_scale(true) == Some(size) {
+                            Command::Action(Action::IncreaseScale)
+                        } else if self.ui_config.adjacent_scale(false) == Some(size) {
+                            Command::Action(Action::DecreaseScale)
+                        } else {
+                            Command::Scale(size)
+                        };
+                        Entry::item(format!("{}×", i + 1), command)
                             .checked(self.ui_config.window_size == size)
                     })
                     .collect(),

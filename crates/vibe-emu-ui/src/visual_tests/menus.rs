@@ -132,6 +132,69 @@ fn mac_edit_commands_work_in_a_secondary_text_field() {
 }
 
 #[test]
+fn command_plus_and_minus_resize_only_the_play_window() {
+    use crate::workspace::menus::{Command, Entry, MainMenu};
+    use egui::{Key, Modifiers, os::OperatingSystem};
+    for os in [
+        OperatingSystem::Mac,
+        OperatingSystem::Windows,
+        OperatingSystem::Nix,
+    ] {
+        let mut s = Desktop::on_platform(os);
+        let command = if os == OperatingSystem::Mac {
+            Modifiers::MAC_CMD | Modifiers::COMMAND
+        } else {
+            Modifiers::CTRL | Modifiers::COMMAND
+        };
+        s.app.ui_config.set_window_size(WindowSize::X1);
+        let zoom = s.ctx.zoom_factor();
+        let scale_shortcut = |s: &Desktop, name: &str| {
+            let entries = s.app.entries(MainMenu::View, os == OperatingSystem::Mac);
+            entries.iter().find_map(|entry| {
+                if let Entry::Branch("Window Scale", sizes) = entry {
+                    sizes.iter().find_map(|row| match row {
+                        Entry::Item {
+                            label,
+                            command: Command::Action(a),
+                            ..
+                        } if label == name => Some(*a),
+                        _ => None,
+                    })
+                } else {
+                    None
+                }
+            })
+        };
+        assert_eq!(scale_shortcut(&s, "2×"), Some(Action::IncreaseScale));
+        for (key, shift, scale) in [
+            (Key::Minus, false, 1),
+            (Key::Plus, true, 2),
+            (Key::Equals, false, 3),
+            (Key::Equals, true, 4),
+            (Key::Plus, false, 5),
+            (Key::Plus, false, 6),
+            (Key::Plus, false, 6),
+            (Key::Minus, false, 5),
+        ] {
+            let modifiers = Modifiers { shift, ..command };
+            s.shortcut(modifiers, key);
+            assert_eq!(s.app.ui_config.play_scale(), scale, "{key:?} on {os:?}");
+            assert_eq!(s.ctx.zoom_factor(), zoom);
+            assert!(!s.ctx.options(|options| options.zoom_with_keyboard));
+        }
+        assert_eq!(scale_shortcut(&s, "4×"), Some(Action::DecreaseScale));
+        s.app.ui_config.set_window_size(WindowSize::Fullscreen);
+        s.shortcut(command, Key::Minus);
+        assert_eq!(s.app.ui_config.window_size, WindowSize::Fullscreen);
+        s.app.ui_config.set_window_size(WindowSize::X3);
+        s.app.ui_config.preferences.workspace = Workspace::Develop;
+        s.shortcut(command, Key::Plus);
+        assert_eq!(s.app.ui_config.window_size, WindowSize::X3);
+        assert_eq!(s.ctx.zoom_factor(), zoom);
+    }
+}
+
+#[test]
 fn mac_close_targets_the_front_tool_or_rom_and_never_quits() {
     use crate::workspace::menus::{Command, Entry, MainMenu};
     use egui::{Key, Modifiers, ViewportId};
@@ -642,7 +705,7 @@ fn dropdown_hit_targets_and_keyboard_preview_work_in_wide_and_narrow_settings() 
     s.settle();
     let trigger = s.button_rect("Dark");
     assert_eq!(trigger.height(), 22.0);
-    assert!((s.label("Theme").y - trigger.center().y).abs() <= 1.5);
+    assert!((s.label("Theme:").y - trigger.center().y).abs() <= 1.5);
     s.click("Dark");
     let system = s.label("System");
     let light = s.label("Light");

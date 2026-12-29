@@ -116,7 +116,7 @@ impl Viewer {
                 let r = Reference::object(ppu, cell);
                 (format!("Sprite {cell}"), r.tile, Some(r))
             }
-            Sheet::Tiles(_) => {
+            Sheet::Tiles => {
                 let tile = Tile::from_cell(cell, grid.columns);
                 (
                     format!("Tile ${:02X}  ·  Bank {}", tile.index, tile.bank),
@@ -179,11 +179,14 @@ impl Viewer {
                             if image || ppu.native_color {
                                 property(ui, "Flags", flags(a));
                             }
-                            ui.label(if reference.is_some() {
-                                "Palette"
-                            } else {
-                                "First use"
-                            });
+                            desktop::field_label(
+                                ui,
+                                if reference.is_some() {
+                                    "Palette"
+                                } else {
+                                    "First use"
+                                },
+                            );
                             if palette_button(ui, ppu, a) {
                                 self.palette = (a.source, a.palette, 0);
                                 self.tab = Tab::Palettes;
@@ -199,29 +202,24 @@ impl Viewer {
             }
         });
         ui.horizontal_wrapped(|ui| {
-            if let Some(r) = reference {
-                if ui.button("Show tile").clicked() {
-                    self.show_tile(ppu, tile);
-                }
-                let name = if image {
-                    "OAM in memory"
-                } else if snapshot.debugger.vram_bank != 0 {
-                    "Attributes in memory"
-                } else {
-                    "Map in memory"
-                };
-                if ui.button(name).clicked() {
-                    memory = Some(r.address);
-                }
-            } else {
-                let mapped = snapshot.debugger.vram_bank as usize == tile.bank;
-                if ui
-                    .add_enabled(mapped, egui::Button::new("Show in memory"))
-                    .on_disabled_hover_text("The CPU is mapped to a different VRAM bank.")
-                    .clicked()
-                {
-                    memory = Some(tile.address());
-                }
+            if reference.is_some() && ui.button("Show tile").clicked() {
+                self.show_tile(ppu, tile);
+            }
+            let address = reference.map_or_else(|| tile.address(), |r| r.address);
+            let mapped = reference.is_some() || snapshot.debugger.vram_bank as usize == tile.bank;
+            let target = match sheet {
+                Sheet::Map(..) if snapshot.debugger.vram_bank != 0 => "Attributes",
+                Sheet::Map(..) => "Map",
+                Sheet::Objects => "OAM",
+                Sheet::Tiles => "Tile",
+            };
+            if ui
+                .add_enabled(mapped, egui::Button::new("Go to memory"))
+                .on_hover_text(format!("{target} ${address:04X}"))
+                .on_disabled_hover_text("The CPU is mapped to a different VRAM bank.")
+                .clicked()
+            {
+                memory = Some(address);
             }
             if ui
                 .button("Copy address")
@@ -231,6 +229,9 @@ impl Viewer {
                 ui.ctx().copy_text(tile.label());
             }
         });
+        if self.display == Display::Usage {
+            Self::legend(ui, ppu, sheet);
+        }
         match sheet {
             Sheet::Map(map, set) => {
                 let base = map.base(ppu.lcdc) + 0x8000;
@@ -245,21 +246,21 @@ impl Viewer {
                 ));
             }
             Sheet::Objects if !side => self.object_screen(ui, ppu, cell),
-            Sheet::Tiles(display) => {
-                if display == Display::Usage {
-                    Self::legend(ui, ppu);
-                }
-                self.references(ui, tile);
-            }
+            Sheet::Tiles => self.references(ui, tile),
             _ => {}
         }
         memory
     }
 
-    fn legend(ui: &mut Ui, ppu: &PpuSnapshot) {
+    fn legend(ui: &mut Ui, ppu: &PpuSnapshot, sheet: Sheet) {
         ui.separator();
         ui.label("Palette usage");
-        for source in [Source::Bg, Source::Obj] {
+        let sources: &[Source] = match sheet {
+            Sheet::Map(..) => &[Source::Bg],
+            Sheet::Objects => &[Source::Obj],
+            Sheet::Tiles => &[Source::Bg, Source::Obj],
+        };
+        for &source in sources {
             ui.horizontal(|ui| {
                 ui.add_sized([28.0, 20.0], egui::Label::new(source.name()));
                 ui.spacing_mut().item_spacing.x = 1.0;

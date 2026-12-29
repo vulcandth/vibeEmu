@@ -16,7 +16,7 @@ pub const SUNSET: Palette = [0xffe8b0, 0xf48b79, 0x7c5c94, 0x142749];
 pub const PRESETS: [(&str, Palette); 4] = [
     ("Classic", CLASSIC),
     ("LCD green", LCD_GREEN),
-    ("Greyscale", GREYSCALE),
+    ("Grayscale", GREYSCALE),
     ("Sunset", SUNSET),
 ];
 

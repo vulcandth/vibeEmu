@@ -64,7 +64,7 @@ impl Viewer {
         ui.horizontal(|ui| {
             ui.strong("Sources");
             for (name, value) in [("All", true), ("None", false)] {
-                if ui.small_button(name).clicked() {
+                if ui.button(name).clicked() {
                     self.sources.fill(value);
                     self.hidden.clear();
                 }

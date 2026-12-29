@@ -253,7 +253,7 @@ the exception key or watchpoint ID in `break_rule`.
 
 ## Follow a tile or sprite
 
-1. Choose **Tools → VRAM Viewer**. In **BG map**, pick the lighthouse at
+1. Choose **Tools → VRAM Viewer**. In **BG Map**, pick the lighthouse at
    column 17, row 8. The cell at `$9911` refers to a tile at `0:$8B90`.
 2. Press **Enter** for **Tiles**. Click the reference to return to that
    map cell. References cover both maps and all OAM entries.
@@ -263,8 +263,10 @@ the exception key or watchpoint ID in `break_rule`.
 4. Choose **Palettes** to see the other background and sprite colors.
    Try copying a color in hex or the Game Boy Color's RGB555 format.
 
-Enable **Grid** in both **BG map** and **Tiles** to see 8 × 8 cell
-boundaries. Each tab keeps its own setting.
+Enable **Grid** in both **BG Map** and **Tiles** to see 8 × 8 cell
+boundaries. Each tab keeps its own setting. **Colors** applies to all three
+views. Choose **Grayscale** to see the pixel indices or **Palette usage**
+to see which cells use the same palette.
 
 ![The selected tile and map address](screenshots/video-map.png)
 

@@ -11,11 +11,11 @@ fn dot_counter(ui: &mut egui::Ui, start: &mut Option<u64>, now: u64, frame: u64)
     ui.add(egui::Label::new(egui::RichText::new(format!("{title} {dots}")).monospace()).truncate())
         .on_hover_text(format!("Frame {frame}\nTotal {now} LCD dots"));
     ui.horizontal(|ui| {
-        if ui.small_button("Reset Counter").clicked() {
+        if ui.button("Reset Counter").clicked() {
             *start = Some(now);
         }
         if ui
-            .add_enabled(start.is_some(), egui::Button::new("Show Total").small())
+            .add_enabled(start.is_some(), egui::Button::new("Show Total"))
             .clicked()
         {
             *start = None;
@@ -35,6 +35,7 @@ impl VibeEmuApp {
         let hl = u16::from_be_bytes([cpu.h, cpu.l]);
 
         ui.spacing_mut().item_spacing.y = 2.0;
+        let button_height = ui.spacing().interact_size.y;
         ui.spacing_mut().interact_size.y = 18.0;
         // Each value uses the same text origin and editing gesture.
         egui::Grid::new("cpu_registers")
@@ -99,6 +100,7 @@ impl VibeEmuApp {
             self.problem = Some(Problem::Edit(error));
             ui.ctx().request_repaint();
         }
+        ui.spacing_mut().interact_size.y = button_height;
         dot_counter(ui, &mut self.stopwatch_start, cpu.dots, ppu.frame_counter);
         ui.separator();
         self.breakpoint_editor(ui, snapshot);

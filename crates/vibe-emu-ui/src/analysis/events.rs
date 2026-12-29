@@ -378,7 +378,7 @@ impl Viewer {
                 .desired_width(132.0),
         )
         .on_hover_text("Filter by name, hex address or range (e.g. SCX, FF43 or FF40-FF4B)");
-        if !self.filter.is_empty() && ui.small_button("Clear filter").clicked() {
+        if !self.filter.is_empty() && ui.button("Clear filter").clicked() {
             self.filter.clear();
         }
     }

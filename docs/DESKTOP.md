@@ -54,6 +54,7 @@ leave your settings, battery saves and save states in place.
 | Ctrl/Cmd+W | Close ROM. On macOS, close the front tool instead when it has focus. |
 | Ctrl/Cmd+1, Ctrl/Cmd+2 | Play, Develop |
 | Ctrl/Cmd+3 | Toggle Picture Only in windowed Play |
+| Ctrl/Cmd with + or − | Increase or decrease the window scale in Play |
 | F10, Alt+first letter on Windows or Linux | Open File, open a menu by name |
 | Ctrl/Cmd+Comma | Settings |
 | Ctrl/Cmd+K | Cheats |
@@ -109,7 +110,7 @@ Click **Screenshot saved** (**Saved** in a small window) to copy the path. Open
 **Settings → Capture** to see the last path or change the default
 `screenshots/` folder beside the ROM. **Video & Colors** controls
 filtering, palettes and borders. For monochrome games, start with
-Classic, LCD green, Greyscale or Sunset, then adjust the four shades.
+Classic, LCD green, Grayscale or Sunset, then adjust the four shades.
 [Android](ANDROID.md#picture-sound-and-screenshots) has the same presets.
 
 ## Hardware and boot ROMs

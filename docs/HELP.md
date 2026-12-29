@@ -40,6 +40,8 @@ menu bar.
 ### Picture size
 
 View > Window Scale picks an integer multiple of the original picture.
+In windowed Play, hold Ctrl (Command on Mac) and press + or − to change
+the scale by one step.
 For a larger picture, try Fit to Screen or Fullscreen. On Mac, use
 View > Enter Full Screen or Control+Command+F on the active window.
 Press Escape to leave fullscreen, even if Escape is bound to Quit.
@@ -492,15 +494,21 @@ Select a zoom or choose Fit. Inspection leaves the hardware bank alone.
 
 ### Maps and tiles
 
-BG map follows the background, window or a fixed map address. Auto uses
+BG Map follows the background, window or a fixed map address. Auto uses
 the current LCDC tile addressing mode. Viewport outlines the area at
 SCX and SCY, including wraparound. Split scrolling during a frame can
 make the finished picture look different.
 
 Double-click a cell or press Enter to see its tile. Tiles shows both
-banks on Color hardware. Choose grayscale, the first palette used or
-palette usage. Select a reference to return to its map or sprite.
-Show in memory opens the tile when its bank is mapped.
+banks on Color hardware. Select a reference to return to its map or sprite.
+
+Colors selects the assigned palette, grayscale or a color for each
+palette number. In Tiles, First palette uses the first map or sprite
+that refers to the tile. Unused Color tiles appear in grayscale.
+
+Go to memory opens the OAM entry, map cell or tile at the current
+selection. Bank 1 shows map attributes. To open a tile, its bank must
+be mapped.
 
 ### Sprites and palettes
 

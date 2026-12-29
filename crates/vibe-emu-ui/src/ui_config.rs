@@ -213,6 +213,18 @@ impl UiConfig {
             + 1
     }
 
+    /// The adjacent menu choices carry the shortcuts only in windowed Play.
+    pub fn adjacent_scale(&self, increase: bool) -> Option<WindowSize> {
+        if self.preferences.workspace != vibe_emu_frontend::Workspace::Play
+            || self.window_size.is_fullscreen()
+        {
+            return None;
+        }
+        let i = self.play_scale() - 1;
+        let next = if increase { i + 1 } else { i.checked_sub(1)? };
+        WindowSize::SCALES.get(next).copied()
+    }
+
     pub fn set_window_size(&mut self, size: WindowSize) {
         self.last_windowed_size = if size.is_fullscreen() {
             self.windowed_size()

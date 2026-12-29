@@ -289,17 +289,36 @@ fn init_logging(args: &Args) {
     let _ = vibe_emu_core::diagnostics::try_set_log_sink(Box::new(CoreLogForwarder));
 }
 
-fn load_window_icon() -> Option<egui::IconData> {
-    let icon_data = include_bytes!(concat!(
-        env!("CARGO_MANIFEST_DIR"),
-        "/../../gfx/vibeEmu_512px.png"
-    ));
-    let image = vibe_emu_frontend::image::read_icon(icon_data, 512)?;
+const PLAYER_LOGO: &[u8] = include_bytes!("../../../gfx/vibeEmu_512px.png");
+#[cfg(any(target_os = "macos", test))]
+const DOCK_ICON: &[u8] = include_bytes!("../../../gfx/app_icons/macos.png");
+#[cfg(target_os = "macos")]
+const APP_ICON: &[u8] = DOCK_ICON;
+#[cfg(not(target_os = "macos"))]
+const APP_ICON: &[u8] = PLAYER_LOGO;
+
+fn load_icon(data: &[u8]) -> Option<egui::IconData> {
+    let image = vibe_emu_frontend::image::read_icon(data, 1024)?;
     Some(egui::IconData {
         rgba: image.rgba,
         width: image.width,
         height: image.height,
     })
+}
+
+#[test]
+fn macos_dock_has_a_solid_face_and_the_player_logo_keeps_its_transparency() {
+    let dock = load_icon(DOCK_ICON).unwrap();
+    assert_eq!((dock.width, dock.height), (1024, 1024));
+    let alpha = |x: usize, y: usize| dock.rgba[(y * 1024 + x) * 4 + 3];
+    assert_eq!(alpha(0, 0), 0);
+    assert_eq!(alpha(512, 0), 0);
+    for y in 180..844 {
+        assert!((180..844).all(|x| alpha(x, y) == 255));
+    }
+    let logo = load_icon(PLAYER_LOGO).unwrap();
+    assert_eq!((logo.width, logo.height), (512, 512));
+    assert_eq!(logo.rgba[3], 0);
 }
 
 /// Always lock the Game Boy before its external clock, once per frame.
@@ -1763,7 +1782,7 @@ fn main() {
             .with_fullscreen(ui_config.window_size.is_fullscreen())
             .with_inner_size(initial_size)
             .with_min_inner_size(chrome.min_size())
-            .with_icon(load_window_icon().unwrap_or_default()),
+            .with_icon(load_icon(APP_ICON).unwrap_or_default()),
         ..Default::default()
     };
     let surface = desktop::renderer::configure(&mut native_options);

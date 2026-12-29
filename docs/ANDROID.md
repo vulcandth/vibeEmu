@@ -275,7 +275,7 @@ selected hardware. During play it uses the current game’s size. You can
 change **Show SGB border** and open the editor without resuming the game.
 
 For monochrome games, **Palette** offers Classic, LCD green,
-Greyscale and Sunset. Existing Neutral settings appear as LCD green. Choose
+Grayscale and Sunset. Existing Neutral settings appear as LCD green. Choose
 **Edit colors** to preview a four-color palette. Select a swatch and
 adjust red, green and blue or paste a six-digit hex color. **Blend middle
 shades** fills the two middle colors from the endpoints.

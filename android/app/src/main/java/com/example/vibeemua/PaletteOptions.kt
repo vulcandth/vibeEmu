@@ -5,7 +5,9 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 
 enum class PaletteChoice(val label: String, internal val preset: Int? = null) {
-    Classic("Classic", 0), LcdGreen("LCD green", 1), Greyscale("Greyscale", 2),
+    Classic("Classic", 0), LcdGreen("LCD green", 1),
+    // OptionsRepository stores the enum name in existing installations.
+    Greyscale("Grayscale", 2),
     Sunset("Sunset", 3), Custom("Custom")
 }
 

@@ -29,7 +29,12 @@ fn divider(ui: &Ui, x: f32, rect: Rect) {
 impl VibeEmuApp {
     /// Keep the playback button, pause reason and stop menu consistent
     /// between the status bar and a floating Game preview.
-    pub(crate) fn draw_playback_state(&mut self, ui: &mut egui::Ui, show_detail: bool) {
+    pub(crate) fn draw_playback_state(
+        &mut self,
+        ui: &mut Ui,
+        show_detail: bool,
+        slot: Option<egui::Vec2>,
+    ) {
         let loaded = self.current_rom_path.is_some();
         let loading = self.loading.is_some();
         let suspended = loaded && !loading && self.focus_paused && !self.paused;
@@ -62,12 +67,15 @@ impl VibeEmuApp {
                 Icon::Play
             };
             let hint = self.pause_action_label();
+            // The whole status cell is the target. The detached preview
+            // shares this command but has no fixed cell reserved for it.
+            let button = if let Some(size) = slot {
+                egui::Button::new((icon.atom(), state, egui::Atom::grow())).min_size(size)
+            } else {
+                egui::Button::new((icon.atom(), state))
+            };
             let response = ui
-                .add(
-                    egui::Button::new((icon.atom(), state))
-                        .gap(3.0)
-                        .frame_when_inactive(false),
-                )
+                .add(button.gap(3.0).frame_when_inactive(false))
                 .on_hover_ui(|ui| {
                     if self.paused && !show_detail {
                         let status = self.debugger_status();
@@ -136,7 +144,10 @@ impl VibeEmuApp {
             + 3.
             + 8.;
         let (state, rest) = middle.split_left_right_at_x(middle.left() + state_width);
-        self.draw_playback_state(&mut column(ui, state, false), show_detail);
+        let state = state.with_min_x(area.left());
+        let mut playback = column(ui, state, false);
+        playback.spacing_mut().button_padding.x = 5.0;
+        self.draw_playback_state(&mut playback, show_detail, Some(state.size()));
         middle = rest;
         if loaded || !self.audio_controls.enabled() {
             let (sound, rest) = middle.split_left_right_at_x(middle.left() + Icon::SIZE + 8.);
@@ -219,17 +230,22 @@ impl VibeEmuApp {
             SerialPeripheral::Printer => Some(self.gallery.label(ui.ctx())),
         };
         if let Some(link) = link {
-            if self.serial_peripheral == SerialPeripheral::Printer {
-                if ui
-                    .add(egui::Button::new(link).truncate())
-                    .on_hover_text("Open print gallery")
-                    .clicked()
-                {
-                    self.gallery.open(ui.ctx());
-                }
+            let printer = self.serial_peripheral == SerialPeripheral::Printer;
+            let hint = if printer {
+                "Open print gallery"
             } else {
-                ui.add(egui::Label::new(link).truncate())
-                    .on_hover_text(link);
+                "Open peripheral settings"
+            };
+            if ui
+                .add(egui::Button::new(link).truncate())
+                .on_hover_text(hint)
+                .clicked()
+            {
+                if printer {
+                    self.gallery.open(ui.ctx());
+                } else {
+                    self.open_settings(ui.ctx(), OptionsTab::Peripherals);
+                }
             }
         }
         if show_detail {

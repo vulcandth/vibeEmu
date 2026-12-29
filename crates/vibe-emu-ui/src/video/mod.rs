@@ -90,24 +90,27 @@ fn regions(ui: &Ui, compact: bool, fit: bool, aspect: f32) -> (Rect, Option<Rect
 }
 
 impl Viewer {
+    const MAPS: [(Map, &'static str); 4] = [
+        (Map::Background, "Background"),
+        (Map::Window, "Window"),
+        (Map::First, "$9800"),
+        (Map::Second, "$9C00"),
+    ];
+    const SETS: [(TileSet, &'static str); 3] = [
+        (TileSet::Auto, "Auto"),
+        (TileSet::Signed, "$8800"),
+        (TileSet::Unsigned, "$8000"),
+    ];
+
     fn map_controls(&mut self, ui: &mut Ui) {
-        let maps = [
-            (Map::Background, "Background"),
-            (Map::Window, "Window"),
-            (Map::First, "$9800"),
-            (Map::Second, "$9C00"),
-        ];
-        desktop::labeled(ui, "Map", 110.0, |ui| {
-            desktop::dropdown(ui, "map", 110.0, &mut self.map, &maps)
+        let width = desktop::dropdown_width(ui, &Self::MAPS, 94.);
+        desktop::labeled(ui, "Map", width, |ui| {
+            desktop::dropdown(ui, "map", width, &mut self.map, &Self::MAPS)
         })
         .on_hover_text("Follow the LCDC background or window map, or select a fixed address.");
-        let sets = [
-            (TileSet::Auto, "Auto"),
-            (TileSet::Signed, "$8800"),
-            (TileSet::Unsigned, "$8000"),
-        ];
-        desktop::labeled(ui, "Tiles", 80.0, |ui| {
-            desktop::dropdown(ui, "set", 80.0, &mut self.set, &sets)
+        let width = desktop::dropdown_width(ui, &Self::SETS, 60.);
+        desktop::labeled(ui, "Tiles", width, |ui| {
+            desktop::dropdown(ui, "set", width, &mut self.set, &Self::SETS)
         })
         .on_hover_text(
             "Auto follows LCDC bit 4. $8800 uses signed tile numbers relative to $9000.",
@@ -117,24 +120,25 @@ impl Viewer {
         );
     }
 
-    fn tile_controls(&mut self, ui: &mut Ui, ppu: &PpuSnapshot) {
-        let modes = [
-            (Display::Paletted, "First palette"),
-            (Display::Gray, "Grayscale"),
-            (Display::Usage, "Palette usage"),
-        ];
-        desktop::labeled(ui, "Colors", 128.0, |ui| {
-            desktop::dropdown(ui, "display", 128.0, &mut self.display, &modes)
-        })
-        .on_hover_text(
-            "The first reference in either map sets the palette, then the first matching sprite.",
-        );
-        ui.label(if ppu.cgb { "Banks 0 and 1" } else { "Bank 0" });
+    fn view_controls(&mut self, ui: &mut Ui, ppu: &PpuSnapshot) {
+        match self.tab {
+            Tab::Map => self.map_controls(ui),
+            Tab::Objects => {
+                let count = (0..40)
+                    .filter(|&n| model::ObjectBounds::at(ppu, n).overlaps_lcd())
+                    .count();
+                desktop::readout(ui, format!("{count} of 40 on screen  ·  8 × {}", model::sprite_height(ppu)), &[Self::OBJECT_COUNT])
+                    .on_hover_text("Dimmed entries are off screen. Priority and scanline limits can hide other sprites.");
+            }
+            _ => {}
+        }
     }
+
+    const OBJECT_COUNT: &str = "88 of 40 on screen  ·  8 × 18";
 
     fn controls(&mut self, ui: &mut Ui, ppu: &PpuSnapshot, compact: bool) {
         for (tab, title) in [
-            (Tab::Map, "BG map"),
+            (Tab::Map, "BG Map"),
             (Tab::Tiles, "Tiles"),
             (Tab::Objects, "OAM"),
             (Tab::Palettes, "Palettes"),
@@ -143,64 +147,117 @@ impl Viewer {
                 self.details_only = false;
             }
         }
-        if compact && self.tab != Tab::Palettes {
-            ui.separator();
+        if self.tab == Tab::Palettes {
+            return;
+        }
+        if compact {
             ui.toggle_value(&mut self.details_only, "Details")
                 .on_hover_text("Switch between the grid and the selected cell");
             if self.details_only {
                 return;
             }
-        } else {
-            ui.separator();
         }
-        match self.tab {
-            Tab::Map => self.map_controls(ui),
-            Tab::Tiles => self.tile_controls(ui, ppu),
-            Tab::Objects => {
-                let count = (0..40)
-                    .filter(|&n| model::ObjectBounds::at(ppu, n).overlaps_lcd())
-                    .count();
-                desktop::readout(ui, format!("{count} of 40 on screen  ·  8 × {}", model::sprite_height(ppu)), &["88 of 40 on screen  ·  8 × 18"])
-                        .on_hover_text("Dimmed entries are off screen. Priority and scanline limits can hide other sprites.");
-            }
-            Tab::Palettes => {
-                ui.label(if ppu.native_color {
-                    "Color"
-                } else if ppu.cgb {
-                    "Monochrome on Color"
+
+        // Reserve the same group at the right on every sheet. If it needs
+        // another line, move the whole group. Never wrap an individual label.
+        let modes = [
+            (
+                Display::Paletted,
+                if self.tab == Tab::Tiles {
+                    "First palette"
                 } else {
-                    "Monochrome"
-                });
-                return;
+                    "Palette"
+                },
+            ),
+            (Display::Gray, "Grayscale"),
+            (Display::Usage, "Palette usage"),
+        ];
+        let gap = ui.spacing().item_spacing.x;
+        let check = |label| {
+            desktop::button_width(ui, &[label], 0.)
+                + ui.spacing().icon_width
+                + ui.spacing().icon_spacing
+        };
+        let grid = check("Grid") + gap;
+        let label = desktop::field_width(ui, "Colors") + gap;
+        let colors = desktop::dropdown_width(ui, &modes, 128.);
+        let zoom = 66.;
+        let shared = grid + label + colors + zoom + 2. * gap;
+        let local = match self.tab {
+            Tab::Map => {
+                desktop::field_width(ui, "Map")
+                    + desktop::dropdown_width(ui, &Self::MAPS, 94.)
+                    + desktop::field_width(ui, "Tiles")
+                    + desktop::dropdown_width(ui, &Self::SETS, 60.)
+                    + check("Viewport")
+                    + 5. * gap
             }
+            Tab::Objects => desktop::label_width(ui, &[Self::OBJECT_COUNT]) + 2. + gap,
+            _ => 0.,
+        };
+        let available = ui.available_rect_before_wrap().width();
+        let inline = available >= shared + local;
+        if available < shared {
+            ui.end_row();
+        } else if inline {
+            self.view_controls(ui, ppu);
         }
-        let pos = &mut self.cells[self.tab as usize];
-        if self.tab != Tab::Objects {
-            ui.checkbox(&mut pos.grid, "Grid");
+
+        let width = ui.available_rect_before_wrap().width();
+        let height = ui.spacing().interact_size.y;
+        ui.allocate_ui_with_layout(
+            vec2(width, height),
+            egui::Layout::right_to_left(egui::Align::Center),
+            |ui| {
+                let pos = &mut self.cells[self.tab as usize];
+                let old_zoom = pos.zoom;
+                let zoom = zoom.min((width * 0.23).max(48.));
+                desktop::dropdown(
+                    ui,
+                    "video zoom",
+                    zoom,
+                    &mut pos.zoom,
+                    &[
+                        (0, "Fit"),
+                        (1, "1×"),
+                        (2, "2×"),
+                        (3, "3×"),
+                        (4, "4×"),
+                        (6, "6×"),
+                        (8, "8×"),
+                    ],
+                )
+                .on_hover_text("Zoom");
+                pos.reveal |= old_zoom != pos.zoom;
+
+                let remaining = (width - grid - zoom - 2. * gap).max(0.);
+                let with_label = remaining >= label + 100.;
+                let field = colors.min(if with_label {
+                    remaining - label
+                } else {
+                    remaining
+                });
+                let response = desktop::dropdown(ui, "display", field, &mut self.display, &modes);
+                if with_label {
+                    response.labelled_by(desktop::field_label(ui, "Colors").id);
+                } else {
+                    response.on_hover_text("Colors");
+                }
+                if self.tab != Tab::Objects {
+                    ui.add_space(gap);
+                    ui.checkbox(&mut pos.grid, "Grid");
+                }
+            },
+        );
+        if !inline && local > 0. {
+            ui.end_row();
+            self.view_controls(ui, ppu);
         }
-        ui.separator();
-        let old_zoom = pos.zoom;
-        desktop::dropdown(
-            ui,
-            "video zoom",
-            66.0,
-            &mut pos.zoom,
-            &[
-                (0, "Fit"),
-                (1, "1×"),
-                (2, "2×"),
-                (3, "3×"),
-                (4, "4×"),
-                (6, "6×"),
-                (8, "8×"),
-            ],
-        )
-        .on_hover_text("Zoom the grid. Fit keeps all cells visible.");
-        pos.reveal |= old_zoom != pos.zoom;
     }
 
     fn toolbar(&mut self, ui: &mut Ui, ppu: &PpuSnapshot, compact: bool) {
-        desktop::toolbar(ui, compact, |ui| self.controls(ui, ppu, compact));
+        let tight = compact || desktop::width_in_ems(ui, ui.available_width()) < 44.;
+        desktop::toolbar(ui, tight, |ui| self.controls(ui, ppu, compact));
         ui.separator();
     }
 
@@ -210,14 +267,14 @@ impl Viewer {
         self.toolbar(ui, ppu, compact);
         let sheet = match self.tab {
             Tab::Map => Sheet::Map(self.map, self.set),
-            Tab::Tiles => Sheet::Tiles(self.display),
+            Tab::Tiles => Sheet::Tiles,
             Tab::Objects => Sheet::Objects,
             Tab::Palettes => {
                 self.palettes(ui, ppu);
                 return None;
             }
         };
-        self.cache.refresh(ui.ctx(), ppu, sheet);
+        self.cache.refresh(ui.ctx(), ppu, sheet, self.display);
         let grid = sheet.grid(ppu);
         let selected = &mut self.cells[self.tab as usize];
         selected.selected = selected.selected.min(grid.rows * grid.columns - 1);
@@ -251,7 +308,7 @@ impl Viewer {
                     self.show_tile(ppu, Reference::map(ppu, map.base(ppu.lcdc) + n, set).tile)
                 }
                 Sheet::Objects => self.show_tile(ppu, Reference::object(ppu, n).tile),
-                Sheet::Tiles(_) => {
+                Sheet::Tiles => {
                     let tile = Tile::from_cell(n, grid.columns);
                     if snapshot.debugger.vram_bank as usize == tile.bank {
                         return Some(tile.address());
@@ -281,7 +338,7 @@ impl Viewer {
     }
 
     fn show_tile(&mut self, ppu: &PpuSnapshot, tile: Tile) {
-        let columns = Sheet::Tiles(self.display).grid(ppu).columns;
+        let columns = Sheet::Tiles.grid(ppu).columns;
         self.select(Tab::Tiles, tile.cell(columns));
     }
 

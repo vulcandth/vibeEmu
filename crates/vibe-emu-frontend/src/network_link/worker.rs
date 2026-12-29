@@ -154,7 +154,7 @@ fn connect(line: &Shared, request: Request) -> Result<TcpStream, String> {
             return connect_peer(&host, port, || line.lock().unwrap().stopped);
         }
     }
-    Err("Cancelled".into())
+    Err("Canceled".into())
 }
 
 pub(super) fn connect_peer(
@@ -174,7 +174,7 @@ pub(super) fn connect_peer(
             Err(_) => thread::park_timeout(CONNECT_RETRY_INTERVAL),
         }
     }
-    Err("Cancelled".into())
+    Err("Canceled".into())
 }
 
 /// The receiver blocks in the OS, which wakes it immediately for a packet.
