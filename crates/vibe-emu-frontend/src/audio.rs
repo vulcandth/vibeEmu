@@ -1,0 +1,282 @@
+//! Change the speed of host playback without changing the emulated APU.
+//! A video frame can contain more samples than a device callback consumes.
+//! Convert *before* the device queue, so even at 8× its capacity is still
+//! measured in real time and neither emulation nor the callback has to wait.
+use std::time::{Duration, Instant};
+use vibe_emu_core::{
+    GameBoy,
+    audio_queue::{AudioConsumer, AudioProducer, audio_queue},
+};
+
+/// A percentage of native Game Boy time, or the fastest rate the host can run.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Speed {
+    Percent(u16),
+    Unlimited,
+}
+
+impl Speed {
+    pub fn accelerated(self) -> bool {
+        matches!(self, Self::Unlimited | Self::Percent(101..))
+    }
+
+    pub fn muted(self, mute_fast_forward: bool) -> bool {
+        matches!(self, Self::Percent(..100)) || mute_fast_forward && self.accelerated()
+    }
+}
+
+/// The emulation thread owns both the input and the converter. The host
+/// audio thread only needs the returned lock-free stereo consumer.
+pub struct Playback {
+    source: AudioConsumer,
+    output: AudioProducer,
+    rate: Rate,
+    mix: Average,
+}
+
+impl Playback {
+    /// Connect the APU at the output device's sample rate. Drain the returned
+    /// consumer on the device thread. Reattach if the machine is replaced.
+    pub fn attach(gb: &mut GameBoy, hz: u32) -> (Self, AudioConsumer) {
+        let source = gb.enable_audio(hz);
+        let (output, queue) = audio_queue(source.capacity_frames());
+        let playback = Self {
+            source,
+            output,
+            rate: Rate::new(hz),
+            mix: Average::default(),
+        };
+        (playback, queue)
+    }
+
+    /// Drain a completed frame, including frames skipped by the display.
+    pub fn submit(&mut self, speed: Speed) {
+        match speed {
+            Speed::Percent(..100) => self.discard(),
+            Speed::Percent(100) => {
+                self.reset();
+                while let Some((left, right)) = self.source.pop_stereo() {
+                    self.output.push_stereo(left, right);
+                }
+            }
+            _ => self.accelerate_at(speed, Instant::now()),
+        }
+    }
+
+    /// Drain a silent frame. Do not mix samples from before and after a mute.
+    pub fn discard(&mut self) {
+        self.reset();
+        while self.source.pop_stereo().is_some() {}
+    }
+
+    fn reset(&mut self) {
+        self.rate.window = None;
+        self.mix = Average::default();
+    }
+
+    fn accelerate_at(&mut self, speed: Speed, now: Instant) {
+        let percent = self.rate.sample(speed, self.source.len(), now);
+        while let Some(frame) = self.source.pop_stereo() {
+            if let Some((left, right)) = self.mix.push(frame, percent) {
+                self.output.push_stereo(left, right);
+            }
+        }
+    }
+}
+
+struct Rate {
+    hz: u32,
+    window: Option<Window>,
+}
+
+struct Window {
+    target: Speed,
+    start: Instant,
+    frames: usize,
+    percent: u16,
+}
+
+impl Rate {
+    fn new(hz: u32) -> Self {
+        Self { hz, window: None }
+    }
+
+    // Use the requested rate at paced speeds. A machine may run slower
+    // than the requested cap. Unlimited mode has no known rate at all.
+    fn sample(&mut self, target: Speed, frames: usize, now: Instant) -> u16 {
+        let cap = match target {
+            Speed::Percent(percent) => percent,
+            Speed::Unlimited => u16::MAX,
+        };
+        if let Some(w) = &mut self.window
+            && w.target == target
+            && now.duration_since(w.start) <= Duration::from_millis(300)
+        {
+            w.frames += frames;
+            let elapsed = now.duration_since(w.start);
+            if elapsed >= Duration::from_millis(100) {
+                let played = elapsed.as_secs_f64() * f64::from(self.hz);
+                let measured = (100.0 * w.frames as f64 / played).round() as u16;
+                // Ignore small scheduling variations at a fixed speed.
+                w.percent = if measured >= cap - cap / 20 {
+                    cap
+                } else {
+                    measured.max(100)
+                };
+                w.start = now;
+                w.frames = 0;
+            }
+            return w.percent;
+        }
+        // At start or after a pause we have no timing history. Start
+        // unlimited at a provisional 4× rate for one window.
+        let percent = if target == Speed::Unlimited { 400 } else { cap };
+        self.window = Some(Window {
+            target,
+            start: now,
+            frames: 0,
+            percent,
+        });
+        percent
+    }
+}
+
+/// Integrate both channels across each output sample instead of just
+/// skipping input samples. A sample spans 100 units, so fractional rates
+/// such as 125% keep their phase across video frames without rounding drift.
+#[derive(Default)]
+struct Average {
+    width: u16,
+    used: i32,
+    left: i32,
+    right: i32,
+}
+
+impl Average {
+    #[inline]
+    fn push(&mut self, (left, right): (i16, i16), percent: u16) -> Option<(i16, i16)> {
+        debug_assert!(percent >= 100);
+        if percent != self.width {
+            *self = Self {
+                width: percent,
+                ..Self::default()
+            };
+        }
+        // i16 samples × at most u16::MAX units fit in i32.
+        let (left, right) = (i32::from(left), i32::from(right));
+        let width = i32::from(percent);
+        let n = (width - self.used).min(100);
+        self.left += n * left;
+        self.right += n * right;
+        self.used += n;
+        if self.used < width {
+            return None;
+        }
+        let output = ((self.left / width) as i16, (self.right / width) as i16);
+        self.used = 100 - n;
+        self.left = self.used * left;
+        self.right = self.used * right;
+        Some(output)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn accelerated_frames_fit_between_callbacks_and_normal_audio_is_exact() {
+        let (emulator, source) = audio_queue(1_920);
+        let (output, device) = audio_queue(1_920);
+        let mut playback = Playback {
+            source,
+            output,
+            rate: Rate::new(48_000),
+            mix: Average::default(),
+        };
+        let now = Instant::now();
+        // Eight 800-sample frames arrive in one 1/60 s device interval.
+        // Each group of eight input frames must yield one stereo average.
+        for _ in 0..8 {
+            for n in 0..800 {
+                assert!(emulator.push_stereo(2 * n, -2 * n));
+            }
+            playback.accelerate_at(Speed::Percent(800), now);
+        }
+        assert_eq!(device.len(), 800);
+        for _ in 0..8 {
+            for n in 0..100 {
+                let sample = 16 * n + 7;
+                assert_eq!(device.pop_stereo(), Some((sample, -sample)));
+            }
+        }
+        emulator.push_stereo(123, -456);
+        playback.submit(Speed::Percent(200));
+        assert!(device.is_empty());
+        emulator.push_stereo(456, -789);
+        playback.discard();
+        assert!(device.is_empty());
+        emulator.push_stereo(20, -48);
+        playback.submit(Speed::Percent(200));
+        assert!(device.is_empty());
+        emulator.push_stereo(-1, 2);
+        playback.submit(Speed::Percent(100));
+        assert_eq!(device.pop_stereo(), Some((-1, 2)));
+        assert!(device.is_empty());
+    }
+
+    #[test]
+    fn fractional_samples_are_shared_across_intervals() {
+        let mut mix = Average::default();
+        assert_eq!(mix.push((30, -30), 150), None);
+        assert_eq!(mix.push((60, -60), 150), Some((40, -40)));
+        assert_eq!(mix.push((90, -90), 150), Some((80, -80)));
+        assert_eq!(mix.push((90, -90), 200), None);
+        assert_eq!(mix.push((1, 2), 100), Some((1, 2)));
+    }
+
+    #[test]
+    fn channel_levels_and_duration_are_preserved_at_every_ratio() {
+        let sample = (i16::MIN, i16::MAX);
+        for rate in [100, 101, 125, 150, 200, 400, 800, 1000, 4093, u16::MAX] {
+            let mut mix = Average::default();
+            let mut count = 0;
+            for _ in 0..65_535 {
+                if let Some(output) = mix.push(sample, rate) {
+                    assert_eq!(output, sample);
+                    count += 1;
+                }
+            }
+            assert_eq!(count, 6_553_500 / u32::from(rate));
+        }
+    }
+
+    #[test]
+    fn unlimited_and_unattainable_rates_follow_the_machine() {
+        let mut rate = Rate::new(48_000);
+        let start = Instant::now();
+        for (target, actual, expected) in [
+            (Speed::Unlimited, 1670, 1670),
+            (Speed::Percent(800), 340, 340),
+            (Speed::Percent(400), 398, 400),
+        ] {
+            rate.sample(target, 880, start);
+            assert_eq!(
+                rate.sample(target, 48 * actual, start + Duration::from_millis(100)),
+                expected
+            );
+        }
+    }
+
+    #[test]
+    fn mute_preference_only_applies_above_normal_speed() {
+        for speed in [Speed::Unlimited, Speed::Percent(101), Speed::Percent(800)] {
+            assert!(!speed.muted(false));
+            assert!(speed.muted(true));
+        }
+        for pref in [false, true] {
+            assert!(!Speed::Percent(100).muted(pref));
+            assert!(Speed::Percent(50).muted(pref));
+        }
+    }
+}

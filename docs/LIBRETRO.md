@@ -33,6 +33,13 @@ Change button assignments under **Quick Menu → Controls**.
 For a Super Game Boy game with multiplayer support, assign controllers to ports 1 through 4.
 These ports share one console and one picture.
 
+## Fast-forward sound
+
+RetroArch controls audio timing. In **Settings → Audio**, turn on
+**Fast-Forward Audio Speedup** to raise the pitch with the game or
+**Fast-Forward Audio Mute** for silence. The [RetroArch audio settings](https://github.com/libretro/RetroArch/blob/master/settings/settings_def_audio_state.h#L27-L36)
+apply to the core. The desktop player and Android app have separate settings.
+
 ## Core options
 
 Change settings in **Quick Menu → Core Options**.
