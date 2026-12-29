@@ -429,7 +429,7 @@ pub enum Register {
     PC,
 }
 
-/// A mapped address has no writable backing store.
+/// A mapped debugger write has an invalid destination or crosses the end of memory.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct EditError {
     /// Logical address supplied to the editor.
@@ -488,8 +488,50 @@ impl Editor<'_> {
     ///
     /// Returns the first address rejected by the mapped write checks.
     pub fn write_u16(&mut self, address: u16, value: u16) -> Result<(), EditError> {
-        let next = address.wrapping_add(1);
-        for byte in [address, next] {
+        self.write_checked(address, &value.to_le_bytes())
+    }
+
+    /// Write bytes in increasing CPU address order without advancing time.
+    /// Checks the whole destination before writing. The range cannot wrap
+    /// to zero. An empty slice does nothing.
+    ///
+    /// Each byte has the same mapping and side effects as [`Self::write`].
+    /// For example, a cartridge with RAM disabled can ignore writes to RAM.
+    /// Use [`Self::write_region`] to edit a physical bank directly.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`EditError`] at the start address if the range would extend
+    /// past `0xffff`, or at the first missing ROM byte or unusable address.
+    ///
+    /// # Examples
+    ///
+    /// ```
+    /// use vibe_emu_core::{GameBoy, Model};
+    ///
+    /// # fn main() -> Result<(), vibe_emu_core::debug::EditError> {
+    /// let mut gb = GameBoy::new(Model::default());
+    /// gb.edit().write_bytes(0xc000, &[0x3e, 0x2a, 0xc9])?;
+    /// assert_eq!(gb.inspect().peek(0xc001), 0x2a);
+    /// assert_eq!(gb.elapsed_dots(), 0);
+    /// # Ok(())
+    /// # }
+    /// ```
+    pub fn write_bytes(&mut self, address: u16, values: &[u8]) -> Result<(), EditError> {
+        if values.len() > usize::from(u16::MAX - address) + 1 {
+            return Err(EditError {
+                address,
+                reason: "The edit extends past $FFFF",
+            });
+        }
+        self.write_checked(address, values)
+    }
+
+    // Only write_u16 permits wrapping. Preflight first because a register
+    // write can have effects that writing the old byte back cannot undo.
+    fn write_checked(&mut self, address: u16, values: &[u8]) -> Result<(), EditError> {
+        let destinations = (address..=u16::MAX).chain(0..address).take(values.len());
+        for byte in destinations.clone() {
             if (byte < 0x8000 && self.0.inspect().rom_mapping(byte).is_none())
                 || (0xfea0..=0xfeff).contains(&byte)
             {
@@ -499,10 +541,12 @@ impl Editor<'_> {
                 });
             }
         }
-        let [lo, hi] = value.to_le_bytes();
-        self.write(address, lo)?;
-        self.write(next, hi)
+        for (byte, &value) in destinations.zip(values) {
+            self.write(byte, value)?;
+        }
+        Ok(())
     }
+
     /// Write a contiguous physical region without changing mapper registers or
     /// generating CPU bus traffic. Bounds are checked before any byte is changed.
     /// ROM and boot edits change the identity used to validate save states.

@@ -348,7 +348,11 @@ sort order. **Back** restores your selection, filter and tree expansion.
 After a rebuild, use **Debug → Reload Symbols**. Type the start of a
 label in Disassembly, Memory, Breakpoints, Watchpoints or **Profiler →
 Timing**. For example, `drawb` lists `DrawBalloon` and its local labels.
-Each row shows the bank and address.
+Each row shows the bank and address. If there are fewer than six prefix
+matches, the list also includes labels that contain your letters in order.
+For example, `cpyb` finds `CopyBytes` and `copy_bytes`. Select a suggestion
+to use an abbreviation. Pressing Enter on `CB` alone still goes to `$00CB`
+unless the file defines a label named `CB`.
 
 ![Matching RGBDS names and their addresses](screenshots/symbol-suggestions.png)
 
@@ -362,13 +366,20 @@ you can type `updatesound` and press **Enter**. If the file also defines
 takes priority over a hex address or I/O name. Use `$CAFE` for the
 address when `CAFE` is a label.
 
-### Edit a byte
+### Edit bytes
 
-In **Memory**, select a byte, then **Watch** to prepare a write
-watchpoint. Adjust the range or access type in Watchpoints.
-To experiment with the byte itself, pause,
-double-click it and enter the new value. Enter applies it and Escape
-cancels. Consider making a [save state](SAVE_STATES.md) first.
+Pause the game. Double-click a byte in **Memory** or select a range and
+choose **Edit bytes…**. Type or paste hex pairs such as `3E 2A C9`,
+`$3E, $2A, $C9` or `3E2AC9`. The first byte goes at the lowest selected
+address. The number of bytes you enter sets the end address. Check the
+range before you press Enter to apply. Escape cancels the edit.
+
+An invalid byte or a range that crosses `$FFFF` or unusable memory
+cancels the entire write. ROM edits last until you reload the game.
+Writes to cartridge RAM can change your in-game save. I/O writes can
+trigger hardware actions. Consider making a [save state](SAVE_STATES.md)
+first. To monitor a range instead, select **Watch** and adjust the range
+or access type in Watchpoints.
 
 ### Inspect a range
 
@@ -394,7 +405,7 @@ Reloading or replacing the ROM clears them. The ROM is never modified.
 | F7 / F3 / F8 | Step Into / over / out |
 | Shift+F7 | Advance a frame |
 | Up / Down, Page Up / Page Down | Navigate the selected list or memory grid |
-| Enter | Follow an operand, open the selected result, or edit a byte while paused |
+| Enter | Follow an operand, open the selected result, or edit selected bytes while paused |
 | Left / Right in Disassembly | Return to the previous address / follow the operand |
 | Shift+arrows, Shift+Home/End or Shift+Page Up/Down in Memory | Extend the selection |
 | Ctrl+C in Memory | Copy selected bytes |

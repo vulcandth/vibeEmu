@@ -606,7 +606,7 @@ pub struct RgbdsSymbols {
     by_bank_addr: BTreeMap<(u16, u16), Vec<String>>,
     // Sorted at load time. All case variants and longer prefixes form
     // one contiguous slice, even for a large disassembly's .sym file.
-    by_name: Vec<Symbol>,
+    pub(super) by_name: std::sync::Arc<[Symbol]>,
 }
 
 fn folded(text: &str) -> impl Iterator<Item = u8> {
@@ -648,7 +648,7 @@ impl RgbdsSymbols {
             names.insert(name, (bank, addr));
         }
 
-        out.by_name = names
+        let mut by_name: Vec<_> = names
             .into_iter()
             .map(|(name, (bank, addr))| Symbol {
                 name: name.to_owned(),
@@ -656,11 +656,12 @@ impl RgbdsSymbols {
                 addr,
             })
             .collect();
-        out.by_name.sort_unstable_by(|a, b| {
+        by_name.sort_unstable_by(|a, b| {
             folded(&a.name)
                 .cmp(folded(&b.name))
                 .then_with(|| a.name.cmp(&b.name))
         });
+        out.by_name = by_name.into();
         Ok(out)
     }
 

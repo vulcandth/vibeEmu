@@ -112,13 +112,24 @@ fn find_pattern(mem: &[u8], pattern: &[Option<u8>], cursor: u16, backwards: bool
 }
 
 impl VibeEmuApp {
-    fn edit_byte(&mut self, ctx: &egui::Context, addr: u16, value: u8) {
+    fn edit_bytes(&mut self, ctx: &egui::Context, mem: &[u8]) {
         if self.paused {
-            self.value_editor = Some(value_editor::Editor::new(
+            let selection = self.memory.selection;
+            self.value_editor = Some(value_editor::Editor::memory(
                 ctx,
-                value_editor::Target::Byte(addr),
-                u16::from(value),
+                selection.bounds().0,
+                selection.bytes(mem),
             ));
+        }
+    }
+
+    fn edit_bytes_button(&mut self, ui: &mut egui::Ui, mem: &[u8], label: &str) {
+        if ui
+            .add_enabled(self.paused, egui::Button::new(label))
+            .on_disabled_hover_text("Pause to edit memory")
+            .clicked()
+        {
+            self.edit_bytes(ui.ctx(), mem);
         }
     }
 
@@ -185,13 +196,6 @@ impl VibeEmuApp {
                         "Decimal {byte}   Binary {byte:08b}   Signed {}\nShift-click or drag to select bytes.",
                         byte as i8
                     ));
-                if ui
-                    .add_enabled(self.paused, egui::Button::new("Edit byte…"))
-                    .on_disabled_hover_text("Pause to edit memory")
-                    .clicked()
-                {
-                    self.edit_byte(ui.ctx(), addr, byte);
-                }
             } else {
                 let count = usize::from(end) - usize::from(start) + 1;
                 ui.monospace(format!("${start:04X}–${end:04X}  {count} bytes"));
@@ -199,6 +203,7 @@ impl VibeEmuApp {
                     self.memory.selection.copy(ui.ctx(), mem);
                 }
             }
+            self.edit_bytes_button(ui, mem, "Edit bytes…");
             if self.debugger_state.is_data(snapshot, addr) {
                 ui.weak("Data").on_hover_text("This ROM byte is marked as data for this session.");
             }
@@ -285,6 +290,7 @@ impl VibeEmuApp {
         mem: &[u8],
         addr: u16,
     ) {
+        self.edit_bytes_button(ui, mem, "Edit Bytes…");
         if ui.button("Copy Address").clicked() {
             ui.ctx().copy_text(format!("${addr:04X}"));
         }
@@ -386,7 +392,7 @@ impl VibeEmuApp {
                 .move_row(Some(usize::from(addr) / bytes_per_row), total_rows)
                 .map(|n| (n as u16) * 16 + addr % 16),
             Some(egui::Key::Enter) => {
-                self.edit_byte(ui.ctx(), addr, mem[addr as usize]);
+                self.edit_bytes(ui.ctx(), mem);
                 None
             }
             _ => None,
@@ -476,7 +482,7 @@ impl VibeEmuApp {
                             drag_target = Some(addr);
                         }
                         if response.double_clicked() {
-                            self.edit_byte(ui.ctx(), addr, byte);
+                            self.edit_bytes(ui.ctx(), mem);
                         }
                         if is_cursor && (destination.is_some() || scroll_to_row.is_some()) {
                             response.scroll_to_me(None);

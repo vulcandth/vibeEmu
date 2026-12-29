@@ -362,7 +362,8 @@ Use 02:4005 for a particular ROM bank or *:4005 for any bank.
 
 Type part of a label in Disassembly, Memory, Breakpoints, Watchpoints
 or Profiler > Timing. Suggestions ignore case and show the bank and
-address. Use Up or Down to select a label. Click it or press Tab to
+address. If you type cpyb, look for CopyBytes after the prefix matches.
+Use Up or Down to select a label. Click it or press Tab to
 complete the name. Enter submits the selection. Escape closes the list.
 
 An exact RGBDS name takes priority. If only the case differs, a full
@@ -440,13 +441,15 @@ a word and 1 for IME. Conditions can be up to 256 characters long.
 
 ## Memory and watchpoints
 
-Open the Memory panel in Develop. Ctrl+F (Command+F on Mac) opens its
-search. Pause the machine before editing. Double-click a byte to enter a
-hexadecimal value, then press Enter to apply it or Escape to cancel.
+Open Memory in Develop. Ctrl+F (Command+F on Mac) opens search.
+
+Pause the game. Double-click a byte or select a range and press Enter.
+Type or paste hex bytes, for example 3E 2A C9 or 3E2AC9. The first byte
+goes at the lowest selected address. Check the destination range, then
+press Enter to apply or Escape to cancel.
 
 Click a byte to use the arrow keys. Home and End move within the row.
-Page Up and Page Down keep the same column. Enter edits the selected
-byte while paused.
+Page Up and Page Down keep the same column.
 
 Drag across bytes or hold Shift while clicking or navigating to select
 a range. Ctrl+C (Command+C on Mac) copies the bytes in address order.

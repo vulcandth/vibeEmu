@@ -63,11 +63,8 @@ impl VibeEmuApp {
                             "Pause to edit registers"
                         });
                     if (response.secondary_clicked() || response.double_clicked()) && self.paused {
-                        self.value_editor = Some(value_editor::Editor::new(
-                            ui.ctx(),
-                            value_editor::Target::Register(reg),
-                            value,
-                        ));
+                        self.value_editor =
+                            Some(value_editor::Editor::register(ui.ctx(), reg, value));
                     }
                     ui.label(egui::RichText::new(name).weak().monospace());
                     ui.monospace(format!("{other:02X}"))
@@ -93,8 +90,7 @@ impl VibeEmuApp {
         if flags != cpu.f
             && let Err(error) = self.apply_edit(
                 ui.ctx(),
-                value_editor::Target::Register(RegisterId::AF),
-                u16::from_be_bytes([cpu.a, flags]),
+                value_editor::Edit::Register(RegisterId::AF, u16::from_be_bytes([cpu.a, flags])),
             )
         {
             self.problem = Some(Problem::Edit(error));

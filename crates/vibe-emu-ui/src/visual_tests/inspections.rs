@@ -1170,17 +1170,74 @@ fn edit_memory_from_develop_and_reject_an_invalid_byte_before_applying() {
     s.settle();
     let read = |s: &Desktop| s.app.gb.lock().unwrap().inspect().peek(0xc000);
     let original = read(&s);
-    s.click("Edit byte…");
+    s.click("Edit bytes…");
     s.pass(vec![Event::Text("100".into())]);
     s.key(egui::Key::Enter);
     assert_eq!(read(&s), original);
     assert!(s.app.value_editor.is_some());
     s.click("Cancel");
     assert!(s.app.value_editor.is_none());
-    s.click("Edit byte…");
+    s.click("Edit bytes…");
     s.pass(vec![Event::Text("5a".into())]);
     s.key(egui::Key::Enter);
     assert_eq!(read(&s), 0x5a);
+    assert!(s.app.value_editor.is_none());
+}
+
+#[test]
+fn pasted_memory_bytes_replace_a_selection_in_ascending_address_order() {
+    let mut s = Desktop::new();
+    s.stop(DebuggerPauseReason::Manual);
+    s.app.ui_config.preferences.workspace = Workspace::Develop;
+    s.app.show_memory(&s.ctx, 0xc00e);
+    s.size = desktop::DEVELOP;
+    s.app.select_memory_range(0xc00e..=0xc010);
+    s.settle();
+    assert_eq!(s.app.memory.selection.cursor, 0xc00e);
+    let read = |s: &Desktop| {
+        let gb = s.app.gb.lock().unwrap();
+        [0xc00d, 0xc00e, 0xc00f, 0xc010, 0xc011].map(|address| gb.inspect().peek(address))
+    };
+    let original = read(&s);
+    s.click("Edit bytes…");
+    s.pass(vec![Event::Paste("3E 2A 0G".into())]);
+    s.key(egui::Key::Enter);
+    assert!(s.app.value_editor.is_some());
+    assert_eq!(read(&s), original);
+    s.click("Cancel");
+    s.click("Edit bytes…");
+    s.pass(vec![Event::Paste("3E 2A\nC9".into())]);
+    s.key(egui::Key::Enter);
+    assert!(s.app.value_editor.is_none());
+    assert_eq!(read(&s), [original[0], 0x3e, 0x2a, 0xc9, original[4]]);
+    assert_eq!(s.app.memory.selection.bounds(), (0xc00e, 0xc010));
+    s.click("Edit bytes…");
+    s.pass(vec![Event::Text("F00D".into())]);
+    s.click("Apply");
+    assert_eq!(s.app.memory.selection.bounds(), (0xc00e, 0xc00f));
+    assert_eq!(read(&s), [original[0], 0xf0, 0x0d, 0xc9, original[4]]);
+}
+
+#[test]
+fn memory_editor_keeps_the_dialog_open_on_a_failed_range_write() {
+    let mut s = Desktop::new();
+    s.stop(DebuggerPauseReason::Manual);
+    s.app.ui_config.preferences.workspace = Workspace::Develop;
+    s.app.show_memory(&s.ctx, 0xfe9f);
+    s.size = desktop::DEVELOP;
+    s.settle();
+    let read = |s: &Desktop| s.app.gb.lock().unwrap().inspect().peek(0xfe9f);
+    let original = read(&s);
+    let other = !original;
+    s.click("Edit bytes…");
+    s.pass(vec![Event::Text(format!("{other:02x} 00"))]);
+    s.key(egui::Key::Enter);
+    assert!(s.app.value_editor.is_some());
+    assert_eq!(read(&s), original);
+    s.settle();
+    s.pass(vec![Event::Text(format!("{other:02x}"))]);
+    s.key(egui::Key::Enter);
+    assert_eq!(read(&s), other);
     assert!(s.app.value_editor.is_none());
 }
 
@@ -1317,6 +1374,36 @@ fn symbol_suggestions_click_a_case_variant_in_a_narrow_memory_tool() {
     s.key(egui::Key::Enter);
     assert_eq!(s.app.memory.selection.cursor, 0xc123);
     s.single_line("Address or symbol");
+}
+
+#[test]
+fn symbol_suggestions_complete_initials_only_after_selection() {
+    use egui::{Key, Modifiers};
+    let mut s = Desktop::new();
+    let path = s._profile.path().join("abbreviations.sym");
+    std::fs::write(&path, "00:0310 CopyBytes\n00:0314 CopyBuffer\n").unwrap();
+    s.app.debugger_state.load_symbols_for_rom_path(Some(&path));
+    s.stop(DebuggerPauseReason::Manual);
+    s.app.ui_config.preferences.workspace = Workspace::Develop;
+    s.size = desktop::DEVELOP;
+    s.settle();
+    s.shortcut(Modifiers::COMMAND, Key::G);
+    s.pass(vec![Event::Text("cpyb".into())]);
+    s.settle();
+    s.single_line("CopyBytes");
+    s.single_line("CopyBuffer");
+    let original = s.app.debugger_state.cursor();
+    s.key(Key::Tab);
+    assert_eq!(s.app.goto_disasm_input, "CopyBytes");
+    assert_eq!(s.app.debugger_state.cursor(), original);
+    s.key(Key::Enter);
+    assert_eq!(s.app.debugger_state.cursor().unwrap().addr, 0x310);
+    s.shortcut(Modifiers::COMMAND, Key::G);
+    s.pass(vec![Event::Text("CB".into())]);
+    s.settle();
+    s.single_line("CopyBytes");
+    s.key(Key::Enter);
+    assert_eq!(s.app.debugger_state.cursor().unwrap().addr, 0xcb);
 }
 
 #[test]

@@ -170,10 +170,12 @@ now owns the CPU and memory bus privately. Import `Cartridge`, `GameBoy` and
   Attach a `four_player::Port` to each of up to four separate consoles.
   Advance each port after every step. See the [packet and timing reference](https://github.com/vulcandth/vibeEmu/blob/main/docs/DMG07.md).
 - `inspect()` reads without changing the machine. Use `region` for physical
-  banks and `peek` for the current mapping. `edit().write` applies I/O
-  effects, while `write_region` targets physical storage. Neither advances
-  time. `run_until` checks breakpoints before execution. Watchpoints report
-  the first matching event of the step.
+  banks and `peek` for the current mapping. `edit().write` and `write_bytes`
+  honor I/O effects. `write_bytes` checks every mapped address before
+  writing and rejects a range past `0xffff`. Use `write_region` to edit a
+  physical bank. These edits take no emulated time. `run_until` checks
+  breakpoints before execution. Watchpoints report the first matching
+  event of the step.
 
 ## Cheat codes
 
