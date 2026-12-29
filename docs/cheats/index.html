@@ -1,0 +1,220 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Cheat codes · vibeEmu</title>
+  <meta name="description" content="Game Genie and GameShark formats, supported memory banks and automatic shutoff after a set number of frames.">
+  <meta name="theme-color" content="#fffaf5">
+  <meta property="og:title" content="Cheat codes · vibeEmu">
+  <meta property="og:description" content="Game Genie and GameShark formats, supported memory banks and automatic shutoff after a set number of frames.">
+  <meta property="og:image" content="https://vulcandth.github.io/vibeEmu/screens/develop.png">
+  <link rel="canonical" href="https://vulcandth.github.io/vibeEmu/cheats/">
+  <link rel="icon" type="image/png" href="../assets/favicon.png">
+  <link rel="preload" as="font" href="../assets/dm-sans.woff2" type="font/woff2" crossorigin>
+  <link rel="stylesheet" href="../assets/site.css">
+  <script src="../assets/site.js" defer></script>
+
+</head>
+<body id="top">
+  <a class="skip" href="#main">Skip to content</a>
+  <header>
+    <div class="wrap bar">
+      <a class="brand" href="../" aria-label="vibeEmu home"><img src="../assets/mark.png" width="39" height="39" alt="">vibeEmu</a>
+      <nav id="navigation" aria-label="Main">
+        <a href="../start/">Getting started</a><a href="../manual/">Manual</a><a href="../debugger/">Debugger</a><a href="../accuracy/">Accuracy</a><a href="../about/">About</a>
+      </nav>
+      <div class="community"><a class="social discord" href="https://discord.gg/nPUXg3PdcX" title="Discord" aria-label="Discord"><img src="../assets/discord.svg" width="20" height="20" alt=""><span>Discord</span></a><a class="social github" href="https://github.com/vulcandth/vibeEmu" title="GitHub" aria-label="GitHub"><img src="../assets/github.svg" width="20" height="20" alt=""><span>GitHub</span></a></div>
+      <a class="button small" href="../get/" aria-label="Get vibeEmu" title="Get vibeEmu"><svg class="icon" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3v12m-5-5 5 5 5-5M4 15v5h16v-5"/></svg> <span>Get vibeEmu</span></a>
+      <button class="menu" hidden aria-expanded="false" aria-controls="navigation" aria-label="Menu"><svg class="icon" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 6h18M3 12h18M3 18h18"/></svg><svg class="icon" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m5 5 14 14M5 19 19 5"/></svg></button>
+    </div>
+  </header>
+  <main id="main">
+    <div class="wrap manual">
+      <aside>
+        <details open>
+          <summary>On this page <svg class="icon" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg></summary>
+          <nav aria-label="Page sections">
+            <label class="filter" hidden><svg class="icon" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M10 3a7 7 0 1 0 0 14 7 7 0 1 0 0-14m5 12 6 6"/></svg><input type="search" aria-label="Search this page" placeholder="Search this page"></label>
+            <p class="empty" role="status" hidden>No matching topics</p>
+            <ul class="topics"><li class="level-2"><a href="#try-the-demo-rom">Try the demo ROM</a></li>
+<li class="level-2"><a href="#game-genie">Game Genie</a></li>
+<li class="level-2"><a href="#gameshark">GameShark</a></li>
+<li class="level-2"><a href="#set-a-duration">Set a duration</a></li>
+<li class="level-2"><a href="#turn-off-or-remove-a-code">Turn off or remove a code</a></li>
+</ul>
+          </nav>
+          <nav aria-label="Related documentation"><ul><li><a href="../start/">Getting started</a></li><li><a href="../manual/">Technical manual</a></li><li><a href="../guide/">Desktop help</a></li><li><a href="../android/">Playing on Android</a></li><li><a href="../debugger/">Debugger</a></li><li><a href="../saves/">Save states</a></li><li><a href="../libretro/">RetroArch</a></li><li><a href="../dmg07/">Four Player Adapter</a></li><li><a href="../technical/">Desktop reference</a></li></ul></nav>
+        </details>
+      </aside>
+      <article class="text article-cheats">
+        <h1>Cheat codes</h1>
+        <div class="table" role="region" aria-label="Reference table" tabindex="0"><table>
+<thead>
+<tr>
+<th>Player</th>
+<th>Open the editor</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Desktop</td>
+<td><strong>Emulation → Cheats</strong> (Ctrl+K or Command+K)</td>
+</tr>
+<tr>
+<td>Android</td>
+<td><strong>Pause → Cheats</strong></td>
+</tr>
+<tr>
+<td>RetroArch</td>
+<td><a href="../libretro/#cheat-codes">Quick Menu → Cheats</a></td>
+</tr>
+</tbody>
+</table></div>
+<p>On desktop and Android, choose <strong>Add cheat</strong>. Paste a code, give it an optional
+name and select <strong>Save</strong>. To switch several codes together, put each code on
+its own line in the same entry. You can also separate codes with <code>+</code>.
+On desktop, <strong>Code formats</strong> opens the relevant page of the offline guide
+in a separate window. You can keep your draft open while you read.</p>
+<p>The editor detects the format and shows the target address and value for
+a single code. Check the game, region and revision before you use a code.
+Back up your <a href="../technical/#moving-saves-between-emulators">in-game save</a>
+before you experiment. A code can change data that the game saves.</p>
+<h2 id="try-the-demo-rom">Try the demo ROM<a class="permalink" href="#try-the-demo-rom" aria-label="Link to Try the demo ROM">#</a></h2>
+<p>Use the <a href="../cloudrise/Cloudrise.gb">Air Mail version of Cloudrise</a>.
+Try one code at a time.</p>
+<div class="table" role="region" aria-label="Reference table" tabindex="0"><table>
+<thead>
+<tr>
+<th>Code</th>
+<th>Effect</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>99E-3BE-2AA</code></td>
+<td>Start each route with 99 seconds. Enable it before you start a route.</td>
+</tr>
+<tr>
+<td><code>01596DD8</code></td>
+<td>Hold the timer at 59 seconds during a route. Turn it off to let the clock count down.</td>
+</tr>
+</tbody>
+</table></div>
+<p>The first code replaces the initial time only when the game reads it.
+The second writes a new time each frame. Turning off the first code
+takes effect on the next route.</p>
+<p><a class="photo" href="../screens/cheat-editor.png" aria-label="Enlarge image. The desktop editor checks the original byte before replacing the timer"><img src="../screens/cheat-editor.png" alt="The desktop editor checks the original byte before replacing the timer" width="420" height="308" loading="lazy"><span><svg class="icon" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 4H4v5M15 4h5v5M4 15v5h5M20 15v5h-5"/></svg></span></a></p>
+<h2 id="game-genie">Game Genie<a class="permalink" href="#game-genie" aria-label="Link to Game Genie">#</a></h2>
+<p>Enter six or nine hexadecimal digits. The hyphens are optional.
+Both forms change what the game reads from a ROM address.
+The nine-digit form applies only when the original byte matches.
+This can limit a code to a particular bank or game revision.
+The ROM file stays unchanged.</p>
+<p>For example, <code>99E-3BE-2AA</code> substitutes <code>$99</code> for <code>$30</code> at <code>$1E3B</code>.
+The shorter form <code>99E-3BE</code> substitutes <code>$99</code> at the same address
+regardless of the original value.</p>
+<h2 id="gameshark">GameShark<a class="permalink" href="#gameshark" aria-label="Link to GameShark">#</a></h2>
+<p>Enter eight hexadecimal digits in the order <strong>type, value, address low
+byte, address high byte</strong>. For example, <code>01596DD8</code> writes <code>$59</code> to
+<code>$D86D</code> at the start of vertical blanking.</p>
+<div class="table" role="region" aria-label="Reference table" tabindex="0"><table>
+<thead>
+<tr>
+<th>Type</th>
+<th>Destination</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>01</code></td>
+<td>Current cartridge RAM or work RAM bank (<code>$A000–$DFFF</code>), or high RAM (<code>$FF80–$FFFE</code>)</td>
+</tr>
+<tr>
+<td><code>80–8F</code></td>
+<td>Cartridge RAM bank 0–15 at <code>$A000–$BFFF</code></td>
+</tr>
+<tr>
+<td><code>90–97</code></td>
+<td>Work RAM at <code>$C000–$DFFF</code>. The lower half is always bank 0. In the upper half, 0 and 1 both select bank 1. Banks 2–7 require Game Boy Color mode.</td>
+</tr>
+</tbody>
+</table></div>
+<p>A write to an unavailable bank has no effect. Codes cannot write to
+the clock, mapper controls, interrupt registers or other I/O ports.
+The emulator applies writes without running a cheat cartridge's interrupt routine.</p>
+<h2 id="set-a-duration">Set a duration<a class="permalink" href="#set-a-duration" aria-label="Link to Set a duration">#</a></h2>
+<p>Open the entry on desktop or Android and choose <strong>Duration</strong>.</p>
+<div class="table" role="region" aria-label="Reference table" tabindex="0"><table>
+<thead>
+<tr>
+<th>Setting</th>
+<th>Effect</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><strong>Once (1 frame)</strong></td>
+<td>GameShark writes once at the next vertical blank (VBlank). Game Genie changes ROM reads until that VBlank.</td>
+</tr>
+<tr>
+<td><strong>Set frame count</strong></td>
+<td>Enter 1 to 999,999. The code turns off after that many VBlanks.</td>
+</tr>
+<tr>
+<td><strong>Until turned off</strong></td>
+<td>The code stays on across sessions until you turn it off. This is the default.</td>
+</tr>
+</tbody>
+</table></div>
+<p>For a one-time change, start a route in the demo ROM. Set <code>01596DD8</code> to
+<strong>Once (1 frame)</strong>. The timer jumps to 59 seconds and continues to count down.
+Turn the entry on again to repeat the change.</p>
+<p>The count advances with the game, including during fast-forward. It stops
+while paused, while cheats are off, during the boot ROM and while the LCD is off.
+A Game Genie code has no effect if the game never reads that address
+before the code expires.</p>
+<h2 id="turn-off-or-remove-a-code">Turn off or remove a code<a class="permalink" href="#turn-off-or-remove-a-code" aria-label="Link to Turn off or remove a code">#</a></h2>
+<ul>
+<li>Clear an entry to stop it. <strong>Enable cheats</strong> switches the entire list
+  off or on and keeps each selection.</li>
+<li>To remove an entry, choose <strong>Edit</strong> (the pencil on Android), then <strong>Delete</strong>.</li>
+<li>For conflicting codes, the last matching code in the list wins.</li>
+<li>Turning off a code cannot undo past RAM writes. If a game already saved
+  an unwanted change, turn off the code before you restore your backup.</li>
+</ul>
+<p>Desktop keeps one list per ROM in the <a href="../technical/#configuration-logs-and-crash-reports">user data folder</a>
+under <code>cheats/</code>. Android keeps a separate list for each playthrough.
+The list retains your durations. Timed entries start off when you reopen
+the game or reload the list. Resetting the machine or loading a state
+does not restart a countdown. Loading a state restores its RAM. Exporting a
+<code>.sav</code> copies the in-game save, including any changes already saved.
+The file contains no cheat list.</p>
+<p><a href="https://www.devrs.com/gb/files/gg.html">Game Genie encoding</a> ·
+<a href="https://github.com/gbdev/pandocs/blob/master/src/Shark_Cheats.md">Pan Docs</a> ·
+<a href="https://github.com/pret/pokecrystal/wiki/Discovering-GameShark-cheat-codes">GameShark banks</a></p>
+        <div class="source"><a class="arrow" href="https://github.com/vulcandth/vibeEmu/blob/main/docs/CHEATS.md">Page source <svg class="icon" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12h14m-6-6 6 6-6 6"/></svg></a><a href="#top">Back to top ↑</a></div>
+      </article>
+    </div>
+  </main>
+  <footer>
+    <div class="wrap">
+      <a class="brand" href="../"><img src="../assets/mark.png" width="32" height="32" alt="">vibeEmu</a>
+      <nav aria-label="Footer">
+        <a href="../manual/">Technical manual</a>
+        <a href="../about/">About</a>
+        <a href="https://github.com/vulcandth/vibeEmu/issues">Report a bug</a>
+        <a href="https://docs.rs/vibe-emu-core/">Rust API</a>
+        <a href="https://github.com/vulcandth/vibeEmu/blob/main/LICENSE">License</a>
+        <a class="social discord" href="https://discord.gg/nPUXg3PdcX" title="Discord" aria-label="Discord"><img src="../assets/discord.svg" width="20" height="20" alt=""><span>Discord</span></a><a class="social github" href="https://github.com/vulcandth/vibeEmu" title="GitHub" aria-label="GitHub"><img src="../assets/github.svg" width="20" height="20" alt=""><span>GitHub</span></a>
+      </nav>
+    </div>
+  </footer>
+  <dialog aria-labelledby="caption">
+    <div class="lightbox">
+      <div><p id="caption"></p><button aria-label="Previous screenshot" id="prev"><svg class="icon" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M19 12H5m6-6-6 6 6 6"/></svg></button><button aria-label="Next screenshot" id="next"><svg class="icon" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12h14m-6-6 6 6-6 6"/></svg></button><button aria-label="Close" id="close" autofocus><svg class="icon" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m5 5 14 14M5 19 19 5"/></svg></button></div>
+      <a id="full" title="Open original image"></a>
+    </div>
+  </dialog>
+</body>
+</html>

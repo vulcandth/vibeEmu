@@ -31,7 +31,7 @@ On Linux, use the package manager to remove `vibeemu`.
 
 **Desktop**
 
-1. On Windows or Linux, select **Help → Check for updates**.
+1. On Windows or Linux, select **Help → Check for Updates**.
    On macOS, select **vibeEmu → Check for Updates**.
 2. To see prereleases, select **Include preview builds**.
 3. Select **View release** to open the download page in your browser.
@@ -89,7 +89,11 @@ Use **Add game** to keep two playthroughs of the same ROM.
 | **Load save state…** | Opens the manual slots for this ROM. |
 
 **Caution.** **Remove game** deletes this copy and its saves.
-[Export your progress](#transfer-a-battery-save) first.
+[Back up your progress](#back-up-an-android-library) first.
+
+To use a cover image, open **Game details → Add box art…**.
+Select a PNG, JPEG or WebP file up to 16 MiB and 8192 pixels per side.
+**Remove box art** restores the game preview. Your original image stays in place.
 
 Opening a changed ROM from a file manager creates a new entry.
 Use **Replace ROM** in **Game details** to keep the current in-game save.
@@ -110,6 +114,9 @@ Use **Command** in place of **Ctrl** on macOS unless the table gives a separate 
 | Game menu | Escape |
 | Open a ROM | Ctrl+O |
 | Reload the ROM | Ctrl+Shift+R |
+| Close the ROM | Ctrl+W |
+| Run or pause | F9 on Windows and Linux, Command+P on macOS |
+| [Cheat codes](#cheat-codes) | Ctrl+K |
 | Play / Develop | Ctrl+1 / Ctrl+2 |
 | Picture only | Ctrl+3 |
 | Full screen | F11 or Control+Command+F on Mac |
@@ -117,7 +124,11 @@ Use **Command** in place of **Ctrl** on macOS unless the table gives a separate 
 | Help | F1 or Command+Shift+/ on Mac |
 | Screenshot | F12 |
 
-Select **Settings → Controls** to change a game key.
+On macOS, **Command+W** closes a focused tool window first.
+In the player, it closes the game. Use **Command+Q** to quit.
+
+Open **Emulation → Controls** on Windows and Linux or **vibeEmu → Controls** on macOS.
+Select **Keyboard** to change a game key.
 Select the action and press the new key.
 If the key has another action, you can swap the two assignments.
 Select **Unbind** to remove an assignment.
@@ -140,7 +151,7 @@ To press A and B together, use two fingers. With the default spacing,
 you can also roll your thumb from B to A.
 
 Open **Settings → Controls** to set haptic feedback or adjust the D-pad.
-Tap **Edit layout** to change the buttons and game picture.
+Open **Settings → Layout** to move the buttons or the game screen.
 
 #### Move and resize buttons
 
@@ -153,7 +164,12 @@ Tap **Edit layout** to change the buttons and game picture.
 
 To reach fast-forward with your thumb, drag it down from the top of the screen.
 To put a button on the picture, select the picture and enable **Allow buttons over screen**.
-The pause button stays in place.
+You can move Pause. It stays available in each layout.
+The game screen and Pause cannot join a group.
+
+**Integer scaling** is on by default.
+Select **Game screen** to change it for both orientations.
+Resizing the game screen keeps this setting.
 
 | Control | Function |
 | --- | --- |
@@ -164,7 +180,7 @@ The pause button stays in place.
 | **⋮** | Opens layout options. Select **Reset portrait layout** or **Reset landscape layout** to reset that orientation. |
 
 Hold a toolbar icon to see its name.
-Tap the control name to select a button that is hard to reach.
+Use **Selected** to choose a button that is hard to reach.
 With a keyboard, focus the button and press **Shift** and an arrow key to move it one step.
 
 #### Add or remove buttons
@@ -172,19 +188,26 @@ With a keyboard, focus the button and press **Shift** and an arrow key to move i
 Tap **+** to add a button.
 To remove a button, select it and tap the trash icon.
 You can add it again later.
+To make a second A, B, Start or Select button, select the original.
+Tap **⋮ → Duplicate**.
 
 | Button | Function |
 | --- | --- |
-| A, B, Start or Select | Adds a second copy of the button. |
-| Turbo A or Turbo B | Repeats the input while you hold the button. |
+| Turbo A or Turbo B | Repeats the input at the selected rate. |
+| Slow down | Halves the current speed. Tap to switch speeds or hold for a temporary change. |
+| Mute | Turns sound off or on. The pause menu uses the same setting. |
+| Screenshot | Opens the picture preview. |
+| Restart game | Asks for confirmation before a restart. |
 | Quick save or Quick load | Uses the same Quick slot as the pause menu. |
 
 Select a turbo button and tap **Turbo** to set 2 to 15 presses per second of game time.
-With **Tap to toggle**, tap once to start and again to stop.
+With **Hold for turbo**, release the button to stop.
+With **Tap to toggle turbo**, tap once to start and again to stop.
 Pausing the game stops turbo.
 
+Fast-forward and Slow down cancel each other.
 The player asks before it loads a state or overwrites an occupied slot.
-Disconnect links and serial accessories before you use these buttons.
+Disconnect links and serial accessories before you use Quick save or Quick load.
 
 #### Adjust diagonal input
 
@@ -225,7 +248,30 @@ On Android, tap the fast-forward button to switch speeds or hold it for a short 
 The desktop status bar shows the target speed.
 Point to **FPS** to see the measured speed.
 The count includes emulated frames between screen updates.
-At altered speeds, the player mutes output while the sound hardware continues to run.
+
+Sound speeds up with the game. To turn it off above 100%, select [Mute during fast-forward](#audio).
+
+### Cheat codes
+
+**Caution.** A game can save the effects of a code.
+[Keep a copy of the in-game save](#transfer-a-battery-save) before you use codes.
+
+1. Open **Emulation → Cheats** on desktop or **Pause → Cheats** on Android.
+2. Select **Add cheat** or **+**.
+3. Enter a Game Genie or GameShark code.
+4. Select **Duration**.
+5. Select **Save**.
+
+| Duration | When the code stops |
+| --- | --- |
+| Once (1 frame) | At the next vertical blank. A GameShark code writes once. |
+| Set frame count | After the specified number of frames, from 1 to 999,999. |
+| Until turned off | When you switch it off. This is the default. |
+
+Timed codes start off when you reopen the game.
+A desktop list belongs to the ROM. An Android list belongs to one playthrough.
+
+[Code formats, memory banks and examples](CHEATS.md) · [Cheats in RetroArch](LIBRETRO.md#cheat-codes)
 
 ### RetroAchievements
 

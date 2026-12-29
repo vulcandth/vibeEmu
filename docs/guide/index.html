@@ -45,9 +45,16 @@
 <li class="level-3"><a href="#retroachievements">RetroAchievements</a></li>
 <li class="level-3"><a href="#finding-help">Finding help</a></li>
 <li class="level-2"><a href="#saving-and-restoring">Saving and restoring</a></li>
+<li class="level-3"><a href="#move-an-in-game-save">Move an in-game save</a></li>
 <li class="level-3"><a href="#quick-save-and-undo">Quick save and undo</a></li>
 <li class="level-3"><a href="#keeping-a-copy">Keeping a copy</a></li>
+<li class="level-2"><a href="#cheat-codes">Cheat codes</a></li>
+<li class="level-3"><a href="#game-genie">Game Genie</a></li>
+<li class="level-3"><a href="#gameshark">GameShark</a></li>
+<li class="level-3"><a href="#duration">Duration</a></li>
+<li class="level-3"><a href="#turn-off-cheats">Turn off cheats</a></li>
 <li class="level-2"><a href="#settings-and-peripherals">Settings and peripherals</a></li>
+<li class="level-3"><a href="#audio-output">Audio output</a></li>
 <li class="level-3"><a href="#choosing-hardware">Choosing hardware</a></li>
 <li class="level-3"><a href="#printing-a-picture">Printing a picture</a></li>
 <li class="level-3"><a href="#connecting-devices">Connecting devices</a></li>
@@ -84,7 +91,7 @@
 <li class="level-3"><a href="#measuring-a-loop">Measuring a loop</a></li>
 </ul>
           </nav>
-          <nav aria-label="Related documentation"><ul><li><a href="../start/">Getting started</a></li><li><a href="../manual/">Technical manual</a></li><li><a href="../android/">Playing on Android</a></li><li><a href="../debugger/">Debugger</a></li><li><a href="../saves/">Save states</a></li><li><a href="../libretro/">RetroArch</a></li><li><a href="../dmg07/">Four Player Adapter</a></li><li><a href="../technical/">Desktop reference</a></li></ul></nav>
+          <nav aria-label="Related documentation"><ul><li><a href="../start/">Getting started</a></li><li><a href="../manual/">Technical manual</a></li><li><a href="../android/">Playing on Android</a></li><li><a href="../debugger/">Debugger</a></li><li><a href="../saves/">Save states</a></li><li><a href="../cheats/">Cheat codes</a></li><li><a href="../libretro/">RetroArch</a></li><li><a href="../dmg07/">Four Player Adapter</a></li><li><a href="../technical/">Desktop reference</a></li></ul></nav>
         </details>
       </aside>
       <article class="text article-guide">
@@ -97,12 +104,21 @@ favorite within reach, open File → Recent ROMs and choose Pin ROM.</p>
 <p>Use the arrow keys to move. A and S press the Game Boy’s A and B buttons.
 Press Enter for Start and Tab for Select. Hold Space to fast-forward.
 Press P to pause or resume and F12 to save a picture.</p>
+<p>On Mac, Command+P also pauses or resumes. Command+W closes the front
+tool window or closes the ROM in the player. Command+Q quits vibeEmu.</p>
 <p>In an ordinary window, Escape opens the game menu unless you assigned
-it to Quit. Escape closes an open menu first. Open Help → Controls to
-check your bindings, change a key or see the application shortcuts.
+it to Quit. Escape closes an open menu first.</p>
+<p>Open Emulation → Controls on Windows or Linux. On Mac, open
+vibeEmu → Controls. Choose Keyboard to change keys or check shortcuts.
 Select a binding and press a new key. If it’s taken, you can swap the two
 keys. Choose Unbind to clear a binding or Escape to cancel. For Quit,
 choose Use Escape to quit if you want Escape to close the app.</p>
+<p>In Controls, choose Controller. Move the sticks and press buttons
+to check the highlighted bindings. Select a Primary or Alternate binding
+and press the new button. To assign a stick direction, move the stick
+from the center. Swap buttons exchanges two assignments. Move button
+transfers an assignment to an empty slot. Escape cancels the change.
+Restore defaults affects the selected tab.</p>
 <p>On Windows and Linux, F10 opens File. Press Alt with the first letter
 of a menu to open it directly. Up and Down follow the commands, including
 rows that start outside the window. Right enters a submenu and Left
@@ -111,12 +127,12 @@ to choose a command or Escape to close the menu. On Mac use the system
 menu bar.</p>
 <p><a href="../technical/#default-controls">All keyboard shortcuts</a></p>
 <h3 id="picture-size">Picture size<a class="permalink" href="#picture-size" aria-label="Link to Picture size">#</a></h3>
-<p>View → Window scale picks an integer multiple of the original picture.
-For a larger picture, try Fit to screen or Fullscreen. On Mac, use
+<p>View → Window Scale picks an integer multiple of the original picture.
+For a larger picture, try Fit to Screen or Fullscreen. On Mac, use
 View → Enter Full Screen or Control+Command+F on the active window.
 Press Escape to leave fullscreen, even if Escape is bound to Quit.
 Hide the status bar from View.</p>
-<p>For a window the size of the picture, choose View → Picture only or
+<p>For a window the size of the picture, choose View → Picture Only or
 press Ctrl+3 (Command+3 on Mac). Right-click the picture or press Escape
 to bring the bars back. The player remembers your status bar preference.</p>
 <h3 id="playback-speed">Playback speed<a class="permalink" href="#playback-speed" aria-label="Link to Playback speed">#</a></h3>
@@ -124,18 +140,19 @@ to bring the bars back. The player remembers your status bar preference.</p>
 Hold Space for fast-forward and release it to return to normal speed.
 The default is 200% (twice normal). Choose Unlimited to run as fast as
 your computer allows. Clear it to use your previous limit again.</p>
-<p>The status bar shows the target speed or Max. FPS counts emulated
-frames, including those between screen updates. Hover over FPS to see
-the measured speed. The screen shows the latest picture. Sound output
-is muted during fast-forward or when normal speed differs from 100%.</p>
+<p>The status bar groups Pause and Mute on the left. The percentage on
+the right is the target speed. Max means unlimited speed. Hover over FPS
+to see the measured speed, including frames between redraws.</p>
+<p>Sound speeds up with the game. Select Settings → Audio → Mute during
+fast-forward to silence speeds above 100%. Speeds below 100% are silent.</p>
 <h3 id="screenshots">Screenshots<a class="permalink" href="#screenshots" aria-label="Link to Screenshots">#</a></h3>
-<p>Press F12 or choose Tools → Capture screenshot to save a PNG at the
+<p>Press F12 or choose Tools → Capture Screenshot to save a PNG at the
 original resolution. The picture includes the Super Game Boy border
 when shown. Window scaling, filters and menus stay out of the PNG.</p>
 <p>By default, pictures go in a screenshots folder next to the ROM.
-Hover over Screenshot saved in the status bar to see the path or click
+Hover over Screenshot saved (Saved in a small window) to see the path. Click
 it to copy the path. Settings → Capture shows the most recent path for
-this game and lets you choose another folder. Picture only stays clear
+this game and lets you choose another folder. Picture Only stays clear
 while you take a screenshot.</p>
 <h3 id="retroachievements">RetroAchievements<a class="permalink" href="#retroachievements" aria-label="Link to RetroAchievements">#</a></h3>
 <p>Open a game and choose Emulation → Achievements. Sign in with your
@@ -154,14 +171,17 @@ stay unlocked. Wait for pending unlocks to sync before closing the game.</p>
 <p>Open Help → vibeEmu Help in the app to browse topics. Find searches every topic. Press
 Ctrl+F (Command+F on Mac) to search, Enter for the next match, Shift+Enter
 for the previous one and Escape to dismiss the search bar.</p>
-<p>Help → Project website opens the guides, screenshots and demo ROM.
-Choose Help → Discord community to open the public vibeEmu invite in your
-browser. View releases opens the project’s GitHub releases.</p>
-<p>Choose Help → Check for updates on Windows or Linux. On macOS, choose
+<p>Help → Project Website opens the guides, screenshots and demo ROM.
+Help → Troubleshooting shows the app and core versions, platform,
+renderer and emulated model. Copy troubleshooting info puts just that
+text on the clipboard. Report a problem on GitHub opens the issue list.</p>
+<p>Choose Help → Discord Community to open the public vibeEmu invite in your
+browser. View Releases opens the project’s GitHub releases.</p>
+<p>Choose Help → Check for Updates on Windows or Linux. On macOS, choose
 vibeEmu → Check for Updates. The player checks GitHub only when you ask.
 Select Include preview builds to see prereleases. View release opens
 the download page in your browser.</p>
-<p>Help → Third-party licenses works offline. Find the package name and use
+<p>Help → Third-Party Licenses works offline. Find the package name and use
 License text to skip past the list of packages. Copy all copies the entire
 report. F3 and Shift+F3 move between matches while Find is open.</p>
 <h2 id="saving-and-restoring">Saving and restoring<a class="permalink" href="#saving-and-restoring" aria-label="Link to Saving and restoring">#</a></h2>
@@ -169,23 +189,65 @@ report. F3 and Shift+F3 move between matches while Find is open.</p>
 file. A save state captures the entire machine, including the cartridge
 RAM and clock. Loading one rewinds both. Back up your .sav file first if
 you want to keep later progress in the game.</p>
+<h3 id="move-an-in-game-save">Move an in-game save<a class="permalink" href="#move-an-in-game-save" aria-label="Link to Move an in-game save">#</a></h3>
+<p>Use the game's Save command. File → Export In-Game Save (.sav) makes a
+copy of the current cartridge save. Choose a different filename.</p>
+<p>Open the matching ROM and disconnect any serial device. File → Import
+In-Game Save (.sav) restarts the game with that save. File → Restore
+Previous Save brings back the one you had before the import.</p>
+<p>The player saves changes next to the ROM during play and on close.
+If two windows use the same .sav, the last save replaces the file.
+Use separate ROM folders to keep both saves.</p>
+<p>If you see Unsaved, the player will retry. If the game cannot save on
+close, choose Retry, Save As… to write another file, or Cancel to stay.</p>
 <p><a href="../saves/">More about save states</a></p>
 <h3 id="quick-save-and-undo">Quick save and undo<a class="permalink" href="#quick-save-and-undo" aria-label="Link to Quick save and undo">#</a></h3>
-<p>F5 saves to Quick. Shift+F5 loads it. Use States → Undo load to return to
+<p>F5 saves to Quick. Shift+F5 loads it. Use States → Undo Load to return to
 the moment before the last load. Repeat to swap between those two moments.
 The Recovery slot survives a restart and changes on the next successful load.</p>
 <h3 id="keeping-a-copy">Keeping a copy<a class="permalink" href="#keeping-a-copy" aria-label="Link to Keeping a copy">#</a></h3>
-<p>Open States → Save states for ten numbered slots. Export writes the current
+<p>Open States → Save States for ten numbered slots. Export writes the current
 machine to a .vstate file. Import loads one. Use the same ROM bytes and a
 compatible machine configuration. For other emulators, use the game’s .sav
 file instead.</p>
-<p>Disconnect the serial device in Peripherals before saving or loading.
+<p>Disconnect the serial device in Peripherals before using save states.
 Stop listening or cancel a pending connection first. Restoring one side
 cannot rewind the other device.</p>
+<h2 id="cheat-codes">Cheat codes<a class="permalink" href="#cheat-codes" aria-label="Link to Cheat codes">#</a></h2>
+<p>Open Emulation → Cheats (Ctrl+K or Command+K). Choose Add cheat.
+Put one code on each line or separate codes with a plus sign.
+Select Save to keep the codes together under one switch.</p>
+<h3 id="game-genie">Game Genie<a class="permalink" href="#game-genie" aria-label="Link to Game Genie">#</a></h3>
+<p>In the demo ROM, 99E-3BE-2AA starts a route with 99 seconds.
+Use six or nine hexadecimal digits. Hyphens are optional. A six-digit
+code replaces a byte when the game reads a ROM address. A nine-digit
+code also checks the original byte. Use a code for your game revision.
+Some changes take effect only when you restart the game.</p>
+<h3 id="gameshark">GameShark<a class="permalink" href="#gameshark" aria-label="Link to GameShark">#</a></h3>
+<p>In the demo ROM, 01596DD8 holds the timer at 59 seconds.
+Use eight hexadecimal digits. At each vertical blank, the emulator
+writes a byte to RAM. Type 01 uses the current bank. Types 80–8F select
+cartridge RAM and 90–97 select work RAM. Back up your in-game save
+before you use a code that writes to cartridge RAM.</p>
+<h3 id="duration">Duration<a class="permalink" href="#duration" aria-label="Link to Duration">#</a></h3>
+<p>Select Once (1 frame) for one GameShark write. A Game Genie code replaces
+ROM reads until the next vertical blank. For a longer interval, choose
+Set frame count. Turn the entry on again to repeat it.</p>
+<p>The count stops while the game is paused or cheats are off. Loading a
+state does not rewind it. Timed entries are off when you reopen the game.</p>
+<h3 id="turn-off-cheats">Turn off cheats<a class="permalink" href="#turn-off-cheats" aria-label="Link to Turn off cheats">#</a></h3>
+<p>Clear Enable cheats to suspend all the codes for this game. This stops
+future writes. It cannot undo changes to RAM or to an in-game save.
+Loading a state keeps your current cheat settings.</p>
 <h2 id="settings-and-peripherals">Settings and peripherals<a class="permalink" href="#settings-and-peripherals" aria-label="Link to Settings and peripherals">#</a></h2>
 <p>Open Settings from Tools, or from the vibeEmu menu on a Mac. Use the
 search field to narrow the list of settings. General includes the theme
-and emulation speed. Controls lists the current keyboard assignments.</p>
+and emulation speed. Controls lists keyboard and controller assignments.</p>
+<h3 id="audio-output">Audio output<a class="permalink" href="#audio-output" aria-label="Link to Audio output">#</a></h3>
+<p>In Settings → Audio, choose System default to follow changes to the
+computer’s audio output. Choose a device by name to use it whenever
+it’s available. If you unplug it, the player tries the default output
+and switches back when the selected device returns.</p>
 <h3 id="choosing-hardware">Choosing hardware<a class="permalink" href="#choosing-hardware" aria-label="Link to Choosing hardware">#</a></h3>
 <p>Use Emulation → System &amp; Boot to choose a model and boot ROM. If a game
 is open, save your progress first and choose Apply and reload ROM.
@@ -201,7 +263,7 @@ built-in sunset to preview a palette. Add A or B for more colors.</p>
 <h3 id="printing-a-picture">Printing a picture<a class="permalink" href="#printing-a-picture" aria-label="Link to Printing a picture">#</a></h3>
 <p>Choose Tools → Peripherals → Game Boy Printer and print from the game.
 Wait for printing to finish before you reset or close the game.</p>
-<p>Open Tools → Print gallery or click Printer in the status bar. Use the
+<p>Open Tools → Print Gallery or click Printer in the status bar. Use the
 arrow keys to browse. Choose Favorite to keep a print in Favorites.
 Copy image puts it on the clipboard. Export PNG saves a full-size copy.
 The gallery remains available after you close the game or disconnect.</p>
@@ -218,7 +280,7 @@ See <a href="../technical/#mobile-adapter-gb">Mobile Adapter GB and REON project
 <p>Open a game with Four Player Adapter support on each device. Choose
 Four Player Adapter in Peripherals. Use a trusted network.</p>
 <p>Choose Host room on one device. Give the other players your local IP
-address and TCP port (5001 by default). Use Copy IP address on desktop.
+address and TCP port (5001 by default). Use Copy IP Address on desktop.
 Each guest enters that address and port and chooses Join room.</p>
 <p>Resume all games and select multiplayer in each. Ready means the game
 has answered the adapter. Start the match after everyone joins. If play
@@ -231,7 +293,7 @@ bar to reorder it, into the middle of a panel to group them, or to an
 edge to split the panel. Release outside the dock to cancel.</p>
 <p>Right-click a tab to move, split, group or open it in a separate window.
 Double-click to maximize it. Restore layout brings the other panels back.
-View → Develop panels reopens a closed panel.</p>
+View → Develop Panels reopens a closed panel.</p>
 <p>In Play, Tools opens each inspector in its own window. Following a link
 to code or memory keeps the player at its current size. Dock in Develop
 switches to the workspace. Closing a floating tool returns it to its
@@ -240,12 +302,15 @@ former group if the neighboring panels are still there.</p>
 <p>Opening a tool leaves the game running. The disassembly holds the last
 stopped instruction, or the first sample if you opened it during play.
 Registers, stack, memory, video and sound keep updating. Event Viewer
-follows the game in Live mode. Press F9 to pause and refresh the listing.</p>
+follows the game in Live mode. Use F9 (Command+P on Mac) to pause.</p>
+<p>To measure time between instructions, choose Reset Counter in Registers
+&amp; Stack. Step or run to the next stop. Read the elapsed LCD dots.
+Choose Show Total to see the total dot count again.</p>
 <p>After a breakpoint, watchpoint, step or completed recording, click the
-picture in Play or Game preview to continue. Right-click for the menu.
-If you paused the game yourself, click Paused or press P or F9 to resume.
+picture in Play or Game Preview to continue. Right-click for the menu.
+If you paused the game yourself, click Paused or press P to resume.
 A locked CPU needs a reset or jump.</p>
-<p>Right-click the Game preview tab and choose Open in separate window.
+<p>Right-click the Game Preview tab and choose Open in Separate Window.
 The preview starts at the player’s scale and accepts game keys when
 focused. Use F11 (Control+Command+F on Mac) or double-click the picture
 to fill the screen. Escape restores the preview. The main window keeps
@@ -257,11 +322,11 @@ run without losing its progress. A manual pause stays in effect.</p>
 <p>P and F12 also work from a debugger window. If you change those keys,
 use your bindings here too. A text field keeps its typing keys, and a
 focused list keeps its navigation keys.</p>
-<p>F9 pauses or resumes. F7 steps one instruction, including any interrupt
+<p>F9 (Command+P on Mac) pauses or resumes. F7 steps one instruction, including any interrupt
 entry it triggers. If the CPU is asleep, F7 waits up to one frame for
 it to wake. Shift+F7 runs to the next display frame.</p>
 <p>F3 steps over CALL and RST, including recursive calls. F8 steps out of
-the current routine. Both honor breakpoints along the way. F9 pauses
+the current routine. Both honor breakpoints. Use Pause to stop
 a run if the routine never returns.</p>
 <p>Global labels start at the left edge. A small indent marks local labels.
 Select an instruction below a label. F2 toggles its breakpoint.
@@ -311,9 +376,9 @@ to the ends of the listing. Escape releases the keyboard.</p>
 <p>Choose Columns above the listing or in Settings → Developer to hide the
 address, bank prefix, instruction bytes or value hints. The other columns
 move left to use the space. Hover over a paused instruction to check its
-address and bytes. Show all restores the defaults in every window.</p>
+address and bytes. Show All restores the defaults in every window.</p>
 <p>Keep a .sym file beside the ROM with the same base name. After rebuilding,
-use Debug → Reload symbols. If rgblink uses -w, a bank 00 symbol in
+use Debug → Reload Symbols. If rgblink uses -w, a bank 00 symbol in
 $D000–DFFF refers to the first upper work RAM bank (01).</p>
 <h2 id="breakpoint-conditions">Breakpoint conditions<a class="permalink" href="#breakpoint-conditions" aria-label="Link to Breakpoint conditions">#</a></h2>
 <pre><code>LY = 123 &amp;&amp; A &amp; %11 = 1
@@ -365,12 +430,12 @@ Page Up and Page Down keep the same column. Enter edits the selected
 byte while paused.</p>
 <p>Drag across bytes or hold Shift while clicking or navigating to select
 a range. Ctrl+C (Command+C on Mac) copies the bytes in address order.
-Right-click and choose Copy as text for printable ASCII. Periods stand
+Right-click and choose Copy as Text for printable ASCII. Periods stand
 in for nonprinting bytes. Watch uses the whole selection.</p>
 <h3 id="code-and-data">Code and data<a class="permalink" href="#code-and-data" aria-label="Link to Code and data">#</a></h3>
 <p>Pause and select bytes within a single ROM bank. Right-click and choose
-Mark as data to display them as db directives in Disassembly. Select
-the marked bytes and choose Clear data mark to decode them again.
+Mark as Data to display them as db directives in Disassembly. Select
+the marked bytes and choose Clear Data Mark to decode them again.
 Marks follow the bank when it is remapped, last until you reload or
 change the ROM, and leave the cartridge untouched.</p>
 <h3 id="catching-a-write">Catching a write<a class="permalink" href="#catching-a-write" aria-label="Link to Catching a write">#</a></h3>
@@ -392,7 +457,7 @@ installs a separate enabled rule. New clears the editor. Delete removes
 the selected rule. Editing registers or memory changes the running
 machine. Save a state before experimenting.</p>
 <h2 id="video-memory">Video memory<a class="permalink" href="#video-memory" aria-label="Link to Video memory">#</a></h2>
-<p>Open Tools → VRAM viewer or the Video tab in Develop. Click a cell and
+<p>Open Tools → VRAM Viewer or the Video tab in Develop. Click a cell and
 move with the arrow keys. Home and End jump to the first and last cell.
 Select a zoom or choose Fit. Inspection leaves the hardware bank alone.</p>
 <h3 id="maps-and-tiles">Maps and tiles<a class="permalink" href="#maps-and-tiles" aria-label="Link to Maps and tiles">#</a></h3>
@@ -444,7 +509,7 @@ The selection freezes the live view. Double-click an event with a program
 counter to visit the instruction. Right-click a row for related tools.
 Switch back to Live to follow the running game.</p>
 <p>When a watchpoint or exception stops a live view or recording, a diamond
-marks the stop. Right-click the stop message and choose Show stop in
+marks the stop. Right-click the stop message and choose Show Stop in
 Event Viewer to find the matching Break row. It marks the end of the CPU
 step. Look just before it for the actual bus access. When the LCD is off
 the row still has a timestamp, but there is no mark on the chart.</p>

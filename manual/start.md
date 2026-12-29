@@ -17,7 +17,8 @@ The player selects the hardware from the cartridge header.
 | A and B | A and S |
 | Start and Select | Enter and Tab |
 
-Press **P** to pause or resume. Press **Escape** to leave full screen.
+Press **P** to pause or resume. You can also use **Command+P** on macOS.
+Press **Escape** to leave full screen.
 In a normal window, **Escape** opens the game menu.
 
 [Change the keys](../manual/#desktop-controls) · [Open the debugger](../manual/#develop)
@@ -35,7 +36,7 @@ You can also open a ROM with vibeEmu from your file manager.
 Tap a game in the library to play.
 Rotate the phone to put the buttons on the sides of the screen.
 Tap the pause button to open the game menu.
-To move the buttons, open **Settings → Controls → Edit layout**.
+To move the buttons, open **Settings → Layout**.
 
 [Change the touch controls](../manual/#touch-controls) · [Manage the library](../manual/#android-library)
 

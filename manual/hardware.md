@@ -66,7 +66,7 @@ A reset ends a link session and starts a new printer roll.
 
 ### Window size
 
-Use **View → Window scale** for a whole-number multiple of the original size.
+Use **View → Window Scale** for a whole-number multiple of the original size.
 Use **Fit to screen** to fill the available space.
 **Picture only** removes the bars from a desktop Play window.
 Right-click the picture or press **Escape** to restore them.
@@ -83,20 +83,29 @@ Enter a six-digit hexadecimal color or adjust red, green and blue.
 **Apply** stores the result under **Custom**.
 
 Android displays scanlines and the LCD grid at 3× or larger.
-Integer scaling uses whole pixels when there is sufficient space.
+On Android, **Integer scaling** uses whole pixels when there is sufficient space.
+Change it in **Video & Colors** or [edit the layout](#move-and-resize-buttons).
 Color games and Super Game Boy games retain their own palettes.
 
 ### Audio
 
-Use **Settings → Audio** to control output.
-For normal sound, set the speed to 100% and release fast-forward.
+On desktop, select an output device in **Settings → Audio → Device**.
+**System default** follows the computer's output setting.
+If you disconnect the selected device, the player tries the default output until the device returns.
+
+On desktop and Android, sound plays at the game speed above 100%.
+For example, at 2× the pitch rises by one octave.
+To turn off sound above 100%, select **Settings → Audio → Mute during fast-forward**.
+Speeds below 100% are silent.
+On Android, use **Settings → Layout → + → Mute** to add a sound button.
+
 To isolate one hardware channel on desktop, use the [Sound Viewer](#sound-viewer).
 
 ### Screenshots
 
 | Platform | Command | Output |
 | --- | --- | --- |
-| Desktop | **Tools → Capture screenshot** or **F12** | A PNG at the original size. A visible border stays in the picture. |
+| Desktop | **Tools → Capture Screenshot** or **F12** | A PNG at the original size. A visible border stays in the picture. |
 | Android | **Pause → Screenshot** | Original pixels, a picture with the border, or a 4× picture with the display filter. |
 
 Desktop saves the PNG in `screenshots/` beside the ROM by default.

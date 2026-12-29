@@ -13,7 +13,7 @@ Drag a tab to an edge to split the workspace.
 Drag it onto a tab bar to change groups.
 Double-click a tab to maximize its panel.
 Right-click for layout commands, including **Open in separate window**.
-Use **View → Develop panels** to reopen a panel.
+Use **View → Develop Panels** to reopen a panel.
 
 | While the game runs | Display |
 | --- | --- |
@@ -22,18 +22,21 @@ Use **View → Develop panels** to reopen a panel.
 | Video and Sound Viewer | Current picture data and audio samples. |
 | Event Viewer | Recent frames when **Live** is on. |
 
-Press **F9** to pause and update the instruction list.
+Press **F9** on Windows or Linux or **Command+P** on macOS to pause and update the instruction list.
 After a step, breakpoint, watchpoint or recording, click the game picture to resume.
 This also works in a separate **Game preview** window.
-After a manual pause, press **P** or **F9**.
+After a manual pause, press **P** to resume.
 A locked CPU needs a reset or a jump.
+
+In **Registers & Stack**, select **Reset Counter** to measure display dots from the current sample.
+Select **Show Total** to see the total again.
 
 ### Execution commands
 
 Select an instruction in Disassembly first for commands that use the cursor.
 Use **Command** in place of **Ctrl** on macOS.
 
-**Run or pause** (F9)
+**Run or pause** (F9 on Windows and Linux, Command+P on macOS)
 :   Continues from the current PC or stops a run.
 
 **Run ignoring breaks** (Shift+F9)
@@ -78,7 +81,7 @@ It can stop at an interrupt vector before the first instruction there.
 
 **Step out** follows stack releases, `RET`, `RETI` and an immediate `POP HL` followed by `JP HL`.
 A stack change or a routine without a return can prevent a stop.
-Press **F9** to interrupt the run.
+Press **F9** or, on macOS, **Command+P** to interrupt the run.
 
 ### Change execution
 

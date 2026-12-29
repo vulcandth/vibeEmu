@@ -45,10 +45,12 @@
 <li class="level-3"><a href="#add-or-remove-buttons">Add or remove buttons</a></li>
 <li class="level-3"><a href="#physical-controls">Physical controls</a></li>
 <li class="level-2"><a href="#keep-or-move-your-progress">Keep or move your progress</a></li>
+<li class="level-3"><a href="#back-up-a-library">Back up a library</a></li>
 <li class="level-3"><a href="#update-a-game-that-needs-a-save-patch">Update a game that needs a save patch</a></li>
 <li class="level-3"><a href="#manual-save-states">Manual save states</a></li>
 <li class="level-2"><a href="#hardware-and-startup">Hardware and startup</a></li>
 <li class="level-2"><a href="#picture-sound-and-screenshots">Picture, sound and screenshots</a></li>
+<li class="level-2"><a href="#cheat-codes">Cheat codes</a></li>
 <li class="level-2"><a href="#retroachievements">RetroAchievements</a></li>
 <li class="level-2"><a href="#game-boy-printer">Game Boy Printer</a></li>
 <li class="level-2"><a href="#network-link-cable">Network link cable</a></li>
@@ -57,7 +59,7 @@
 <li class="level-2"><a href="#help-and-credits">Help and credits</a></li>
 </ul>
           </nav>
-          <nav aria-label="Related documentation"><ul><li><a href="../start/">Getting started</a></li><li><a href="../manual/">Technical manual</a></li><li><a href="../guide/">Desktop help</a></li><li><a href="../debugger/">Debugger</a></li><li><a href="../saves/">Save states</a></li><li><a href="../libretro/">RetroArch</a></li><li><a href="../dmg07/">Four Player Adapter</a></li><li><a href="../technical/">Desktop reference</a></li></ul></nav>
+          <nav aria-label="Related documentation"><ul><li><a href="../start/">Getting started</a></li><li><a href="../manual/">Technical manual</a></li><li><a href="../guide/">Desktop help</a></li><li><a href="../debugger/">Debugger</a></li><li><a href="../saves/">Save states</a></li><li><a href="../cheats/">Cheat codes</a></li><li><a href="../libretro/">RetroArch</a></li><li><a href="../dmg07/">Four Player Adapter</a></li><li><a href="../technical/">Desktop reference</a></li></ul></nav>
         </details>
       </aside>
       <article class="text article-android">
@@ -65,7 +67,7 @@
         <p>Install the <a href="https://vulcandth.github.io/vibeEmu/get/#preview">preview APK</a>
 or <a href="https://github.com/vulcandth/vibeEmu/blob/main/BUILD.md#android-app">build from source</a>. Tap <strong>Add game</strong> and choose
 a <code>.gb</code> or <code>.gbc</code> file.</p>
-<p><a class="photo" href="../screens/android-wide.png" aria-label="Enlarge image. Cloudrise in landscape with the controls beside the game"><img src="../screens/android-wide.png" alt="Cloudrise in landscape with the controls beside the game" width="2400" height="1080" loading="lazy"><span><svg class="icon" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 4H4v5M15 4h5v5M4 15v5h5M20 15v5h-5"/></svg></span></a></p>
+<p><a class="photo" href="../screens/android-wide.png" aria-label="Enlarge image. Cloudrise in landscape with the controls beside the game"><img src="../screens/android-wide.png" alt="Cloudrise in landscape with the controls beside the game" width="1600" height="720" loading="lazy"><span><svg class="icon" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 4H4v5M15 4h5v5M4 15v5h5M20 15v5h-5"/></svg></span></a></p>
 <h2 id="updates">Updates<a class="permalink" href="#updates" aria-label="Link to Updates">#</a></h2>
 <p>The app checks GitHub when you open the library, at most once every
 24 hours. To turn this off, open <strong>Help and about</strong> and switch off
@@ -88,6 +90,10 @@ If you have several copies, choose a playthrough. A modified ROM gets its
 own entry even when the filename is the same. To keep separate playthroughs
 of the same ROM, use <strong>Add game</strong> in the library. Each copy has its own
 battery save, save states and last-played picture.</p>
+<p>To show a cover instead of the last frame, open <strong>Game details → Add box art…</strong>.
+Choose a PNG, JPEG or WebP file up to 16 MiB and 8192 pixels per side.
+The app keeps a copy up to 512 pixels per side for that playthrough.
+<strong>Remove box art</strong> restores the usual preview and leaves your original image alone.</p>
 <p>Some file managers hide both the filename and file type from Android’s
 chooser. If vibeEmu is missing, use <strong>Add game</strong>. Android’s Downloads
 folder can also offer vibeEmu for other binary files. The app checks the
@@ -97,14 +103,17 @@ To use the game's own Continue command instead, open <strong>⋮ → Game detail
 and tap <strong>Start from title screen</strong>. Use the heart to mark favorites and the magnifying
 glass to search by name or original filename. Sort by name, last played
 or when you added the game. To try the included <a href="../get/#cloudrise">demo ROM</a>,
-tap <strong>Play demo</strong> in an empty library or <strong>Try Cloudrise</strong> below your games.</p>
+tap <strong>Play demo</strong> in an empty library or <strong>Try Cloudrise</strong> below your games.
+Press <strong>Start</strong> for Air Mail. Press <strong>B</strong> on the title screen for free flight.
+If an earlier copy is in the library, <strong>Play Cloudrise · Air Mail</strong> adds a
+separate copy. Your original game and its states stay together.</p>
 <p>The <strong>⋮</strong> button opens <strong>Game details</strong>. Rename the entry, export a save
 or replace a ROM here. Replacing the ROM keeps the in-game save and
 ends automatic resume. To use a manual state made with a different ROM
 version, restore that version first. <strong>Remove game</strong> deletes
 that copy and its private files, including its saves. Export anything
 you want to keep first.</p>
-<div class="phone-shots"><figure><a class="photo" href="../screens/android-library.png" aria-label="Enlarge image. First launch"><img src="../screens/android-library.png" alt="First launch" width="1080" height="2400" loading="lazy"><span><svg class="icon" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 4H4v5M15 4h5v5M4 15v5h5M20 15v5h-5"/></svg></span></a><figcaption>First launch</figcaption></figure><figure><a class="photo" href="../screens/android-recent.png" aria-label="Enlarge image. Recently played"><img src="../screens/android-recent.png" alt="Recently played" width="1080" height="2400" loading="lazy"><span><svg class="icon" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 4H4v5M15 4h5v5M4 15v5h5M20 15v5h-5"/></svg></span></a><figcaption>Recently played</figcaption></figure><figure><a class="photo" href="../screens/android-details.png" aria-label="Enlarge image. Game details"><img src="../screens/android-details.png" alt="Game details" width="1080" height="2400" loading="lazy"><span><svg class="icon" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 4H4v5M15 4h5v5M4 15v5h5M20 15v5h-5"/></svg></span></a><figcaption>Game details</figcaption></figure></div>
+<div class="phone-shots"><figure><a class="photo" href="../screens/android-library.png" aria-label="Enlarge image. First launch"><img src="../screens/android-library.png" alt="First launch" width="720" height="1600" loading="lazy"><span><svg class="icon" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 4H4v5M15 4h5v5M4 15v5h5M20 15v5h-5"/></svg></span></a><figcaption>First launch</figcaption></figure><figure><a class="photo" href="../screens/android-recent.png" aria-label="Enlarge image. Recently played"><img src="../screens/android-recent.png" alt="Recently played" width="720" height="1600" loading="lazy"><span><svg class="icon" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 4H4v5M15 4h5v5M4 15v5h5M20 15v5h-5"/></svg></span></a><figcaption>Recently played</figcaption></figure><figure><a class="photo" href="../screens/android-details.png" aria-label="Enlarge image. Game details"><img src="../screens/android-details.png" alt="Game details" width="720" height="1600" loading="lazy"><span><svg class="icon" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 4H4v5M15 4h5v5M4 15v5h5M20 15v5h-5"/></svg></span></a><figcaption>Game details</figcaption></figure></div>
 <h2 id="play-and-pause">Play and pause<a class="permalink" href="#play-and-pause" aria-label="Link to Play and pause">#</a></h2>
 <p>In portrait, the controls sit under the screen. Rotate the phone to move
 them to either side. Slide your thumb around the direction pad for diagonals.
@@ -164,7 +173,7 @@ Save session automatically</strong>.</p>
 <p>During a link session or with a serial accessory attached, save in the
 game before you leave. If vibeEmu cannot save your session, it asks before
 closing the game. If it cannot write the in-game save, the game stays open.</p>
-<div class="phone-shots"><figure><a class="photo" href="../screens/android-play.png" aria-label="Enlarge image. Portrait"><img src="../screens/android-play.png" alt="Portrait" width="1080" height="2400" loading="lazy"><span><svg class="icon" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 4H4v5M15 4h5v5M4 15v5h5M20 15v5h-5"/></svg></span></a><figcaption>Portrait</figcaption></figure><figure><a class="photo" href="../screens/android-held.png" aria-label="Enlarge image. Four buttons held"><img src="../screens/android-held.png" alt="Four buttons held" width="1080" height="2400" loading="lazy"><span><svg class="icon" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 4H4v5M15 4h5v5M4 15v5h5M20 15v5h-5"/></svg></span></a><figcaption>Four buttons held</figcaption></figure><figure><a class="photo" href="../screens/save-states-android-menu.png" aria-label="Enlarge image. Pause menu"><img src="../screens/save-states-android-menu.png" alt="Pause menu" width="1080" height="2400" loading="lazy"><span><svg class="icon" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 4H4v5M15 4h5v5M4 15v5h5M20 15v5h-5"/></svg></span></a><figcaption>Pause menu</figcaption></figure></div>
+<div class="phone-shots"><figure><a class="photo" href="../screens/android-play.png" aria-label="Enlarge image. Portrait"><img src="../screens/android-play.png" alt="Portrait" width="720" height="1600" loading="lazy"><span><svg class="icon" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 4H4v5M15 4h5v5M4 15v5h5M20 15v5h-5"/></svg></span></a><figcaption>Portrait</figcaption></figure><figure><a class="photo" href="../screens/android-held.png" aria-label="Enlarge image. Four buttons held"><img src="../screens/android-held.png" alt="Four buttons held" width="720" height="1600" loading="lazy"><span><svg class="icon" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 4H4v5M15 4h5v5M4 15v5h5M20 15v5h-5"/></svg></span></a><figcaption>Four buttons held</figcaption></figure><figure><a class="photo" href="../screens/save-states-android-menu.png" aria-label="Enlarge image. Pause menu"><img src="../screens/save-states-android-menu.png" alt="Pause menu" width="720" height="1600" loading="lazy"><span><svg class="icon" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 4H4v5M15 4h5v5M4 15v5h5M20 15v5h-5"/></svg></span></a><figcaption>Pause menu</figcaption></figure></div>
 <h2 id="set-up-your-controls">Set up your controls<a class="permalink" href="#set-up-your-controls" aria-label="Link to Set up your controls">#</a></h2>
 <p>Open <strong>Settings → Controls</strong> to change vibration or adjust the D-pad.
 <strong>D-pad diagonals</strong> sets the angle of each highlighted corner. If you
@@ -174,39 +183,45 @@ Slide your thumb on the preview to check which arrows light up. Choose
 does not affect a keyboard or a physical controller.</p>
 <h3 id="edit-the-layout">Edit the layout<a class="permalink" href="#edit-the-layout" aria-label="Link to Edit the layout">#</a></h3>
 <ol>
-<li>Tap <strong>Edit layout</strong>. Drag a button or the game screen. You can move
-   A, B, Select and Start independently. The pause button stays in place.</li>
-<li>Tap a control to adjust its <strong>Size</strong> or <strong>Opacity</strong>. The game screen
-   keeps its aspect ratio. To put buttons on it, tap the screen in the
-   editor and enable <strong>Allow buttons over screen</strong>.</li>
+<li>Open <strong>Settings → Layout</strong>. Drag a button or the game screen. You can move
+   A, B, Select, Start and Pause independently.</li>
+<li>Select a control on the preview or from the <strong>Selected</strong> menu.
+   Adjust <strong>Size</strong> or <strong>Opacity</strong>. Select <strong>Game screen</strong> to change
+   <strong>Integer scaling</strong> or <strong>Allow buttons over screen</strong>.</li>
 <li>Tap <strong>▶</strong> to test at full size. <strong>Done testing</strong> returns to the editor.
    The test uses a sample image and cannot change an open game or its saves.</li>
 <li>Rotate the device to edit the other orientation. Tap <strong>✓</strong> to apply
    both layouts or <strong>×</strong> to cancel.</li>
 </ol>
-<div class="phone-shots"><figure><a class="photo" href="../screens/android-arrange.png" aria-label="Enlarge image. Moving fast-forward below A and B"><img src="../screens/android-arrange.png" alt="Moving fast-forward below A and B" width="1080" height="2400" loading="lazy"><span><svg class="icon" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 4H4v5M15 4h5v5M4 15v5h5M20 15v5h-5"/></svg></span></a><figcaption>Moving fast-forward below A and B</figcaption></figure></div>
+<div class="phone-shots"><figure><a class="photo" href="../screens/android-arrange.png" aria-label="Enlarge image. Moving fast-forward below A and B"><img src="../screens/android-arrange.png" alt="Moving fast-forward below A and B" width="720" height="1600" loading="lazy"><span><svg class="icon" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 4H4v5M15 4h5v5M4 15v5h5M20 15v5h-5"/></svg></span></a><figcaption>Moving fast-forward below A and B</figcaption></figure></div>
 <p>Hold a toolbar icon to see its name. Tap the grid icon to snap a button’s
 center to the nearest grid point. Turn it off for free movement.
-Use <strong>Undo</strong> and <strong>Redo</strong> to step through your edits. Open <strong>⋮</strong> and choose
+Use <strong>Undo</strong> and <strong>Redo</strong> to step through changes to the current layout.
+Open <strong>⋮</strong> and choose
 <strong>Reset portrait layout</strong> or <strong>Reset landscape layout</strong> to restore the
 default positions for that orientation. To return fast-forward to the
 portrait title bar, drag it back to the top.</p>
 <p>To move several buttons together, tap one, then <strong>Select multiple</strong>
 (the overlapping squares). Tap the other buttons and drag the selection.
 <strong>Group</strong> keeps them together for later edits. Use <strong>Ungroup</strong> to move
-them separately. Tap the selected name to choose a control from a list.
+them separately. The game screen and Pause stay independent.
 With a keyboard, focus a control and press <strong>Shift</strong> and an arrow key
 to move it one step.</p>
-<div class="phone-shots"><figure><a class="photo" href="../screens/android-unlink.png" aria-label="Enlarge image. Moving A independently"><img src="../screens/android-unlink.png" alt="Moving A independently" width="1080" height="2400" loading="lazy"><span><svg class="icon" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 4H4v5M15 4h5v5M4 15v5h5M20 15v5h-5"/></svg></span></a><figcaption>Moving A independently</figcaption></figure><figure><a class="photo" href="../screens/android-turbo.png" aria-label="Enlarge image. Snap grid and Turbo A"><img src="../screens/android-turbo.png" alt="Snap grid and Turbo A" width="1080" height="2400" loading="lazy"><span><svg class="icon" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 4H4v5M15 4h5v5M4 15v5h5M20 15v5h-5"/></svg></span></a><figcaption>Snap grid and Turbo A</figcaption></figure></div>
+<div class="phone-shots"><figure><a class="photo" href="../screens/android-unlink.png" aria-label="Enlarge image. Moving A independently"><img src="../screens/android-unlink.png" alt="Moving A independently" width="720" height="1600" loading="lazy"><span><svg class="icon" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 4H4v5M15 4h5v5M4 15v5h5M20 15v5h-5"/></svg></span></a><figcaption>Moving A independently</figcaption></figure><figure><a class="photo" href="../screens/android-turbo.png" aria-label="Enlarge image. Snap grid and Turbo A"><img src="../screens/android-turbo.png" alt="Snap grid and Turbo A" width="720" height="1600" loading="lazy"><span><svg class="icon" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 4H4v5M15 4h5v5M4 15v5h5M20 15v5h-5"/></svg></span></a><figcaption>Snap grid and Turbo A</figcaption></figure></div>
 <h3 id="add-or-remove-buttons">Add or remove buttons<a class="permalink" href="#add-or-remove-buttons" aria-label="Link to Add or remove buttons">#</a></h3>
 <p>Tap <strong>+</strong> to add a button. To remove one, select it and tap the trash
-icon. You can add it back later. You can also add a second A, B, Start
-or Select button.</p>
+icon. You can add it back later. Pause stays available in every layout.
+For a second A, B, Start or Select, select the original and tap <strong>⋮ → Duplicate</strong>.</p>
 <ul>
-<li><strong>Turbo A</strong> and <strong>Turbo B</strong> repeat their input while held. Select a
-  turbo button and tap <strong>Turbo</strong> to set 2–15 presses per second of game
-  time. Enable <strong>Tap to toggle</strong> to start and stop with a tap. Pausing
-  the game stops turbo.</li>
+<li><strong>Turbo A</strong> and <strong>Turbo B</strong> repeat their input 2–15 times per second of
+  game time. Select the button and tap <strong>Turbo</strong> to choose the rate and
+  <strong>Hold for turbo</strong> or <strong>Tap to toggle turbo</strong>. Pausing stops turbo.</li>
+<li><strong>Slow down</strong> halves your gameplay speed. Tap to toggle or hold for a
+  temporary change. Fast-forward and Slow down cancel each other.</li>
+<li><strong>Mute</strong> switches sound off or on. The pause menu shows the same
+  setting. Testing the button in the editor leaves that setting unchanged.</li>
+<li><strong>Screenshot</strong> opens the screenshot preview. <strong>Restart game</strong> asks
+  for confirmation before restarting.</li>
 <li><strong>Quick save</strong> and <strong>Quick load</strong> use the same slot as the pause menu.
   Saving over an existing state and loading a state require confirmation.
   These buttons are unavailable while a link or accessory uses the serial port.</li>
@@ -218,14 +233,35 @@ The touch controls can hide when a gamepad connects. Disable <strong>Hide with
 a gamepad</strong> to keep them visible. A keyboard and the touchscreen control
 player one. Super Game Boy games with multiplayer support can use up to
 four gamepads. In other modes the gamepads control the same player.</p>
-<p><a class="photo" href="../screens/android-tablet-controls.png" aria-label="Enlarge image. Touch settings and D-pad preview on a tablet"><img src="../screens/android-tablet-controls.png" alt="Touch settings and D-pad preview on a tablet" width="1920" height="1200" loading="lazy"><span><svg class="icon" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 4H4v5M15 4h5v5M4 15v5h5M20 15v5h-5"/></svg></span></a></p>
-<div class="phone-shots"><figure><a class="photo" href="../screens/android-controls.png" aria-label="Enlarge image. Phone controls"><img src="../screens/android-controls.png" alt="Phone controls" width="1080" height="2400" loading="lazy"><span><svg class="icon" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 4H4v5M15 4h5v5M4 15v5h5M20 15v5h-5"/></svg></span></a><figcaption>Phone controls</figcaption></figure><figure><a class="photo" href="../screens/android-tablet-arrange.png" aria-label="Enlarge image. Landscape layout"><img src="../screens/android-tablet-arrange.png" alt="Landscape layout" width="1920" height="1200" loading="lazy"><span><svg class="icon" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 4H4v5M15 4h5v5M4 15v5h5M20 15v5h-5"/></svg></span></a><figcaption>Landscape layout</figcaption></figure><figure><a class="photo" href="../screens/android-settings.png" aria-label="Enlarge image. Settings"><img src="../screens/android-settings.png" alt="Settings" width="1080" height="2400" loading="lazy"><span><svg class="icon" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 4H4v5M15 4h5v5M4 15v5h5M20 15v5h-5"/></svg></span></a><figcaption>Settings</figcaption></figure></div>
+<p><a class="photo" href="../screens/android-tablet-controls.png" aria-label="Enlarge image. Touch settings and D-pad preview on a tablet"><img src="../screens/android-tablet-controls.png" alt="Touch settings and D-pad preview on a tablet" width="1280" height="800" loading="lazy"><span><svg class="icon" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 4H4v5M15 4h5v5M4 15v5h5M20 15v5h-5"/></svg></span></a></p>
+<div class="phone-shots"><figure><a class="photo" href="../screens/android-controls.png" aria-label="Enlarge image. Phone controls"><img src="../screens/android-controls.png" alt="Phone controls" width="720" height="1600" loading="lazy"><span><svg class="icon" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 4H4v5M15 4h5v5M4 15v5h5M20 15v5h-5"/></svg></span></a><figcaption>Phone controls</figcaption></figure><figure><a class="photo" href="../screens/android-tablet-arrange.png" aria-label="Enlarge image. Landscape layout"><img src="../screens/android-tablet-arrange.png" alt="Landscape layout" width="1280" height="800" loading="lazy"><span><svg class="icon" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 4H4v5M15 4h5v5M4 15v5h5M20 15v5h-5"/></svg></span></a><figcaption>Landscape layout</figcaption></figure><figure><a class="photo" href="../screens/android-settings.png" aria-label="Enlarge image. Settings"><img src="../screens/android-settings.png" alt="Settings" width="720" height="1600" loading="lazy"><span><svg class="icon" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 4H4v5M15 4h5v5M4 15v5h5M20 15v5h-5"/></svg></span></a><figcaption>Settings</figcaption></figure></div>
 <h2 id="keep-or-move-your-progress">Keep or move your progress<a class="permalink" href="#keep-or-move-your-progress" aria-label="Link to Keep or move your progress">#</a></h2>
 <p>Open <strong>⋮</strong> beside the game and find <a class="inspect" href="../screens/android-in-game-save.png">Save files in Game details</a>.
 Games without a battery hide these actions unless you have a save or backup.</p>
 <p><strong>Export in-game save (.sav)</strong> copies the save the game reads on
 startup. To include recent progress, use the game's Save command first.
 Resuming a session can put you further along than the game's own save.</p>
+<h3 id="back-up-a-library">Back up a library<a class="permalink" href="#back-up-a-library" aria-label="Link to Back up a library">#</a></h3>
+<ol>
+<li>Open <strong>⋮ → Back up progress…</strong> beside the <strong>Library</strong> heading.</li>
+<li>Save the ZIP outside the app. Keep a copy of each ROM, including the
+   exact revision of each patched game.</li>
+<li>On the destination device, choose <strong>⋮ → Restore progress…</strong> and open
+   the ZIP. Tap <strong>Locate</strong> for any missing games. One matching ROM works
+   for all of its playthroughs, even if the file name has changed.</li>
+<li>Review the list. Select the playthroughs, print gallery and touch
+   settings you want, then confirm.</li>
+</ol>
+<p>The ZIP contains library names, in-game saves, previous saves, clocks,
+manual slots, resume points, prints, box art and touch layouts. Keep it private.
+It excludes ROMs, boot ROMs, cheat lists, account details and network settings.
+For a save patcher, export the individual <code>.sav</code> file instead.</p>
+<p>Restored playthroughs get new entries. If a name is taken, the new name
+ends in <strong>(restored)</strong> or a number. Existing saves stay in place.
+An older resume point that no longer matches the in-game save stays in
+the ZIP. You can extract its <code>.vstate</code> for manual recovery. Restoring
+touch settings replaces the current layouts for both orientations.</p>
+<div class="phone-shots"><figure><a class="photo" href="../screens/android-restore-progress.png" aria-label="Enlarge image. Review a restore before confirming"><img src="../screens/android-restore-progress.png" alt="Review a restore before confirming" width="720" height="1600" loading="lazy"><span><svg class="icon" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 4H4v5M15 4h5v5M4 15v5h5M20 15v5h-5"/></svg></span></a><figcaption>Review a restore before confirming</figcaption></figure></div>
 <h3 id="update-a-game-that-needs-a-save-patch">Update a game that needs a save patch<a class="permalink" href="#update-a-game-that-needs-a-save-patch" aria-label="Link to Update a game that needs a save patch">#</a></h3>
 <ol>
 <li>Use the game's Save command at the location the patcher recommends.</li>
@@ -266,11 +302,24 @@ them now, save in the game first and choose <strong>Apply and reload</strong>.
 backup and tries the last working settings. It falls back to automatic
 hardware with custom startup files disabled. Your saves and imported
 boot files stay in place.</p>
-<div class="phone-shots"><figure><a class="photo" href="../screens/android-hardware.png" aria-label="Enlarge image. Hardware settings"><img src="../screens/android-hardware.png" alt="Hardware settings" width="1080" height="2400" loading="lazy"><span><svg class="icon" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 4H4v5M15 4h5v5M4 15v5h5M20 15v5h-5"/></svg></span></a><figcaption>Hardware settings</figcaption></figure><figure><a class="photo" href="../screens/android-sgb.png" aria-label="Enlarge image. Super Game Boy border"><img src="../screens/android-sgb.png" alt="Super Game Boy border" width="1080" height="2400" loading="lazy"><span><svg class="icon" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 4H4v5M15 4h5v5M4 15v5h5M20 15v5h-5"/></svg></span></a><figcaption>Super Game Boy border</figcaption></figure><figure><a class="photo" href="../screens/android-palette.png" aria-label="Enlarge image. Phone palette editor"><img src="../screens/android-palette.png" alt="Phone palette editor" width="1080" height="2400" loading="lazy"><span><svg class="icon" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 4H4v5M15 4h5v5M4 15v5h5M20 15v5h-5"/></svg></span></a><figcaption>Phone palette editor</figcaption></figure></div>
+<div class="phone-shots"><figure><a class="photo" href="../screens/android-hardware.png" aria-label="Enlarge image. Hardware settings"><img src="../screens/android-hardware.png" alt="Hardware settings" width="720" height="1600" loading="lazy"><span><svg class="icon" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 4H4v5M15 4h5v5M4 15v5h5M20 15v5h-5"/></svg></span></a><figcaption>Hardware settings</figcaption></figure><figure><a class="photo" href="../screens/android-sgb.png" aria-label="Enlarge image. Super Game Boy border"><img src="../screens/android-sgb.png" alt="Super Game Boy border" width="720" height="1600" loading="lazy"><span><svg class="icon" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 4H4v5M15 4h5v5M4 15v5h5M20 15v5h-5"/></svg></span></a><figcaption>Super Game Boy border</figcaption></figure><figure><a class="photo" href="../screens/android-palette.png" aria-label="Enlarge image. Phone palette editor"><img src="../screens/android-palette.png" alt="Phone palette editor" width="720" height="1600" loading="lazy"><span><svg class="icon" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 4H4v5M15 4h5v5M4 15v5h5M20 15v5h-5"/></svg></span></a><figcaption>Phone palette editor</figcaption></figure></div>
 <h2 id="picture-sound-and-screenshots">Picture, sound and screenshots<a class="permalink" href="#picture-sound-and-screenshots" aria-label="Link to Picture, sound and screenshots">#</a></h2>
 <p>In <strong>Video &amp; Colors</strong>, choose sharp pixels, smoothing, scanlines or an LCD
-grid. Integer scaling uses whole pixels where space permits. Scanlines
-and the grid appear at 3× and larger. You can also hide the SGB border.</p>
+grid. Scanlines and the grid appear at 3× and larger. You can also hide
+the SGB border.</p>
+<p><strong>Integer scaling</strong> is on by default. The same setting applies in portrait
+and landscape. Change it in <strong>Video &amp; Colors</strong> or select <strong>Game screen</strong> in
+<strong>Settings → Layout</strong> to <a class="inspect" href="../screens/android-integer-scaling.png">see the scale</a>.
+In the editor, tap <strong>✓</strong> to save the setting. Resizing the screen leaves it
+unchanged.</p>
+<p>With integer scaling on, the picture uses the largest whole multiple of
+160 × 144 pixels that fits in the screen area (256 × 224 with an SGB border).
+A 552 × 497 area shows a 480 × 432 picture at 3×. If the area is smaller
+than the original frame, <strong>Fit</strong> means the picture shrinks to stay visible.
+Turn off integer scaling to fill more of the area while keeping the aspect ratio.</p>
+<p>From the library, the editor uses the demo ROM’s screen size for the
+selected hardware. During play it uses the current game’s size. You can
+change <strong>Show SGB border</strong> and open the editor without resuming the game.</p>
 <p>For monochrome games, <strong>Palette</strong> offers Classic, LCD green,
 Greyscale and Sunset. Existing Neutral settings appear as LCD green. Choose
 <strong>Edit colors</strong> to preview a four-color palette. Select a swatch and
@@ -280,14 +329,23 @@ shades</strong> fills the two middle colors from the endpoints.</p>
 in place. Rotating the device keeps your draft and selected swatch.
 You can try a preset and return to Custom later. The preview
 runs separately from your game. Color and SGB games keep their own colors.</p>
-<p><a class="photo" href="../screens/android-tablet-palette.png" aria-label="Enlarge image. Editing the Sunset palette on a tablet with large text"><img src="../screens/android-tablet-palette.png" alt="Editing the Sunset palette on a tablet with large text" width="1920" height="1200" loading="lazy"><span><svg class="icon" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 4H4v5M15 4h5v5M4 15v5h5M20 15v5h-5"/></svg></span></a></p>
-<p><strong>Audio</strong> controls sound, volume and mono output. Audio is muted at
-speeds other than 100%.</p>
+<p><a class="photo" href="../screens/android-tablet-palette.png" aria-label="Enlarge image. Editing the Sunset palette on a tablet with large text"><img src="../screens/android-tablet-palette.png" alt="Editing the Sunset palette on a tablet with large text" width="1280" height="800" loading="lazy"><span><svg class="icon" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 4H4v5M15 4h5v5M4 15v5h5M20 15v5h-5"/></svg></span></a></p>
+<p>Use <a class="inspect" href="../screens/android-audio.png">Settings → Audio</a> to change volume or switch to mono. Sound speeds
+up with the game. Turn on <strong>Mute during fast-forward</strong> to silence speeds
+above 100%, including unlimited speed. Speeds below 100% are silent.</p>
 <p><strong>Pause → Screenshot</strong> previews a PNG. Save the original 160 × 144
 pixels, include a 256 × 224 border when available, or apply the current
 display filter at 4×. <strong>Save image</strong> writes a file, <strong>Copy</strong> puts the
 image on the clipboard and <strong>Share</strong> opens Android’s chooser.</p>
 <div class="phone-shots"><figure><a class="photo" href="../screens/android-capture.png" aria-label="Enlarge image. Screenshot options"><img src="../screens/android-capture.png" alt="Screenshot options" width="1080" height="2400" loading="lazy"><span><svg class="icon" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 4H4v5M15 4h5v5M4 15v5h5M20 15v5h-5"/></svg></span></a><figcaption>Screenshot options</figcaption></figure></div>
+<h2 id="cheat-codes">Cheat codes<a class="permalink" href="#cheat-codes" aria-label="Link to Cheat codes">#</a></h2>
+<p>Pause the game and tap <strong>Cheats → Add cheat</strong>. Paste a Game Genie or
+GameShark code and tap <strong>Save</strong>. Use <strong>+</strong> to add another cheat. Each
+playthrough has its own list. Tap the pencil to edit a cheat or delete it.
+Use <strong>Duration</strong> to apply a code once or for a set number of frames.
+Timed codes are off when you reopen the game.</p>
+<p><a href="../cheats/">Code formats, examples and save precautions</a></p>
+<div class="phone-shots"><figure><a class="photo" href="../screens/android-cheats.png" aria-label="Enlarge image. Cheat list"><img src="../screens/android-cheats.png" alt="Cheat list" width="720" height="1600" loading="lazy"><span><svg class="icon" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 4H4v5M15 4h5v5M4 15v5h5M20 15v5h-5"/></svg></span></a><figcaption>Cheat list</figcaption></figure><figure><a class="photo" href="../screens/android-cheat-new.png" aria-label="Enlarge image. Add cheat"><img src="../screens/android-cheat-new.png" alt="Add cheat" width="720" height="1600" loading="lazy"><span><svg class="icon" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 4H4v5M15 4h5v5M4 15v5h5M20 15v5h-5"/></svg></span></a><figcaption>Add cheat</figcaption></figure><figure><a class="photo" href="../screens/android-cheat-editor.png" aria-label="Enlarge image. Code editor"><img src="../screens/android-cheat-editor.png" alt="Code editor" width="720" height="1600" loading="lazy"><span><svg class="icon" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 4H4v5M15 4h5v5M4 15v5h5M20 15v5h-5"/></svg></span></a><figcaption>Code editor</figcaption></figure></div>
 <h2 id="retroachievements">RetroAchievements<a class="permalink" href="#retroachievements" aria-label="Link to RetroAchievements">#</a></h2>
 <ol>
 <li>Open a game. Pause it and tap <strong>Achievements</strong>.</li>
@@ -363,7 +421,7 @@ a pending connection from the pause menu. Restarting or closing the game
 disconnects it. The app remembers your host and port and waits for you
 to start the next connection. While the cable is in use, save in the
 game itself. Save states become available when you disconnect.</p>
-<div class="phone-shots"><figure><a class="photo" href="../screens/android-cable.png" aria-label="Enlarge image. Link cable settings"><img src="../screens/android-cable.png" alt="Link cable settings" width="1080" height="2400" loading="lazy"><span><svg class="icon" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 4H4v5M15 4h5v5M4 15v5h5M20 15v5h-5"/></svg></span></a><figcaption>Link cable settings</figcaption></figure></div>
+<div class="phone-shots"><figure><a class="photo" href="../screens/android-cable.png" aria-label="Enlarge image. Link cable settings"><img src="../screens/android-cable.png" alt="Link cable settings" width="720" height="1600" loading="lazy"><span><svg class="icon" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 4H4v5M15 4h5v5M4 15v5h5M20 15v5h-5"/></svg></span></a><figcaption>Link cable settings</figcaption></figure></div>
 <h2 id="four-player-adapter">Four Player Adapter<a class="permalink" href="#four-player-adapter" aria-label="Link to Four Player Adapter">#</a></h2>
 <p>Each player needs a copy of a game that supports the
 <a href="../dmg07/">Four Player Adapter</a>. You can play with up to three other
@@ -383,7 +441,7 @@ Use a trusted network. The room has no password or encryption.</p>
 player must resume. Tap the message to open your menu. The roster shows
 who paused. Use <strong>Leave room</strong> to disconnect. The host can tap <strong>Close
 room</strong> to end the session for everyone. Use in-game saves while connected.</p>
-<div class="phone-shots"><figure><a class="photo" href="../screens/android-room.png" aria-label="Enlarge image. Four Player Adapter lobby"><img src="../screens/android-room.png" alt="Four Player Adapter lobby" width="1080" height="2400" loading="lazy"><span><svg class="icon" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 4H4v5M15 4h5v5M4 15v5h5M20 15v5h-5"/></svg></span></a><figcaption>Four Player Adapter lobby</figcaption></figure></div>
+<div class="phone-shots"><figure><a class="photo" href="../screens/android-room.png" aria-label="Enlarge image. Four Player Adapter lobby"><img src="../screens/android-room.png" alt="Four Player Adapter lobby" width="720" height="1600" loading="lazy"><span><svg class="icon" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 4H4v5M15 4h5v5M4 15v5h5M20 15v5h-5"/></svg></span></a><figcaption>Four Player Adapter lobby</figcaption></figure></div>
 <h2 id="mobile-adapter-gb">Mobile Adapter GB<a class="permalink" href="#mobile-adapter-gb" aria-label="Link to Mobile Adapter GB">#</a></h2>
 <p><a href="../technical/#mobile-adapter-gb">Original hardware and REON projects</a></p>
 <p>Open <strong>Settings → Peripherals → Serial device → Mobile Adapter GB</strong>.
@@ -396,6 +454,9 @@ initializes the adapter. Choose <strong>None</strong> to use save states again.<
 the community and bug tracker, and offline licenses. Search <strong>Licenses and
 credits</strong> by package or license name. <strong>Android libraries</strong> lists the app’s
 Android dependencies.</p>
+<p><strong>Copy troubleshooting info…</strong> shows the app and core versions, Android
+architecture and API level, renderer and emulated model. Tap <strong>Copy</strong> to
+put that text on the clipboard. <strong>Report a problem</strong> opens GitHub.</p>
         <div class="source"><a class="arrow" href="https://github.com/vulcandth/vibeEmu/blob/main/docs/ANDROID.md">Page source <svg class="icon" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12h14m-6-6 6 6-6 6"/></svg></a><a href="#top">Back to top ↑</a></div>
       </article>
     </div>

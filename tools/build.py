@@ -19,6 +19,7 @@ GUIDES = {
     "android": ("Playing on Android", "ANDROID", "Add games to your Android library, customize touch controls and move saves between devices."),
     "debugger": ("Debugger", "DEBUGGER", "Debug Game Boy code with breakpoints, watchpoints, the Event Viewer, the profiler and graphics and sound inspectors."),
     "saves": ("Save states", "SAVE_STATES", "Quick save, load and undo on desktop and Android. Learn how save states differ from battery saves."),
+    "cheats": ("Cheat codes", "CHEATS", "Game Genie and GameShark formats, supported memory banks and automatic shutoff after a set number of frames."),
     "libretro": ("RetroArch", "LIBRETRO", "Build and install the vibeEmu core for RetroArch. Set up controllers, startup firmware, borders and saves."),
     "dmg07": ("Four Player Adapter", "DMG07", "Connect up to four Game Boys. See the DMG-07 protocol, clock measurements and limits."),
     "technical": ("Desktop reference", "DESKTOP", "Look up hardware models, keyboard shortcuts, link cable settings, file locations and the Rust API."),
@@ -41,6 +42,8 @@ def link(url):
         dest = path.removeprefix("../")
         if dest == "examples/cloudrise/":
             return "../get/#cloudrise"
+        if dest in ("examples/cloudrise/Cloudrise.gb", "examples/cloudrise/Cloudrise.sym"):
+            return "../" + dest.removeprefix("examples/")
         kind = "tree" if dest.endswith("/") else "blob"
         return f"{REPO}/{kind}/main/{dest}{sep}{anchor}"
     return url

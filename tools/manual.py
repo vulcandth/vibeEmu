@@ -82,6 +82,7 @@ def check(repo, documents):
         "watchpoints", "event-viewer", "timing-intervals", "video-memory", "sound-viewer",
         "command-line", "state-file-format", "troubleshooting", "technical-terms",
         "android-sessions", "update-a-rom-and-its-save", "touch-controls", "add-or-remove-buttons",
+        "back-up-an-android-library", "cheat-codes",
     }
     assert required <= manual.ids, sorted(required - manual.ids)
     ui = (repo / "crates/vibe-emu-ui/src/main.rs").read_text(encoding="utf-8")

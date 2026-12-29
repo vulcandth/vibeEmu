@@ -39,13 +39,15 @@
             <p class="empty" role="status" hidden>No matching topics</p>
             <ul class="topics"><li class="level-2"><a href="#install">Install</a></li>
 <li class="level-2"><a href="#controls">Controls</a></li>
+<li class="level-2"><a href="#fast-forward-sound">Fast-forward sound</a></li>
 <li class="level-2"><a href="#core-options">Core options</a></li>
 <li class="level-2"><a href="#saves">Saves</a></li>
+<li class="level-2"><a href="#cheat-codes">Cheat codes</a></li>
 <li class="level-2"><a href="#achievements-and-other-devices">Achievements and other devices</a></li>
 <li class="level-2"><a href="#build-from-source">Build from source</a></li>
 </ul>
           </nav>
-          <nav aria-label="Related documentation"><ul><li><a href="../start/">Getting started</a></li><li><a href="../manual/">Technical manual</a></li><li><a href="../guide/">Desktop help</a></li><li><a href="../android/">Playing on Android</a></li><li><a href="../debugger/">Debugger</a></li><li><a href="../saves/">Save states</a></li><li><a href="../dmg07/">Four Player Adapter</a></li><li><a href="../technical/">Desktop reference</a></li></ul></nav>
+          <nav aria-label="Related documentation"><ul><li><a href="../start/">Getting started</a></li><li><a href="../manual/">Technical manual</a></li><li><a href="../guide/">Desktop help</a></li><li><a href="../android/">Playing on Android</a></li><li><a href="../debugger/">Debugger</a></li><li><a href="../saves/">Save states</a></li><li><a href="../cheats/">Cheat codes</a></li><li><a href="../dmg07/">Four Player Adapter</a></li><li><a href="../technical/">Desktop reference</a></li></ul></nav>
         </details>
       </aside>
       <article class="text article-libretro">
@@ -94,6 +96,11 @@ See <a href="https://docs.libretro.com/guides/download-cores/">Installing cores<
 Change button assignments under <strong>Quick Menu → Controls</strong>.
 For a Super Game Boy game with multiplayer support, assign controllers to ports 1 through 4.
 These ports share one console and one picture.</p>
+<h2 id="fast-forward-sound">Fast-forward sound<a class="permalink" href="#fast-forward-sound" aria-label="Link to Fast-forward sound">#</a></h2>
+<p>RetroArch controls audio timing. In <strong>Settings → Audio</strong>, turn on
+<strong>Fast-Forward Audio Speedup</strong> to raise the pitch with the game or
+<strong>Fast-Forward Audio Mute</strong> for silence. The <a href="https://github.com/libretro/RetroArch/blob/master/settings/settings_def_audio_state.h#L27-L36">RetroArch audio settings</a>
+apply to the core. The desktop player and Android app have separate settings.</p>
 <h2 id="core-options">Core options<a class="permalink" href="#core-options" aria-label="Link to Core options">#</a></h2>
 <p>Change settings in <strong>Quick Menu → Core Options</strong>.
 Close and reopen the game to apply them.</p>
@@ -129,6 +136,13 @@ Look in <strong>Settings → Directory</strong> for the save folders.
 Back up the battery save before you load an earlier state.
 A state includes the cartridge RAM and clock at the time of capture.
 Use the same game, model and startup firmware to restore it.</p>
+<h2 id="cheat-codes">Cheat codes<a class="permalink" href="#cheat-codes" aria-label="Link to Cheat codes">#</a></h2>
+<p>In RetroArch, open <strong>Quick Menu → Cheats</strong>. Add a cheat and set
+<strong>Handler</strong> to <strong>Emulator</strong>. Enter a
+<a href="https://github.com/vulcandth/vibeEmu/blob/main/docs/CHEATS.md">Game Genie or GameShark code</a>.
+Join codes with <code>+</code> to apply them as a group. Turn on the entry and select
+<strong>Apply Changes</strong>. RetroArch manages the list and its own achievement rules.</p>
+<p><a href="https://docs.libretro.com/guides/cheat-codes/">RetroArch cheat options</a></p>
 <h2 id="achievements-and-other-devices">Achievements and other devices<a class="permalink" href="#achievements-and-other-devices" aria-label="Link to Achievements and other devices">#</a></h2>
 <p>RetroArch handles sign-in, game identification and achievements.
 The core supplies a <a href="https://github.com/RetroAchievements/rcheevos/blob/v12.5.0/src/rcheevos/consoleinfo.c">Game Boy memory map</a>

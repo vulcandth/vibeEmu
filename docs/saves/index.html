@@ -45,7 +45,7 @@
 <li class="level-2"><a href="#screenshots">Screenshots</a></li>
 </ul>
           </nav>
-          <nav aria-label="Related documentation"><ul><li><a href="../start/">Getting started</a></li><li><a href="../manual/">Technical manual</a></li><li><a href="../guide/">Desktop help</a></li><li><a href="../android/">Playing on Android</a></li><li><a href="../debugger/">Debugger</a></li><li><a href="../libretro/">RetroArch</a></li><li><a href="../dmg07/">Four Player Adapter</a></li><li><a href="../technical/">Desktop reference</a></li></ul></nav>
+          <nav aria-label="Related documentation"><ul><li><a href="../start/">Getting started</a></li><li><a href="../manual/">Technical manual</a></li><li><a href="../guide/">Desktop help</a></li><li><a href="../android/">Playing on Android</a></li><li><a href="../debugger/">Debugger</a></li><li><a href="../cheats/">Cheat codes</a></li><li><a href="../libretro/">RetroArch</a></li><li><a href="../dmg07/">Four Player Adapter</a></li><li><a href="../technical/">Desktop reference</a></li></ul></nav>
         </details>
       </aside>
       <article class="text article-saves">
@@ -58,7 +58,7 @@ The next battery save writes that restored RAM to the current <code>.sav</code> 
 Back up the file first if you want to keep later in-game progress. Time
 spent on disk adds nothing to the clock in a save state.</p>
 <h2 id="save-load-and-undo">Save, load and undo<a class="permalink" href="#save-load-and-undo" aria-label="Link to Save, load and undo">#</a></h2>
-<p>On desktop, open <strong>States → Save states</strong> in either workspace. On Android,
+<p>On desktop, open <strong>States → Save States</strong> in either workspace. On Android,
 open <strong>Pause → Save states</strong>. Disconnect any serial accessory first, including
 the printer. End any pending connection or listener. Each side of
 a link can still use its own in-game battery save. A disconnected port
@@ -106,8 +106,9 @@ instance, even if two instances use the same ROM.</p>
 <p>A load requires the same ROM, hardware revision, boot image and SGB mode.
 States exclude ROM images, file paths, external devices, host audio queues
 and debugger settings. Both apps show the hardware and capture time.
-Desktop gives the elapsed LCD dots. <a href="../android/">Android</a> converts them
-to elapsed emulation time and shows a preview for each compatible state.
+Both show the captured frame for compatible slots. On desktop, hover
+over a preview to see it at full size. The date uses local time when
+available. <a href="../android/">Android</a> also gives elapsed emulation time.
 Both browsers check a state before offering Load. If the revision
 differs, the slot names the hardware it needs. Switch to that revision
 and reload the game to try again. An unavailable slot is still occupied.
@@ -159,9 +160,9 @@ export. See <a href="https://github.com/vulcandth/vibeEmu/blob/main/crates/vibe-
 <a href="https://github.com/vulcandth/vibeEmu/blob/main/crates/vibe-emu-core/src/state_store.rs">slot storage</a> for the Rust API.</p>
 <h2 id="screenshots">Screenshots<a class="permalink" href="#screenshots" aria-label="Link to Screenshots">#</a></h2>
 <p><a class="photo" href="../screens/save-states.png" aria-label="Enlarge image. Desktop slot browser with a Quick save and an empty Recovery slot"><img src="../screens/save-states.png" alt="Desktop slot browser with a Quick save and an empty Recovery slot" width="584" height="510" loading="lazy"><span><svg class="icon" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 4H4v5M15 4h5v5M4 15v5h5M20 15v5h-5"/></svg></span></a></p>
-<p><a class="photo" href="../screens/save-states-android-menu.png" aria-label="Enlarge image. Android pause menu with quick actions"><img src="../screens/save-states-android-menu.png" alt="Android pause menu with quick actions" width="1080" height="2400" loading="lazy"><span><svg class="icon" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 4H4v5M15 4h5v5M4 15v5h5M20 15v5h-5"/></svg></span></a></p>
+<p><a class="photo" href="../screens/save-states-android-menu.png" aria-label="Enlarge image. Android pause menu with quick actions"><img src="../screens/save-states-android-menu.png" alt="Android pause menu with quick actions" width="720" height="1600" loading="lazy"><span><svg class="icon" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 4H4v5M15 4h5v5M4 15v5h5M20 15v5h-5"/></svg></span></a></p>
 <p><a class="photo" href="../screens/save-states-android.png" aria-label="Enlarge image. Android save slots showing a Cloudrise preview"><img src="../screens/save-states-android.png" alt="Android save slots showing a Cloudrise preview" width="1080" height="2400" loading="lazy"><span><svg class="icon" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 4H4v5M15 4h5v5M4 15v5h5M20 15v5h-5"/></svg></span></a></p>
-<p><a class="photo" href="../screens/save-states-android-resume.png" aria-label="Enlarge image. Choose a manual save state in Android Game details"><img src="../screens/save-states-android-resume.png" alt="Choose a manual save state in Android Game details" width="1080" height="2400" loading="lazy"><span><svg class="icon" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 4H4v5M15 4h5v5M4 15v5h5M20 15v5h-5"/></svg></span></a></p>
+<p><a class="photo" href="../screens/save-states-android-resume.png" aria-label="Enlarge image. Choose a manual save state in Android Game details"><img src="../screens/save-states-android-resume.png" alt="Choose a manual save state in Android Game details" width="720" height="1600" loading="lazy"><span><svg class="icon" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 4H4v5M15 4h5v5M4 15v5h5M20 15v5h-5"/></svg></span></a></p>
         <div class="source"><a class="arrow" href="https://github.com/vulcandth/vibeEmu/blob/main/docs/SAVE_STATES.md">Page source <svg class="icon" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12h14m-6-6 6 6-6 6"/></svg></a><a href="#top">Back to top ↑</a></div>
       </article>
     </div>

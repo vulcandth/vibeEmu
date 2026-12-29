@@ -103,8 +103,14 @@ def check_tour(documents):
     phone_shots = {name for name, _, _ in TOUR["Android"]}
     assert {"android-controls", "android-arrange", "android-unlink", "android-turbo"} <= phone_shots
     assert all(f"../screens/{name}.png" in guide.photos for name in phone_shots)
+    codes = documents["cheats/index.html"]
+    assert {"game-genie", "gameshark", "set-a-duration", "try-the-demo-rom"} <= codes.ids
+    assert "../cloudrise/Cloudrise.gb" in codes.links
+    assert {"cheats", "cheat-editor", "android-cheats", "android-cheat-editor"} <= {name for name, _, _ in TOUR["Cheats"]}
+    for page in ("technical", "android", "manual"):
+        assert "../cheats/" in documents[f"{page}/index.html"].links
     states = {name for name, _, _ in TOUR["Save states"]}
-    assert {"android-details", "save-states-android-resume", "android-in-game-save"} <= states
+    assert {"android-details", "save-states-android-resume", "android-in-game-save", "android-restore-progress"} <= states
     assert all(f"../screens/{name}.png" in guide.links for name in states if "android" in name)
     for page, cable, room in (("android", "android-cable", "android-room"), ("technical", "link-cable", "four-player")):
         doc = documents[f"{page}/index.html"]

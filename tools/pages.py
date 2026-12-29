@@ -6,7 +6,7 @@ REPO = "https://github.com/vulcandth/vibeEmu"
 WEB = "https://vulcandth.github.io/vibeEmu/"
 DISCORD = "https://discord.gg/nPUXg3PdcX"
 BUILD = REPO + "/blob/main/BUILD.md"
-PREVIEW_TAG = "app-v0.0.1-preview.5"
+PREVIEW_TAG = "app-v0.0.1-preview.6"
 PREVIEW_LABEL = "Preview " + PREVIEW_TAG.rsplit(".", 1)[1]
 PREVIEW = REPO + "/releases/tag/" + PREVIEW_TAG
 ARTIFACTS = REPO + "/releases/download/" + PREVIEW_TAG + "/"
@@ -94,6 +94,7 @@ TOUR = {
         ("android-details", "Resume", "Game details with Resume, Start from title screen and Load save state"),
         ("save-states-android-resume", "Load a state", "Choosing a Quick save by its picture and time on Android"),
         ("android-in-game-save", "Save files", "Export, import and restore an in-game save in Game details"),
+        ("android-restore-progress", "Restore", "Playthroughs and touch settings selected for restore on Android"),
     ],
     "Achievements": [
         ("achievements", "Desktop", "A sample set with unlocked achievements and progress counters"),
@@ -115,7 +116,7 @@ TOUR = {
         ("android-play", "Portrait", "Cloudrise above the direction pad and face buttons on Android"),
         ("android-held", "Multitouch", "Up, right, A and B pressed together in Cloudrise"),
         ("android-controls", "D-pad", "The highlighted corners show where a diagonal press begins"),
-        ("android-arrange", "Edit layout", "Fast-forward below the action buttons in the layout editor"),
+        ("android-arrange", "Layout", "Fast-forward below the action buttons in the layout editor"),
         ("android-unlink", "Move A", "A selected independently above B in the layout editor"),
         ("android-turbo", "Turbo A", "A second A button with turbo beside B and the snap grid visible"),
         ("android-palette", "Colors", "Previewing four sunset shades on the lighthouse and balloon in Cloudrise"),
@@ -128,6 +129,12 @@ TOUR = {
         ("android-cable", "Android", "Host, port and connection controls for link play on Android"),
         ("four-player", "Four players", "A desktop guest in the Four Player Adapter lobby with two open ports"),
         ("android-room", "Join a room", "Player numbers, pause status and the Leave room button on Android"),
+    ],
+    "Cheats": [
+        ("cheats", "Desktop", "A Game Genie code and a group of two codes in the desktop player"),
+        ("cheat-editor", "Code editor", "A Game Genie code with the original byte, replacement byte and address"),
+        ("android-cheats", "Android", "A timed cheat and an active pair of GameShark codes on Android"),
+        ("android-cheat-editor", "Duration", "Name, switch and duration for a code on Android"),
     ],
 }
 
@@ -160,7 +167,7 @@ NOTES = {
     ),
     "android-controls+android-arrange": (
         "Adjust the touch controls",
-        "Narrow the D-pad’s diagonal zones in Controls. Open Edit layout to put fast-forward within reach of your thumb.",
+        "Narrow the D-pad’s diagonal zones in Controls. Use Settings → Layout to move fast-forward within reach of your thumb.",
         "Set up the controls", "android/#set-up-your-controls",
     ),
     "android-unlink": (
@@ -230,7 +237,7 @@ NOTES = {
     ),
     "speed-menu": (
         "Playback speed",
-        "Set the speed for normal play and fast-forward separately. Hold Space to fast-forward.",
+        "Hold Space to fast-forward. Sound follows the game speed unless you turn on Mute during fast-forward in Audio.",
         "Speed controls", "guide/#playback-speed",
     ),
     "game-menu": (
@@ -372,6 +379,31 @@ NOTES = {
         "Transfer an in-game save",
         "Save in the game before exporting a .sav file. After you import a patched save, the game starts from its title screen.",
         "Update a game and its save", "android/#update-a-game-that-needs-a-save-patch",
+    ),
+    "android-restore-progress": (
+        "Restore an Android backup",
+        "Choose which playthroughs to restore. They appear as new entries in the library. Keep a separate copy of each ROM.",
+        "Back up a library", "manual/#back-up-an-android-library",
+    ),
+    "cheats": (
+        "Game Genie and GameShark",
+        "Open Emulation → Cheats to add a code. The desktop player keeps a separate list for each ROM.",
+        "Try a code in the demo", "cheats/#try-the-demo-rom",
+    ),
+    "cheat-editor": (
+        "Check a replacement byte",
+        "A nine-digit Game Genie code changes a ROM read only if the original byte matches. The ROM file stays intact.",
+        "Game Genie formats", "cheats/#game-genie",
+    ),
+    "android-cheats": (
+        "Switch several codes together",
+        "In Pause → Cheats, enter one code per line in the same entry. Each Android playthrough has its own list.",
+        "Android controls", "android/#cheat-codes",
+    ),
+    "android-cheat-editor": (
+        "Turn off a code automatically",
+        "Set Duration to Once for a single frame, or enter a frame count. Pausing stops the countdown.",
+        "Duration and timing", "cheats/#set-a-duration",
     ),
     "achievements": (
         "RetroAchievements",
@@ -623,8 +655,8 @@ def get():
       </section>
       <section class="preview" id="preview">
         <h2>{PREVIEW_LABEL}</h2>
-        <p>On Android, use <a href="../android/#edit-the-layout">Edit&nbsp;layout</a> to move the screen and buttons or add turbo controls. Tap <a href="../saves/#android-startup">Resume</a> to continue where you left off.</p>
-        <p>Back up your saves before you install this test build.</p>
+        <p>Apply <a href="../cheats/">Game Genie or GameShark codes</a> for one frame or longer. Android adds <a href="../android/#back-up-a-library">library backups</a>. The touch editor is now in <a href="../android/#edit-the-layout">Settings → Layout</a>.</p>
+        <p>Before you update, copy your <code>.sav</code> files on desktop or <a href="../android/#keep-or-move-your-progress">export your saves on Android</a>.</p>
         <ul>{"".join(previews)}</ul>
         <div class="references">{arrow("../manual/#install-the-desktop-player", "Installation and updates")}{arrow(PREVIEW, "Release notes")}{arrow(ARTIFACTS + "SHA256SUMS.txt", "SHA-256 checksums")}</div>
       </section>
@@ -652,7 +684,8 @@ def get():
       </section>
       <section class="library" id="cloudrise">
         <h2>Demo ROM</h2>
-        <p>Cloudrise is an <a href="../cloudrise/LICENSE.txt">MIT-licensed</a> Game Boy demo. For the <a href="../debugger/">debugger walkthrough</a>, keep the ROM and its symbols in the same folder.</p>
+        <p>Cloudrise is an <a href="../cloudrise/LICENSE.txt">MIT-licensed</a> Game Boy game. Press <strong>Start</strong> to deliver mail or <strong>B</strong> for free flight.</p>
+        <p>For the <a href="../debugger/">debugger walkthrough</a>, keep the ROM and symbols in the same folder.</p>
         <div class="actions">
           <a class="arrow" href="../cloudrise/Cloudrise.gb" download>{icon("save")} Cloudrise.gb</a>
           <a href="../cloudrise/Cloudrise.sym" download>Symbols</a>
@@ -691,7 +724,7 @@ def rom_hacking():
         <li>Save <a href="../cloudrise/Cloudrise.gb" download>Cloudrise.gb</a> and <a href="../cloudrise/Cloudrise.sym" download>Cloudrise.sym</a> in the same folder. Open the ROM in vibeEmu. The debugger uses the symbols to show the names from the <a href="{REPO}/tree/main/examples/cloudrise">RGBDS source</a>.</li>
         <li>Wait for the balloon to appear. Leave the controls alone for now. Choose <strong>View → Develop</strong>, then <strong>Tools → Watchpoints</strong>.</li>
         <li>Enter <code>wX</code> or <code>$C0A3</code>, select <strong>Write</strong> and leave <strong>Value</strong> empty. Press <strong>Enter</strong> to add the rule.</li>
-        <li>Return to the game preview. If the game is paused, press <strong>F9</strong> to run. Press <strong>Right</strong> once. The debugger stops at the first write to the balloon’s X coordinate.</li>
+        <li>Return to the game preview. If the game is paused, press <strong>F9</strong> or <strong>Command+P</strong> on macOS to run. Press <strong>Right</strong> once. The debugger stops at the first write to the balloon’s X coordinate.</li>
       </ol>
       <p>In the instruction listing, look for <code>!</code> beside <code>inc [hl]</code> at <code>00:0267</code>. This is the instruction that wrote to <code>wX</code>. The <code>&gt;</code> marker shows where execution will continue.</p>
       <div class="probe" aria-label="Cloudrise balloon position">

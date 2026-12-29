@@ -8,6 +8,7 @@ A **save state** also captures the CPU, memory, display, sound and other devices
 | `.sav` | Continue from the game's save command or transfer progress to another emulator. |
 | `.vstate` | Resume the same machine in vibeEmu or transfer a state between the two players. |
 | `.rtc` | Import clock data from a separate clock file when the battery save has no clock data. |
+| Android backup ZIP | Restore selected playthroughs, prints and touch settings in the Android library. |
 
 ### Transfer a battery save
 
@@ -17,13 +18,31 @@ Keep a copy of the destination save before you replace it.
 **Desktop**
 
 1. Save in the game.
-2. Close the game on both devices.
-3. Copy the `.sav` file to the folder of the destination ROM.
-4. Give the file the same base name as the ROM.
-5. Start the game.
+2. Select **File → Export In-Game Save (.sav)…**.
+3. Save a copy under a different name.
+4. Open the matching ROM on the destination device.
+5. Disconnect any serial device.
+6. Select **File → Import In-Game Save (.sav)…** and choose the copy.
+7. Confirm the restart. Use the game's Continue command.
 
-For `adventure.gbc`, use `adventure.sav`.
-A separate clock file uses `adventure.rtc`.
+To reverse an import, select **File → Restore Previous Save…**.
+
+The player keeps the active save beside the ROM.
+For example, `adventure.gbc` uses `adventure.sav`.
+The player writes changes during play and before it closes the game.
+
+Each window keeps its own copy in memory.
+If two windows use the same file, the last save replaces the file.
+Use separate ROM folders to keep both players' progress.
+Close the game before you run a save patcher.
+
+If the player cannot write the file, **Unsaved** appears in the status bar.
+The player tries again while you play.
+If the last write fails on close, choose **Retry** or **Save As…**.
+Select **Cancel** to keep the game open.
+
+If an import stops early, keep the file that ends in `.sav.vibeemu-pending`.
+It contains the save from before the import.
 
 **Android**
 
@@ -46,6 +65,28 @@ An import ends the automatic session and backs up the previous in-game save.
 Use **Restore previous save** to recover that file.
 The app checks the file size and format. Only the game can verify your progress.
 Games without a battery hide these controls unless you have an existing save or backup.
+
+### Back up an Android library
+
+1. Open **⋮ → Back up progress…** beside the **Library** heading.
+2. Save the ZIP outside the app.
+3. Keep a separate copy of each ROM, including the exact version of each patched game.
+
+The backup contains in-game saves, previous saves, clocks, manual states, sessions, box art, prints and touch layouts.
+Keep it private.
+It excludes ROMs, boot ROMs, cheat lists, account data and network settings.
+
+#### Restore a backup
+
+1. Open **⋮ → Restore progress…** in the library.
+2. Select the ZIP.
+3. Tap **Locate** for each missing ROM.
+4. Select the playthroughs and other items to restore.
+5. Review the list before you confirm.
+
+Restored games get new library entries. Existing games and saves stay in place.
+Restoring touch settings replaces the current layouts for both orientations.
+For a save patcher, [export the individual .sav file](#transfer-a-battery-save).
 
 ### Update a ROM and its save
 
@@ -103,7 +144,7 @@ The next battery write can replace later progress.
 [Copy the battery save](#transfer-a-battery-save) first.
 
 Disconnect serial accessories and stop pending connections.
-On desktop, select **States → Save states**.
+On desktop, select **States → Save States**.
 On Android, tap **Pause → Save states**.
 
 **Quick save** (F5)

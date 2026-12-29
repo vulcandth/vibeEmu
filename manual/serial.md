@@ -27,7 +27,8 @@ The first client to connect takes the available place.
 7. Select the multiplayer mode in each game.
 
 The default TCP port is 5000.
-For two players on the same computer, use `127.0.0.1` and separate battery files.
+For two players on the same computer, use `127.0.0.1`.
+To keep both saves, use a separate ROM folder for each player.
 For different devices, use the network address of the listener.
 
 **Partner paused** means the other player must resume.
@@ -84,7 +85,8 @@ On Android, open **Print gallery** and turn on **Game Boy Printer**.
 2. Wait until the game finishes printing.
 3. Open **Print gallery** to view the picture.
 
-In the [demo ROM](../get/#cloudrise), press **A** to print a postcard.
+In the [demo ROM](../get/#cloudrise), press **B** on the title screen for free flight.
+Press **A** to print the view. After the last route, press **A** to print your score.
 
 The printer produces a 160-pixel-wide image.
 It joins adjoining parts if the game leaves no gap.
@@ -97,7 +99,7 @@ A print can grow as the game sends more data.
 
 ### Print gallery
 
-On desktop, select **Tools → Print gallery** or click **Printer** in the status bar.
+On desktop, select **Tools → Print Gallery** or click **Printer** in the status bar.
 On Android, open the gallery from the library or the pause menu.
 The gallery stays available without a game.
 

@@ -43,6 +43,7 @@
 <li class="level-2"><a href="#hardware-and-boot-roms">Hardware and boot ROMs</a></li>
 <li class="level-2"><a href="#moving-saves-between-emulators">Moving saves between emulators</a></li>
 <li class="level-2"><a href="#headless-runs">Headless runs</a></li>
+<li class="level-2"><a href="#cheat-codes">Cheat codes</a></li>
 <li class="level-2"><a href="#retroachievements">RetroAchievements</a></li>
 <li class="level-2"><a href="#game-boy-printer">Game Boy Printer</a></li>
 <li class="level-2"><a href="#network-link-cable">Network link cable</a></li>
@@ -57,13 +58,14 @@
 <li class="level-2"><a href="#testing-and-accuracy">Testing and accuracy</a></li>
 </ul>
           </nav>
-          <nav aria-label="Related documentation"><ul><li><a href="../start/">Getting started</a></li><li><a href="../manual/">Technical manual</a></li><li><a href="../guide/">Desktop help</a></li><li><a href="../android/">Playing on Android</a></li><li><a href="../debugger/">Debugger</a></li><li><a href="../saves/">Save states</a></li><li><a href="../libretro/">RetroArch</a></li><li><a href="../dmg07/">Four Player Adapter</a></li></ul></nav>
+          <nav aria-label="Related documentation"><ul><li><a href="../start/">Getting started</a></li><li><a href="../manual/">Technical manual</a></li><li><a href="../guide/">Desktop help</a></li><li><a href="../android/">Playing on Android</a></li><li><a href="../debugger/">Debugger</a></li><li><a href="../saves/">Save states</a></li><li><a href="../cheats/">Cheat codes</a></li><li><a href="../libretro/">RetroArch</a></li><li><a href="../dmg07/">Four Player Adapter</a></li></ul></nav>
         </details>
       </aside>
       <article class="text article-technical">
         <h1>Desktop reference</h1>
         <p><a href="../guide/">Player guide</a> · <a href="../debugger/">Debugger walkthrough</a> · <a href="../saves/">Save states</a> · <a href="https://github.com/vulcandth/vibeEmu/blob/main/BUILD.md">Build instructions</a></p>
-<p>Open a <code>.gb</code> or <code>.gbc</code> file in <strong>File → Open ROM</strong> or drop it onto the player.
+<p>Choose <strong>File → Open ROM</strong> or drop a <code>.gb</code> or <code>.gbc</code> file onto the player
+or the detached <strong>Game Preview</strong> window.
 Add <code>--debug</code> to the launch command to pause before the first instruction.
 Use <code>cargo run --release -p vibe-emu-ui -- --help</code> for the full list of options.</p>
 <h2 id="install-or-run-from-a-folder">Install or run from a folder<a class="permalink" href="#install-or-run-from-a-folder" aria-label="Link to Install or run from a folder">#</a></h2>
@@ -101,7 +103,7 @@ use the same <a href="#configuration-logs-and-crash-reports">settings</a> and ga
 To remove an installation, use <strong>Installed apps</strong> in Windows, move the
 app to the Trash on macOS, or remove the <code>vibeemu</code> package on Linux.</p>
 <h2 id="check-for-updates">Check for updates<a class="permalink" href="#check-for-updates" aria-label="Link to Check for updates">#</a></h2>
-<p>Select <strong>Help → Check for updates</strong> on Windows or Linux. On macOS,
+<p>Select <strong>Help → Check for Updates</strong> on Windows or Linux. On macOS,
 select <strong>vibeEmu → Check for Updates</strong>. The player requests the public
 GitHub release list only when you run this command. It sends no ROM or
 account data.</p>
@@ -142,11 +144,15 @@ leave your settings, battery saves and save states in place.</p>
 </tr>
 <tr>
 <td>Escape</td>
-<td>Close a menu, leave fullscreen or Picture only, or open the game menu</td>
+<td>Close a menu, leave fullscreen or Picture Only, or open the game menu</td>
 </tr>
 <tr>
 <td>Ctrl/Cmd+O, Ctrl/Cmd+Shift+R</td>
-<td>Open ROM, reload ROM</td>
+<td>Open ROM, Reload ROM</td>
+</tr>
+<tr>
+<td>Ctrl/Cmd+W</td>
+<td>Close ROM. On macOS, close the front tool instead when it has focus.</td>
 </tr>
 <tr>
 <td>Ctrl/Cmd+1, Ctrl/Cmd+2</td>
@@ -154,7 +160,7 @@ leave your settings, battery saves and save states in place.</p>
 </tr>
 <tr>
 <td>Ctrl/Cmd+3</td>
-<td>Toggle Picture only in windowed Play</td>
+<td>Toggle Picture Only in windowed Play</td>
 </tr>
 <tr>
 <td>F10, Alt+first letter on Windows or Linux</td>
@@ -163,6 +169,10 @@ leave your settings, battery saves and save states in place.</p>
 <tr>
 <td>Ctrl/Cmd+Comma</td>
 <td>Settings</td>
+</tr>
+<tr>
+<td>Ctrl/Cmd+K</td>
+<td>Cheats</td>
 </tr>
 <tr>
 <td>F1 on Windows or Linux, Cmd+Shift+/ on macOS</td>
@@ -177,8 +187,12 @@ leave your settings, battery saves and save states in place.</p>
 <td>Toggle the breakpoint at the cursor, edit its condition</td>
 </tr>
 <tr>
-<td>F9, F7, F3, F8 in the debugger</td>
-<td>Run or pause, step into, step over, step out</td>
+<td>F9 on Windows or Linux, Cmd+P on macOS</td>
+<td>Run or pause</td>
+</tr>
+<tr>
+<td>F7, F3, F8 in the debugger</td>
+<td>Step Into, Step Over, Step Out</td>
 </tr>
 <tr>
 <td>Shift+F7, F4, Shift+F4 in the debugger</td>
@@ -190,7 +204,7 @@ leave your settings, battery saves and save states in place.</p>
 </tr>
 <tr>
 <td>F5, Shift+F5, Ctrl/Cmd+F5</td>
-<td>Quick save, quick load, undo load</td>
+<td>Quick Save, Quick Load, Undo Load</td>
 </tr>
 <tr>
 <td>F12</td>
@@ -202,18 +216,36 @@ leave your settings, battery saves and save states in place.</p>
 </tr>
 </tbody>
 </table></div>
-<p>Change gameplay keys and review shortcuts in <strong>Settings → Controls</strong>.
+<p>On macOS, use <strong>Edit</strong> to copy selected text from About, Help and error
+messages. Cut and Paste work in text fields. Use <strong>Cmd+Q</strong> to quit.</p>
+<p>Choose <strong>Emulation → Controls</strong> on Windows or Linux, or <strong>vibeEmu → Controls</strong>
+on macOS. This opens <strong>Settings → Controls</strong>. Select <strong>Keyboard</strong> to change
+gameplay keys and review shortcuts.
 Select a binding to assign a key, swap two keys or unbind it. Escape
 cancels the change. Escape can still be bound to Quit in an ordinary
 window. In fullscreen it returns to the window first.</p>
+<p>In <strong>Settings → Controls → Controller</strong>, press a button to see its name
+and highlight the matching actions. Select a <strong>Primary</strong> or <strong>Alternate</strong>
+binding, then press a button or move a stick to assign it. If the input
+is already in use, confirm the swap or move. <strong>Restore defaults</strong> affects
+only the selected tab.</p>
+<p>By default, the D-pad and left stick move the player. The bottom and
+right face buttons act as A and B. Hold the right bumper or trigger to
+fast-forward. The button names describe their position on the controller.</p>
+<p><a class="inspect" href="../screens/controls.png">Keyboard assignments</a> · <a class="inspect" href="../screens/controller.png">Controller test</a></p>
 <p>Fast-forward defaults to 2×. Set a limit up to 10× or choose <strong>Unlimited</strong>
 in <strong>Settings → General</strong>. Hold Space to use it and release to restore
 the normal speed. The FPS counter measures emulated frames, including
-frames between screen updates. At altered speeds the app mutes output
-while audio emulation continues.</p>
+frames between screen updates.</p>
+<p>Sound speeds up with the game. At 2×, the pitch rises by one octave.
+Select <strong>Settings → Audio → Mute during fast-forward</strong> to silence output
+above 100%, including <strong>Unlimited</strong>. Speeds below 100% are silent.</p>
+<p>In <strong>Settings → Audio → Device</strong>, select <strong>System default</strong> to follow
+the computer’s audio output. If you select a specific device and unplug
+it, vibeEmu tries the default output until that device returns.</p>
 <p>F12 saves the game at its original resolution, including a visible
 Super Game Boy border. Scaling, filters and menus stay out of the PNG.
-Click <strong>Screenshot saved</strong> in the status bar to copy the path. Open
+Click <strong>Screenshot saved</strong> (<strong>Saved</strong> in a small window) to copy the path. Open
 <strong>Settings → Capture</strong> to see the last path or change the default
 <code>screenshots/</code> folder beside the ROM. <strong>Video &amp; Colors</strong> controls
 filtering, palettes and borders. For monochrome games, start with
@@ -274,8 +306,31 @@ the built-in animation and still honor configured files.</p>
 <p><strong>Reset</strong> restores the startup banks and cartridge controls. Battery RAM and
 the clock survive. With boot disabled, execution resumes at <code>$0100</code>.</p>
 <h2 id="moving-saves-between-emulators">Moving saves between emulators<a class="permalink" href="#moving-saves-between-emulators" aria-label="Link to Moving saves between emulators">#</a></h2>
-<p>Copy the <code>.sav</code> beside the matching ROM.
-vibeEmu replaces this one file atomically. MBC3/MBC30 timers (types <code>0x0F</code>
+<p>Use the game's Save command, then choose <strong>File → Export In-Game Save (.sav)…</strong>.
+Choose a different filename for the copy. Export works during link play.</p>
+<p>To use a patched save, open the matching ROM. Disconnect any serial device
+and choose <strong>File → Import In-Game Save (.sav)…</strong>. Confirm the restart,
+then use Continue in the game. <strong>File → Restore Previous Save…</strong> swaps
+back to the in-game save from before the import. A save has no ROM
+identifier. Only the game can verify its contents.</p>
+<p>The desktop player writes the <code>.sav</code> next to the ROM. It checks battery
+RAM every quarter second and saves after two matching readings of changed
+RAM. It also checks for unsaved changes before closing or replacing the
+game. Each write includes the cartridge clock if present.</p>
+<p>Two windows can start from the same <code>.sav</code>. Each has its own copy in
+memory. The last window to save replaces the whole file, even if another
+program edited it. An idle window does not overwrite the other player's
+progress when it closes. Use separate ROM folders to keep both saves.
+Close the game before you use an external save patcher.</p>
+<p>If a write fails, <strong>Unsaved</strong> appears in the status bar. The player keeps
+running and retries. If the <a class="inspect" href="../screens/save-error-compact.png">final write fails</a>, choose <strong>Retry</strong> or
+<strong>Save As…</strong> to write a copy elsewhere. <strong>Cancel</strong> keeps the game open.</p>
+<p>The file <code>.vibeemu-saves.lock</code> coordinates writes between windows. The
+operating system releases the lock when the writer exits. The last import
+backup ends in <code>.sav.vibeemu-backup</code>. If an interrupted import leaves
+<code>.sav.vibeemu-pending</code>, move it to a safe location before importing again.
+It contains the in-game save from before the import.</p>
+<p>MBC3/MBC30 timers (types <code>0x0F</code>
 and <code>0x10</code>) use the same <a href="https://bgb.bircd.org/rtcsave.html">48-byte clock footer</a>
 as BGB and SameBoy. Type <code>0x13</code> stores RAM only. A clock in <code>.sav</code> takes
 precedence over a separate <code>.rtc</code>. vibeEmu leaves any <code>.rtc</code> untouched.
@@ -289,6 +344,15 @@ state if you want to retain both.</p>
 <p>The default is 600 frames. <code>--seconds</code> takes precedence over <code>--frames</code> and
 rounds up to a whole frame. See <code>cargo run -p vibe-emu-ui -- --help</code> for all
 options.</p>
+<h2 id="cheat-codes">Cheat codes<a class="permalink" href="#cheat-codes" aria-label="Link to Cheat codes">#</a></h2>
+<p>Open a game and choose <strong>Emulation → Cheats → Add cheat…</strong>. Paste a Game
+Genie or GameShark code and select <strong>Save</strong>. Use <strong>Edit…</strong> to change a code
+or delete it. Copies of the same ROM share a list. A different revision or
+patch gets its own list.
+Use <strong>Duration</strong> to apply a code once or for a set number of frames.
+Timed codes are off when you reopen the game.</p>
+<p><a href="../cheats/">Code formats, examples and save precautions</a></p>
+<p><a class="photo" href="../screens/cheats.png" aria-label="Enlarge image. Game Genie and GameShark codes for the demo ROM"><img src="../screens/cheats.png" alt="Game Genie and GameShark codes for the demo ROM" width="420" height="308" loading="lazy"><span><svg class="icon" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 4H4v5M15 4h5v5M4 15v5h5M20 15v5h-5"/></svg></span></a></p>
 <h2 id="retroachievements">RetroAchievements<a class="permalink" href="#retroachievements" aria-label="Link to RetroAchievements">#</a></h2>
 <ol>
 <li>Open a game. To start at the first instruction, open it with <code>--debug</code>.</li>
@@ -337,7 +401,7 @@ are unavailable.</p>
 <li>Open <strong>Tools → Peripherals</strong> and choose <strong>Game Boy Printer</strong>.</li>
 <li>Use the print command in a compatible game. To try it with
    the <a href="../get/#cloudrise">demo ROM</a>, press <strong>A</strong>.</li>
-<li>Click <strong>Print saved</strong> in the status bar or open <strong>Tools → Print gallery</strong>.
+<li>Click <strong>Print saved</strong> in the status bar or open <strong>Tools → Print Gallery</strong>.
    Browse with the arrow keys, choose <strong>Favorite</strong> to collect a picture, or
    <strong>Export PNG</strong> to save it at its full 160-pixel width.</li>
 </ol>
@@ -360,10 +424,10 @@ player without a password.</p>
 <li>Open a compatible game on each device. On desktop choose <strong>Tools →
    Peripherals → Link Cable (Network)</strong>.</li>
 <li>Choose <strong>Listen</strong> on one device. The default TCP port is 5000.
-   Choose <strong>Copy IP address</strong> to copy its private IPv4 address.</li>
+   Choose <strong>Copy IP Address</strong> to copy its private IPv4 address.</li>
 <li>On the other device enter the listener’s local IP address and the same
    port, then choose <strong>Connect</strong>. Use <code>127.0.0.1</code> for two copies on the
-   same computer. Give each copy its own battery save.</li>
+   same computer. To keep both saves, use separate ROM folders.</li>
 <li>Resume both games and select their multiplayer modes. Either game can
    supply the serial clock, regardless of who chose Listen.</li>
 </ol>
@@ -387,7 +451,7 @@ room. The connection is unencrypted.</p>
 <li>Open the game on each device. Choose <strong>Tools → Peripherals →
    Four Player Adapter</strong>.</li>
 <li>On one device, choose <strong>Host room</strong>. The host is Player 1.
-   Choose <strong>Copy IP address</strong> and select the address on your shared
+   Choose <strong>Copy IP Address</strong> and select the address on your shared
    network. Give the other players that address and the TCP port
    (5001 by default).</li>
 <li>On each other device, enter the host address and port. Choose
@@ -459,6 +523,10 @@ reset. Disconnect it before saving or loading a state. The backend supports
 TCP, DNS over UDP, direct calls and relays. General UDP open and close
 commands are unavailable.</p>
 <h2 id="configuration-logs-and-crash-reports">Configuration, logs and crash reports<a class="permalink" href="#configuration-logs-and-crash-reports" aria-label="Link to Configuration, logs and crash reports">#</a></h2>
+<p>Open <strong>Help → Troubleshooting</strong> to check the app and core versions,
+operating system, processor architecture, renderer and active console.
+<strong>Copy troubleshooting info</strong> copies the preview. You can paste it into
+a <a href="https://github.com/vulcandth/vibeEmu/issues">bug report</a>.</p>
 <p>Desktop keeps <code>ui.toml</code>, key bindings and save states in the same profile.</p>
 <div class="table" role="region" aria-label="Reference table" tabindex="0"><table>
 <thead>
@@ -483,7 +551,7 @@ commands are unavailable.</p>
 </tbody>
 </table></div>
 <p>Linux honors <code>XDG_CONFIG_HOME</code> for configuration and <code>XDG_DATA_HOME</code>
-for <code>mobile.config</code> (default <code>~/.local/share/vibeemu</code>). On macOS, existing
+for <code>mobile.config</code> and <code>cheats/</code> (default <code>~/.local/share/vibeemu</code>). On macOS, existing
 profiles in the earlier Unix locations remain in use.</p>
 <p>Rust panics write timestamped text reports in <code>crashes/</code> beside <code>ui.toml</code>
 (<code>%APPDATA%\vibeemu\crashes</code> on Windows). If unavailable, check <code>vibeemu-crashes</code>

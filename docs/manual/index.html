@@ -46,6 +46,7 @@
 <li class="level-3"><a href="#touch-controls">Touch controls</a></li>
 <li class="level-3"><a href="#android-keyboard-and-gamepad">Android keyboard and gamepad</a></li>
 <li class="level-3"><a href="#pause-and-speed">Pause and speed</a></li>
+<li class="level-3"><a href="#cheat-codes">Cheat codes</a></li>
 <li class="level-3"><a href="#retroachievements">RetroAchievements</a></li>
 <li class="level-2"><a href="#hardware-and-startup">Hardware and startup</a></li>
 <li class="level-3"><a href="#models">Models</a></li>
@@ -59,6 +60,7 @@
 <li class="level-3"><a href="#screenshots">Screenshots</a></li>
 <li class="level-2"><a href="#save-files">Save files</a></li>
 <li class="level-3"><a href="#transfer-a-battery-save">Transfer a battery save</a></li>
+<li class="level-3"><a href="#back-up-an-android-library">Back up an Android library</a></li>
 <li class="level-3"><a href="#update-a-rom-and-its-save">Update a ROM and its save</a></li>
 <li class="level-3"><a href="#android-sessions">Android sessions</a></li>
 <li class="level-3"><a href="#cartridge-clocks">Cartridge clocks</a></li>
@@ -111,7 +113,7 @@
 <li class="level-2"><a href="#technical-terms">Technical terms</a></li>
 </ul>
           </nav>
-          <nav aria-label="Related documentation"><ul><li><a href="../start/">Getting started</a></li><li><a href="../guide/">Desktop help</a></li><li><a href="../android/">Playing on Android</a></li><li><a href="../debugger/">Debugger</a></li><li><a href="../saves/">Save states</a></li><li><a href="../libretro/">RetroArch</a></li><li><a href="../dmg07/">Four Player Adapter</a></li><li><a href="../technical/">Desktop reference</a></li></ul></nav>
+          <nav aria-label="Related documentation"><ul><li><a href="../start/">Getting started</a></li><li><a href="../guide/">Desktop help</a></li><li><a href="../android/">Playing on Android</a></li><li><a href="../debugger/">Debugger</a></li><li><a href="../saves/">Save states</a></li><li><a href="../cheats/">Cheat codes</a></li><li><a href="../libretro/">RetroArch</a></li><li><a href="../dmg07/">Four Player Adapter</a></li><li><a href="../technical/">Desktop reference</a></li></ul></nav>
         </details>
       </aside>
       <article class="text article-manual">
@@ -161,7 +163,7 @@ On Linux, use the package manager to remove <code>vibeemu</code>.</p>
 <h3 id="check-for-updates">Check for updates<a class="permalink" href="#check-for-updates" aria-label="Link to Check for updates">#</a></h3>
 <p><strong>Desktop</strong></p>
 <ol>
-<li>On Windows or Linux, select <strong>Help → Check for updates</strong>.
+<li>On Windows or Linux, select <strong>Help → Check for Updates</strong>.
    On macOS, select <strong>vibeEmu → Check for Updates</strong>.</li>
 <li>To see prereleases, select <strong>Include preview builds</strong>.</li>
 <li>Select <strong>View release</strong> to open the download page in your browser.</li>
@@ -239,7 +241,10 @@ Use <strong>Add game</strong> to keep two playthroughs of the same ROM.</p>
 </tbody>
 </table></div>
 <p><strong>Caution.</strong> <strong>Remove game</strong> deletes this copy and its saves.
-<a href="#transfer-a-battery-save">Export your progress</a> first.</p>
+<a href="#back-up-an-android-library">Back up your progress</a> first.</p>
+<p>To use a cover image, open <strong>Game details → Add box art…</strong>.
+Select a PNG, JPEG or WebP file up to 16 MiB and 8192 pixels per side.
+<strong>Remove box art</strong> restores the game preview. Your original image stays in place.</p>
 <p>Opening a changed ROM from a file manager creates a new entry.
 Use <strong>Replace ROM</strong> in <strong>Game details</strong> to keep the current in-game save.
 This ends the automatic session. Manual states stay with their ROM version.
@@ -287,6 +292,18 @@ Some games also require a <a href="#update-a-rom-and-its-save">save patch</a>.</
 <td>Ctrl+Shift+R</td>
 </tr>
 <tr>
+<td>Close the ROM</td>
+<td>Ctrl+W</td>
+</tr>
+<tr>
+<td>Run or pause</td>
+<td>F9 on Windows and Linux, Command+P on macOS</td>
+</tr>
+<tr>
+<td><a href="#cheat-codes">Cheat codes</a></td>
+<td>Ctrl+K</td>
+</tr>
+<tr>
 <td>Play / Develop</td>
 <td>Ctrl+1 / Ctrl+2</td>
 </tr>
@@ -312,7 +329,10 @@ Some games also require a <a href="#update-a-rom-and-its-save">save patch</a>.</
 </tr>
 </tbody>
 </table></div>
-<p>Select <strong>Settings → Controls</strong> to change a game key.
+<p>On macOS, <strong>Command+W</strong> closes a focused tool window first.
+In the player, it closes the game. Use <strong>Command+Q</strong> to quit.</p>
+<p>Open <strong>Emulation → Controls</strong> on Windows and Linux or <strong>vibeEmu → Controls</strong> on macOS.
+Select <strong>Keyboard</strong> to change a game key.
 Select the action and press the new key.
 If the key has another action, you can swap the two assignments.
 Select <strong>Unbind</strong> to remove an assignment.</p>
@@ -329,7 +349,7 @@ In landscape orientation, they sit on each side.
 To press A and B together, use two fingers. With the default spacing,
 you can also roll your thumb from B to A.</p>
 <p>Open <strong>Settings → Controls</strong> to set haptic feedback or adjust the D-pad.
-Tap <strong>Edit layout</strong> to change the buttons and game picture.</p>
+Open <strong>Settings → Layout</strong> to move the buttons or the game screen.</p>
 <h4 id="move-and-resize-buttons">Move and resize buttons</h4>
 <ol>
 <li>Drag a button or the game picture into position.</li>
@@ -341,7 +361,11 @@ Tap <strong>Edit layout</strong> to change the buttons and game picture.</p>
 </ol>
 <p>To reach fast-forward with your thumb, drag it down from the top of the screen.
 To put a button on the picture, select the picture and enable <strong>Allow buttons over screen</strong>.
-The pause button stays in place.</p>
+You can move Pause. It stays available in each layout.
+The game screen and Pause cannot join a group.</p>
+<p><strong>Integer scaling</strong> is on by default.
+Select <strong>Game screen</strong> to change it for both orientations.
+Resizing the game screen keeps this setting.</p>
 <div class="table" role="region" aria-label="Reference table" tabindex="0"><table>
 <thead>
 <tr>
@@ -373,12 +397,14 @@ The pause button stays in place.</p>
 </tbody>
 </table></div>
 <p>Hold a toolbar icon to see its name.
-Tap the control name to select a button that is hard to reach.
+Use <strong>Selected</strong> to choose a button that is hard to reach.
 With a keyboard, focus the button and press <strong>Shift</strong> and an arrow key to move it one step.</p>
 <h4 id="add-or-remove-buttons">Add or remove buttons</h4>
 <p>Tap <strong>+</strong> to add a button.
 To remove a button, select it and tap the trash icon.
-You can add it again later.</p>
+You can add it again later.
+To make a second A, B, Start or Select button, select the original.
+Tap <strong>⋮ → Duplicate</strong>.</p>
 <div class="table" role="region" aria-label="Reference table" tabindex="0"><table>
 <thead>
 <tr>
@@ -388,12 +414,24 @@ You can add it again later.</p>
 </thead>
 <tbody>
 <tr>
-<td>A, B, Start or Select</td>
-<td>Adds a second copy of the button.</td>
+<td>Turbo A or Turbo B</td>
+<td>Repeats the input at the selected rate.</td>
 </tr>
 <tr>
-<td>Turbo A or Turbo B</td>
-<td>Repeats the input while you hold the button.</td>
+<td>Slow down</td>
+<td>Halves the current speed. Tap to switch speeds or hold for a temporary change.</td>
+</tr>
+<tr>
+<td>Mute</td>
+<td>Turns sound off or on. The pause menu uses the same setting.</td>
+</tr>
+<tr>
+<td>Screenshot</td>
+<td>Opens the picture preview.</td>
+</tr>
+<tr>
+<td>Restart game</td>
+<td>Asks for confirmation before a restart.</td>
 </tr>
 <tr>
 <td>Quick save or Quick load</td>
@@ -402,10 +440,12 @@ You can add it again later.</p>
 </tbody>
 </table></div>
 <p>Select a turbo button and tap <strong>Turbo</strong> to set 2 to 15 presses per second of game time.
-With <strong>Tap to toggle</strong>, tap once to start and again to stop.
+With <strong>Hold for turbo</strong>, release the button to stop.
+With <strong>Tap to toggle turbo</strong>, tap once to start and again to stop.
 Pausing the game stops turbo.</p>
-<p>The player asks before it loads a state or overwrites an occupied slot.
-Disconnect links and serial accessories before you use these buttons.</p>
+<p>Fast-forward and Slow down cancel each other.
+The player asks before it loads a state or overwrites an occupied slot.
+Disconnect links and serial accessories before you use Quick save or Quick load.</p>
 <h4 id="adjust-diagonal-input">Adjust diagonal input</h4>
 <p>Each highlighted corner of the D-pad accepts two directions at once.
 The default angle is 45°. If you make diagonal moves by accident, try 20°.
@@ -464,8 +504,43 @@ You can set a limit up to 10× or select <strong>Unlimited</strong>.
 On Android, tap the fast-forward button to switch speeds or hold it for a short interval.</p>
 <p>The desktop status bar shows the target speed.
 Point to <strong>FPS</strong> to see the measured speed.
-The count includes emulated frames between screen updates.
-At altered speeds, the player mutes output while the sound hardware continues to run.</p>
+The count includes emulated frames between screen updates.</p>
+<p>Sound speeds up with the game. To turn it off above 100%, select <a href="#audio">Mute during fast-forward</a>.</p>
+<h3 id="cheat-codes">Cheat codes<a class="permalink" href="#cheat-codes" aria-label="Link to Cheat codes">#</a></h3>
+<p><strong>Caution.</strong> A game can save the effects of a code.
+<a href="#transfer-a-battery-save">Keep a copy of the in-game save</a> before you use codes.</p>
+<ol>
+<li>Open <strong>Emulation → Cheats</strong> on desktop or <strong>Pause → Cheats</strong> on Android.</li>
+<li>Select <strong>Add cheat</strong> or <strong>+</strong>.</li>
+<li>Enter a Game Genie or GameShark code.</li>
+<li>Select <strong>Duration</strong>.</li>
+<li>Select <strong>Save</strong>.</li>
+</ol>
+<div class="table" role="region" aria-label="Reference table" tabindex="0"><table>
+<thead>
+<tr>
+<th>Duration</th>
+<th>When the code stops</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Once (1 frame)</td>
+<td>At the next vertical blank. A GameShark code writes once.</td>
+</tr>
+<tr>
+<td>Set frame count</td>
+<td>After the specified number of frames, from 1 to 999,999.</td>
+</tr>
+<tr>
+<td>Until turned off</td>
+<td>When you switch it off. This is the default.</td>
+</tr>
+</tbody>
+</table></div>
+<p>Timed codes start off when you reopen the game.
+A desktop list belongs to the ROM. An Android list belongs to one playthrough.</p>
+<p><a href="../cheats/">Code formats, memory banks and examples</a> · <a href="../libretro/#cheat-codes">Cheats in RetroArch</a></p>
 <h3 id="retroachievements">RetroAchievements<a class="permalink" href="#retroachievements" aria-label="Link to RetroAchievements">#</a></h3>
 <p>The desktop and Android players support <a href="https://retroachievements.org/">RetroAchievements</a> in Casual mode.
 You can use save states, the debugger and fast-forward.
@@ -611,7 +686,7 @@ It keeps battery RAM and the cartridge clock.
 A reset ends a link session and starts a new printer roll.</p>
 <h2 id="picture-and-sound">Picture and sound<a class="permalink" href="#picture-and-sound" aria-label="Link to Picture and sound">#</a></h2>
 <h3 id="window-size">Window size<a class="permalink" href="#window-size" aria-label="Link to Window size">#</a></h3>
-<p>Use <strong>View → Window scale</strong> for a whole-number multiple of the original size.
+<p>Use <strong>View → Window Scale</strong> for a whole-number multiple of the original size.
 Use <strong>Fit to screen</strong> to fill the available space.
 <strong>Picture only</strong> removes the bars from a desktop Play window.
 Right-click the picture or press <strong>Escape</strong> to restore them.</p>
@@ -624,12 +699,19 @@ Enter a six-digit hexadecimal color or adjust red, green and blue.
 <strong>Blend middle shades</strong> calculates the two intermediate colors from the first and last shades.
 <strong>Apply</strong> stores the result under <strong>Custom</strong>.</p>
 <p>Android displays scanlines and the LCD grid at 3× or larger.
-Integer scaling uses whole pixels when there is sufficient space.
+On Android, <strong>Integer scaling</strong> uses whole pixels when there is sufficient space.
+Change it in <strong>Video &amp; Colors</strong> or <a href="#move-and-resize-buttons">edit the layout</a>.
 Color games and Super Game Boy games retain their own palettes.</p>
 <h3 id="audio">Audio<a class="permalink" href="#audio" aria-label="Link to Audio">#</a></h3>
-<p>Use <strong>Settings → Audio</strong> to control output.
-For normal sound, set the speed to 100% and release fast-forward.
-To isolate one hardware channel on desktop, use the <a href="#sound-viewer">Sound Viewer</a>.</p>
+<p>On desktop, select an output device in <strong>Settings → Audio → Device</strong>.
+<strong>System default</strong> follows the computer's output setting.
+If you disconnect the selected device, the player tries the default output until the device returns.</p>
+<p>On desktop and Android, sound plays at the game speed above 100%.
+For example, at 2× the pitch rises by one octave.
+To turn off sound above 100%, select <strong>Settings → Audio → Mute during fast-forward</strong>.
+Speeds below 100% are silent.
+On Android, use <strong>Settings → Layout → + → Mute</strong> to add a sound button.</p>
+<p>To isolate one hardware channel on desktop, use the <a href="#sound-viewer">Sound Viewer</a>.</p>
 <h3 id="screenshots">Screenshots<a class="permalink" href="#screenshots" aria-label="Link to Screenshots">#</a></h3>
 <div class="table" role="region" aria-label="Reference table" tabindex="0"><table>
 <thead>
@@ -642,7 +724,7 @@ To isolate one hardware channel on desktop, use the <a href="#sound-viewer">Soun
 <tbody>
 <tr>
 <td>Desktop</td>
-<td><strong>Tools → Capture screenshot</strong> or <strong>F12</strong></td>
+<td><strong>Tools → Capture Screenshot</strong> or <strong>F12</strong></td>
 <td>A PNG at the original size. A visible border stays in the picture.</td>
 </tr>
 <tr>
@@ -682,6 +764,10 @@ A <strong>save state</strong> also captures the CPU, memory, display, sound and 
 <td><code>.rtc</code></td>
 <td>Import clock data from a separate clock file when the battery save has no clock data.</td>
 </tr>
+<tr>
+<td>Android backup ZIP</td>
+<td>Restore selected playthroughs, prints and touch settings in the Android library.</td>
+</tr>
 </tbody>
 </table></div>
 <h3 id="transfer-a-battery-save">Transfer a battery save<a class="permalink" href="#transfer-a-battery-save" aria-label="Link to Transfer a battery save">#</a></h3>
@@ -690,13 +776,27 @@ Keep a copy of the destination save before you replace it.</p>
 <p><strong>Desktop</strong></p>
 <ol>
 <li>Save in the game.</li>
-<li>Close the game on both devices.</li>
-<li>Copy the <code>.sav</code> file to the folder of the destination ROM.</li>
-<li>Give the file the same base name as the ROM.</li>
-<li>Start the game.</li>
+<li>Select <strong>File → Export In-Game Save (.sav)…</strong>.</li>
+<li>Save a copy under a different name.</li>
+<li>Open the matching ROM on the destination device.</li>
+<li>Disconnect any serial device.</li>
+<li>Select <strong>File → Import In-Game Save (.sav)…</strong> and choose the copy.</li>
+<li>Confirm the restart. Use the game's Continue command.</li>
 </ol>
-<p>For <code>adventure.gbc</code>, use <code>adventure.sav</code>.
-A separate clock file uses <code>adventure.rtc</code>.</p>
+<p>To reverse an import, select <strong>File → Restore Previous Save…</strong>.</p>
+<p>The player keeps the active save beside the ROM.
+For example, <code>adventure.gbc</code> uses <code>adventure.sav</code>.
+The player writes changes during play and before it closes the game.</p>
+<p>Each window keeps its own copy in memory.
+If two windows use the same file, the last save replaces the file.
+Use separate ROM folders to keep both players' progress.
+Close the game before you run a save patcher.</p>
+<p>If the player cannot write the file, <strong>Unsaved</strong> appears in the status bar.
+The player tries again while you play.
+If the last write fails on close, choose <strong>Retry</strong> or <strong>Save As…</strong>.
+Select <strong>Cancel</strong> to keep the game open.</p>
+<p>If an import stops early, keep the file that ends in <code>.sav.vibeemu-pending</code>.
+It contains the save from before the import.</p>
 <p><strong>Android</strong></p>
 <p>The exported <code>.sav</code> contains the data the game reads at startup.
 For example, you can save in a town and walk to a cave.
@@ -717,6 +817,26 @@ To include the cave, use the game's Save command there before you export.</p>
 Use <strong>Restore previous save</strong> to recover that file.
 The app checks the file size and format. Only the game can verify your progress.
 Games without a battery hide these controls unless you have an existing save or backup.</p>
+<h3 id="back-up-an-android-library">Back up an Android library<a class="permalink" href="#back-up-an-android-library" aria-label="Link to Back up an Android library">#</a></h3>
+<ol>
+<li>Open <strong>⋮ → Back up progress…</strong> beside the <strong>Library</strong> heading.</li>
+<li>Save the ZIP outside the app.</li>
+<li>Keep a separate copy of each ROM, including the exact version of each patched game.</li>
+</ol>
+<p>The backup contains in-game saves, previous saves, clocks, manual states, sessions, box art, prints and touch layouts.
+Keep it private.
+It excludes ROMs, boot ROMs, cheat lists, account data and network settings.</p>
+<h4 id="restore-a-backup">Restore a backup</h4>
+<ol>
+<li>Open <strong>⋮ → Restore progress…</strong> in the library.</li>
+<li>Select the ZIP.</li>
+<li>Tap <strong>Locate</strong> for each missing ROM.</li>
+<li>Select the playthroughs and other items to restore.</li>
+<li>Review the list before you confirm.</li>
+</ol>
+<p>Restored games get new library entries. Existing games and saves stay in place.
+Restoring touch settings replaces the current layouts for both orientations.
+For a save patcher, <a href="#transfer-a-battery-save">export the individual .sav file</a>.</p>
 <h3 id="update-a-rom-and-its-save">Update a ROM and its save<a class="permalink" href="#update-a-rom-and-its-save" aria-label="Link to Update a ROM and its save">#</a></h3>
 <p>Use these steps on Android if a ROM hack needs a save patch.
 Keep the original ROM and an unchanged copy of the exported save.</p>
@@ -778,7 +898,7 @@ The desktop player leaves the separate file intact.</p>
 The next battery write can replace later progress.
 <a href="#transfer-a-battery-save">Copy the battery save</a> first.</p>
 <p>Disconnect serial accessories and stop pending connections.
-On desktop, select <strong>States → Save states</strong>.
+On desktop, select <strong>States → Save States</strong>.
 On Android, tap <strong>Pause → Save states</strong>.</p>
 <dl>
 <dt><strong>Quick save</strong> (F5)</dt>
@@ -875,7 +995,8 @@ The first client to connect takes the available place.</p>
 <li>Select the multiplayer mode in each game.</li>
 </ol>
 <p>The default TCP port is 5000.
-For two players on the same computer, use <code>127.0.0.1</code> and separate battery files.
+For two players on the same computer, use <code>127.0.0.1</code>.
+To keep both saves, use a separate ROM folder for each player.
 For different devices, use the network address of the listener.</p>
 <p><strong>Partner paused</strong> means the other player must resume.
 To keep your game paused independently on desktop, press <strong>P</strong>.
@@ -949,7 +1070,8 @@ On Android, open <strong>Print gallery</strong> and turn on <strong>Game Boy Pri
 <li>Wait until the game finishes printing.</li>
 <li>Open <strong>Print gallery</strong> to view the picture.</li>
 </ol>
-<p>In the <a href="../get/#cloudrise">demo ROM</a>, press <strong>A</strong> to print a postcard.</p>
+<p>In the <a href="../get/#cloudrise">demo ROM</a>, press <strong>B</strong> on the title screen for free flight.
+Press <strong>A</strong> to print the view. After the last route, press <strong>A</strong> to print your score.</p>
 <p>The printer produces a 160-pixel-wide image.
 It joins adjoining parts if the game leaves no gap.
 The image excludes blank paper feeds. Density affects the gray levels.
@@ -958,7 +1080,7 @@ The motor timing is approximate.</p>
 A reset, game change or disconnection starts another roll.
 A print can grow as the game sends more data.</p>
 <h3 id="print-gallery">Print gallery<a class="permalink" href="#print-gallery" aria-label="Link to Print gallery">#</a></h3>
-<p>On desktop, select <strong>Tools → Print gallery</strong> or click <strong>Printer</strong> in the status bar.
+<p>On desktop, select <strong>Tools → Print Gallery</strong> or click <strong>Printer</strong> in the status bar.
 On Android, open the gallery from the library or the pause menu.
 The gallery stays available without a game.</p>
 <div class="table" role="region" aria-label="Reference table" tabindex="0"><table>
@@ -1063,7 +1185,7 @@ Opening an inspector lets the game continue.</p>
 Drag it onto a tab bar to change groups.
 Double-click a tab to maximize its panel.
 Right-click for layout commands, including <strong>Open in separate window</strong>.
-Use <strong>View → Develop panels</strong> to reopen a panel.</p>
+Use <strong>View → Develop Panels</strong> to reopen a panel.</p>
 <div class="table" role="region" aria-label="Reference table" tabindex="0"><table>
 <thead>
 <tr>
@@ -1090,16 +1212,18 @@ Use <strong>View → Develop panels</strong> to reopen a panel.</p>
 </tr>
 </tbody>
 </table></div>
-<p>Press <strong>F9</strong> to pause and update the instruction list.
+<p>Press <strong>F9</strong> on Windows or Linux or <strong>Command+P</strong> on macOS to pause and update the instruction list.
 After a step, breakpoint, watchpoint or recording, click the game picture to resume.
 This also works in a separate <strong>Game preview</strong> window.
-After a manual pause, press <strong>P</strong> or <strong>F9</strong>.
+After a manual pause, press <strong>P</strong> to resume.
 A locked CPU needs a reset or a jump.</p>
+<p>In <strong>Registers &amp; Stack</strong>, select <strong>Reset Counter</strong> to measure display dots from the current sample.
+Select <strong>Show Total</strong> to see the total again.</p>
 <h3 id="execution-commands">Execution commands<a class="permalink" href="#execution-commands" aria-label="Link to Execution commands">#</a></h3>
 <p>Select an instruction in Disassembly first for commands that use the cursor.
 Use <strong>Command</strong> in place of <strong>Ctrl</strong> on macOS.</p>
 <dl>
-<dt><strong>Run or pause</strong> (F9)</dt>
+<dt><strong>Run or pause</strong> (F9 on Windows and Linux, Command+P on macOS)</dt>
 <dd>Continues from the current PC or stops a run.</dd>
 <dt><strong>Run ignoring breaks</strong> (Shift+F9)</dt>
 <dd>Skips breakpoints, watchpoints and exceptions for this run.</dd>
@@ -1131,7 +1255,7 @@ It can stop at an interrupt vector before the first instruction there.
 <strong>Step over</strong> and <strong>Step out</strong> honor intermediate breakpoints and watchpoints.</p>
 <p><strong>Step out</strong> follows stack releases, <code>RET</code>, <code>RETI</code> and an immediate <code>POP HL</code> followed by <code>JP HL</code>.
 A stack change or a routine without a return can prevent a stop.
-Press <strong>F9</strong> to interrupt the run.</p>
+Press <strong>F9</strong> or, on macOS, <strong>Command+P</strong> to interrupt the run.</p>
 <h3 id="change-execution">Change execution<a class="permalink" href="#change-execution" aria-label="Link to Change execution">#</a></h3>
 <p><strong>Caution.</strong> These commands change the running machine without executing the intervening code.
 <a href="#save-states">Save a state</a> before you edit the machine.</p>
@@ -1716,7 +1840,7 @@ Interrupts and waits can increase the elapsed time.
 <a href="../debugger/#measure-a-routine">Follow a routine in the example recording</a>.</p>
 <h2 id="graphics-and-sound-inspectors">Graphics and sound inspectors<a class="permalink" href="#graphics-and-sound-inspectors" aria-label="Link to Graphics and sound inspectors">#</a></h2>
 <h3 id="video-memory">Video memory<a class="permalink" href="#video-memory" aria-label="Link to Video memory">#</a></h3>
-<p>Open <strong>Tools → VRAM viewer</strong> or the <strong>Video</strong> tab.
+<p>Open <strong>Tools → VRAM Viewer</strong> or the <strong>Video</strong> tab.
 Use the arrow keys to select a cell.
 <strong>Home</strong> and <strong>End</strong> select the first and last cells.
 <strong>Details</strong> opens the selected item when the panel cannot show both the grid and preview.</p>
@@ -1898,7 +2022,7 @@ Use the <a href="#mobile-adapter-gb">service operator's settings</a> for a remot
 </tr>
 </tbody>
 </table></div>
-<p>The profile contains <code>ui.toml</code>, <code>keybinds.toml</code>, <code>states/</code> and <code>crashes/</code>.
+<p>The profile contains <code>ui.toml</code>, <code>keybinds.toml</code>, <code>states/</code>, <code>cheats/</code> and <code>crashes/</code>.
 An empty <code>retroachievements.enabled</code> file tells the player to check the system credential store for a <a href="#retroachievements">saved sign-in</a>.
 The game folder normally contains the battery save, the symbol file and <code>screenshots/</code>.</p>
 <p>On Linux, <code>XDG_CONFIG_HOME</code> selects the configuration root.
@@ -1919,6 +2043,9 @@ The report includes the app version, operating system and processor architecture
 If the app cannot write there, check <code>vibeemu-crashes</code> in the system temporary directory.
 Review paths and personal information before you share a report.</p>
 <h3 id="troubleshooting">Troubleshooting<a class="permalink" href="#troubleshooting" aria-label="Link to Troubleshooting">#</a></h3>
+<p>On desktop, use <strong>Help → Troubleshooting</strong> to check the version, processor, renderer and console.
+On Android, open <strong>Help and about</strong>.
+Select <strong>Copy troubleshooting info</strong> to include these details in a bug report.</p>
 <div class="table" role="region" aria-label="Reference table" tabindex="0"><table>
 <thead>
 <tr>
@@ -1933,7 +2060,7 @@ Review paths and personal information before you share a report.</p>
 </tr>
 <tr>
 <td>No sound</td>
-<td>Set the speed to 100%. Check volume and the Sound Viewer mix.</td>
+<td>Check <strong>Settings → Audio</strong> and the <a href="#pause-and-speed">playback speed</a>. On desktop, check the Sound Viewer mix.</td>
 </tr>
 <tr>
 <td>Missing Super Game Boy border</td>
@@ -1961,7 +2088,7 @@ Review paths and personal information before you share a report.</p>
 </tr>
 <tr>
 <td>Instruction list stays still</td>
-<td>Press F9 to pause and refresh it.</td>
+<td>Press F9 on Windows and Linux or Command+P on macOS to pause.</td>
 </tr>
 <tr>
 <td>Missing symbol</td>

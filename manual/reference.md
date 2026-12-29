@@ -120,7 +120,7 @@ Use the [service operator's settings](#mobile-adapter-gb) for a remote relay.
 | macOS | `~/Library/Application Support/vibeEmu` |
 | Linux | `~/.config/vibeemu` |
 
-The profile contains `ui.toml`, `keybinds.toml`, `states/` and `crashes/`.
+The profile contains `ui.toml`, `keybinds.toml`, `states/`, `cheats/` and `crashes/`.
 An empty `retroachievements.enabled` file tells the player to check the system credential store for a [saved sign-in](#retroachievements).
 The game folder normally contains the battery save, the symbol file and `screenshots/`.
 
@@ -152,17 +152,21 @@ Review paths and personal information before you share a report.
 
 ### Troubleshooting
 
+On desktop, use **Help → Troubleshooting** to check the version, processor, renderer and console.
+On Android, open **Help and about**.
+Select **Copy troubleshooting info** to include these details in a bug report.
+
 | Symptom | Check |
 | --- | --- |
 | Game starts with different colors | Check the model and the selected palette. A Color startup can set colors for a monochrome game. |
-| No sound | Set the speed to 100%. Check volume and the Sound Viewer mix. |
+| No sound | Check **Settings → Audio** and the [playback speed](#pause-and-speed). On desktop, check the Sound Viewer mix. |
 | Missing Super Game Boy border | Check cartridge support, the model and border visibility. Try [initial border mode](#super-game-boy-borders). |
 | Save state unavailable | Disconnect serial devices. Check the ROM, hardware revision, boot image and Super Game Boy mode. |
 | Imported save appears unchanged | Check the filename or Android library entry. Start from the title screen and use the game's Continue command. |
 | Android cannot resume a game | Check the ROM version, boot image and hardware settings. A changed in-game save can also prevent [automatic resume](#android-sessions). |
 | A file manager does not list vibeEmu | Open the library and tap **Add game**. |
 | Link cannot connect | Compare the port numbers. Use the listener's local address on a network that allows communication between devices. |
-| Instruction list stays still | Press F9 to pause and refresh it. |
+| Instruction list stays still | Press F9 on Windows and Linux or Command+P on macOS to pause. |
 | Missing symbol | Check the `.sym` filename and the mapped bank. Reload the symbols after a rebuild. |
 | Android cannot read hardware settings | Tap **Recover**. The app keeps a backup and tries the last working settings. |
 

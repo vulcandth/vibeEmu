@@ -125,7 +125,7 @@ Interrupts and waits can increase the elapsed time.
 
 ### Video memory
 
-Open **Tools → VRAM viewer** or the **Video** tab.
+Open **Tools → VRAM Viewer** or the **Video** tab.
 Use the arrow keys to select a cell.
 **Home** and **End** select the first and last cells.
 **Details** opens the selected item when the panel cannot show both the grid and preview.
