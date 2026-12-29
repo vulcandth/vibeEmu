@@ -528,6 +528,51 @@ fn battery_import_is_atomic_and_offline_time_is_explicit() {
 }
 
 #[test]
+fn mapped_byte_edits_preflight_the_entire_destination_without_advancing_time() {
+    let mut gb = machine(&[]);
+    gb.edit().write_bytes(0xcfff, &[0xa5, 0x5a]).unwrap();
+    assert_eq!(gb.inspect().peek(0xcfff), 0xa5);
+    assert_eq!(gb.inspect().peek(0xd000), 0x5a);
+
+    gb.edit().write_bytes(0xfe9e, &[1, 2]).unwrap();
+    let error = gb.edit().write_bytes(0xfe9e, &[3, 4, 5, 6]).unwrap_err();
+    assert_eq!(error.address, 0xfea0);
+    assert_eq!(gb.inspect().peek(0xfe9e), 1);
+    assert_eq!(gb.inspect().peek(0xfe9f), 2);
+
+    gb.edit().write_bytes(0xfffe, &[7, 8]).unwrap();
+    assert!(gb.edit().write_bytes(0xfffe, &[0, 0, 0]).is_err());
+    assert_eq!(gb.inspect().peek(0xfffe), 7);
+    assert_eq!(gb.inspect().peek(0xffff), 8);
+    gb.edit().write_bytes(0xffff, &[]).unwrap();
+    assert_eq!(gb.inspect().peek(0xffff), 8);
+    gb.edit().write_u16(0xffff, 0x1234).unwrap();
+    assert_eq!(gb.inspect().peek(0xffff), 0x34);
+    assert_eq!(gb.inspect().peek(0), 0x12);
+    assert_eq!(gb.elapsed_dots(), 0);
+}
+
+#[test]
+fn mapped_byte_edits_follow_rom_overlays_and_io_registers() {
+    let cart = Cartridge::try_from_bytes(vec![0; 0x8000]).unwrap();
+    let mut gb = GameBoy::with_cartridge(Model::Agb, cart, Some(vec![0; 0x900])).unwrap();
+    gb.edit().write_bytes(0xff, &[0xa5, 0x5a]).unwrap();
+    assert_eq!(gb.inspect().region(Region::Boot).unwrap()[0xff], 0xa5);
+    assert_eq!(gb.inspect().region(Region::Rom(0)).unwrap()[0x100], 0x5a);
+    assert_eq!(gb.inspect().region(Region::Rom(0)).unwrap()[0xff], 0);
+    gb.edit().write_bytes(0xff42, &[23, 42]).unwrap();
+    assert_eq!(gb.inspect().peek(0xff42), 23);
+    assert_eq!(gb.inspect().peek(0xff43), 42);
+    assert_eq!(gb.elapsed_dots(), 0);
+
+    let mut empty = GameBoy::new(Model::default());
+    assert!(empty.edit().write_bytes(0x7fff, &[1, 2]).is_err());
+    empty.edit().write(0xffff, 0x37).unwrap();
+    assert!(empty.edit().write_u16(0xffff, 0x1234).is_err());
+    assert_eq!(empty.inspect().peek(0xffff), 0x37);
+}
+
+#[test]
 fn physical_edits_are_bounded_and_available_without_selecting_banks() {
     let mut rom = vec![0; 0x8000];
     rom[0x143] = 0x80;

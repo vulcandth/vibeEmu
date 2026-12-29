@@ -1,6 +1,8 @@
 //! Shared address field for the debugger, memory viewer and profiler.
-//! Only the highlighted row is stored. Check it against the current
-//! symbol table before navigation or submission.
+//! Each focused field keeps its search and selection until dismissed.
+mod search;
+
+const VISIBLE_ROWS: usize = 6;
 use super::debugger::{DebuggerState, Symbol};
 use crate::desktop;
 use eframe::egui::{self, Key, Modifiers, Response, RichText, Ui, vec2};
@@ -55,7 +57,9 @@ impl Picker {
             } else if ui.input(|i| i.modifiers.is_none() && i.key_pressed(Key::Enter)) {
                 if let Some(index) = self.cursor() {
                     input.clone_from(&rows[index].name);
-                } else if rows.get(1).is_some_and(|s| s.name.len() == name.len())
+                } else if rows
+                    .get(1)
+                    .is_some_and(|s| s.name.eq_ignore_ascii_case(name))
                     && Symbol::exact_index(rows, name).is_none()
                     && super::address::address(name).is_none()
                 {
@@ -73,12 +77,6 @@ impl Picker {
     }
 }
 
-fn matches<'a>(debugger: &'a DebuggerState, input: &str) -> &'a [Symbol] {
-    debugger
-        .symbols()
-        .map_or(&[], |s| s.suggestions(input.trim()))
-}
-
 pub(crate) fn entry(
     ui: &mut Ui,
     debugger: &DebuggerState,
@@ -88,13 +86,18 @@ pub(crate) fn entry(
 ) -> Response {
     let id = ui.next_auto_id().with("symbol");
     let picker_id = id.with("picker");
-    let mut picker = ui
-        .data_mut(|d| d.remove_temp::<Picker>(picker_id))
+    let (mut picker, mut matches) = ui
+        .data_mut(|d| d.remove_temp::<(Picker, search::Matches)>(picker_id))
         .unwrap_or_default();
     let mut chosen = None;
     let prior = picker.cursor();
-    if ui.memory(|m| m.has_focus(id)) {
-        chosen = picker.handle_keys(ui, matches(debugger, input), input);
+    // A closed picker has no cached rows. Search again on edit, click or Down.
+    if ui.memory(|m| m.has_focus(id))
+        && (picker.open || ui.input(|i| i.key_pressed(Key::ArrowDown)))
+    {
+        chosen = picker
+            .handle_keys(ui, matches.rows(debugger, input), input)
+            .cloned();
     }
     let moved = picker.cursor() != prior;
     let mut field = ui.add(
@@ -111,15 +114,15 @@ pub(crate) fn entry(
         };
     }
     if picker.open && chosen.is_none() && (field.has_focus() || field.lost_focus()) {
-        let rows = matches(debugger, input);
+        let rows = matches.rows(debugger, input);
         if !rows.is_empty() && ui.is_rect_visible(field.rect) {
-            chosen = popup(ui, &field, rows, &mut picker, moved);
+            chosen = popup(ui, &field, rows, &mut picker, moved).cloned();
         } else {
             picker.open = false;
         }
     }
     if let Some(symbol) = chosen {
-        input.clone_from(&symbol.name);
+        *input = symbol.name;
         field.mark_changed();
         field.request_focus();
         if let Some(mut state) = egui::TextEdit::load_state(ui.ctx(), id) {
@@ -142,7 +145,7 @@ pub(crate) fn entry(
                 },
             )
         });
-        ui.data_mut(|d| d.insert_temp(picker_id, picker));
+        ui.data_mut(|d| d.insert_temp(picker_id, (picker, matches)));
     }
     field
 }
@@ -159,7 +162,9 @@ fn popup<'a>(
     let frame = desktop::menu_frame(ui);
     let margin = frame.total_margin().sum();
     let row = desktop::BAR;
-    let lines = ((room - margin.y - 2.0) / row).floor().min(6.0);
+    let lines = ((room - margin.y - 2.0) / row)
+        .floor()
+        .min(VISIBLE_ROWS as f32);
     if lines < 1.0 {
         return None;
     }

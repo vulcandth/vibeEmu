@@ -809,7 +809,7 @@ pub(super) fn compact_with(mut s: Desktop, mut take: impl FnMut(&mut Desktop, &s
             "Run",
             "Debug",
             "Find…",
-            "Edit byte…",
+            "Edit bytes…",
             "LCDC",
             "Reset Counter",
             "Show Total",

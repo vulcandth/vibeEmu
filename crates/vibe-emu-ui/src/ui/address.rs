@@ -25,6 +25,33 @@ pub(crate) fn hex_byte(input: &str) -> Option<u8> {
     hex(input, 2).map(|value| value as u8)
 }
 
+/// Parse the same byte pairs that Copy Bytes puts on the clipboard.
+/// A lone nibble is a single value. Don't pad odd-length sequences or
+/// skip empty comma-separated fields, both can shift the remaining bytes.
+pub(crate) fn hex_bytes(input: &str) -> Option<Vec<u8>> {
+    if let Some(byte) = hex_byte(input) {
+        return Some(vec![byte]);
+    }
+    let mut bytes = Vec::new();
+    for group in input.split(',') {
+        if group.trim().is_empty() {
+            return None;
+        }
+        for word in group.split_whitespace() {
+            let digits = strip_hex_prefix(word);
+            if digits.is_empty() || !digits.is_ascii() || !digits.len().is_multiple_of(2) {
+                return None;
+            }
+            for pair in digits.as_bytes().as_chunks::<2>().0 {
+                let high = char::from(pair[0]).to_digit(16)?;
+                let low = char::from(pair[1]).to_digit(16)?;
+                bytes.push(((high << 4) | low) as u8);
+            }
+        }
+    }
+    Some(bytes)
+}
+
 pub(crate) fn address(text: &str) -> Option<u16> {
     hex_word(text).or_else(|| super::ports::address(text))
 }
@@ -47,6 +74,25 @@ pub(crate) fn address_label(range: &RangeInclusive<u16>) -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn hex_sequences_accept_copied_and_compact_bytes_without_padding_partial_values() {
+        for text in [
+            "3E 2A C9",
+            "$3e, $2A, 0Xc9",
+            "3e2AC9",
+            "0x3e2a\n\tc9",
+            "  3e,2a c9 ",
+        ] {
+            assert_eq!(hex_bytes(text).unwrap(), [0x3e, 42, 0xc9]);
+        }
+        for text in [
+            "", "   ", "100", "GG", "-1", "FF 1", "0x", "00, ,12", "12,", ",34", "??", "円", "$$A",
+        ] {
+            assert_eq!(hex_bytes(text), None, "{text:?}");
+        }
+        assert_eq!(hex_bytes("$a").unwrap(), [10]);
+    }
+
     #[test]
     fn hexadecimal_inputs_and_io_aliases_round_trip() {
         for input in ["FF1a", "$ff1a", "0xFF1A", " 0Xff1A ", "NR30", "rNR30"] {
