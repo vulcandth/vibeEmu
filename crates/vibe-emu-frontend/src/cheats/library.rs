@@ -1,8 +1,8 @@
 use super::parse_group;
-use crate::storage::{lock_directory, read_optional};
+use crate::storage::{lock_directory, read_optional, retry_replace};
 use serde::{Deserialize, Serialize};
 use std::{
-    fs,
+    fs, io,
     num::NonZeroU32,
     path::{Path, PathBuf},
 };
@@ -298,16 +298,18 @@ impl Session {
             return Err("The cheat list is full.".into());
         }
         fs::create_dir_all(root).map_err(|e| e.to_string())?;
-        let _lock = lock_directory(&self.path).map_err(|e| e.to_string())?;
-        if self.read()? != self.previous {
-            // Keep the reload action available after the player leaves the
-            // draft. The selected index may now belong to a different cheat.
-            let problem =
-                "Another window changed the cheats. Reload the list before editing.".to_owned();
-            self.problem = Some(problem.clone());
-            return Err(problem);
-        }
-        write_atomic(&self.path, &bytes).map_err(|e| e.to_string())?;
+        retry_replace(|| {
+            let _lock = lock_directory(&self.path)?;
+            if self.read().map_err(io::Error::other)? != self.previous {
+                // Keep Reload available if an index belongs to a different
+                // cheat, even when the other edit happened between retries.
+                let problem = "Another window changed the cheats. Reload the list before editing.";
+                self.problem = Some(problem.to_owned());
+                return Err(io::Error::other(problem));
+            }
+            write_atomic(&self.path, &bytes)
+        })
+        .map_err(|e| e.to_string())?;
         self.install(gb, &active);
         self.list = next;
         self.previous = Some(bytes);
