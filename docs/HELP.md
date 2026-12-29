@@ -62,8 +62,18 @@ The status bar groups Pause and Mute on the left. The percentage on
 the right is the target speed. Max means unlimited speed. Hover over FPS
 to see the measured speed, including frames between redraws.
 
-Sound speeds up with the game. Select Settings > Audio > Mute during
-fast-forward to silence speeds above 100%. Speeds below 100% are silent.
+Settings > Audio > Fast-forward applies above 100%. Keep pitch is the
+default. Speed up audio raises the pitch with the speed. Mute silences
+fast-forward. Speeds below 100% are silent.
+
+### Video & Colors
+
+In Settings > Video & Colors, choose Sampling to control how the player
+scales the picture. Use Screen effect to add scanlines or an LCD grid.
+
+The default for CGB colors is Unfiltered. Game Boy Color LCD approximates
+the original screen. DMG palette uses the four shades under
+Monochrome palette, from light to dark. The SGB border keeps its colors.
 
 ### Screenshots
 
@@ -243,7 +253,8 @@ Use 127.0.0.1 only for two copies on the same computer.
 Resume both games and choose a multiplayer option in each. If you see
 Partner paused, the other player needs to resume. Press P to keep your
 own game paused when they resume. Choose Disconnect to end the session.
-Select Mobile Adapter instead for games that use it.
+For compatible games, select Mobile Adapter. Click Mobile or the link
+status in the desktop status bar to reopen Peripherals.
 
 ### Four Player Adapter
 

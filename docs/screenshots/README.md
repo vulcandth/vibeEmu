@@ -17,6 +17,12 @@ The player starts at 2×. **View → Window Scale** offers 1× through 6×.
 ![The 2× player showing a kitten flying over the coast in color](play.png)
 ![The same frame on the original Game Boy in four shades](play-dmg.png)
 
+**Video & Colors → CGB colors** changes the picture during play.
+Both examples below use the same Game Boy Color frame.
+
+![Game Boy Color LCD approximation](play-cgb-lcd.png)
+![CGB pixels mapped to the Classic palette](play-cgb-palette.png)
+
 The Super Game Boy adds a 256 × 224 seaside frame. The two captures below
 show the adapter’s four screen palettes and the same border around the
 full Game Boy Color scene.
@@ -175,8 +181,10 @@ start at the cartridge so startup timing never changes the frames they compare.
 ## Settings, saves and credits
 
 ![Light theme showing general settings](settings.png)
+![Sampling, screen effects and CGB colors](video-settings.png)
+![Audio output and fast-forward mode](audio-settings.png)
 
-[Android settings](android-settings.png) · [Audio and fast-forward](android-audio.png)
+[Android settings](android-settings.png) · [Video & Colors](android-video.png) · [Audio and fast-forward](android-audio.png)
 
 ![Keyboard bindings and application shortcuts](controls.png)
 ![A controller test with the bottom face button and left stick up](controller.png)

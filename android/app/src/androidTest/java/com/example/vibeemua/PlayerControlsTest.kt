@@ -18,18 +18,51 @@ import org.junit.Test
 class PlayerControlsTest {
     @get:Rule val ui = createComposeRule()
 
-    @Test fun fastForwardMuteStartsOffAndIsIndependentOfTheMainSoundSwitch() {
+    @Test fun fastForwardAudioStartsAtKeepPitchAndIsIndependentOfTheMainSoundSwitch() {
         var options by mutableStateOf(AppOptions(soundEnabled = true, speedPercent = 100))
         ui.setContent { VibeEmuATheme { androidx.compose.foundation.layout.Column { AudioSettings(options) { options = it } } } }
         ui.onNodeWithText("Audio plays", substring = true).assertDoesNotExist()
         ui.onNodeWithText("Muted", substring = true).assertDoesNotExist()
         ui.runOnIdle { options = options.copy(speedPercent = 125) }
-        val toggle = ui.onNodeWithText("Mute during fast-forward")
-        toggle.assertIsOff().performClick().assertIsOn()
-        ui.runOnIdle { assertTrue(options.soundEnabled && options.muteFastForward) }
+        ui.onNodeWithText("Keep pitch").assertIsDisplayed()
+        for (choice in listOf(FastForwardAudio.SpeedUp, FastForwardAudio.Mute)) {
+            ui.onNodeWithText("Fast-forward").performClick()
+            ui.onNodeWithText(choice.label).performClick()
+            ui.runOnIdle {
+                assertTrue(options.soundEnabled)
+                assertEquals(choice, options.fastForwardAudio)
+            }
+        }
         ui.onNodeWithText("Enable sound").performClick().assertIsOff()
-        toggle.assertIsOn()
+        ui.onNodeWithText("Mute").assertIsDisplayed()
         ui.runOnIdle { assertEquals(100, options.volume) }
+    }
+
+    @Test fun cgbDisplayChoicesUseTheSelectedShadesAndLeaveTheRawFrameIntact() {
+        val context = InstrumentationRegistry.getInstrumentation().targetContext
+        val bridge = NativeBridge()
+        val handle = bridge.create(EmulationMode.ForceCgb.nativeId)
+        assertNotEquals(0L, handle)
+        try {
+            assertTrue(bridge.loadRom(handle, context.openDemo().use { it.readBytes() }))
+            val shades = DmgPalette(PaletteChoice.Sunset).colors()
+            assertTrue(bridge.setDmgPalette(handle, shades))
+            repeat(12) { assertTrue(bridge.advanceFrame(handle)) }
+            fun frame(mode: CgbColors): IntArray {
+                val pixels = IntArray(FrameSize.MAX_PIXELS)
+                val packed = bridge.copyFrame(handle, pixels, mode.nativeId)
+                assertEquals(FrameSize(160, 144), FrameSize.fromPacked(packed))
+                return pixels.copyOf(160 * 144)
+            }
+            val source = frame(CgbColors.Unfiltered)
+            assertFalse(source.contentEquals(frame(CgbColors.Lcd)))
+            val recolored = frame(CgbColors.DmgPalette)
+            assertTrue(recolored.all { (it and 0xffffff) in shades })
+            assertTrue(recolored.toSet().size > 1)
+            assertArrayEquals(source, frame(CgbColors.Unfiltered))
+        } finally {
+            bridge.discard(handle)
+        }
     }
 
     @Test fun resizedLcdKeepsEverySourcePixelAtTheSameIntegerScale() {

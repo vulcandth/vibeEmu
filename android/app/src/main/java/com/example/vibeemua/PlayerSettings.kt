@@ -94,8 +94,8 @@ internal fun AudioSettings(options: AppOptions, update: (AppOptions) -> Unit) {
         ToggleRow("Enable sound", options.soundEnabled) { update(options.copy(soundEnabled = it)) }
         RangeRow("Volume", options.volume, 0..100) { update(options.copy(volume = it)) }
         ToggleRow("Mono output", options.mono) { update(options.copy(mono = it)) }
-        ToggleRow("Mute during fast-forward", options.muteFastForward) {
-            update(options.copy(muteFastForward = it))
+        ChoiceRow("Fast-forward", options.fastForwardAudio, FastForwardAudio.entries, { it.label }) {
+            update(options.copy(fastForwardAudio = it))
         }
     }
 }
@@ -149,6 +149,9 @@ internal fun VideoSettings(options: AppOptions, update: (AppOptions) -> Unit) {
         }
         ChoiceRow("Display filter", options.screenFilter, ScreenFilter.entries, { it.label }) {
             update(options.copy(screenFilter = it))
+        }
+        ChoiceRow("CGB colors", options.cgbColors, CgbColors.entries, { it.label }) {
+            update(options.copy(cgbColors = it))
         }
         ToggleRow("Show SGB border", options.showSgbBorder) {
             update(options.copy(showSgbBorder = it))

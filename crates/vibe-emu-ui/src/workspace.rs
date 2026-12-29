@@ -322,7 +322,7 @@ impl VibeEmuApp {
 
     pub(super) fn speed_muted(&self) -> bool {
         self.target_speed()
-            .muted(self.ui_config.preferences.mute_fast_forward)
+            .muted(self.ui_config.preferences.fast_forward_audio)
     }
 
     pub(super) fn apply_speed(&mut self) {

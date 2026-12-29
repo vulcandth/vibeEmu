@@ -391,6 +391,41 @@ fn custom_palette_follows_monochrome_loads_and_resets_without_recoloring_cgb() {
 }
 
 #[test]
+fn color_filters_apply_to_display_copies_only() {
+    use palette::CgbColors;
+    let shades = [0x102030, 0xaa0000, 0x00bb00, 0xff8056];
+    for mode in [
+        EmulationMode::ForceCgb,
+        EmulationMode::ForceDmg,
+        EmulationMode::ForceSgb,
+        EmulationMode::ForceCgbSgb,
+    ] {
+        let mut handle = EmulatorHandle::new(mode);
+        let cgb = matches!(mode, EmulationMode::ForceCgb | EmulationMode::ForceCgbSgb);
+        assert!(handle.load_rom(rom(cgb, true)));
+        handle.set_dmg_palette(shades);
+        assert!(handle.run_frame());
+        handle.frame.fill(0);
+        let center = handle.frame.len() / 2 + 80;
+        let before = handle.gb.elapsed_dots();
+        handle.prepare_argb(CgbColors::DmgPalette);
+        assert_eq!(
+            handle.argb[center],
+            opaque_pixel(if cgb { shades[3] } else { 0 })
+        );
+        if handle.frame.len() != FB_PIXELS {
+            assert_eq!(handle.argb[0], opaque_pixel(0));
+        }
+        handle.prepare_argb(CgbColors::Lcd);
+        assert_eq!(handle.argb[center] != opaque_pixel(0), cgb);
+        handle.prepare_argb(CgbColors::Unfiltered);
+        assert!(handle.argb.iter().all(|&p| p == opaque_pixel(0)));
+        assert!(handle.frame.iter().all(|&p| p == 0));
+        assert_eq!(handle.gb.elapsed_dots(), before);
+    }
+}
+
+#[test]
 fn native_frames_preserve_sgb_viewport_when_border_hidden() {
     for mode in [
         EmulationMode::ForceSgb,

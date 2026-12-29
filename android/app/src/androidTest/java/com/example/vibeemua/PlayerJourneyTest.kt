@@ -327,6 +327,15 @@ class PlayerJourneyTest {
 
     private fun editPalette(scenario: ActivityScenario<MainActivity>) {
         tap("Video & Colors")
+        await(hasText("CGB colors"))
+        capture("video")
+        val original = OptionsRepository(context).load().cgbColors
+        for (mode in listOf(CgbColors.Lcd, CgbColors.DmgPalette, original)) {
+            if (OptionsRepository(context).load().cgbColors == mode) continue
+            tap("CGB colors")
+            tap(mode.label)
+            ui.waitUntil(5_000) { OptionsRepository(context).load().cgbColors == mode }
+        }
         tap("Edit colors")
         await(hasContentDescription("Cloudrise preview"))
         // Use the real editor without committing the gallery's sunset colors.
@@ -533,15 +542,16 @@ class PlayerJourneyTest {
                     await(hasText("Audio"))
                     capture("settings")
                     tap("Audio")
-                    val mute = "Mute during fast-forward"
-                    await(hasText(mute))
+                    await(hasText("Fast-forward"))
                     capture("audio")
-                    val originalMute = vm.options.muteFastForward
-                    tap(mute)
-                    ui.waitUntil(5_000) { vm.options.muteFastForward != originalMute }
-                    assertEquals(!originalMute, OptionsRepository(context).load().muteFastForward)
-                    tap(mute)
-                    ui.waitUntil(5_000) { vm.options.muteFastForward == originalMute }
+                    val originalAudio = vm.options.fastForwardAudio
+                    for (mode in listOf(FastForwardAudio.Mute, FastForwardAudio.SpeedUp, originalAudio)) {
+                        if (mode == vm.options.fastForwardAudio) continue
+                        tap("Fast-forward")
+                        tap(mode.label)
+                        ui.waitUntil(5_000) { vm.options.fastForwardAudio == mode }
+                        assertEquals(mode, OptionsRepository(context).load().fastForwardAudio)
+                    }
                     ui.onNodeWithContentDescription("Back").performClick()
                     editControls()
                     val original = vm.options.dmgPalette

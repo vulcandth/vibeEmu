@@ -73,10 +73,13 @@ class NativeBridge {
     external fun discard(handle: Long)
     external fun loadRom(handle: Long, rom: ByteArray): Boolean
     external fun loadRomFile(handle: Long, path: String): Boolean
-    external fun runFrame(handle: Long, buffer: IntArray, speed: Int = 100): Int
+    external fun runFrame(
+        handle: Long, buffer: IntArray, speed: Int = 100,
+        audio: Int = FastForwardAudio.KeepPitch.nativeId, colors: Int = CgbColors.Unfiltered.nativeId,
+    ): Int
     /** False when the frame did not finish, including a pending link reply. */
-    external fun advanceFrame(handle: Long, speed: Int = 100): Boolean
-    external fun copyFrame(handle: Long, buffer: IntArray): Int
+    external fun advanceFrame(handle: Long, speed: Int = 100, audio: Int = FastForwardAudio.KeepPitch.nativeId): Boolean
+    external fun copyFrame(handle: Long, buffer: IntArray, colors: Int = CgbColors.Unfiltered.nativeId): Int
     external fun setInput(handle: Long, state: Int)
     external fun setPlayerInput(handle: Long, player: Int, state: Int)
     external fun setShowBorder(handle: Long, show: Boolean)
@@ -118,11 +121,12 @@ class NativeBridge {
 class Emulator(private val native: NativeBridge = NativeBridge()) {
     @Volatile var outputVolume: Int = 100
     @Volatile var monoOutput: Boolean = false
+    @Volatile var cgbColors: CgbColors = CgbColors.Unfiltered
     @Volatile var speedPercent: Int = 100
-    @Volatile var muteFastForward: Boolean = false
+    @Volatile var fastForwardAudio: FastForwardAudio = FastForwardAudio.KeepPitch
     // Native audio uses zero for unlimited speed and -1 for silent play.
     internal val audioSpeed: Int
-        get() = playbackAudioSpeed(speedPercent, outputVolume, muteFastForward)
+        get() = playbackAudioSpeed(speedPercent, outputVolume, fastForwardAudio)
     @Volatile private var handle: Long = 0
     @Volatile private var romLoaded: Boolean = false
     @Volatile var isSgbHost: Boolean = false
@@ -236,8 +240,8 @@ class Emulator(private val native: NativeBridge = NativeBridge()) {
         }
     }
 
-    fun copyFrame(out: IntArray): FrameSize? = synchronized(nativeLock) {
-        if (isReady()) FrameSize.fromPacked(native.copyFrame(handle, out)) else null
+    fun copyFrame(out: IntArray, colors: CgbColors = cgbColors): FrameSize? = synchronized(nativeLock) {
+        if (isReady()) FrameSize.fromPacked(native.copyFrame(handle, out, colors.nativeId)) else null
     }
 
     fun renderFrame(out: IntArray): FrameSize? {
@@ -245,7 +249,7 @@ class Emulator(private val native: NativeBridge = NativeBridge()) {
         synchronized(nativeLock) {
             if (!isReady() || isPaused()) return null
             batteryFlushed = false
-            return FrameSize.fromPacked(native.runFrame(handle, out, audioSpeed))
+            return FrameSize.fromPacked(native.runFrame(handle, out, audioSpeed, fastForwardAudio.nativeId, cgbColors.nativeId))
         }
     }
 
@@ -253,7 +257,7 @@ class Emulator(private val native: NativeBridge = NativeBridge()) {
     internal fun advanceFrame(): Boolean = synchronized(nativeLock) {
         if (!isReady() || isPaused()) return false
         batteryFlushed = false
-        native.advanceFrame(handle, audioSpeed)
+        native.advanceFrame(handle, audioSpeed, fastForwardAudio.nativeId)
     }
 
     fun updateInput(state: Int, player: Int = 0) {

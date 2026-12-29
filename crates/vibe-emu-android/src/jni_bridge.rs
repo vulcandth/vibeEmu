@@ -17,7 +17,10 @@ use std::{
     path::PathBuf,
 };
 
-use vibe_emu_frontend::{audio::Speed, prints::Album};
+use vibe_emu_frontend::{
+    audio::{FastForwardAudio, Speed},
+    prints::Album,
+};
 
 fn protect<T: Default>(f: impl FnOnce() -> T) -> T {
     catch_unwind(AssertUnwindSafe(f)).unwrap_or_default()
@@ -523,20 +526,25 @@ pub extern "system" fn Java_com_example_vibeemua_NativeBridge_advanceFrame(
     _this: JObject,
     handle: jlong,
     speed: jint,
+    audio: jint,
 ) -> jboolean {
     with_handle(handle, |handle| {
-        handle.audio_speed = playback_speed(speed);
+        (handle.audio_speed, handle.fast_forward_audio) = playback_settings(speed, audio);
         handle.advance_frame()
     })
 }
 
 // The player sends zero for unlimited and a negative value for silent play.
-fn playback_speed(percent: jint) -> Speed {
-    if percent == 0 {
+fn playback_settings(percent: jint, mode: jint) -> (Speed, FastForwardAudio) {
+    let speed = if percent == 0 {
         Speed::Unlimited
     } else {
         Speed::Percent(u16::try_from(percent).unwrap_or(0))
-    }
+    };
+    (
+        speed,
+        FastForwardAudio::from_id(u8::try_from(mode).unwrap_or_default()),
+    )
 }
 
 #[unsafe(no_mangle)]
@@ -546,8 +554,16 @@ pub extern "system" fn Java_com_example_vibeemua_NativeBridge_runFrame(
     handle: jlong,
     buffer: JIntArray,
     speed: jint,
+    audio: jint,
+    colors: jint,
 ) -> jint {
-    frame_to_java(env, handle, buffer, Some(playback_speed(speed)))
+    frame_to_java(
+        env,
+        handle,
+        buffer,
+        colors,
+        Some(playback_settings(speed, audio)),
+    )
 }
 
 #[unsafe(no_mangle)]
@@ -556,8 +572,9 @@ pub extern "system" fn Java_com_example_vibeemua_NativeBridge_copyFrame(
     _this: JObject,
     handle: jlong,
     buffer: JIntArray,
+    colors: jint,
 ) -> jint {
-    frame_to_java(env, handle, buffer, None)
+    frame_to_java(env, handle, buffer, colors, None)
 }
 
 #[unsafe(no_mangle)]
@@ -584,11 +601,12 @@ fn frame_to_java(
     env: EnvUnowned,
     handle: jlong,
     buffer: JIntArray,
-    advance: Option<Speed>,
+    colors: jint,
+    advance: Option<(Speed, FastForwardAudio)>,
 ) -> jint {
     with_env_handle(env, handle, |env, handle| {
-        if let Some(speed) = advance {
-            handle.audio_speed = speed;
+        if let Some(settings) = advance {
+            (handle.audio_speed, handle.fast_forward_audio) = settings;
             if !handle.run_frame() {
                 return Ok(0);
             }
@@ -598,9 +616,7 @@ fn frame_to_java(
         if buffer.len(env)? < handle.frame.len() {
             return Ok(0);
         }
-        for (dst, src) in handle.argb.iter_mut().zip(handle.frame.iter().copied()) {
-            *dst = super::opaque_pixel(src);
-        }
+        handle.prepare_argb(vibe_emu_frontend::palette::CgbColors::from_id(colors));
         buffer.set_region(env, 0, &handle.argb)?;
         let (width, height) = handle.dimensions();
         Ok(((width << 16) | height) as jint)

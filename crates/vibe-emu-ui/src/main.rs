@@ -39,7 +39,8 @@ mod visual_tests;
 mod window_sizing;
 mod workspace;
 use vibe_emu_frontend::{
-    Action, SettingsCategory as OptionsTab, Workspace, firmware::BootFallback,
+    Action, SettingsCategory as OptionsTab, Workspace, audio::FastForwardAudio,
+    firmware::BootFallback,
 };
 mod input_timing;
 use input_timing::{InputFrame, Speed};
@@ -422,6 +423,7 @@ const ROM_LOADER_STACK_SIZE: usize = 16 * 1024 * 1024;
 #[derive(Clone, Copy)]
 struct Console {
     fps: f64,
+    cgb: bool,
     dmg_palette: [u32; 4],
     tracking_ram_writes: bool,
     #[cfg(not(target_os = "android"))]
@@ -432,6 +434,7 @@ impl Console {
     fn from_machine(gb: &GameBoy) -> Self {
         Self {
             fps: input_timing::frame_rate(gb.model().clock_hz()),
+            cgb: gb.model().is_cgb(),
             dmg_palette: gb.inspect().dmg_palette(),
             tracking_ram_writes: gb.inspect().tracking_ram_writes(),
             #[cfg(not(target_os = "android"))]
@@ -965,7 +968,7 @@ impl VibeEmuApp {
 
         let audio_controls = Arc::new(audio::OutputControls::default());
         audio_controls.set_enabled(ui_config.sound_enabled);
-        audio_controls.set(ui_config.preferences.volume, ui_config.preferences.mono);
+        audio_controls.set(&ui_config.preferences);
         // An offscreen test context has no native window or host devices.
         let native = cc.winit_window().is_some();
         if native {

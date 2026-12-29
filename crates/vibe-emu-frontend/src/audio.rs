@@ -2,11 +2,51 @@
 //! A video frame can contain more samples than a device callback consumes.
 //! Convert *before* the device queue, so even at 8× its capacity is still
 //! measured in real time and neither emulation nor the callback has to wait.
+mod tempo;
+
+use serde::{Deserialize, Serialize};
 use std::time::{Duration, Instant};
 use vibe_emu_core::{
     GameBoy,
     audio_queue::{AudioConsumer, AudioProducer, audio_queue},
 };
+
+/// How to play audio above normal speed. The numeric IDs are shared with
+/// the Android bridge. Desktop settings use the names.
+#[derive(Clone, Copy, Debug, Default, Deserialize, Eq, PartialEq, Serialize)]
+#[repr(u8)]
+#[serde(rename_all = "kebab-case")]
+pub enum FastForwardAudio {
+    #[default]
+    KeepPitch = 0,
+    SpeedUp = 1,
+    Mute = 2,
+}
+
+impl FastForwardAudio {
+    pub fn from_id(id: u8) -> Self {
+        match id {
+            1 => Self::SpeedUp,
+            2 => Self::Mute,
+            _ => Self::KeepPitch,
+        }
+    }
+
+    /// Preserve a previously enabled mute without changing normal playback.
+    pub(crate) fn preference<'de, D: serde::Deserializer<'de>>(input: D) -> Result<Self, D::Error> {
+        #[derive(Deserialize)]
+        #[serde(untagged)]
+        enum Setting {
+            Mode(FastForwardAudio),
+            Muted(bool),
+        }
+        Ok(match Setting::deserialize(input)? {
+            Setting::Mode(mode) => mode,
+            Setting::Muted(true) => Self::Mute,
+            Setting::Muted(false) => Self::KeepPitch,
+        })
+    }
+}
 
 /// A percentage of native Game Boy time, or the fastest rate the host can run.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -20,8 +60,8 @@ impl Speed {
         matches!(self, Self::Unlimited | Self::Percent(101..))
     }
 
-    pub fn muted(self, mute_fast_forward: bool) -> bool {
-        matches!(self, Self::Percent(..100)) || mute_fast_forward && self.accelerated()
+    pub fn muted(self, mode: FastForwardAudio) -> bool {
+        matches!(self, Self::Percent(..100)) || mode == FastForwardAudio::Mute && self.accelerated()
     }
 }
 
@@ -32,6 +72,7 @@ pub struct Playback {
     output: AudioProducer,
     rate: Rate,
     mix: Average,
+    tempo: tempo::Tempo,
 }
 
 impl Playback {
@@ -44,22 +85,23 @@ impl Playback {
             source,
             output,
             rate: Rate::new(hz),
+            tempo: tempo::Tempo::new(hz),
             mix: Average::default(),
         };
         (playback, queue)
     }
 
     /// Drain a completed frame, including frames skipped by the display.
-    pub fn submit(&mut self, speed: Speed) {
-        match speed {
-            Speed::Percent(..100) => self.discard(),
-            Speed::Percent(100) => {
-                self.reset();
-                while let Some((left, right)) = self.source.pop_stereo() {
-                    self.output.push_stereo(left, right);
-                }
+    pub fn submit(&mut self, speed: Speed, mode: FastForwardAudio) {
+        if speed.muted(mode) {
+            self.discard();
+        } else if speed.accelerated() {
+            self.accelerate_at(speed, mode, Instant::now());
+        } else {
+            self.reset();
+            while let Some((left, right)) = self.source.pop_stereo() {
+                self.output.push_stereo(left, right);
             }
-            _ => self.accelerate_at(speed, Instant::now()),
         }
     }
 
@@ -72,13 +114,27 @@ impl Playback {
     fn reset(&mut self) {
         self.rate.window = None;
         self.mix = Average::default();
+        self.tempo.clear();
     }
 
-    fn accelerate_at(&mut self, speed: Speed, now: Instant) {
+    fn accelerate_at(&mut self, speed: Speed, mode: FastForwardAudio, now: Instant) {
+        if !self.rate.continuous(speed, now) {
+            self.reset();
+        }
         let percent = self.rate.sample(speed, self.source.len(), now);
-        while let Some(frame) = self.source.pop_stereo() {
-            if let Some((left, right)) = self.mix.push(frame, percent) {
-                self.output.push_stereo(left, right);
+        if mode == FastForwardAudio::KeepPitch {
+            self.mix = Average::default();
+            while let Some(sample) = self.source.pop_stereo() {
+                self.tempo.push(sample, percent, |(left, right)| {
+                    self.output.push_stereo(left, right);
+                });
+            }
+        } else {
+            self.tempo.clear();
+            while let Some(sample) = self.source.pop_stereo() {
+                if let Some((left, right)) = self.mix.push(sample, percent) {
+                    self.output.push_stereo(left, right);
+                }
             }
         }
     }
@@ -101,6 +157,12 @@ impl Rate {
         Self { hz, window: None }
     }
 
+    fn continuous(&self, target: Speed, now: Instant) -> bool {
+        self.window.as_ref().is_some_and(|w| {
+            w.target == target && now.duration_since(w.start) <= Duration::from_millis(300)
+        })
+    }
+
     // Use the requested rate at paced speeds. A machine may run slower
     // than the requested cap. Unlimited mode has no known rate at all.
     fn sample(&mut self, target: Speed, frames: usize, now: Instant) -> u16 {
@@ -108,9 +170,8 @@ impl Rate {
             Speed::Percent(percent) => percent,
             Speed::Unlimited => u16::MAX,
         };
-        if let Some(w) = &mut self.window
-            && w.target == target
-            && now.duration_since(w.start) <= Duration::from_millis(300)
+        if self.continuous(target, now)
+            && let Some(w) = &mut self.window
         {
             w.frames += frames;
             let elapsed = now.duration_since(w.start);
@@ -192,6 +253,7 @@ mod tests {
             source,
             output,
             rate: Rate::new(48_000),
+            tempo: tempo::Tempo::new(48_000),
             mix: Average::default(),
         };
         let now = Instant::now();
@@ -201,7 +263,7 @@ mod tests {
             for n in 0..800 {
                 assert!(emulator.push_stereo(2 * n, -2 * n));
             }
-            playback.accelerate_at(Speed::Percent(800), now);
+            playback.accelerate_at(Speed::Percent(800), FastForwardAudio::SpeedUp, now);
         }
         assert_eq!(device.len(), 800);
         for _ in 0..8 {
@@ -211,18 +273,54 @@ mod tests {
             }
         }
         emulator.push_stereo(123, -456);
-        playback.submit(Speed::Percent(200));
+        playback.submit(Speed::Percent(200), FastForwardAudio::SpeedUp);
         assert!(device.is_empty());
         emulator.push_stereo(456, -789);
         playback.discard();
         assert!(device.is_empty());
         emulator.push_stereo(20, -48);
-        playback.submit(Speed::Percent(200));
+        playback.submit(Speed::Percent(200), FastForwardAudio::SpeedUp);
         assert!(device.is_empty());
         emulator.push_stereo(-1, 2);
-        playback.submit(Speed::Percent(100));
+        playback.submit(Speed::Percent(100), FastForwardAudio::KeepPitch);
         assert_eq!(device.pop_stereo(), Some((-1, 2)));
         assert!(device.is_empty());
+    }
+
+    #[test]
+    fn mute_and_mode_changes_drop_partial_blocks() {
+        let (emulator, source) = audio_queue(1_920);
+        let (output, device) = audio_queue(1_920);
+        let mut playback = Playback {
+            source,
+            output,
+            rate: Rate::new(48_000),
+            mix: Average::default(),
+            tempo: tempo::Tempo::new(48_000),
+        };
+        let speed = Speed::Percent(200);
+        let now = Instant::now();
+        for mode in [FastForwardAudio::Mute, FastForwardAudio::SpeedUp] {
+            for _ in 0..800 {
+                emulator.push_stereo(1, 2);
+            }
+            playback.accelerate_at(speed, FastForwardAudio::KeepPitch, now);
+            assert!(device.is_empty());
+            emulator.push_stereo(7, 7);
+            playback.submit(speed, mode);
+            assert!(device.is_empty());
+            for _ in 0..3 {
+                for _ in 0..800 {
+                    emulator.push_stereo(3, 4);
+                }
+                playback.accelerate_at(speed, FastForwardAudio::KeepPitch, now);
+            }
+            assert!(!device.is_empty());
+            while let Some(sample) = device.pop_stereo() {
+                assert_eq!(sample, (3, 4));
+            }
+            playback.discard();
+        }
     }
 
     #[test]
@@ -271,10 +369,14 @@ mod tests {
     #[test]
     fn mute_preference_only_applies_above_normal_speed() {
         for speed in [Speed::Unlimited, Speed::Percent(101), Speed::Percent(800)] {
-            assert!(!speed.muted(false));
-            assert!(speed.muted(true));
+            assert!(!speed.muted(FastForwardAudio::KeepPitch));
+            assert!(speed.muted(FastForwardAudio::Mute));
         }
-        for pref in [false, true] {
+        for pref in [
+            FastForwardAudio::KeepPitch,
+            FastForwardAudio::SpeedUp,
+            FastForwardAudio::Mute,
+        ] {
             assert!(!Speed::Percent(100).muted(pref));
             assert!(Speed::Percent(50).muted(pref));
         }

@@ -96,9 +96,11 @@ in **Settings → General**. Hold Space to use it and release to restore
 the normal speed. The FPS counter measures emulated frames, including
 frames between screen updates.
 
-Sound speeds up with the game. At 2×, the pitch rises by one octave.
-Select **Settings → Audio → Mute during fast-forward** to silence output
-above 100%, including **Unlimited**. Speeds below 100% are silent.
+[Settings → Audio](screenshots/audio-settings.png) has three **Fast-forward**
+options for speeds above 100%, including **Unlimited**. The default,
+**Keep pitch**, shortens the audio while keeping notes near their
+original pitch. **Speed up audio** raises the pitch by one octave at
+2×. **Mute** silences fast-forward. Speeds below 100% are silent.
 
 In **Settings → Audio → Device**, select **System default** to follow
 the computer’s audio output. If you select a specific device and unplug
@@ -108,10 +110,25 @@ F12 saves the game at its original resolution, including a visible
 Super Game Boy border. Scaling, filters and menus stay out of the PNG.
 Click **Screenshot saved** (**Saved** in a small window) to copy the path. Open
 **Settings → Capture** to see the last path or change the default
-`screenshots/` folder beside the ROM. **Video & Colors** controls
-filtering, palettes and borders. For monochrome games, start with
-Classic, LCD green, Grayscale or Sunset, then adjust the four shades.
-[Android](ANDROID.md#picture-sound-and-screenshots) has the same presets.
+`screenshots/` folder beside the ROM.
+
+In [Settings → Video & Colors](screenshots/video-settings.png), choose
+**Sampling** to set how pixels blend when the window scales. Use
+**Screen effect** to add scanlines or an LCD grid. You can change either
+setting independently.
+
+The default for **CGB colors** is **Unfiltered**.
+
+- **Game Boy Color LCD** approximates a reflective screen. It softens
+  contrast and mixes the red, green and blue channels. See the
+  [BGB display measurements](https://bgb.bircd.org/reality/index.html)
+  and [GBCC display notes](https://gbcc.dev/technology/) for background.
+- **DMG palette** maps each CGB pixel to one of four brightness levels.
+  Choose Classic, LCD green, Grayscale or Sunset under **Monochrome palette**,
+  or edit the four shades. The lightest pixels use the first shade.
+
+Both modes leave SGB borders, debugger values and F12 images intact.
+[Android](ANDROID.md#picture-sound-and-screenshots) has the same color choices.
 
 ## Hardware and boot ROMs
 
@@ -361,7 +378,8 @@ Open **Settings → Peripherals**. For the serial device, choose
 choose **Mobile Adapter GB** in **Serial device**.
 Use the adapter with a game that supports it. Set the device color,
 metering, DNS servers, P2P port (default 1027) and optional relay.
-On desktop, choose **Apply and reconnect** after editing these settings.
+On desktop, click **Mobile** in the status bar to reopen **Peripherals**.
+Choose **Apply and reconnect** after you change the settings.
 
 ![Mobile Adapter GB settings on desktop](screenshots/mobile-adapter.png)
 

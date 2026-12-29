@@ -7,6 +7,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsOn
 import androidx.compose.ui.test.hasClickAction
+import androidx.compose.ui.test.hasSetTextAction
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithContentDescription
@@ -14,6 +15,7 @@ import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performTextInput
+import androidx.compose.ui.test.performTextReplacement
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Rule
@@ -89,6 +91,21 @@ class NavigationTest {
         compose.onNodeWithText("Search settings").performTextInput("integer scaling")
         compose.onNode(hasText("Video & Colors") and hasClickAction()).performScrollTo().performClick()
         compose.onNodeWithText("Integer scaling").performScrollTo().assertIsDisplayed().assertIsOn()
+    }
+
+    @Test fun searchFindsAllPlaybackAndDisplayChoices() {
+        compose.setContent {
+            MaterialTheme { OptionsScreen(AppOptions(), {}, {}, emptyList(), false, {}) }
+        }
+        val search = compose.onNode(hasSetTextAction())
+        fun checkPage(page: String, labels: List<String>) {
+            for (label in labels) {
+                search.performTextReplacement(label)
+                compose.onNode(hasText(page) and hasClickAction()).performScrollTo().assertIsDisplayed()
+            }
+        }
+        checkPage("Audio", FastForwardAudio.entries.map { it.label })
+        checkPage("Video & Colors", CgbColors.entries.map { it.label } + ScreenFilter.entries.map { it.label })
     }
 
     @Test fun searchFindsSettingsByOptionAndPendingChangesCanBeDiscarded() {

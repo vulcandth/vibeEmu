@@ -254,9 +254,9 @@ boot files stay in place.
 
 ## Picture, sound and screenshots
 
-In **Video & Colors**, choose sharp pixels, smoothing, scanlines or an LCD
-grid. Scanlines and the grid appear at 3× and larger. You can also hide
-the SGB border.
+Open [Video & Colors](screenshots/android-video.png) to choose sharp pixels,
+smoothing, scanlines or an LCD grid. Scanlines and the grid appear at 3×
+and larger. You can also hide the SGB border.
 
 **Integer scaling** is on by default. The same setting applies in portrait
 and landscape. Change it in **Video & Colors** or select **Game screen** in
@@ -283,18 +283,26 @@ shades** fills the two middle colors from the endpoints.
 **Apply** saves the result as **Custom**. Back leaves the previous palette
 in place. Rotating the device keeps your draft and selected swatch.
 You can try a preset and return to Custom later. The preview
-runs separately from your game. Color and SGB games keep their own colors.
+runs separately from your game.
+
+The default for **CGB colors** is **Unfiltered**. Choose **Game Boy Color LCD**
+to approximate the original screen, or **DMG palette** to map brightness
+to the four shades in **Palette**. This changes only the CGB picture.
+The SGB border keeps its own colors.
 
 ![Editing the Sunset palette on a tablet with large text](screenshots/android-tablet-palette.png)
 
-Use [Settings → Audio](screenshots/android-audio.png) to change volume or switch to mono. Sound speeds
-up with the game. Turn on **Mute during fast-forward** to silence speeds
-above 100%, including unlimited speed. Speeds below 100% are silent.
+Open [Settings → Audio](screenshots/android-audio.png) to change the
+volume or switch to mono. Under **Fast-forward**, choose **Keep pitch**
+(the default), **Speed up audio** to raise the pitch, or **Mute**.
+This setting applies above 100%, including unlimited speed. Speeds below
+100% are silent.
 
-**Pause → Screenshot** previews a PNG. Save the original 160 × 144
-pixels, include a 256 × 224 border when available, or apply the current
-display filter at 4×. **Save image** writes a file, **Copy** puts the
-image on the clipboard and **Share** opens Android’s chooser.
+**Pause → Screenshot** previews the original 160 × 144 picture. You can
+include the 256 × 224 border if the game has one. Turn on **Apply display
+settings** to include the selected CGB colors and display filter at 4×.
+**Save image** writes a PNG. **Copy** puts it on the clipboard. **Share**
+opens Android’s chooser.
 
 [Screenshot options](screenshots/android-capture.png)
 

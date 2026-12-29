@@ -135,6 +135,7 @@ pub struct UiConfig {
     pub dmg_revision: u8,
     pub cgb_revision: u8,
     pub dmg_palette: Option<[u32; 4]>,
+    pub cgb_colors: vibe_emu_frontend::palette::CgbColors,
     pub preferences: vibe_emu_frontend::Preferences,
     pub pinned_roms: Vec<PathBuf>,
     pub screenshot_directory: Option<PathBuf>,
@@ -169,6 +170,7 @@ impl Default for UiConfig {
             dmg_revision: 2,
             cgb_revision: 5,
             dmg_palette: None,
+            cgb_colors: Default::default(),
             preferences: vibe_emu_frontend::Preferences::default(),
             pinned_roms: Vec::new(),
             screenshot_directory: None,
@@ -297,6 +299,31 @@ pub fn save_to_file(path: &PathBuf, cfg: &UiConfig) -> std::io::Result<()> {
 mod tests {
     use super::*;
     use vibe_emu_core::{cartridge::Cartridge, hardware::Model};
+
+    #[test]
+    fn older_filter_combinations_and_custom_palettes_round_trip() {
+        use vibe_emu_frontend::palette::CgbColors;
+        let previous = r#"
+            dmg_palette = [42, 24, 12, 6]
+            [video_filter]
+            horizontal = "nearest"
+            vertical = "linear"
+            effect = "lcd-grid"
+        "#;
+        let mut config: UiConfig = toml::from_str(previous).unwrap();
+        assert_eq!(config.cgb_colors, CgbColors::Unfiltered);
+        assert_eq!(config.dmg_palette, Some([42, 24, 12, 6]));
+        assert_eq!(config.video_filter.horizontal, AxisFilter::Nearest);
+        assert_eq!(config.video_filter.vertical, AxisFilter::Linear);
+        assert_eq!(config.video_filter.effect, DisplayEffect::LcdGrid);
+        for mode in [CgbColors::Lcd, CgbColors::DmgPalette, CgbColors::Unfiltered] {
+            config.cgb_colors = mode;
+            let saved: UiConfig = toml::from_str(&toml::to_string(&config).unwrap()).unwrap();
+            assert_eq!(saved.cgb_colors, mode);
+            assert_eq!(saved.video_filter, config.video_filter);
+            assert_eq!(saved.dmg_palette, config.dmg_palette);
+        }
+    }
 
     #[test]
     fn fullscreen_round_trip_preserves_the_fixed_scale() {

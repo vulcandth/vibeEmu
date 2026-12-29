@@ -1114,6 +1114,35 @@ fn capture_feedback_fits_the_status_bar_without_obscuring_the_picture() {
 }
 
 #[test]
+fn sampling_screen_effect_and_cgb_colors_are_independent_and_reset_together() {
+    use vibe_emu_frontend::palette::CgbColors;
+    let mut s = Desktop::new();
+    s.view = View::Settings;
+    s.size = vec2(670.0, 480.0);
+    s.app.show_options = true;
+    s.app.options_tab = OptionsTab::Video;
+    s.settle();
+    assert!(!s.has_label("Preset:"));
+    s.click("None");
+    s.click("LCD grid");
+    s.click("Nearest neighbor");
+    s.click("Vertical blur");
+    s.click("Unfiltered");
+    s.click("DMG palette");
+    let saved = ui_config::load_from_file(&s.app.ui_config_path);
+    assert_eq!(saved.video_filter.horizontal, AxisFilter::Nearest);
+    assert_eq!(saved.video_filter.vertical, AxisFilter::Linear);
+    assert_eq!(saved.video_filter.effect, DisplayEffect::LcdGrid);
+    assert_eq!(saved.cgb_colors, CgbColors::DmgPalette);
+    s.click("DMG palette");
+    s.click("Game Boy Color LCD");
+    assert_eq!(s.app.ui_config.cgb_colors, CgbColors::Lcd);
+    s.click("Restore defaults");
+    assert_eq!(s.app.ui_config.cgb_colors, CgbColors::Unfiltered);
+    assert_eq!(s.app.ui_config.video_filter, VideoFilterConfig::default());
+}
+
+#[test]
 fn png_capture_uses_the_visible_sgb_crop_before_screen_effects() {
     let mut s = Desktop::new();
     let pictures = s._profile.path().join("pictures");
@@ -1244,21 +1273,32 @@ fn delayed_presentation_gets_the_latest_frame_and_counts_all_of_them() {
 fn audio_settings_can_mute_fast_forward_without_muting_normal_play() {
     let mut s = Desktop::new();
     s.view = View::Settings;
-    s.size = vec2(440.0, 360.0);
+    s.size = vec2(320.0, 360.0);
     s.app.show_options = true;
     s.app.options_tab = OptionsTab::Audio;
     s.app.ui_config.preferences.fast_forward_percent = 400;
     s.settle();
     let saved = |s: &Desktop| ui_config::load_from_file(&s.app.ui_config_path).preferences;
-    s.single_line("Mute during fast-forward");
-    assert!(!s.app.ui_config.preferences.mute_fast_forward);
-    s.click("Mute during fast-forward");
-    assert!(saved(&s).mute_fast_forward);
+    assert!(!s.has_label("No audio output available."));
+    for label in ["System default", "Stereo", "Keep pitch"] {
+        s.single_line(label);
+        assert!(s.button_rect(label).right() <= s.size.x - 12., "{label}");
+    }
+    assert_eq!(
+        s.app.ui_config.preferences.fast_forward_audio,
+        FastForwardAudio::KeepPitch
+    );
+    s.click("Keep pitch");
+    s.click("Speed up audio");
+    assert_eq!(saved(&s).fast_forward_audio, FastForwardAudio::SpeedUp);
+    s.click("Speed up audio");
+    s.click("Mute");
+    assert_eq!(saved(&s).fast_forward_audio, FastForwardAudio::Mute);
     assert!(s.app.audio_controls.enabled());
     assert!(!s.app.speed_muted());
     s.click("Restore defaults");
     let preferences = saved(&s);
-    assert!(!preferences.mute_fast_forward);
+    assert_eq!(preferences.fast_forward_audio, FastForwardAudio::KeepPitch);
     assert_eq!(preferences.fast_forward_percent, 400);
 }
 
@@ -1291,7 +1331,7 @@ fn the_fast_forward_limit_only_applies_while_held() {
     assert_eq!(target, Speed::Percent(1000));
     s.single_line("1000%");
     assert!(!s.app.speed_muted());
-    s.app.ui_config.preferences.mute_fast_forward = true;
+    s.app.ui_config.preferences.fast_forward_audio = FastForwardAudio::Mute;
     assert!(s.app.speed_muted());
     s.pass(vec![fast_forward_key(false)]);
     assert_eq!(speed(&s), Speed::Percent(100));
