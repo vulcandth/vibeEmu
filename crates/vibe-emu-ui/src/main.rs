@@ -24,6 +24,8 @@ mod help;
 #[cfg(target_os = "macos")]
 mod macos;
 mod memory;
+#[cfg(windows)]
+mod playback_priority;
 mod print_gallery;
 mod problem;
 mod recorder;
@@ -670,6 +672,10 @@ fn run_emulator_thread(
             }
         }
 
+        #[cfg(windows)]
+        playback_priority::set_active(
+            !paused && !suspended && !speed.accelerated() && !execution.stepping_frame(),
+        );
         if paused || suspended {
             if let Ok(mut gb) = gb.lock() {
                 inspector_changed |= input_queue.apply_all(&mut gb);
@@ -1400,13 +1406,23 @@ impl eframe::App for VibeEmuApp {
         self.handle_close_request(ctx);
         self.analysis.poll(ctx, &mut self.debugger_state);
         self.refresh_inspectors(ctx);
-        self.audio_controls.suppress(
-            self.paused
-                || self.focus_paused
-                || self.current_rom_path.is_none()
-                || self.states.pending.is_some()
-                || self.speed_muted(),
-        );
+        let playing = !self.paused
+            && !self.focus_paused
+            && self.current_rom_path.is_some()
+            && self.states.pending.is_none();
+        self.audio_controls.suppress(!playing || self.speed_muted());
+        #[cfg(windows)]
+        if frame.winit_window().is_some() {
+            // Windows already favors the foreground window. Keep a visible
+            // background player drawing the frames its worker delivers.
+            playback_priority::set_active(
+                playing
+                    && !self.worker_suspended
+                    && !self.target_speed().accelerated()
+                    && !desktop::window::app_focused(ctx)
+                    && ctx.input(|i| i.viewport().minimized != Some(true)),
+            );
+        }
         if self.picture_only && (self.current_rom_path.is_none() || self.problem.is_some()) {
             // The launcher and recovery dialogs need the normal minimum width.
             self.set_picture_only(ctx, false);
@@ -1511,6 +1527,8 @@ impl eframe::App for VibeEmuApp {
     }
 
     fn on_exit(&mut self, _gl: Option<&eframe::glow::Context>) {
+        #[cfg(windows)]
+        playback_priority::set_active(false);
         if let Err(error) = self.develop_layout.save(true) {
             log::error!("Could not save workspace layout: {error}");
         }

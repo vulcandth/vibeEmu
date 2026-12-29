@@ -4175,6 +4175,7 @@ dependencies = [
  "vibe-emu-frontend",
  "vibe-emu-mobile",
  "windows-native-keyring-store",
+ "windows-sys 0.61.2",
  "winres",
 ]
 

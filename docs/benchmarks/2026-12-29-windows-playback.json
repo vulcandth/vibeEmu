@@ -1,0 +1,48 @@
+{
+  "date": "2026-12-29",
+  "base": "3c7153c8644c316fc38921c3ceab1f92c15894e5",
+  "method": "Single instrumented test binary. Toggle the priority of each listed thread from normal to above normal on Windows. All other threads stay at their original priority. The two series use different orders under varying host load.",
+  "host": {
+    "os": "Windows 11",
+    "cpu": "Intel Core i5-9600K",
+    "logical_processors": 6,
+    "rustc": "1.98.1",
+    "rustflags": "-C opt-level=1 -C debug-assertions=on -C debuginfo=0 -C codegen-units=8",
+    "dependencies": "Cargo test profile",
+    "load": "Concurrent CPU-intensive work, without pinning the measurements to particular processors"
+  },
+  "cartridge": {
+    "path": "examples/cloudrise/Cloudrise.gb",
+    "sha256": "e776b12b95a1ccda0684c14c5b762f8a2e4673496dc69fb3697ec72b0d29d2e7",
+    "model": "CGB",
+    "speed_percent": 100,
+    "scene": "Free flight after the desktop visual test warmup"
+  },
+  "sampling": {
+    "warmup_seconds_per_interval": 1,
+    "egui": "Unfocused offscreen Play window, including layout and tessellation, polled at 60 Hz. Skip missed polls. No native window or GPU presentation.",
+    "audio": "Default WASAPI output, 48 kHz. Count stereo frames requested but unavailable, then zero the output buffer. No microphone input.",
+    "missing": "Sum missing_stereo_frames / sum requested_stereo_frames for each set of threads.",
+    "fresh": "A poll that read one or more new frames counts once.",
+    "long_gaps": "Time between UI polls greater than two 60 Hz periods or time between audio callbacks greater than 20 ms."
+  },
+  "records": [
+    {"series": 1, "raised": [], "seconds": 6.02, "emulated_fps": 54.82, "fresh_pictures_per_second": 25.25, "polls": 219, "long_poll_gaps": 81, "max_poll_gap_ms": 80.38, "callbacks": 602, "long_callback_gaps": 0, "max_callback_gap_ms": 14.52, "missing_stereo_frames": 41645, "requested_stereo_frames": 288960},
+    {"series": 1, "raised": ["emulation"], "seconds": 6.019, "emulated_fps": 59.81, "fresh_pictures_per_second": 40.71, "polls": 271, "long_poll_gaps": 53, "max_poll_gap_ms": 69.14, "callbacks": 602, "long_callback_gaps": 0, "max_callback_gap_ms": 18.44, "missing_stereo_frames": 0, "requested_stereo_frames": 288960},
+    {"series": 1, "raised": ["emulation", "audio"], "seconds": 6.027, "emulated_fps": 59.73, "fresh_pictures_per_second": 32.69, "polls": 216, "long_poll_gaps": 73, "max_poll_gap_ms": 104.13, "callbacks": 603, "long_callback_gaps": 0, "max_callback_gap_ms": 10.41, "missing_stereo_frames": 0, "requested_stereo_frames": 289440},
+    {"series": 1, "raised": ["emulation", "audio", "window"], "seconds": 6, "emulated_fps": 59.83, "fresh_pictures_per_second": 59, "polls": 360, "long_poll_gaps": 0, "max_poll_gap_ms": 17.97, "callbacks": 600, "long_callback_gaps": 0, "max_callback_gap_ms": 11.06, "missing_stereo_frames": 0, "requested_stereo_frames": 288000},
+    {"series": 1, "raised": ["emulation", "audio", "window"], "seconds": 6.001, "emulated_fps": 59.83, "fresh_pictures_per_second": 58.49, "polls": 360, "long_poll_gaps": 0, "max_poll_gap_ms": 20.99, "callbacks": 600, "long_callback_gaps": 0, "max_callback_gap_ms": 12.75, "missing_stereo_frames": 26, "requested_stereo_frames": 288000},
+    {"series": 1, "raised": ["emulation", "audio"], "seconds": 6.004, "emulated_fps": 59.62, "fresh_pictures_per_second": 40.64, "polls": 273, "long_poll_gaps": 57, "max_poll_gap_ms": 53.66, "callbacks": 601, "long_callback_gaps": 0, "max_callback_gap_ms": 11.06, "missing_stereo_frames": 0, "requested_stereo_frames": 288480},
+    {"series": 1, "raised": ["emulation"], "seconds": 6.029, "emulated_fps": 59.72, "fresh_pictures_per_second": 25.88, "polls": 169, "long_poll_gaps": 108, "max_poll_gap_ms": 79.96, "callbacks": 603, "long_callback_gaps": 0, "max_callback_gap_ms": 12.28, "missing_stereo_frames": 0, "requested_stereo_frames": 289440},
+    {"series": 1, "raised": [], "seconds": 6.014, "emulated_fps": 58.2, "fresh_pictures_per_second": 23.78, "polls": 183, "long_poll_gaps": 88, "max_poll_gap_ms": 80.46, "callbacks": 598, "long_callback_gaps": 1, "max_callback_gap_ms": 49.08, "missing_stereo_frames": 21625, "requested_stereo_frames": 287616},
+    {"series": 2, "raised": [], "seconds": 8.018, "emulated_fps": 58.62, "fresh_pictures_per_second": 32.05, "polls": 328, "long_poll_gaps": 89, "max_poll_gap_ms": 72.02, "callbacks": 802, "long_callback_gaps": 0, "max_callback_gap_ms": 12.06, "missing_stereo_frames": 21232, "requested_stereo_frames": 384960},
+    {"series": 2, "raised": ["emulation", "window"], "seconds": 8, "emulated_fps": 59.75, "fresh_pictures_per_second": 59, "polls": 480, "long_poll_gaps": 0, "max_poll_gap_ms": 17.2, "callbacks": 800, "long_callback_gaps": 0, "max_callback_gap_ms": 19.16, "missing_stereo_frames": 0, "requested_stereo_frames": 384000},
+    {"series": 2, "raised": ["emulation", "audio", "window"], "seconds": 8, "emulated_fps": 59.75, "fresh_pictures_per_second": 58.5, "polls": 480, "long_poll_gaps": 0, "max_poll_gap_ms": 17.54, "callbacks": 800, "long_callback_gaps": 0, "max_callback_gap_ms": 11.68, "missing_stereo_frames": 522, "requested_stereo_frames": 384000},
+    {"series": 2, "raised": ["emulation", "audio", "window"], "seconds": 8, "emulated_fps": 59.75, "fresh_pictures_per_second": 59.25, "polls": 480, "long_poll_gaps": 0, "max_poll_gap_ms": 20.39, "callbacks": 800, "long_callback_gaps": 0, "max_callback_gap_ms": 11.04, "missing_stereo_frames": 0, "requested_stereo_frames": 384000},
+    {"series": 2, "raised": ["emulation", "window"], "seconds": 8, "emulated_fps": 59.75, "fresh_pictures_per_second": 59.12, "polls": 480, "long_poll_gaps": 0, "max_poll_gap_ms": 21.67, "callbacks": 799, "long_callback_gaps": 1, "max_callback_gap_ms": 23.64, "missing_stereo_frames": 0, "requested_stereo_frames": 384000},
+    {"series": 2, "raised": [], "seconds": 8.006, "emulated_fps": 52.08, "fresh_pictures_per_second": 33.22, "polls": 412, "long_poll_gaps": 36, "max_poll_gap_ms": 58.1, "callbacks": 791, "long_callback_gaps": 5, "max_callback_gap_ms": 51.42, "missing_stereo_frames": 65968, "requested_stereo_frames": 382272},
+    {"series": 2, "raised": ["emulation", "audio", "window"], "seconds": 8, "emulated_fps": 59.75, "fresh_pictures_per_second": 59.25, "polls": 480, "long_poll_gaps": 0, "max_poll_gap_ms": 17.93, "callbacks": 800, "long_callback_gaps": 0, "max_callback_gap_ms": 11.07, "missing_stereo_frames": 0, "requested_stereo_frames": 384000},
+    {"series": 2, "raised": [], "seconds": 8.006, "emulated_fps": 50.46, "fresh_pictures_per_second": 27.73, "polls": 351, "long_poll_gaps": 68, "max_poll_gap_ms": 64.91, "callbacks": 798, "long_callback_gaps": 2, "max_callback_gap_ms": 28.43, "missing_stereo_frames": 80105, "requested_stereo_frames": 384480},
+    {"series": 2, "raised": ["emulation", "window"], "seconds": 8, "emulated_fps": 59.75, "fresh_pictures_per_second": 59, "polls": 480, "long_poll_gaps": 0, "max_poll_gap_ms": 18.32, "callbacks": 797, "long_callback_gaps": 1, "max_callback_gap_ms": 43.49, "missing_stereo_frames": 0, "requested_stereo_frames": 383136}
+  ]
+}

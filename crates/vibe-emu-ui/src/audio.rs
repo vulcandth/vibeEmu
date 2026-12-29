@@ -126,7 +126,13 @@ impl Feed {
         let channels = config.channels as usize;
         device.build_output_stream(
             config,
-            move |data: &mut [T], _| self.fill(data, channels),
+            move |data: &mut [T], _| {
+                // The WASAPI callback runs on its own thread, separate from
+                // the worker that opens the device.
+                #[cfg(windows)]
+                crate::playback_priority::set_active(!self.controls.silent());
+                self.fill(data, channels);
+            },
             move |e| {
                 // A late buffer is recoverable. Reopening on every underrun
                 // makes the dropout worse on a heavily loaded machine.
