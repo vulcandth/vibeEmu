@@ -26,7 +26,7 @@ use vibe_emu_core::{
     serial::NullLinkPort,
 };
 use vibe_emu_frontend::{
-    audio::{Playback, Speed},
+    audio::{FastForwardAudio, Playback, Speed},
     firmware::BootFallback,
     machine::{EmulationMode, Revisions},
     network_link,
@@ -62,6 +62,7 @@ struct EmulatorHandle {
     show_border: bool,
     playback: Playback,
     audio_speed: Speed,
+    fast_forward_audio: FastForwardAudio,
     audio: AudioConsumer,
 }
 
@@ -89,6 +90,7 @@ impl EmulatorHandle {
             show_border: true,
             playback,
             audio_speed: Speed::Percent(100),
+            fast_forward_audio: FastForwardAudio::default(),
             audio,
         }
     }
@@ -278,6 +280,20 @@ impl EmulatorHandle {
         self.argb.resize(self.frame.len(), 0);
     }
 
+    /// Convert for presentation without changing the raw frame, cartridge
+    /// palette, or any save-state preview pixels.
+    fn prepare_argb(&mut self, colors: palette::CgbColors) {
+        let pixels = colors.pixels(
+            self.gb.model().is_cgb(),
+            self.dmg_palette,
+            self.frame.len() == 256 * 224,
+            self.frame.iter().copied(),
+        );
+        for (dst, pixel) in self.argb.iter_mut().zip(pixels) {
+            *dst = opaque_pixel(pixel);
+        }
+    }
+
     fn set_input(&mut self, state: u8) {
         self.set_player_input(0, state);
     }
@@ -321,7 +337,8 @@ impl EmulatorHandle {
             }
             match result.stop {
                 RunStop::Frame => {
-                    self.playback.submit(self.audio_speed);
+                    self.playback
+                        .submit(self.audio_speed, self.fast_forward_audio);
                     self.achievements.frame(&self.gb);
                     return true;
                 }

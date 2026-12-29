@@ -38,8 +38,8 @@ internal fun PauseScreen(vm: EmulatorViewModel, game: GameInstance, resume: () -
     val states = vm.states
     val cable = vm.link.status
     val linked = !vm.statesAllowed
-    val preview by produceState<ImageBitmap?>(null, game.id, vm.options.showSgbBorder) {
-        value = withContext(vm.emuDispatcher) { vm.emulator.snapshot()?.asImageBitmap() }
+    val preview by produceState<ImageBitmap?>(null, game.id, vm.options.showSgbBorder, vm.options.cgbColors, vm.options.dmgPalette) {
+        value = withContext(vm.emuDispatcher) { vm.emulator.snapshot(vm.options.cgbColors)?.asImageBitmap() }
     }
     GameplayMenu(
         game.nickname, resume, vm::showSettings, restart,

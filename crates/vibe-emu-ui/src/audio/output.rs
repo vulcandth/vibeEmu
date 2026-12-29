@@ -61,7 +61,12 @@ impl Playback {
                 std::thread::Builder::new()
                     .name("sound output".into())
                     .spawn(move || worker.run(receive, selected))
-                    .map_err(|error| log::warn!("Cannot start audio: {error}"))
+                    .map_err(|error| {
+                        // Offscreen views never request a device. Only an actual
+                        // attempt to start the worker can fail here.
+                        info.lock().unwrap().status = Status::Unavailable;
+                        log::warn!("Cannot start audio: {error}");
+                    })
                     .ok()
                     .map(|_| send)
             })
@@ -94,11 +99,7 @@ impl Playback {
             self.next_scan = now + Duration::from_secs(2);
             self.send(Request::Scan);
         }
-        let mut info = self.info.lock().unwrap().clone();
-        if self.requests.is_none() {
-            info.status = Status::Unavailable;
-        }
-        info
+        self.info.lock().unwrap().clone()
     }
 }
 
@@ -134,7 +135,7 @@ impl Stream {
         if self.controls.silent() {
             self.playback.discard();
         } else {
-            self.playback.submit(speed);
+            self.playback.submit(speed, self.controls.fast_forward());
         }
     }
 }

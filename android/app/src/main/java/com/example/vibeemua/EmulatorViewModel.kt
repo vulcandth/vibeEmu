@@ -99,14 +99,16 @@ class EmulatorViewModel(application: Application) : AndroidViewModel(application
         val current = options
         emulator.outputVolume = if (current.soundEnabled) current.volume else 0
         emulator.monoOutput = current.mono
-        emulator.muteFastForward = current.muteFastForward
+        emulator.fastForwardAudio = current.fastForwardAudio
+        emulator.cgbColors = current.cgbColors
         if (!emulator.isReady()) return
-        if (current.dmgPalette != previous?.dmgPalette) emulator.setDmgPalette(current.dmgPalette)
-        if (current.showSgbBorder != previous?.showSgbBorder) {
-            emulator.setShowBorder(current.showSgbBorder)
-            // The layout editor can open before the next frame of play. Ask
-            // the renderer for the current size, including borrowed borders.
-            if (previous != null) viewModelScope.launch(emuDispatcher) { display.refresh(emulator) }
+        val paletteChanged = current.dmgPalette != previous?.dmgPalette
+        val borderChanged = current.showSgbBorder != previous?.showSgbBorder
+        if (paletteChanged) emulator.setDmgPalette(current.dmgPalette)
+        if (borderChanged) emulator.setShowBorder(current.showSgbBorder)
+        if (previous != null && (borderChanged || paletteChanged || current.cgbColors != previous.cgbColors)) {
+            // Paused previews and the layout editor need the updated picture before the next frame.
+            viewModelScope.launch(emuDispatcher) { display.refresh(emulator) }
         }
         if (options.attachment != appliedDevice) worker()
     }
@@ -283,8 +285,8 @@ class EmulatorViewModel(application: Application) : AndroidViewModel(application
     }
 }
 
-internal fun Emulator.snapshot(): Bitmap? {
+internal fun Emulator.snapshot(colors: CgbColors = CgbColors.Unfiltered): Bitmap? {
     val pixels = IntArray(FrameSize.MAX_PIXELS)
-    val size = copyFrame(pixels) ?: return null
+    val size = copyFrame(pixels, colors) ?: return null
     return Bitmap.createBitmap(pixels, size.width, size.height, Bitmap.Config.ARGB_8888)
 }

@@ -214,10 +214,10 @@ impl SettingsCategory {
                 "model hardware revision boot rom startup firmware animation built-in skip bios reset reload cgb dmg sgb agb mgb"
             }
             Self::Video => {
-                "palette color sampling filter border lcd scanlines sgb nearest blur bilinear"
+                "palette game boy color cgb dmg monochrome shades unfiltered sampling filter border lcd grid screen effect scanlines sgb nearest neighbor horizontal vertical blur bilinear"
             }
             Self::Audio => {
-                "sound mute volume mono stereo device output system default headphones speakers fast-forward speed"
+                "sound mute volume mono stereo device output system default headphones speakers fast-forward speed up keep pitch"
             }
             Self::Controls => {
                 return ControlsPage::Keyboard.matches(query)
@@ -267,7 +267,13 @@ pub struct Preferences {
     pub background_controllers: bool,
     pub volume: u8,
     pub mono: bool,
-    pub mute_fast_forward: bool,
+    /// Audio above normal speed, including unlimited fast-forward.
+    /// Older settings with `mute_fast_forward = true` retain their mute.
+    #[serde(
+        alias = "mute_fast_forward",
+        deserialize_with = "audio::FastForwardAudio::preference"
+    )]
+    pub fast_forward_audio: audio::FastForwardAudio,
     pub speed_percent: u16,
     pub fast_forward_percent: u16,
     /// Run without a pacing deadline only while fast-forward is held.
@@ -288,7 +294,7 @@ impl Default for Preferences {
             background_controllers: false,
             volume: 100,
             mono: false,
-            mute_fast_forward: false,
+            fast_forward_audio: audio::FastForwardAudio::default(),
             speed_percent: 100,
             fast_forward_percent: 200,
             fast_forward_unlimited: false,
@@ -337,6 +343,27 @@ pub const fn neutralize_opposites(mut state: u8) -> u8 {
 mod tests {
     use super::*;
     #[test]
+    fn fast_forward_audio_preserves_saved_mute_and_round_trips_all_modes() {
+        use audio::FastForwardAudio::*;
+        for (muted, expected) in [(true, Mute), (false, KeepPitch)] {
+            let old = format!("mute_fast_forward = {muted}\nvolume = 17");
+            let p: Preferences = toml::from_str(&old).unwrap();
+            assert_eq!(p.fast_forward_audio, expected);
+            assert_eq!(p.volume, 17);
+        }
+        for mode in [KeepPitch, SpeedUp, Mute] {
+            let p = Preferences {
+                fast_forward_audio: mode,
+                ..Preferences::default()
+            };
+            let text = toml::to_string(&p).unwrap();
+            assert!(!text.contains("mute_fast_forward"));
+            assert_eq!(toml::from_str::<Preferences>(&text).unwrap(), p);
+            assert_eq!(audio::FastForwardAudio::from_id(mode as u8), mode);
+        }
+    }
+
+    #[test]
     fn migrations_and_invalid_preferences() {
         let mut p: Preferences =
             toml::from_str("volume = 250\nspeed_percent = 0\nui_scale = nan").unwrap();
@@ -344,8 +371,8 @@ mod tests {
         assert_eq!(p.workspace, Workspace::Play);
         assert!(!p.fast_forward_unlimited);
         p.fast_forward_unlimited = true;
-        assert!(!p.mute_fast_forward);
-        p.mute_fast_forward = true;
+        assert_eq!(p.fast_forward_audio, audio::FastForwardAudio::KeepPitch);
+        p.fast_forward_audio = audio::FastForwardAudio::SpeedUp;
         assert_eq!((p.volume, p.speed_percent, p.ui_scale), (100, 1, 1.0));
         assert_eq!(
             toml::from_str::<Preferences>(&toml::to_string(&p).unwrap()).unwrap(),
@@ -364,7 +391,18 @@ mod tests {
         assert!(Action::Settings.available(false, true));
         assert!(SettingsCategory::System.matches("boot model"));
         assert!(SettingsCategory::General.matches("FAST-forward speed"));
-        assert!(SettingsCategory::Video.matches("blur"));
+        for option in [
+            "Vertical blur",
+            "Game Boy Color LCD",
+            "Unfiltered",
+            "Screen effect",
+            "LCD grid",
+        ] {
+            assert!(SettingsCategory::Video.matches(option), "{option}");
+        }
+        for option in ["Fast-forward", "Keep pitch", "Speed up audio", "Mute"] {
+            assert!(SettingsCategory::Audio.matches(option), "{option}");
+        }
         assert!(SettingsCategory::Controls.matches("gamepad stick"));
         assert_eq!(
             ControlsPage::for_search("test CONTROLLER"),

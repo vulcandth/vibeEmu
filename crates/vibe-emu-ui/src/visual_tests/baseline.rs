@@ -6,6 +6,8 @@ use std::path::Path;
 const CURATED: &[&str] = &[
     "welcome",
     "play",
+    "play-cgb-lcd",
+    "play-cgb-palette",
     "play-dmg",
     "play-sgb",
     "play-sgb-color",
@@ -39,6 +41,8 @@ const CURATED: &[&str] = &[
     "sound-frozen",
     "exceptions",
     "settings",
+    "video-settings",
+    "audio-settings",
     "controls",
     "controller",
     "system-boot",

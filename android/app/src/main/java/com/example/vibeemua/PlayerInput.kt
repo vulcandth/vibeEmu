@@ -40,9 +40,9 @@ internal class TouchInput {
     }
 }
 
-internal fun playbackAudioSpeed(speed: Int, volume: Int, muteFastForward: Boolean): Int = when {
+internal fun playbackAudioSpeed(speed: Int, volume: Int, mode: FastForwardAudio): Int = when {
     volume <= 0 || speed in 1..99 -> -1
-    muteFastForward && (speed == 0 || speed > 100) -> -1
+    mode == FastForwardAudio.Mute && (speed == 0 || speed > 100) -> -1
     else -> speed
 }
 

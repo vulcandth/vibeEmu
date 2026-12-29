@@ -29,9 +29,12 @@ private enum class OptionsPage(
         "edit arrange touch size opacity height player fast-forward fast forward boost d-pad dpad " +
             "pause menu mute sound turbo slow screenshot restart quick load save snap grid integer scale"),
     Video("Video & Colors", "Screen size, filters and palettes", PlayerIcons.Screen,
-        "display color border sgb grid lcd pixel scanline full screen immersive gray grayscale grey greyscale " +
-            "classic green sunset custom palette shades hex rgb dmg integer scale scaling"),
-    Audio("Audio", "Volume and stereo output", PlayerIcons.Sound, "sound mono mute fast-forward speed"),
+        "display color cgb border sgb pixel full screen immersive gray grayscale grey greyscale " +
+            "classic green sunset custom palette shades hex rgb dmg integer scale scaling " +
+            ScreenFilter.entries.joinToString(" ") { it.label } + " " +
+            CgbColors.entries.joinToString(" ") { it.label }),
+    Audio("Audio", "Volume and stereo output", PlayerIcons.Sound,
+        "sound mono fast-forward " + FastForwardAudio.entries.joinToString(" ") { it.label }),
     System("System & Boot", "Hardware model and startup ROMs", PlayerIcons.Hardware,
         "dmg mgb agb cgb gbc sgb bios boot revision hybrid reload"),
     Serial("Peripherals", "Printer, link cable and Mobile Adapter GB", PlayerIcons.Cable, "serial print gallery phone relay dns network host port bgb listen connect unmetered"),

@@ -26,6 +26,14 @@ TOUR = {
             "System & Boot, then reload the game.",
         ),
         (
+            "play-cgb-lcd", "Game Boy Color LCD",
+            "In Video & Colors, select Game Boy Color LCD to approximate the original display.",
+        ),
+        (
+            "play-cgb-palette", "Game Boy Color in four shades",
+            "Select DMG palette to map a color game to the four monochrome shades by brightness.",
+        ),
+        (
             "play-sgb", "Super Game Boy",
             "Compatible cartridges supply their own borders and can assign colors to regions of the picture.",
         ),
@@ -226,6 +234,14 @@ TOUR = {
         (
             "settings", "Preferences",
             "Search for a setting or browse by category. This is the light theme.",
+        ),
+        (
+            "video-settings", "Video & Colors",
+            "Choose pixel sampling, a screen effect and a color mode independently.",
+        ),
+        (
+            "audio-settings", "Audio",
+            "Keep the pitch during fast-forward, raise it with the game speed or mute the sound.",
         ),
         (
             "controls", "Keyboard",

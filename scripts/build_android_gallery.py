@@ -41,6 +41,7 @@ SCENES = {
     "slots": ("save-states-android", "Save slots with previews"),
     "resume": ("save-states-android-resume", "Choosing a compatible state"),
     "settings": ("android-settings", "Player settings"),
+    "video": ("android-video", "CGB colors, display scaling and the four monochrome shades"),
     "audio": ("android-audio", "Audio output and fast-forward sound"),
     "capture": ("android-capture", "Capture, copy and share a picture"),
 }

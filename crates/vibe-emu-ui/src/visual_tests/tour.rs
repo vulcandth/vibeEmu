@@ -27,6 +27,16 @@ pub(super) fn tour_with(mut screen: Desktop, mut take: impl FnMut(&mut Desktop, 
     screen.image_rect(|r| r.size() == vec2(320.0, 288.0));
     screen.label("Running");
     take(&mut screen, "play");
+    use vibe_emu_frontend::palette::CgbColors;
+    for (mode, name) in [
+        (CgbColors::Lcd, "play-cgb-lcd"),
+        (CgbColors::DmgPalette, "play-cgb-palette"),
+    ] {
+        screen.app.ui_config.cgb_colors = mode;
+        screen.settle();
+        take(&mut screen, name);
+    }
+    screen.app.ui_config.cgb_colors = CgbColors::Unfiltered;
     screen.app.achievements.sample_unlock(&screen.ctx, true);
     screen.settle();
     let lcd = screen.image_rect(|r| r.size() == vec2(320., 288.));
@@ -449,6 +459,15 @@ pub(super) fn tour_with(mut screen: Desktop, mut take: impl FnMut(&mut Desktop, 
     screen.key(egui::Key::Escape);
     assert_eq!(screen.app.ui_config.preferences.theme, Theme::Light);
     screen.app.show_options = true;
+    screen.click("Video & Colors");
+    screen.single_line("Sampling:");
+    screen.single_line("Screen effect:");
+    screen.single_line("CGB colors:");
+    take(&mut screen, "video-settings");
+    screen.click("Audio");
+    screen.single_line("Fast-forward:");
+    screen.single_line("Keep pitch");
+    take(&mut screen, "audio-settings");
     screen.click("System & Boot");
     screen.single_line("Empty slots:");
     screen.click("Skip boot");

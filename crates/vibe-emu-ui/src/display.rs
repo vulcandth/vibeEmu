@@ -1,6 +1,7 @@
 //! Play and the debugger share the same picture. Keep the last uploaded
 //! texture until the frame, crop or an active display filter changes.
 use super::*;
+use vibe_emu_frontend::palette::{CgbColors, Palette};
 
 /// The worker, mailbox and player each own one picture. Only swap vectors
 /// while holding the lock. A slow or hidden window can miss presentations,
@@ -110,6 +111,9 @@ pub(super) struct Screen {
 struct Options {
     border: bool,
     filter: VideoFilterConfig,
+    colors: CgbColors,
+    cgb: bool,
+    shades: Palette,
     scale: usize,
 }
 
@@ -199,6 +203,9 @@ impl VibeEmuApp {
             Options {
                 border: self.ui_config.show_sgb_border,
                 filter,
+                colors: self.ui_config.cgb_colors,
+                cgb: self.console.cgb,
+                shades: self.console.dmg_palette,
                 scale,
             },
         );
@@ -278,10 +285,35 @@ impl Picture<'_> {
         let scale = options.scale;
         let filter = options.filter;
         let (src_width, src_height) = self.dimensions();
+        let pixels = || {
+            options.colors.pixels(
+                options.cgb,
+                options.shades,
+                self.width == 256,
+                self.pixels(),
+            )
+        };
         if scale == 1 && filter.effect == DisplayEffect::None {
-            let pixels = self.pixels().map(desktop::rgb).collect();
+            let pixels = pixels().map(desktop::rgb).collect();
             return egui::ColorImage::new([src_width, src_height], pixels);
         }
+        if options.cgb && options.colors != CgbColors::Unfiltered {
+            // Map each source color once, before scaling. Interpolating
+            // first would introduce extra luma thresholds between pixels.
+            let pixels = pixels().collect::<Vec<_>>();
+            return Picture {
+                pixels: &pixels,
+                stride: src_width,
+                width: src_width,
+                height: src_height,
+            }
+            .scaled(filter, scale);
+        }
+        self.scaled(filter, scale)
+    }
+
+    fn scaled(&self, filter: VideoFilterConfig, scale: usize) -> egui::ColorImage {
+        let (src_width, src_height) = self.dimensions();
         let out_width = src_width * scale;
         let out_height = src_height * scale;
 
@@ -387,6 +419,45 @@ impl Picture<'_> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn cgb_colors_are_applied_before_scaling_without_changing_source_pixels_or_sgb() {
+        let source = [0, 0xffffff];
+        let mut options = Options {
+            border: false,
+            cgb: true,
+            filter: VideoFilterConfig::default(),
+            colors: CgbColors::DmgPalette,
+            shades: [0x0000ff, 0, 0, 0xff0000],
+            scale: 1,
+        };
+        let view = Picture {
+            pixels: &source,
+            width: 2,
+            height: 1,
+            stride: 160,
+        };
+        assert_eq!(
+            view.image(options).pixels(),
+            [desktop::rgb(0xff0000), desktop::rgb(0x0000ff)]
+        );
+        options.scale = 2;
+        options.filter.horizontal = AxisFilter::Linear;
+        let image = view.image(options);
+        let middle = Picture::lerp_rgb(0xff0000, 0x0000ff, 1, 2);
+        assert_eq!(image.pixels()[1], desktop::rgb(middle));
+        assert_eq!(view.pixels().collect::<Vec<_>>(), source);
+        options.scale = 1;
+        options.cgb = false;
+        let sgb = Picture {
+            stride: 256,
+            ..view
+        };
+        assert_eq!(
+            sgb.image(options).pixels(),
+            [desktop::rgb(0), desktop::rgb(0xffffff)]
+        );
+    }
 
     #[test]
     fn accelerated_presentations_recover_from_timer_jitter_and_window_stalls() {

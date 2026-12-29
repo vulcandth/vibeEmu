@@ -57,12 +57,20 @@ internal fun CaptureScreen(vm: EmulatorViewModel, back: () -> Unit, notify: (Str
     val options = vm.options
     var border by rememberSaveable { mutableStateOf(options.showSgbBorder) }
     var filtered by rememberSaveable { mutableStateOf(false) }
-    val full by produceState<Bitmap?>(null, vm.game?.id) {
+    val images by produceState<Pair<Bitmap, Bitmap>?>(null, vm.game?.id, options.cgbColors, options.dmgPalette) {
         value = withContext(vm.emuDispatcher) {
             vm.emulator.setShowBorder(true)
-            try { vm.emulator.snapshot() } finally { vm.emulator.setShowBorder(options.showSgbBorder) }
+            try {
+                val source = vm.emulator.snapshot() ?: return@withContext null
+                val display = if (options.cgbColors == CgbColors.Unfiltered) source
+                    else vm.emulator.snapshot(options.cgbColors) ?: source
+                source to display
+            } finally {
+                vm.emulator.setShowBorder(options.showSgbBorder)
+            }
         }
     }
+    val full = if (filtered) images?.second else images?.first
     val picture = remember(full, border, filtered, options.screenFilter) {
         full?.let { screenshot(it, border, filtered, options.screenFilter) }
     }

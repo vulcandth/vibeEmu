@@ -6,15 +6,15 @@ import org.junit.Test
 class PlayerOptionsTest {
     @Test fun fastAudioTracksManualTemporaryAndUnlimitedSpeeds() {
         val options = AppOptions()
-        assertFalse(options.muteFastForward)
-        for (speed in listOf(101, 150, 200, 400, 800, 0)) {
-            assertEquals(speed, playbackAudioSpeed(speed, 50, false))
-            assertEquals(-1, playbackAudioSpeed(speed, 50, true))
-            assertEquals(-1, playbackAudioSpeed(speed, 0, false))
-        }
-        for (mute in listOf(false, true)) {
-            assertEquals(100, playbackAudioSpeed(100, 20, mute))
-            assertEquals(-1, playbackAudioSpeed(50, 20, mute))
+        assertEquals(FastForwardAudio.KeepPitch, options.fastForwardAudio)
+        for (mode in FastForwardAudio.entries) {
+            for (speed in listOf(101, 150, 200, 400, 800, 0)) {
+                assertEquals(if (mode == FastForwardAudio.Mute) -1 else speed,
+                    playbackAudioSpeed(speed, 50, mode))
+                assertEquals(-1, playbackAudioSpeed(speed, 0, mode))
+            }
+            assertEquals(100, playbackAudioSpeed(100, 20, mode))
+            assertEquals(-1, playbackAudioSpeed(50, 20, mode))
         }
     }
 

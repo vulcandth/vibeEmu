@@ -19,6 +19,14 @@ data class MobileSettings(
 }
 
 enum class ThemeChoice(val label: String) { System("System"), Light("Light"), Dark("Dark") }
+enum class FastForwardAudio(val label: String, val nativeId: Int) {
+    KeepPitch("Keep pitch", 0), SpeedUp("Speed up audio", 1), Mute("Mute", 2),
+}
+
+enum class CgbColors(val label: String, val nativeId: Int) {
+    Unfiltered("Unfiltered", 0), Lcd("Game Boy Color LCD", 1), DmgPalette("DMG palette", 2),
+}
+
 enum class ScreenFilter(val label: String) { Sharp("Sharp"), Smooth("Smooth"), Scanlines("Scanlines"), Grid("LCD grid") }
 
 private const val DEFAULT_INTEGER_SCALE = true
@@ -30,7 +38,7 @@ data class AppOptions(
     val soundEnabled: Boolean = true,
     val volume: Int = 100,
     val mono: Boolean = false,
-    val muteFastForward: Boolean = false,
+    val fastForwardAudio: FastForwardAudio = FastForwardAudio.KeepPitch,
     val speedPercent: Int = 100,
     val hideTouchWithController: Boolean = true,
     val emulationMode: EmulationMode = EmulationMode.Auto,
@@ -45,6 +53,7 @@ data class AppOptions(
     val showSgbBorder: Boolean = true,
     val theme: ThemeChoice = ThemeChoice.System,
     val integerScale: Boolean = DEFAULT_INTEGER_SCALE,
+    val cgbColors: CgbColors = CgbColors.Unfiltered,
     val screenFilter: ScreenFilter = ScreenFilter.Sharp,
     val immersive: Boolean = true,
     val showSpeed: Boolean = false,
@@ -127,7 +136,9 @@ class OptionsRepository(context: Context) {
             soundEnabled = prefs.getBoolean("sound_enabled", true),
             volume = prefs.getInt("volume", 100).coerceIn(0, 100),
             mono = prefs.getBoolean("mono", false),
-            muteFastForward = prefs.getBoolean("mute_fast_forward", false),
+            fastForwardAudio = prefs.choice("fast_forward_audio",
+                if (prefs.getBoolean("mute_fast_forward", false)) FastForwardAudio.Mute
+                else FastForwardAudio.KeepPitch),
             speedPercent = prefs.getInt("speed_percent", 100).coerceIn(1, 400),
             hideTouchWithController = prefs.getBoolean("hide_touch_with_controller", true),
             emulationMode = EmulationMode.entries.firstOrNull { it.nativeId == modeId } ?: EmulationMode.Auto,
@@ -159,6 +170,7 @@ class OptionsRepository(context: Context) {
             showSgbBorder = prefs.getBoolean("show_sgb_border", true),
             theme = prefs.choice("theme", ThemeChoice.System),
             integerScale = prefs.getBoolean("integer_scale", DEFAULT_INTEGER_SCALE),
+            cgbColors = prefs.choice("cgb_colors", CgbColors.Unfiltered),
             screenFilter = prefs.choice("display_filter", ScreenFilter.Sharp),
             immersive = prefs.getBoolean("immersive", true),
             showSpeed = prefs.getBoolean("speed_readout", false),
@@ -210,11 +222,14 @@ class OptionsRepository(context: Context) {
             if (options.soundEnabled != previous?.soundEnabled) putBoolean("sound_enabled", options.soundEnabled)
             if (options.volume != previous?.volume) putInt("volume", options.volume.coerceIn(0, 100))
             if (options.mono != previous?.mono) putBoolean("mono", options.mono)
-            if (options.muteFastForward != previous?.muteFastForward)
-                putBoolean("mute_fast_forward", options.muteFastForward)
+            if (options.fastForwardAudio != previous?.fastForwardAudio)
+                putString("fast_forward_audio", options.fastForwardAudio.name)
+            if (options.cgbColors != previous?.cgbColors)
+                putString("cgb_colors", options.cgbColors.name)
             val handled = previous?.copy(
+                cgbColors = options.cgbColors,
                 soundEnabled = options.soundEnabled, volume = options.volume, mono = options.mono,
-                muteFastForward = options.muteFastForward,
+                fastForwardAudio = options.fastForwardAudio,
                 touch = touch, showTouch = options.showTouch, hideTouchWithController = options.hideTouchWithController,
                 integerScale = options.integerScale,
             )

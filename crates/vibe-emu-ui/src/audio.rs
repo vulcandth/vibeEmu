@@ -6,11 +6,13 @@ use std::sync::{
     atomic::{AtomicBool, AtomicU8, Ordering},
 };
 use vibe_emu_core::audio_queue::AudioConsumer;
+use vibe_emu_frontend::{Preferences, audio::FastForwardAudio};
 
 pub struct OutputControls {
     enabled: AtomicBool,
     volume: AtomicU8,
     mono: AtomicBool,
+    fast_forward: AtomicU8,
     suppressed: AtomicBool,
 }
 
@@ -20,6 +22,7 @@ impl Default for OutputControls {
             enabled: AtomicBool::new(true),
             volume: AtomicU8::new(100),
             mono: AtomicBool::new(false),
+            fast_forward: AtomicU8::new(FastForwardAudio::default() as u8),
             suppressed: AtomicBool::new(false),
         }
     }
@@ -46,9 +49,16 @@ impl OutputControls {
         self.suppressed.store(suppressed, Ordering::Relaxed);
     }
 
-    pub fn set(&self, volume: u8, mono: bool) {
-        self.volume.store(volume.min(100), Ordering::Relaxed);
-        self.mono.store(mono, Ordering::Relaxed);
+    pub fn set(&self, preferences: &Preferences) {
+        self.volume
+            .store(preferences.volume.min(100), Ordering::Relaxed);
+        self.mono.store(preferences.mono, Ordering::Relaxed);
+        self.fast_forward
+            .store(preferences.fast_forward_audio as u8, Ordering::Relaxed);
+    }
+
+    fn fast_forward(&self) -> FastForwardAudio {
+        FastForwardAudio::from_id(self.fast_forward.load(Ordering::Relaxed))
     }
 
     fn process(&self, left: i16, right: i16) -> (i16, i16) {
@@ -202,9 +212,18 @@ mod tests {
     fn gain_mono_and_suppression_do_not_overflow_or_change_preferences() {
         let controls = OutputControls::default();
         assert_eq!(controls.process(i16::MAX, i16::MIN), (i16::MAX, i16::MIN));
-        controls.set(50, false);
+        controls.set(&Preferences {
+            volume: 50,
+            ..Preferences::default()
+        });
+        assert_eq!(controls.fast_forward(), FastForwardAudio::KeepPitch);
         assert_eq!(controls.process(12000, -8000), (6000, -4000));
-        controls.set(100, true);
+        controls.set(&Preferences {
+            mono: true,
+            fast_forward_audio: FastForwardAudio::SpeedUp,
+            ..Preferences::default()
+        });
+        assert_eq!(controls.fast_forward(), FastForwardAudio::SpeedUp);
         assert_eq!(controls.process(i16::MAX, i16::MAX), (i16::MAX, i16::MAX));
         assert_eq!(controls.process(12000, -8000), (2000, 2000));
         controls.suppress(true);

@@ -10,7 +10,7 @@ pub(crate) use controls::KeyCapture;
 use desktop::{PropertyColumns, choice, properties};
 #[cfg(not(target_os = "android"))]
 use vibe_emu_frontend::ControlsPage;
-use vibe_emu_frontend::palette::{CLASSIC, GREYSCALE, PRESETS, interpolate};
+use vibe_emu_frontend::palette::{CLASSIC, CgbColors, GREYSCALE, PRESETS, interpolate};
 
 /// Preview both results, including a displaced binding that will be cleared.
 /// One-letter keys can have exactly the same name as a Game Boy button.
@@ -191,10 +191,7 @@ impl VibeEmuApp {
         }
         if previous != self.ui_config.preferences {
             self.ui_config.preferences.normalize();
-            self.audio_controls.set(
-                self.ui_config.preferences.volume,
-                self.ui_config.preferences.mono,
-            );
+            self.audio_controls.set(&self.ui_config.preferences);
             if previous.speed_percent != self.ui_config.preferences.speed_percent
                 || previous.fast_forward_percent != self.ui_config.preferences.fast_forward_percent
                 || previous.fast_forward_unlimited
@@ -331,11 +328,14 @@ impl VibeEmuApp {
                 if selected.is_some() && !choices.iter().any(|(id, _)| *id == selected) {
                     choices.push((selected, "Disconnected"));
                 }
-                let width = (ui.available_width() - 84.).clamp(96., 300.);
+                let columns =
+                    PropertyColumns::new(ui, &["Device", "Volume", "Output", "Fast-forward"]);
+                let width = (ui.available_width() - columns.field_offset()).clamp(96., 300.);
                 let before = selected;
-                properties("audio").show(ui, |ui| {
-                    desktop::field_label(ui, "Device");
-                    desktop::dropdown(ui, "output-device", width, &mut selected, &choices);
+                columns.grid("audio").show(ui, |ui| {
+                    let label = desktop::field_label(ui, "Device");
+                    desktop::dropdown(ui, "output-device", width, &mut selected, &choices)
+                        .labelled_by(label.id);
                     ui.end_row();
                     desktop::field_label(ui, "Volume");
                     ui.add(
@@ -349,11 +349,17 @@ impl VibeEmuApp {
                         &mut self.ui_config.preferences.mono,
                         &[(false, "Stereo"), (true, "Mono")],
                     );
+                    choice(
+                        ui,
+                        "Fast-forward",
+                        &mut self.ui_config.preferences.fast_forward_audio,
+                        &[
+                            (FastForwardAudio::KeepPitch, "Keep pitch"),
+                            (FastForwardAudio::SpeedUp, "Speed up audio"),
+                            (FastForwardAudio::Mute, "Mute"),
+                        ],
+                    );
                 });
-                ui.checkbox(
-                    &mut self.ui_config.preferences.mute_fast_forward,
-                    "Mute during fast-forward",
-                );
                 if selected != before {
                     self.ui_config.output_device = selected.map(str::to_owned);
                     self.playback.select(self.ui_config.output_device.clone());
@@ -510,11 +516,12 @@ impl VibeEmuApp {
                 self.playback.select(None);
                 self.ui_config.preferences.volume = 100;
                 self.ui_config.preferences.mono = false;
-                self.ui_config.preferences.mute_fast_forward = defaults.mute_fast_forward;
+                self.ui_config.preferences.fast_forward_audio = defaults.fast_forward_audio;
                 self.audio_controls.set_enabled(true);
             }
             OptionsTab::Video => {
                 self.ui_config.video_filter = VideoFilterConfig::default();
+                self.ui_config.cgb_colors = CgbColors::default();
                 self.ui_config.show_sgb_border = true;
                 self.set_monochrome_palette(None);
             }
@@ -777,8 +784,7 @@ impl VibeEmuApp {
     }
 
     fn draw_video_settings(&mut self, ui: &mut egui::Ui) {
-        ui.strong("Monochrome palette")
-            .on_hover_text("Games with CGB or SGB palettes keep their own colors.");
+        ui.strong("Monochrome palette");
         let mut palette = self.settings_sample().dmg_palette;
         let original = palette;
         ui.horizontal_wrapped(|ui| {
@@ -811,30 +817,22 @@ impl VibeEmuApp {
         ui.separator();
         ui.strong("Display filter");
         let filter = &mut self.ui_config.video_filter;
-        let previous = *filter;
+        let previous = (*filter, self.ui_config.cgb_colors);
         properties("filters").show(ui, |ui| {
             use AxisFilter::{Linear, Nearest};
-            let presets = [
-                (Nearest, Nearest, DisplayEffect::None, "Nearest neighbor"),
-                (Linear, Nearest, DisplayEffect::None, "Horizontal blur"),
-                (Linear, Linear, DisplayEffect::None, "Bilinear"),
-                (Nearest, Nearest, DisplayEffect::Scanlines, "Scanlines"),
-                (Nearest, Nearest, DisplayEffect::LcdGrid, "LCD grid"),
-            ]
-            .map(|(horizontal, vertical, effect, label)| {
-                (
-                    VideoFilterConfig {
-                        horizontal,
-                        vertical,
-                        effect,
-                    },
-                    label,
-                )
-            });
-            choice(ui, "Preset", filter, &presets);
-            let sampling = [(Nearest, "Nearest"), (Linear, "Linear")];
-            choice(ui, "Horizontal sampling", &mut filter.horizontal, &sampling);
-            choice(ui, "Vertical sampling", &mut filter.vertical, &sampling);
+            let mut sampling = (filter.horizontal, filter.vertical);
+            choice(
+                ui,
+                "Sampling",
+                &mut sampling,
+                &[
+                    ((Nearest, Nearest), "Nearest neighbor"),
+                    ((Linear, Nearest), "Horizontal blur"),
+                    ((Nearest, Linear), "Vertical blur"),
+                    ((Linear, Linear), "Bilinear"),
+                ],
+            );
+            (filter.horizontal, filter.vertical) = sampling;
             choice(
                 ui,
                 "Screen effect",
@@ -845,10 +843,20 @@ impl VibeEmuApp {
                     (DisplayEffect::LcdGrid, "LCD grid"),
                 ],
             );
+            choice(
+                ui,
+                "CGB colors",
+                &mut self.ui_config.cgb_colors,
+                &[
+                    (CgbColors::Unfiltered, "Unfiltered"),
+                    (CgbColors::Lcd, "Game Boy Color LCD"),
+                    (CgbColors::DmgPalette, "DMG palette"),
+                ],
+            );
         });
         ui.separator();
         let border = ui.checkbox(&mut self.ui_config.show_sgb_border, "Show SGB border");
-        if border.changed() || *filter != previous {
+        if border.changed() || (*filter, self.ui_config.cgb_colors) != previous {
             self.save_ui_config();
             ui.ctx().request_repaint_of(egui::ViewportId::ROOT);
         }

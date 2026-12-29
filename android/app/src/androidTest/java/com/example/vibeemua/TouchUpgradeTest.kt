@@ -46,7 +46,7 @@ class TouchUpgradeTest {
         val repository = OptionsRepository(app)
         val before = repository.load()
         assertFalse(before.soundEnabled)
-        assertFalse(before.muteFastForward)
+        assertEquals(FastForwardAudio.KeepPitch, before.fastForwardAudio)
         val original = requireNotNull(before.touch.customPortrait)
         assertTrue(Control.A in original.parts)
         assertFalse(Control.Mute in original.parts)
@@ -54,9 +54,9 @@ class TouchUpgradeTest {
         val unmuted = before.copy(soundEnabled = true)
         repository.save(unmuted, before)
         assertEquals(saved + ("sound_enabled" to true), prefs.all)
-        val audio = before.copy(muteFastForward = true)
+        val audio = before.copy(fastForwardAudio = FastForwardAudio.Mute)
         repository.save(audio, unmuted)
-        assertEquals(saved + ("mute_fast_forward" to true), prefs.all)
+        assertEquals(saved + ("fast_forward_audio" to FastForwardAudio.Mute.name), prefs.all)
         assertEquals(portrait, prefs.getString("touch_layout_portrait_v1", null))
         val shortcut = ControlSpec(Offset(.25f, .8f), scale = 110f, opacity = 75)
         val layout = original.copy(parts = original.parts + (Control.Mute to shortcut))
@@ -65,9 +65,50 @@ class TouchUpgradeTest {
         val after = OptionsRepository(app).load()
         assertEquals(placed, after)
         assertEquals(54, after.volume)
-        assertTrue(after.muteFastForward)
+        assertEquals(FastForwardAudio.Mute, after.fastForwardAudio)
         assertFalse(after.soundEnabled)
         assertEquals(landscape, prefs.getString("touch_layout_landscape_v1", null))
+    }
+
+    @Test fun audioReadsTheOldMuteChoiceUntilThePlayerChangesIt() = isolated { app, prefs ->
+        val repository = OptionsRepository(app)
+        prefs.edit(commit = true) { putBoolean("mute_fast_forward", true) }
+        val old = prefs.all
+        val options = repository.load()
+        assertEquals(FastForwardAudio.Mute, options.fastForwardAudio)
+        assertEquals(old, prefs.all)
+
+        var before = options
+        for (mode in listOf(FastForwardAudio.KeepPitch, FastForwardAudio.SpeedUp, FastForwardAudio.Mute)) {
+            val next = options.copy(fastForwardAudio = mode)
+            repository.save(next, before)
+            assertEquals(old + ("fast_forward_audio" to mode.name), prefs.all)
+            assertEquals(next, OptionsRepository(app).load())
+            before = next
+        }
+    }
+
+    @Test fun cgbColorsKeepLegacyGridPaletteAndAudioChoices() = isolated { app, prefs ->
+        val repository = OptionsRepository(app)
+        prefs.edit(commit = true) {
+            putString("display_filter", "Grid")
+            putString("dmg_palette", "Custom")
+            putString("dmg_custom_colors", "202020 404040 808080 FFFFFF")
+            putBoolean("mute_fast_forward", true)
+        }
+        val saved = prefs.all
+        var before = repository.load()
+        assertEquals(CgbColors.Unfiltered, before.cgbColors)
+        assertEquals(ScreenFilter.Grid, before.screenFilter)
+        assertEquals(PaletteChoice.Custom, before.dmgPalette.choice)
+        assertEquals(saved, prefs.all)
+        for (colors in listOf(CgbColors.Lcd, CgbColors.DmgPalette, CgbColors.Unfiltered)) {
+            val after = before.copy(cgbColors = colors)
+            repository.save(after, before)
+            assertEquals(saved + ("cgb_colors" to colors.name), prefs.all)
+            assertEquals(after, OptionsRepository(app).load())
+            before = after
+        }
     }
 
     @Test fun integerScalingDefaultsOnAndPreservesAnExplicitChoice() = isolated { app, prefs ->
