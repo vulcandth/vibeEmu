@@ -281,11 +281,11 @@ fn affirmative_last(os: egui::os::OperatingSystem) -> bool {
     )
 }
 
-fn dialog_button(text: &str) -> egui::Button<'_> {
+pub fn dialog_button(text: &str) -> egui::Button<'_> {
     egui::Button::new(text).min_size(vec2(80.0, BAR))
 }
 
-pub fn dismiss_button(ui: &mut Ui, text: &str) -> bool {
+pub fn trailing_button(ui: &mut Ui, text: &str) -> bool {
     ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
         ui.add(dialog_button(text)).clicked()
     })

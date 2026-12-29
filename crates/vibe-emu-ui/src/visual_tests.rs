@@ -211,7 +211,7 @@ impl Desktop {
                 });
             }
             View::Cheats => desktop::window::panel(ui, 12, |ui| {
-                app.cheats.contents(ui, &app.gb);
+                app.draw_cheat_content(ui);
             }),
             View::Prints => desktop::window::panel(ui, 12, |ui| {
                 app.gallery.contents(ui);
@@ -645,6 +645,7 @@ fn screenshots() {
     let mut gallery = render::Gallery::new(dir.clone());
     tour(|screen, name| gallery.capture(screen, name));
     tour::compact(|screen, name| gallery.capture(screen, name));
+    session::save_failure_dialog(Desktop::new(), |screen, name| gallery.capture(screen, name));
     // Pin the captured button order, and test each native order separately.
     let cheats = Desktop::new();
     cheats.ctx.set_os(egui::os::OperatingSystem::Nix);

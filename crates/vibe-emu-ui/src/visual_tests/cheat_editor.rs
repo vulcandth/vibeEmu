@@ -13,6 +13,22 @@ fn clock_byte(s: &Desktop) -> u8 {
     s.app.gb.lock().unwrap().inspect().peek(0x1e3b)
 }
 
+fn check_formats(s: &mut Desktop) {
+    let size = s.size;
+    s.click("Code formats");
+    assert!(s.app.reader.is_some());
+    s.view = View::Reader;
+    s.size = vec2(712., 536.);
+    s.settle();
+    for title in ["Cheat codes", "Game Genie", "GameShark"] {
+        s.single_line(title);
+    }
+    s.app.reader = None;
+    s.view = View::Cheats;
+    s.size = size;
+    s.settle();
+}
+
 pub(super) fn visit(mut s: Desktop, mut capture: impl FnMut(&mut Desktop, &str)) {
     s.size = cheats::SIZE.into();
     s.view = View::Cheats;
@@ -28,6 +44,9 @@ pub(super) fn visit(mut s: Desktop, mut capture: impl FnMut(&mut Desktop, &str))
     s.settle();
     s.single_line("99 seconds per route");
     capture(&mut s, "cheat-editor");
+    check_formats(&mut s);
+    s.single_line("99 seconds per route");
+    s.single_line("99E-3BE-2AA");
     s.click("Save");
     assert_eq!(clock_byte(&s), 0x99);
     s.click("99 seconds per route");
@@ -130,9 +149,8 @@ fn cheat_input_and_external_list_conflicts_are_recoverable() {
     s.shortcut(egui::Modifiers::COMMAND, egui::Key::Enter);
     s.single_line("Name (optional)");
     assert_eq!(clock_byte(&s), 0x30);
-    s.click("Code formats");
-    s.settle();
-    s.single_line("Cheat codes");
+    check_formats(&mut s);
+    s.single_line("99E-3BE-2AA + abc!");
     s.key(egui::Key::Escape);
     s.single_line("No cheats for this game");
     s.click("Add cheat…");

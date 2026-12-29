@@ -9,8 +9,9 @@ mod controls;
 pub mod edit;
 mod grid;
 pub use controls::{
-    actions, choice, dismiss_button, dropdown, entry, labeled, labeled_column, modal,
-    navigation_key, options, readout, step_button, submitted, toolbar, triangle, widget_key,
+    actions, choice, dialog_button, dropdown, entry, labeled, labeled_column, modal,
+    navigation_key, options, readout, step_button, submitted, toolbar, trailing_button, triangle,
+    widget_key,
 };
 pub use grid::{GridCursor, move_row};
 pub mod menu;

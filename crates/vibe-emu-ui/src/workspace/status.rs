@@ -97,7 +97,7 @@ impl VibeEmuApp {
     }
 
     fn sound_button(&mut self, ui: &mut Ui) {
-        let sound = self.sound_enabled.load(Ordering::Relaxed);
+        let sound = self.audio_controls.enabled();
         let icon = if sound { Icon::Speaker } else { Icon::Muted };
         let label = if sound { "Mute" } else { "Unmute" };
         if ui
@@ -138,9 +138,11 @@ impl VibeEmuApp {
         let (state, rest) = middle.split_left_right_at_x(middle.left() + state_width);
         self.draw_playback_state(&mut column(ui, state, false), show_detail);
         middle = rest;
-        if loaded || !self.sound_enabled.load(Ordering::Relaxed) {
+        if loaded || !self.audio_controls.enabled() {
             let (sound, rest) = middle.split_left_right_at_x(middle.left() + Icon::SIZE + 8.);
-            self.sound_button(&mut column(ui, sound, false));
+            divider(ui, sound.left(), area);
+            self.sound_button(&mut column(ui, sound.shrink2(vec2(1., 0.)), false));
+            divider(ui, sound.right(), area);
             middle = rest;
         }
         if loaded {
@@ -174,9 +176,6 @@ impl VibeEmuApp {
                 .draw_notice(ui, middle.shrink2(vec2(3., 0.)));
             return;
         }
-        if loaded {
-            divider(ui, middle.left(), area);
-        }
         self.status_message(
             &mut column(ui, middle.shrink2(vec2(5., 0.)), false),
             show_detail,
@@ -205,6 +204,12 @@ impl VibeEmuApp {
     fn status_message(&mut self, ui: &mut Ui, show_detail: bool) {
         if let Some((saved, label)) = self.recent_file(ui.ctx()) {
             saved.label(ui, label);
+            return;
+        }
+        if let Some(detail) = &self.battery.failure {
+            let text = egui::RichText::new("Unsaved").color(desktop::TraceColor::Amber.ink(ui));
+            ui.add(egui::Label::new(text).truncate())
+                .on_hover_text(detail);
             return;
         }
         let link = match self.serial_peripheral {

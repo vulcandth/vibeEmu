@@ -93,8 +93,11 @@ fast-forward. The button names describe their position on the controller.
 Fast-forward defaults to 2×. Set a limit up to 10× or choose **Unlimited**
 in **Settings → General**. Hold Space to use it and release to restore
 the normal speed. The FPS counter measures emulated frames, including
-frames between screen updates. At altered speeds the app mutes output
-while audio emulation continues.
+frames between screen updates.
+
+Sound speeds up with the game. At 2×, the pitch rises by one octave.
+Select **Settings → Audio → Mute during fast-forward** to silence output
+above 100%, including **Unlimited**. Speeds below 100% are silent.
 
 In **Settings → Audio → Device**, select **System default** to follow
 the computer’s audio output. If you select a specific device and unplug
@@ -156,12 +159,22 @@ then use Continue in the game. **File → Restore Previous Save…** swaps
 back to the in-game save from before the import. A save has no ROM
 identifier. Only the game can verify its contents.
 
-The desktop player checks for changes every 30 seconds and saves at
-close, reload and quit. It writes the `.sav` next to the ROM. If another
-window or a patcher changed that file, use **Save a copy…** to keep both
-versions. Use separate ROM folders for two players with independent saves.
+The desktop player writes the `.sav` next to the ROM. It checks battery
+RAM every quarter second and saves after two matching readings of changed
+RAM. It also checks for unsaved changes before closing or replacing the
+game. Each write includes the cartridge clock if present.
 
-The hidden `.vibeemu-saves.lock` coordinates writes between windows. The
+Two windows can start from the same `.sav`. Each has its own copy in
+memory. The last window to save replaces the whole file, even if another
+program edited it. An idle window does not overwrite the other player's
+progress when it closes. Use separate ROM folders to keep both saves.
+Close the game before you use an external save patcher.
+
+If a write fails, **Unsaved** appears in the status bar. The player keeps
+running and retries. If the [final write fails](screenshots/save-error-compact.png), choose **Retry** or
+**Save As…** to write a copy elsewhere. **Cancel** keeps the game open.
+
+The file `.vibeemu-saves.lock` coordinates writes between windows. The
 operating system releases the lock when the writer exits. The last import
 backup ends in `.sav.vibeemu-backup`. If an interrupted import leaves
 `.sav.vibeemu-pending`, move it to a safe location before importing again.
@@ -286,7 +299,7 @@ player without a password.
    Choose **Copy IP Address** to copy its private IPv4 address.
 3. On the other device enter the listener’s local IP address and the same
    port, then choose **Connect**. Use `127.0.0.1` for two copies on the
-   same computer. Give each copy its own battery save.
+   same computer. To keep both saves, use separate ROM folders.
 4. Resume both games and select their multiplayer modes. Either game can
    supply the serial clock, regardless of who chose Listen.
 

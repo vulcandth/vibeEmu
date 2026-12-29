@@ -16,17 +16,7 @@ pub(super) const fn frame_rate(clock_hz: u32) -> f64 {
     clock_hz as f64 / FRAME_DOTS as f64
 }
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub(super) enum Speed {
-    Percent(u16),
-    Unlimited,
-}
-
-impl Speed {
-    pub fn accelerated(self) -> bool {
-        matches!(self, Self::Unlimited | Self::Percent(101..))
-    }
-}
+pub(super) use vibe_emu_frontend::audio::Speed;
 
 #[derive(Clone, Copy)]
 pub struct InputFrame {

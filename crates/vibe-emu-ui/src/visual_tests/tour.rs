@@ -87,7 +87,7 @@ pub(super) fn tour_with(mut screen: Desktop, mut take: impl FnMut(&mut Desktop, 
     screen.label("400%");
     take(&mut screen, "speed-menu");
     screen.click("Mute");
-    assert!(!screen.app.sound_enabled.load(Ordering::Relaxed));
+    assert!(!screen.app.audio_controls.enabled());
     screen.app.dispatch_action(&screen.ctx, Action::ToggleMute);
     screen.click("Help");
     screen.label("Third-Party Licenses…");

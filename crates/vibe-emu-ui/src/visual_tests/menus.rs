@@ -559,8 +559,10 @@ fn a_submenu_never_blocks_clicks_in_the_parent_menu() {
         // Click close to the outside edge as well as in the label itself.
         let mute_key = screen.app.shortcut_text(&screen.ctx, Action::ToggleMute);
         screen.click(&mute_key);
-        let sound = &screen.app.sound_enabled;
-        assert!(!sound.load(Ordering::Relaxed), "Mute blocked at {size:?}");
+        assert!(
+            !screen.app.audio_controls.enabled(),
+            "Mute blocked at {size:?}"
+        );
         screen.app.dispatch_action(&screen.ctx, Action::ToggleMute);
         screen.settle();
         screen.click("File");

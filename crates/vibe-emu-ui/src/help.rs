@@ -50,6 +50,17 @@ impl VibeEmuApp {
         self.show_game_menu = false;
     }
 
+    /// Non-modal tools can leave the editor visible while the player
+    /// reads the same searchable, offline guide used by the Help menu.
+    pub(super) fn open_guide_topic(&mut self, ctx: &egui::Context, title: &str) {
+        self.open_document(ctx, Document::Guide);
+        if let Some(reader) = &mut self.reader
+            && let Some(page) = reader.book.section(title)
+        {
+            reader.go_to_section(page);
+        }
+    }
+
     pub(super) fn draw_document_window(&mut self, ctx: &egui::Context) {
         let Some(reader) = self.reader.as_mut() else {
             return;
@@ -183,7 +194,7 @@ pub(super) const CHEAT_FORMATS: &str = "Cheat codes";
 /// window could open behind the modal when egui embeds child viewports.
 pub(super) fn guide_topic(ui: &mut Ui, title: &'static str, height: f32) {
     let guide = guide();
-    let Some(index) = guide.pages.iter().position(|page| page[0].text == title) else {
+    let Some(index) = guide.section(title) else {
         ui.label("See vibeEmu Help.");
         return;
     };

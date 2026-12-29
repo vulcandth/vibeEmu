@@ -291,10 +291,12 @@ impl VibeEmuApp {
                     ui.end_row();
                     ui.label("Fast-forward");
                     ui.horizontal(|ui| {
-                        ui.add_enabled(!p.fast_forward_unlimited,
-                            egui::Slider::new(&mut p.fast_forward_percent, 100..=1000).suffix("%"));
+                        ui.add_enabled(
+                            !p.fast_forward_unlimited,
+                            egui::Slider::new(&mut p.fast_forward_percent, 100..=1000).suffix("%"),
+                        );
                         ui.checkbox(&mut p.fast_forward_unlimited, "Unlimited")
-                            .on_hover_text("Run as fast as possible while holding fast-forward. Sound is muted.");
+                            .on_hover_text("Run as fast as possible while holding fast-forward.");
                     });
                     ui.end_row();
                 });
@@ -308,9 +310,9 @@ impl VibeEmuApp {
                 );
             }
             OptionsTab::Audio => {
-                let mut enabled = self.sound_enabled.load(Ordering::Relaxed);
+                let mut enabled = self.audio_controls.enabled();
                 if ui.checkbox(&mut enabled, "Enable sound").changed() {
-                    self.sound_enabled.store(enabled, Ordering::Relaxed);
+                    self.audio_controls.set_enabled(enabled);
                     self.persist_runtime_settings();
                 }
                 let output = self.playback.settings();
@@ -345,6 +347,10 @@ impl VibeEmuApp {
                         &[(false, "Stereo"), (true, "Mono")],
                     );
                 });
+                ui.checkbox(
+                    &mut self.ui_config.preferences.mute_fast_forward,
+                    "Mute during fast-forward",
+                );
                 if selected != before {
                     self.ui_config.output_device = selected.map(str::to_owned);
                     self.playback.select(self.ui_config.output_device.clone());
@@ -501,7 +507,8 @@ impl VibeEmuApp {
                 self.playback.select(None);
                 self.ui_config.preferences.volume = 100;
                 self.ui_config.preferences.mono = false;
-                self.sound_enabled.store(true, Ordering::Relaxed);
+                self.ui_config.preferences.mute_fast_forward = defaults.mute_fast_forward;
+                self.audio_controls.set_enabled(true);
             }
             OptionsTab::Video => {
                 self.ui_config.video_filter = VideoFilterConfig::default();

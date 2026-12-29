@@ -1,6 +1,6 @@
 mod output;
 use cpal::traits::DeviceTrait;
-pub use output::{Playback, Status};
+pub use output::{Device, Playback, Status};
 use std::sync::{
     Arc,
     atomic::{AtomicBool, AtomicU8, Ordering},
@@ -8,6 +8,7 @@ use std::sync::{
 use vibe_emu_core::audio_queue::AudioConsumer;
 
 pub struct OutputControls {
+    enabled: AtomicBool,
     volume: AtomicU8,
     mono: AtomicBool,
     suppressed: AtomicBool,
@@ -16,6 +17,7 @@ pub struct OutputControls {
 impl Default for OutputControls {
     fn default() -> Self {
         Self {
+            enabled: AtomicBool::new(true),
             volume: AtomicU8::new(100),
             mono: AtomicBool::new(false),
             suppressed: AtomicBool::new(false),
@@ -24,7 +26,21 @@ impl Default for OutputControls {
 }
 
 impl OutputControls {
-    /// Mute presentation while paused or running at an altered speed.
+    pub fn enabled(&self) -> bool {
+        self.enabled.load(Ordering::Relaxed)
+    }
+
+    pub fn set_enabled(&self, enabled: bool) {
+        self.enabled.store(enabled, Ordering::Relaxed);
+    }
+
+    fn silent(&self) -> bool {
+        !self.enabled()
+            || self.suppressed.load(Ordering::Relaxed)
+            || self.volume.load(Ordering::Relaxed) == 0
+    }
+
+    /// Silence playback during a pause or a muted speed change.
     /// Samples are still consumed and emulated APU state is never changed.
     pub fn suppress(&self, suppressed: bool) {
         self.suppressed.store(suppressed, Ordering::Relaxed);
@@ -36,9 +52,6 @@ impl OutputControls {
     }
 
     fn process(&self, left: i16, right: i16) -> (i16, i16) {
-        if self.suppressed.load(Ordering::Relaxed) {
-            return (0, 0);
-        }
         let (mut l, mut r) = (i32::from(left), i32::from(right));
         if self.mono.load(Ordering::Relaxed) {
             l = (l + r) / 2;
@@ -54,7 +67,6 @@ impl OutputControls {
 struct Feed {
     inbox: std::sync::mpsc::Receiver<AudioConsumer>,
     queue: Option<AudioConsumer>,
-    enabled: Arc<AtomicBool>,
     controls: Arc<OutputControls>,
 }
 
@@ -67,18 +79,24 @@ impl Feed {
         if self.queue.is_none() {
             self.queue = self.inbox.try_recv().ok();
         }
-        let enabled = self.enabled.load(Ordering::Relaxed);
+        if self.controls.silent() {
+            // Discard everything already queued for this callback. Do not
+            // replay a fast-forward tail when playback returns to 1×.
+            if let Some(queue) = &self.queue {
+                for _ in 0..queue.len() {
+                    queue.pop_stereo();
+                }
+            }
+            data.fill(T::EQUILIBRIUM);
+            return;
+        }
         for frame in data.chunks_exact_mut(channels) {
             let (l, r) = self
                 .queue
                 .as_ref()
                 .and_then(AudioConsumer::pop_stereo)
                 .unwrap_or_default();
-            let (l, r) = if enabled {
-                self.controls.process(l, r)
-            } else {
-                (0, 0)
-            };
+            let (l, r) = self.controls.process(l, r);
             if channels == 1 {
                 frame[0] = T::from_sample(((i32::from(l) + i32::from(r)) / 2) as i16);
             } else {
@@ -128,7 +146,6 @@ mod tests {
         let mut feed = Feed {
             inbox,
             queue: None,
-            enabled: Arc::new(AtomicBool::new(true)),
             controls: Arc::new(OutputControls::default()),
         };
         let mut silent = [1u16; 6];
@@ -144,10 +161,26 @@ mod tests {
         let mut surround = [1f32; 6];
         feed.fill(&mut surround, 6);
         assert_eq!(surround, [-0.5, 0.25, 0., 0., 0., 0.]);
-        feed.enabled.store(false, Ordering::Relaxed);
-        producer.push_stereo(22, 90);
+        feed.controls.set_enabled(false);
+        for _ in 0..8 {
+            producer.push_stereo(22, 90);
+        }
         feed.fill(&mut mono, 1);
         assert_eq!(mono, [0]);
+        feed.controls.set_enabled(true);
+        producer.push_stereo(100, 100);
+        feed.fill(&mut mono, 1);
+        assert_eq!(mono, [100]);
+        feed.controls.suppress(true);
+        for _ in 0..8 {
+            producer.push_stereo(333, -444);
+        }
+        feed.fill(&mut mono, 1);
+        assert_eq!(mono, [0]);
+        feed.controls.suppress(false);
+        producer.push_stereo(42, 42);
+        feed.fill(&mut mono, 1);
+        assert_eq!(mono, [42]);
     }
 
     #[test]
@@ -175,8 +208,10 @@ mod tests {
         assert_eq!(controls.process(i16::MAX, i16::MAX), (i16::MAX, i16::MAX));
         assert_eq!(controls.process(12000, -8000), (2000, 2000));
         controls.suppress(true);
-        assert_eq!(controls.process(12000, -8000), (0, 0));
+        assert!(controls.silent());
+        assert!(controls.enabled());
         controls.suppress(false);
+        assert!(!controls.silent());
         assert_eq!(controls.process(12000, -8000), (2000, 2000));
     }
 }

@@ -952,14 +952,37 @@ fn status_text_does_not_select_and_mute_is_next_to_playback() {
             .iter()
             .any(|cmd| matches!(cmd, egui::OutputCommand::CopyText(_)))
     );
-    let sound = s.app.sound_enabled.load(Ordering::Relaxed);
-    let mute = egui::pos2((state.x + name.x) / 2., state.y);
+    let sound = s.app.audio_controls.enabled();
+    let separators = |s: &Desktop| {
+        s.output
+            .shapes
+            .iter()
+            .filter_map(|shape| {
+                if let egui::Shape::LineSegment { points: [a, b], .. } = shape.shape
+                    && a.x == b.x
+                    && a.x > state.x
+                    && a.x < name.x
+                    && a.y < state.y
+                    && state.y < b.y
+                {
+                    return Some(a.x);
+                }
+                None
+            })
+            .collect::<Vec<_>>()
+    };
+    let lines = separators(&s);
+    assert_eq!(lines.len(), 2);
+    let mute = egui::pos2((lines[0] + lines[1]) / 2., state.y);
     s.click_at(mute);
-    assert_eq!(s.app.sound_enabled.load(Ordering::Relaxed), !sound);
+    assert_eq!(s.app.audio_controls.enabled(), !sound);
     assert_eq!(s.label("Cloudrise.gb"), name);
     s.click_at(mute);
-    assert_eq!(s.app.sound_enabled.load(Ordering::Relaxed), sound);
+    assert_eq!(s.app.audio_controls.enabled(), sound);
     assert_eq!(s.label("100%"), rate);
+    s.app.paused = true;
+    s.settle();
+    assert_eq!(separators(&s), lines);
 }
 
 #[test]
@@ -1158,6 +1181,28 @@ fn delayed_presentation_gets_the_latest_frame_and_counts_all_of_them() {
     assert!(s.app.picture().pixels().all(|pixel| pixel == 600));
 }
 
+#[test]
+fn audio_settings_can_mute_fast_forward_without_muting_normal_play() {
+    let mut s = Desktop::new();
+    s.view = View::Settings;
+    s.size = vec2(440.0, 360.0);
+    s.app.show_options = true;
+    s.app.options_tab = OptionsTab::Audio;
+    s.app.ui_config.preferences.fast_forward_percent = 400;
+    s.settle();
+    let saved = |s: &Desktop| ui_config::load_from_file(&s.app.ui_config_path).preferences;
+    s.single_line("Mute during fast-forward");
+    assert!(!s.app.ui_config.preferences.mute_fast_forward);
+    s.click("Mute during fast-forward");
+    assert!(saved(&s).mute_fast_forward);
+    assert!(s.app.audio_controls.enabled());
+    assert!(!s.app.speed_muted());
+    s.click("Restore defaults");
+    let preferences = saved(&s);
+    assert!(!preferences.mute_fast_forward);
+    assert_eq!(preferences.fast_forward_percent, 400);
+}
+
 fn fast_forward_key(pressed: bool) -> Event {
     Event::Key {
         key: egui::Key::Space,
@@ -1186,13 +1231,18 @@ fn the_fast_forward_limit_only_applies_while_held() {
     let target = speed(&s);
     assert_eq!(target, Speed::Percent(1000));
     s.single_line("1000%");
+    assert!(!s.app.speed_muted());
+    s.app.ui_config.preferences.mute_fast_forward = true;
+    assert!(s.app.speed_muted());
     s.pass(vec![fast_forward_key(false)]);
     assert_eq!(speed(&s), Speed::Percent(100));
     s.app.ui_config.preferences.fast_forward_unlimited = true;
     s.pass(vec![fast_forward_key(true)]);
     assert_eq!(speed(&s), Speed::Unlimited);
     s.single_line("Max");
+    assert!(s.app.speed_muted());
     s.pass(vec![fast_forward_key(false)]);
+    assert!(!s.app.speed_muted());
     let normal = speed(&s);
     assert_eq!(normal, Speed::Percent(100));
     assert_eq!(s.app.ui_config.preferences.fast_forward_percent, 1000);
@@ -1377,8 +1427,7 @@ fn import_requires_confirmation_and_restarts_before_resuming() {
     );
 }
 
-#[test]
-fn a_failed_battery_write_preserves_the_game_during_reload_close_and_exit() {
+fn blocked_save() -> (Desktop, PathBuf) {
     let mut screen = Desktop::new();
     let dir = screen.app.ui_config_path.parent().unwrap().to_owned();
     std::fs::create_dir_all(&dir).unwrap();
@@ -1390,11 +1439,75 @@ fn a_failed_battery_write_preserves_the_game_during_reload_close_and_exit() {
     let (cart, battery) = battery::Session::load(&path).unwrap();
     screen.app.battery = battery::Panel::new(battery);
     screen.app.gb.lock().unwrap().load_cart(cart);
+    screen
+        .app
+        .gb
+        .lock()
+        .unwrap()
+        .import_sav(
+            &vec![0x42; 8192],
+            vibe_emu_core::cartridge::BatteryClock::Emulated,
+        )
+        .unwrap();
     screen.app.current_rom_path = Some(path.clone());
     // A directory at the save file destination gives a real, repeatable
     // replacement error on Windows, macOS and Linux, even as root.
     let save = path.with_extension("sav");
     std::fs::create_dir(&save).unwrap();
+    (screen, save)
+}
+
+pub(super) fn save_failure_dialog(
+    mut screen: Desktop,
+    mut capture: impl FnMut(&mut Desktop, &str),
+) {
+    screen.stop(DebuggerPauseReason::Manual);
+    let detail = concat!(
+        "The disk is full.\n",
+        r"\\wsl$\Ubuntu\home\player\Documents\Games\Game Boy Color\",
+        r"Cloudrise Air Mail\Cloudrise.sav"
+    )
+    .to_owned();
+    screen.app.battery.failure = Some(detail.clone());
+    screen.app.problem = Some(Problem::Battery {
+        detail,
+        change: rom::Change::Quit,
+    });
+    for (size, name) in [
+        (vec2(320., 192.), "save-error-compact"),
+        (vec2(480., 480.), "save-error"),
+    ] {
+        screen.size = size;
+        screen.settle();
+        for action in ["Retry", "Cancel", "Save As…", "Quit without saving"] {
+            screen.single_line(action);
+            assert!(
+                screen
+                    .ctx
+                    .content_rect()
+                    .contains_rect(screen.button_rect(action)),
+                "{action} at {size:?}"
+            );
+        }
+        assert!(
+            screen.button_rect("Quit without saving").right() + 12.0
+                <= screen.button_rect("Save As…").left()
+        );
+        capture(&mut screen, name);
+    }
+    screen.click("Quit without saving");
+    assert!(screen.app.quit == rom::Quit::Ready);
+}
+
+#[test]
+fn a_save_failure_has_reachable_recovery_actions_in_small_windows() {
+    Desktop::each_native_font(|screen| save_failure_dialog(screen, |_, _| {}));
+}
+
+#[test]
+fn a_failed_battery_write_preserves_the_game_during_reload_close_and_exit() {
+    let (mut screen, save) = blocked_save();
+    let path = save.with_extension("gb");
     for (change, exit) in [
         (rom::Change::Open(path.clone()), false),
         (rom::Change::Close, false),
@@ -1406,17 +1519,54 @@ fn a_failed_battery_write_preserves_the_game_during_reload_close_and_exit() {
         assert!(screen.app.loading.is_none());
         assert!(screen.app.paused);
         assert!(
-            matches!(&screen.app.problem, Some(Problem::Battery {quitting,..}) if *quitting == exit)
+            matches!(&screen.app.problem, Some(Problem::Battery {change,..})
+            if matches!(change, rom::Change::Quit) == exit)
         );
         assert!(screen.app.quit == rom::Quit::Idle);
         screen.settle();
-        screen.label("Could not save game progress");
-        screen.click(if exit { "Cancel" } else { "Close" });
+        screen.label("Could not write the in-game save");
+        let detail = screen.app.problem.as_ref().unwrap().detail();
+        assert_eq!(detail.lines().last(), Some(save.to_string_lossy().as_ref()));
+        assert!(detail.lines().count() >= 2);
+        screen.single_line("Save As…");
+        screen.single_line("Retry");
+        screen.single_line(if exit {
+            "Quit without saving"
+        } else {
+            "Close without saving"
+        });
+        screen.click("Cancel");
         assert!(screen.app.problem.is_none());
     }
-    std::fs::remove_dir(&save).unwrap();
     screen.app.begin_rom_change(rom::Change::Close);
     screen.flush_rom();
-    assert_eq!(std::fs::metadata(save).unwrap().len(), 8192);
+    screen.settle();
+    std::fs::remove_dir(&save).unwrap();
+    screen.click("Retry");
+    screen.flush_rom();
+    assert_eq!(std::fs::read(save).unwrap(), vec![0x42; 8192]);
     assert!(screen.app.current_rom_path.is_none());
+}
+
+#[test]
+fn failed_or_canceled_save_as_keeps_the_game_and_quit_request() {
+    let (mut screen, save) = blocked_save();
+    screen.app.begin_rom_change(rom::Change::Quit);
+    screen.flush_rom();
+    let alternate = save.with_file_name("backup.sav");
+    for choice in [None, Some(save)] {
+        let result = screen.app.export_to(choice);
+        screen.app.finish_alternate_save(&screen.ctx, result);
+        screen.settle();
+        screen.single_line("Quit without saving");
+        screen.single_line("Save As…");
+        assert!(screen.app.paused);
+        assert!(screen.app.current_rom_path.is_some());
+        assert!(screen.app.quit == rom::Quit::Idle);
+    }
+    let result = screen.app.export_to(Some(alternate.clone()));
+    screen.app.finish_alternate_save(&screen.ctx, result);
+    assert_eq!(std::fs::read(alternate).unwrap(), vec![0x42; 8192]);
+    assert!(screen.app.problem.is_none());
+    assert!(screen.app.quit == rom::Quit::Ready);
 }

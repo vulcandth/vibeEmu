@@ -12,6 +12,7 @@ pub(super) fn absolute_path(path: PathBuf) -> PathBuf {
     std::path::absolute(&path).unwrap_or(path)
 }
 
+#[derive(Debug)]
 pub(super) enum Change {
     Open(PathBuf),
     Import(PathBuf),
@@ -105,7 +106,9 @@ impl VibeEmuApp {
         } else {
             None
         };
-        self.battery.retry = None;
+        if matches!(self.problem, Some(Problem::Battery { .. })) {
+            self.problem = None;
+        }
         let _ = self.emu_tx.send(EmuCommand::FlushBattery(battery::Work {
             session: self.battery.session.clone(),
             import,
@@ -182,12 +185,16 @@ impl VibeEmuApp {
                     if matches!(change, Change::Import(_)) {
                         self.problem = Some(Problem::SaveFile(detail));
                     } else {
-                        self.battery.retry = Some(if quitting { Change::Quit } else { change });
-                        self.problem = Some(Problem::Battery { detail, quitting });
+                        let detail = self.battery.write_error(detail);
+                        self.battery.failure = Some(detail.clone());
+                        self.problem = Some(Problem::Battery {
+                            detail,
+                            change: if quitting { Change::Quit } else { change },
+                        });
                     }
                     return;
                 }
-                self.battery.warned = false;
+                self.battery.flushed();
                 self.complete_change(change, ctx);
             }
             Some(Pending::Opening(rx)) => match rx.try_recv() {
