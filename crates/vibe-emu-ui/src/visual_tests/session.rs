@@ -1489,6 +1489,7 @@ pub(super) fn save_failure_dialog(
                 "{action} at {size:?}"
             );
         }
+        screen.assert_dialog_order("Retry");
         assert!(
             screen.button_rect("Quit without saving").right() + 12.0
                 <= screen.button_rect("Save As…").left()
@@ -1501,6 +1502,9 @@ pub(super) fn save_failure_dialog(
 
 #[test]
 fn a_save_failure_has_reachable_recovery_actions_in_small_windows() {
+    for screen in Desktop::platforms() {
+        save_failure_dialog(screen, |_, _| {});
+    }
     Desktop::each_native_font(|screen| save_failure_dialog(screen, |_, _| {}));
 }
 

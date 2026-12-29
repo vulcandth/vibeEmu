@@ -43,6 +43,7 @@ pub(super) fn visit(mut s: Desktop, mut capture: impl FnMut(&mut Desktop, &str))
     s.pass(vec![Event::Text("99 seconds per route".into())]);
     s.settle();
     s.single_line("99 seconds per route");
+    s.assert_dialog_order("Save");
     capture(&mut s, "cheat-editor");
     check_formats(&mut s);
     s.single_line("99 seconds per route");
@@ -91,14 +92,8 @@ pub(super) fn visit(mut s: Desktop, mut capture: impl FnMut(&mut Desktop, &str))
 
 #[test]
 fn cheat_editor_on_each_platform() {
-    for os in [
-        egui::os::OperatingSystem::Windows,
-        egui::os::OperatingSystem::Mac,
-        egui::os::OperatingSystem::Nix,
-    ] {
-        visit(Desktop::on_platform(os), |s, _| {
-            s.output.textures_delta.clear()
-        });
+    for screen in Desktop::platforms() {
+        visit(screen, |s, _| s.output.textures_delta.clear());
     }
 }
 

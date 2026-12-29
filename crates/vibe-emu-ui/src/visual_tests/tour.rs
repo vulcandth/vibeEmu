@@ -250,19 +250,13 @@ pub(super) fn tour_with(mut screen: Desktop, mut take: impl FnMut(&mut Desktop, 
     screen.size.x = 1068.0;
     screen.settle();
     screen.image_rect(|r| r.size() == vec2(320.0, 288.0));
-    for (os, name, primary_first) in [
-        (
-            egui::os::OperatingSystem::Windows,
-            "condition-windows",
-            true,
-        ),
-        (egui::os::OperatingSystem::Nix, "condition", false),
+    for (os, name) in [
+        (egui::os::OperatingSystem::Windows, "condition-windows"),
+        (egui::os::OperatingSystem::Nix, "condition"),
     ] {
         screen.ctx.set_os(os);
         screen.settle();
-        let apply = screen.label("Apply");
-        let cancel = screen.label_in_row("Cancel", Some(apply.y));
-        assert_eq!(apply.x < cancel.x, primary_first);
+        screen.assert_dialog_order("Apply");
         take(&mut screen, name);
     }
     screen.ctx.set_os(original_os);
