@@ -18,11 +18,11 @@ internal fun SemanticsNodeInteraction.activateEditorControl() =
 class EditorRecreationTest {
     @get:Rule val ui = createEmptyComposeRule()
 
-    private fun edit(category: String, action: String, check: (ActivityScenario<MainActivity>) -> Unit) {
+    private fun edit(category: String, action: String? = null, check: (ActivityScenario<MainActivity>) -> Unit) {
         ActivityScenario.launch(MainActivity::class.java).use { scenario ->
             scenario.onActivity { ViewModelProvider(it)[EmulatorViewModel::class.java].showSettings() }
             ui.waitForIdle()
-            for (label in listOf(category, action)) {
+            for (label in listOfNotNull(category, action)) {
                 ui.onNode(hasText(label) and hasClickAction()).performScrollTo().performClick()
             }
             ui.waitForIdle()
@@ -30,7 +30,7 @@ class EditorRecreationTest {
         }
     }
 
-    @Test fun touchTestRestoresTheOpenEditor() = edit("Controls", "Edit layout") { scenario ->
+    @Test fun touchTestRestoresTheOpenEditor() = edit("Layout") { scenario ->
         ui.onNodeWithContentDescription("Test layout").performClick()
         ui.onNodeWithText("Done testing").assertExists()
         scenario.recreate()
@@ -38,7 +38,7 @@ class EditorRecreationTest {
         ui.onNodeWithContentDescription("Test layout").assertExists()
     }
 
-    @Test fun scalingAloneSurvivesRecreationAndCanBeDiscarded() = edit("Controls", "Edit layout") { scenario ->
+    @Test fun scalingAloneSurvivesRecreationAndCanBeDiscarded() = edit("Layout") { scenario ->
         ui.onNodeWithTag("move-Screen").performClick()
         val scaling = ui.onNodeWithText("Integer scaling")
         val original = isOn().matches(scaling.fetchSemanticsNode())
@@ -48,12 +48,12 @@ class EditorRecreationTest {
         org.junit.Assert.assertEquals(!original, isOn().matches(scaling.fetchSemanticsNode()))
         ui.onNodeWithContentDescription("Cancel").performClick()
         ui.onNodeWithText("Discard").performClick()
-        ui.onNodeWithText("Edit layout").activateEditorControl()
+        ui.onNodeWithText("Layout").activateEditorControl()
         ui.onNodeWithTag("move-Screen").performClick()
         org.junit.Assert.assertEquals(original, isOn().matches(scaling.fetchSemanticsNode()))
     }
 
-    @Test fun unsavedArrangementSurvivesRecreation() = edit("Controls", "Edit layout") { scenario ->
+    @Test fun unsavedArrangementSurvivesRecreation() = edit("Layout") { scenario ->
         ui.onNodeWithContentDescription("Snap to grid").performClick()
         ui.onNodeWithContentDescription("Add button").performClick()
         ui.onNodeWithText("Turbo B").performScrollTo().performClick()
@@ -70,10 +70,10 @@ class EditorRecreationTest {
         org.junit.Assert.assertEquals(position, boost.fetchSemanticsNode().boundsInRoot)
         ui.onNodeWithContentDescription("Cancel").performClick()
         ui.onNodeWithText("Discard").performClick()
-        ui.onNodeWithText("Edit layout").assertExists()
+        ui.onNodeWithText("Layout").assertExists()
     }
 
-    @Test fun independentButtonsKeepTheirUnsavedSpacingOnRecreation() = edit("Controls", "Edit layout") { scenario ->
+    @Test fun independentButtonsKeepTheirUnsavedSpacingOnRecreation() = edit("Layout") { scenario ->
         val b = ui.onNodeWithTag("move-B")
         val before = b.fetchSemanticsNode().boundsInRoot
         b.performTouchInput { swipe(center, center.copy(y = height * .85f), 230) }
@@ -84,7 +84,7 @@ class EditorRecreationTest {
         org.junit.Assert.assertEquals(moved, b.fetchSemanticsNode().boundsInRoot)
         ui.onNodeWithContentDescription("Cancel").performClick()
         ui.onNodeWithText("Discard").performClick()
-        ui.onNodeWithText("Edit layout").activateEditorControl()
+        ui.onNodeWithText("Layout").activateEditorControl()
         org.junit.Assert.assertEquals(before, b.fetchSemanticsNode().boundsInRoot)
     }
 

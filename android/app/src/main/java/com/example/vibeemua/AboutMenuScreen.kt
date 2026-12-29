@@ -81,7 +81,7 @@ internal fun AboutMenuScreen(
             SectionTitle("Playing a game")
             Panel {
                 ItemRow("Library", detail = "Tap Add game or open a .gb or .gbc file in your file manager. Manage saves in Game details.")
-                ItemRow("Controls", detail = "Adjust the layout and test buttons in Settings → Controls.")
+        ItemRow("Layout", detail = "Move and test touch buttons in Settings → Layout.")
                 ItemRow("Speed buttons", detail = "Tap Fast-forward or Slow down to toggle. Hold either button for a temporary change.")
                 ItemRow("Pause", detail = "Press Back to pause. Choose Resume in the library to pick up where you left off.")
                 ItemRow("In-game saves", detail = "Use the game’s Save command before exporting a .sav file from Game details.")

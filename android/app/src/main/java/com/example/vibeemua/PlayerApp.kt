@@ -176,8 +176,10 @@ internal fun PlayerApp(
                         PlayerLayout(game.nickname, vm.display.dimensions, touch, options.touch, controls, active,
                             ::pause, boost, { vm.boost = it }, if (options.showSpeed || boost || touch.slow) vm.display.speed else null,
                             unlock = achievements.unlock,
+                            soundEnabled = options.soundEnabled,
                             quickSave = vm.canQuickSave, quickLoad = vm.canQuickLoad, onShortcut = { key ->
                                 if (active && vm.page == Destination.Play) when (key) {
+                                    Control.Mute -> vm.toggleSound()
                                     Control.Restart -> restart = true
                                     Control.Screenshot -> vm.page = Destination.Screenshot
                                     else -> vm.requestQuick(key)
@@ -194,7 +196,7 @@ internal fun PlayerApp(
                     }
                     Destination.Pause -> if (game != null) PauseScreen(vm, game, ::resume) { restart = true }
                     Destination.States -> SaveStatesScreen(states, game?.nickname ?: "game") { vm.page = Destination.Pause }
-            Destination.Cheats -> CheatScreen(vm.cheats, game?.nickname.orEmpty(), ::parent)
+                    Destination.Cheats -> CheatScreen(vm.cheats, game?.nickname.orEmpty(), ::parent)
                     Destination.Screenshot -> CaptureScreen(vm, ::parent, ::notify)
                     Destination.Achievements -> AchievementScreen(
                         achievements.progress, achievements::signIn, {

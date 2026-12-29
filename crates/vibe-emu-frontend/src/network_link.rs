@@ -251,6 +251,14 @@ impl LinkState {
     fn suspended(&self) -> bool {
         self.paused || self.status.peer_paused() || self.frontend_waiting
     }
+
+    fn disarm_receiver(&mut self) {
+        self.slave_outgoing = None;
+        if self.external.take().is_some() {
+            // A queued request can now start waiting for the game to rearm SC.
+            self.wake();
+        }
+    }
 }
 
 /// Only one internal-clock request can be on the wire at a time. BGB
@@ -507,13 +515,12 @@ impl BgbClock {
             if line.master != Master::Idle && (pending.is_some() || !gb.inspect().serial().active) {
                 line.master.cancel();
             }
-            if pending.is_some() && line.slave_outgoing.is_none() {
-                line.wake();
-            }
-            line.slave_outgoing = pending;
-            if line.slave_outgoing.is_none() {
-                line.external = None;
+            let Some(byte) = pending else {
+                line.disarm_receiver();
                 return;
+            };
+            if line.slave_outgoing.replace(byte).is_none() {
+                line.wake();
             }
             let Some(transfer) = &mut line.external else {
                 return;
@@ -527,9 +534,7 @@ impl BgbClock {
             // The core calls back through NetworkLinkPort on the first pulse.
             gb.clock_link(pulses);
             if gb.pending_external_byte().is_none() {
-                let mut line = self.state.lock().unwrap();
-                line.slave_outgoing = None;
-                line.external = None;
+                self.state.lock().unwrap().disarm_receiver();
             }
         }
     }

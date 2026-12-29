@@ -60,8 +60,9 @@
 - [ ] Add memory and register edit history, expressions beyond the existing
   watchpoint value filter and a diagnostic console.
 - [ ] Add audio device, rate and latency controls.
-- [x] Check for changed battery saves during desktop play, preserve conflicts
-  and offer import, export and recovery. Show slot thumbnails and local time.
+- [x] Save changed battery RAM during desktop play. Offer another location
+  if the final write fails. Support import, export and recovery. Show slot
+  thumbnails and local time.
 
 ## Save states
 

@@ -58,8 +58,10 @@ your computer allows. Clear it to use your previous limit again.
 
 The status bar groups Pause and Mute on the left. The percentage on
 the right is the target speed. Max means unlimited speed. Hover over FPS
-to see the measured speed, including frames between redraws. Sound
-is muted during fast-forward or when normal speed differs from 100%.
+to see the measured speed, including frames between redraws.
+
+Sound speeds up with the game. Select Settings > Audio > Mute during
+fast-forward to silence speeds above 100%. Speeds below 100% are silent.
 
 ### Screenshots
 
@@ -130,8 +132,12 @@ Open the matching ROM and disconnect any serial device. File > Import
 In-Game Save (.sav) restarts the game with that save. File > Restore
 Previous Save brings back the one you had before the import.
 
-The player checks for changes every 30 seconds and saves on exit.
-If two windows change the same save, choose Save a copy to keep both.
+The player saves changes next to the ROM during play and on close.
+If two windows use the same .sav, the last save replaces the file.
+Use separate ROM folders to keep both saves.
+
+If you see Unsaved, the player will retry. If the game cannot save on
+close, choose Retry, Save As… to write another file, or Cancel to stay.
 
 ### Quick save and undo
 
@@ -152,12 +158,13 @@ cannot rewind the other device.
 
 ## Cheat codes
 
-Open Emulation > Cheats (Ctrl+K or Command+K). Choose Add cheat, paste
-the codes, and select Save. Put one code on each line to switch several
-codes on or off together. A plus sign also separates codes.
+Open Emulation > Cheats (Ctrl+K or Command+K). Choose Add cheat.
+Put one code on each line or separate codes with a plus sign.
+Select Save to keep the codes together under one switch.
 
 ### Game Genie
 
+In the demo ROM, 99E-3BE-2AA starts a route with 99 seconds.
 Use six or nine hexadecimal digits. Hyphens are optional. A six-digit
 code replaces a byte when the game reads a ROM address. A nine-digit
 code also checks the original byte. Use a code for your game revision.
@@ -165,6 +172,7 @@ Some changes take effect only when you restart the game.
 
 ### GameShark
 
+In the demo ROM, 01596DD8 holds the timer at 59 seconds.
 Use eight hexadecimal digits. At each vertical blank, the emulator
 writes a byte to RAM. Type 01 uses the current bank. Types 80–8F select
 cartridge RAM and 90–97 select work RAM. Back up your in-game save

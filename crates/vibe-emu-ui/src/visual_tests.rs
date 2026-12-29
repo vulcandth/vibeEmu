@@ -114,6 +114,23 @@ impl Desktop {
         screen
     }
 
+    fn platforms() -> impl Iterator<Item = Self> {
+        use egui::os::OperatingSystem::{Mac, Nix, Windows};
+        [Mac, Nix, Windows].into_iter().map(Self::on_platform)
+    }
+
+    fn assert_dialog_order(&self, primary: &str) {
+        use egui::os::OperatingSystem::{Mac, Nix};
+        let action = self.label(primary);
+        let cancel = self.label_in_row("Cancel", Some(action.y));
+        assert_eq!(
+            action.x > cancel.x,
+            matches!(self.ctx.os(), Mac | Nix),
+            "{primary} and Cancel on {:?}",
+            self.ctx.os()
+        );
+    }
+
     fn each_native_font(mut test: impl FnMut(Self)) {
         for fonts in desktop::system_fonts() {
             let s = Self::new();
@@ -211,7 +228,7 @@ impl Desktop {
                 });
             }
             View::Cheats => desktop::window::panel(ui, 12, |ui| {
-                app.cheats.contents(ui, &app.gb);
+                app.draw_cheat_content(ui);
             }),
             View::Prints => desktop::window::panel(ui, 12, |ui| {
                 app.gallery.contents(ui);
@@ -645,10 +662,15 @@ fn screenshots() {
     let mut gallery = render::Gallery::new(dir.clone());
     tour(|screen, name| gallery.capture(screen, name));
     tour::compact(|screen, name| gallery.capture(screen, name));
-    // Pin the captured button order, and test each native order separately.
-    let cheats = Desktop::new();
-    cheats.ctx.set_os(egui::os::OperatingSystem::Nix);
-    cheat_editor::visit(cheats, |screen, name| gallery.capture(screen, name));
+    // Keep the WSL example on Windows and the cheat form on Linux, regardless
+    // of the capture host. Interaction tests check each platform’s button order.
+    use egui::os::OperatingSystem::{Nix, Windows};
+    session::save_failure_dialog(Desktop::on_platform(Windows), |screen, name| {
+        gallery.capture(screen, name)
+    });
+    cheat_editor::visit(Desktop::on_platform(Nix), |screen, name| {
+        gallery.capture(screen, name)
+    });
     for (mode, name) in [
         (EmulationMode::ForceDmg, "play-dmg"),
         (EmulationMode::ForceSgb, "play-sgb"),

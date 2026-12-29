@@ -71,9 +71,17 @@ class SaveStateWorkflowTest {
                     }
                 }
             }
-            compose.waitUntil(20_000) { compose.onAllNodesWithText("State workflow test").hasMatch() }
+            fun awaitLibrary() {
+                // Closing the cartridge precedes the Compose effect that opens the library.
+                compose.waitUntil(20_000) {
+                    !vm.emulator.isReady() && vm.states.instanceId == null &&
+                        vm.page == Destination.Library && compose.onAllNodesWithText("State workflow test").hasMatch()
+                }
+                compose.onNodeWithText("State workflow test").assertIsDisplayed()
+            }
+            awaitLibrary()
             compose.onNodeWithText("State workflow test").performClick()
-            compose.waitUntil(20_000) { vm.emulator.isReady() }
+            compose.waitUntil(20_000) { vm.emulator.isReady() && vm.page == Destination.Play }
             compose.onNodeWithContentDescription("Menu").performClick()
             compose.onNodeWithText("Save states").performClick()
             ready("save-state-11")
@@ -109,8 +117,7 @@ class SaveStateWorkflowTest {
             fun instances() {
                 menu()
                 menuItem("Return to library")
-                compose.waitUntil(20_000) { !vm.emulator.isReady() && vm.states.instanceId == null }
-                compose.onNodeWithText("State workflow test").assertIsDisplayed()
+                awaitLibrary()
             }
             val quickFile = states.walkTopDown().first { it.name == "quick.vstate" }
             var quickBytes = quickFile.readBytes()
@@ -254,7 +261,9 @@ class SaveStateWorkflowTest {
             compose.onNodeWithText("Cancel").performClick()
             compose.onNodeWithText("Start from title screen").performScrollTo().performClick()
             compose.onNodeWithText("Start game").assertIsDisplayed().performClick()
-            compose.waitUntil(20_000) { vm.states.prepared == null && !vm.states.busy }
+            compose.waitUntil(20_000) {
+                vm.emulator.isReady() && vm.page == Destination.Play && vm.states.prepared == null && !vm.states.busy
+            }
             compose.waitUntil(5_000) { !vm.emulator.isPaused() }
             instances()
             // A new activity and ViewModel must discover durable slots without auto-loading.
@@ -276,7 +285,14 @@ class SaveStateWorkflowTest {
         } catch (failure: Throwable) {
             runCatching { println(compose.onAllNodes(isRoot(), useUnmergedTree = true).printToString()) }
             println("FILES: " + dir.walkTopDown().filter { it.isFile }.map { "${it.relativeTo(dir)}=${it.length()}" }.toList())
-            println("SLOTS: " + runBlocking { withContext(vm.emuDispatcher) { vm.emulator.stateOperation(File(dir, "states").absolutePath, 0) } })
+            runCatching {
+                if (vm.emulator.isReady()) {
+                    val slots = runBlocking {
+                        withContext(vm.emuDispatcher) { vm.emulator.stateOperation(File(dir, "states").absolutePath, 0) }
+                    }
+                    println("SLOTS: $slots")
+                }
+            }.onFailure { failure.addSuppressed(it) }
             runCatching { InstrumentationRegistry.getInstrumentation().uiAutomation.takeScreenshot()?.let { bitmap ->
                 File(context.getExternalFilesDir(null), "quick-load-failure.png").outputStream().use { bitmap.compress(Bitmap.CompressFormat.PNG, 100, it) }
             } }

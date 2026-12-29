@@ -330,15 +330,14 @@ class PlayerJourneyTest {
         tap("Edit colors")
         await(hasContentDescription("Cloudrise preview"))
         // Use the real editor without committing the gallery's sunset colors.
-        val hex = ui.onNodeWithTag("shade-hex")
         DmgPalette(PaletteChoice.Sunset).colors().forEachIndexed { index, color ->
             val swatch = ui.onNodeWithTag("shade-$index")
-            swatch.performScrollTo().performClick().assertIsSelected()
-            hex.performTextReplacement(DmgPalette.hex(color))
+            swatch.activateEditorControl().assertIsSelected()
+            ui.onNodeWithTag("shade-hex").performTextReplacement(DmgPalette.hex(color))
             swatch.assertContentDescriptionEquals("Shade ${index + 1}, #${DmgPalette.hex(color)}")
         }
-        ui.onNodeWithTag("shade-1").performScrollTo().performClick().assertIsSelected()
-        hex.assertTextContains("F48B79")
+        ui.onNodeWithTag("shade-1").activateEditorControl().assertIsSelected()
+        ui.onNodeWithTag("shade-hex").assertTextContains("F48B79")
         capture("palette")
         // Activity recreation must preserve both the draft and the selected
         // swatch. Back should discard it without touching the live game.
@@ -352,9 +351,10 @@ class PlayerJourneyTest {
 
     private fun editControls() {
         tap("Controls")
-        await(hasText("Edit layout"))
+        await(hasText("Haptic feedback"))
         capture("controls")
-        tap("Edit layout")
+        ui.onNodeWithContentDescription("Back").performClick()
+        tap("Layout")
         await(hasTestTag("move-FastForward"))
         val boost = ui.onNodeWithTag("move-FastForward")
         val original = boost.fetchSemanticsNode().boundsInRoot
@@ -380,7 +380,7 @@ class PlayerJourneyTest {
         await(hasText("Discard"))
         ui.onNodeWithText("Discard").performClick()
         ui.waitUntil(15_000) { ui.onAllNodes(hasTestTag("layout-stage")).fetchSemanticsNodes().isEmpty() }
-        ui.onNodeWithContentDescription("Back").performClick()
+        await(hasText("Layout"))
     }
 
     private fun resumeOnSuperGameBoy(
@@ -420,7 +420,7 @@ class PlayerJourneyTest {
         }
         openMenu()
         // Changing the border in Settings must update the editor even if
-        // we go straight to Controls without ever resuming the game.
+        // we go straight to Layout without ever resuming the game.
         val options = vm.options
         try {
             scenario.onActivity { vm.changeOptions(options.copy(showSgbBorder = false)) }
@@ -532,6 +532,17 @@ class PlayerJourneyTest {
                     tap("Settings")
                     await(hasText("Audio"))
                     capture("settings")
+                    tap("Audio")
+                    val mute = "Mute during fast-forward"
+                    await(hasText(mute))
+                    capture("audio")
+                    val originalMute = vm.options.muteFastForward
+                    tap(mute)
+                    ui.waitUntil(5_000) { vm.options.muteFastForward != originalMute }
+                    assertEquals(!originalMute, OptionsRepository(context).load().muteFastForward)
+                    tap(mute)
+                    ui.waitUntil(5_000) { vm.options.muteFastForward == originalMute }
+                    ui.onNodeWithContentDescription("Back").performClick()
                     editControls()
                     val original = vm.options.dmgPalette
                     editPalette(scenario)

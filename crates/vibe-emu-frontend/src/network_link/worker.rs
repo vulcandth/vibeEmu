@@ -231,6 +231,7 @@ fn exchange(line: &Shared, mut stream: TcpStream, paused: bool) -> Result<(), St
 pub(super) struct ReceiverSlot {
     pending: Option<BgbPacket>,
     deadline: Option<Instant>,
+    shifting: bool,
 }
 
 const RECEIVER_WAIT: Duration = Duration::from_millis(34);
@@ -258,11 +259,26 @@ impl ReceiverSlot {
             self.deadline = None;
             return None;
         }
-        if now >= *self.deadline.get_or_insert(now + RECEIVER_WAIT)
+        // SYNC2 leaves the socket before the receiving Game Boy finishes
+        // shifting that byte. A host stall must not use up the game's
+        // two-frame window to rearm SC. Bound a stuck shift separately,
+        // leaving time for a response before the sender gives up.
+        let shifting = state.external.is_some();
+        if self.shifting != shifting {
+            self.shifting = shifting;
+            self.deadline = None;
+        }
+        let wait = if shifting {
+            LINK_TRANSFER_TIMEOUT / 2
+        } else {
+            RECEIVER_WAIT
+        };
+        if now >= *self.deadline.get_or_insert(now + wait)
             || matches!(state.master, Master::Waiting(_) | Master::Queued(_))
             || (state.slave_outgoing.is_some() && state.external.is_none())
         {
             self.deadline = None;
+            self.shifting = false;
             return self.pending.take();
         }
         None

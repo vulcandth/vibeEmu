@@ -129,7 +129,7 @@ impl VibeEmuApp {
             Action::Screenshot => Icon::Camera,
             Action::Cheats => Icon::Cheats,
             Action::ToggleBreakpoint => Icon::Breakpoint,
-            Action::ToggleMute if !self.sound_enabled.load(Ordering::Relaxed) => Icon::Check,
+            Action::ToggleMute if !self.audio_controls.enabled() => Icon::Check,
             Action::Play if self.ui_config.preferences.workspace == Workspace::Play => Icon::Check,
             Action::Develop if self.ui_config.preferences.workspace == Workspace::Develop => {
                 Icon::Check
@@ -192,7 +192,8 @@ impl VibeEmuApp {
             )),
             Action::Screenshot => self.capture_screenshot(ctx),
             Action::ToggleMute => {
-                self.sound_enabled.fetch_xor(true, Ordering::Relaxed);
+                self.audio_controls
+                    .set_enabled(!self.audio_controls.enabled());
                 self.persist_runtime_settings();
             }
             Action::ToggleFullscreen => self.toggle_fullscreen(ctx),
@@ -300,7 +301,7 @@ impl VibeEmuApp {
         self.apply_window_scale(ctx);
     }
 
-    fn target_speed(&self) -> Speed {
+    pub(super) fn target_speed(&self) -> Speed {
         let prefs = &self.ui_config.preferences;
         if !self.fast_forward {
             Speed::Percent(prefs.speed_percent)
@@ -309,6 +310,11 @@ impl VibeEmuApp {
         } else {
             Speed::Percent(prefs.fast_forward_percent)
         }
+    }
+
+    pub(super) fn speed_muted(&self) -> bool {
+        self.target_speed()
+            .muted(self.ui_config.preferences.mute_fast_forward)
     }
 
     pub(super) fn apply_speed(&mut self) {
@@ -346,7 +352,7 @@ impl VibeEmuApp {
         } else {
             (self.pause_action_label(), Action::TogglePause)
         };
-        let sound = if self.sound_enabled.load(Ordering::Relaxed) {
+        let sound = if self.audio_controls.enabled() {
             "Mute"
         } else {
             "Unmute"

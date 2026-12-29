@@ -17,7 +17,7 @@ use std::{
     path::PathBuf,
 };
 
-use vibe_emu_frontend::prints::Album;
+use vibe_emu_frontend::{audio::Speed, prints::Album};
 
 fn protect<T: Default>(f: impl FnOnce() -> T) -> T {
     catch_unwind(AssertUnwindSafe(f)).unwrap_or_default()
@@ -522,8 +522,21 @@ pub extern "system" fn Java_com_example_vibeemua_NativeBridge_advanceFrame(
     _env: EnvUnowned,
     _this: JObject,
     handle: jlong,
+    speed: jint,
 ) -> jboolean {
-    with_handle(handle, EmulatorHandle::advance_frame)
+    with_handle(handle, |handle| {
+        handle.audio_speed = playback_speed(speed);
+        handle.advance_frame()
+    })
+}
+
+// The player sends zero for unlimited and a negative value for silent play.
+fn playback_speed(percent: jint) -> Speed {
+    if percent == 0 {
+        Speed::Unlimited
+    } else {
+        Speed::Percent(u16::try_from(percent).unwrap_or(0))
+    }
 }
 
 #[unsafe(no_mangle)]
@@ -532,8 +545,9 @@ pub extern "system" fn Java_com_example_vibeemua_NativeBridge_runFrame(
     _this: JObject,
     handle: jlong,
     buffer: JIntArray,
+    speed: jint,
 ) -> jint {
-    frame_to_java(env, handle, buffer, true)
+    frame_to_java(env, handle, buffer, Some(playback_speed(speed)))
 }
 
 #[unsafe(no_mangle)]
@@ -543,7 +557,7 @@ pub extern "system" fn Java_com_example_vibeemua_NativeBridge_copyFrame(
     handle: jlong,
     buffer: JIntArray,
 ) -> jint {
-    frame_to_java(env, handle, buffer, false)
+    frame_to_java(env, handle, buffer, None)
 }
 
 #[unsafe(no_mangle)]
@@ -566,9 +580,15 @@ pub extern "system" fn Java_com_example_vibeemua_NativeBridge_statePreview(
     })
 }
 
-fn frame_to_java(env: EnvUnowned, handle: jlong, buffer: JIntArray, advance: bool) -> jint {
+fn frame_to_java(
+    env: EnvUnowned,
+    handle: jlong,
+    buffer: JIntArray,
+    advance: Option<Speed>,
+) -> jint {
     with_env_handle(env, handle, |env, handle| {
-        if advance {
+        if let Some(speed) = advance {
+            handle.audio_speed = speed;
             if !handle.run_frame() {
                 return Ok(0);
             }

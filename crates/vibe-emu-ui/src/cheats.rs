@@ -25,7 +25,6 @@ struct Draft {
     entry: Entry,
     duration: DurationPicker,
     preview: Option<Result<Details, String>>,
-    help: bool,
     focus: bool,
     deleting: bool,
 }
@@ -96,10 +95,27 @@ impl VibeEmuApp {
                 if !enabled {
                     ui.disable();
                 }
-                self.cheats.contents(ui, &self.gb);
+                self.draw_cheat_content(ui);
             })
         {
             self.cheats.close();
+        }
+    }
+
+    pub(super) fn draw_cheat_content(&mut self, ui: &mut Ui) {
+        let panel = &mut self.cheats;
+        let Some(draft) = &mut panel.draft else {
+            panel.list(ui, &self.gb);
+            return;
+        };
+        match draft.draw(ui, &self.gb, panel.error.as_deref()) {
+            Some(Decision::Change(change)) => panel.commit(&self.gb, Some(change)),
+            Some(Decision::Cancel) => {
+                panel.draft = None;
+                panel.error = None;
+            }
+            Some(Decision::CodeFormats) => self.open_guide_topic(ui.ctx(), help::CHEAT_FORMATS),
+            None => {}
         }
     }
 }
@@ -169,7 +185,6 @@ impl Panel {
             duration: DurationPicker::new(entry.frames),
             entry,
             preview: None,
-            help: false,
             focus: true,
             deleting: false,
         });
@@ -189,18 +204,7 @@ impl Panel {
         }
     }
 
-    pub(super) fn contents(&mut self, ui: &mut Ui, gb: &Machine) {
-        if let Some(draft) = &mut self.draft {
-            match draft.draw(ui, gb, self.error.as_deref()) {
-                Some(Decision::Change(change)) => self.commit(gb, Some(change)),
-                Some(Decision::Cancel) => {
-                    self.draft = None;
-                    self.error = None;
-                }
-                None => {}
-            }
-            return;
-        }
+    fn list(&mut self, ui: &mut Ui, gb: &Machine) {
         let mut add = false;
         let mut reload = false;
         let failed = self.session.problem().is_some();
@@ -330,6 +334,7 @@ impl Panel {
 
 enum Decision {
     Change(Change),
+    CodeFormats,
     Cancel,
 }
 
@@ -363,18 +368,29 @@ impl Draft {
                     action = desktop::actions(ui, "Save", valid, "Cancel");
                 });
             });
+        let mut formats = false;
+        // Measure the window before the scroll area gives us unlimited height.
+        let rows = if ui.available_height() < 226.0 { 2 } else { 3 };
         egui::ScrollArea::vertical()
             .id_salt("cheat-edit")
             .auto_shrink([false, true])
             .show(ui, |ui| {
-                let label = ui.label("Codes");
+                let label = ui
+                    .horizontal(|ui| {
+                        let label = ui.label("Codes");
+                        ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
+                            formats = ui.link("Code formats").clicked();
+                        });
+                        label
+                    })
+                    .inner;
                 let codes = ui
                     .add(
                         egui::TextEdit::multiline(&mut self.entry.codes)
                             .code_editor()
                             .lock_focus(false)
                             .id_salt("cheat-codes")
-                            .desired_rows(3)
+                            .desired_rows(rows)
                             .desired_width(f32::INFINITY)
                             .hint_text("Game Genie or GameShark"),
                     )
@@ -411,7 +427,6 @@ impl Draft {
                         ui.text_style_height(&egui::TextStyle::Body) + ui.spacing().item_spacing.y,
                     );
                 }
-                ui.add_space(5.0);
                 let label = ui.label("Name (optional)");
                 let field = ui
                     .add(
@@ -424,24 +439,9 @@ impl Draft {
                 ui.add_space(4.0);
                 self.entry.frames = self.duration.draw(ui);
                 ui.add_space(4.0);
-                let mut show_help = false;
-                ui.horizontal(|ui| {
-                    ui.checkbox(&mut self.entry.enabled, "Enabled");
-                    ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
-                        if ui.link("Code formats").clicked() {
-                            self.help = !self.help;
-                            show_help = self.help;
-                        }
-                    });
-                });
+                ui.checkbox(&mut self.entry.enabled, "Enabled");
                 if let Some(error) = error {
                     desktop::error(ui, error);
-                }
-                if self.help {
-                    let help = ui.scope(|ui| help::guide_topic(ui, help::CHEAT_FORMATS, 140.0));
-                    if show_help {
-                        help.response.scroll_to_me(Some(Align::Min));
-                    }
                 }
             });
         if self.deleting
@@ -469,6 +469,8 @@ impl Draft {
         }
         if action == Some(false) {
             Some(Decision::Cancel)
+        } else if formats {
+            Some(Decision::CodeFormats)
         } else if (submit || action == Some(true)) && matches!(self.preview, Some(Ok(_))) {
             Some(Decision::Change(Change::Save {
                 index: self.index,

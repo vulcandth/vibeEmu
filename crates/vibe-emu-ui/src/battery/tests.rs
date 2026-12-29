@@ -41,13 +41,36 @@ impl Player {
     fn save(&self) -> io::Result<()> {
         self.guard.flush(&self.gb)
     }
+
+    fn poll(&self, panel: &mut Panel) {
+        panel.due = Instant::now();
+        panel.tick(&self.gb).unwrap();
+    }
+
+    fn wait_for_write(&self, panel: &mut Panel) -> io::Result<()> {
+        panel
+            .pending
+            .take()
+            .expect("queued save")
+            .recv_timeout(Duration::from_secs(20))
+            .expect("save worker")
+    }
+
+    fn autosave(&self) -> io::Result<()> {
+        let mut panel = Panel::new(Some(self.guard.clone()));
+        self.poll(&mut panel);
+        assert!(panel.pending.is_none());
+        self.poll(&mut panel);
+        self.wait_for_write(&mut panel)
+    }
+
     fn import(&self, path: &Path) -> io::Result<()> {
         self.guard.import(&mut self.gb.lock().unwrap(), path)
     }
 }
 
 #[test]
-fn unchanged_or_conflicting_windows_never_replace_a_newer_save() {
+fn linked_windows_have_independent_ram_and_the_last_actual_save_wins() {
     let dir = tempfile::tempdir().unwrap();
     let path = make_rom(dir.path(), 0x1b);
     let sav = path.with_extension("sav");
@@ -55,13 +78,16 @@ fn unchanged_or_conflicting_windows_never_replace_a_newer_save() {
     let a = Player::open(&path);
     let b = Player::open(&path);
     a.edit(2);
-    a.save().unwrap();
+    a.autosave().unwrap();
     b.save().unwrap();
     assert_eq!(fs::read(&sav).unwrap(), a.bytes());
+    assert_eq!(b.bytes(), vec![1; 8192]);
     b.edit(3);
-    let error = b.save().unwrap_err();
-    assert!(error.to_string().contains("changed outside"), "{error:?}");
-    assert_eq!(fs::read(&sav).unwrap(), a.bytes());
+    b.autosave().unwrap();
+    assert_eq!(fs::read(&sav).unwrap(), b.bytes());
+    assert_eq!(a.bytes(), vec![2; 8192]);
+    a.save().unwrap();
+    assert_eq!(fs::read(&sav).unwrap(), b.bytes());
     let copy = dir.path().join("second.sav");
     {
         assert!(b.guard.copy(&b.gb, &sav).is_err());
@@ -70,16 +96,21 @@ fn unchanged_or_conflicting_windows_never_replace_a_newer_save() {
     }
     assert_eq!(fs::read(copy).unwrap(), b.bytes());
     fs::write(&sav, vec![9; 8192]).unwrap();
-    a.edit(4);
-    assert!(a.save().is_err());
+    a.save().unwrap();
     assert_eq!(fs::read(&sav).unwrap(), vec![9; 8192]);
+    a.edit(4);
+    a.save().unwrap();
+    assert_eq!(fs::read(&sav).unwrap(), a.bytes());
     fs::remove_file(&sav).unwrap();
-    assert!(a.save().is_err());
+    a.save().unwrap();
     assert!(!sav.exists());
+    a.edit(5);
+    a.save().unwrap();
+    assert_eq!(fs::read(&sav).unwrap(), a.bytes());
 }
 
 #[test]
-fn simultaneous_first_writers_have_one_winner_even_without_a_prior_save() {
+fn simultaneous_first_writers_serialize_complete_saves() {
     let dir = tempfile::tempdir().unwrap();
     let path = make_rom(dir.path(), 0x1b);
     let sav = path.with_extension("sav");
@@ -90,18 +121,19 @@ fn simultaneous_first_writers_have_one_winner_even_without_a_prior_save() {
     let barrier = std::sync::Barrier::new(2);
     let attempt = |p: &Player| {
         barrier.wait();
-        p.save().is_ok()
+        p.save()
     };
     let (one, two) = thread::scope(|s| {
         let other = s.spawn(|| attempt(&b));
         (attempt(&a), other.join().unwrap())
     });
-    assert_ne!(one, two);
-    assert_eq!(
-        fs::read(&sav).unwrap(),
-        if one { a.bytes() } else { b.bytes() }
-    );
-    assert!(if one { b.save() } else { a.save() }.is_err());
+    one.unwrap();
+    two.unwrap();
+    let final_image = fs::read(&sav).unwrap();
+    assert!(final_image == a.bytes() || final_image == b.bytes());
+    a.save().unwrap();
+    b.save().unwrap();
+    assert_eq!(fs::read(&sav).unwrap(), final_image);
 }
 
 #[test]
@@ -140,42 +172,87 @@ fn imports_validate_before_replacing_ram_and_restore_the_previous_live_save() {
 }
 
 #[test]
-fn periodic_flushes_skip_clean_snapshots_and_never_roll_back_a_later_flush() {
+fn saves_wait_for_a_quiet_interval_and_never_roll_back_a_later_flush() {
     let dir = tempfile::tempdir().unwrap();
     let path = make_rom(dir.path(), 0x1b);
     let sav = path.with_extension("sav");
     let p = Player::open(&path);
     let mut panel = Panel::new(Some(p.guard.clone()));
-    panel.due = Instant::now();
-    panel.tick(&p.gb).unwrap();
+    p.poll(&mut panel);
     assert!(panel.pending.is_none());
     assert!(!sav.exists());
     p.edit(1);
     panel.tick(&p.gb).unwrap();
     assert!(panel.pending.is_none());
-    panel.due = Instant::now();
-    panel.tick(&p.gb).unwrap();
-    panel
-        .pending
-        .take()
-        .unwrap()
-        .recv_timeout(Duration::from_secs(10))
-        .unwrap()
-        .unwrap();
-    assert_eq!(fs::read(&sav).unwrap(), vec![1; 8192]);
+    p.poll(&mut panel);
+    assert!(panel.pending.is_none());
     p.edit(2);
-    panel.due = Instant::now();
-    panel.tick(&p.gb).unwrap();
+    p.poll(&mut panel);
+    assert!(panel.pending.is_none());
+    assert!(!sav.exists());
+    p.poll(&mut panel);
+    p.wait_for_write(&mut panel).unwrap();
+    assert_eq!(fs::read(&sav).unwrap(), vec![2; 8192]);
+    p.poll(&mut panel);
+    assert!(panel.pending.is_none());
     p.edit(3);
+    p.poll(&mut panel);
+    p.poll(&mut panel);
+    p.edit(4);
     p.save().unwrap();
-    panel
-        .pending
-        .take()
+    p.wait_for_write(&mut panel).unwrap();
+    assert_eq!(fs::read(&sav).unwrap(), vec![4; 8192]);
+}
+
+#[test]
+fn an_unwritable_destination_only_blocks_close_while_ram_is_dirty() {
+    let dir = tempfile::tempdir().unwrap();
+    let path = make_rom(dir.path(), 0x1b);
+    let p = Player::open(&path);
+    let sav = path.with_extension("sav");
+    fs::create_dir(&sav).unwrap();
+    p.save().unwrap();
+    p.edit(1);
+    assert!(p.autosave().is_err());
+    assert!(p.save().is_err());
+    let alternate = dir.path().join("alternate.sav");
+    p.guard.copy(&p.gb, &alternate).unwrap();
+    assert_eq!(fs::read(alternate).unwrap(), p.bytes());
+    fs::remove_dir(&sav).unwrap();
+    p.save().unwrap();
+    assert_eq!(fs::read(sav).unwrap(), p.bytes());
+}
+
+#[test]
+fn a_clock_alone_does_not_trigger_autosave_or_erase_a_partners_ram() {
+    let dir = tempfile::tempdir().unwrap();
+    let path = make_rom(dir.path(), 0x10);
+    let sav = path.with_extension("sav");
+    let a = Player::open(&path);
+    let b = Player::open(&path);
+    let mut clock = a.bytes();
+    clock[8192] = 25;
+    a.gb.lock()
         .unwrap()
-        .recv_timeout(Duration::from_secs(10))
-        .unwrap()
+        .import_sav(&clock, BatteryClock::Emulated)
         .unwrap();
-    assert_eq!(fs::read(&sav).unwrap(), vec![3; 8192]);
+    let mut panel = Panel::new(Some(a.guard.clone()));
+    a.poll(&mut panel);
+    a.poll(&mut panel);
+    assert!(panel.pending.is_none());
+    assert!(!sav.exists());
+    let mut progress = b.bytes();
+    progress[42] = 7;
+    b.gb.lock()
+        .unwrap()
+        .import_sav(&progress, BatteryClock::Emulated)
+        .unwrap();
+    b.autosave().unwrap();
+    let shared = fs::read(&sav).unwrap();
+    assert_eq!(shared.len(), 8192 + 48);
+    assert_eq!(shared[42], 7);
+    a.save().unwrap();
+    assert_eq!(fs::read(sav).unwrap(), shared);
 }
 
 #[test]

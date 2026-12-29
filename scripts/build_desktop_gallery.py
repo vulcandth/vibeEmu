@@ -63,6 +63,10 @@ TOUR = {
             "Check the date and system for each slot. Undo load restores the previous machine and cartridge memory.",
         ),
         (
+            "save-error-compact", "Saving failed",
+            "If the in-game save cannot be written on close, retry, save a copy elsewhere or cancel.",
+        ),
+        (
             "cheats", "Cheats",
             "Switch codes on or off individually or suspend the whole list for this ROM.",
         ),

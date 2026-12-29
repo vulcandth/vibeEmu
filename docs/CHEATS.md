@@ -9,6 +9,8 @@
 On desktop and Android, choose **Add cheat**. Paste a code, give it an optional
 name and select **Save**. To switch several codes together, put each code on
 its own line in the same entry. You can also separate codes with `+`.
+On desktop, **Code formats** opens the relevant page of the offline guide
+in a separate window. You can keep your draft open while you read.
 
 The editor detects the format and shows the target address and value for
 a single code. Check the game, region and revision before you use a code.

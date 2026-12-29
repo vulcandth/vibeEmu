@@ -437,6 +437,7 @@ enum EmuCommand {
     EndCapture,
     LiveEvents(Option<recorder::Live>),
     AudioMonitor(Option<[bool; 4]>),
+    AudioOutput(Option<audio::Device>),
     Inspect {
         memory: bool,
         reply: mpsc::Sender<UiSnapshot>,
@@ -490,6 +491,7 @@ fn run_emulator_thread(
     let EmuThreadChannels { rx, frames } = channels;
     let mut frame_buf = Vec::new();
     let mut achievements = achievements::Worker::default();
+    let mut playback = None;
 
     let mut paused = initial_paused;
     let mut suspended = false;
@@ -554,6 +556,17 @@ fn run_emulator_thread(
                 EmuCommand::Inspect { memory, reply } => {
                     if let Ok(gb) = gb.lock() {
                         let _ = reply.send(UiSnapshot::capture(&gb, paused, memory));
+                    }
+                }
+                EmuCommand::AudioOutput(device) => {
+                    if let Ok(mut gb) = gb.lock() {
+                        playback = match device {
+                            Some(device) => device.attach(&mut gb),
+                            None => {
+                                gb.disable_audio();
+                                None
+                            }
+                        };
                     }
                 }
                 EmuCommand::AudioMonitor(muted) => {
@@ -758,6 +771,9 @@ fn run_emulator_thread(
                 }
             }
             let complete = gb.frame(FrameSource::Display).number() != frame_count_before;
+            if let Some(audio) = &mut playback {
+                audio.submit(speed);
+            }
             achievements.tick(&gb, complete, &frames);
             if let Some(session) = capture.as_mut().or(live.as_mut()) {
                 let done = session.end_frame(&mut gb, complete);
@@ -796,8 +812,6 @@ struct VibeEmuApp {
     emu_tx: mpsc::Sender<EmuCommand>,
     frames: display::Frames,
     playback: audio::Playback,
-
-    sound_enabled: Arc<AtomicBool>,
 
     ui_config_path: std::path::PathBuf,
     ui_config: UiConfig,
@@ -893,7 +907,7 @@ struct VibeEmuApp {
 
 impl VibeEmuApp {
     fn persist_runtime_settings(&mut self) {
-        self.ui_config.sound_enabled = self.sound_enabled.load(Ordering::Relaxed);
+        self.ui_config.sound_enabled = self.audio_controls.enabled();
         self.ui_config.emulation_mode = self.emulation_mode;
         self.save_ui_config();
     }
@@ -919,8 +933,6 @@ impl VibeEmuApp {
             let _ = emu_tx.send(EmuCommand::SetPaused(true));
         }
 
-        let sound_enabled = Arc::new(AtomicBool::new(ui_config.sound_enabled));
-
         let active_load_config = load_config.clone();
         let LoadConfig {
             dmg_revision: _,
@@ -933,6 +945,7 @@ impl VibeEmuApp {
         } = load_config;
 
         let audio_controls = Arc::new(audio::OutputControls::default());
+        audio_controls.set_enabled(ui_config.sound_enabled);
         audio_controls.set(ui_config.preferences.volume, ui_config.preferences.mono);
         // An offscreen test context has no native window or host devices.
         let native = cc.winit_window().is_some();
@@ -941,9 +954,8 @@ impl VibeEmuApp {
         }
         let playback = audio::Playback::new(
             native,
-            &gb,
+            emu_tx.clone(),
             ui_config.output_device.clone(),
-            sound_enabled.clone(),
             audio_controls.clone(),
         );
 
@@ -969,8 +981,6 @@ impl VibeEmuApp {
             emu_tx,
             frames,
             playback,
-
-            sound_enabled,
 
             develop_layout: develop_layout::DevelopLayout::load(
                 ui_config_path.with_file_name("workspace.json"),
@@ -1373,8 +1383,7 @@ impl eframe::App for VibeEmuApp {
                 || self.focus_paused
                 || self.current_rom_path.is_none()
                 || self.states.pending.is_some()
-                || self.fast_forward
-                || self.ui_config.preferences.speed_percent != 100,
+                || self.speed_muted(),
         );
         if self.picture_only && (self.current_rom_path.is_none() || self.problem.is_some()) {
             // The launcher and recovery dialogs need the normal minimum width.

@@ -99,6 +99,12 @@ impl Book {
         self.pages.push(vec![Block::new(Kind::Heading, title)]);
     }
 
+    pub fn section(&self, title: &str) -> Option<usize> {
+        self.titles
+            .iter()
+            .find_map(|(page, name)| (name == title).then_some(*page))
+    }
+
     fn push(&mut self, block: Block) {
         self.pages
             .last_mut()

@@ -1,13 +1,14 @@
 //! Keep device discovery and stream recovery off the UI and emulation threads.
 use super::{Feed, OutputControls};
+use crate::{EmuCommand, Speed};
 use cpal::traits::{DeviceTrait, HostTrait, StreamTrait};
 use std::sync::{
-    Arc, Mutex, Weak,
+    Arc, Mutex,
     atomic::{AtomicBool, Ordering},
     mpsc,
 };
 use std::time::{Duration, Instant};
-use vibe_emu_core::GameBoy;
+use vibe_emu_core::{GameBoy, audio_queue::AudioConsumer};
 
 const RETRY: Duration = Duration::from_secs(4);
 
@@ -44,9 +45,8 @@ pub struct Playback {
 impl Playback {
     pub fn new(
         native: bool,
-        gb: &Arc<Mutex<Box<GameBoy>>>,
+        emu: mpsc::Sender<EmuCommand>,
         selected: Option<String>,
-        enabled: Arc<AtomicBool>,
         controls: Arc<OutputControls>,
     ) -> Self {
         let info = Arc::new(Mutex::new(Info::default()));
@@ -54,9 +54,8 @@ impl Playback {
             .then(|| {
                 let (send, receive) = mpsc::channel();
                 let worker = Worker {
-                    gb: Arc::downgrade(gb),
+                    emu,
                     info: info.clone(),
-                    enabled,
                     controls,
                 };
                 std::thread::Builder::new()
@@ -103,10 +102,46 @@ impl Playback {
     }
 }
 
+/// Attach a device only after CPAL has started it. The emulator thread
+/// owns the rate converter. No machine lock is needed in the audio callback.
+pub struct Device {
+    rate: u32,
+    send: mpsc::SyncSender<AudioConsumer>,
+    controls: Arc<OutputControls>,
+}
+
+impl Device {
+    pub fn attach(self, gb: &mut GameBoy) -> Option<Stream> {
+        let (playback, queue) = vibe_emu_frontend::audio::Playback::attach(gb, self.rate);
+        if self.send.send(queue).is_err() {
+            gb.disable_audio();
+            return None;
+        }
+        Some(Stream {
+            playback,
+            controls: self.controls,
+        })
+    }
+}
+
+pub struct Stream {
+    playback: vibe_emu_frontend::audio::Playback,
+    controls: Arc<OutputControls>,
+}
+
+impl Stream {
+    pub fn submit(&mut self, speed: Speed) {
+        if self.controls.silent() {
+            self.playback.discard();
+        } else {
+            self.playback.submit(speed);
+        }
+    }
+}
+
 struct Worker {
-    gb: Weak<Mutex<Box<GameBoy>>>,
+    emu: mpsc::Sender<EmuCommand>,
     info: Arc<Mutex<Info>>,
-    enabled: Arc<AtomicBool>,
     controls: Arc<OutputControls>,
 }
 
@@ -176,6 +211,7 @@ impl Worker {
                 Some(Request::Stop) => {
                     active = false;
                     playing = None;
+                    let _ = self.emu.send(EmuCommand::AudioOutput(None));
                     self.info.lock().unwrap().status = Status::Idle;
                     continue;
                 }
@@ -216,11 +252,7 @@ impl Worker {
             });
             if status == Status::Unavailable {
                 playing = None;
-                if let Some(gb) = self.gb.upgrade()
-                    && let Ok(mut gb) = gb.lock()
-                {
-                    gb.disable_audio();
-                }
+                let _ = self.emu.send(EmuCommand::AudioOutput(None));
             }
             self.info.lock().unwrap().status = status;
             next = Instant::now() + RETRY;
@@ -238,7 +270,6 @@ impl Worker {
         let feed = Feed {
             inbox,
             queue: None,
-            enabled: self.enabled.clone(),
             controls: self.controls.clone(),
         };
         let failed = Arc::new(AtomicBool::new(false));
@@ -257,9 +288,13 @@ impl Worker {
         })
         .map_err(|e| log::warn!("Cannot open audio output: {e}"))
         .ok()?;
-        let gb = self.gb.upgrade()?;
-        let queue = gb.lock().ok()?.enable_audio(rate);
-        send.send(queue).ok()?;
+        self.emu
+            .send(EmuCommand::AudioOutput(Some(Device {
+                rate,
+                send,
+                controls: self.controls.clone(),
+            })))
+            .ok()?;
         Some(Playing {
             _stream: stream,
             id: device.id().ok().map(|id| id.to_string()),
@@ -274,16 +309,18 @@ mod tests {
     #[test]
     #[ignore = "requires a working OS audio output, opens it muted"]
     fn muted_real_device_survives_an_unavailable_preference_and_restart() {
-        let gb = Arc::new(Mutex::new(Box::new(GameBoy::new(
-            vibe_emu_core::hardware::Model::Mgb,
-        ))));
-        let mut playback = Playback::new(
-            true,
-            &gb,
-            None,
-            Arc::new(AtomicBool::new(false)),
-            Default::default(),
-        );
+        let (tx, rx) = mpsc::channel();
+        let worker = std::thread::spawn(move || {
+            let mut gb = Box::<GameBoy>::default();
+            while let Ok(command) = rx.recv() {
+                if let EmuCommand::AudioOutput(Some(device)) = command {
+                    device.attach(&mut gb);
+                }
+            }
+        });
+        let controls = Arc::new(OutputControls::default());
+        controls.set_enabled(false);
+        let mut playback = Playback::new(true, tx, None, controls);
         fn expect(playback: &mut Playback, expected: Status) {
             let start = Instant::now();
             loop {
@@ -310,6 +347,8 @@ mod tests {
         expect(&mut playback, Status::Playing);
         playback.stop();
         expect(&mut playback, Status::Idle);
+        drop(playback);
+        worker.join().unwrap();
     }
 
     #[test]

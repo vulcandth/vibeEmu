@@ -1,6 +1,7 @@
 //! Shared frontend preferences, firmware, save states and network link play.
 //! Applications own the windows and machines, and opt in to each service.
 pub mod achievement_memory;
+pub mod audio;
 pub mod cheats;
 pub mod firmware;
 pub mod image;
@@ -214,7 +215,7 @@ impl SettingsCategory {
                 "palette color sampling filter border lcd scanlines sgb nearest blur bilinear"
             }
             Self::Audio => {
-                "sound mute volume mono stereo device output system default headphones speakers"
+                "sound mute volume mono stereo device output system default headphones speakers fast-forward speed"
             }
             Self::Controls => {
                 return ControlsPage::Keyboard.matches(query)
@@ -264,6 +265,7 @@ pub struct Preferences {
     pub background_controllers: bool,
     pub volume: u8,
     pub mono: bool,
+    pub mute_fast_forward: bool,
     pub speed_percent: u16,
     pub fast_forward_percent: u16,
     /// Run without a pacing deadline only while fast-forward is held.
@@ -284,6 +286,7 @@ impl Default for Preferences {
             background_controllers: false,
             volume: 100,
             mono: false,
+            mute_fast_forward: false,
             speed_percent: 100,
             fast_forward_percent: 200,
             fast_forward_unlimited: false,
@@ -339,6 +342,8 @@ mod tests {
         assert_eq!(p.workspace, Workspace::Play);
         assert!(!p.fast_forward_unlimited);
         p.fast_forward_unlimited = true;
+        assert!(!p.mute_fast_forward);
+        p.mute_fast_forward = true;
         assert_eq!((p.volume, p.speed_percent, p.ui_scale), (100, 1, 1.0));
         assert_eq!(
             toml::from_str::<Preferences>(&toml::to_string(&p).unwrap()).unwrap(),

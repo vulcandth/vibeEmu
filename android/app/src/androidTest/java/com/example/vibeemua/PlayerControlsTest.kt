@@ -18,15 +18,18 @@ import org.junit.Test
 class PlayerControlsTest {
     @get:Rule val ui = createComposeRule()
 
-    @Test fun audioOnlyExplainsAConflictWithTheSelectedSpeed() {
+    @Test fun fastForwardMuteStartsOffAndIsIndependentOfTheMainSoundSwitch() {
         var options by mutableStateOf(AppOptions(soundEnabled = true, speedPercent = 100))
         ui.setContent { VibeEmuATheme { androidx.compose.foundation.layout.Column { AudioSettings(options) { options = it } } } }
         ui.onNodeWithText("Audio plays", substring = true).assertDoesNotExist()
         ui.onNodeWithText("Muted", substring = true).assertDoesNotExist()
         ui.runOnIdle { options = options.copy(speedPercent = 125) }
-        ui.onNodeWithText("Muted at 125%", substring = true).assertIsDisplayed()
-        ui.onNodeWithText("Enable sound").performClick()
-        ui.onNodeWithText("Muted", substring = true).assertDoesNotExist()
+        val toggle = ui.onNodeWithText("Mute during fast-forward")
+        toggle.assertIsOff().performClick().assertIsOn()
+        ui.runOnIdle { assertTrue(options.soundEnabled && options.muteFastForward) }
+        ui.onNodeWithText("Enable sound").performClick().assertIsOff()
+        toggle.assertIsOn()
+        ui.runOnIdle { assertEquals(100, options.volume) }
     }
 
     @Test fun resizedLcdKeepsEverySourcePixelAtTheSameIntegerScale() {
@@ -123,18 +126,24 @@ class PlayerControlsTest {
             Control.Pause to ControlSpec(Offset(.2f, .8f)),
             Control.FastForward to ControlSpec(Offset(.9f, .25f)),
             Control.Slow to ControlSpec(Offset(.65f, .75f)),
+            Control.Mute to ControlSpec(Offset(.7f, .2f)),
             Control.Restart to ControlSpec(Offset(.3f, .6f)),
             Control.Screenshot to ControlSpec(Offset(.9f, .6f)),
         ))
         val touch = TouchInput()
         var boost by mutableStateOf(false)
+        var sound by mutableStateOf(true)
         val pressed = mutableListOf<Control>()
         ui.setContent { VibeEmuATheme {
             PlayerLayout("Test", FrameSize(160, 144), touch,
                 TouchStyle(customPortrait = keys, customLandscape = keys), true, true,
                 { pressed += Control.Pause }, boost, { boost = it }, null,
-                quickSave = false, quickLoad = false, onShortcut = { pressed += it }) { Box(it) }
+                quickSave = false, quickLoad = false, soundEnabled = sound,
+                onShortcut = { if (it == Control.Mute) sound = !sound else pressed += it }) { Box(it) }
         } }
+        ui.onNodeWithContentDescription("Mute").performClick()
+        ui.onNodeWithContentDescription("Unmute").performClick()
+        ui.onNodeWithContentDescription("Mute").assertIsDisplayed()
         val slow = ui.onNodeWithContentDescription("Slow down")
         slow.performTouchInput { click() }.assert(hasStateDescription("On"))
         ui.onNodeWithContentDescription("Fast-forward").performClick()
@@ -171,7 +180,9 @@ class PlayerControlsTest {
         ui.onNodeWithText("Haptic feedback").performScrollTo().performClick().assertIsOff()
         ui.onNodeWithText("Swap sides").assertDoesNotExist()
         ui.onNodeWithContentDescription("Size").assertDoesNotExist()
-        ui.onNodeWithText("Edit layout").performScrollTo().performClick()
+        ui.onNodeWithText("Edit layout").assertDoesNotExist()
+        ui.onNodeWithContentDescription("Back").performClick()
+        ui.onNode(hasText("Layout") and hasClickAction()).performScrollTo().performClick()
         ui.onNodeWithContentDescription("Test layout").performClick()
         ui.onNodeWithTag("touch-actions").performTouchInput { down(center) }
         ui.onAllNodes(hasStateDescription("Pressed")).assertCountEquals(2)
@@ -191,9 +202,9 @@ class PlayerControlsTest {
         }
         ui.onNodeWithText("Controls").performScrollTo().performClick()
         ui.onNodeWithTag("touch-zones").performScrollTo()
-        val slider = ui.onNodeWithContentDescription("D-pad diagonals")
         fun setWidth(value: Int) {
-            slider.performScrollTo().performSemanticsAction(SemanticsActions.SetProgress) { it(value.toFloat()) }
+            ui.onNodeWithContentDescription("D-pad diagonals").performScrollTo()
+                .performSemanticsAction(SemanticsActions.SetProgress) { it(value.toFloat()) }
             ui.runOnIdle { assertEquals(value, options.touch.diagonal) }
         }
         fun press(x: Float, y: Float, count: Int, tag: String = "touch-zones") {
@@ -208,7 +219,9 @@ class PlayerControlsTest {
         press(.9f, .9f, 2)
         setWidth(0)
         ui.onNodeWithText("Four-way").assertIsDisplayed()
-        ui.onNodeWithText("Edit layout").performScrollTo().performClick()
+        ui.onNodeWithText("Edit layout").assertDoesNotExist()
+        ui.onNodeWithContentDescription("Back").performClick()
+        ui.onNode(hasText("Layout") and hasClickAction()).performScrollTo().performClick()
         ui.onNodeWithContentDescription("Test layout").performClick()
         press(.9f, .9f, 1, "touch-dpad")
         val pad = ui.onNodeWithTag("touch-dpad")
@@ -221,6 +234,8 @@ class PlayerControlsTest {
         ui.onAllNodes(hasStateDescription("Pressed")).assertCountEquals(0)
         ui.onNodeWithText("Done testing").performClick()
         ui.onNodeWithContentDescription("Cancel").performClick()
+        ui.onNodeWithText("Controls").performScrollTo().performClick()
+        ui.onNodeWithText("Four-way").assertExists()
         setWidth(DEFAULT_DIAGONAL)
     }
 

@@ -5,7 +5,7 @@ mod scope;
 use crate::{EmuCommand, UiSnapshot, VibeEmuApp, desktop};
 use channels::Link;
 use eframe::egui::{self, RichText, Ui};
-use std::sync::{Arc, atomic::Ordering, mpsc};
+use std::sync::{Arc, mpsc};
 use vibe_emu_core::GameBoy;
 
 const WINDOWS: [(usize, &str); 6] = [
@@ -281,8 +281,9 @@ impl Viewer {
 
 impl VibeEmuApp {
     pub(super) fn draw_sound(&mut self, ui: &mut Ui, snapshot: &UiSnapshot) {
-        let muted =
-            !self.sound_enabled.load(Ordering::Relaxed) || self.ui_config.preferences.volume == 0;
+        let muted = !self.audio_controls.enabled()
+            || self.ui_config.preferences.volume == 0
+            || self.speed_muted();
         match self.sound.draw(ui, snapshot, muted) {
             Some(Link::Watch(range)) => self.prepare_watchpoint(range, true),
             Some(Link::Memory(range)) => self.show_memory_range(ui.ctx(), range),

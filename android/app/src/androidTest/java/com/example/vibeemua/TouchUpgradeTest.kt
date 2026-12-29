@@ -3,6 +3,7 @@ package com.example.vibeemua
 import android.content.Context
 import android.content.ContextWrapper
 import android.content.SharedPreferences
+import androidx.compose.ui.geometry.Offset
 import androidx.core.content.edit
 import androidx.test.platform.app.InstrumentationRegistry
 import org.junit.Assert.*
@@ -30,6 +31,43 @@ class TouchUpgradeTest {
             app.deleteSharedPreferences(name)
             files.deleteRecursively()
         }
+    }
+
+    @Test fun muteAndFastForwardOptionsKeepExistingLayoutsAndVolume() = isolated { app, prefs ->
+        val portrait = """{"schema":1,"screen":{"x":0.5,"y":0.3,"scale":60,"opacity":100},
+            "a":{"x":0.9,"y":0.7,"scale":85,"opacity":90}}"""
+        val landscape = """{"schema":1,"overlay":true,"screen":{"x":0.5,"y":0.5,"scale":70,"opacity":100}}"""
+        prefs.edit(commit = true) {
+            putString("touch_layout_portrait_v1", portrait)
+            putString("touch_layout_landscape_v1", landscape)
+            putBoolean("sound_enabled", false)
+            putInt("volume", 54)
+        }
+        val repository = OptionsRepository(app)
+        val before = repository.load()
+        assertFalse(before.soundEnabled)
+        assertFalse(before.muteFastForward)
+        val original = requireNotNull(before.touch.customPortrait)
+        assertTrue(Control.A in original.parts)
+        assertFalse(Control.Mute in original.parts)
+        val saved = prefs.all
+        val unmuted = before.copy(soundEnabled = true)
+        repository.save(unmuted, before)
+        assertEquals(saved + ("sound_enabled" to true), prefs.all)
+        val audio = before.copy(muteFastForward = true)
+        repository.save(audio, unmuted)
+        assertEquals(saved + ("mute_fast_forward" to true), prefs.all)
+        assertEquals(portrait, prefs.getString("touch_layout_portrait_v1", null))
+        val shortcut = ControlSpec(Offset(.25f, .8f), scale = 110f, opacity = 75)
+        val layout = original.copy(parts = original.parts + (Control.Mute to shortcut))
+        val placed = audio.copy(touch = audio.touch.copy(customPortrait = layout))
+        repository.save(placed, audio)
+        val after = OptionsRepository(app).load()
+        assertEquals(placed, after)
+        assertEquals(54, after.volume)
+        assertTrue(after.muteFastForward)
+        assertFalse(after.soundEnabled)
+        assertEquals(landscape, prefs.getString("touch_layout_landscape_v1", null))
     }
 
     @Test fun integerScalingDefaultsOnAndPreservesAnExplicitChoice() = isolated { app, prefs ->

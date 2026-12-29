@@ -136,20 +136,25 @@ internal fun TouchDPad(
 /** Shared by play and the layout editor. Labels scale with the artwork
  * even if the phone's text size differs from the display size. */
 @Composable
-internal fun ControlArt(key: Control, held: Boolean, modifier: Modifier = Modifier, mask: Int = 0) {
+internal fun ControlArt(key: Control, held: Boolean, modifier: Modifier = Modifier, mask: Int = 0,
+                        soundEnabled: Boolean = true) {
     BoxWithConstraints(modifier, contentAlignment = Alignment.Center) {
         when {
             key == Control.DPad -> Canvas(Modifier.fillMaxSize()) { drawCross(mask) }
             key == Control.Pause -> PauseGlyph()
             key == Control.FastForward || key == Control.Slow -> SpeedGlyph(held, key == Control.Slow)
-            key == Control.Restart || key == Control.Screenshot -> {
+            key.quick -> Canvas(Modifier.fillMaxSize()) { drawQuick(key == Control.QuickSave, held) }
+            key.shortcut -> {
                 Canvas(Modifier.fillMaxSize()) {
                     drawCircle(if (held) Sky else Color(0xFF2B3852), size.minDimension * .40f)
                 }
-                Icon(if (key == Control.Restart) Icons.Default.Refresh else PlayerIcons.Screenshot, null,
-                    Modifier.fillMaxSize(.45f), tint = if (held) Bezel else Paper)
+                val icon = when (key) {
+                    Control.Mute -> if (soundEnabled) PlayerIcons.Sound else PlayerIcons.Muted
+                    Control.Restart -> Icons.Default.Refresh
+                    else -> PlayerIcons.Screenshot
+                }
+                Icon(icon, null, Modifier.fillMaxSize(.45f), tint = if (held) Bezel else Paper)
             }
-            key.quick -> Canvas(Modifier.fillMaxSize()) { drawQuick(key == Control.QuickSave, held) }
             else -> {
                 Canvas(Modifier.fillMaxSize()) {
                     if (key.menu) drawMenuKey(held) else drawFace(key, held)

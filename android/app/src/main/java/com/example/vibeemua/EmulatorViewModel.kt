@@ -70,6 +70,8 @@ class EmulatorViewModel(application: Application) : AndroidViewModel(application
         } catch (e: Exception) { error = e.message ?: "Could not recover startup settings." }
     }
 
+    fun toggleSound() = changeOptions(options.copy(soundEnabled = !options.soundEnabled))
+
     fun changeOptions(next: AppOptions) {
         try {
             val changed = settings.stage(options, next)
@@ -97,6 +99,7 @@ class EmulatorViewModel(application: Application) : AndroidViewModel(application
         val current = options
         emulator.outputVolume = if (current.soundEnabled) current.volume else 0
         emulator.monoOutput = current.mono
+        emulator.muteFastForward = current.muteFastForward
         if (!emulator.isReady()) return
         if (current.dmgPalette != previous?.dmgPalette) emulator.setDmgPalette(current.dmgPalette)
         if (current.showSgbBorder != previous?.showSgbBorder) {

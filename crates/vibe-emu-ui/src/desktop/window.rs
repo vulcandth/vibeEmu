@@ -180,7 +180,7 @@ pub fn footer(ui: &mut Ui, leading: impl FnOnce(&mut Ui)) -> bool {
             ui.spacing_mut().interact_size.y = BAR;
             ui.horizontal(|ui| {
                 leading(ui);
-                dismiss_button(ui, "Close")
+                trailing_button(ui, "Close")
             })
             .inner
         })

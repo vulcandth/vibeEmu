@@ -1013,9 +1013,8 @@ fn desktop_workflows_with_mac_text_metrics_and_button_order() {
 
 #[test]
 fn compact_inspectors_keep_the_chart_and_recording_controls_accessible() {
-    use egui::os::OperatingSystem::{Mac, Nix, Windows};
-    for os in [Mac, Nix, Windows] {
-        tour::compact_with(Desktop::on_platform(os), |screen, name| {
+    for desktop in Desktop::platforms() {
+        tour::compact_with(desktop, |screen, name| {
             if name == "profiler-compact" {
                 // The next profile defaults to 60 frames. The current result
                 // was recorded from Event Viewer and covers just one frame.

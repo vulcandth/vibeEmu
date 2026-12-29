@@ -500,9 +500,7 @@ fn a_fractional_line_height_keeps_the_last_view_command_visible() {
 
 #[test]
 fn a_full_recent_list_leaves_the_parent_and_its_shortcuts_usable() {
-    use egui::os::OperatingSystem::{Mac, Nix, Windows};
-    for os in [Mac, Nix, Windows] {
-        let mut s = Desktop::on_platform(os);
+    for mut s in Desktop::platforms() {
         s.app.ui_config.pinned_roms = vec![PathBuf::from("Demo.gb")];
         s.app.ui_config.recent_roms = (1..=12)
             .map(|n| {
@@ -559,8 +557,10 @@ fn a_submenu_never_blocks_clicks_in_the_parent_menu() {
         // Click close to the outside edge as well as in the label itself.
         let mute_key = screen.app.shortcut_text(&screen.ctx, Action::ToggleMute);
         screen.click(&mute_key);
-        let sound = &screen.app.sound_enabled;
-        assert!(!sound.load(Ordering::Relaxed), "Mute blocked at {size:?}");
+        assert!(
+            !screen.app.audio_controls.enabled(),
+            "Mute blocked at {size:?}"
+        );
         screen.app.dispatch_action(&screen.ctx, Action::ToggleMute);
         screen.settle();
         screen.click("File");

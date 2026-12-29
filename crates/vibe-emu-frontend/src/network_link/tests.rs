@@ -315,6 +315,10 @@ fn a_second_byte_can_wait_for_the_next_slice_but_never_for_an_unbounded_queue() 
     let next = BgbPacket::sync1(0x81, 0x81, 0x1234);
     assert!(slot.accept(next, now).is_none());
     assert!(slot.ready(&clock.state.lock().unwrap(), now).is_none());
+    // The network worker can run while the emulation thread is descheduled.
+    // No dots elapsed on the receiving machine. Its previous byte is still shifting.
+    let now = now + Duration::from_millis(90);
+    assert!(slot.ready(&clock.state.lock().unwrap(), now).is_none());
     clock.advance(&mut gb, 4096);
     assert_eq!(gb.inspect().serial().data, 0x27);
     // The game needs time to respond to IF.3 and set SC for byte two.
@@ -345,6 +349,28 @@ fn a_second_byte_can_wait_for_the_next_slice_but_never_for_an_unbounded_queue() 
     let expired = now + Duration::from_millis(35);
     assert_eq!(slot.ready(&line, expired).unwrap().b2, 0x81);
     assert!(slot.ready(&line, expired).is_none());
+}
+
+#[test]
+fn a_stalled_external_shift_cannot_hold_the_sender_indefinitely() {
+    let mut slot = worker::ReceiverSlot::default();
+    let (mut gb, mut clock) = clocked_machine();
+    arm_external(&mut gb, &mut clock, 0x27, 0x81);
+    let now = Instant::now();
+    let next = BgbPacket::sync1(0xa5, 0x81, 0);
+    let mut line = clock.state.lock().unwrap();
+    slot.accept(next, now);
+    assert!(slot.ready(&line, now).is_none());
+    let late = now + LINK_TRANSFER_TIMEOUT * 3 / 4;
+    slot.accept(next, late);
+    let expired = slot.ready(&line, late).expect("reply before peer timeout");
+    let mut tx = VecDeque::new();
+    handle_packet(expired, &mut line, &mut tx);
+    assert_eq!(pop_packet(&mut tx).b1, CMD_SYNC3);
+    assert!(slot.ready(&line, late).is_none());
+    drop(line);
+    clock.advance(&mut gb, 4096);
+    assert_eq!(gb.inspect().serial().data, 0x27);
 }
 
 #[test]

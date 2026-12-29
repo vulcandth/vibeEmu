@@ -164,7 +164,23 @@ internal object PlayerIcons {
         lineTo(16f, 20.5f)
     }
 
-    val Sound = lineIcon("Volume") {
+    val Layout = lineIcon("Layout") {
+        moveTo(3f, 3f)
+        lineTo(21f, 3f)
+        lineTo(21f, 14f)
+        lineTo(3f, 14f)
+        close()
+        moveTo(4f, 19f)
+        lineTo(9f, 19f)
+        moveTo(6.5f, 16.5f)
+        lineTo(6.5f, 21.5f)
+        moveTo(15f, 20f)
+        lineTo(15f, 20.5f)
+        moveTo(20f, 18f)
+        lineTo(20f, 18.5f)
+    }
+
+    private fun PathBuilder.speaker() {
         moveTo(3f, 9f)
         lineTo(7f, 9f)
         lineTo(12f, 5f)
@@ -172,6 +188,18 @@ internal object PlayerIcons {
         lineTo(7f, 15f)
         lineTo(3f, 15f)
         close()
+    }
+
+    val Muted = lineIcon("Muted") {
+        speaker()
+        moveTo(16f, 10f)
+        lineTo(21f, 15f)
+        moveTo(16f, 15f)
+        lineTo(21f, 10f)
+    }
+
+    val Sound = lineIcon("Volume") {
+        speaker()
         moveTo(16f, 9f)
         curveTo(17.6f, 10.8f, 17.6f, 13.2f, 16f, 15f)
         moveTo(19f, 6f)

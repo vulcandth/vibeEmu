@@ -26,6 +26,7 @@ use vibe_emu_core::{
     serial::NullLinkPort,
 };
 use vibe_emu_frontend::{
+    audio::{Playback, Speed},
     firmware::BootFallback,
     machine::{EmulationMode, Revisions},
     network_link,
@@ -35,6 +36,7 @@ use vibe_emu_mobile::{MobileAdapter, MobileLinkPort, MobileSettings};
 
 const FB_WIDTH: usize = 160;
 const FB_HEIGHT: usize = 144;
+const AUDIO_RATE: u32 = 44_100;
 const FB_PIXELS: usize = FB_WIDTH * FB_HEIGHT;
 
 fn opaque_pixel(pixel: u32) -> jint {
@@ -58,6 +60,8 @@ struct EmulatorHandle {
     boot_fallback: BootFallback,
     bootroms: [Option<Vec<u8>>; 7],
     show_border: bool,
+    playback: Playback,
+    audio_speed: Speed,
     audio: AudioConsumer,
 }
 
@@ -65,7 +69,7 @@ impl EmulatorHandle {
     fn new(emulation_mode: EmulationMode) -> Self {
         let revisions = Revisions::default();
         let mut gb = Box::new(GameBoy::new(emulation_mode.model(None, revisions)));
-        let audio = gb.enable_audio(44_100);
+        let (playback, audio) = Playback::attach(&mut gb, AUDIO_RATE);
         Self {
             gb,
             cheats: Default::default(),
@@ -83,6 +87,8 @@ impl EmulatorHandle {
             boot_fallback: BootFallback::Skip,
             bootroms: std::array::from_fn(|_| None),
             show_border: true,
+            playback,
+            audio_speed: Speed::Percent(100),
             audio,
         }
     }
@@ -176,7 +182,7 @@ impl EmulatorHandle {
         self.achievements.sign_out();
         self.gb = startup.machine;
         self.cheats = Default::default();
-        self.audio = self.gb.enable_audio(44_100);
+        self.attach_audio();
         self.gb.replace_link(port);
         self.set_dmg_palette(self.dmg_palette);
         self.copy_frame();
@@ -214,7 +220,7 @@ impl EmulatorHandle {
         self.gb.restart_game();
         self.achievements.reset();
 
-        self.audio = self.gb.enable_audio(44_100);
+        self.attach_audio();
         self.set_dmg_palette(self.dmg_palette);
         self.copy_frame();
     }
@@ -276,6 +282,10 @@ impl EmulatorHandle {
         self.set_player_input(0, state);
     }
 
+    fn attach_audio(&mut self) {
+        (self.playback, self.audio) = Playback::attach(&mut self.gb, AUDIO_RATE);
+    }
+
     fn run_frame(&mut self) -> bool {
         if !self.advance_frame() {
             return false;
@@ -311,6 +321,7 @@ impl EmulatorHandle {
             }
             match result.stop {
                 RunStop::Frame => {
+                    self.playback.submit(self.audio_speed);
                     self.achievements.frame(&self.gb);
                     return true;
                 }

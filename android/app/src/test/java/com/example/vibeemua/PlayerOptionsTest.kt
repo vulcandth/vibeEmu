@@ -4,6 +4,20 @@ import org.junit.Assert.*
 import org.junit.Test
 
 class PlayerOptionsTest {
+    @Test fun fastAudioTracksManualTemporaryAndUnlimitedSpeeds() {
+        val options = AppOptions()
+        assertFalse(options.muteFastForward)
+        for (speed in listOf(101, 150, 200, 400, 800, 0)) {
+            assertEquals(speed, playbackAudioSpeed(speed, 50, false))
+            assertEquals(-1, playbackAudioSpeed(speed, 50, true))
+            assertEquals(-1, playbackAudioSpeed(speed, 0, false))
+        }
+        for (mute in listOf(false, true)) {
+            assertEquals(100, playbackAudioSpeed(100, 20, mute))
+            assertEquals(-1, playbackAudioSpeed(50, 20, mute))
+        }
+    }
+
     @Test fun libraryPreviewUsesTheSampleCartridgesBorderBeforeOpeningAGame() {
         val options = AppOptions(integerScale = true)
         for (mode in EmulationMode.entries) {

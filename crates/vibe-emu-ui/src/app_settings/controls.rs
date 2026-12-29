@@ -145,7 +145,7 @@ impl KeyCapture {
 }
 
 fn cancel(ui: &mut egui::Ui) -> Option<Choice> {
-    desktop::dismiss_button(ui, "Cancel").then_some(Choice::Cancel)
+    desktop::trailing_button(ui, "Cancel").then_some(Choice::Cancel)
 }
 
 impl VibeEmuApp {

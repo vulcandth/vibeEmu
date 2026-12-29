@@ -109,13 +109,15 @@ internal fun LayoutImage(modifier: Modifier, lcd: LayoutLcd) {
 private fun TestLayout(draft: AppOptions, frame: FrameSize, done: () -> Unit) {
     val touch = remember { TouchInput() }
     var boost by remember { mutableStateOf(false) }
+    var sound by rememberSaveable { mutableStateOf(draft.soundEnabled) }
     val snackbar = remember { SnackbarHostState() }
     val scope = rememberCoroutineScope()
     // Use a local input session and sample image. A quick key here must
     // never reach the open game's save slots.
     PlayerLayout("Test layout", frame, touch, draft.touch, true, true, done, boost, { boost = it }, null,
+        soundEnabled = sound,
         onShortcut = { key ->
-            scope.launch {
+            if (key == Control.Mute) sound = !sound else scope.launch {
                 snackbar.currentSnackbarData?.dismiss()
                 snackbar.showSnackbar(key.label, duration = SnackbarDuration.Short)
             }

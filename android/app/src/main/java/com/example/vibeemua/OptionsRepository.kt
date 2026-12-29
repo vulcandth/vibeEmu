@@ -30,6 +30,7 @@ data class AppOptions(
     val soundEnabled: Boolean = true,
     val volume: Int = 100,
     val mono: Boolean = false,
+    val muteFastForward: Boolean = false,
     val speedPercent: Int = 100,
     val hideTouchWithController: Boolean = true,
     val emulationMode: EmulationMode = EmulationMode.Auto,
@@ -126,6 +127,7 @@ class OptionsRepository(context: Context) {
             soundEnabled = prefs.getBoolean("sound_enabled", true),
             volume = prefs.getInt("volume", 100).coerceIn(0, 100),
             mono = prefs.getBoolean("mono", false),
+            muteFastForward = prefs.getBoolean("mute_fast_forward", false),
             speedPercent = prefs.getInt("speed_percent", 100).coerceIn(1, 400),
             hideTouchWithController = prefs.getBoolean("hide_touch_with_controller", true),
             emulationMode = EmulationMode.entries.firstOrNull { it.nativeId == modeId } ?: EmulationMode.Auto,
@@ -181,8 +183,8 @@ class OptionsRepository(context: Context) {
 
     fun save(options: AppOptions, previous: AppOptions? = null) {
         prefs.edit {
-            // A touch-only edit must not rewrite unrelated preferences.
-            // Likewise an unrelated change leaves saved arrangements intact.
+            // The in-game controls can change audio and layout settings.
+            // Keep unrelated preferences, including older layouts, untouched.
             val touch = options.touch
             val old = previous?.touch
             if (touch != old) {
@@ -205,14 +207,18 @@ class OptionsRepository(context: Context) {
                 putBoolean("hide_touch_with_controller", options.hideTouchWithController)
             if (options.integerScale != previous?.integerScale)
                 putBoolean("integer_scale", options.integerScale)
-            val layoutOnly = previous?.copy(
+            if (options.soundEnabled != previous?.soundEnabled) putBoolean("sound_enabled", options.soundEnabled)
+            if (options.volume != previous?.volume) putInt("volume", options.volume.coerceIn(0, 100))
+            if (options.mono != previous?.mono) putBoolean("mono", options.mono)
+            if (options.muteFastForward != previous?.muteFastForward)
+                putBoolean("mute_fast_forward", options.muteFastForward)
+            val handled = previous?.copy(
+                soundEnabled = options.soundEnabled, volume = options.volume, mono = options.mono,
+                muteFastForward = options.muteFastForward,
                 touch = touch, showTouch = options.showTouch, hideTouchWithController = options.hideTouchWithController,
                 integerScale = options.integerScale,
             )
-            if (options == layoutOnly) return@edit
-            putBoolean("sound_enabled", options.soundEnabled)
-            putInt("volume", options.volume.coerceIn(0, 100))
-            putBoolean("mono", options.mono)
+            if (options == handled) return@edit
             putInt("speed_percent", options.speedPercent.coerceIn(1, 400))
             putInt("emulation_mode", options.emulationMode.nativeId)
             putInt("dmg_revision", options.revisions.dmg)

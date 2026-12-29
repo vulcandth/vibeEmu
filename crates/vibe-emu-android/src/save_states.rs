@@ -65,7 +65,7 @@ impl EmulatorHandle {
                 .achievements
                 .state_operation(&request, &store, &mut self.gb)?
             {
-                self.audio = self.gb.enable_audio(44_100);
+                self.attach_audio();
                 self.copy_frame();
             }
             let rows: Vec<_> = Slot::ALL.into_iter().enumerate().map(|(index, s)| {
