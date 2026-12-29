@@ -145,6 +145,62 @@ fn a_watchpoint_installed_in_the_editor_stops_at_the_responsible_instruction() {
 }
 
 #[test]
+fn video_sheet_controls_stay_put_across_tabs() {
+    let mut s = Desktop::new();
+    s.stop(DebuggerPauseReason::Manual);
+    s.view = View::Tool(Panel::Video);
+    for size in [
+        vec2(320., 270.),
+        vec2(540., 370.),
+        vec2(740., 480.),
+        vec2(1100., 600.),
+    ] {
+        s.size = size;
+        s.settle();
+        s.click("BG Map");
+        let grid = s.label("Grid");
+        let colors = s.label("Colors:");
+        let zoom = s.label("Fit");
+        let stable = |s: &Desktop| {
+            assert_eq!(colors, s.label("Colors:"), "Colors at {size:?}");
+            assert_eq!(zoom, s.label("Fit"), "Zoom at {size:?}");
+        };
+        s.click("Tiles");
+        assert_eq!(grid, s.label("Grid"), "Grid at {size:?}");
+        stable(&s);
+        s.click("First palette");
+        s.click("Grayscale");
+        s.click("OAM");
+        stable(&s);
+        s.click("Grayscale");
+        s.click("Palette usage");
+        s.click("BG Map");
+        stable(&s);
+        s.click("Palette usage");
+        s.click("Palette");
+        s.click("Palettes");
+        for label in ["Colors:", "Fit", "Grid", "Color"] {
+            assert!(!s.has_label(label), "{label} on Palettes");
+        }
+    }
+}
+
+#[test]
+fn video_memory_jump_from_a_map_or_sprite_goes_to_the_entry_not_the_tile() {
+    for (tab, address) in [("BG Map", 0x9800), ("OAM", 0xfe00)] {
+        let mut s = Desktop::new();
+        s.size = desktop::DEVELOP;
+        s.stop(DebuggerPauseReason::Manual);
+        s.app.ui_config.preferences.workspace = Workspace::Develop;
+        s.app.inspect_panel(&s.ctx, Panel::Video);
+        s.settle();
+        s.click(tab);
+        s.click("Go to memory");
+        assert_eq!(s.app.memory.selection.cursor, address);
+    }
+}
+
+#[test]
 fn video_memory_jump_keeps_the_selected_address_and_the_hardware_bank() {
     let mut s = Desktop::new();
     s.size = desktop::DEVELOP;
@@ -155,7 +211,7 @@ fn video_memory_jump_keeps_the_selected_address_and_the_hardware_bank() {
     let bank = s.app.gb.lock().unwrap().inspect().video().bank;
     s.click("Show tile");
     s.label("0:$8800");
-    s.click("Show in memory");
+    s.click("Go to memory");
     assert_eq!(s.app.memory.selection.cursor, 0x8800);
     assert_eq!(s.app.develop_layout.compact_panel, Panel::Memory);
     assert_eq!(s.app.gb.lock().unwrap().inspect().video().bank, bank);
@@ -553,6 +609,9 @@ fn resetting_the_dot_counter_leaves_both_buttons_in_place() {
     s.settle();
     let reset = s.label("Reset Counter");
     let total = s.label("Show Total");
+    for label in ["Reset Counter", "Show Total"] {
+        assert_eq!(s.button_rect(label).height(), s.button_rect("Add").height());
+    }
     let before = s.app.debugger_snapshot.as_ref().unwrap().cpu.dots;
     s.single_line(&format!("Total {before} dots"));
     s.click_at(reset);

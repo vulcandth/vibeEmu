@@ -69,6 +69,9 @@ impl VibeEmuApp {
 
     pub(super) fn apply_appearance(&self, ctx: &egui::Context) {
         use vibe_emu_frontend::Theme;
+        // Keyboard zoom belongs to the Play window. Scaling all egui
+        // viewports for one frame here would fight the saved interface scale.
+        ctx.options_mut(|options| options.zoom_with_keyboard = false);
         ctx.set_zoom_factor(self.ui_config.preferences.ui_scale);
         ctx.set_theme(match self.ui_config.preferences.theme {
             Theme::System => egui::ThemePreference::System,
@@ -254,7 +257,7 @@ impl VibeEmuApp {
                     );
                     let mut scale = (p.ui_scale * 100.0).round() as i32;
                     let before = scale;
-                    ui.label("Interface scale");
+                    desktop::field_label(ui, "Interface scale");
                     ui.horizontal(|ui| {
                         if ui
                             .add(
@@ -286,10 +289,10 @@ impl VibeEmuApp {
                 ui.separator();
                 ui.strong("Emulation");
                 columns.grid("speed").show(ui, |ui| {
-                    ui.label("Normal speed");
+                    desktop::field_label(ui, "Normal speed");
                     ui.add(egui::Slider::new(&mut p.speed_percent, 1..=400).suffix("%"));
                     ui.end_row();
-                    ui.label("Fast-forward");
+                    desktop::field_label(ui, "Fast-forward");
                     ui.horizontal(|ui| {
                         ui.add_enabled(
                             !p.fast_forward_unlimited,
@@ -331,10 +334,10 @@ impl VibeEmuApp {
                 let width = (ui.available_width() - 84.).clamp(96., 300.);
                 let before = selected;
                 properties("audio").show(ui, |ui| {
-                    ui.label("Device");
+                    desktop::field_label(ui, "Device");
                     desktop::dropdown(ui, "output-device", width, &mut selected, &choices);
                     ui.end_row();
-                    ui.label("Volume");
+                    desktop::field_label(ui, "Volume");
                     ui.add(
                         egui::Slider::new(&mut self.ui_config.preferences.volume, 0..=100)
                             .suffix("%"),
@@ -432,7 +435,7 @@ impl VibeEmuApp {
                             let color = self.ui_config.debugger_colors.color(ui, role);
                             let mut rgb = [color.r(), color.g(), color.b()];
                             let key = index.to_string();
-                            ui.label(label);
+                            desktop::field_label(ui, label);
                             if ui.color_edit_button_srgb(&mut rgb).changed() {
                                 self.ui_config
                                     .debugger_colors
@@ -652,7 +655,10 @@ impl VibeEmuApp {
         // Keep file pickers on the same axis as the dropdowns. On a phone-sized
         // window shorten only the slot column so the actions stay in view.
         let room = desktop::room_before_buttons(ui, &["Browse…", "Clear"]);
-        let short = desktop::label_width(ui, &ui_config::BOOT_MODELS.map(|m| m.0));
+        let short = ui_config::BOOT_MODELS
+            .iter()
+            .map(|(label, _)| desktop::field_width(ui, label))
+            .fold(0.0, f32::max);
         let column = columns
             .field_offset()
             .min(room - 94.0)

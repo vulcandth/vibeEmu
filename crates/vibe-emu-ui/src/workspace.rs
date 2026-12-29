@@ -12,7 +12,7 @@ use vibe_emu_frontend::{Action, Workspace};
 impl VibeEmuApp {
     pub(super) fn logo(&mut self, ui: &egui::Ui, side: f32) -> Option<egui::Image<'static>> {
         if self.logo_texture.is_none()
-            && let Some(icon) = load_window_icon()
+            && let Some(icon) = load_icon(PLAYER_LOGO)
         {
             self.logo_texture = Some(ui.ctx().load_texture(
                 "vibeEmu logo",
@@ -197,6 +197,14 @@ impl VibeEmuApp {
                 self.persist_runtime_settings();
             }
             Action::ToggleFullscreen => self.toggle_fullscreen(ctx),
+            Action::IncreaseScale | Action::DecreaseScale => {
+                if let Some(size) = self
+                    .ui_config
+                    .adjacent_scale(action == Action::IncreaseScale)
+                {
+                    self.set_window_size(ctx, size);
+                }
+            }
             Action::Settings => {
                 desktop::window::focus(ctx, *VIEWPORT_OPTIONS);
                 self.show_options = true;

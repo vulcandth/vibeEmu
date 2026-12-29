@@ -38,7 +38,7 @@ impl<'a> Viewer<'a> {
             self.app.develop_layout.pending_focus = Some(tab);
         }
         if preview {
-            self.app.draw_playback_state(ui, detail);
+            self.app.draw_playback_state(ui, detail, None);
         }
         if preview && self.app.achievements.has_notice() {
             self.app

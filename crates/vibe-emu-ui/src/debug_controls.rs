@@ -257,7 +257,7 @@ impl VibeEmuApp {
         ui.horizontal(|ui| {
             ui.strong("Breakpoints");
             if self.debugger_state.all_breakpoints().next().is_some()
-                && ui.small_button("Clear all").clicked()
+                && ui.button("Clear all").clicked()
             {
                 self.debugger_state.clear_breakpoints();
             }
@@ -300,7 +300,6 @@ impl VibeEmuApp {
             .id_salt("bp_list")
             .max_height(86.0)
             .show(ui, |ui| {
-                ui.spacing_mut().interact_size.y = 22.0;
                 for (bp, enabled) in entries {
                     ui.horizontal(|ui| self.breakpoint_row(ui, snapshot, bp, enabled));
                 }

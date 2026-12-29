@@ -445,12 +445,12 @@ impl Panel {
         let mut enter = false;
         let (name, password) = self.form.fields();
         columns.grid("achievement-login").show(ui, |ui| {
-            let user_label = ui.label("Username");
+            let user_label = desktop::field_label(ui, "Username");
             let user = ui
                 .add(desktop::entry(name).desired_width(width).char_limit(1024))
                 .labelled_by(user_label.id);
             ui.end_row();
-            let secret_label = ui.label("Password");
+            let secret_label = desktop::field_label(ui, "Password");
             let mut secret = desktop::entry(password)
                 .password(true)
                 .desired_width(width)

@@ -594,14 +594,16 @@ cargo test --locked -p vibe-emu-ui --bin vibe-emu-ui public_desktop_feed -- --ig
 
 - Windows icon embedding is handled by `crates/vibe-emu-ui/build.rs` using
   `gfx/vibeEmu.ico`.
-- macOS uses the app bundle icon generated from `gfx/vibeEmu_512px.png`.
-  The executable installs the Dock icon and native menus through AppKit.
+- macOS uses `gfx/app_icons/macos.png` for the Finder bundle and the
+  running app in the Dock. The player uses the transparent logo on all
+  systems.
 - Linux packages `gfx/app_icons/png/` with a launcher matching the
   Wayland application ID, `com.vibeemu.vibeemu`.
 - To refresh generated icon files after updating the source image, run:
 
 ```bash
 python scripts/generate_app_icons.py
+cargo run --locked -p vibe-emu-ui --example macos_icon
 ```
 
 Then commit updated files under `gfx/` before running release workflows.

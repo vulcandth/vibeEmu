@@ -164,7 +164,7 @@ impl VibeEmuApp {
             }
             for (name, field, width) in [("Host", &mut *host, 185.0), ("Port", &mut *number, 80.0)]
             {
-                ui.label(name);
+                desktop::field_label(ui, name);
                 changed |= ui
                     .add_enabled(disconnected, desktop::entry(field).desired_width(width))
                     .on_hover_text(if name == "Host" {
@@ -280,7 +280,7 @@ impl VibeEmuApp {
                     (Red, "Red"),
                 ],
             );
-            ui.label("P2P port");
+            desktop::field_label(ui, "P2P port");
             ui.add(egui::DragValue::new(&mut settings.mobile_p2p_port).range(1..=65535));
             ui.end_row();
             for (label, field) in [
@@ -288,7 +288,7 @@ impl VibeEmuApp {
                 ("Secondary DNS", &mut settings.mobile_dns2),
                 ("Relay", &mut settings.mobile_relay),
             ] {
-                ui.label(label);
+                desktop::field_label(ui, label);
                 ui.add(
                     desktop::entry(field)
                         .desired_width(185.0)

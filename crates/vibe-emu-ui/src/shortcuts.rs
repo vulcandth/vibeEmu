@@ -75,6 +75,28 @@ fn bindings(mac: bool) -> Bindings {
             },
         ),
         (Action::Quit, KeyboardShortcut::new(command, Key::Q)),
+        // Layouts differ on whether Shift is required and whether the
+        // platform reports '+' or '='. Advertise just the primary binding.
+        (
+            Action::IncreaseScale,
+            KeyboardShortcut::new(command, Key::Plus),
+        ),
+        (
+            Action::IncreaseScale,
+            KeyboardShortcut::new(command, Key::Equals),
+        ),
+        (
+            Action::IncreaseScale,
+            KeyboardShortcut::new(shift_command, Key::Plus),
+        ),
+        (
+            Action::IncreaseScale,
+            KeyboardShortcut::new(shift_command, Key::Equals),
+        ),
+        (
+            Action::DecreaseScale,
+            KeyboardShortcut::new(command, Key::Minus),
+        ),
         (Action::Play, KeyboardShortcut::new(command, Key::Num1)),
         (Action::Develop, KeyboardShortcut::new(command, Key::Num2)),
         (
@@ -177,6 +199,9 @@ pub(super) fn reserved(key: Key, mac: bool) -> bool {
 #[cfg(any(target_os = "macos", test))]
 pub(super) fn appkit_key(key: Key) -> Option<char> {
     match key {
+        Key::Plus => return Some('+'),
+        Key::Minus => return Some('-'),
+        Key::Equals => return Some('='),
         Key::Comma => return Some(','),
         Key::Slash => return Some('/'),
         _ => {}
@@ -284,12 +309,22 @@ pub(super) fn editing_text(ctx: &egui::Context) -> bool {
 pub(super) fn while_editing(action: Action, shortcut: &KeyboardShortcut) -> bool {
     // The debugger must stay stopped while its address or value is being
     // edited, including when AppKit owns Command-P.
-    shortcut.modifiers.command && action != Action::TogglePause && !action.is_debugger()
+    shortcut.modifiers.command
+        && !matches!(
+            action,
+            Action::TogglePause | Action::IncreaseScale | Action::DecreaseScale
+        )
+        && !action.is_debugger()
 }
 
 impl VibeEmuApp {
     pub(super) fn shortcut_text(&self, ctx: &egui::Context, action: Action) -> String {
         let mac = ctx.os() == egui::os::OperatingSystem::Mac;
+        match action {
+            Action::IncreaseScale => return if mac { "⌘+" } else { "Ctrl++" }.to_owned(),
+            Action::DecreaseScale => return if mac { "⌘−" } else { "Ctrl+−" }.to_owned(),
+            _ => {}
+        }
         if action == Action::About && !mac {
             return "Ctrl+/".to_owned();
         }
@@ -322,6 +357,12 @@ impl VibeEmuApp {
             )
         {
             return false;
+        }
+        if matches!(action, Action::IncreaseScale | Action::DecreaseScale) {
+            return self
+                .ui_config
+                .adjacent_scale(action == Action::IncreaseScale)
+                .is_some();
         }
         if action == Action::PictureOnly {
             return self.ui_config.preferences.workspace == Workspace::Play
@@ -450,6 +491,8 @@ impl VibeEmuApp {
                     (Action::Play, "Play Workspace"),
                     (Action::Develop, "Develop Workspace"),
                     (Action::PictureOnly, "Picture Only"),
+                    (Action::IncreaseScale, "Increase Window Scale"),
+                    (Action::DecreaseScale, "Decrease Window Scale"),
                     (Action::Quit, "Quit"),
                 ]
                 .into_iter()

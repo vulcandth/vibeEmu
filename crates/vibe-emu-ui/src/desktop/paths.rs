@@ -13,7 +13,7 @@ pub fn row(ui: &mut Ui, name: &str, path: &Path) {
     let text = path.display().to_string();
     ui.horizontal_wrapped(|ui| {
         ui.strong(name);
-        if ui.small_button("Copy path").clicked() {
+        if ui.button("Copy path").clicked() {
             ui.ctx().copy_text(text.clone());
         }
     });

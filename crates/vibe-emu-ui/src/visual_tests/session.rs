@@ -928,6 +928,65 @@ fn compact_status_bar_fits_the_title_at_both_system_type_sizes() {
 }
 
 #[test]
+fn playback_uses_the_full_status_column_for_hover_and_clicks() {
+    use egui::os::OperatingSystem::{Mac, Windows};
+    for os in [Mac, Windows] {
+        let mut s = Desktop::on_platform(os);
+        s.size.x = 480.;
+        s.settle();
+        let state = s.label("Running");
+        let name = s.label("Cloudrise.gb");
+        let right = s
+            .output
+            .shapes
+            .iter()
+            .filter_map(|shape| {
+                if let egui::Shape::LineSegment { points: [a, b], .. } = shape.shape
+                    && a.x == b.x
+                    && a.x > state.x
+                    && a.x < name.x
+                    && a.y < state.y
+                    && state.y < b.y
+                {
+                    Some(a.x)
+                } else {
+                    None
+                }
+            })
+            .reduce(f32::min)
+            .unwrap();
+        let edge = egui::pos2(right - 2., state.y);
+        for (fast, label) in [(false, "Running"), (true, "Fast")] {
+            s.pass(vec![fast_forward_key(fast)]);
+            s.settle();
+            s.pass(vec![Event::PointerMoved(edge)]);
+            let hit = s.button_rect(label);
+            assert!(
+                hit.left() <= 1. && (hit.right() - right).abs() <= 1.,
+                "{label} {hit:?}"
+            );
+            s.click_at(edge);
+            assert!(s.app.paused);
+            s.click_at(edge);
+            assert!(!s.app.paused);
+            assert_eq!(s.label("Cloudrise.gb"), name);
+        }
+    }
+}
+
+#[test]
+fn mobile_status_opens_the_peripheral_settings() {
+    let mut s = Desktop::new();
+    s.size.x = 480.;
+    s.app.serial_peripheral = SerialPeripheral::MobileAdapter;
+    s.settle();
+    s.click("Mobile");
+    assert!(s.app.show_options);
+    assert_eq!(s.app.options_tab, OptionsTab::Peripherals);
+    assert!(s.app.mobile_adapter.is_none());
+}
+
+#[test]
 fn status_text_does_not_select_and_mute_is_next_to_playback() {
     let mut s = Desktop::new();
     s.size.x = 480.;

@@ -44,6 +44,8 @@ pub enum Action {
     ToggleMute,
     ToggleFullscreen,
     PictureOnly,
+    IncreaseScale,
+    DecreaseScale,
     ToggleMenu,
     Settings,
     Help,

@@ -66,17 +66,15 @@ jobs:
           cp "$release/LICENSE" vibeEmu.app/Contents/Resources/LICENSE
           cp "$release/THIRD_PARTY_LICENSES.md" vibeEmu.app/Contents/Resources/THIRD_PARTY_LICENSES.md
 
-          mkdir -p /tmp/iconset.iconset
-          cp gfx/vibeEmu_512px.png /tmp/iconset.iconset/icon_512x512.png
-          cp gfx/vibeEmu_512px.png /tmp/iconset.iconset/icon_256x256@2x.png
-          sips -z 16 16 gfx/vibeEmu_512px.png --out /tmp/iconset.iconset/icon_16x16.png
-          sips -z 32 32 gfx/vibeEmu_512px.png --out /tmp/iconset.iconset/icon_16x16@2x.png
-          sips -z 32 32 gfx/vibeEmu_512px.png --out /tmp/iconset.iconset/icon_32x32.png
-          sips -z 64 64 gfx/vibeEmu_512px.png --out /tmp/iconset.iconset/icon_32x32@2x.png
-          sips -z 128 128 gfx/vibeEmu_512px.png --out /tmp/iconset.iconset/icon_128x128.png
-          sips -z 256 256 gfx/vibeEmu_512px.png --out /tmp/iconset.iconset/icon_128x128@2x.png
-          sips -z 256 256 gfx/vibeEmu_512px.png --out /tmp/iconset.iconset/icon_256x256.png
-          iconutil -c icns /tmp/iconset.iconset -o vibeEmu.app/Contents/Resources/vibeEmu.icns
+          iconset="$RUNNER_TEMP/Dock.iconset"
+          mkdir -p "$iconset"
+          for size in 16 32 128 256 512; do
+            base="$iconset/icon_${size}x${size}"
+            retina=$((2 * size))
+            sips -z "$size" "$size" gfx/app_icons/macos.png --out "$base.png"
+            sips -z "$retina" "$retina" gfx/app_icons/macos.png --out "$base@2x.png"
+          done
+          iconutil -c icns "$iconset" -o vibeEmu.app/Contents/Resources/vibeEmu.icns
 
           cat > vibeEmu.app/Contents/Info.plist <<PLIST
           <?xml version="1.0" encoding="UTF-8"?>
@@ -125,6 +123,7 @@ jobs:
           icon=$(plutil -extract CFBundleIconFile raw "$plist")
           iconutil -c iconset "vibeEmu.app/Contents/Resources/$icon" -o "$RUNNER_TEMP/vibeEmu.iconset"
           test -s "$RUNNER_TEMP/vibeEmu.iconset/icon_512x512.png"
+          test -s "$RUNNER_TEMP/vibeEmu.iconset/icon_512x512@2x.png"
 
       - name: Package app bundle (zip)
         run: |

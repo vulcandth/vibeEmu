@@ -17,11 +17,18 @@ fn step(index: usize, grid: Grid, key: Key) -> usize {
     }
 }
 
-/// A dark and a light edge make the selected cell visible on every palette.
+/// The middle white line must have a black neighbor even on a white swatch.
 pub(super) fn outline(paint: &egui::Painter, rect: Rect) {
-    for (inset, color) in [(0.0, Color32::BLACK), (1.0, Color32::WHITE)] {
+    for (inset, color) in [
+        (-1.0, Color32::BLACK),
+        (0.0, Color32::WHITE),
+        (1.0, Color32::BLACK),
+    ] {
+        if rect.width().min(rect.height()) <= 2.0 * inset {
+            break;
+        }
         paint.rect_stroke(
-            rect.expand(1.0).shrink(inset),
+            rect.shrink(inset),
             0,
             Stroke::new(1.0, color),
             StrokeKind::Inside,
@@ -91,7 +98,7 @@ fn cell_name(ppu: &PpuSnapshot, sheet: Sheet, grid: Grid, cell: usize) -> String
                 }
             )
         }
-        Sheet::Tiles(_) => {
+        Sheet::Tiles => {
             let tile = Tile::from_cell(cell, grid.columns);
             format!("Tile ${:02X}  ·  {}", tile.index, tile.label())
         }
@@ -218,7 +225,7 @@ impl Viewer {
                     if self.viewport && matches!(sheet, Sheet::Map(..)) {
                         draw_viewport(ui.painter(), rect, ppu);
                     }
-                    if matches!(sheet, Sheet::Tiles(_)) && cols == 32 {
+                    if matches!(sheet, Sheet::Tiles) && cols == 32 {
                         ui.painter().vline(
                             rect.center().x,
                             rect.y_range(),
@@ -258,7 +265,7 @@ impl Viewer {
                     ui.scroll_to_rect(frame.expand(2.0), None);
                 }
                 desktop::menu::context_menu(&response, |ui| {
-                    if !matches!(sheet, Sheet::Tiles(_)) && ui.button("Show Tile").clicked() {
+                    if !matches!(sheet, Sheet::Tiles) && ui.button("Show Tile").clicked() {
                         open = true;
                     }
                     if ui.button("Copy Details").clicked() {

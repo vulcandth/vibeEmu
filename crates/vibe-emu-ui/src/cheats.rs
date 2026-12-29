@@ -56,7 +56,7 @@ impl DurationPicker {
 
     fn draw(&mut self, ui: &mut Ui) -> Option<NonZeroU32> {
         ui.horizontal_wrapped(|ui| {
-            let label = ui.label("Duration");
+            let label = desktop::field_label(ui, "Duration");
             desktop::dropdown(
                 ui,
                 "cheat-duration",

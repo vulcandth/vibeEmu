@@ -87,9 +87,6 @@ fn details(ui: &mut Ui, ppu: &PpuSnapshot, (source, p, n): (Source, usize, usize
         let shade = source.mapping(ppu, p) >> (n * 2) & 3;
         ui.label(format!("Monochrome shade {shade}"));
     }
-    if source == Source::Obj && n == 0 {
-        ui.weak("Color 0 is transparent on sprites.");
-    }
 }
 
 impl Viewer {

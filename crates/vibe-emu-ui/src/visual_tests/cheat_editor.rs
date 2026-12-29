@@ -108,7 +108,7 @@ fn cheat_duration_expires_in_game_time_without_rearming_an_open_edit() {
     s.settle();
     s.click("Until turned off");
     s.key(egui::Key::Escape);
-    s.single_line("Duration");
+    s.single_line("Duration:");
     s.click("Until turned off");
     s.click("Once (1 frame)");
     s.click("Save");

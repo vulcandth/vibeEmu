@@ -148,7 +148,7 @@ impl VibeEmuApp {
                         ui.strong(action);
                         ui.end_row();
                     } else {
-                        ui.label(action);
+                        desktop::field_label(ui, action);
                     }
                     for j in 0..2 {
                         let slot = (i, j);

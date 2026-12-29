@@ -79,7 +79,7 @@ impl Field {
         match self {
             Self::Value(_) => {
                 ui.horizontal(|ui| {
-                    ui.label("Hex value");
+                    desktop::field_label(ui, "Hex value");
                     ui.add(edit.desired_width(86.0))
                 })
                 .inner

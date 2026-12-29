@@ -34,6 +34,20 @@ pub fn readout(ui: &mut Ui, text: impl Into<egui::WidgetText>, samples: &[&str])
     ui.add_sized(size, egui::Label::new(text).truncate())
 }
 
+/// Use only to the left of a control. Headings above inputs, readouts and
+/// the text of a checkbox are not field prompts.
+fn field_text(label: &str) -> String {
+    format!("{label}:")
+}
+
+pub fn field_width(ui: &Ui, label: &str) -> f32 {
+    super::text_width(ui, egui::TextStyle::Body, &field_text(label)).ceil()
+}
+
+pub fn field_label(ui: &mut Ui, label: &str) -> Response {
+    ui.label(field_text(label))
+}
+
 /// Reserve a label and its control as one item in a wrapping toolbar.
 pub fn labeled<R>(ui: &mut Ui, label: &str, width: f32, control: impl FnOnce(&mut Ui) -> R) -> R {
     labeled_column(ui, label, 0.0, width, control)
@@ -47,13 +61,13 @@ pub fn labeled_column<R>(
     width: f32,
     control: impl FnOnce(&mut Ui) -> R,
 ) -> R {
-    let text = super::text_width(ui, egui::TextStyle::Body, label);
+    let text = field_width(ui, label);
     let size = vec2(
-        text.ceil().max(minimum) + ui.spacing().item_spacing.x + width,
+        text.max(minimum) + ui.spacing().item_spacing.x + width,
         ui.spacing().interact_size.y,
     );
     ui.allocate_ui_with_layout(size, Layout::left_to_right(Align::Center), |ui| {
-        let label = ui.label(label);
+        let label = field_label(ui, label);
         if label.rect.width() < minimum {
             ui.add_space(minimum - label.rect.width());
         }
@@ -268,8 +282,8 @@ pub fn choice<T: Copy + PartialEq, S: AsRef<str>>(
     value: &mut T,
     options: &[(T, S)],
 ) {
-    ui.label(name);
-    dropdown(ui, name, 185.0, value, options);
+    let label = field_label(ui, name);
+    dropdown(ui, name, 185.0, value, options).labelled_by(label.id);
     ui.end_row();
 }
 

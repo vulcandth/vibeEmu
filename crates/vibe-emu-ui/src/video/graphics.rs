@@ -31,7 +31,7 @@ impl Display {
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(super) enum Sheet {
     Map(Map, TileSet),
-    Tiles(Display),
+    Tiles,
     Objects,
 }
 
@@ -66,7 +66,7 @@ impl Sheet {
                 rows: 32,
                 height: 8,
             },
-            Self::Tiles(_) => Grid {
+            Self::Tiles => Grid {
                 columns: if ppu.cgb { 32 } else { 16 },
                 rows: 24,
                 height: 8,
@@ -78,21 +78,18 @@ impl Sheet {
             },
         }
     }
-    fn render(self, ppu: &PpuSnapshot, usage: &Usage) -> ColorImage {
+    fn render(self, ppu: &PpuSnapshot, usage: &Usage, display: Display) -> ColorImage {
         let grid = self.grid(ppu);
         let mut image = ColorImage::filled(grid.size(), Color32::TRANSPARENT);
         for i in 0..grid.columns * grid.rows {
             let item = match self {
                 Self::Map(map, set) => Some(Reference::map(ppu, map.base(ppu.lcdc) + i, set)),
                 Self::Objects => Some(Reference::object(ppu, i)),
-                Self::Tiles(_) => None,
+                Self::Tiles => None,
             };
             let tile = Tile::from_cell(i, grid.columns);
-            let palette = match self {
-                Self::Tiles(mode) => mode.palette(ppu, usage.first(tile)),
-                _ => item.unwrap().attrs.colors(ppu),
-            }
-            .map(color);
+            let attr = item.map(|r| r.attrs).or_else(|| usage.first(tile));
+            let palette = display.palette(ppu, attr).map(color);
             let left = i % grid.columns * 8;
             let top = i / grid.columns * grid.height;
             for y in 0..grid.height {
@@ -147,16 +144,24 @@ fn same_graphics(a: &PpuSnapshot, b: &PpuSnapshot) -> bool {
 #[derive(Default)]
 pub(super) struct Cache {
     last: Option<(Sheet, PpuSnapshot, Usage)>,
+    display: Display,
     pub texture: Texture,
     pub screen: Texture,
 }
 
 impl Cache {
-    pub fn refresh(&mut self, ctx: &egui::Context, ppu: &PpuSnapshot, sheet: Sheet) {
-        let same = self
-            .last
-            .as_ref()
-            .is_some_and(|(kind, old, _)| *kind == sheet && same_graphics(ppu, old));
+    pub fn refresh(
+        &mut self,
+        ctx: &egui::Context,
+        ppu: &PpuSnapshot,
+        sheet: Sheet,
+        display: Display,
+    ) {
+        let same = self.display == display
+            && self
+                .last
+                .as_ref()
+                .is_some_and(|(kind, old, _)| *kind == sheet && same_graphics(ppu, old));
         if sheet == Sheet::Objects
             && self
                 .last
@@ -171,7 +176,8 @@ impl Cache {
         }
         if !same {
             let usage = Usage::collect(ppu);
-            self.texture.update(ctx, sheet.render(ppu, &usage));
+            self.texture.update(ctx, sheet.render(ppu, &usage, display));
+            self.display = display;
             self.last = Some((sheet, ppu.clone(), usage));
         }
     }
@@ -183,6 +189,36 @@ impl Cache {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn color_modes_use_assigned_palettes_and_preserve_sprite_transparency() {
+        let mut ppu = PpuSnapshot {
+            lcdc: 0x10,
+            bgp: 0xe4,
+            obp0: 0xe4,
+            dmg_colors: [0xffffff, 0x123456, 0x808080, 0],
+            vram0: vec![0; 8192],
+            oam: vec![0; 160],
+            ..Default::default()
+        };
+        ppu.vram0[0] = 0x80;
+        let usage = Usage::collect(&ppu);
+        for (sheet, source) in [
+            (Sheet::Map(Map::Background, TileSet::Auto), Source::Bg),
+            (Sheet::Tiles, Source::Bg),
+            (Sheet::Objects, Source::Obj),
+        ] {
+            for (display, expected) in [
+                (Display::Paletted, 0x123456),
+                (Display::Gray, colors::GRAY[1]),
+                (Display::Usage, colors::shade(colors::swatch(source, 0), 1)),
+            ] {
+                let image = sheet.render(&ppu, &usage, display);
+                assert_eq!(image[(0, 0)], color(expected), "{sheet:?} {display:?}");
+                assert_eq!(image[(1, 0)].a() == 0, sheet == Sheet::Objects);
+            }
+        }
+    }
 
     #[test]
     fn same_frame_edits_invalidate_graphics_but_a_scroll_change_does_not() {
@@ -201,15 +237,15 @@ mod tests {
         let usage = Usage::collect(&ppu);
         ppu.vram0[0] = 0x80;
         assert!(!same_graphics(&first, &ppu));
-        let image = map.render(&ppu, &usage);
+        let image = map.render(&ppu, &usage, Display::Paletted);
         assert_eq!(image[(0, 0)], color(colors::GRAY[1]));
         assert_eq!(image[(1, 0)], Color32::WHITE);
         let before = ppu.clone();
         ppu.bgp = 0;
         assert!(!same_graphics(&before, &ppu));
-        let gray = Sheet::Tiles(Display::Gray).render(&ppu, &usage);
+        let gray = Sheet::Tiles.render(&ppu, &usage, Display::Gray);
         assert_eq!(gray[(0, 0)], color(colors::GRAY[1]));
-        let objects = Sheet::Objects.render(&ppu, &usage);
+        let objects = Sheet::Objects.render(&ppu, &usage, Display::Paletted);
         assert_eq!(objects[(1, 0)], Color32::TRANSPARENT);
     }
 }

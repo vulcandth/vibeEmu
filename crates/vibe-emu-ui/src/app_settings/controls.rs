@@ -190,7 +190,7 @@ impl VibeEmuApp {
             .show(ui, |ui| {
                 for chunk in self.keybinds.rows.chunks(pairs) {
                     for &row in chunk {
-                        ui.label(row.label);
+                        desktop::field_label(ui, row.label);
                         let name = row.key.map_or("Unbound", caption);
                         let button =
                             egui::Button::new(name).min_size(egui::vec2(96.0, desktop::BAR));

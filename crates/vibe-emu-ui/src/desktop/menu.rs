@@ -175,28 +175,30 @@ pub fn command_button<'a>(
     shortcut: &'a str,
     icon: Icon,
 ) -> egui::Button<'a> {
-    let text_width = [label, shortcut]
-        .into_iter()
-        .map(|text| super::text_width(ui, egui::TextStyle::Button, text))
-        .sum::<f32>();
-    // Reserve an explicit gap as well as both text columns. A one-item menu
-    // otherwise sizes itself too narrowly for a long shortcut such as Ctrl+Comma.
-    // One 16 pt icon, a 5 pt gutter and at least 12 pt before the shortcut.
-    // An empty shortcut atom still takes two gutters in egui, which would
-    // force short filenames to wrap in a 320 pt window.
-    let gap = if shortcut.is_empty() { 21.0 } else { 33.0 };
-    let width = text_width + gap + 2.0 * ui.spacing().button_padding.x;
+    // A shortcut is optional. Let the row use the full label and icon when
+    // the child menu would have to overlap its parent to show a hint.
     let limit = ui
         .max_rect()
         .width()
         .min(ui.ctx().content_rect().width() - 16.0);
+    let base = super::text_width(ui, egui::TextStyle::Button, label)
+        + 2. * ui.spacing().button_padding.x
+        + 21.; // icon and gutter
+    let hint = if shortcut.is_empty() {
+        0.
+    } else {
+        12. + super::text_width(ui, egui::TextStyle::Button, shortcut)
+    };
+    // Popup edges can round inwards by a fraction of a point.
+    let show_hint = hint > 0. && base + hint <= limit + 1.;
+    let width = if show_hint { base + hint } else { base };
     let button = egui::Button::new((icon.atom(), label))
         .gap(5.0)
         .min_size(egui::vec2(width.min(limit), 0.0));
-    if shortcut.is_empty() {
-        button
-    } else {
+    if show_hint {
         button.shortcut_text(shortcut)
+    } else {
+        button
     }
 }
 
