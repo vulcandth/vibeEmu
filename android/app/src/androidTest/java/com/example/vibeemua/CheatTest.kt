@@ -1,6 +1,7 @@
 package com.example.vibeemua
 
 import androidx.compose.ui.test.*
+import androidx.compose.ui.unit.dp
 import androidx.compose.ui.test.junit4.StateRestorationTester
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.test.platform.app.InstrumentationRegistry
@@ -56,6 +57,10 @@ class CheatTest {
                 }
                 ui.onNodeWithText("Add cheat").performClick()
                 val codes = ui.onNodeWithTag("cheat-codes")
+                val nameField = ui.onNodeWithTag("cheat-name")
+                val gap = nameField.getUnclippedBoundsInRoot().top - codes.getUnclippedBoundsInRoot().bottom
+                assertEquals(12f, gap.value, 1f)
+                ui.captureGallery("cheat-new")
                 codes.performTextReplacement("99E-3BE-2AA + bogus")
                 ui.waitUntil(10_000) { session.check.error != null }
                 ui.onNodeWithText("Save").assertIsNotEnabled()
@@ -70,6 +75,11 @@ class CheatTest {
                 ui.captureGallery("cheat-editor")
                 submitValidDraft()
                 saved()
+                val header = ui.onNodeWithText("Cloudrise").getUnclippedBoundsInRoot()
+                val master = ui.onNodeWithText("Enable cheats").getUnclippedBoundsInRoot()
+                val first = ui.onNodeWithText(name).getUnclippedBoundsInRoot()
+                assertTrue(master.top - header.bottom >= 11.dp)
+                assertEquals(12f, (first.top - master.bottom).value, 1f)
                 val listFile = dir.resolve("cheats").listFiles()!!.single { it.extension == "json" }
                 assertTrue(listFile.readText().contains("99E-3BE-2AA"))
                 ui.onNodeWithText(name).assertIsOn().performClick()

@@ -25,6 +25,7 @@ SCENES = {
     "hardware": ("android-hardware", "Hardware revisions and startup images"),
     "cable": ("android-cable", "Network link cable settings"),
     "cheats": ("android-cheats", "Individual codes and groups for one playthrough"),
+    "cheat-new": ("android-cheat-new", "Adding a cheat to the current playthrough"),
     "cheat-editor": ("android-cheat-editor", "Review a Game Genie code before saving"),
     "achievements": ("android-achievements", "Sign in to RetroAchievements in Casual mode"),
     "achievement-list": ("android-achievement-list", "Unlocked achievements and progress in a sample set"),
@@ -40,6 +41,7 @@ SCENES = {
     "slots": ("save-states-android", "Save slots with previews"),
     "resume": ("save-states-android-resume", "Choosing a compatible state"),
     "settings": ("android-settings", "Player settings"),
+    "audio": ("android-audio", "Audio output and fast-forward sound"),
     "capture": ("android-capture", "Capture, copy and share a picture"),
 }
 

@@ -477,10 +477,13 @@ fn skipping_display_copies_preserves_emulation() {
             assert!(handle.load_rom(CLOUDRISE.to_vec()));
             handle.set_input(0xfe);
         }
+        skipped.audio_speed = Speed::Percent(400);
         for _ in 0..100 {
             assert!(displayed.run_frame());
             assert!(skipped.advance_frame());
         }
+        assert!(!displayed.audio.is_empty());
+        assert!(!skipped.audio.is_empty());
         assert_ne!(displayed.frame, skipped.frame);
         skipped.copy_frame();
         assert_eq!(displayed.frame, skipped.frame);

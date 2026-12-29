@@ -42,6 +42,7 @@ internal fun PlayerLayout(
     unlock: AchievementUnlock? = null,
     quickSave: Boolean = true,
     quickLoad: Boolean = true,
+    soundEnabled: Boolean = true,
     onShortcut: (Control) -> Unit = {},
     screen: @Composable (Modifier) -> Unit,
 ) {
@@ -72,7 +73,7 @@ internal fun PlayerLayout(
                     }
                 }
                 screen(Modifier.atBounds(scene.game).testTag("${canvas.orientation}-game"))
-                touch.Buttons(scene, style, enabled, onPause, boost, onBoost, quickSave, quickLoad, onShortcut)
+                touch.Buttons(scene, style, enabled, onPause, boost, onBoost, quickSave, quickLoad, soundEnabled, onShortcut)
             }
         } else {
             val wide = widePlayer(width.value, height.value)

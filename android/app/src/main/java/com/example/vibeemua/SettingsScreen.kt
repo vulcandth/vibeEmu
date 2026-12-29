@@ -23,14 +23,15 @@ private enum class OptionsPage(
 ) {
     General("General", "Appearance, speed and fast-forward", Icons.Default.Settings,
         "theme system dark light game pause background battery save boost resume session automatically autosave"),
-    Controls("Controls", "Touch layout, keyboard and gamepads", PlayerIcons.Controller,
-        "haptic vibration size opacity height mirror player controller input keys buttons remap " +
-            "arrange move touch fast-forward fast forward boost d-pad dpad diagonals zones four-way " +
-            "pause menu turbo slow screenshot restart quick load save opacity snap grid screen"),
+    Controls("Controls", "Touch input, keyboard and gamepads", PlayerIcons.Controller,
+        "haptic vibration player controller keys buttons remap show hide d-pad dpad diagonals zones four-way"),
+    Layout("Layout", "Move and resize the screen and buttons", PlayerIcons.Layout,
+        "edit arrange touch size opacity height player fast-forward fast forward boost d-pad dpad " +
+            "pause menu mute sound turbo slow screenshot restart quick load save snap grid integer scale"),
     Video("Video & Colors", "Screen size, filters and palettes", PlayerIcons.Screen,
         "display color border sgb grid lcd pixel scanline full screen immersive gray grayscale grey greyscale " +
             "classic green sunset custom palette shades hex rgb dmg integer scale scaling"),
-    Audio("Audio", "Volume and stereo output", PlayerIcons.Sound, "sound mono mute"),
+    Audio("Audio", "Volume and stereo output", PlayerIcons.Sound, "sound mono mute fast-forward speed"),
     System("System & Boot", "Hardware model and startup ROMs", PlayerIcons.Hardware,
         "dmg mgb agb cgb gbc sgb bios boot revision hybrid reload"),
     Serial("Peripherals", "Printer, link cable and Mobile Adapter GB", PlayerIcons.Cable, "serial print gallery phone relay dns network host port bgb listen connect unmetered"),
@@ -54,6 +55,7 @@ internal fun OptionsScreen(
     playerFrame: FrameSize? = null,
 ) {
     var selected by rememberSaveable { mutableStateOf<OptionsPage?>(null) }
+    var editingLayout by rememberSaveable { mutableStateOf(false) }
     var search by rememberSaveable { mutableStateOf("") }
     var reload by rememberSaveable { mutableStateOf(false) }
     val keyboard = LocalSoftwareKeyboardController.current
@@ -65,6 +67,11 @@ internal fun OptionsScreen(
         }
     }
     BackHandler { back() }
+    // Launch the full-screen editor on a tap, never just because a search
+    // result becomes the first item in a tablet's two-column view.
+    if (editingLayout) LayoutEditor(options, playerFrame ?: options.sampleFrame(), onOptionsChange) {
+        editingLayout = false
+    }
     if (reload) Prompt("Reload this game?", "Apply the pending hardware and startup settings. Save in the game first to keep your progress." +
         if (link.status.active) " Reloading disconnects the cable." else "",
         "Reload", { reload = false }) { reload = false; onReload() }
@@ -80,7 +87,7 @@ internal fun OptionsScreen(
         val current = selected ?: if (wide) matches.firstOrNull() else null
         @Composable fun categories(list: Modifier) {
             Column(list.verticalScroll(rememberScrollState()).padding(horizontal = 16.dp, vertical = 8.dp),
-                verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                verticalArrangement = panelSpacing) {
                 SearchField("Search settings", search, { search = it; selected = null })
                 if (matches.isEmpty()) Note("No settings match your search.")
                 else Panel {
@@ -89,7 +96,7 @@ internal fun OptionsScreen(
                             else androidx.compose.ui.graphics.Color.Transparent
                         ItemRow(page.title, Modifier.background(color), page.summary, page.icon, action = {
                             keyboard?.hide()
-                            selected = page
+                            if (page == OptionsPage.Layout) editingLayout = true else selected = page
                         })
                     }
                 }
@@ -103,12 +110,12 @@ internal fun OptionsScreen(
                 if (current != null) key(current) {
                     Column(Modifier.weight(1f).fillMaxHeight().verticalScroll(rememberScrollState())
                         .padding(horizontal = 16.dp, vertical = 10.dp),
-                        verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                        verticalArrangement = panelSpacing) {
                         if (wide) Text(current.title, style = MaterialTheme.typography.titleLarge)
                         when (current) {
                             OptionsPage.General -> GeneralSettings(options, onOptionsChange)
-                            OptionsPage.Controls -> ControlSettings(options, onOptionsChange, controllerNames,
-                                playerFrame ?: options.sampleFrame())
+                            OptionsPage.Controls -> ControlSettings(options, onOptionsChange, controllerNames)
+                            OptionsPage.Layout -> Panel { PageLink("Edit layout") { editingLayout = true } }
                             OptionsPage.Video -> VideoSettings(options, onOptionsChange)
                             OptionsPage.Audio -> AudioSettings(options, onOptionsChange)
                             OptionsPage.System -> SystemSettings(options, onOptionsChange, bootRomFiles, onImportBootRom)

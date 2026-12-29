@@ -24,7 +24,7 @@ import kotlinx.coroutines.launch
 internal fun TouchInput.Buttons(
     scene: LayoutScene, style: TouchStyle, enabled: Boolean, onPause: () -> Unit,
     boost: Boolean, onBoost: (Boolean) -> Unit, quickSave: Boolean, quickLoad: Boolean,
-    onShortcut: (Control) -> Unit,
+    soundEnabled: Boolean, onShortcut: (Control) -> Unit,
 ) {
     DisposableEffect(this, enabled, scene) { onDispose { release() } }
     val face = remember(scene) { scene.boxes.filterKeys { it.face } }
@@ -50,7 +50,7 @@ internal fun TouchInput.Buttons(
                 Control.QuickSave -> quickSave
                 Control.QuickLoad -> quickLoad
                 else -> true
-            }, style.haptics, onShortcut)
+            }, style.haptics, soundEnabled, onShortcut)
         }
     }
 }
@@ -153,14 +153,15 @@ private fun TouchInput.TurboKey(key: Control, spec: ControlSpec, modifier: Modif
 }
 
 @Composable
-private fun ShortcutKey(key: Control, modifier: Modifier, enabled: Boolean, haptics: Boolean, onShortcut: (Control) -> Unit) {
+private fun ShortcutKey(key: Control, modifier: Modifier, enabled: Boolean, haptics: Boolean,
+                        soundEnabled: Boolean, onShortcut: (Control) -> Unit) {
     val view = LocalView.current
     val source = remember { MutableInteractionSource() }
     val down by source.collectIsPressedAsState()
     ControlArt(key, down, modifier.alpha(if (enabled) 1f else .4f)
-        .semantics { contentDescription = key.label }
+        .semantics { contentDescription = if (key == Control.Mute && !soundEnabled) "Unmute" else key.label }
         .clickable(source, indication = null, enabled = enabled, role = Role.Button) {
             if (haptics) view.performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP)
             onShortcut(key)
-        })
+        }, soundEnabled = soundEnabled)
 }

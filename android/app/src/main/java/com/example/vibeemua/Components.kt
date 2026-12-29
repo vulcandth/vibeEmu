@@ -33,6 +33,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
 
+internal val panelSpacing = Arrangement.spacedBy(12.dp)
 internal val panelShape = RoundedCornerShape(20.dp)
 internal val itemShape = RoundedCornerShape(13.dp)
 

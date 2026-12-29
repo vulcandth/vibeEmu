@@ -94,9 +94,9 @@ internal fun AudioSettings(options: AppOptions, update: (AppOptions) -> Unit) {
         ToggleRow("Enable sound", options.soundEnabled) { update(options.copy(soundEnabled = it)) }
         RangeRow("Volume", options.volume, 0..100) { update(options.copy(volume = it)) }
         ToggleRow("Mono output", options.mono) { update(options.copy(mono = it)) }
-    }
-    if (options.soundEnabled && options.speedPercent != 100) {
-        Note("Muted at ${options.speedPercent}% speed. Set General → Gameplay speed to 100%.")
+        ToggleRow("Mute during fast-forward", options.muteFastForward) {
+            update(options.copy(muteFastForward = it))
+        }
     }
 }
 

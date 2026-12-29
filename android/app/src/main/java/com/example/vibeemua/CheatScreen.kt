@@ -39,12 +39,10 @@ internal fun CheatScreen(session: CheatSession, game: String, back: () -> Unit) 
         if (session.busy && session.entries.isEmpty()) LinearProgressIndicator(Modifier.fillMaxWidth())
         session.problem?.let { Message(it) }
         LazyColumn(contentPadding = PaddingValues(16.dp, 6.dp, 16.dp, 24.dp),
-            verticalArrangement = Arrangement.spacedBy(10.dp)) {
-            item {
-                SectionTitle(game)
-                if (session.entries.isNotEmpty() || !session.enabled) {
-                    Panel { ToggleRow("Enable cheats", session.enabled, enabled = ready, changed = session::master) }
-                }
+            verticalArrangement = panelSpacing) {
+            item { SectionTitle(game) }
+            if (session.entries.isNotEmpty() || !session.enabled) {
+                item { Panel { ToggleRow("Enable cheats", session.enabled, enabled = ready, changed = session::master) } }
             }
             if (session.entries.isEmpty() && ready) {
                 item {
@@ -128,7 +126,7 @@ private fun CheatEditor(session: CheatSession, draft: CheatDraft) {
     }) {
         session.problem?.let { Message(it) }
         Column(Modifier.fillMaxWidth().imePadding().verticalScroll(rememberScrollState())
-            .padding(16.dp, 6.dp, 16.dp, 24.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+            .padding(16.dp, 6.dp, 16.dp, 24.dp), verticalArrangement = panelSpacing) {
             OutlinedTextField(entry.codes, { session.change(entry.copy(codes = it)) },
                 Modifier.fillMaxWidth().testTag("cheat-codes"),
                 label = { Text("Codes") }, placeholder = { Text("Game Genie or GameShark") },
@@ -136,8 +134,10 @@ private fun CheatEditor(session: CheatSession, draft: CheatDraft) {
                     autoCorrectEnabled = false),
                 textStyle = TextStyle(fontFamily = FontFamily.Monospace, fontSize = MaterialTheme.typography.bodyLarge.fontSize),
                 enabled = enabled, minLines = 2, maxLines = 6, isError = check.error != null,
-                supportingText = {
-                    Text(check.error ?: check.summary, Modifier.semantics { liveRegion = LiveRegionMode.Polite })
+                // Only reserve the validation line once typing starts. Keep it
+                // while checking the next character so the form stays still.
+                supportingText = if (entry.codes.isBlank()) null else {
+                    { Text(check.error ?: check.summary, Modifier.semantics { liveRegion = LiveRegionMode.Polite }) }
                 })
             check.warning?.let { Note(it, Modifier.semantics { liveRegion = LiveRegionMode.Polite }) }
             OutlinedTextField(entry.name, { session.change(entry.copy(name = it)) },

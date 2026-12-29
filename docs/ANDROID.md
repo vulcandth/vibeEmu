@@ -107,7 +107,7 @@ does not affect a keyboard or a physical controller.
 
 ### Edit the layout
 
-1. Tap **Edit layout**. Drag a button or the game screen. You can move
+1. Open **Settings → Layout**. Drag a button or the game screen. You can move
    A, B, Select, Start and Pause independently.
 2. Select a control on the preview or from the **Selected** menu.
    Adjust **Size** or **Opacity**. Select **Game screen** to change
@@ -147,6 +147,8 @@ For a second A, B, Start or Select, select the original and tap **⋮ → Duplic
   **Hold for turbo** or **Tap to toggle turbo**. Pausing stops turbo.
 - **Slow down** halves your gameplay speed. Tap to toggle or hold for a
   temporary change. Fast-forward and Slow down cancel each other.
+- **Mute** switches sound off or on. The pause menu shows the same
+  setting. Testing the button in the editor leaves that setting unchanged.
 - **Screenshot** opens the screenshot preview. **Restart game** asks
   for confirmation before restarting.
 - **Quick save** and **Quick load** use the same slot as the pause menu.
@@ -258,7 +260,7 @@ the SGB border.
 
 **Integer scaling** is on by default. The same setting applies in portrait
 and landscape. Change it in **Video & Colors** or select **Game screen** in
-**Edit layout** to [see the scale](screenshots/android-integer-scaling.png).
+**Settings → Layout** to [see the scale](screenshots/android-integer-scaling.png).
 In the editor, tap **✓** to save the setting. Resizing the screen leaves it
 unchanged.
 
@@ -285,8 +287,9 @@ runs separately from your game. Color and SGB games keep their own colors.
 
 ![Editing the Sunset palette on a tablet with large text](screenshots/android-tablet-palette.png)
 
-**Audio** controls sound, volume and mono output. Audio is muted at
-speeds other than 100%.
+Use [Settings → Audio](screenshots/android-audio.png) to change volume or switch to mono. Sound speeds
+up with the game. Turn on **Mute during fast-forward** to silence speeds
+above 100%, including unlimited speed. Speeds below 100% are silent.
 
 **Pause → Screenshot** previews a PNG. Save the original 160 × 144
 pixels, include a 256 × 224 border when available, or apply the current
@@ -305,7 +308,7 @@ Timed codes are off when you reopen the game.
 
 [Code formats, examples and save precautions](CHEATS.md)
 
-[Cheat list](screenshots/android-cheats.png) · [Code editor](screenshots/android-cheat-editor.png)
+[Cheat list](screenshots/android-cheats.png) · [Add cheat](screenshots/android-cheat-new.png) · [Code editor](screenshots/android-cheat-editor.png)
 
 ## RetroAchievements
 

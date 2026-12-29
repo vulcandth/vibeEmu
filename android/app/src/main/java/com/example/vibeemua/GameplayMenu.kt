@@ -64,7 +64,7 @@ internal fun PauseScreen(vm: EmulatorViewModel, game: GameInstance, resume: () -
         screenshot = { vm.page = Destination.Screenshot },
         prints = { vm.page = Destination.Prints },
         achievements = { vm.page = Destination.Achievements },
-        mute = { vm.changeOptions(vm.options.copy(soundEnabled = !vm.options.soundEnabled)) },
+        mute = vm::toggleSound,
         sound = vm.options.soundEnabled,
     )
     StateConfirmationDialog(states, quick = true)

@@ -22,8 +22,7 @@ class ArrangementTest {
                 OptionsScreen(options, { options = it }, {}, emptyList(), false, {})
             }
         }
-        ui.onNode(hasText("Controls") and hasClickAction()).performScrollTo().performClick()
-        tap("Edit layout")
+        tap("Layout")
     }
 
     private fun tap(label: String) = ui.onNodeWithText(label).activateEditorControl()
@@ -89,7 +88,7 @@ class ArrangementTest {
             assertEquals(120f, saved().parts.getValue(FastForward).scale, .01f)
             assertEquals(55, saved().parts.getValue(FastForward).opacity)
         }
-        tap("Edit layout")
+        tap("Layout")
         near(resized, position(FastForward))
     }
 
@@ -112,7 +111,7 @@ class ArrangementTest {
         assertEquals(position(B).center.y - second.center.y, together.center.y - moved.center.y, 2f)
         tool("Apply")
         ui.runOnIdle { assertEquals(setOf(A, B), saved().members(B)) }
-        tap("Edit layout")
+        tap("Layout")
         target(B).performClick()
         tap("Ungroup")
         target(B).performTouchInput { swipe(center, center + Offset(0f, height * .12f), 240) }
@@ -167,12 +166,10 @@ class ArrangementTest {
         tool("Apply")
         ui.runOnIdle { assertEquals(AppOptions(integerScale = false), options) }
 
-        tool("Back")
         ui.onNode(hasText("Video & Colors") and hasClickAction()).performScrollTo().performClick()
         scaling.performScrollTo().assertIsOff().performClick().assertIsOn()
         tool("Back")
-        ui.onNode(hasText("Controls") and hasClickAction()).performScrollTo().performClick()
-        tap("Edit layout")
+        tap("Layout")
         target(Screen).performClick()
         scaling.assertIsOn()
         ui.onNodeWithText("Selected · ", substring = true).assertExists()
@@ -216,6 +213,26 @@ class ArrangementTest {
         }
     }
 
+    @Test fun muteIsOptionalAndTestingItDoesNotChangeAudioSettings() {
+        enter()
+        target(Mute).assertDoesNotExist()
+        add(Mute)
+        val placement = position(Mute)
+        tool("Test layout")
+        ui.onNodeWithContentDescription("Mute").performTouchInput { click() }
+        ui.onNodeWithContentDescription("Unmute").assertIsDisplayed()
+        ui.onNodeWithText("Done testing").performClick()
+        tool("Apply")
+        ui.runOnIdle {
+            assertTrue(Mute in saved().parts)
+            assertTrue(options.soundEnabled)
+        }
+        tap("Layout")
+        near(placement, position(Mute))
+        tool("Test layout")
+        ui.onNodeWithContentDescription("Mute").assertIsDisplayed()
+    }
+
     @Test fun addConfigureTestAndRemoveTurbo() {
         enter()
         add(TurboA)
@@ -237,7 +254,7 @@ class ArrangementTest {
             assertEquals(12, spec.rate)
             assertTrue(spec.toggle)
         }
-        tap("Edit layout")
+        tap("Layout")
         target(TurboA).performClick()
         ui.onNodeWithContentDescription("Remove").performScrollTo().performClick()
         target(TurboA).assertDoesNotExist()

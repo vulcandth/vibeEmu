@@ -19,16 +19,15 @@ internal class AudioPlayer(private val emulator: Emulator) {
         try {
             while (isActive) {
                 val frames = emulator.drainAudio(frameBuf)
-                if (frames <= 0) {
-                    delay(3)
-                    continue
+                // The native worker stops queuing muted samples. Flush the
+                // platform buffer even if the last read returned no data.
+                val silent = emulator.isPaused() || emulator.audioSpeed < 0
+                if (silent && track?.playState == AudioTrack.PLAYSTATE_PLAYING) {
+                    track.pause()
+                    track.flush()
                 }
-                // Keep draining during fast-forward so a full FIFO cannot play
-                // back a stale burst when normal speed resumes.
-                if (emulator.isPaused() || emulator.speedPercent != 100 || emulator.outputVolume <= 0) {
-                    track?.takeIf { it.playState == AudioTrack.PLAYSTATE_PLAYING }?.let { it.pause(); it.flush() }
-                    continue
-                }
+                if (frames <= 0) delay(3)
+                if (frames <= 0 || silent) continue
                 val output = track ?: buildTrack().also { track = it }
                 if (output.playState != AudioTrack.PLAYSTATE_PLAYING) output.play()
                 val samples = frames * 2

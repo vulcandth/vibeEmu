@@ -42,7 +42,8 @@ These three postcards came from pressing **A** in Cloudrise with the
 ![Per-game cheat switches](cheats.png)
 ![Editing a Game Genie code](cheat-editor.png)
 
-[Android list](android-cheats.png) · [Android editor](android-cheat-editor.png) ·
+[Android list](android-cheats.png) · [Add a cheat](android-cheat-new.png) ·
+[Review a code](android-cheat-editor.png) ·
 [Formats and examples](../CHEATS.md)
 
 ## RetroAchievements
@@ -174,6 +175,9 @@ start at the cartridge so startup timing never changes the frames they compare.
 ## Settings, saves and credits
 
 ![Light theme showing general settings](settings.png)
+
+[Android settings](android-settings.png) · [Audio and fast-forward](android-audio.png)
+
 ![Keyboard bindings and application shortcuts](controls.png)
 ![A controller test with the bottom face button and left stick up](controller.png)
 
@@ -198,6 +202,8 @@ for the network settings and Android controls.
 ![Settings for breaking on hardware exceptions](exceptions.png)
 
 ![Save state slot details and actions](save-states.png)
+
+![Options if the in-game save cannot be written on close](save-error-compact.png)
 
 ![Manual update check on a development build](updates.png)
 

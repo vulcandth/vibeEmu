@@ -24,13 +24,14 @@ enum class Control(val id: String, val label: String, val action: InputAction? =
     Pause("pause", "Pause"),
     Screenshot("screenshot", "Screenshot"),
     Slow("slow", "Slow down"),
-    Restart("restart", "Restart game");
+    Restart("restart", "Restart game"),
+    Mute("mute", "Mute");
 
     internal val turbo get() = this == TurboA || this == TurboB
     internal val face get() = !turbo && (action == InputAction.A || action == InputAction.B)
     internal val menu get() = action == InputAction.Start || action == InputAction.Select
     internal val quick get() = this == QuickSave || this == QuickLoad
-    internal val shortcut get() = quick || this == Screenshot || this == Restart
+    internal val shortcut get() = quick || this == Screenshot || this == Restart || this == Mute
     internal val required get() = this == Screen || this == Pause
     internal val duplicate get() = when (this) {
         ExtraA -> A

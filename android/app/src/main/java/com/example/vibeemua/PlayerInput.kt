@@ -40,6 +40,12 @@ internal class TouchInput {
     }
 }
 
+internal fun playbackAudioSpeed(speed: Int, volume: Int, muteFastForward: Boolean): Int = when {
+    volume <= 0 || speed in 1..99 -> -1
+    muteFastForward && (speed == 0 || speed > 100) -> -1
+    else -> speed
+}
+
 /** Temporary shortcuts never change the player's saved speed. */
 internal fun AppOptions.playbackSpeed(boost: Boolean, slow: Boolean): Int = when {
     boost -> fastForward

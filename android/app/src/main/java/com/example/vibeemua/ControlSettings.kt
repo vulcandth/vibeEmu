@@ -17,9 +17,7 @@ import androidx.compose.ui.window.Dialog
 import com.example.vibeemua.ui.theme.Shell
 
 @Composable
-internal fun ControlSettings(options: AppOptions, update: (AppOptions) -> Unit, controllers: List<String>,
-                             frame: FrameSize) {
-    var editing by rememberSaveable { mutableStateOf(false) }
+internal fun ControlSettings(options: AppOptions, update: (AppOptions) -> Unit, controllers: List<String>) {
     var mapping by rememberSaveable { mutableStateOf<Boolean?>(null) }
     val touch = options.touch
     fun change(style: TouchStyle) { update(options.copy(touch = style)) }
@@ -30,10 +28,8 @@ internal fun ControlSettings(options: AppOptions, update: (AppOptions) -> Unit, 
             update(options.copy(hideTouchWithController = it))
         }
         ToggleRow("Haptic feedback", touch.haptics) { change(touch.copy(haptics = it)) }
-        PageLink("Edit layout") { editing = true }
     }
     DirectionSettings(touch, ::change)
-    if (editing) LayoutEditor(options, frame, update) { editing = false }
     SectionTitle("Physical controls")
     Panel {
         PageLink("Gamepad buttons") { mapping = true }
