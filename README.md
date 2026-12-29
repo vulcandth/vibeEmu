@@ -1,4 +1,4 @@
-<img align="right" width="96" src="gfx/vibeEmu_logo_no_text_407px.png" alt="" />
+<img align="right" width="96" src="gfx/vibeEmu_logo_no_text_407px.png" alt="" /><br /><br />
 
 # vibeEmu<br clear="right" />
 
