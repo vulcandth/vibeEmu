@@ -59,13 +59,14 @@ The 404 page uses the production project prefix `/vibeEmu/`.
 - The ROM hacking walkthrough uses the published crate. Run
   `python tools/check_probe.py` from this branch with Cargo on PATH to
   test the exact Rust download against the demo and symbols served here.
-- The Get page queries the public GitHub releases API once per visit. It
-  shows installers and portable archives from the highest stable `app-vX.Y.Z` release with desktop files
-  among the last 100 entries. Keep the filenames in `docs/assets/downloads.js`
-  in sync with the release workflows. Core releases, draft builds and
-  prereleases are excluded from automatic selection. Update `PREVIEW_TAG` and
-  `PACKAGES` in `tools/pages.py` to feature a specific public preview. This link, the
-  source, build guide and demo work without JavaScript.
+  To test before publication, pass `--local-core PATH` to `tools/check_probe.py`
+  with the path to the extracted crate.
+- After a stable release, update `APP_VERSION` in `tools/pages.py`. Keep
+  `PACKAGES` and `CORES` in sync with the release workflows. The static page
+  works without JavaScript. On each visit, the Get page also checks the
+  100 most recent GitHub releases. A newer stable `app-vX.Y.Z` replaces the
+  links only when the entire set and `SHA256SUMS.txt` are available.
+  Run `node --test tools/downloads.test.js` after rebuilding the site.
 
 ## Credits
 

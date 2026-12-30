@@ -64,7 +64,7 @@
       </aside>
       <article class="text article-android">
         <h1>Playing on Android</h1>
-        <p>Install the <a href="https://vulcandth.github.io/vibeEmu/get/#preview">preview APK</a>
+        <p>Install the <a href="https://vulcandth.github.io/vibeEmu/get/">Android APK</a>
 or <a href="https://github.com/vulcandth/vibeEmu/blob/main/BUILD.md#android-app">build from source</a>. Tap <strong>Add game</strong> and choose
 a <code>.gb</code> or <code>.gbc</code> file.</p>
 <p><a class="photo" href="../screens/android-wide.png" aria-label="Enlarge image. Cloudrise in landscape with the controls beside the game"><img src="../screens/android-wide.png" alt="Cloudrise in landscape with the controls beside the game" width="1600" height="720" loading="lazy"><span><svg class="icon" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 4H4v5M15 4h5v5M4 15v5h5M20 15v5h-5"/></svg></span></a></p>
@@ -304,9 +304,9 @@ hardware with custom startup files disabled. Your saves and imported
 boot files stay in place.</p>
 <div class="phone-shots"><figure><a class="photo" href="../screens/android-hardware.png" aria-label="Enlarge image. Hardware settings"><img src="../screens/android-hardware.png" alt="Hardware settings" width="720" height="1600" loading="lazy"><span><svg class="icon" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 4H4v5M15 4h5v5M4 15v5h5M20 15v5h-5"/></svg></span></a><figcaption>Hardware settings</figcaption></figure><figure><a class="photo" href="../screens/android-sgb.png" aria-label="Enlarge image. Super Game Boy border"><img src="../screens/android-sgb.png" alt="Super Game Boy border" width="720" height="1600" loading="lazy"><span><svg class="icon" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 4H4v5M15 4h5v5M4 15v5h5M20 15v5h-5"/></svg></span></a><figcaption>Super Game Boy border</figcaption></figure><figure><a class="photo" href="../screens/android-palette.png" aria-label="Enlarge image. Phone palette editor"><img src="../screens/android-palette.png" alt="Phone palette editor" width="720" height="1600" loading="lazy"><span><svg class="icon" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 4H4v5M15 4h5v5M4 15v5h5M20 15v5h-5"/></svg></span></a><figcaption>Phone palette editor</figcaption></figure></div>
 <h2 id="picture-sound-and-screenshots">Picture, sound and screenshots<a class="permalink" href="#picture-sound-and-screenshots" aria-label="Link to Picture, sound and screenshots">#</a></h2>
-<p>In <strong>Video &amp; Colors</strong>, choose sharp pixels, smoothing, scanlines or an LCD
-grid. Scanlines and the grid appear at 3× and larger. You can also hide
-the SGB border.</p>
+<p>Open <a class="inspect" href="../screens/android-video.png">Video &amp; Colors</a> to choose sharp pixels,
+smoothing, scanlines or an LCD grid. Scanlines and the grid appear at 3×
+and larger. You can also hide the SGB border.</p>
 <p><strong>Integer scaling</strong> is on by default. The same setting applies in portrait
 and landscape. Change it in <strong>Video &amp; Colors</strong> or select <strong>Game screen</strong> in
 <strong>Settings → Layout</strong> to <a class="inspect" href="../screens/android-integer-scaling.png">see the scale</a>.
@@ -321,22 +321,29 @@ Turn off integer scaling to fill more of the area while keeping the aspect ratio
 selected hardware. During play it uses the current game’s size. You can
 change <strong>Show SGB border</strong> and open the editor without resuming the game.</p>
 <p>For monochrome games, <strong>Palette</strong> offers Classic, LCD green,
-Greyscale and Sunset. Existing Neutral settings appear as LCD green. Choose
+Grayscale and Sunset. Existing Neutral settings appear as LCD green. Choose
 <strong>Edit colors</strong> to preview a four-color palette. Select a swatch and
 adjust red, green and blue or paste a six-digit hex color. <strong>Blend middle
 shades</strong> fills the two middle colors from the endpoints.</p>
 <p><strong>Apply</strong> saves the result as <strong>Custom</strong>. Back leaves the previous palette
 in place. Rotating the device keeps your draft and selected swatch.
 You can try a preset and return to Custom later. The preview
-runs separately from your game. Color and SGB games keep their own colors.</p>
+runs separately from your game.</p>
+<p>The default for <strong>CGB colors</strong> is <strong>Unfiltered</strong>. Choose <strong>Game Boy Color LCD</strong>
+to approximate the original screen, or <strong>DMG palette</strong> to map brightness
+to the four shades in <strong>Palette</strong>. This changes only the CGB picture.
+The SGB border keeps its own colors.</p>
 <p><a class="photo" href="../screens/android-tablet-palette.png" aria-label="Enlarge image. Editing the Sunset palette on a tablet with large text"><img src="../screens/android-tablet-palette.png" alt="Editing the Sunset palette on a tablet with large text" width="1280" height="800" loading="lazy"><span><svg class="icon" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 4H4v5M15 4h5v5M4 15v5h5M20 15v5h-5"/></svg></span></a></p>
-<p>Use <a class="inspect" href="../screens/android-audio.png">Settings → Audio</a> to change volume or switch to mono. Sound speeds
-up with the game. Turn on <strong>Mute during fast-forward</strong> to silence speeds
-above 100%, including unlimited speed. Speeds below 100% are silent.</p>
-<p><strong>Pause → Screenshot</strong> previews a PNG. Save the original 160 × 144
-pixels, include a 256 × 224 border when available, or apply the current
-display filter at 4×. <strong>Save image</strong> writes a file, <strong>Copy</strong> puts the
-image on the clipboard and <strong>Share</strong> opens Android’s chooser.</p>
+<p>Open <a class="inspect" href="../screens/android-audio.png">Settings → Audio</a> to change the
+volume or switch to mono. Under <strong>Fast-forward</strong>, choose <strong>Keep pitch</strong>
+(the default), <strong>Speed up audio</strong> to raise the pitch, or <strong>Mute</strong>.
+This setting applies above 100%, including unlimited speed. Speeds below
+100% are silent.</p>
+<p><strong>Pause → Screenshot</strong> previews the original 160 × 144 picture. You can
+include the 256 × 224 border if the game has one. Turn on <strong>Apply display
+settings</strong> to include the selected CGB colors and display filter at 4×.
+<strong>Save image</strong> writes a PNG. <strong>Copy</strong> puts it on the clipboard. <strong>Share</strong>
+opens Android’s chooser.</p>
 <div class="phone-shots"><figure><a class="photo" href="../screens/android-capture.png" aria-label="Enlarge image. Screenshot options"><img src="../screens/android-capture.png" alt="Screenshot options" width="1080" height="2400" loading="lazy"><span><svg class="icon" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 4H4v5M15 4h5v5M4 15v5h5M20 15v5h-5"/></svg></span></a><figcaption>Screenshot options</figcaption></figure></div>
 <h2 id="cheat-codes">Cheat codes<a class="permalink" href="#cheat-codes" aria-label="Link to Cheat codes">#</a></h2>
 <p>Pause the game and tap <strong>Cheats → Add cheat</strong>. Paste a Game Genie or

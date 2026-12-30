@@ -38,6 +38,8 @@
             <label class="filter" hidden><svg class="icon" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M10 3a7 7 0 1 0 0 14 7 7 0 1 0 0-14m5 12 6 6"/></svg><input type="search" aria-label="Search this page" placeholder="Search this page"></label>
             <p class="empty" role="status" hidden>No matching topics</p>
             <ul class="topics"><li class="level-2"><a href="#install">Install</a></li>
+<li class="level-3"><a href="#desktop">Desktop</a></li>
+<li class="level-3"><a href="#android">Android</a></li>
 <li class="level-2"><a href="#controls">Controls</a></li>
 <li class="level-2"><a href="#fast-forward-sound">Fast-forward sound</a></li>
 <li class="level-2"><a href="#core-options">Core options</a></li>
@@ -56,7 +58,11 @@
 It also supports Super Game Boy borders and local multiplayer.
 The library contains the startup firmware.</p>
 <h2 id="install">Install<a class="permalink" href="#install" aria-label="Link to Install">#</a></h2>
-<p>Use a build for the same operating system and processor as RetroArch.</p>
+<p>Download the <a href="https://vulcandth.github.io/vibeEmu/get/#retroarch">RetroArch core</a>
+for the operating system and processor that RetroArch uses.
+Extract the ZIP. It includes the library, a core information file and the
+Cloudrise demo ROM. Keep the files together until installation is complete.</p>
+<h3 id="desktop">Desktop<a class="permalink" href="#desktop" aria-label="Link to Desktop">#</a></h3>
 <ol>
 <li>In RetroArch, open <strong>Settings → Directory</strong>.</li>
 <li>Note the paths for <strong>Cores</strong> and <strong>Core Info</strong>.</li>
@@ -91,6 +97,28 @@ The library contains the startup firmware.</p>
 </table></div>
 <p>If RetroArch shows only a filename, check the <strong>Core Info</strong> directory.
 See <a href="https://docs.libretro.com/guides/download-cores/">Installing cores</a> for other installation methods.</p>
+<h3 id="android">Android<a class="permalink" href="#android" aria-label="Link to Android">#</a></h3>
+<p>Use the ARM64 build with a 64-bit installation of RetroArch.</p>
+<ol>
+<li>Copy <code>vibeemu_libretro_android.so</code> and <code>Cloudrise.gb</code> to the folder
+   in <strong>Settings → Directory → Downloads</strong>.</li>
+<li>Close any open game. Select <strong>Unload Core</strong> if it appears.</li>
+<li>Select <strong>Load Core → Install or Restore a Core</strong> and choose the <code>.so</code> file.</li>
+<li>In <strong>Load Content → File Browser</strong>, turn off <strong>Always Suggest Cores</strong>.</li>
+<li>Select <strong>Load Core</strong> and choose the installed vibeEmu library.</li>
+<li>Select <strong>Load Content → Downloads → Cloudrise.gb</strong>.
+   Check that the Quick Menu shows <strong>vibeEmu</strong>.</li>
+</ol>
+<p>If the file is hidden, turn off <strong>Filter Unknown Extensions</strong> in the file
+browser. If another core starts, use <strong>Load Content</strong> instead of History
+or a playlist. These can remember the previous core.</p>
+<p>RetroArch can store <strong>Core Info</strong> in a private Android folder. You can use
+the steps above without changing that folder. To list vibeEmu alongside
+other Game Boy cores, copy <code>vibeemu_libretro.info</code> to <strong>Core Info</strong>.
+If you need a writable folder, record the old path first. Select a new
+folder under <strong>Settings → Directory → Core Info</strong>. Run <strong>Online Updater →
+Update Core Info Files</strong> to restore the other entries. Quit RetroArch,
+copy the vibeEmu file and start RetroArch again.</p>
 <h2 id="controls">Controls<a class="permalink" href="#controls" aria-label="Link to Controls">#</a></h2>
 <p>Use the RetroPad D-pad, A, B, Select and Start.
 Change button assignments under <strong>Quick Menu → Controls</strong>.
@@ -152,7 +180,7 @@ Work RAM and cartridge RAM use fixed physical banks so a bank switch cannot hide
 <p>Use the standalone player for the network link cable, Mobile Adapter GB and Game Boy Printer.
 The desktop debugger is part of the standalone app.</p>
 <h2 id="build-from-source">Build from source<a class="permalink" href="#build-from-source" aria-label="Link to Build from source">#</a></h2>
-<p>From the <a href="https://github.com/vulcandth/vibeEmu">vibeEmu repository</a>, run the following command with Rust and Python 3 installed.</p>
+<p>From the <a href="https://github.com/vulcandth/vibeEmu">vibeEmu repository</a>, run the following command with Rust and Python 3.11 or later installed.</p>
 <pre><code class="language-sh">python3 scripts/build_libretro.py
 </code></pre>
 <p>On Windows, use <code>py -3</code> in place of <code>python3</code>.

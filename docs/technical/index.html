@@ -163,6 +163,10 @@ leave your settings, battery saves and save states in place.</p>
 <td>Toggle Picture Only in windowed Play</td>
 </tr>
 <tr>
+<td>Ctrl/Cmd with + or −</td>
+<td>Increase or decrease the window scale in Play</td>
+</tr>
+<tr>
 <td>F10, Alt+first letter on Windows or Linux</td>
 <td>Open File, open a menu by name</td>
 </tr>
@@ -237,9 +241,15 @@ fast-forward. The button names describe their position on the controller.</p>
 in <strong>Settings → General</strong>. Hold Space to use it and release to restore
 the normal speed. The FPS counter measures emulated frames, including
 frames between screen updates.</p>
-<p>Sound speeds up with the game. At 2×, the pitch rises by one octave.
-Select <strong>Settings → Audio → Mute during fast-forward</strong> to silence output
-above 100%, including <strong>Unlimited</strong>. Speeds below 100% are silent.</p>
+<p>To keep playing while you use another window, leave <strong>Settings → General →
+Pause when switching to another app</strong> off. Turn it on to pause when you
+leave vibeEmu. Switching to a detached debugger window does not trigger
+automatic pause. A manual pause stays in effect when you return.</p>
+<p><a class="inspect" href="../screens/audio-settings.png">Settings → Audio</a> has three <strong>Fast-forward</strong>
+options for speeds above 100%, including <strong>Unlimited</strong>. The default,
+<strong>Keep pitch</strong>, shortens the audio while keeping notes near their
+original pitch. <strong>Speed up audio</strong> raises the pitch by one octave at
+2×. <strong>Mute</strong> silences fast-forward. Speeds below 100% are silent.</p>
 <p>In <strong>Settings → Audio → Device</strong>, select <strong>System default</strong> to follow
 the computer’s audio output. If you select a specific device and unplug
 it, vibeEmu tries the default output until that device returns.</p>
@@ -247,10 +257,23 @@ it, vibeEmu tries the default output until that device returns.</p>
 Super Game Boy border. Scaling, filters and menus stay out of the PNG.
 Click <strong>Screenshot saved</strong> (<strong>Saved</strong> in a small window) to copy the path. Open
 <strong>Settings → Capture</strong> to see the last path or change the default
-<code>screenshots/</code> folder beside the ROM. <strong>Video &amp; Colors</strong> controls
-filtering, palettes and borders. For monochrome games, start with
-Classic, LCD green, Greyscale or Sunset, then adjust the four shades.
-<a href="../android/#picture-sound-and-screenshots">Android</a> has the same presets.</p>
+<code>screenshots/</code> folder beside the ROM.</p>
+<p>In <a class="inspect" href="../screens/video-settings.png">Settings → Video &amp; Colors</a>, choose
+<strong>Sampling</strong> to set how pixels blend when the window scales. Use
+<strong>Screen effect</strong> to add scanlines or an LCD grid. You can change either
+setting independently.</p>
+<p>The default for <strong>CGB colors</strong> is <strong>Unfiltered</strong>.</p>
+<ul>
+<li><strong>Game Boy Color LCD</strong> approximates a reflective screen. It softens
+  contrast and mixes the red, green and blue channels. See the
+  <a href="https://bgb.bircd.org/reality/index.html">BGB display measurements</a>
+  and <a href="https://gbcc.dev/technology/">GBCC display notes</a> for background.</li>
+<li><strong>DMG palette</strong> maps each CGB pixel to one of four brightness levels.
+  Choose Classic, LCD green, Grayscale or Sunset under <strong>Monochrome palette</strong>,
+  or edit the four shades. The lightest pixels use the first shade.</li>
+</ul>
+<p>Both modes leave SGB borders, debugger values and F12 images intact.
+<a href="../android/#picture-sound-and-screenshots">Android</a> has the same color choices.</p>
 <h2 id="hardware-and-boot-roms">Hardware and boot ROMs<a class="permalink" href="#hardware-and-boot-roms" aria-label="Link to Hardware and boot ROMs">#</a></h2>
 <p>Choose <strong>Emulation → System &amp; Boot</strong> to change the hardware model or boot ROM.
 Each file you choose takes priority over the <strong>Empty slots</strong> setting.
@@ -508,7 +531,8 @@ copies and for builds without the adapter.</p>
 choose <strong>Mobile Adapter GB</strong> in <strong>Serial device</strong>.
 Use the adapter with a game that supports it. Set the device color,
 metering, DNS servers, P2P port (default 1027) and optional relay.
-On desktop, choose <strong>Apply and reconnect</strong> after editing these settings.</p>
+On desktop, click <strong>Mobile</strong> in the status bar to reopen <strong>Peripherals</strong>.
+Choose <strong>Apply and reconnect</strong> after you change the settings.</p>
 <p><a class="photo" href="../screens/mobile-adapter.png" aria-label="Enlarge image. Mobile Adapter GB settings on desktop"><img src="../screens/mobile-adapter.png" alt="Mobile Adapter GB settings on desktop" width="700" height="520" loading="lazy"><span><svg class="icon" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 4H4v5M15 4h5v5M4 15v5h5M20 15v5h-5"/></svg></span></a></p>
 <p>Numeric IPv4 and IPv6 addresses
 can include a port, such as <code>[::1]:31227</code>. The default ports are 53 for DNS
@@ -572,7 +596,7 @@ The host application provides input, display, audio output and real-time pacing.
 <a href="../rom-hacking/">Trace a button press in the demo ROM</a> or follow the example below.
 See the <a href="https://docs.rs/vibe-emu-core/">API documentation</a> and <a href="https://github.com/vulcandth/vibeEmu/blob/main/crates/vibe-emu-core/README.md">core guide</a>.</p>
 <pre><code class="language-toml">[dependencies]
-vibe-emu-core = &quot;0.1&quot;
+vibe-emu-core = &quot;1&quot;
 </code></pre>
 <h3 id="run-a-frame">Run a frame<a class="permalink" href="#run-a-frame" aria-label="Link to Run a frame">#</a></h3>
 <p>This example uses a tiny ROM that loops at address <code>0x100</code>. Replace it with

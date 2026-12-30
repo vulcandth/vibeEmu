@@ -218,34 +218,36 @@ dialog::backdrop { background: #1c132fdb }
 /* Download and author pages */
 .obtain, .narrow, .manual { padding-block: clamp(2.5rem,5vw,5rem) 6rem }
 .obtain { max-width: 1100px }
-#availability { font-size: 1.08rem }
+#availability { display: flex; flex-wrap: wrap; gap: .6rem 1.25rem; font-size: 1.08rem }
 #availability a, a[href*="creativecommons.org/licenses/"] { white-space: nowrap }
 .description .inspiration + .inspiration { margin-top: .25rem }
-.preview h2 + p { margin-top: .6rem }
-.preview ul { list-style: none; margin-block: 1.5rem; padding: 0 }
-.preview li {
+.packages h2 + p { margin-top: .6rem }
+.packages ul { list-style: none; margin-block: 1.5rem; padding: 0 }
+.packages li {
   display: grid; grid-template-columns: 7rem 15.5rem minmax(0,1fr);
   align-items: baseline; gap: 1.5rem; padding: 1rem 0; border-block-end: 1px solid var(--line);
 }
-.preview li:first-child { border-block-start: 1px solid var(--line) }
-.preview li > div { display: flex; flex-wrap: wrap; gap: .5rem 1.25rem }
+.packages li:first-child { border-block-start: 1px solid var(--line) }
+.packages li > div { display: flex; flex-wrap: wrap; gap: .5rem 1.25rem }
 /* Keep each architecture's installer beside its portable download. */
-#preview li > div { display: grid; grid-template-columns: minmax(0,7.25rem) minmax(0,1fr); column-gap: 1rem }
-.preview li p { color: var(--body); font-size: 1rem }
-.preview .references { gap: 1.5rem }
-#binaries li { grid-template-columns: 7rem minmax(0, 1fr) }
+#binaries li > div { display: grid; grid-template-columns: minmax(0,7.25rem) minmax(0,1fr); column-gap: 1rem }
+.packages li p { color: var(--body); font-size: 1rem }
+.packages .references { gap: 1.5rem }
+#retroarch li > div { grid-column: 2/-1 }
 @media (max-width: 820px) {
-  .preview li { grid-template-columns: 6rem 1fr; gap: .45rem 1rem }
-  .preview li p { grid-column: 1/-1 }
+  .packages li { grid-template-columns: 6rem 1fr; gap: .45rem 1rem }
+  .packages li p { grid-column: 1/-1 }
 }
 @media (max-width: 28rem) {
-  .preview li, #binaries li { grid-template-columns: minmax(0,1fr) }
+  #availability { display: grid; grid-template-columns: max-content 1fr }
+  .packages li { grid-template-columns: minmax(0,1fr) }
+  #retroarch li > div { grid-column: 1 }
 }
 .lead { margin: 1.1em 0 2em; font-size: 1.25rem; max-width: 60ch }
 .obtain section { padding-block: 3rem; border-top: 1px solid var(--line) }
 .download { grid-template-columns: 1fr 1fr; align-items: start }
 .download > * { min-width: 0 }
-.download p, #binaries p, .library p, .narrow p { margin-top: 1em }
+.download p, .library p, .narrow p { margin-top: 1em }
 .obtain .actions { margin-top: 2rem }
 .obtain .peers, .narrow .peers { margin-top: 1.2rem }
 .example { background: #f1ebf6; padding: clamp(1.3rem,3vw,2.2rem); border-radius: 1rem }

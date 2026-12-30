@@ -1,54 +1,67 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { desktopRelease } from "../docs/assets/downloads.js";
+import { readFileSync } from "node:fs";
+import { latestCompleteRelease, updateLinks } from "../docs/assets/downloads.js";
 
-function mock(tag, name = "vibeEmu.app.zip") {
-  const url = "https://github.com/vulcandth/vibeEmu/releases/download/" + tag + "/" + name;
-  return { tag_name: tag, assets: [{ state: "uploaded", size: 1024, name, browser_download_url: url }] };
+const url = "https://github.com/vulcandth/vibeEmu/releases/";
+const html = readFileSync(new URL("../docs/get/index.html", import.meta.url), "utf8");
+const base = html.match(/data-release="([^"]+)"/)[1];
+const filenames = Array.from(html.matchAll(/data-file="([^"]+)"/g), match => match[1]);
+
+function release(tag, names = filenames) {
+  return { tag_name: tag, draft: false, prerelease: false,
+    assets: names.map(name => ({ name, state: "uploaded", size: 1024,
+      browser_download_url: url + "download/" + tag + "/" + name })) };
 }
 
-test("source, crates, draft and prerelease builds do not advertise an app", () => {
-  assert.equal(desktopRelease([
-    mock("core-v0.1.0"), mock("app-v0.1.0-preview.2"), mock("unrelated"), mock("app-v0.0.1", "Source.zip"), mock("app-v0.0.2", "debug.apk"),
-    { ...mock("app-v0.0.3"), draft: true }, { ...mock("app-v0.0.4"), prerelease: true },
-  ]), undefined);
-  assert.equal(desktopRelease({ message: "rate limited" }), undefined);
-  assert.equal(desktopRelease([]), undefined);
+function find(entries) {
+  return latestCompleteRelease(entries, "app-v1.0.0", filenames);
+}
+
+test("the static download page already has all the packages and checksums", () => {
+  assert.equal(filenames.length, 18);
+  assert.equal(new Set(filenames).size, 18);
+  for (const name of ["vibeEmu-android.apk", "vibeEmu-libretro-android-arm64-v8a.zip", "SHA256SUMS.txt"])
+    assert.ok(filenames.includes(name));
+  for (const file of release(base).assets) assert.ok(html.includes('href="' + file.browser_download_url + '"'));
+  assert.ok(html.includes('href="' + url + 'tag/' + base + '"'));
 });
 
-test("the newest stable release with desktop files wins", () => {
-  const windows = mock("app-v0.0.2", "vibeEmu-windows-aarch64-pc-windows-msvc.zip");
-  const linux = mock("app-v0.0.2", "vibeEmu-linux-x86_64-unknown-linux-gnu.tar.gz");
-  const release = desktopRelease([mock("core-v3"), {
-    ...windows, assets: [...linux.assets, ...windows.assets, ...mock("app-v0.0.2").assets],
-  }, mock("app-v0.0.1")]);
-  assert.equal(release.tag, "app-v0.0.2");
-  assert.deepEqual(release.files.map(f => f.kind), ["Portable tar.gz", "Portable ZIP", "App ZIP"]);
-  assert.equal(release.files[1].url, windows.assets[0].browser_download_url);
+test("core releases, drafts, previews, older builds and malformed tags leave the page alone", () => {
+  assert.equal(find([null, release("core-v2.0.0"), release("app-v1.1.0-preview.1"),
+    release("app-v1.2.3+local"), release("app-v1.1.00"), release("app-v3.0.0\n"),
+    release("app-v1.0.0"), release("app-v0.9.9"), release("app-v1.2.3/other"),
+    release("app-v9999999999999999999999.0.0"), { ...release("app-v1.1.0"), draft: true },
+    { ...release("app-v1.3.0"), prerelease: true }, { ...release("app-v1.4.0"), draft: undefined }]), undefined);
+  assert.equal(find({ message: "rate limited" }), undefined);
+  assert.equal(find([]), undefined);
 });
 
-test("unpublished, mismatched and off-site assets stay hidden", () => {
-  const a = mock("app-v0.0.4"), b = mock("app-v0.0.5"), c = mock("app-v0.0.6");
-  a.assets[0].state = "starter";
-  b.assets[0].browser_download_url = "https://example.org/vibeEmu.app.zip";
-  c.assets = a.assets.map(file => ({ ...file, state: "uploaded" }));
-  const empty = mock("app-v0.1.0");
-  empty.assets[0].size = 0;
-  assert.equal(desktopRelease([a, b, c, empty]), undefined);
+test("the newest complete release wins in numeric order", () => {
+  assert.equal(find([release("app-v1.10.2"), release("app-v1.9.9"), release("app-v1.10.1"),
+    release("app-v2.0.0", ["vibeEmu-android.apk"])]), "app-v1.10.2");
 });
 
-test("both installer and portable options appear for all five desktop targets", () => {
-  const tag = "app-v1.10.2";
-  const names = ["vibeEmu.dmg", "vibeEmu.app.zip"];
-  for (const arch of ["x86_64", "aarch64"]) {
-    const win = "vibeEmu-windows-" + arch + "-pc-windows-msvc";
-    const linux = "vibeEmu-linux-" + arch + "-unknown-linux-gnu";
-    names.push(win + "-setup.exe", win + ".zip", linux + ".deb", linux + ".tar.gz");
+test("partial, empty, redirected or malformed assets never replace working links", () => {
+  for (const name of filenames)
+    assert.equal(find([release("app-v1.0.1", filenames.filter(n => n !== name))]), undefined);
+  for (const change of [{ state: "new" }, { size: 0 }, { size: "1" }, { browser_download_url: "https://example.org/file" }]) {
+    const broken = release("app-v1.0.2");
+    Object.assign(broken.assets[0], change);
+    assert.equal(find([broken, release("app-v1.0.1")]), "app-v1.0.1");
   }
-  const release = desktopRelease([mock("app-v1.9.3"), mock("app-v1.10.2-preview.1"), {
-    tag_name: tag, assets: names.map(n => mock(tag, n).assets[0]),
-  }, mock("app-v2.0.0", "vibeEmu-android-preview.apk")]);
-  assert.equal(release.tag, tag);
-  assert.deepEqual(release.files.map(f => f.url.split("/").pop()).sort(), names.sort());
-  assert.equal(release.files.filter(f => f.arch === "ARM64").length, 4);
+});
+
+test("a patch changes every download, the version and its release notes together", () => {
+  const links = filenames.map(file => ({ dataset: { file } }));
+  const nodes = { "[data-notes]": {}, "[data-version]": {} };
+  const page = { dataset: { release: "app-v1.0.0" }, querySelectorAll: () => links,
+    querySelector: selector => nodes[selector] };
+  const next = release("app-v1.0.1");
+  updateLinks(page, [next]);
+  updateLinks(page, [release("app-v1.0.0")]);
+  assert.equal(page.dataset.release, next.tag_name);
+  assert.equal(nodes["[data-version]"].textContent, "1.0.1");
+  assert.equal(nodes["[data-notes]"].href, url + "tag/" + next.tag_name);
+  assert.deepEqual(links.map(a => a.href), next.assets.map(a => a.browser_download_url));
 });

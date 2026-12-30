@@ -9,7 +9,7 @@ import struct
 
 import accuracy
 import manual
-from pages import ARTIFACTS, DISCORD, HARDWARE, NOTES, PACKAGES, PAIRS, PHOTO_CREDIT, PREVIEW, REON, REPO, TOUR
+from pages import ARTIFACTS, DISCORD, HARDWARE, NOTES, PACKAGES, PAIRS, PHOTO_CREDIT, CORES, RELEASE, REON, REPO, TOUR
 
 PUBLIC = Path(__file__).resolve().parents[1] / "docs"
 BASE = "https://vulcandth.github.io/vibeEmu/"
@@ -145,7 +145,7 @@ def check_accuracy(repo):
     setup = (PUBLIC / "get/index.html").read_text(encoding="utf-8")
     app, sample = setup.split('id="cloudrise"', 1)
     assert "Open ROM" in app and "Add game" in app and "Cloudrise" not in app
-    assert PREVIEW.startswith(REPO + "/releases/tag/app-") and PREVIEW in app
+    assert re.fullmatch(re.escape(REPO) + r"/releases/tag/app-v\d+\.\d+\.\d+", RELEASE) and RELEASE in app
     assert "Cloudrise.gb" in sample and "Cloudrise.sym" in sample
     # Attribution belongs next to the tools, even when their slides rotate.
     for tab, source in (("Debugger", "https://bgb.bircd.org/"),
@@ -169,7 +169,9 @@ def main(repo):
     assert {label: len(files) for label, files, _ in PACKAGES} == {
         "macOS": 2, "Windows": 4, "Linux": 4, "Android": 1,
     }
-    assert apps | {ARTIFACTS + "SHA256SUMS.txt"} <= set(documents["get/index.html"].links)
+    cores = {ARTIFACTS + filename for _, packages, _ in CORES for _, filename in packages}
+    assert len(cores) == 6
+    assert apps | cores | {ARTIFACTS + "SHA256SUMS.txt"} <= set(documents["get/index.html"].links)
     check_accuracy(repo)
     used = set()
     for slug, doc in documents.items():

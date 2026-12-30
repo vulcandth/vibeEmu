@@ -36,11 +36,13 @@ On Linux, use the package manager to remove `vibeemu`.
 2. To see prereleases, select **Include preview builds**.
 3. Select **View release** to open the download page in your browser.
 4. Download the file and close the player.
-5. Run the new installer or replace the portable copy.
+5. Run Setup on Windows, replace the app in Applications on macOS, or install the new DEB on Linux.
+   For a portable copy, extract the new archive to a fresh folder. Keep your ROMs and saves.
 
 The player checks the public GitHub release list only when you use this command.
 It sends no game or account data with the request.
-Preview and development builds include prereleases by default.
+Stable builds check for stable releases by default.
+Preview and development builds also include prereleases.
 A source build shows the latest published version without comparing it to your source code.
 
 **Android**
@@ -48,7 +50,8 @@ A source build shows the latest published version without comparing it to your s
 By default, the app checks GitHub when you open the library, at most once every 24 hours.
 The request contains no game, save or account data.
 Tap the notice to open the release page, or dismiss it to skip that version.
-The app does not install updates.
+Stable builds only offer stable releases. Preview builds also offer new previews.
+Tap the APK in your downloads and confirm the update.
 
 Open **Help and about** to turn off **Check daily**.
 You can still tap **Check for updates**.

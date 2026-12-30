@@ -1,4 +1,4 @@
-//! Trace Cloudrise's first steering decision with vibe-emu-core 0.1.0.
+//! Trace Cloudrise's first steering decision with vibe-emu-core 1.x.
 //! Run beside Cloudrise.gb and its matching Cloudrise.sym. No save files are opened.
 use std::{error::Error, fs};
 use vibe_emu_core::{

@@ -51,7 +51,7 @@
 <li class="level-3"><a href="#how-to-read-the-numbers">How to read the numbers</a></li>
 <li class="level-2"><a href="#inspect-or-change-the-machine">Inspect or change the machine</a></li>
 <li class="level-3"><a href="#find-a-symbol">Find a symbol</a></li>
-<li class="level-3"><a href="#edit-a-byte">Edit a byte</a></li>
+<li class="level-3"><a href="#edit-bytes">Edit bytes</a></li>
 <li class="level-3"><a href="#inspect-a-range">Inspect a range</a></li>
 <li class="level-3"><a href="#what-a-step-does">What a step does</a></li>
 <li class="level-3"><a href="#check-the-debugger-against-bgb">Check the debugger against BGB</a></li>
@@ -290,7 +290,7 @@ the exception key or watchpoint ID in <code>break_rule</code>.</p>
 <p><a class="photo" href="../screens/event-break.png" aria-label="Enlarge image. The Water scroll watchpoint fired four dots after the SCX write"><img src="../screens/event-break.png" alt="The Water scroll watchpoint fired four dots after the SCX write" width="1100" height="760" loading="lazy"><span><svg class="icon" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 4H4v5M15 4h5v5M4 15v5h5M20 15v5h-5"/></svg></span></a></p>
 <h2 id="follow-a-tile-or-sprite">Follow a tile or sprite<a class="permalink" href="#follow-a-tile-or-sprite" aria-label="Link to Follow a tile or sprite">#</a></h2>
 <ol>
-<li>Choose <strong>Tools → VRAM Viewer</strong>. In <strong>BG map</strong>, pick the lighthouse at
+<li>Choose <strong>Tools → VRAM Viewer</strong>. In <strong>BG Map</strong>, pick the lighthouse at
    column 17, row 8. The cell at <code>$9911</code> refers to a tile at <code>0:$8B90</code>.</li>
 <li>Press <strong>Enter</strong> for <strong>Tiles</strong>. Click the reference to return to that
    map cell. References cover both maps and all OAM entries.</li>
@@ -300,8 +300,10 @@ the exception key or watchpoint ID in <code>break_rule</code>.</p>
 <li>Choose <strong>Palettes</strong> to see the other background and sprite colors.
    Try copying a color in hex or the Game Boy Color's RGB555 format.</li>
 </ol>
-<p>Enable <strong>Grid</strong> in both <strong>BG map</strong> and <strong>Tiles</strong> to see 8 × 8 cell
-boundaries. Each tab keeps its own setting.</p>
+<p>Enable <strong>Grid</strong> in both <strong>BG Map</strong> and <strong>Tiles</strong> to see 8 × 8 cell
+boundaries. Each tab keeps its own setting. <strong>Colors</strong> applies to all three
+views. Choose <strong>Grayscale</strong> to see the pixel indices or <strong>Palette usage</strong>
+to see which cells use the same palette.</p>
 <p><a class="photo" href="../screens/video-map.png" aria-label="Enlarge image. The selected tile and map address"><img src="../screens/video-map.png" alt="The selected tile and map address" width="1100" height="760" loading="lazy"><span><svg class="icon" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 4H4v5M15 4h5v5M4 15v5h5M20 15v5h-5"/></svg></span></a></p>
 <p><a class="photo" href="../screens/video-tiles.png" aria-label="Enlarge image. The lighthouse tile in the VRAM grid"><img src="../screens/video-tiles.png" alt="The lighthouse tile in the VRAM grid" width="1232" height="760" loading="lazy"><span><svg class="icon" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 4H4v5M15 4h5v5M4 15v5h5M20 15v5h-5"/></svg></span></a></p>
 <p><a class="photo" href="../screens/video-sprites.png" aria-label="Enlarge image. Sprite selection from the LCD preview"><img src="../screens/video-sprites.png" alt="Sprite selection from the LCD preview" width="1100" height="760" loading="lazy"><span><svg class="icon" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 4H4v5M15 4h5v5M4 15v5h5M20 15v5h-5"/></svg></span></a></p>
@@ -369,7 +371,11 @@ sort order. <strong>Back</strong> restores your selection, filter and tree expan
 <p>After a rebuild, use <strong>Debug → Reload Symbols</strong>. Type the start of a
 label in Disassembly, Memory, Breakpoints, Watchpoints or <strong>Profiler →
 Timing</strong>. For example, <code>drawb</code> lists <code>DrawBalloon</code> and its local labels.
-Each row shows the bank and address.</p>
+Each row shows the bank and address. If there are fewer than six prefix
+matches, the list also includes labels that contain your letters in order.
+For example, <code>cpyb</code> finds <code>CopyBytes</code> and <code>copy_bytes</code>. Select a suggestion
+to use an abbreviation. Pressing Enter on <code>CB</code> alone still goes to <code>$00CB</code>
+unless the file defines a label named <code>CB</code>.</p>
 <p><a class="photo" href="../screens/symbol-suggestions.png" aria-label="Enlarge image. Matching RGBDS names and their addresses"><img src="../screens/symbol-suggestions.png" alt="Matching RGBDS names and their addresses" width="920" height="650" loading="lazy"><span><svg class="icon" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 4H4v5M15 4h5v5M4 15v5h5M20 15v5h-5"/></svg></span></a></p>
 <ul>
 <li>Use <strong>↑</strong> or <strong>↓</strong> to select a row. <strong>Enter</strong> uses it immediately.</li>
@@ -381,12 +387,18 @@ you can type <code>updatesound</code> and press <strong>Enter</strong>. If the f
 <code>UpdateSOUND</code>, choose a row or type the exact name. An exact spelling
 takes priority over a hex address or I/O name. Use <code>$CAFE</code> for the
 address when <code>CAFE</code> is a label.</p>
-<h3 id="edit-a-byte">Edit a byte<a class="permalink" href="#edit-a-byte" aria-label="Link to Edit a byte">#</a></h3>
-<p>In <strong>Memory</strong>, select a byte, then <strong>Watch</strong> to prepare a write
-watchpoint. Adjust the range or access type in Watchpoints.
-To experiment with the byte itself, pause,
-double-click it and enter the new value. Enter applies it and Escape
-cancels. Consider making a <a href="../saves/">save state</a> first.</p>
+<h3 id="edit-bytes">Edit bytes<a class="permalink" href="#edit-bytes" aria-label="Link to Edit bytes">#</a></h3>
+<p>Pause the game. Double-click a byte in <strong>Memory</strong> or select a range and
+choose <strong>Edit bytes…</strong>. Type or paste hex pairs such as <code>3E 2A C9</code>,
+<code>$3E, $2A, $C9</code> or <code>3E2AC9</code>. The first byte goes at the lowest selected
+address. The number of bytes you enter sets the end address. Check the
+range before you press Enter to apply. Escape cancels the edit.</p>
+<p>An invalid byte or a range that crosses <code>$FFFF</code> or unusable memory
+cancels the entire write. ROM edits last until you reload the game.
+Writes to cartridge RAM can change your in-game save. I/O writes can
+trigger hardware actions. Consider making a <a href="../saves/">save state</a>
+first. To monitor a range instead, select <strong>Watch</strong> and adjust the range
+or access type in Watchpoints.</p>
 <h3 id="inspect-a-range">Inspect a range<a class="permalink" href="#inspect-a-range" aria-label="Link to Inspect a range">#</a></h3>
 <p>Drag from one byte to another, Shift-click an endpoint, or hold Shift
 while moving with the keyboard. <strong>Find</strong> selects the matching bytes.
@@ -431,7 +443,7 @@ Reloading or replacing the ROM clears them. The ROM is never modified.</p>
 </tr>
 <tr>
 <td>Enter</td>
-<td>Follow an operand, open the selected result, or edit a byte while paused</td>
+<td>Follow an operand, open the selected result, or edit selected bytes while paused</td>
 </tr>
 <tr>
 <td>Left / Right in Disassembly</td>

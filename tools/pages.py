@@ -6,13 +6,13 @@ REPO = "https://github.com/vulcandth/vibeEmu"
 WEB = "https://vulcandth.github.io/vibeEmu/"
 DISCORD = "https://discord.gg/nPUXg3PdcX"
 BUILD = REPO + "/blob/main/BUILD.md"
-PREVIEW_TAG = "app-v0.0.1-preview.6"
-PREVIEW_LABEL = "Preview " + PREVIEW_TAG.rsplit(".", 1)[1]
-PREVIEW = REPO + "/releases/tag/" + PREVIEW_TAG
-ARTIFACTS = REPO + "/releases/download/" + PREVIEW_TAG + "/"
+APP_VERSION = "1.0.0"
+APP_TAG = "app-v" + APP_VERSION
+RELEASE = REPO + "/releases/tag/" + APP_TAG
+ARTIFACTS = REPO + "/releases/download/" + APP_TAG + "/"
 PACKAGES = (
     ("macOS", (("Disk image", "vibeEmu.dmg"), ("App ZIP", "vibeEmu.app.zip")),
-     'For Apple silicon and Intel. No Developer ID signature or notarization. '
+     'Intel and Apple silicon. No Developer ID or notarization. '
      '<a href="https://support.apple.com/en-us/102445">macOS may block the app.</a>'),
     ("Windows", (("x64 Setup", "vibeEmu-windows-x86_64-pc-windows-msvc-setup.exe"),
                  ("x64 ZIP", "vibeEmu-windows-x86_64-pc-windows-msvc.zip"),
@@ -24,9 +24,17 @@ PACKAGES = (
                ("ARM64 DEB", "vibeEmu-linux-aarch64-unknown-linux-gnu.deb"),
                ("ARM64 tar.gz", "vibeEmu-linux-aarch64-unknown-linux-gnu.tar.gz")),
      'Built for Ubuntu 24.04. Install the DEB or extract the portable archive.'),
-    ("Android", (("APK", "vibeEmu-android-preview.apk"),),
-     'Android 7.0 or later. Install over your current preview. '
-     '<a href="../android/#updates">Uninstalling deletes the library and its saves.</a>'),
+    ("Android", (("APK", "vibeEmu-android.apk"),),
+     'Android 7.0 or later. Install over the existing app. '
+     '<a href="../android/#updates">Uninstalling deletes your saves.</a>'),
+)
+CORES = (
+    ("macOS", (("Apple silicon and Intel", "vibeEmu-libretro-macos-universal.zip"),), ''),
+    ("Windows", (("x64", "vibeEmu-libretro-windows-x86_64-pc-windows-msvc.zip"),
+                 ("ARM64", "vibeEmu-libretro-windows-aarch64-pc-windows-msvc.zip")), ''),
+    ("Linux", (("x64", "vibeEmu-libretro-linux-x86_64-unknown-linux-gnu.zip"),
+               ("ARM64", "vibeEmu-libretro-linux-aarch64-unknown-linux-gnu.zip")), ''),
+    ("Android", (("ARM64", "vibeEmu-libretro-android-arm64-v8a.zip"),), ''),
 )
 COMMAND = "cargo run --release -p vibe-emu-ui"
 
@@ -635,30 +643,38 @@ def home(shot, report):
 
 
 def get():
-    previews = []
-    for system, packages, note in PACKAGES:
-        links = "".join(
-            f'<a href="{ARTIFACTS}{name}" aria-label="Download for {system}, {label}">{label}</a>'
-            for label, name in packages)
-        previews.append(f'<li><strong>{system}</strong><div>{links}</div><p>{note}</p></li>')
+    def download_rows(groups, kind):
+        rows = []
+        for system, packages, note in groups:
+            links = "".join(
+                f'<a data-file="{name}" href="{ARTIFACTS}{name}" aria-label="Download {kind} for {system}, {label}">{label}</a>'
+                for label, name in packages)
+            detail = f'<p>{note}</p>' if note else ""
+            rows.append(f'<li><strong>{system}</strong><div>{links}</div>{detail}</li>')
+        return "".join(rows)
+
     platform = "".join(f'<li><a href="{BUILD}#{anchor}">{name} {icon("away")}</a></li>'
                        for name, anchor in [("Windows", "windows"), ("macOS", "macos"),
                                             ("Linux", "linux"), ("Android", "android-app")])
     return f"""
-    <div class="wrap obtain">
+    <div class="wrap obtain" data-release="{APP_TAG}">
       <h1>Get vibeEmu</h1>
-      <p class="lead" id="availability"><a href="#preview">{PREVIEW_LABEL}</a> · <a href="#build">Source</a> · <a href="#cloudrise">Demo ROM</a></p>
-      <section hidden class="preview" id="binaries" aria-labelledby="packages">
-        <h2 id="packages">Desktop downloads</h2>
-        <p><a class="release"></a> · <a href="../manual/#install-the-desktop-player">Installation and updates</a></p>
-        <ul></ul>
+      <nav class="lead" id="availability" aria-label="Downloads"><a href="#binaries">Desktop and Android</a><a href="#retroarch">RetroArch</a><a href="#build">Source</a><a href="#cloudrise">Demo ROM</a></nav>
+      <section class="packages" id="binaries" aria-labelledby="preview">
+        <h2 id="preview">vibeEmu <span data-version>{APP_VERSION}</span></h2>
+        <p>Back up your <code>.sav</code> files or <a href="../android/#back-up-a-library">export your Android library</a> before you update.</p>
+        <ul>{download_rows(PACKAGES, "vibeEmu")}</ul>
+        <div class="references">
+          {arrow("../manual/#install-the-desktop-player", "Installation and updates")}
+          <a class="arrow" data-notes href="{RELEASE}">Release notes {icon("next")}</a>
+          <a class="arrow" data-file="SHA256SUMS.txt" href="{ARTIFACTS}SHA256SUMS.txt">SHA-256 checksums {icon("next")}</a>
+        </div>
       </section>
-      <section class="preview" id="preview">
-        <h2>{PREVIEW_LABEL}</h2>
-        <p>Apply <a href="../cheats/">Game Genie or GameShark codes</a> for one frame or longer. Android adds <a href="../android/#back-up-a-library">library backups</a>. The touch editor is now in <a href="../android/#edit-the-layout">Settings → Layout</a>.</p>
-        <p>Before you update, copy your <code>.sav</code> files on desktop or <a href="../android/#keep-or-move-your-progress">export your saves on Android</a>.</p>
-        <ul>{"".join(previews)}</ul>
-        <div class="references">{arrow("../manual/#install-the-desktop-player", "Installation and updates")}{arrow(PREVIEW, "Release notes")}{arrow(ARTIFACTS + "SHA256SUMS.txt", "SHA-256 checksums")}</div>
+      <section class="packages" id="retroarch">
+        <h2>RetroArch cores</h2>
+        <p>Choose the build that matches your copy of RetroArch. Each ZIP includes the core, its <code>.info</code> file and the demo ROM.</p>
+        <ul>{download_rows(CORES, "the RetroArch core")}</ul>
+        <div class="references">{arrow("../libretro/#desktop", "Desktop setup")}{arrow("../libretro/#android", "Android setup")}{arrow("../libretro/#core-options", "Core options")}</div>
       </section>
       <section id="build" class="download">
         <div>
@@ -745,12 +761,12 @@ def rom_hacking():
         <li>Save <a href="../cloudrise/Cloudrise.gb" download>Cloudrise.gb</a> and <a href="../cloudrise/Cloudrise.sym" download>Cloudrise.sym</a> alongside <code>Cargo.toml</code>. Replace <code>src/main.rs</code> with the <a href="../examples/steering.rs" download="main.rs">example program</a>.</li>
         <li>Run these commands in the directory with the ROM.</li>
       </ol>
-      <pre><code>cargo add vibe-emu-core@=0.1.0
+      <pre><code>cargo add vibe-emu-core@1
 cargo run</code></pre>
       <p>The program reads the ROM and symbols into memory. It uses no window, audio device or battery save. If you adapt it for a different game, update the bank numbers and symbols together.</p>
       <details class="agent-tip">
         <summary>Optional prompt for an AI coding agent</summary>
         <pre data-copy="Copy prompt" class="prompt">Use the vibe-emu-core Rust crate to diagnose why my character moves twice when I press Right once.</pre>
       </details>
-      <div class="source">{arrow("https://docs.rs/vibe-emu-core/0.1.0/vibe_emu_core/", "Rust API")}{arrow("../technical/#rust-library", "Run a frame")}</div>
+      <div class="source">{arrow("https://docs.rs/vibe-emu-core/1.0.0/vibe_emu_core/", "Rust API")}{arrow("../technical/#rust-library", "Run a frame")}</div>
     </article>"""

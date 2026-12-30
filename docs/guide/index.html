@@ -41,6 +41,7 @@
 <li class="level-3"><a href="#default-controls">Default controls</a></li>
 <li class="level-3"><a href="#picture-size">Picture size</a></li>
 <li class="level-3"><a href="#playback-speed">Playback speed</a></li>
+<li class="level-3"><a href="#video-colors">Video &amp; Colors</a></li>
 <li class="level-3"><a href="#screenshots">Screenshots</a></li>
 <li class="level-3"><a href="#retroachievements">RetroAchievements</a></li>
 <li class="level-3"><a href="#finding-help">Finding help</a></li>
@@ -128,6 +129,8 @@ menu bar.</p>
 <p><a href="../technical/#default-controls">All keyboard shortcuts</a></p>
 <h3 id="picture-size">Picture size<a class="permalink" href="#picture-size" aria-label="Link to Picture size">#</a></h3>
 <p>View → Window Scale picks an integer multiple of the original picture.
+In windowed Play, hold Ctrl (Command on Mac) and press + or − to change
+the scale by one step.
 For a larger picture, try Fit to Screen or Fullscreen. On Mac, use
 View → Enter Full Screen or Control+Command+F on the active window.
 Press Escape to leave fullscreen, even if Escape is bound to Quit.
@@ -143,8 +146,15 @@ your computer allows. Clear it to use your previous limit again.</p>
 <p>The status bar groups Pause and Mute on the left. The percentage on
 the right is the target speed. Max means unlimited speed. Hover over FPS
 to see the measured speed, including frames between redraws.</p>
-<p>Sound speeds up with the game. Select Settings → Audio → Mute during
-fast-forward to silence speeds above 100%. Speeds below 100% are silent.</p>
+<p>Settings → Audio → Fast-forward applies above 100%. Keep pitch is the
+default. Speed up audio raises the pitch with the speed. Mute silences
+fast-forward. Speeds below 100% are silent.</p>
+<h3 id="video-colors">Video &amp; Colors<a class="permalink" href="#video-colors" aria-label="Link to Video &amp; Colors">#</a></h3>
+<p>In Settings → Video &amp; Colors, choose Sampling to control how the player
+scales the picture. Use Screen effect to add scanlines or an LCD grid.</p>
+<p>The default for CGB colors is Unfiltered. Game Boy Color LCD approximates
+the original screen. DMG palette uses the four shades under
+Monochrome palette, from light to dark. The SGB border keeps its colors.</p>
 <h3 id="screenshots">Screenshots<a class="permalink" href="#screenshots" aria-label="Link to Screenshots">#</a></h3>
 <p>Press F12 or choose Tools → Capture Screenshot to save a PNG at the
 original resolution. The picture includes the Super Game Boy border
@@ -275,7 +285,8 @@ Use 127.0.0.1 only for two copies on the same computer.</p>
 <p>Resume both games and choose a multiplayer option in each. If you see
 Partner paused, the other player needs to resume. Press P to keep your
 own game paused when they resume. Choose Disconnect to end the session.
-See <a href="../technical/#mobile-adapter-gb">Mobile Adapter GB and REON projects</a> for games that use a phone.</p>
+For compatible games, select Mobile Adapter. Click Mobile or the link
+status in the desktop status bar to reopen Peripherals.</p>
 <h3 id="four-player-adapter">Four Player Adapter<a class="permalink" href="#four-player-adapter" aria-label="Link to Four Player Adapter">#</a></h3>
 <p>Open a game with Four Player Adapter support on each device. Choose
 Four Player Adapter in Peripherals. Use a trusted network.</p>
@@ -365,7 +376,8 @@ and go to an address or RGBDS symbol. Press Enter to visit it.
 Use 02:4005 for a particular ROM bank or *:4005 for any bank.</p>
 <p>Type part of a label in Disassembly, Memory, Breakpoints, Watchpoints
 or Profiler → Timing. Suggestions ignore case and show the bank and
-address. Use Up or Down to select a label. Click it or press Tab to
+address. If you type cpyb, look for CopyBytes after the prefix matches.
+Use Up or Down to select a label. Click it or press Tab to
 complete the name. Enter submits the selection. Escape closes the list.</p>
 <p>An exact RGBDS name takes priority. If only the case differs, a full
 name also works when it identifies one label. Use $CAFE to specify a
@@ -422,12 +434,13 @@ the same byte. These reads do not trigger watchpoints.</p>
 values must fit the source. The maximum is 255 for a byte, 65535 for
 a word and 1 for IME. Conditions can be up to 256 characters long.</p>
 <h2 id="memory-and-watchpoints">Memory and watchpoints<a class="permalink" href="#memory-and-watchpoints" aria-label="Link to Memory and watchpoints">#</a></h2>
-<p>Open the Memory panel in Develop. Ctrl+F (Command+F on Mac) opens its
-search. Pause the machine before editing. Double-click a byte to enter a
-hexadecimal value, then press Enter to apply it or Escape to cancel.</p>
+<p>Open Memory in Develop. Ctrl+F (Command+F on Mac) opens search.</p>
+<p>Pause the game. Double-click a byte or select a range and press Enter.
+Type or paste hex bytes, for example 3E 2A C9 or 3E2AC9. The first byte
+goes at the lowest selected address. Check the destination range, then
+press Enter to apply or Escape to cancel.</p>
 <p>Click a byte to use the arrow keys. Home and End move within the row.
-Page Up and Page Down keep the same column. Enter edits the selected
-byte while paused.</p>
+Page Up and Page Down keep the same column.</p>
 <p>Drag across bytes or hold Shift while clicking or navigating to select
 a range. Ctrl+C (Command+C on Mac) copies the bytes in address order.
 Right-click and choose Copy as Text for printable ASCII. Periods stand
@@ -461,14 +474,18 @@ machine. Save a state before experimenting.</p>
 move with the arrow keys. Home and End jump to the first and last cell.
 Select a zoom or choose Fit. Inspection leaves the hardware bank alone.</p>
 <h3 id="maps-and-tiles">Maps and tiles<a class="permalink" href="#maps-and-tiles" aria-label="Link to Maps and tiles">#</a></h3>
-<p>BG map follows the background, window or a fixed map address. Auto uses
+<p>BG Map follows the background, window or a fixed map address. Auto uses
 the current LCDC tile addressing mode. Viewport outlines the area at
 SCX and SCY, including wraparound. Split scrolling during a frame can
 make the finished picture look different.</p>
 <p>Double-click a cell or press Enter to see its tile. Tiles shows both
-banks on Color hardware. Choose grayscale, the first palette used or
-palette usage. Select a reference to return to its map or sprite.
-Show in memory opens the tile when its bank is mapped.</p>
+banks on Color hardware. Select a reference to return to its map or sprite.</p>
+<p>Colors selects the assigned palette, grayscale or a color for each
+palette number. In Tiles, First palette uses the first map or sprite
+that refers to the tile. Unused Color tiles appear in grayscale.</p>
+<p>Go to memory opens the OAM entry, map cell or tile at the current
+selection. Bank 1 shows map attributes. To open a tile, its bank must
+be mapped.</p>
 <h3 id="sprites-and-palettes">Sprites and palettes<a class="permalink" href="#sprites-and-palettes" aria-label="Link to Sprites and palettes">#</a></h3>
 <p>OAM shows all 40 sprite entries. Off-screen sprites are dimmed. Click
 the picture to pick a sprite. Click again to cycle through overlapping
