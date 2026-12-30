@@ -47,13 +47,18 @@ impl Player {
         panel.tick(&self.gb).unwrap();
     }
 
+    #[track_caller]
     fn wait_for_write(&self, panel: &mut Panel) -> io::Result<()> {
-        panel
+        let result = panel
             .pending
             .take()
             .expect("queued save")
             .recv_timeout(Duration::from_secs(20))
-            .expect("save worker")
+            .expect("save worker");
+        // The worker sends its result while it still holds history. Wait for
+        // it to unlock before counting the next two nonblocking polls.
+        drop(self.guard.history.lock().unwrap());
+        result
     }
 
     fn autosave(&self) -> io::Result<()> {
@@ -196,7 +201,18 @@ fn saves_wait_for_a_quiet_interval_and_never_roll_back_a_later_flush() {
     p.poll(&mut panel);
     assert!(panel.pending.is_none());
     p.edit(3);
+    {
+        // A busy poll must not count as a sample or postpone the next one.
+        let _busy = p.guard.history.lock().unwrap();
+        let deadline = Instant::now();
+        panel.due = deadline;
+        panel.tick(&p.gb).unwrap();
+        assert_eq!(panel.due, deadline);
+        assert!(panel.observed.is_none());
+    }
     p.poll(&mut panel);
+    assert!(panel.pending.is_none());
+    assert_eq!(panel.observed, Some(p.bytes()));
     p.poll(&mut panel);
     p.edit(4);
     p.save().unwrap();
