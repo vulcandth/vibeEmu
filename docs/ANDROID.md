@@ -1,6 +1,6 @@
 # Playing on Android
 
-Install the [preview APK](https://vulcandth.github.io/vibeEmu/get/#preview)
+Install the [Android APK](https://vulcandth.github.io/vibeEmu/get/)
 or [build from source](../BUILD.md#android-app). Tap **Add game** and choose
 a `.gb` or `.gbc` file.
 

@@ -1,17 +1,28 @@
 #!/usr/bin/env python3
-"""Build, verify and stage the native libretro core for this host."""
+"""Build the native RetroArch core or package and test a release archive."""
 
+import argparse
 import ctypes as c
 import json
 from pathlib import Path
 import shutil
 import subprocess
 import sys
+import tomllib
+from zipfile import ZIP_DEFLATED, ZipFile
 
 ROOT = Path(__file__).resolve().parents[1]
 CRATE = ROOT / "crates/vibe-emu-libretro"
 NAME = "vibeemu_libretro"
 SUFFIX = {"win32": ".dll", "darwin": ".dylib", "linux": ".so"}[sys.platform]
+# These are the only support files shipped alongside a core, on every platform.
+SUPPORT = {
+    NAME + ".info": CRATE / (NAME + ".info"),
+    "LICENSE": ROOT / "LICENSE",
+    "THIRD_PARTY_LICENSES.md": CRATE / "THIRD_PARTY_LICENSES.md",
+    "README.md": ROOT / "docs/LIBRETRO.md",
+    "Cloudrise.gb": ROOT / "examples/cloudrise/Cloudrise.gb",
+}
 ENTRY_POINTS = """
 api_version init deinit set_environment set_video_refresh set_audio_sample
 set_audio_sample_batch set_input_poll set_input_state set_controller_port_device
@@ -44,7 +55,7 @@ def build():
     raise RuntimeError("Cargo did not produce the host libretro library")
 
 
-def check(path, info_text):
+def check(path, info_text, rom):
     # A Rust unit test cannot detect missing exports or a bad dynamic link.
     # Load the staged library in a real C ABI consumer on each desktop OS.
     core = c.CDLL(str(path))
@@ -63,10 +74,13 @@ def check(path, info_text):
         raise RuntimeError("Unexpected API version")
     info = Info()
     core.retro_get_system_info(c.byref(info))
+    with (CRATE / "Cargo.toml").open("rb") as manifest:
+        expected = tomllib.load(manifest)["package"]["version"]
+    if info.version != expected.encode():
+        raise RuntimeError(f"Expected libretro version {expected}, got {info.version!r}")
     if (info.fullpath or info.name != b"vibeEmu" or
             f'supported_extensions = "{info.extensions.decode()}"' not in info_text):
         raise RuntimeError("The info file and core disagree")
-    rom = (ROOT / "examples/cloudrise/Cloudrise.gb").read_bytes()
     data = c.create_string_buffer(rom)
     game = Game(None, c.addressof(data), len(rom), None)
     core.retro_init()
@@ -107,19 +121,54 @@ def check(path, info_text):
         core.retro_deinit()
 
 
+def package(library: Path, archive: Path, *, android=False):
+    """Package only the named build outputs. Never bundle a local target directory."""
+    suffixes = (".so",) if android else (".dll", ".dylib", ".so")
+    if library.suffix not in suffixes or not library.stat().st_size:
+        raise ValueError("Expected a nonempty libretro library for this platform")
+    name = NAME + ("_android" if android else "") + library.suffix
+    archive.parent.mkdir(exist_ok=True, parents=True)
+    with ZipFile(archive, "w", ZIP_DEFLATED) as out:
+        out.write(library, name)
+        for filename, source in SUPPORT.items():
+            out.write(source, filename)
+    with ZipFile(archive) as result:
+        if result.testzip() or result.read(name) != library.read_bytes():
+            raise RuntimeError("Damaged libretro archive")
+    print(f"Packaged {name} in {archive}")
+
+
+def verify(directory: Path):
+    """Load a trusted package on its native runner, including cross builds."""
+    path = directory.resolve() / (NAME + SUFFIX)
+    check(path, (directory / (NAME + ".info")).read_text(encoding="utf-8"),
+          (directory / "Cloudrise.gb").read_bytes())
+    print(f"Verified {len(ENTRY_POINTS)} exports, demo startup, save/restore and cheats in {path}")
+
+
 def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    mode = parser.add_mutually_exclusive_group()
+    mode.add_argument("--package", nargs=2, type=Path, metavar=("LIBRARY", "ZIP"))
+    mode.add_argument("--check", type=Path, metavar="DIRECTORY", help="Load an unpacked, trusted desktop build")
+    parser.add_argument("--android", action="store_true", help="Use Android's core filename")
+    args = parser.parse_args()
+    if args.package:
+        package(*args.package, android=args.android)
+        return
+    if args.android:
+        parser.error("--android requires --package")
+    if args.check:
+        verify(args.check)
+        return
     source = build()
     out = ROOT / "target/libretro"
     out.mkdir(parents=True, exist_ok=True)
     path = out / (NAME + SUFFIX)
-    info = out / (NAME + ".info")
     shutil.copyfile(source, path)
-    shutil.copyfile(CRATE / info.name, info)
-    shutil.copyfile(ROOT / "LICENSE", out / "LICENSE")
-    shutil.copyfile(CRATE / "THIRD_PARTY_LICENSES.md", out / "THIRD_PARTY_LICENSES.md")
-    shutil.copyfile(ROOT / "docs/LIBRETRO.md", out / "README.md")
-    check(path, info.read_text(encoding="utf-8"))
-    print(f"Verified {len(ENTRY_POINTS)} exports, demo startup, save/restore and cheats in {path}")
+    for filename, source in SUPPORT.items():
+        shutil.copyfile(source, out / filename)
+    verify(out)
 
 
 if __name__ == "__main__":

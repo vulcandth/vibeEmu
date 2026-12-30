@@ -50,10 +50,10 @@ class AndroidUpdatesTest {
     }
 
     @Test fun previewOffersTheFirstStableApkAndStableIgnoresFuturePreviews() = runBlocking {
-        val version = "0.0.1"
-        val candidate = AppVersion.parse("$version-preview.6")!!
+        val version = "1.0.0"
+        val candidate = AppVersion.parse("0.0.1-preview.6")!!
         val stable = AppVersion.parse(version)!!
-        val older = release("app-v$version-preview.5")
+        val older = release("app-v0.0.1-preview.5")
         val published = release("app-v$version", preview = false)
         var response = "[$older," + release("app-v$version", preview = false, name = "vibeEmu.app.zip") + "]"
         val preview = AndroidUpdates(prefs, candidate) { response }
@@ -63,11 +63,38 @@ class AndroidUpdatesTest {
         preview.check(manual = true)
         assertEquals(stable, preview.notice)
         assertEquals("https://github.com/vulcandth/vibeEmu/releases/tag/app-v$version", preview.newer?.url)
-        response = "[" + release("app-v0.0.2-preview.1") + ",$published]"
+        response = "[" + release("app-v1.1.0-preview.1") + ",$published]"
         val installedStable = AndroidUpdates(prefs, stable) { response }
         installedStable.check(manual = true)
         assertEquals(stable, installedStable.latest)
         assertNull(installedStable.notice)
+    }
+
+    @Test fun stablePatchSurvivesRestartAndSkipsMissingAndWithdrawnPackages() = runBlocking {
+        val stable = AppVersion.parse("1.0.0")!!
+        val patch = AppVersion.parse("1.0.1")!!
+        val newerPreview = release("app-v1.2.0-preview.1")
+        val desktopOnly = release("app-v1.1.0", false, name = "vibeEmu.dmg")
+        val published = release("app-v1.0.1", false)
+        var response = "[$newerPreview,$desktopOnly,$published]"
+        fun player(version: AppVersion = stable) = AndroidUpdates(prefs, version) { response }
+        val first = player()
+        first.check()
+        assertEquals(patch, first.notice)
+        assertEquals("https://github.com/vulcandth/vibeEmu/releases/tag/app-v1.0.1", player().notice?.url)
+        assertNull(player(patch).notice)
+        first.dismiss(patch)
+        assertNull(player().notice)
+        val retry = player()
+        retry.check(manual = true)
+        assertEquals(patch, retry.newer)
+        response = "[$newerPreview,$desktopOnly]"
+        retry.check(manual = true)
+        assertNull(retry.newer)
+        assertNull(player().latest)
+        response = "[" + release("app-v1.0.2", false) + "]"
+        retry.check(manual = true)
+        assertEquals("1.0.2", retry.notice?.name)
     }
 
     @Test fun dailyChecksSurviveRecreationAndOnlySkipOneVersion() = runBlocking {
@@ -132,14 +159,16 @@ class AndroidUpdatesTest {
     }
 
     @Test fun manualButtonWorksWithDailyOffAndUsesTheOfficialReleasePage() {
-        val updates = AndroidUpdates(prefs, installed) { feed("0.0.1-preview.7") }
+        val updates = AndroidUpdates(prefs, AppVersion.parse("1.0.0")!!) {
+            "[" + release("app-v1.0.1", preview = false) + "]"
+        }
         var visited = ""
         ui.setContent { VibeEmuATheme(true) { UpdatePanel(updates) { visited = it } } }
         ui.onNodeWithText("Check daily").performClick().assertIsOff()
         ui.onNodeWithText("Check for updates").performClick()
         ui.waitUntil(5_000) { updates.latest != null }
         ui.onNodeWithText("View release").performClick()
-        assertEquals("https://github.com/vulcandth/vibeEmu/releases/tag/app-v0.0.1-preview.7", visited)
+        assertEquals("https://github.com/vulcandth/vibeEmu/releases/tag/app-v1.0.1", visited)
         assertNull(updates.notice)
     }
 }

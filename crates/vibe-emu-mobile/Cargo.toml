@@ -1,6 +1,6 @@
 [package]
 name = "vibe-emu-mobile"
-version = "0.0.1"
+version.workspace = true
 edition = "2024"
 authors = ["vulcandth <vulcandth@gmail.com>"]
 description = "Mobile Adapter GB integration for vibeEmu"

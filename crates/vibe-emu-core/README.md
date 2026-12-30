@@ -8,7 +8,7 @@ or newer and uses only `std`, including with all features enabled.
 
 ```toml
 [dependencies]
-vibe-emu-core = "0.1"
+vibe-emu-core = "1"
 ```
 
 ## Run a frame
@@ -53,15 +53,17 @@ take a path to your own ROM.
 
 ## Changes since 0.1.0
 
-The frame example above works with 0.1.0. The new APIs require 0.1.1.
-Before publication, use a path dependency on `crates/vibe-emu-core` in
-your checkout. For the published release, set `vibe-emu-core = "0.1.1"`.
-Rust 1.88 is still the minimum.
+To upgrade from 0.1.0, change the dependency to `vibe-emu-core = "1"`.
+Cargo keeps `0.1` requirements on the earlier line. Version 1.0.0 retains
+the 0.1.0 entry points, the Rust 1.88 minimum and the v1 checkpoint format.
+The player, libretro and Rust package versions can change independently.
 
 - [Trace the bus](#inspecting-the-lcd-and-bus), inspect LCD timing and
-  audio channels, or break on a hardware exception.
+  audio channels, or break on a hardware exception. Use `Editor::jump` to
+  resume at another address and `Editor::write_bytes` to edit a range.
 - [Apply Game Genie and GameShark codes](#cheat-codes) with
-  `GameBoy::set_cheats`. The original ROM and save state format stay unchanged.
+  `GameBoy::set_cheats`, or use `set_cheats_with_limits` for a fixed
+  number of VBlanks. The original ROM stays unchanged.
 - [Run standalone games](#driving-a-game) with `run_unlinked`, or attach
   a Game Boy Printer or DMG-07 Four Player Adapter. The new
   `LinkPort::is_disconnected` method defaults to `false`.
@@ -122,7 +124,7 @@ game registers remain unchanged. Pass `None` to detach.
 
 When comparing recordings with 0.1.0, you may hear a difference during
 HALT on monochrome models. In 0.1.0, batched playback sometimes sampled
-a different channel level than single-stepping. Version 0.1.1 keeps
+a different channel level than single-stepping. Version 1.0.0 keeps
 the same sample timing with or without a passive debugger attached.
 
 ## Migrating from 0.0.2
@@ -222,6 +224,9 @@ and omit expired codes. A reset or a state load preserves the counter.
 ## Checkpoints and resets
 
 `save_state()` captures the machine, including cartridge RAM and clock.
+Use `save_state::metadata(&bytes)` to read a checkpoint’s format version.
+Keep the bytes opaque. The crate version and the file format version are
+independent.
 `load_state(&bytes)` checks the model, ROM and boot image before replacing
 the machine. A later battery flush writes the restored RAM to the current
 save path. With the default `state-store` feature, `state_store` also handles

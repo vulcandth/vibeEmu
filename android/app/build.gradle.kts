@@ -24,7 +24,8 @@ val playerVersion = providers.gradleProperty("vibeEmuPlayerVersion").orNull
 val playerCode = providers.gradleProperty("vibeEmuPlayerCode").orNull
 if (playerVersion != null || playerCode != null) {
     require(Regex("""\d+\.\d+\.\d+(-preview\.[1-9]\d*)?""").matches(playerVersion.orEmpty()))
-    require((playerCode?.toIntOrNull() ?: 0) in 6..2_100_000_000)
+    val previousCode = providers.gradleProperty("vibeEmuPreviousCode").get().toInt()
+    require((playerCode?.toIntOrNull() ?: 0) in (previousCode + 1)..2_100_000_000)
     androidComponents.beforeVariants(androidComponents.selector().withBuildType("debug")) {
         it.enable = false
     }

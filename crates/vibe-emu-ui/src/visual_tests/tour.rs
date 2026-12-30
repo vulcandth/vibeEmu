@@ -666,8 +666,10 @@ pub(super) fn tour_with(mut screen: Desktop, mut take: impl FnMut(&mut Desktop, 
     screen.single_line("Create account");
     screen.view = View::Updates;
     screen.size = vec2(368.0, 162.0);
-    screen.app.updates = help::Updates::sample();
+    let current = env!("CARGO_PKG_VERSION");
+    screen.app.updates = help::Updates::sample(Some(current), Some(current), None);
     screen.settle();
+    screen.single_line("You’re up to date.");
     screen.single_line("Include preview builds");
     take(&mut screen, "updates");
     screen.app.updates = help::Updates::default();

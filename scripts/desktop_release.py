@@ -8,6 +8,12 @@ import tomllib
 MANIFEST = Path(__file__).resolve().parents[1] / "crates/vibe-emu-ui/Cargo.toml"
 
 
+def player_version() -> str:
+    """Read the shared player version without compiling the workspace."""
+    with (MANIFEST.parents[2] / "Cargo.toml").open("rb") as manifest:
+        return tomllib.load(manifest)["workspace"]["package"]["version"]
+
+
 def versions(base: str, tag: str, build: str) -> dict[str, str]:
     if not re.fullmatch(r"(?:0|[1-9][0-9]*)(?:\.(?:0|[1-9][0-9]*)){2}", base):
         raise ValueError("Expected a numeric desktop package version")
@@ -38,7 +44,7 @@ def main():
         if tag and tag != ref:
             raise ValueError("The requested app version differs from the checked-out tag")
         tag = ref
-    values = versions(package["version"], tag, os.environ["GITHUB_RUN_NUMBER"])
+    values = versions(player_version(), tag, os.environ["GITHUB_RUN_NUMBER"])
     maintainer = package["authors"][0]
     if len(maintainer.splitlines()) != 1 or maintainer.strip() != maintainer:
         raise ValueError("Use a single line for the package maintainer")

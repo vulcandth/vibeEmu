@@ -6,10 +6,9 @@ import os
 from pathlib import Path
 import re
 import subprocess
-import tomllib
 from zipfile import ZipFile
 
-from desktop_release import MANIFEST, versions
+from desktop_release import player_version, versions
 
 ROOT = Path(__file__).resolve().parents[1]
 ANDROID = ROOT / "android"
@@ -26,12 +25,20 @@ class Build:
     code: int
 
 
-def build_id(base: str, tag: str, code: str, previous_code: int = 5) -> Build:
+def previous_player_code() -> int:
+    """Use Gradle's release floor even for builds without a reference APK."""
+    properties = (ANDROID / "gradle.properties").read_text(encoding="utf-8")
+    return int(next(line.split("=", 1)[1] for line in properties.splitlines()
+                    if line.startswith("vibeEmuPreviousCode=")))
+
+
+def build_id(base: str, tag: str, code: str, previous_code: int = 0) -> Build:
     if not tag:
         raise ValueError("Specify an app tag")
     name = versions(base, tag, "1")["VIBEEMU_APP_VERSION"]
-    if not re.fullmatch("[1-9][0-9]{0,9}", code) or not max(5, previous_code) < int(code) <= 2_100_000_000:
-        raise ValueError(f"Use a version code above {max(5, previous_code)} and at most 2100000000")
+    floor = max(previous_player_code(), previous_code)
+    if not re.fullmatch("[1-9][0-9]{0,9}", code) or not floor < int(code) <= 2_100_000_000:
+        raise ValueError(f"Use a version code above {floor} and at most 2100000000")
     return Build(name, int(code))
 
 
@@ -91,11 +98,10 @@ def main():
     parser.add_argument("--previous", type=Path, help="Compare with the last distributed, signed APK")
     parser.add_argument("--verify", type=Path, help="Check a signed APK instead of building it")
     args = parser.parse_args()
-    with MANIFEST.open("rb") as manifest:
-        base = tomllib.load(manifest)["package"]["version"]
+    base = player_version()
     if os.getenv("GITHUB_REF_TYPE") == "tag" and os.environ["GITHUB_REF_NAME"] != args.tag:
         raise ValueError("The checked-out tag differs from the requested version")
-    previous = identify(signed_metadata(args.previous)).code if args.previous else 5
+    previous = identify(signed_metadata(args.previous)).code if args.previous else 0
     expected = build_id(base, args.tag, args.code, previous)
     if args.verify:
         path = args.verify

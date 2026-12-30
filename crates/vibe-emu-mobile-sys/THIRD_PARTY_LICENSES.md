@@ -1212,7 +1212,7 @@ limitations under the License.
 <a id="MIT"></a>
 ### MIT License
 
-- [vibe-emu-mobile-sys 0.0.1](https://github.com/vulcandth/vibeEmu)
+- [vibe-emu-mobile-sys 1.0.0](https://github.com/vulcandth/vibeEmu)
 
 ```text
 MIT License

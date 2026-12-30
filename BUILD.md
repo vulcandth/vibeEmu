@@ -150,6 +150,8 @@ certificate to find the installed player. The launcher label is **vibeEmu**.
 
 Use the same app tag as the desktop packages. Choose an integer version code
 above the last distributed APK, including any test builds with this ID.
+Update `vibeEmuPreviousCode` in `android/gradle.properties` after distribution.
+Preview 6 used code 9.
 The release script requires Python 3.11 or newer and Android Build Tools 36.1.0.
 Set `APP_TAG` and `ANDROID_CODE` before you run these commands.
 
@@ -200,7 +202,7 @@ instrumentation tests for examples.
 ### RetroArch core
 
 Run `python3 scripts/build_libretro.py` or `py -3 scripts/build_libretro.py`
-on Windows. Use Python and Rust for the same architecture as RetroArch.
+on Windows. Use Python 3.11 or later and Rust for the same architecture as RetroArch.
 This builds a native release library with the Rust toolchain and no
 desktop windowing or Android dependencies. The script loads the library,
 checks all 25 libretro symbols, runs the demo ROM and restores a save state.
@@ -209,6 +211,24 @@ Copy the library and its `.info` file from `target/libretro/` as shown
 in [vibeEmu for RetroArch](docs/LIBRETRO.md). Keep the license files
 with the library when you distribute it. CI also produces a separate
 `libretro-*` artifact on each desktop runner.
+
+The release workflows put the library, its `.info` file, licenses, the
+installation guide and Cloudrise in a separate ZIP for each desktop
+target and for Android ARM64. The macOS library includes both CPU
+architectures. The desktop runners load the packaged library on each
+supported processor. To repeat that check, extract your own ZIP and run
+`python3 scripts/build_libretro.py --check <extracted-directory>`.
+
+For Android, set `ANDROID_NDK_HOME` to the NDK in the Android build
+instructions. Install `cargo-ndk` and the `aarch64-linux-android` Rust
+target, then run these commands from the repository root.
+
+```sh
+cargo ndk -t arm64-v8a --platform 24 -o target/retroarch build --release --locked -p vibe-emu-libretro
+python3 scripts/build_libretro.py --android --package target/retroarch/arm64-v8a/libvibeemu_libretro.so target/vibeEmu-libretro-android-arm64-v8a.zip
+```
+
+[Install and test the Android library](docs/LIBRETRO.md#android) in RetroArch.
 
 ### Building Individual Crates
 
@@ -493,19 +513,18 @@ Use the last [published crate](https://crates.io/crates/vibe-emu-core/versions)
 as the starting point for release notes and migration advice. A version that
 only appeared in a development manifest is not a release.
 
-The next core release is `0.1.1`. Its API extends the published `0.1.0` API.
-See [changes since 0.1.0](crates/vibe-emu-core/README.md#changes-since-010).
-Before publication, use a path dependency on `crates/vibe-emu-core` to
-try the new APIs. The desktop and Android apps have separate versions.
+The [1.0.0 changes](crates/vibe-emu-core/README.md#changes-since-010)
+extend the 0.1.0 API. Desktop and Android share the workspace version.
+The Rust library and libretro implementation each have their own version.
 
-Compare the candidate with the published archive. Update the baseline for
-later releases. Under [Cargo’s pre-1.0 conventions](https://doc.rust-lang.org/cargo/reference/semver.html),
-compatible additions can ship in the same `0.1.x` line. A breaking change
-would start a new line such as `0.2.0`.
+Compare the candidate with the published archive. For 1.0.0, force the
+compatibility check even though the major version changes. For later
+releases, replace the baseline and choose the intended
+[compatibility level](https://doc.rust-lang.org/cargo/reference/semver.html).
 
 ```sh
-cargo semver-checks check-release -p vibe-emu-core --baseline-version 0.1.0 --all-features
-cargo semver-checks check-release -p vibe-emu-core --baseline-version 0.1.0 --only-explicit-features
+cargo semver-checks check-release -p vibe-emu-core --baseline-version 0.1.0 --release-type patch --all-features
+cargo semver-checks check-release -p vibe-emu-core --baseline-version 0.1.0 --release-type patch --only-explicit-features
 ```
 
 1. Check out the tested commit on `main` with a clean working tree. Check
@@ -520,14 +539,15 @@ cargo semver-checks check-release -p vibe-emu-core --baseline-version 0.1.0 --on
    `cargo test --locked --doc` and `cargo test --locked --release --test roms --test rom_catalog`.
    This checks the unoptimized build and catches missing files that a local
    ROM cache or the workspace's development profile can hide.
-3. Once approved for publication, create and verify a signed, annotated Git
-   tag named `core-v<version>` for the new version in the core manifest.
-   Use `git tag -s` and `git verify-tag`. Confirm the tag points at the
-   tested commit.
+3. Once approved for publication, create an annotated Git tag named
+   `core-v<version>` for the version in the core manifest. If you have a
+   project signing key, use `git tag -s` and `git verify-tag`. The 1.0.0
+   release uses unsigned annotated tags (`git tag -a`). Check that
+   `git rev-parse 'core-v<version>^{commit}'` gives the tested commit.
 4. From that same commit, use an authorized crates.io account to run
    `cargo publish --locked -p vibe-emu-core`. Check that crates.io lists the
    version, then push that tag with `git push origin refs/tags/core-v<version>`.
-   Check the signature on GitHub and the API docs on docs.rs.
+   Verify the tag target on GitHub and the API documentation on docs.rs.
 
 ## Manual Release Binary Workflows (GitHub Actions)
 
@@ -545,7 +565,7 @@ These jobs produce artifacts for review. Publishing a release is a separate step
    `<version>-dev.<run number>`. A tag build uses the checked-out app tag.
 4. For release packages from a branch, enter the intended tag. Use
    `app-vX.Y.Z` or `app-vX.Y.Z-preview.N`. The numeric version must match
-   [the desktop crate](crates/vibe-emu-ui/Cargo.toml). Start preview numbers at 1.
+   [the player version in the workspace](Cargo.toml). Start preview numbers at 1.
 5. Run the workflow. Download the artifacts from the run summary.
 
 [The version script](scripts/desktop_release.py) sets `VIBEEMU_APP_VERSION`
@@ -562,6 +582,20 @@ release data.
 ```sh
 cargo test --locked -p vibe-emu-ui --bin vibe-emu-ui public_desktop_feed -- --ignored --nocapture
 ```
+
+### Updating an installed player
+
+For each patch, increase the workspace player version and update the lockfile.
+For example, a 1.0.1 update uses `app-v1.0.1`. Leave the Rust library and
+libretro versions unchanged unless you are also releasing those components.
+Test the installers and the [Android upgrade](#check-an-android-upgrade)
+against the last distributed packages. Keep a copy of the previous signed APK.
+
+Create a draft release. Upload the installers, portable archives, APK,
+RetroArch packages and `SHA256SUMS.txt`. Compare each upload with its local
+digest before you publish. Mark a stable release as **Latest**. Open
+**Check for Updates** in the previous release and confirm that **View release**
+opens the new tag. The player never installs a package in the background.
 
 ### Output Artifacts and Paths
 

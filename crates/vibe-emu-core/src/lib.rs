@@ -42,6 +42,9 @@ pub mod debug;
 
 /// Semantic version of this `vibe-emu-core` crate.
 ///
+/// A frontend can report this string alongside its own application version.
+/// Use [`save_state::VERSION`] for the checkpoint format.
+///
 /// # Examples
 ///
 /// ```rust

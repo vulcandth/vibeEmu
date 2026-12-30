@@ -87,7 +87,7 @@
   a controller and a restart after the OS terminates the process.
 - [ ] Check recovery from interrupted writes on the target storage devices.
 
-## Verification requiring Matthew or another tester
+## Manual verification
 
 - [x] Verify Windows tab drags, splits, grouping and layout restoration after restart.
 - [x] Exercise Play, Picture only, Develop and Settings on Linux X11 at 100% and 150%.
@@ -105,7 +105,7 @@
 
 ## Deferred implementation
 
-- [ ] Add bounded rewind, deterministic recording/replay for reverse execution,
-  cheats, and cheat search.
+- [ ] Add bounded rewind, deterministic recording and replay for reverse execution,
+  and cheat search.
 - [ ] Add advanced display/color/audio effects, WAV/stem and PNG-sequence recording.
 - [ ] Add paired local machines, camera, MBC7 motion/rumble, infrared and SGB PAL.

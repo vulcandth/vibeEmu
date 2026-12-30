@@ -13,7 +13,9 @@
 //! let mut gb = GameBoy::new(Model::default());
 //! gb.load_cart(Cartridge::from_bytes(vec![0; 32 * 1024]));
 //! let initial = gb.save_state_at(UNIX_EPOCH)?;
-//! assert_eq!(save_state::metadata(&initial)?.cycles, 0);
+//! let header = save_state::metadata(&initial)?;
+//! assert_eq!(header.version, save_state::VERSION);
+//! assert_eq!(header.cycles, 0);
 //!
 //! gb.step();
 //! let after_step = gb.save_state_at(UNIX_EPOCH)?;
@@ -32,7 +34,10 @@ mod checksum;
 pub(crate) mod json;
 
 const MAGIC: &[u8; 8] = b"VIBESTAT";
-/// Current on-disk format version.
+/// Format version written by [`GameBoy::save_state`]. Independent of the
+/// package version in [`crate::VERSION`]. Read a checkpoint with [`metadata`]
+/// before displaying its details. [`GameBoy::load_state`] also checks that
+/// the checkpoint matches the current machine and cartridge.
 pub const VERSION: u32 = 1;
 /// Upper bound for imported files, including JSON payload and header.
 pub const MAX_STATE_BYTES: usize = 16 * 1024 * 1024;

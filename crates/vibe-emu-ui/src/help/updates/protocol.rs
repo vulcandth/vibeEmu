@@ -39,6 +39,18 @@ fn matches_player(file: &str, os: &str, arch: &str) -> bool {
     }
 }
 
+// Keep release detection in step with scripts/desktop_release.py. In
+// particular, neither dev builds nor build metadata identify an update.
+fn player_version(tag: &str) -> Option<Version> {
+    let version = Version::parse(tag.strip_prefix("app-v")?).ok()?;
+    let preview = version
+        .pre
+        .strip_prefix("preview.")
+        .and_then(|n| n.parse::<u32>().ok());
+    let public = version.pre.is_empty() || preview.is_some_and(|n| n > 0);
+    (public && version.build.is_empty()).then_some(version)
+}
+
 #[derive(Default, Debug, PartialEq)]
 pub(super) struct Catalog {
     pub stable: Option<Version>,
@@ -55,24 +67,20 @@ impl Catalog {
         }
     }
 
-    fn parse(data: &[u8], os: &str, arch: &str) -> Result<Self, Failure> {
+    pub(super) fn parse(data: &[u8], os: &str, arch: &str) -> Result<Self, Failure> {
         let releases: Vec<Release> = serde_json::from_slice(data).map_err(|_| Failure::Response)?;
         let mut catalog = Self::default();
         for release in releases {
             if release.draft {
                 continue;
             }
-            let Some(tag) = release.tag_name.strip_prefix("app-v") else {
+            let Some(version) = player_version(&release.tag_name) else {
                 continue;
             };
-            let Ok(version) = Version::parse(tag) else {
-                continue;
-            };
-            // Build metadata must not turn a rebuild of the same release into an update.
-            if !version.build.is_empty()
-                || !release.assets.iter().any(|a| {
-                    a.state == "uploaded" && a.size > 0 && matches_player(&a.name, os, arch)
-                })
+            if !release
+                .assets
+                .iter()
+                .any(|a| a.state == "uploaded" && a.size > 0 && matches_player(&a.name, os, arch))
             {
                 continue;
             }
@@ -180,6 +188,9 @@ mod tests {
             release("app-v2026"),
             release("other-v3.0.0"),
             release("app-v0.2.0+local"),
+            release("app-v2.0.0-dev.1"),
+            release("app-v2.0.0-preview.0"),
+            release("app-v2.0.0-preview.1.2"),
             release("app-v2.0.0/extra")
         ]));
         assert_eq!(list, Catalog::default());

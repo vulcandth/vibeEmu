@@ -76,6 +76,7 @@ private suspend fun fetchAndroidReleases(): String = withContext(Dispatchers.IO)
         request.readTimeout = 8_000
         request.setRequestProperty("Accept", "application/vnd.github+json")
         request.setRequestProperty("User-Agent", "vibeEmu")
+        request.setRequestProperty("X-GitHub-Api-Version", "2026-03-10")
         when (request.responseCode) {
             403, 429 -> throw RateLimit()
             200 -> Unit
@@ -144,12 +145,11 @@ internal class AndroidUpdates(
         try {
             val data = withTimeoutOrNull(15_000) { fetch() } ?: throw IOException()
             val found = withContext(Dispatchers.Default) { androidRelease(data, previews) }
-            if (found == null) {
-                failure = "No Android release found. Try again later."
-            } else {
-                latest = found
-                store.edit { putString(cacheKey, found.name) }
-            }
+            // A successful check can withdraw a cached offer if the APK was pulled.
+            // Keep the previous result only when we could not reach the catalog.
+            latest = found
+            store.edit { putString(cacheKey, found?.name) }
+            if (found == null) failure = "No Android release found. Try again later."
         } catch (cancel: CancellationException) {
             throw cancel
         } catch (_: RateLimit) {
