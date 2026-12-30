@@ -87,19 +87,44 @@ footer { border-top: 1px solid var(--line) }
 footer nav { flex-wrap: wrap; font-size: .96rem; row-gap: .1rem }
 footer .brand { font-size: 1.25rem }
 
-/* Cloudrise title screen */
+/* Release banner */
 .hero {
-  background: #c2c2f5 url(coast.svg) center center / cover no-repeat;
-  min-height: clamp(445px, 37.5vw, 620px);
-  display: flex; align-items: center; padding-block: 3.4rem 8.2rem;
+  position: relative; overflow: hidden; display: flex; align-items: center;
+  min-height: clamp(440px, 37.5vw, 610px); padding-block: clamp(3rem, 4.7vw, 5.5rem);
+  background: radial-gradient(ellipse at 42% 45%, #23263d, #10131f 68%, #090b13);
 }
-.hero h1 { width: min(39vw,480px) }
-.hero h1 img { width: 100%; image-rendering: pixelated }
-.hero p { font-size: clamp(1.28rem,1.75vw,1.61rem); color: var(--ink); max-width: min(40vw,20em);
-  line-height: 1.35; font-weight: 565; margin: 1.05em 0 1.24em; letter-spacing: -.022em; text-wrap: balance }
+.hero-copy { width: 50%; max-width: 35rem }
+.hero-mark { width: clamp(78px, 7.7vw, 112px); margin: 0 0 1rem -.35rem }
+.hero h1 {
+  display: flex; align-items: baseline; gap: .17em; white-space: nowrap; color: var(--paper);
+  font-size: clamp(3.3rem, 7.3vw, 6.8rem); font-weight: 810; line-height: 1; letter-spacing: -.068em;
+}
+.hero h1 span { color: #ffad77; font-size: .37em; font-weight: 750; letter-spacing: -.042em }
+.hero p {
+  font-size: clamp(1.22rem, 1.72vw, 1.59rem); color: #e8eaf6; line-height: 1.4; font-weight: 490;
+  margin: .9em 0 1.4em; letter-spacing: -.02em; max-width: 20em; text-wrap: balance;
+}
 .hero p span { white-space: nowrap }
 .hero .actions { gap: 16px }
+.hero .button { background: #ffad77; color: #151724; border-color: transparent; box-shadow: none }
+.hero .button:hover { background: #ffc49f }
+.hero .button.secondary { background: transparent; color: var(--paper); border-color: #9096b0 }
+.hero .button.secondary:hover { background: #ffffff14; border-color: var(--paper) }
+.hero .button:focus-visible { outline-color: #83def3 }
 .hero .button .icon { width: 21px; height: 21px }
+
+/* Each strip crops a native frame. Anchor the action as the available width changes. */
+.hero-scenes {
+  position: absolute; inset: -9vw -6vw -9vw 53%; transform: rotate(-7deg);
+  display: grid; grid-template-columns: 30fr 34fr 36fr; gap: clamp(6px, .65vw, 13px);
+}
+.hero-scenes div { position: relative; overflow: hidden }
+.hero-scenes img {
+  position: absolute; left: 50%; top: 50%; width: max(415%, 34rem); max-width: none;
+  transform: translate(-46%, -51%); image-rendering: pixelated;
+}
+.hero-scenes div:nth-child(2) img { width: max(380%, 36rem); transform: translate(-50%, -56%) }
+.hero-scenes div:last-child img { width: max(630%, 72rem); transform: translate(-20%, -48%) }
 .showcase { padding-block: clamp(2rem,3.8vw,3.5rem) 5rem }
 .gallery-heading { display: flex; flex-wrap: wrap; align-items: baseline; gap: .65rem 1.65rem }
 .references { display: flex; flex-wrap: wrap; gap: .5rem 1.55rem }
@@ -315,9 +340,6 @@ td { border-top: 1px solid var(--line); color: var(--body) }
 .source { display: flex; flex-wrap: wrap; gap: 1rem; justify-content: space-between; border-top: 1px solid var(--line); padding-top: 2rem; margin-top: 3rem; font-size: 1rem }
 
 /* Compact layouts */
-@media (min-width: 2000px) {
-  .hero { min-height: 28vw; padding-bottom: 6vw }
-}
 @media (max-width: 1180px) {
   .bar { gap: 1rem }
   header nav { gap: 1rem; font-size: .94rem }
@@ -331,10 +353,9 @@ td { border-top: 1px solid var(--line); color: var(--body) }
   header nav { order: 4; flex-basis: 100%; flex-wrap: wrap; gap: .55em 1.6em; padding-bottom: .65rem }
   .bar:has(.menu[aria-expanded="false"]:not([hidden])) nav { display: none }
   .bar:has(.menu[aria-expanded="true"]) nav { gap: .2rem 1.8rem }
-  .hero { min-height: 400px; padding-block: 2.6rem 7.5rem; background-position: 58% center }
-  .hero h1 { width: 42vw }
+  .hero { min-height: 400px; padding-block: 2.6rem }
   .hero p { max-width: 18em; font-size: 1.17rem }
-  .hero .button { font-size: .98rem; padding-inline: .92em; min-height: 46px }
+  .hero .button { font-size: .96rem; padding-inline: .78em; min-height: 46px }
   .hero .actions { gap: 12px }
   .manual { grid-template-columns: minmax(195px, 27%) minmax(0, 1fr); gap: 4% }
   .choices a { font-size: .93rem; padding: .54em .8em }
@@ -343,13 +364,20 @@ td { border-top: 1px solid var(--line); color: var(--body) }
   .download { gap: 4% }
 }
 @media (max-width: 760px) {
-  .hero {
-    display: block; text-align: center; padding-top: 2.7rem; padding-bottom: clamp(216px,45vw,295px);
-    background-size: auto clamp(205px,44vw,290px); background-position: 73% bottom;
-  }
-  .hero h1 { margin: auto; width: min(73vw,390px) }
-  .hero p { margin: 1em auto 1.4em; max-width: 19em; font-size: 1.15rem }
+  .hero { display: block; text-align: center; padding: 2.25rem 0 0 }
+  .hero-copy { width: 100%; margin: auto }
+  .hero-mark { margin: 0 auto .8rem; width: clamp(65px, 17vw, 82px) }
+  .hero h1 { font-size: clamp(2.7rem, 13.6vw, 4.5rem); justify-content: center }
+  .hero p { margin: 1em auto 1.3em; max-width: 19em; font-size: 1.15rem }
   .hero .actions { justify-content: center }
+  .hero-scenes {
+    position: relative; inset: auto; margin: calc(1.75rem + 4.5vw) -7vw -11vw;
+    height: clamp(220px, 50vw, 355px); grid-template-columns: 36fr 34fr 30fr; gap: 6px;
+    transform: rotate(-5deg);
+  }
+  .hero-scenes img { width: 285%; transform: translate(-43%, -61%) }
+  .hero-scenes div:nth-child(2) img { width: 330%; transform: translate(-50%, -62%) }
+  .hero-scenes div:last-child img { width: 470%; transform: translate(-20%, -53%) }
   .showcase { padding-block: 2.4rem 3.2rem }
   .choices { gap: .12rem; margin-left: -.25em; padding-block: .2rem; max-width: 100% }
   .choices a { font-size: .92rem; padding: .58em .73em; line-height: 1.5 }
@@ -379,12 +407,14 @@ td { border-top: 1px solid var(--line); color: var(--body) }
   .bar .icon { margin: 0 }
   .hero .button { font-size: .92rem; padding-inline: .85em }
   .hero .actions { gap: 10px }
-  .hero { background-position: 70% bottom }
   .actions { gap: 1rem }
   #caption { font-size: .85rem }
 }
+@media (max-width: 365px) {
+  .hero .button .icon { display: none }
+}
 @media (max-width: 355px) {
-  .button.small .icon, .hero .button .icon { display: none }
+  .button.small .icon { display: none }
   .bar { width: calc(100% - 1.4rem); gap: .15rem }
   .bar .brand { font-size: 1.15rem; gap: .25em }
   .bar .brand img { width: 29px }

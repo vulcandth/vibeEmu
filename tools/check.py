@@ -9,7 +9,7 @@ import struct
 
 import accuracy
 import manual
-from pages import ARTIFACTS, DISCORD, HARDWARE, NOTES, PACKAGES, PAIRS, PHOTO_CREDIT, CORES, RELEASE, REON, REPO, TOUR
+from pages import APP_VERSION, ARTIFACTS, DISCORD, HARDWARE, NOTES, PACKAGES, PAIRS, PHOTO_CREDIT, CORES, RELEASE, REON, REPO, TOUR
 
 PUBLIC = Path(__file__).resolve().parents[1] / "docs"
 BASE = "https://vulcandth.github.io/vibeEmu/"
@@ -42,6 +42,7 @@ class Document(HTMLParser):
             assert not urlsplit(attrs["src"]).netloc, (self.path, attrs)
             if "screens/" in attrs["src"]:
                 assert attrs["alt"], (self.path, attrs)
+            if "screens/" in attrs["src"] or attrs["src"].startswith("assets/banner-"):
                 self.photos[attrs["src"]] = int(attrs["width"]), int(attrs["height"])
         for key in ("aria-controls", "aria-labelledby"):
             if key in attrs:
@@ -122,6 +123,10 @@ def check_tour(documents):
         doc = documents[f"{page}/index.html"]
         assert "game-boy-printer" in doc.ids and f"../screens/{name}.png" in doc.photos
     html = (PUBLIC / "index.html").read_text(encoding="utf-8")
+    banner = html.split('<section class="hero">', 1)[1].split("</section>", 1)[0]
+    assert f"v{APP_VERSION}" in banner
+    assert all(f'href="{target}/"' in banner for target in ("get", "start"))
+    assert len(re.findall(r'src="assets/banner-[^"]+[.]png"', banner)) == 3
     assert keys == NOTES.keys() and all(all(note) for note in NOTES.values())
     assert len({note[0] for note in NOTES.values()}) == len(keys)
     assert Counter(re.findall(r'data-view="([^"]+)"', html)) == Counter(keys)

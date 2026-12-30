@@ -596,12 +596,20 @@ def home(shot, report):
     return f"""
     <section class="hero">
       <div class="wrap">
-        <h1><img src="assets/title.svg" alt="vibeEmu" width="246" height="45"></h1>
-        <p>A <span>Game Boy</span> and <span>Game Boy Color</span> emulator for Windows, macOS, Linux and Android.</p>
-        <div class="actions">
-          <a class="button" href="get/">{icon("save")} Get vibeEmu</a>
-          <a class="button secondary" href="start/">{icon("book")} Getting started</a>
+        <div class="hero-copy">
+          <img class="hero-mark" src="assets/mark.png" alt="" width="128" height="128">
+          <h1>vibeEmu <span>v{APP_VERSION}</span></h1>
+          <p>A <span>Game Boy</span> and <span>Game Boy Color</span> emulator for Windows, macOS, Linux and Android.</p>
+          <div class="actions">
+            <a class="button" href="get/">{icon("save")} Get vibeEmu</a>
+            <a class="button secondary" href="start/">{icon("book")} Getting started</a>
+          </div>
         </div>
+      </div>
+      <div class="hero-scenes" aria-hidden="true">
+        <div><img src="assets/banner-silver.png" width="160" height="144" alt=""></div>
+        <div><img src="assets/banner-wario.png" width="160" height="144" alt=""></div>
+        <div><img src="assets/banner-tetris.png" width="320" height="144" alt=""></div>
       </div>
     </section>
     <section class="wrap discover" aria-label="Accuracy and desktop tools">

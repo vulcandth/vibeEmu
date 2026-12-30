@@ -48,9 +48,11 @@ The 404 page uses the production project prefix `/vibeEmu/`.
   add a joint caption for each pair of adjacent windows that should share
   a slide on wide displays. Super Game Boy borders appear individually
   in Play so the whole 512 × 496 window fits.
-- Edit the tour and site copy in `tools/pages.py`, the shared layout in
-  `tools/build.py` and the pixel art in `tools/illustration.py`. CSS and
-  JavaScript live directly in `docs/assets`. Remove unused images when
+- Edit the tour and site copy in `tools/pages.py` and the shared layout in
+  `tools/build.py`. The homepage banner uses the same `APP_VERSION` as the
+  downloads. Keep its frames at native resolution in `docs/assets/banner-*.png`.
+  Adjust the crops in `docs/assets/site.css` for both wide and narrow screens.
+  CSS and JavaScript live directly in `docs/assets`. Remove unused images when
   replacing a gallery item. The checker flags orphaned files.
 - The Accuracy page reads the ROM section of `TEST_STATUS.md`, verifies
   the counts against the case results and excludes other test categories.
@@ -71,8 +73,12 @@ The 404 page uses the production project prefix `/vibeEmu/`.
 ## Credits
 
 The site code, Cloudrise sprites and demo are under the project’s
-[MIT license](LICENSE). The opening illustration uses the balloon and gulls
-from `examples/cloudrise/balloon.asm`. The screenshots come from the
+[MIT license](LICENSE). The banner uses frames captured in vibeEmu v1.0.0
+from Pokémon Silver, Wario Land 3 and Tetris. The respective owners retain
+rights to the games and their artwork. The Silver replay uses inputs from
+[CasualPokePlayer and EZGames69](https://tasvideos.org/6793S).
+The Wario Land 3 replay uses inputs from [k80may](https://tasvideos.org/9402S).
+The gallery screenshots come from the
 [emulator’s review suite](https://github.com/vulcandth/vibeEmu/tree/main/docs/screenshots).
 
 The [original hardware photograph](https://commons.wikimedia.org/wiki/File:Pokemon_Crystal_Mobile_System_GB.webp)

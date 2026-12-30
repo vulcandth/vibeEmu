@@ -8,7 +8,6 @@ import struct
 
 import markdown
 import accuracy
-import illustration
 import manual
 from pages import BUILD, HARDWARE, PHOTO_CREDIT, REPO, WEB, about, arrow, get, home, icon, rom_hacking, social
 
@@ -310,7 +309,6 @@ def page(slug, name, description, content):
 
 
 def build(repo):
-    illustration.build(repo, OUT / "assets")
     copy(repo / "gfx/app_icons/png/128x128.png", "assets/mark.png")
     copy(repo / "gfx/app_icons/png/32x32.png", "assets/favicon.png")
     copy(repo / "LICENSE", "cloudrise/LICENSE.txt")
