@@ -7,6 +7,7 @@ from pathlib import Path
 import shutil
 import subprocess
 import sys
+import tomllib
 
 ROOT = Path(__file__).resolve().parents[1]
 CRATE = ROOT / "crates/vibe-emu-libretro"
@@ -63,6 +64,10 @@ def check(path, info_text):
         raise RuntimeError("Unexpected API version")
     info = Info()
     core.retro_get_system_info(c.byref(info))
+    with (CRATE / "Cargo.toml").open("rb") as manifest:
+        expected = tomllib.load(manifest)["package"]["version"]
+    if info.version != expected.encode():
+        raise RuntimeError(f"Expected libretro version {expected}, got {info.version!r}")
     if (info.fullpath or info.name != b"vibeEmu" or
             f'supported_extensions = "{info.extensions.decode()}"' not in info_text):
         raise RuntimeError("The info file and core disagree")

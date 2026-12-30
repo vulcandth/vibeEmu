@@ -9685,7 +9685,7 @@ SOFTWARE.
 
 ### MIT License
 
-- [vibe-emu-achievements 0.0.1](https://github.com/vulcandth/vibeEmu)
+- [vibe-emu-achievements 1.0.0](https://github.com/vulcandth/vibeEmu)
 
 ```text
 MIT License
@@ -9933,11 +9933,11 @@ SOFTWARE.
 
 ### MIT License
 
-- [vibe-emu-core 0.1.1](https://github.com/vulcandth/vibeEmu)
-- [vibe-emu-frontend 0.0.1](https://github.com/vulcandth/vibeEmu)
-- [vibe-emu-mobile 0.0.1](https://github.com/vulcandth/vibeEmu)
-- [vibe-emu-mobile-sys 0.0.1](https://github.com/vulcandth/vibeEmu)
-- [vibe-emu-ui 0.0.1](https://github.com/vulcandth/vibeEmu)
+- [vibe-emu-core 1.0.0](https://github.com/vulcandth/vibeEmu)
+- [vibe-emu-frontend 1.0.0](https://github.com/vulcandth/vibeEmu)
+- [vibe-emu-mobile 1.0.0](https://github.com/vulcandth/vibeEmu)
+- [vibe-emu-mobile-sys 1.0.0](https://github.com/vulcandth/vibeEmu)
+- [vibe-emu-ui 1.0.0](https://github.com/vulcandth/vibeEmu)
 
 ```text
 MIT License

@@ -87,7 +87,7 @@ The desktop debugger is part of the standalone app.
 
 ## Build from source
 
-From the [vibeEmu repository](https://github.com/vulcandth/vibeEmu), run the following command with Rust and Python 3 installed.
+From the [vibeEmu repository](https://github.com/vulcandth/vibeEmu), run the following command with Rust and Python 3.11 or later installed.
 
 ```sh
 python3 scripts/build_libretro.py

@@ -1,25 +1,32 @@
 from dataclasses import replace
 import unittest
 
-from android_release import APP_ID, CERT, Build, build_id, check_badging, check_signer, identify
+from android_release import APP_ID, CERT, Build, build_id, check_badging, check_signer, identify, previous_player_code
 
 
 class AndroidRelease(unittest.TestCase):
     def test_package_upgrade_and_stable_order(self):
-        old = identify(f"package: name='{APP_ID}' versionCode='5' versionName='0.0.1-preview.5'")
-        preview = build_id("0.0.1", "app-v0.0.1-preview.6", "6", old.code)
-        self.assertEqual(preview, Build("0.0.1-preview.6", 6))
-        stable = build_id("0.0.1", "app-v0.0.1", "7", preview.code)
-        self.assertEqual(stable, Build("0.0.1", 7))
-        for tag, code in [("", "7"), ("core-v0.0.1", "7"), ("app-v0.0.2", "7"),
-                          ("app-v0.0.1", "6"), ("app-v0.0.1", "4"), ("app-v0.0.1", "2100000001"),
-                          ("app-v0.0.1", "07"), ("app-v0.0.1", "7\n")]:
+        preview = identify(f"package: name='{APP_ID}' versionCode='9' versionName='0.0.1-preview.6'")
+        floor = previous_player_code()
+        self.assertGreaterEqual(floor, preview.code)
+        # A stale --previous APK must not weaken the release floor.
+        for old in (0, 5, preview.code):
+            with self.subTest(old=old), self.assertRaises(ValueError):
+                build_id("1.0.0", "app-v1.0.0", str(floor), old)
+        newer = build_id("1.0.0", "app-v1.0.0-preview.1", str(floor + 1))
+        self.assertEqual(newer, Build("1.0.0-preview.1", floor + 1))
+        valid = str(newer.code + 1)
+        stable = build_id("1.0.0", "app-v1.0.0", valid, newer.code)
+        self.assertEqual(stable, Build("1.0.0", newer.code + 1))
+        for tag, code in [("", valid), ("core-v1.0.0", valid), ("app-v1.0.1", valid),
+                          ("app-v1.0.0", str(newer.code)), ("app-v1.0.0", "2100000001"),
+                          ("app-v1.0.0", "0" + valid), ("app-v1.0.0", valid + "\n")]:
             with self.subTest(tag=tag, code=code), self.assertRaises(ValueError):
-                build_id("0.0.1", tag, code, preview.code)
+                build_id("1.0.0", tag, code, newer.code)
 
     def test_ignores_neither_debug_identity_nor_sdk_drift(self):
-        build = Build("0.0.1-preview.6", 6)
-        metadata = (f"package: name='{APP_ID}' versionCode='6' versionName='{build.name}'\n"
+        build = Build("1.0.0", 10)
+        metadata = (f"package: name='{APP_ID}' versionCode='10' versionName='{build.name}'\n"
                     "minSdkVersion:'24'\ntargetSdkVersion:'36'\napplication-label:'vibeEmu'\n")
         check_badging(metadata, build)
         check_badging(metadata.replace("minSdkVersion", "sdkVersion"), build)

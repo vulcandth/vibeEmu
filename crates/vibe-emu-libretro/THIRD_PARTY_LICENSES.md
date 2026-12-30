@@ -809,8 +809,8 @@ limitations under the License.
 <a id="MIT"></a>
 ### MIT License
 
-- [vibe-emu-core 0.1.1](https://github.com/vulcandth/vibeEmu)
-- [vibe-emu-frontend 0.0.1](https://github.com/vulcandth/vibeEmu)
+- [vibe-emu-core 1.0.0](https://github.com/vulcandth/vibeEmu)
+- [vibe-emu-frontend 1.0.0](https://github.com/vulcandth/vibeEmu)
 
 ```text
 MIT License
@@ -839,7 +839,7 @@ SOFTWARE.
 
 ### MIT License
 
-- [vibe-emu-libretro 0.0.1](https://github.com/vulcandth/vibeEmu)
+- [vibe-emu-libretro 1.0.0](https://github.com/vulcandth/vibeEmu)
 
 These packages declare this license in their manifests. The text below is
 the standard SPDX template supplied by cargo-about.

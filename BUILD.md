@@ -150,6 +150,8 @@ certificate to find the installed player. The launcher label is **vibeEmu**.
 
 Use the same app tag as the desktop packages. Choose an integer version code
 above the last distributed APK, including any test builds with this ID.
+Update `vibeEmuPreviousCode` in `android/gradle.properties` after distribution.
+Preview 6 used code 9.
 The release script requires Python 3.11 or newer and Android Build Tools 36.1.0.
 Set `APP_TAG` and `ANDROID_CODE` before you run these commands.
 
@@ -493,19 +495,18 @@ Use the last [published crate](https://crates.io/crates/vibe-emu-core/versions)
 as the starting point for release notes and migration advice. A version that
 only appeared in a development manifest is not a release.
 
-The next core release is `0.1.1`. Its API extends the published `0.1.0` API.
-See [changes since 0.1.0](crates/vibe-emu-core/README.md#changes-since-010).
-Before publication, use a path dependency on `crates/vibe-emu-core` to
-try the new APIs. The desktop and Android apps have separate versions.
+The [1.0.0 changes](crates/vibe-emu-core/README.md#changes-since-010)
+extend the 0.1.0 API. Desktop and Android share the workspace version.
+The Rust library and libretro implementation each have their own version.
 
-Compare the candidate with the published archive. Update the baseline for
-later releases. Under [Cargo’s pre-1.0 conventions](https://doc.rust-lang.org/cargo/reference/semver.html),
-compatible additions can ship in the same `0.1.x` line. A breaking change
-would start a new line such as `0.2.0`.
+Compare the candidate with the published archive. For 1.0.0, force the
+compatibility check even though the major version changes. For later
+releases, replace the baseline and choose the intended
+[compatibility level](https://doc.rust-lang.org/cargo/reference/semver.html).
 
 ```sh
-cargo semver-checks check-release -p vibe-emu-core --baseline-version 0.1.0 --all-features
-cargo semver-checks check-release -p vibe-emu-core --baseline-version 0.1.0 --only-explicit-features
+cargo semver-checks check-release -p vibe-emu-core --baseline-version 0.1.0 --release-type patch --all-features
+cargo semver-checks check-release -p vibe-emu-core --baseline-version 0.1.0 --release-type patch --only-explicit-features
 ```
 
 1. Check out the tested commit on `main` with a clean working tree. Check
@@ -545,7 +546,7 @@ These jobs produce artifacts for review. Publishing a release is a separate step
    `<version>-dev.<run number>`. A tag build uses the checked-out app tag.
 4. For release packages from a branch, enter the intended tag. Use
    `app-vX.Y.Z` or `app-vX.Y.Z-preview.N`. The numeric version must match
-   [the desktop crate](crates/vibe-emu-ui/Cargo.toml). Start preview numbers at 1.
+   [the player version in the workspace](Cargo.toml). Start preview numbers at 1.
 5. Run the workflow. Download the artifacts from the run summary.
 
 [The version script](scripts/desktop_release.py) sets `VIBEEMU_APP_VERSION`

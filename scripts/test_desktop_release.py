@@ -5,7 +5,7 @@ import tomllib
 import unittest
 from unittest.mock import patch
 
-from desktop_release import MANIFEST, main, versions
+from desktop_release import MANIFEST, main, player_version, versions
 
 
 class DesktopVersions(unittest.TestCase):
@@ -29,7 +29,8 @@ class DesktopVersions(unittest.TestCase):
 
     def test_checked_out_tag_and_dispatch_input_must_agree(self):
         with MANIFEST.open("rb") as manifest:
-            base = tomllib.load(manifest)["package"]["version"]
+            self.assertEqual(tomllib.load(manifest)["package"]["version"], {"workspace": True})
+        base = player_version()
         with tempfile.TemporaryDirectory() as directory:
             env = Path(directory) / "env"
             with patch.dict(os.environ, dict(GITHUB_ENV=str(env), GITHUB_RUN_NUMBER="2",

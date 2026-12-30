@@ -60,7 +60,7 @@ For recognition by name, send **RAdmin** a message on RetroAchievements
 with the [project link](https://github.com/vulcandth/vibeEmu) and the
 current `User-Agent`. Request a Casual-only entry.
 
-The header has the form `vibeEmu/0.0.1 (windows) rcheevos/12.5`.
+The header has the form `vibeEmu/1.0.0 (windows) rcheevos/12.5`.
 The operating system field is `windows`, `macos`, `linux` or `android`.
 [The client](src/ffi.rs) uses the packaged player version and the rcheevos
 runtime version. Android supplies its `versionName` from Gradle. Local Cargo

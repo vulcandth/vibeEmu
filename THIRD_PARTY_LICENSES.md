@@ -9800,7 +9800,7 @@ SOFTWARE.
 
 ### MIT License
 
-- [vibe-emu-achievements 0.0.1](https://github.com/vulcandth/vibeEmu)
+- [vibe-emu-achievements 1.0.0](https://github.com/vulcandth/vibeEmu)
 
 ```text
 MIT License
@@ -10048,12 +10048,12 @@ SOFTWARE.
 
 ### MIT License
 
-- [vibe-emu-android 0.0.1](https://github.com/vulcandth/vibeEmu)
-- [vibe-emu-core 0.1.1](https://github.com/vulcandth/vibeEmu)
-- [vibe-emu-frontend 0.0.1](https://github.com/vulcandth/vibeEmu)
-- [vibe-emu-mobile 0.0.1](https://github.com/vulcandth/vibeEmu)
-- [vibe-emu-mobile-sys 0.0.1](https://github.com/vulcandth/vibeEmu)
-- [vibe-emu-ui 0.0.1](https://github.com/vulcandth/vibeEmu)
+- [vibe-emu-android 1.0.0](https://github.com/vulcandth/vibeEmu)
+- [vibe-emu-core 1.0.0](https://github.com/vulcandth/vibeEmu)
+- [vibe-emu-frontend 1.0.0](https://github.com/vulcandth/vibeEmu)
+- [vibe-emu-mobile 1.0.0](https://github.com/vulcandth/vibeEmu)
+- [vibe-emu-mobile-sys 1.0.0](https://github.com/vulcandth/vibeEmu)
+- [vibe-emu-ui 1.0.0](https://github.com/vulcandth/vibeEmu)
 
 ```text
 MIT License
@@ -10082,7 +10082,7 @@ SOFTWARE.
 
 ### MIT License
 
-- [vibe-emu-libretro 0.0.1](https://github.com/vulcandth/vibeEmu)
+- [vibe-emu-libretro 1.0.0](https://github.com/vulcandth/vibeEmu)
 - [block2 0.5.1](https://github.com/madsmtm/objc2)
 - [block2 0.6.2](https://github.com/madsmtm/objc2)
 - [dispatch 0.2.0](http://github.com/SSheldon/rust-dispatch)
