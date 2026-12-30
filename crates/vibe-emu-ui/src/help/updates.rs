@@ -52,7 +52,17 @@ pub(crate) struct Updates {
 
 impl Default for Updates {
     fn default() -> Self {
-        let installed = vibe_emu_frontend::PACKAGED_VERSION
+        Self::for_build(vibe_emu_frontend::PACKAGED_VERSION)
+    }
+}
+
+fn id() -> ViewportId {
+    ViewportId::from_hash_of("updates")
+}
+
+impl Updates {
+    fn for_build(build: Option<&str>) -> Self {
+        let installed = build
             .and_then(|v| Version::parse(v).ok())
             .filter(|v| !v.pre.starts_with("dev."));
         let previews = installed.as_ref().is_none_or(|v| !v.pre.is_empty());
@@ -62,13 +72,7 @@ impl Default for Updates {
             previews,
         }
     }
-}
 
-fn id() -> ViewportId {
-    ViewportId::from_hash_of("updates")
-}
-
-impl Updates {
     pub(crate) fn open(&mut self, ctx: &Context) {
         self.check
             .get_or_insert_with(|| Check::start(ctx, protocol::query));
@@ -112,12 +116,9 @@ impl Updates {
         };
         let mut retry = false;
         let closed = desktop::footer(ui, |ui| {
-            if let Some(v) = latest {
+            if let Some(url) = release_url(self.installed.as_ref(), latest) {
                 if ui.button("View release…").clicked() {
-                    // Link only to a validated version on this project's GitHub page.
-                    ui.ctx().open_url(egui::OpenUrl::new_tab(format!(
-                        "{APP_RELEASES_URL}/tag/app-v{v}"
-                    )));
+                    ui.ctx().open_url(egui::OpenUrl::new_tab(url));
                 }
             } else if matches!(check, Check::Done(_)) {
                 if matches!(check, Check::Done(Err(_))) {
@@ -159,6 +160,13 @@ impl Updates {
     }
 }
 
+// A newer installed preview can be ahead of the latest stable release.
+// Never suggest replacing it with an older build.
+fn release_url(current: Option<&Version>, latest: Option<&Version>) -> Option<String> {
+    let version = latest.filter(|v| current.is_none_or(|installed| installed <= *v))?;
+    Some(format!("{APP_RELEASES_URL}/tag/app-v{version}"))
+}
+
 fn status(current: Option<&Version>, latest: Option<&Version>, previews: bool) -> String {
     match (current, latest) {
         (_, None) if previews => "No build for this platform.".into(),
@@ -190,6 +198,73 @@ mod tests {
         assert_eq!(status(preview, preview, true), "You’re up to date.");
         assert!(status(preview, None, false).contains("No stable"));
         assert!(status(preview, None, true).contains("No build"));
+    }
+
+    #[test]
+    fn preview_to_stable_to_patch_opens_the_matching_release_for_each_target() {
+        use serde_json::json;
+        for (os, arch, file) in [
+            (
+                "windows",
+                "x86_64",
+                "vibeEmu-windows-x86_64-pc-windows-msvc-setup.exe",
+            ),
+            (
+                "windows",
+                "aarch64",
+                "vibeEmu-windows-aarch64-pc-windows-msvc.zip",
+            ),
+            ("macos", "aarch64", "vibeEmu.dmg"),
+            ("macos", "x86_64", "vibeEmu.app.zip"),
+            (
+                "linux",
+                "x86_64",
+                "vibeEmu-linux-x86_64-unknown-linux-gnu.deb",
+            ),
+            (
+                "linux",
+                "aarch64",
+                "vibeEmu-linux-aarch64-unknown-linux-gnu.tar.gz",
+            ),
+        ] {
+            let release = |name: &str, file: &str| {
+                json!({
+                    "tag_name": format!("app-v{name}"), "draft": false,
+                    "prerelease": name.contains('-'),
+                    "assets": [{"name":file,"state":"uploaded","size":123}]
+                })
+            };
+            let parse =
+                |rows| Catalog::parse(&serde_json::to_vec(&rows).unwrap(), os, arch).unwrap();
+            let first = release("1.0.0", file);
+            let stable = parse(json!([first]));
+            let preview = Updates::for_build(Some("0.0.1-preview.6"));
+            assert!(preview.previews);
+            assert_eq!(
+                release_url(preview.installed.as_ref(), stable.latest(preview.previews)).unwrap(),
+                "https://github.com/vulcandth/vibeEmu/releases/tag/app-v1.0.0"
+            );
+            let next = parse(json!([
+                release("1.2.0-preview.1", file),
+                release("1.1.0", "vibeEmu-android.apk"),
+                first,
+                release("1.0.1", file),
+            ]));
+            let installed = Updates::for_build(Some("1.0.0"));
+            assert!(!installed.previews);
+            let latest = next.latest(installed.previews);
+            assert_eq!(
+                status(installed.installed.as_ref(), latest, false),
+                "vibeEmu 1.0.1 is available"
+            );
+            assert_eq!(
+                release_url(installed.installed.as_ref(), latest).unwrap(),
+                "https://github.com/vulcandth/vibeEmu/releases/tag/app-v1.0.1"
+            );
+            assert_eq!(next.latest(true).unwrap().to_string(), "1.2.0-preview.1");
+            assert_eq!(status(latest, latest, false), "You’re up to date.");
+            assert_eq!(release_url(latest, stable.latest(false)), None);
+        }
     }
 
     #[test]
