@@ -91,7 +91,23 @@ jobs:
           package="./dist/vibeEmu-linux-${{ matrix.target }}.deb"
           dpkg-deb --info "$package"
           test "$(dpkg-deb -f "$package" Version)" = "$VIBEEMU_DEB_VERSION"
+          # Test an upgrade as well as a clean install on the disposable runner.
+          file=$(basename "$package")
+          case "$(dpkg --print-architecture)" in
+            amd64) digest=1fb4157ce0f7d71195785b33983f3cbce63f28f3660675edbaf47911290fcad1 ;;
+            arm64) digest=b613ee89bef55058f78da99612d1aa221bd319bdd3d9e43c995ed279b4bf3aa8 ;;
+            *) exit 1 ;;
+          esac
+          curl --fail --location --retry 3 "https://github.com/vulcandth/vibeEmu/releases/download/app-v0.0.1-preview.6/$file" -o previous.deb
+          echo "$digest  previous.deb" | sha256sum --check
+          dpkg --compare-versions "$VIBEEMU_DEB_VERSION" gt "$(dpkg-deb -f previous.deb Version)"
+          sudo apt-get install -y ./previous.deb
+          mkdir -p "$HOME/.config/vibeemu"
+          echo 'pinned_roms = ["Cloudrise.gb"]' > "$HOME/.config/vibeemu/ui.toml"
+          sha256sum "$HOME/.config/vibeemu/ui.toml" > "$RUNNER_TEMP/settings.sha256"
           sudo apt-get install -y "$package"
+          sha256sum --check "$RUNNER_TEMP/settings.sha256"
+          vibeEmu examples/cloudrise/Cloudrise.gb --headless --frames 240
           cmp "dist/linux/${{ matrix.target }}/vibeEmu" /usr/bin/vibeEmu
           test "$(vibeEmu --version)" = "vibeEmu $VIBEEMU_APP_VERSION"
           desktop-file-validate /usr/share/applications/com.vibeemu.vibeemu.desktop
@@ -99,8 +115,19 @@ jobs:
           test -s /usr/share/doc/vibeemu/copyright
           test -s /usr/share/doc/vibeemu/THIRD_PARTY_LICENSES.md
           sudo apt-get purge -y vibeemu
+          sha256sum --check "$RUNNER_TEMP/settings.sha256"
           test ! -e /usr/bin/vibeEmu
           test ! -e /usr/share/applications/com.vibeemu.vibeemu.desktop
+
+      - name: Package the RetroArch core
+        run: |
+          cargo build --locked --release -p vibe-emu-libretro --target ${{ matrix.target }}
+          python scripts/build_libretro.py --package target/${{ matrix.target }}/release/libvibeemu_libretro.so dist/vibeEmu-libretro-linux-${{ matrix.target }}.zip
+      - name: Test the packaged RetroArch core
+        shell: bash
+        run: |
+          python -m zipfile -e dist/vibeEmu-libretro-linux-${{ matrix.target }}.zip target/test-core
+          python scripts/build_libretro.py --check target/test-core
 
       - name: Upload artifact
         uses: actions/upload-artifact@v4
@@ -109,5 +136,6 @@ jobs:
           path: |
             dist/vibeEmu-linux-${{ matrix.target }}.tar.gz
             dist/vibeEmu-linux-${{ matrix.target }}.deb
+            dist/vibeEmu-libretro-linux-${{ matrix.target }}.zip
           if-no-files-found: error
           retention-days: 30

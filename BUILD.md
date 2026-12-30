@@ -202,7 +202,7 @@ instrumentation tests for examples.
 ### RetroArch core
 
 Run `python3 scripts/build_libretro.py` or `py -3 scripts/build_libretro.py`
-on Windows. Use Python and Rust for the same architecture as RetroArch.
+on Windows. Use Python 3.11 or later and Rust for the same architecture as RetroArch.
 This builds a native release library with the Rust toolchain and no
 desktop windowing or Android dependencies. The script loads the library,
 checks all 25 libretro symbols, runs the demo ROM and restores a save state.
@@ -211,6 +211,24 @@ Copy the library and its `.info` file from `target/libretro/` as shown
 in [vibeEmu for RetroArch](docs/LIBRETRO.md). Keep the license files
 with the library when you distribute it. CI also produces a separate
 `libretro-*` artifact on each desktop runner.
+
+The release workflows put the library, its `.info` file, licenses, the
+installation guide and Cloudrise in a separate ZIP for each desktop
+target and for Android ARM64. The macOS library includes both CPU
+architectures. The desktop runners load the packaged library on each
+supported processor. To repeat that check, extract your own ZIP and run
+`python3 scripts/build_libretro.py --check <extracted-directory>`.
+
+For Android, set `ANDROID_NDK_HOME` to the NDK in the Android build
+instructions. Install `cargo-ndk` and the `aarch64-linux-android` Rust
+target, then run these commands from the repository root.
+
+```sh
+cargo ndk -t arm64-v8a --platform 24 -o target/retroarch build --release --locked -p vibe-emu-libretro
+python3 scripts/build_libretro.py --android --package target/retroarch/arm64-v8a/libvibeemu_libretro.so target/vibeEmu-libretro-android-arm64-v8a.zip
+```
+
+[Install and test the Android library](docs/LIBRETRO.md#android) in RetroArch.
 
 ### Building Individual Crates
 

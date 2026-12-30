@@ -6,7 +6,12 @@ The library contains the startup firmware.
 
 ## Install
 
-Use a build for the same operating system and processor as RetroArch.
+Download the [RetroArch core](https://vulcandth.github.io/vibeEmu/get/#retroarch)
+for the operating system and processor that RetroArch uses.
+Extract the ZIP. It includes the library, a core information file and the
+Cloudrise demo ROM. Keep the files together until installation is complete.
+
+### Desktop
 
 1. In RetroArch, open **Settings → Directory**.
 2. Note the paths for **Cores** and **Core Info**.
@@ -25,6 +30,31 @@ Use a build for the same operating system and processor as RetroArch.
 
 If RetroArch shows only a filename, check the **Core Info** directory.
 See [Installing cores](https://docs.libretro.com/guides/download-cores/) for other installation methods.
+
+### Android
+
+Use the ARM64 build with a 64-bit installation of RetroArch.
+
+1. Copy `vibeemu_libretro_android.so` and `Cloudrise.gb` to the folder
+   in **Settings → Directory → Downloads**.
+2. Close any open game. Select **Unload Core** if it appears.
+3. Select **Load Core → Install or Restore a Core** and choose the `.so` file.
+4. In **Load Content → File Browser**, turn off **Always Suggest Cores**.
+5. Select **Load Core** and choose the installed vibeEmu library.
+6. Select **Load Content → Downloads → Cloudrise.gb**.
+   Check that the Quick Menu shows **vibeEmu**.
+
+If the file is hidden, turn off **Filter Unknown Extensions** in the file
+browser. If another core starts, use **Load Content** instead of History
+or a playlist. These can remember the previous core.
+
+RetroArch can store **Core Info** in a private Android folder. You can use
+the steps above without changing that folder. To list vibeEmu alongside
+other Game Boy cores, copy `vibeemu_libretro.info` to **Core Info**.
+If you need a writable folder, record the old path first. Select a new
+folder under **Settings → Directory → Core Info**. Run **Online Updater →
+Update Core Info Files** to restore the other entries. Quit RetroArch,
+copy the vibeEmu file and start RetroArch again.
 
 ## Controls
 

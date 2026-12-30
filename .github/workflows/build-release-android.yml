@@ -29,6 +29,8 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - uses: ./.github/actions/android
+      - name: Check release metadata and archive rules
+        run: python3 -m unittest discover -s scripts -p 'test*release.py'
       - name: Verify the app version and build an unsigned player
         env:
           APP_TAG: ${{ inputs.app_tag }}
@@ -39,5 +41,16 @@ jobs:
         with:
           name: vibeEmu-android-unsigned
           path: android/app/build/outputs/apk/release/app-release-unsigned.apk
+          if-no-files-found: error
+          retention-days: 7
+      - name: Package the Android ARM64 RetroArch core
+        run: |
+          export ANDROID_NDK_HOME="$ANDROID_SDK_ROOT/ndk/29.0.14206865"
+          cargo ndk -t arm64-v8a --platform 24 -o target/retroarch build --release --locked -p vibe-emu-libretro
+          python3 scripts/build_libretro.py --android --package target/retroarch/arm64-v8a/libvibeemu_libretro.so dist/vibeEmu-libretro-android-arm64-v8a.zip
+      - uses: actions/upload-artifact@v4
+        with:
+          name: vibeEmu-libretro-android
+          path: dist/vibeEmu-libretro-android-arm64-v8a.zip
           if-no-files-found: error
           retention-days: 7

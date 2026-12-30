@@ -65,6 +65,12 @@ jobs:
         shell: pwsh
         run: ./packaging/windows/build-setup.ps1 -Target ${{ matrix.target }}
 
+      - name: Package the RetroArch core
+        shell: bash
+        run: |
+          cargo build --locked --release -p vibe-emu-libretro --target ${{ matrix.target }}
+          python scripts/build_libretro.py --package target/${{ matrix.target }}/release/vibeemu_libretro.dll dist/vibeEmu-libretro-windows-${{ matrix.target }}.zip
+
       - name: Upload artifact
         uses: actions/upload-artifact@v4
         with:
@@ -72,6 +78,7 @@ jobs:
           path: |
             dist/vibeEmu-windows-${{ matrix.target }}.zip
             dist/vibeEmu-windows-${{ matrix.target }}-setup.exe
+            dist/vibeEmu-libretro-windows-${{ matrix.target }}.zip
           if-no-files-found: error
           retention-days: 30
 
@@ -94,6 +101,15 @@ jobs:
         with:
           name: vibeEmu-windows-${{ matrix.target }}
           path: dist
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+          architecture: ${{ runner.arch == 'ARM64' && 'arm64' || 'x64' }}
+      - name: Test the packaged RetroArch core
+        shell: bash
+        run: |
+          python -m zipfile -e dist/vibeEmu-libretro-windows-${{ matrix.target }}.zip target/test-core
+          python scripts/build_libretro.py --check target/test-core
       - name: Check install, reinstall and uninstall
         shell: pwsh
         run: ./packaging/windows/check-install.ps1 -Target ${{ matrix.target }}

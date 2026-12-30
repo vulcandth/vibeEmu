@@ -141,6 +141,17 @@ jobs:
       - name: Create and verify disk image
         run: bash packaging/macos/build-dmg.sh
 
+      - name: Package the universal RetroArch core
+        run: |
+          for arch in x86_64 aarch64; do
+            cargo build --locked --release -p vibe-emu-libretro --target "$arch-apple-darwin"
+          done
+          lipo -create target/{x86_64,aarch64}-apple-darwin/release/libvibeemu_libretro.dylib -output target/vibeemu_libretro.dylib
+          lipo target/vibeemu_libretro.dylib -verify_arch x86_64 arm64
+          codesign --force --sign - --timestamp=none target/vibeemu_libretro.dylib
+          codesign --verify --strict target/vibeemu_libretro.dylib
+          python scripts/build_libretro.py --package target/vibeemu_libretro.dylib dist/macos/vibeEmu-libretro-macos-universal.zip
+
       - name: Upload artifact
         uses: actions/upload-artifact@v4
         with:
@@ -148,6 +159,7 @@ jobs:
           path: |
             dist/macos/vibeEmu.app.zip
             dist/macos/vibeEmu.dmg
+            dist/macos/vibeEmu-libretro-macos-universal.zip
           if-no-files-found: error
           retention-days: 30
 
@@ -170,6 +182,15 @@ jobs:
         with:
           name: vibeEmu-macos-universal
           path: dist
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+          architecture: ${{ runner.arch == 'ARM64' && 'arm64' || 'x64' }}
+      - name: Test the packaged RetroArch core
+        shell: bash
+        run: |
+          python -m zipfile -e dist/vibeEmu-libretro-macos-universal.zip target/test-core
+          python scripts/build_libretro.py --check target/test-core
       - name: Launch the packaged player on the runner's native architecture
         run: |
           test "$(uname -m)" = "${{ matrix.arch }}"
