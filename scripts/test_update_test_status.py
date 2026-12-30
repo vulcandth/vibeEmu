@@ -1,10 +1,19 @@
 import unittest
 from unittest.mock import patch
 
-from update_test_status import categorize_tests, collect_test_results, main, render_markdown
+from update_test_status import categorize_tests, collect_test_results, format_pass_rate, main, render_markdown
 
 
 class TestStatusIdentityTests(unittest.TestCase):
+    def test_rounding_preserves_partial_results(self):
+        for passed, total, expected in [
+            (0, 0, "0.0%"), (0, 1, "0.0%"), (1, 1, "100.0%"),
+            (7176, 7180, "99.9%"), (8364, 8368, "99.95%"),
+            (1, 100_000, "0.001%"), (99_999, 100_000, "99.999%"),
+        ]:
+            with self.subTest(passed=passed, total=total):
+                self.assertEqual(format_pass_rate(passed, total), expected)
+
     def test_shared_rom_names_remain_in_both_suites(self):
         results = collect_test_results([
             "Running tests/rom_catalog.rs (target/release/deps/rom_catalog-abcd)",
