@@ -539,14 +539,15 @@ cargo semver-checks check-release -p vibe-emu-core --baseline-version 0.1.0 --re
    `cargo test --locked --doc` and `cargo test --locked --release --test roms --test rom_catalog`.
    This checks the unoptimized build and catches missing files that a local
    ROM cache or the workspace's development profile can hide.
-3. Once approved for publication, create and verify a signed, annotated Git
-   tag named `core-v<version>` for the new version in the core manifest.
-   Use `git tag -s` and `git verify-tag`. Confirm the tag points at the
-   tested commit.
+3. Once approved for publication, create an annotated Git tag named
+   `core-v<version>` for the version in the core manifest. If you have a
+   project signing key, use `git tag -s` and `git verify-tag`. The 1.0.0
+   release uses unsigned annotated tags (`git tag -a`). Check that
+   `git rev-parse 'core-v<version>^{commit}'` gives the tested commit.
 4. From that same commit, use an authorized crates.io account to run
    `cargo publish --locked -p vibe-emu-core`. Check that crates.io lists the
    version, then push that tag with `git push origin refs/tags/core-v<version>`.
-   Check the signature on GitHub and the API docs on docs.rs.
+   Verify the tag target on GitHub and the API documentation on docs.rs.
 
 ## Manual Release Binary Workflows (GitHub Actions)
 
@@ -581,6 +582,20 @@ release data.
 ```sh
 cargo test --locked -p vibe-emu-ui --bin vibe-emu-ui public_desktop_feed -- --ignored --nocapture
 ```
+
+### Updating an installed player
+
+For each patch, increase the workspace player version and update the lockfile.
+For example, a 1.0.1 update uses `app-v1.0.1`. Leave the Rust library and
+libretro versions unchanged unless you are also releasing those components.
+Test the installers and the [Android upgrade](#check-an-android-upgrade)
+against the last distributed packages. Keep a copy of the previous signed APK.
+
+Create a draft release. Upload the installers, portable archives, APK,
+RetroArch packages and `SHA256SUMS.txt`. Compare each upload with its local
+digest before you publish. Mark a stable release as **Latest**. Open
+**Check for Updates** in the previous release and confirm that **View release**
+opens the new tag. The player never installs a package in the background.
 
 ### Output Artifacts and Paths
 

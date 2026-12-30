@@ -883,7 +883,7 @@ fn update_check_filters_previews_locally_and_links_only_to_the_project_tag() {
     let mut screen = Desktop::new();
     screen.view = View::Updates;
     screen.size = vec2(336.0, 158.0);
-    screen.app.updates = help::Updates::sample();
+    screen.app.updates = help::Updates::sample(None, None, Some("0.0.1-preview.2"));
     screen.settle();
     screen.single_line("Latest release  ·  0.0.1-preview.2");
     screen.single_line("View release…");
@@ -892,19 +892,44 @@ fn update_check_filters_previews_locally_and_links_only_to_the_project_tag() {
     screen.single_line("No stable release for this platform.");
     screen.single_line("All releases");
     screen.click("Include preview builds");
+    check_release_link(&mut screen, "0.0.1-preview.2");
+}
+
+#[test]
+fn stable_player_opens_the_patch_page_and_only_offers_previews_on_request() {
+    let mut screen = Desktop::new();
+    screen.view = View::Updates;
+    screen.size = vec2(336.0, 158.0);
+    screen.app.updates =
+        help::Updates::sample(Some("1.0.0"), Some("1.0.1"), Some("1.1.0-preview.2"));
+    screen.settle();
+    screen.single_line("vibeEmu 1.0.1 is available");
+    check_release_link(&mut screen, "1.0.1");
+    screen.click("Include preview builds");
+    screen.single_line("vibeEmu 1.1.0-preview.2 is available");
+    check_release_link(&mut screen, "1.1.0-preview.2");
+    screen.click("Include preview builds");
+    screen.single_line("vibeEmu 1.0.1 is available");
+    check_release_link(&mut screen, "1.0.1");
+}
+
+fn check_release_link(screen: &mut Desktop, version: &str) {
     screen.click("View release…");
+    // Each frame appends commands until the host consumes them.
     let urls = screen
         .output
         .platform_output
         .commands
-        .iter()
+        .drain(..)
         .filter_map(|command| match command {
-            egui::OutputCommand::OpenUrl(url) => Some(url.url.as_str()),
+            egui::OutputCommand::OpenUrl(url) => Some(url.url),
             _ => None,
         })
         .collect::<Vec<_>>();
     assert_eq!(
         urls,
-        ["https://github.com/vulcandth/vibeEmu/releases/tag/app-v0.0.1-preview.2"]
+        [format!(
+            "https://github.com/vulcandth/vibeEmu/releases/tag/app-v{version}"
+        )]
     );
 }

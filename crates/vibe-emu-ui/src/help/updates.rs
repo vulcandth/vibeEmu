@@ -94,15 +94,15 @@ impl Updates {
     }
 
     #[cfg(test)]
-    pub(crate) fn sample() -> Self {
+    pub(crate) fn sample(build: Option<&str>, stable: Option<&str>, preview: Option<&str>) -> Self {
+        let parse = |v: &str| Version::parse(v).unwrap();
         let list = Catalog {
-            stable: None,
-            preview: Some(Version::parse("0.0.1-preview.2").unwrap()),
+            stable: stable.map(parse),
+            preview: preview.map(parse),
         };
         Self {
             check: Some(Check::Done(Ok(list))),
-            installed: None,
-            previews: true,
+            ..Self::for_build(build)
         }
     }
 

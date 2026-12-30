@@ -213,7 +213,7 @@ for the network settings and Android controls.
 
 ![Options if the in-game save cannot be written on close](save-error-compact.png)
 
-![Manual update check on a development build](updates.png)
+![Manual update check on the current stable build](updates.png)
 
 ![Searching the offline guide for a routine timing example](help-search.png)
 
