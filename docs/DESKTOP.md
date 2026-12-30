@@ -96,6 +96,11 @@ in **Settings → General**. Hold Space to use it and release to restore
 the normal speed. The FPS counter measures emulated frames, including
 frames between screen updates.
 
+To keep playing while you use another window, leave **Settings → General →
+Pause when switching to another app** off. Turn it on to pause when you
+leave vibeEmu. Switching to a detached debugger window does not trigger
+automatic pause. A manual pause stays in effect when you return.
+
 [Settings → Audio](screenshots/audio-settings.png) has three **Fast-forward**
 options for speeds above 100%, including **Unlimited**. The default,
 **Keep pitch**, shortens the audio while keeping notes near their

@@ -76,6 +76,30 @@ no battery file. It supplies no game input. A ROM that triggers a break
 cannot complete the all-exceptions case. Unset the variable for Cloudrise
 and the full desktop comparison.
 
+### Check playback when another window has focus
+
+Run this separately from throughput tests. Use two visible, non-overlapping
+windows. Leave **Settings → General → Pause when switching to another app**
+off, enable audio and set normal speed to 100%. Use the same ROM, model,
+scene and output device in both builds.
+
+1. Play for 30 seconds with the game focused. Click the other window, wait
+   30 seconds, then return to the game. Record FPS, visible stutter and
+   sound dropouts separately for each interval.
+2. Repeat with the workload that exposed the problem. Record CPU load and
+   alternate the order of the builds. Keep the emulator at its default
+   process priority. A headless core benchmark cannot measure these stalls.
+3. Turn on **Pause when switching to another app** and repeat. The game
+   should pause and resume. Pause manually and switch windows again. The
+   game should stay paused.
+
+On Windows, the following tests check the priority changes without
+requiring a sound device or a particular frame rate.
+
+```sh
+cargo test --locked -p vibe-emu-ui --bin vibe-emu-ui playback_priority
+```
+
 ## Build comparable binaries
 
 Use Python 3.12+ and the same Rust compiler for both builds. Commands below

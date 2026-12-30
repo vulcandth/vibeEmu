@@ -6,6 +6,43 @@ cover Windows and Linux on x86-64. **Console speed is unverified.**
 For the Windows player, frame counter and input measurements, see
 [desktop playback](screenshots/#measure-desktop-playback).
 
+## Background playback on Windows
+
+On a busy PC, a visible game can miss both its frame deadline and the next
+audio callback when another application has focus. The FPS counter counts
+emulated frames. The window may show fewer distinct pictures.
+
+We ran Cloudrise at 100% on a Core i5-9600K under CPU load. In the
+[interleaved measurements](benchmarks/2026-12-29-windows-playback.json),
+each row shows the range across runs. The audio column is the share of
+requested stereo sample frames that were missing from the queue, pooled
+across each set of runs.
+
+| Threads one step above normal | Runs | Emulated FPS | Fresh pictures/s | Missing audio |
+| --- | ---: | ---: | ---: | ---: |
+| None | 5 | 50.46–58.62 | 23.78–33.22 | 13.34% |
+| Emulation | 2 | 59.72–59.81 | 25.88–40.71 | 0% |
+| Emulation and audio | 2 | 59.62–59.73 | 32.69–40.64 | 0% |
+| Emulation and window | 3 | 59.75 | 59.00–59.12 | 0% |
+| Emulation, audio and window | 5 | 59.75–59.83 | 58.49–59.25 | 0.03% |
+
+An empty queue and a late callback are separate problems. With only the
+worker and window raised, the queue had enough samples, but two audio
+callbacks were more than 20 ms apart. The longest gap was 43.49 ms.
+With all three threads raised, the longest gap was 12.75 ms.
+
+The offscreen test used the desktop worker, an unfocused egui player
+sampled at 60 Hz and the system's 48 kHz WASAPI output. It silenced the
+output after the callback consumed the game audio. These are scheduling
+measurements under variable load in an instrumented test build. They
+exclude GPU presentation and physical display latency.
+
+The worker returns to its normal priority when paused, suspended,
+stepping a frame or running above 100%. The window uses the higher
+priority only for unfocused, non-minimized playback at 100% or below.
+The audio callback follows audible output. The program leaves process
+priority, CPU affinity, timer resolution and the audio buffer size alone.
+
 ## Debugger exceptions during playback
 
 Previously, selecting even one exception made the core advance each CPU

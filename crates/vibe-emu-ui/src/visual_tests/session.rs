@@ -253,6 +253,53 @@ fn a_delayed_link_reply_limits_fast_forward_without_blocking_worker_commands() {
     assert_eq!(frame(), first + 1);
 }
 
+#[cfg(windows)]
+#[test]
+fn playback_priority_tracks_pause_suspension_and_speed() {
+    use std::os::windows::io::AsRawHandle;
+    use windows_sys::Win32::System::Threading::{
+        GetThreadPriority, THREAD_PRIORITY_ABOVE_NORMAL, THREAD_PRIORITY_NORMAL,
+    };
+    let mut s = Desktop::new();
+    let worker = s.spawn_worker();
+    let wait_for = |expected| {
+        let limit = Instant::now() + Duration::from_secs(5);
+        loop {
+            // SAFETY: the join handle owns the thread handle until we join below.
+            let actual = unsafe { GetThreadPriority(worker.as_raw_handle()) };
+            if actual == expected {
+                break;
+            }
+            assert!(Instant::now() < limit, "expected {expected}, got {actual}");
+            thread::sleep(Duration::from_millis(2));
+        }
+    };
+    wait_for(THREAD_PRIORITY_ABOVE_NORMAL);
+    for (command, expected) in [
+        (EmuCommand::Suspend(true), THREAD_PRIORITY_NORMAL),
+        (EmuCommand::Suspend(false), THREAD_PRIORITY_ABOVE_NORMAL),
+        (EmuCommand::SetPaused(true), THREAD_PRIORITY_NORMAL),
+        (EmuCommand::SetPaused(false), THREAD_PRIORITY_ABOVE_NORMAL),
+        (
+            EmuCommand::SetSpeed(Speed::Percent(200)),
+            THREAD_PRIORITY_NORMAL,
+        ),
+        (
+            EmuCommand::SetSpeed(Speed::Percent(100)),
+            THREAD_PRIORITY_ABOVE_NORMAL,
+        ),
+        (
+            EmuCommand::SetSpeed(Speed::Unlimited),
+            THREAD_PRIORITY_NORMAL,
+        ),
+    ] {
+        s.app.emu_tx.send(command).unwrap();
+        wait_for(expected);
+    }
+    s.app.emu_tx.send(EmuCommand::Shutdown).unwrap();
+    worker.join().unwrap();
+}
+
 #[test]
 fn two_overlapping_suspensions_only_release_the_worker_once() {
     for partner_first in [true, false] {
