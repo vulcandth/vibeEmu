@@ -66,13 +66,6 @@ class ModuleSummary:
     def other(self) -> int:
         return self.counts.get("other", 0)
 
-    @property
-    def pass_percentage(self) -> float:
-        total = self.total
-        if total == 0:
-            return 0.0
-        return (self.passed / total) * 100.0
-
 
 @dataclass
 class CategorySummary:
@@ -94,13 +87,15 @@ class CategorySummary:
     def total(self) -> int:
         return sum(module.total for module in self.modules.values())
 
-    @property
-    def pass_percentage(self) -> float:
-        total = self.total
-        if total == 0:
-            return 0.0
-        passed = sum(module.passed for module in self.modules.values())
-        return (passed / total) * 100.0
+
+def format_pass_rate(passed: int, total: int) -> str:
+    rate = passed / total if total else 0.0
+    text = f"{rate:.1%}"
+    if 0 < passed < total and text in ("0.0%", "100.0%"):
+        # A single result changes the percentage by 100 / total.
+        digits = len(str(total - 1)) - 2
+        return f"{rate:.{digits}%}"
+    return text
 
 
 # Cargo prints these headers before each test binary, including on Windows.
@@ -206,15 +201,11 @@ def build_summary_table(categories: Dict[str, CategorySummary]) -> str:
             str(counts.get("ignored", 0)),
             str(counts.get("measured", 0)),
             str(total),
-            f"{category.pass_percentage:.1f}%",
+            format_pass_rate(counts["passed"], total),
         ]
         lines.append("| " + " | ".join(row) + " |")
 
     overall_total = sum(overall_counts.values())
-    if overall_total:
-        overall_pass_pct = (overall_counts.get("passed", 0) / overall_total) * 100.0
-    else:
-        overall_pass_pct = 0.0
     overall_row = [
         "**Overall**",
         str(overall_counts.get("passed", 0)),
@@ -222,7 +213,7 @@ def build_summary_table(categories: Dict[str, CategorySummary]) -> str:
         str(overall_counts.get("ignored", 0)),
         str(overall_counts.get("measured", 0)),
         str(overall_total),
-        f"{overall_pass_pct:.1f}%",
+        format_pass_rate(overall_counts["passed"], overall_total),
     ]
     lines.append("| " + " | ".join(overall_row) + " |")
     return "\n".join(lines)
@@ -242,7 +233,8 @@ def rom_skip_reasons() -> Dict[str, str]:
 
 
 def format_module_section(module: ModuleSummary, comments: Dict[str, str]) -> str:
-    heading = f"#### {module.name} ({module.passed}/{module.total} passing, {module.pass_percentage:.1f}%)"
+    rate = format_pass_rate(module.passed, module.total)
+    heading = f"#### {module.name} ({module.passed}/{module.total} passing, {rate})"
     lines = [heading, "", "| Test | Result | Comments |", "| --- | --- | --- |"]
     for test_name, status_key in sorted(module.tests, key=lambda item: (STATUS_ORDER.get(item[1], 99), item[0])):
         display = STATUS_DISPLAY.get(status_key, STATUS_DISPLAY["other"])

@@ -151,7 +151,7 @@ certificate to find the installed player. The launcher label is **vibeEmu**.
 Use the same app tag as the desktop packages. Choose an integer version code
 above the last distributed APK, including any test builds with this ID.
 Update `vibeEmuPreviousCode` in `android/gradle.properties` after distribution.
-Preview 6 used code 9.
+Preview 6 used code 9. Version 1.0.0 used code 10.
 The release script requires Python 3.11 or newer and Android Build Tools 36.1.0.
 Set `APP_TAG` and `ANDROID_CODE` before you run these commands.
 
