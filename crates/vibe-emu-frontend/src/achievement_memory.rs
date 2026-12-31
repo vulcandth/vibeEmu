@@ -4,7 +4,7 @@
 //! [rcheevos console definitions](https://github.com/RetroAchievements/rcheevos/blob/v12.5.0/src/rcheevos/consoleinfo.c).
 //! In particular, $D000 always reads WRAM bank 1, even when the CPU has
 //! switched in another bank. Reads never change the cartridge or bus state.
-use vibe_emu_core::{GameBoy, debug::Region, gameboy::BankMatch};
+use vibe_emu_core::{GameBoy, cartridge::MapperKind, debug::Region, gameboy::BankMatch};
 
 /// First of six additional 4 KiB WRAM banks on color hardware.
 pub const EXTRA_WORK: usize = 0x10000;
@@ -21,9 +21,34 @@ pub fn read(gb: &GameBoy, mut address: usize, mut output: &mut [u8]) -> usize {
     let before = output.len();
     let view = gb.inspect();
     while !output.is_empty() && address < END {
+        let mut limit = output.len();
         let (region, offset) = match address {
             0..=0x7fff => match view.rom_mapping(address as u16) {
-                Some(BankMatch::Rom(bank)) => (Region::Rom(bank), address & 0x3fff),
+                Some(BankMatch::Rom(bank)) => {
+                    // Region::Rom always exposes physical 16 KiB chunks, even
+                    // when two smaller windows map unrelated halves of them.
+                    let size = gb
+                        .cartridge()
+                        .unwrap()
+                        .mapper_kind()
+                        .rom_bank_size(address as u16);
+                    let offset = address % size;
+                    let physical = usize::from(bank) * size + offset;
+                    limit = limit.min(size - offset);
+                    (Region::Rom((physical / 0x4000) as u16), physical & 0x3fff)
+                }
+                None if address >= 0x4000
+                    && gb
+                        .cartridge()
+                        .is_some_and(|c| c.mapper_kind() == MapperKind::Mbc6) =>
+                {
+                    // A flash page can also expose the status and ID registers.
+                    let n = output.len().min(0x2000 - address % 0x2000);
+                    view.read(address as u16, &mut output[..n]);
+                    output = &mut output[n..];
+                    address += n;
+                    continue;
+                }
                 Some(BankMatch::Boot) => {
                     // The cartridge header interrupts the CGB boot overlay.
                     output[0] = view.peek(address as u16);
@@ -61,10 +86,16 @@ pub fn read(gb: &GameBoy, mut address: usize, mut output: &mut [u8]) -> usize {
                 address & 0x1fff,
             ),
         };
-        let Some(bytes) = view.region(region).and_then(|bank| bank.get(offset..)) else {
+        let bank = match region {
+            Region::CartridgeRam(bank) => gb
+                .cartridge()
+                .and_then(|c| c.sram().chunks(0x2000).nth(usize::from(bank))),
+            _ => view.region(region),
+        };
+        let Some(bytes) = bank.and_then(|bank| bank.get(offset..)) else {
             break;
         };
-        let mut n = output.len().min(bytes.len());
+        let mut n = limit.min(bytes.len());
         if address < 0x200 && view.boot_mapped() {
             // Reading through the header may enter the second CGB boot window.
             n = n.min(0x200 - address);
@@ -129,6 +160,37 @@ mod tests {
         assert_eq!(read(&gb, END - 1, &mut end), 1);
         assert_eq!(end, [13, 17]);
         assert_eq!(gb.inspect().wram_bank(), 7);
+    }
+
+    #[test]
+    fn split_rom_windows_and_non_sram_storage_are_distinct() {
+        let mut bytes = vec![0; 0x10000];
+        bytes[0x147] = 0x20;
+        bytes[0xdfff] = 0x5a;
+        bytes[0x2000] = 0xa5;
+        // Select page 6 for A and page 1 for B, then switch B to flash.
+        bytes[0x100..0x114].copy_from_slice(&[
+            0x3e, 6, 0xea, 0, 0x20, 0x3e, 1, 0xea, 0, 0x30, 0x3e, 1, 0xea, 0, 0x0c, 0x3e, 8, 0xea,
+            0, 0x38,
+        ]);
+        let mut gb = GameBoy::new(Model::default());
+        gb.load_cart(Cartridge::try_from_bytes(bytes).unwrap());
+        for _ in 0..4 {
+            gb.step();
+        }
+        let mut out = [0; 2];
+        assert_eq!(read(&gb, 0x5fff, &mut out), 2);
+        assert_eq!(out, [0x5a, 0xa5]);
+        for _ in 0..4 {
+            gb.step();
+        }
+        assert_eq!(read(&gb, 0x5fff, &mut out), 2);
+        assert_eq!(out, [0x5a, 0xff]);
+        assert_eq!(read(&gb, EXTRA_SAVE + 0x6000, &mut out), 0);
+        let mut bytes = vec![0; 0x8000];
+        bytes[0x147] = 0x22;
+        gb.load_cart(Cartridge::try_from_bytes(bytes).unwrap());
+        assert_eq!(read(&gb, 0xa000, &mut out), 0);
     }
 
     #[test]

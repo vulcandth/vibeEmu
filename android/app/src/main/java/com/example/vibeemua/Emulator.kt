@@ -80,6 +80,8 @@ class NativeBridge {
     /** False when the frame did not finish, including a pending link reply. */
     external fun advanceFrame(handle: Long, speed: Int = 100, audio: Int = FastForwardAudio.KeepPitch.nativeId): Boolean
     external fun copyFrame(handle: Long, buffer: IntArray, colors: Int = CgbColors.Unfiltered.nativeId): Int
+    external fun usesTilt(handle: Long): Boolean
+    external fun setTilt(handle: Long, x: Float, y: Float)
     external fun setInput(handle: Long, state: Int)
     external fun setPlayerInput(handle: Long, player: Int, state: Int)
     external fun setShowBorder(handle: Long, show: Boolean)
@@ -129,6 +131,8 @@ class Emulator(private val native: NativeBridge = NativeBridge()) {
         get() = playbackAudioSpeed(speedPercent, outputVolume, fastForwardAudio)
     @Volatile private var handle: Long = 0
     @Volatile private var romLoaded: Boolean = false
+    @Volatile internal var tilt: CartridgeTilt? = null
+        private set
     @Volatile var isSgbHost: Boolean = false
         private set
     @Volatile var frameDurationNs: Long = 70_224_000_000_000L / 4_194_304L
@@ -201,6 +205,7 @@ class Emulator(private val native: NativeBridge = NativeBridge()) {
                 }
                 if (!native.loadRomFile(candidate, path)) return false
                 val nextHost = native.sgbHost(candidate)
+                val nextTilt = if (native.usesTilt(candidate)) CartridgeTilt() else null
                 val nextDuration = 70_224_000_000_000L / native.clockHz(candidate)
                 beforeSwap()
                 if (handle != 0L) native.discard(handle)
@@ -209,6 +214,7 @@ class Emulator(private val native: NativeBridge = NativeBridge()) {
                 installed = true
                 romLoaded = true
                 isSgbHost = nextHost
+                tilt = nextTilt
                 frameDurationNs = nextDuration
                 return true
             } finally {
@@ -244,11 +250,16 @@ class Emulator(private val native: NativeBridge = NativeBridge()) {
         if (isReady()) FrameSize.fromPacked(native.copyFrame(handle, out, colors.nativeId)) else null
     }
 
+    private fun sampleMotion() {
+        tilt?.latest?.let { native.setTilt(handle, it.x, it.y) }
+    }
+
     fun renderFrame(out: IntArray): FrameSize? {
         if (!isReady() || isPaused()) return null
         synchronized(nativeLock) {
             if (!isReady() || isPaused()) return null
             batteryFlushed = false
+            sampleMotion()
             return FrameSize.fromPacked(native.runFrame(handle, out, audioSpeed, fastForwardAudio.nativeId, cgbColors.nativeId))
         }
     }
@@ -257,6 +268,7 @@ class Emulator(private val native: NativeBridge = NativeBridge()) {
     internal fun advanceFrame(): Boolean = synchronized(nativeLock) {
         if (!isReady() || isPaused()) return false
         batteryFlushed = false
+        sampleMotion()
         native.advanceFrame(handle, audioSpeed, fastForwardAudio.nativeId)
     }
 
@@ -295,6 +307,8 @@ class Emulator(private val native: NativeBridge = NativeBridge()) {
             batteryFlushed = false
             romLoaded = true
             isSgbHost = candidate.isSgbHost
+            tilt = candidate.tilt
+            candidate.tilt = null
             frameDurationNs = candidate.frameDurationNs
             candidate.handle = 0
             candidate.romLoaded = false
@@ -308,6 +322,7 @@ class Emulator(private val native: NativeBridge = NativeBridge()) {
                 handle = 0
             }
             romLoaded = false
+            tilt = null
         }
     }
 

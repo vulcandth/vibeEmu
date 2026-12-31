@@ -59,6 +59,8 @@ copy the vibeEmu file and start RetroArch again.
 ## Controls
 
 Use the RetroPad D-pad, A, B, Select and Start.
+For MBC7 games, move the right analog stick to tilt the cartridge.
+The D-pad takes priority while you hold a direction.
 Change button assignments under **Quick Menu → Controls**.
 For a Super Game Boy game with multiplayer support, assign controllers to ports 1 through 4.
 These ports share one console and one picture.
@@ -88,6 +90,8 @@ It cannot run `.gba` files.
 ## Saves
 
 RetroArch manages battery RAM, the cartridge clock and save states.
+Its save RAM file also holds MBC6 flash or MBC7 EEPROM. HuC-3 uses
+the separate RTC file for clock registers.
 **Restart** restores the initial cartridge banks and retains battery RAM and the clock.
 Look in **Settings → Directory** for the save folders.
 Back up the battery save before you load an earlier state.

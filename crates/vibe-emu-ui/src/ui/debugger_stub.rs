@@ -231,13 +231,7 @@ impl DebuggerState {
 
         let t = trimmed.trim_start_matches('$').trim_start_matches("0x");
         let addr = u16::from_str_radix(t, 16).ok()?;
-        let bank = if addr < 0x4000 {
-            0
-        } else if (0x4000..=0x7FFF).contains(&addr) {
-            snapshot.debugger.active_rom_bank.min(0xFF) as u8
-        } else {
-            0xFF
-        };
+        let bank = snapshot.debugger.rom_bank(addr).unwrap_or(0xff).min(0xff) as u8;
 
         Some(BreakpointSpec { bank, addr })
     }

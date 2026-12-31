@@ -2,7 +2,10 @@
 //! A video frame can contain more samples than a device callback consumes.
 //! Convert *before* the device queue, so even at 8× its capacity is still
 //! measured in real time and neither emulation nor the callback has to wait.
+mod speaker;
 mod tempo;
+
+pub use speaker::CartridgeSpeaker;
 
 use serde::{Deserialize, Serialize};
 use std::time::{Duration, Instant};
@@ -69,6 +72,7 @@ impl Speed {
 /// audio thread only needs the returned lock-free stereo consumer.
 pub struct Playback {
     source: AudioConsumer,
+    speaker: CartridgeSpeaker,
     output: AudioProducer,
     rate: Rate,
     mix: Average,
@@ -83,6 +87,7 @@ impl Playback {
         let (output, queue) = audio_queue(source.capacity_frames());
         let playback = Self {
             source,
+            speaker: CartridgeSpeaker::default(),
             output,
             rate: Rate::new(hz),
             tempo: tempo::Tempo::new(hz),
@@ -92,14 +97,15 @@ impl Playback {
     }
 
     /// Drain a completed frame, including frames skipped by the display.
-    pub fn submit(&mut self, speed: Speed, mode: FastForwardAudio) {
+    pub fn submit(&mut self, speed: Speed, mode: FastForwardAudio, tone: Option<u8>) {
+        self.speaker.trigger(tone);
         if speed.muted(mode) {
             self.discard();
         } else if speed.accelerated() {
             self.accelerate_at(speed, mode, Instant::now());
         } else {
             self.reset();
-            while let Some((left, right)) = self.source.pop_stereo() {
+            while let Some((left, right)) = self.next_sample() {
                 self.output.push_stereo(left, right);
             }
         }
@@ -108,7 +114,13 @@ impl Playback {
     /// Drain a silent frame. Do not mix samples from before and after a mute.
     pub fn discard(&mut self) {
         self.reset();
+        self.speaker = CartridgeSpeaker::default();
         while self.source.pop_stereo().is_some() {}
+    }
+
+    fn next_sample(&mut self) -> Option<(i16, i16)> {
+        let sample = self.source.pop_stereo()?;
+        Some(self.speaker.mix(sample, self.rate.hz))
     }
 
     fn reset(&mut self) {
@@ -124,14 +136,14 @@ impl Playback {
         let percent = self.rate.sample(speed, self.source.len(), now);
         if mode == FastForwardAudio::KeepPitch {
             self.mix = Average::default();
-            while let Some(sample) = self.source.pop_stereo() {
+            while let Some(sample) = self.next_sample() {
                 self.tempo.push(sample, percent, |(left, right)| {
                     self.output.push_stereo(left, right);
                 });
             }
         } else {
             self.tempo.clear();
-            while let Some(sample) = self.source.pop_stereo() {
+            while let Some(sample) = self.next_sample() {
                 if let Some((left, right)) = self.mix.push(sample, percent) {
                     self.output.push_stereo(left, right);
                 }
@@ -251,6 +263,7 @@ mod tests {
         let (output, device) = audio_queue(1_920);
         let mut playback = Playback {
             source,
+            speaker: CartridgeSpeaker::default(),
             output,
             rate: Rate::new(48_000),
             tempo: tempo::Tempo::new(48_000),
@@ -273,16 +286,16 @@ mod tests {
             }
         }
         emulator.push_stereo(123, -456);
-        playback.submit(Speed::Percent(200), FastForwardAudio::SpeedUp);
+        playback.submit(Speed::Percent(200), FastForwardAudio::SpeedUp, None);
         assert!(device.is_empty());
         emulator.push_stereo(456, -789);
         playback.discard();
         assert!(device.is_empty());
         emulator.push_stereo(20, -48);
-        playback.submit(Speed::Percent(200), FastForwardAudio::SpeedUp);
+        playback.submit(Speed::Percent(200), FastForwardAudio::SpeedUp, None);
         assert!(device.is_empty());
         emulator.push_stereo(-1, 2);
-        playback.submit(Speed::Percent(100), FastForwardAudio::KeepPitch);
+        playback.submit(Speed::Percent(100), FastForwardAudio::KeepPitch, None);
         assert_eq!(device.pop_stereo(), Some((-1, 2)));
         assert!(device.is_empty());
     }
@@ -293,6 +306,7 @@ mod tests {
         let (output, device) = audio_queue(1_920);
         let mut playback = Playback {
             source,
+            speaker: CartridgeSpeaker::default(),
             output,
             rate: Rate::new(48_000),
             mix: Average::default(),
@@ -307,7 +321,7 @@ mod tests {
             playback.accelerate_at(speed, FastForwardAudio::KeepPitch, now);
             assert!(device.is_empty());
             emulator.push_stereo(7, 7);
-            playback.submit(speed, mode);
+            playback.submit(speed, mode, None);
             assert!(device.is_empty());
             for _ in 0..3 {
                 for _ in 0..800 {

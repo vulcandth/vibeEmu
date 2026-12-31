@@ -15,7 +15,7 @@ use vibe_emu_frontend::storage::{
 // As in SameBoy, let writes settle for one poll before saving the cartridge.
 const INTERVAL: Duration = Duration::from_millis(250);
 const RETRY_INTERVAL: Duration = Duration::from_secs(5);
-// TPP1 has up to 2 MiB of SRAM. The largest supported clock footer is 48 bytes.
+// Covers the largest save (2 MiB TPP1 RAM plus its clock).
 const MAX_SAVE: u64 = 2 * 1024 * 1024 + 48;
 
 fn read(path: &Path) -> io::Result<Option<Vec<u8>>> {
@@ -173,6 +173,11 @@ impl Session {
             .ok_or_else(|| io::Error::other("No cartridge."))?;
         let mut staged =
             Cartridge::try_from_bytes(cart.rom().to_vec()).map_err(io::Error::other)?;
+        // An MBC6 SRAM dump can omit the flash and its hidden sector.
+        // Start from the live image so the staged file keeps the same tail.
+        if incoming.len() < cart.ram().len() {
+            staged.import_sav(&previous, BatteryClock::Emulated)?;
+        }
         staged.import_sav(&incoming, BatteryClock::CatchUpTo(now))?;
         let portable = staged
             .export_sav(now)

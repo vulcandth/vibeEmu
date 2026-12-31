@@ -25,7 +25,8 @@ pub struct ExecutedInstruction {
 /// mark should reveal previous observations, including recorded execution.
 #[derive(Debug, Default, Clone)]
 pub struct CodeDataTracker {
-    mapping: Option<(u16, u16)>,
+    mapping: Option<[Option<u16>; 3]>,
+    split_rom: bool,
     banks: HashMap<u16, Vec<CellKind>>,
     observed_entrypoints: HashSet<(u16, u16)>,
     // Index by physical ROM bank and offset, even when mapped into ROM0.
@@ -33,6 +34,27 @@ pub struct CodeDataTracker {
 }
 
 impl CodeDataTracker {
+    // Key bytes by physical 16 KiB chunk and offset. On MBC6 the same
+    // 8 KiB page can appear at $4000, $6000 or in the fixed ROM window.
+    fn cell(&self, bank: u16, addr: u16) -> (u16, usize) {
+        if self.split_rom && addr >= 0x4000 {
+            (bank / 2, usize::from((bank & 1) * 0x2000 + (addr & 0x1fff)))
+        } else {
+            (bank, usize::from(addr & 0x3fff))
+        }
+    }
+
+    fn use_layout(&mut self, snapshot: &UiSnapshot) {
+        let split = snapshot.debugger.mbc6.is_some();
+        if self.split_rom != split {
+            self.split_rom = split;
+            // Execution can be recorded before the first memory snapshot.
+            // Reanalyze those entrypoints with the actual cartridge layout.
+            self.banks.clear();
+            self.mapping = None;
+        }
+    }
+
     pub fn note_executed(&mut self, executed: impl IntoIterator<Item = ExecutedInstruction>) {
         for e in executed {
             if is_rom_addr(e.addr) {
@@ -42,8 +64,18 @@ impl CodeDataTracker {
         }
     }
 
-    pub fn mark_data(&mut self, bank: u16, start: u16, end: u16, marked: bool) {
-        let indices = usize::from(start & 0x3fff)..=usize::from(end & 0x3fff);
+    pub fn mark_data(
+        &mut self,
+        snapshot: &UiSnapshot,
+        bank: u16,
+        start: u16,
+        end: u16,
+        marked: bool,
+    ) {
+        self.use_layout(snapshot);
+        let (_, last) = self.cell(bank, end);
+        let (bank, first) = self.cell(bank, start);
+        let indices = first..=last;
         if marked {
             let data = self.data.entry(bank).or_insert_with(|| vec![false; 0x4000]);
             data[indices].fill(true);
@@ -57,9 +89,8 @@ impl CodeDataTracker {
     }
 
     pub fn is_data(&self, bank: u16, addr: u16) -> bool {
-        self.data
-            .get(&bank)
-            .is_some_and(|data| data[usize::from(addr & 0x3fff)])
+        let (bank, idx) = self.cell(bank, addr);
+        self.data.get(&bank).is_some_and(|data| data[idx])
     }
 
     pub fn observe_entrypoint(&mut self, bank: u16, addr: u16) -> bool {
@@ -74,10 +105,10 @@ impl CodeDataTracker {
 
     pub fn kind_at(&self, addr: u16, active_rom_bank: u16) -> CellKind {
         if addr < 0x8000 {
-            let idx = usize::from(addr & 0x3fff);
+            let (bank, idx) = self.cell(active_rom_bank, addr);
             return self
                 .banks
-                .get(&active_rom_bank)
+                .get(&bank)
                 .and_then(|cells| cells.get(idx))
                 .copied()
                 .unwrap_or(CellKind::Unknown);
@@ -94,6 +125,7 @@ impl CodeDataTracker {
     }
 
     pub fn ensure_up_to_date(&mut self, snapshot: &UiSnapshot) {
+        self.use_layout(snapshot);
         let Some(mem) = snapshot.debugger.mem_image.as_deref().map(|m| m.as_slice()) else {
             self.mapping = None;
             self.banks.clear();
@@ -104,16 +136,8 @@ impl CodeDataTracker {
         // entrypoint, we rebuild even when the mapper state hasn't changed.
         self.observe_common_entrypoints(snapshot);
 
-        let active_bank = snapshot.debugger.active_rom_bank;
-        let lower_bank = snapshot.debugger.lower_rom_bank;
-        let mapped = |addr| {
-            if addr < 0x4000 {
-                lower_bank
-            } else {
-                active_bank
-            }
-        };
-        let mapping = (lower_bank, active_bank);
+        let mapped = |addr| snapshot.debugger.rom_bank(addr);
+        let mapping = snapshot.debugger.rom_windows();
         if self.mapping == Some(mapping) {
             return;
         }
@@ -123,7 +147,7 @@ impl CodeDataTracker {
         let mut queued: HashSet<(u16, u16)> = HashSet::new();
 
         for &(bank, addr) in &self.observed_entrypoints {
-            if (bank == mapped(addr)) && queued.insert((bank, addr)) {
+            if Some(bank) == mapped(addr) && queued.insert((bank, addr)) {
                 work.push((bank, addr));
             }
         }
@@ -134,7 +158,7 @@ impl CodeDataTracker {
             }
 
             // For ROMX addresses we can only analyze the *active* bank, since mem is a mapped view.
-            if bank != mapped(start) {
+            if Some(bank) != mapped(start) {
                 continue;
             }
 
@@ -143,11 +167,7 @@ impl CodeDataTracker {
             while steps < 0x2000 {
                 steps += 1;
 
-                if !is_rom_addr(pc) {
-                    break;
-                }
-
-                let bank = mapped(pc);
+                let Some(bank) = mapped(pc) else { break };
                 if self.is_data(bank, pc) {
                     break;
                 }
@@ -167,15 +187,10 @@ impl CodeDataTracker {
 
                 self.mark_code(bank, pc, len);
                 let flows = flow_edges(pc, opcode, mem, len);
-                if let Some(target) = flows.jump_target {
-                    let target_bank = mapped(target);
-                    if queued.insert((target_bank, target)) {
-                        work.push((target_bank, target));
-                    }
-                }
-                if let Some(target) = flows.call_target {
-                    let target_bank = mapped(target);
-                    if queued.insert((target_bank, target)) {
+                for target in [flows.jump_target, flows.call_target].into_iter().flatten() {
+                    if let Some(target_bank) = mapped(target)
+                        && queued.insert((target_bank, target))
+                    {
                         work.push((target_bank, target));
                     }
                 }
@@ -190,19 +205,13 @@ impl CodeDataTracker {
     }
 
     fn observe_common_entrypoints(&mut self, snapshot: &UiSnapshot) {
-        let active_bank = snapshot.debugger.active_rom_bank;
-
-        // Cartridge entrypoint (ROM0). After the boot ROM, execution continues at $0100.
-        let _ = self.observe_entrypoint(snapshot.debugger.lower_rom_bank, 0x0100);
-
-        // Current PC as an execution hint.
-        let pc = snapshot.cpu.pc;
-        let bank = if pc < 0x4000 {
-            snapshot.debugger.lower_rom_bank
-        } else {
-            active_bank
-        };
-        let _ = self.observe_entrypoint(bank, pc);
+        // Cartridge entrypoint and current PC are execution hints. Never
+        // assign code in a flash, RAM or I/O window to the switched ROM.
+        for pc in [0x0100, snapshot.cpu.pc] {
+            if let Some(bank) = snapshot.debugger.rom_bank(pc) {
+                self.observe_entrypoint(bank, pc);
+            }
+        }
     }
 
     fn mark_code(&mut self, bank: u16, addr: u16, len: u8) {
@@ -215,7 +224,9 @@ impl CodeDataTracker {
 
         for i in 1..len {
             let a = addr.wrapping_add(i as u16);
-            if a >= 0x8000 {
+            // The next window can hold a different page or even flash.
+            // Only the opcode's bank is known in an execution record.
+            if (addr >> 14) != (a >> 14) || (self.split_rom && addr < 0x6000 && a >= 0x6000) {
                 break;
             }
 
@@ -228,7 +239,7 @@ impl CodeDataTracker {
 
     fn set_cell(&mut self, bank: u16, addr: u16, kind: CellKind) {
         if addr < 0x8000 {
-            let idx = usize::from(addr & 0x3fff);
+            let (bank, idx) = self.cell(bank, addr);
             let bank_cells = self
                 .banks
                 .entry(bank)

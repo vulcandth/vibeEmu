@@ -70,6 +70,19 @@ pub(super) fn read_machine(
 }
 
 impl VibeEmuApp {
+    pub(super) fn restore_live_input(&self, gb: &mut GameBoy) {
+        for (port, state) in std::iter::once(self.joypad_state)
+            .chain(self.sgb_joypad_states)
+            .enumerate()
+        {
+            vibe_emu_frontend::input::restore_buttons(
+                gb,
+                Player::from_index(port).unwrap(),
+                Buttons::from_active_low(state),
+            );
+        }
+    }
+
     /// Only successful loads should update history or replace debugger symbols.
     pub(super) fn remember_rom(&mut self, path: PathBuf) {
         let recent = &mut self.ui_config.recent_roms;
@@ -281,13 +294,7 @@ impl VibeEmuApp {
             self.achievements.detach(&self.emu_tx);
             *gb = machine;
             self.playback.attach();
-            gb.restore_buttons(Player::One, Buttons::from_active_low(self.joypad_state));
-            for (i, state) in self.sgb_joypad_states.iter().enumerate() {
-                gb.restore_buttons(
-                    Player::from_index(i + 1).unwrap(),
-                    Buttons::from_active_low(*state),
-                );
-            }
+            self.restore_live_input(&mut gb);
             self.screen.refresh(&gb);
         }
         self.clear_session();

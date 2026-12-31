@@ -104,6 +104,7 @@ pub struct Memory {
     work: Block,
     video: Block,
     save: Block,
+    sram_len: usize,
     battery: bool,
     clock: Block,
     upper: Block,
@@ -122,6 +123,7 @@ impl Memory {
             work: Block::new(if color { 0x8000 } else { 0x2000 }),
             video: Block::new(if color { 0x4000 } else { 0x2000 }),
             save: Block::new(cart.ram().len()),
+            sram_len: cart.sram().len(),
             battery: cart.has_battery(),
             clock: Block::new(clock_len),
             upper: Block::new(0x200),
@@ -145,7 +147,7 @@ impl Memory {
         let mut map = Vec::new();
         self.rom.describe(&mut map, CONST, 0, 0, 0x8000);
         self.video.describe(&mut map, VIDEO_RAM, 0, 0x8000, 0x2000);
-        let ram = self.save.last.len().min(16 * 0x2000);
+        let ram = self.sram_len.min(16 * 0x2000);
         self.save
             .describe(&mut map, SAVE_RAM, 0, 0xa000, ram.min(0x2000));
         self.work.describe(&mut map, SYSTEM_RAM, 0, 0xc000, 0x2000);

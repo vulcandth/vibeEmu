@@ -17,19 +17,23 @@ class LastSessionTest {
     private val first = ByteArray(32768) { 0x11 }
     private val patched = ByteArray(32768) { 0x55 }
 
-    private fun withGame(test: GameInstancesRepository.(String, File) -> Unit) {
+    private fun withGame(
+        kind: Int = 3,
+        save: ByteArray = first,
+        test: GameInstancesRepository.(String, File) -> Unit,
+    ) {
         val root = File(context.cacheDir, "session-test-${System.nanoTime()}").apply { mkdirs() }
         val source = File(root, "test.gbc")
         val data = ByteArray(32768).apply {
             this[0x100] = 0x18
             this[0x101] = 0xfe.toByte()
-            this[0x147] = 3
+            this[0x147] = kind.toByte()
             this[0x149] = 3
         }
         source.writeBytes(data)
         val repository = GameInstancesRepository(context, File(root, "library"))
         val game = repository.createFromRomUri(Uri.fromFile(source), source.name, "Test")
-        repository.savFile(game.id).writeBytes(first)
+        repository.savFile(game.id).writeBytes(save)
         try {
             Executors.newSingleThreadExecutor { r -> Thread(null, r, "SessionTest", 16L * 1024 * 1024) }
                 .asCoroutineDispatcher().use { worker ->
@@ -59,6 +63,26 @@ class LastSessionTest {
         val now = manualSlots()
         assertEquals(original.keys, now.keys)
         for ((name, bytes) in original) assertArrayEquals(name, bytes, now[name])
+    }
+
+    @Test fun partialMbc6ImportKeepsFlashAfterAColdBoot() {
+        val original = ByteArray(0x108101) { 0xff.toByte() }.apply {
+            this[0x8000] = 0x34
+            this[0x108000] = 0x56
+            this[lastIndex] = 1
+        }
+        withGame(0x20, original) { id, root ->
+            val source = File(root, "sram.sav").apply { writeBytes(patched) }
+            assertTrue(importSavFromUri(id, Uri.fromFile(source)))
+            val expected = original.clone().also { patched.copyInto(it) }
+            play(id) {
+                advanceFrame()
+                assertTrue(saveRam())
+            }
+            assertArrayEquals(expected, savFile(id).readBytes())
+            restoreBackup(id)
+            assertArrayEquals(original, savFile(id).readBytes())
+        }
     }
 
     @Test fun resumePreservesEveryOldSlotAndRestoresExactFrame() = withGame { id, root ->

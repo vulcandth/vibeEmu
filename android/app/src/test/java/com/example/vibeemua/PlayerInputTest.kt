@@ -1,9 +1,24 @@
 package com.example.vibeemua
 
+import android.hardware.SensorManager
+import android.view.Surface
 import org.junit.Assert.*
 import org.junit.Test
 
 class PlayerInputTest {
+    @Test fun accelerometerTiltFollowsTheDisplayInEveryOrientation() {
+        val g = SensorManager.GRAVITY_EARTH
+        // The right edge is down with the bottom edge tipped up.
+        for ((rotation, axes) in listOf(
+            Surface.ROTATION_0 to (-g to -g / 2),
+            Surface.ROTATION_90 to (-g / 2 to g),
+            Surface.ROTATION_180 to (g to g / 2),
+            Surface.ROTATION_270 to (g / 2 to -g),
+        )) {
+            assertEquals(TiltSample(1f, -0.5f), screenTilt(axes.first, axes.second, rotation))
+        }
+    }
+
     @Test fun duplicatesAndTurboReleaseIndependently() {
         val touch = TouchInput()
         touch.update(Control.A, 0x10)

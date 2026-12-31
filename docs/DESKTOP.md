@@ -69,6 +69,9 @@ leave your settings, battery saves and save states in place.
 | F12 | Capture a screenshot |
 | F11 on Windows or Linux, Ctrl+Cmd+F on macOS | Toggle fullscreen |
 
+In MBC7 games, hold a D-pad direction to tilt the cartridge. Release
+the D-pad to return to level.
+
 On macOS, use **Edit** to copy selected text from About, Help and error
 messages. Cut and Paste work in text fields. Use **Cmd+Q** to quit.
 
@@ -209,8 +212,12 @@ as BGB and SameBoy. Type `0x13` stores RAM only. A clock in `.sav` takes
 precedence over a separate `.rtc`. vibeEmu leaves any `.rtc` untouched.
 For older split saves see [clock import](../crates/vibe-emu-core/README.md#battery-saves).
 
+Keep the entire `.sav` when moving a game. MBC6 stores downloaded games
+in flash, MBC7 stores progress in EEPROM and HuC-3 stores its clock
+after RAM. See [battery save formats](../crates/vibe-emu-core/README.md#battery-saves).
+
 [Save states](SAVE_STATES.md) restore the entire machine, including
-battery RAM. Keep a backup of the current `.sav` before loading an older
+cartridge storage. Keep a backup of the current `.sav` before loading an older
 state if you want to retain both.
 
 ## Headless runs

@@ -22,6 +22,8 @@ pub const SET_MEMORY_MAPS: u32 = 36 | EXPERIMENTAL;
 pub const SET_SUPPORT_ACHIEVEMENTS: u32 = 42 | EXPERIMENTAL;
 pub const XRGB8888: u32 = 1;
 pub const JOYPAD: u32 = 1;
+pub const ANALOG: u32 = 5;
+pub const ANALOG_RIGHT: u32 = 1;
 
 pub const SAVE: u32 = 0;
 pub const RTC: u32 = 1;

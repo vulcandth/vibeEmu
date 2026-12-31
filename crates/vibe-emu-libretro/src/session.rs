@@ -13,7 +13,7 @@ use vibe_emu_core::{
     gameboy::{Buttons, FrameSource, Player, RunStop},
     save_state::MAX_STATE_BYTES,
 };
-use vibe_emu_frontend::{firmware::built_in, machine::Revisions};
+use vibe_emu_frontend::{audio::CartridgeSpeaker, firmware::built_in, machine::Revisions};
 
 const RATE: u32 = 48_000;
 const DOTS: u64 = 70_224;
@@ -51,6 +51,7 @@ impl Output {
 pub struct Session {
     gb: Box<GameBoy>,
     audio: AudioConsumer,
+    speaker: CartridgeSpeaker,
     options: Options,
     overshoot: u64,
     cheats: BTreeMap<u32, Vec<CheatCode>>,
@@ -74,6 +75,7 @@ impl Session {
         Some(Self {
             gb,
             audio,
+            speaker: CartridgeSpeaker::default(),
             options,
             overshoot: 0,
             cheats: BTreeMap::new(),
@@ -116,12 +118,17 @@ impl Session {
         }
     }
 
-    pub fn run(&mut self, buttons: [Buttons; 4], output: &mut Output) {
+    pub fn uses_tilt(&self) -> bool {
+        vibe_emu_frontend::input::uses_tilt(&self.gb)
+    }
+
+    pub fn run(&mut self, buttons: [Buttons; 4], tilt: [f32; 2], output: &mut Output) {
         self.memory.import(&mut self.gb);
         for (port, state) in buttons.into_iter().take(self.ports).enumerate() {
             self.gb
                 .set_buttons(Player::from_index(port).unwrap(), state);
         }
+        vibe_emu_frontend::input::set_tilt(&mut self.gb, tilt);
         let mut captured = false;
         let mut elapsed = self.overshoot;
         while elapsed < DOTS {
@@ -153,7 +160,9 @@ impl Session {
             output.capture(&self.gb, self.options.source, self.options.xrgb);
         }
         output.samples.clear();
-        while let Some((left, right)) = self.audio.pop_stereo() {
+        self.speaker.trigger(self.gb.take_cartridge_tone());
+        while let Some(sample) = self.audio.pop_stereo() {
+            let (left, right) = self.speaker.mix(sample, RATE);
             output.samples.extend_from_slice(&[left, right]);
         }
         self.memory.refresh(&self.gb);
@@ -167,6 +176,7 @@ impl Session {
     }
 
     fn after_restart(&mut self) {
+        self.speaker = CartridgeSpeaker::default();
         while self.audio.pop_stereo().is_some() {}
         self.memory.refresh(&self.gb);
     }

@@ -59,7 +59,9 @@ byte, address high byte**. For example, `01596DD8` writes `$59` to
 
 A write to an unavailable bank has no effect. Codes cannot write to
 the clock, mapper controls, interrupt registers or other I/O ports.
-The emulator applies writes without running a cheat cartridge's interrupt routine.
+MBC6 uses 4 KiB RAM banks numbered 0–7. Codes cannot change its flash
+or the MBC7 serial EEPROM. The emulator applies writes without running
+a cheat cartridge's interrupt routine.
 
 ## Set a duration
 

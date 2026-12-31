@@ -142,6 +142,29 @@ fn simultaneous_first_writers_serialize_complete_saves() {
 }
 
 #[test]
+fn mbc6_sram_import_keeps_flash_in_the_game_and_in_the_save_file() {
+    let dir = tempfile::tempdir().unwrap();
+    let path = make_rom(dir.path(), 0x20);
+    let source = dir.path().join("incoming.sav");
+    let player = Player::open(&path);
+    let mut original = player.bytes();
+    original[0x8000] = 0x42;
+    original[0x108000] = 0x71;
+    fs::write(&source, &original).unwrap();
+    player.import(&source).unwrap();
+    for len in [0x8000, 0x108000] {
+        let mut expected = original.clone();
+        expected[..len].fill(0x95);
+        fs::write(&source, &expected[..len]).unwrap();
+        player.import(&source).unwrap();
+        assert_eq!(player.bytes(), expected);
+        assert_eq!(fs::read(path.with_extension("sav")).unwrap(), expected);
+        assert_eq!(fs::read(player.guard.backup()).unwrap(), original);
+        original = expected;
+    }
+}
+
+#[test]
 fn imports_validate_before_replacing_ram_and_restore_the_previous_live_save() {
     let dir = tempfile::tempdir().unwrap();
     let path = make_rom(dir.path(), 0x03);

@@ -47,7 +47,11 @@ impl Request {
         // Replace the saved buttons without synthesizing an interrupt. The
         // player will supply current host input when it resumes polling.
         for index in 0..4 {
-            gb.restore_buttons(Player::from_index(index).unwrap(), Buttons::default());
+            crate::input::restore_buttons(
+                gb,
+                Player::from_index(index).unwrap(),
+                Buttons::default(),
+            );
         }
         Ok(Some(restored))
     }

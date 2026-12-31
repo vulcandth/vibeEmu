@@ -322,6 +322,7 @@ private fun Playback(
         }
     }
     if (!active) return
+    emulator.tilt?.let { ListenForTilt(it) }
     val buttons = remember(touch) { FrameButtons() }
     val input = touch.mask or keyboard
     val turboA = touch.turboA

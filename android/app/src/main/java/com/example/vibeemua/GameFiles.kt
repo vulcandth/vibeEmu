@@ -11,7 +11,7 @@ import java.io.InputStream
 internal const val DEMO_ROM = "Cloudrise.gb"
 internal fun Context.openDemo(): InputStream = assets.open("demo/$DEMO_ROM")
 
-// TPP1 supports up to 2 MiB of RAM. MBC3's 48-byte footer is the largest clock trailer.
+// Covers the largest save (2 MiB TPP1 RAM plus its clock).
 internal const val SAVE_LIMIT = 2 * 1024 * 1024 + 48
 internal const val ROM_LIMIT = 32 * 1024 * 1024
 
@@ -34,6 +34,20 @@ internal fun InputStream.copyLimited(output: java.io.OutputStream, limit: Int): 
         require(count > 0 && count <= remaining) { "The selected file is too large or unreadable." }
         output.write(block, 0, count)
         remaining -= count
+    }
+}
+
+/** Some MBC6 saves contain only SRAM. Preserve any omitted flash from the same game. */
+internal fun File.completePartialSave(current: File, storageSize: Int, validate: (File) -> Unit) {
+    val offset = length()
+    if (offset >= storageSize || current.length() <= offset) return
+    validate(current)
+    current.inputStream().use { input ->
+        input.channel.position(offset)
+        FileOutputStream(this, true).use { output ->
+            input.copyLimited(output, storageSize - offset.toInt())
+            output.fd.sync()
+        }
     }
 }
 

@@ -97,6 +97,23 @@ unsafe extern "C" fn input(port: u32, device: u32, index: u32, id: u32) -> i16 {
     i16::from((port, device, index) == (0, JOYPAD, 0) && matches!(id, 4 | 6 | 7 | 8))
 }
 
+#[test]
+fn tilt_uses_the_two_analog_right_axes() {
+    unsafe extern "C" fn stick(port: u32, device: u32, index: u32, id: u32) -> i16 {
+        match (port, device, index, id) {
+            (0, ANALOG, ANALOG_RIGHT, 0) => -16384,
+            (0, ANALOG, ANALOG_RIGHT, 1) => 8192,
+            _ => 0,
+        }
+    }
+    assert_eq!(Host::default().tilt(), [0.0; 2]);
+    let host = Host {
+        input: Some(stick),
+        ..Host::default()
+    };
+    assert_eq!(host.tilt(), [-0.5, 0.25]);
+}
+
 fn load(bytes: &[u8]) -> bool {
     // SAFETY: The content slice outlives the in-memory load.
     unsafe {
@@ -272,6 +289,39 @@ fn exercise_cheat_callbacks() {
 }
 
 #[test]
+fn persistence_includes_cartridge_storage_without_mapping_it_all_as_sram() {
+    for (kind, storage, mapped, clock) in [
+        (0x20, 0x108101, 0x8000, 0), // MBC6 includes flash
+        (0x22, 256, 0, 0),           // MBC7 is serial
+        (0xfe, 0x8000, 0x8000, 145), // HuC-3 has a separate RTC
+    ] {
+        let mut rom = vec![0; 0x8000];
+        rom[0x147] = kind;
+        rom[0x149] = 3;
+        let mut session = Session::new(&rom, options(EmulationMode::ForceDmg)).unwrap();
+        let (ptr, len) = session.memory.get(SAVE);
+        assert_eq!(len, storage);
+        assert_eq!(session.memory.get(RTC).1, clock);
+        let map = session.memory.descriptors();
+        let sram: usize = map.iter().filter(|d| d.ptr == ptr).map(|d| d.len).sum();
+        assert_eq!(sram, mapped);
+        // SAFETY: The save area belongs to this session. Both offsets are
+        // within the checked length, and reset must retain the allocation.
+        unsafe {
+            *ptr.cast::<u8>() = 0x56;
+            *ptr.cast::<u8>().add(len - 1) = 1;
+        }
+        session.reset();
+        assert_eq!(session.memory.get(SAVE).0, ptr);
+        // SAFETY: The two offsets above remain valid after reset.
+        unsafe {
+            assert_eq!(*ptr.cast::<u8>(), 0x56);
+            assert_eq!(*ptr.cast::<u8>().add(len - 1), 1);
+        }
+    }
+}
+
+#[test]
 fn separate_rtc_and_battery_survive_reset_and_rewind() {
     let mut rom = vec![0; 0x8000];
     rom[0x100..0x102].copy_from_slice(&[0x18, 0xfe]); // JR to self
@@ -302,7 +352,7 @@ fn separate_rtc_and_battery_survive_reset_and_rewind() {
         assert_ne!(*rtc.cast::<u8>(), 0);
         *sram.cast::<u8>().add(0x6123) = 42;
     }
-    session.run([Buttons::default(); 4], &mut Output::default());
+    session.run([Buttons::default(); 4], [0.0; 2], &mut Output::default());
     let mut damaged = saved.clone();
     *damaged.last_mut().unwrap() ^= 1;
     assert!(!session.load(&damaged));
@@ -340,7 +390,7 @@ fn super_game_boy_timing_border_crop_and_legacy_video() {
         let mut out = Output::default();
         let mut samples = 0;
         for _ in 0..30 {
-            session.run([Buttons::default(); 4], &mut out);
+            session.run([Buttons::default(); 4], [0.0; 2], &mut out);
             samples += out.samples.len() / 2;
         }
         assert!((samples as f64 - 30.0 * av.timing.sample_rate / av.timing.fps).abs() < 2.0);
@@ -446,7 +496,7 @@ fn skipping_firmware_still_resets_the_mapper_before_entering_the_game() {
     let (work, size) = session.memory.get(SYSTEM);
     assert!(size > 0x100);
     for _ in 0..2 {
-        session.run([Buttons::default(); 4], &mut Output::default());
+        session.run([Buttons::default(); 4], [0.0; 2], &mut Output::default());
         // SAFETY: System RAM covers $C100 and the allocation is stable.
         assert_eq!(unsafe { *work.cast::<u8>().add(0x100) }, 1);
         session.reset();

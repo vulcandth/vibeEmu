@@ -170,8 +170,12 @@ class GameInstancesRepository(
         val current = savFile(id)
         lastSession(id).replacing {
             current.replaceContents(validate = { staged ->
-                inspect(romFile(id), staged)
-                if (current.exists()) backupFile(id).restoreFrom(current, SAVE_LIMIT)
+                val rom = romFile(id)
+                val features = inspect(rom, staged)
+                if (current.exists()) {
+                    staged.completePartialSave(current, features.ramBytes) { inspect(rom, it) }
+                    backupFile(id).restoreFrom(current, SAVE_LIMIT)
+                }
             }) { output -> context.openDocument(uri).use { it.copyLimited(output, SAVE_LIMIT) } }
         }
         previewFile(id).delete()

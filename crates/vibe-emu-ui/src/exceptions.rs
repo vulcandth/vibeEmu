@@ -62,7 +62,7 @@ const MEMORY: &[Rule] = &[
         LockedRam,
         "locked_ram",
         "Locked cartridge RAM",
-        "A read or write while the cartridge RAM window is disabled, or a write to read-only TPP1 RAM.",
+        "A read or write while the cartridge RAM window is disabled, or a write to read-only RAM.",
     ),
     rule(
         MapperWrite,

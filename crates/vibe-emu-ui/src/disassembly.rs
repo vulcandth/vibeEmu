@@ -155,7 +155,7 @@ impl VibeEmuApp {
             return self.wait_for_inspection(ui);
         };
         let pc = snapshot.cpu.pc;
-        let bank = snapshot.debugger.active_rom_bank;
+        let bank = snapshot.breakpoint_bank(pc);
         let focus = ui.make_persistent_id("instructions");
         // A toolbar action may have just requested a pause. Do not consume
         // the stop's navigation request until its fresh sample is available.
@@ -186,7 +186,7 @@ impl VibeEmuApp {
         // panel's follow request. Manual Go still takes precedence in this frame.
         let follow_id = ui.scope_id().with("last-disassembly-pc");
         let changed = ui.data_mut(|data| {
-            let previous = data.get_temp::<(u16, u16)>(follow_id);
+            let previous = data.get_temp::<(u16, BankMatch)>(follow_id);
             data.insert_temp(follow_id, (pc, bank));
             previous != Some((pc, bank))
         });
