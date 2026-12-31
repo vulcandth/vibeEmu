@@ -302,6 +302,23 @@ class TouchUpgradeTest {
         assertEquals(old.parts.getValue(Control.ExtraB), after.parts.getValue(Control.ExtraB))
     }
 
+    @Test fun cartridgeRumbleIsSeparateFromExistingTouchPreferences() = isolated { app, prefs ->
+        prefs.edit(commit = true) {
+            putBoolean("built_in_boot", false)
+            putBoolean("touch_haptics", false)
+            putString("touch_layout_portrait_v1", PadLayout.Automatic.encode())
+        }
+        val before = prefs.all
+        val repository = OptionsRepository(app)
+        val previous = repository.load()
+        assertFalse(previous.touch.haptics)
+        assertTrue(previous.cartridgeRumble)
+        val muted = previous.copy(cartridgeRumble = false)
+        repository.save(muted, previous)
+        assertEquals(before + ("cartridge_rumble" to false), prefs.all)
+        assertEquals(muted, OptionsRepository(app).load())
+    }
+
     @Test fun truncatedOrNewerLayoutsFallBackWithoutDestructiveRepair() = isolated { app, prefs ->
         val key = "touch_layout_landscape_v1"
         for (bad in listOf("{", """{"schema":2}""", """{"schema":1,"screen":{"x":0.2}}""",

@@ -27,9 +27,13 @@ internal fun ControlSettings(options: AppOptions, update: (AppOptions) -> Unit, 
         ToggleRow("Hide with a gamepad", options.hideTouchWithController, enabled = options.showTouch) {
             update(options.copy(hideTouchWithController = it))
         }
-        ToggleRow("Haptic feedback", touch.haptics) { change(touch.copy(haptics = it)) }
     }
     DirectionSettings(touch, ::change)
+    SectionTitle("Vibration")
+    Panel {
+        ToggleRow("Touch feedback", touch.haptics) { change(touch.copy(haptics = it)) }
+        ToggleRow("Cartridge rumble", options.cartridgeRumble) { update(options.copy(cartridgeRumble = it)) }
+    }
     SectionTitle("Physical controls")
     Panel {
         PageLink("Gamepad buttons") { mapping = true }

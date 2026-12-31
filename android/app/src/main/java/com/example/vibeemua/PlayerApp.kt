@@ -31,6 +31,7 @@ internal fun PlayerApp(
     foregroundSession: Int?,
     controllers: List<String>,
     pads: List<Int>,
+    rumblePad: Int?,
     keyboard: Int,
     boostKey: Boolean,
     menuRequest: Int,
@@ -114,7 +115,7 @@ internal fun PlayerApp(
     val controls = options.showTouch && !tv &&
         !(options.hideTouchWithController && controllers.any { it != "No controller" })
     val boost = playing && (vm.boost || boostKey)
-    Playback(vm, active, touch, pads, keyboard, boost, enableGameplay)
+    Playback(vm, active, touch, pads, rumblePad, keyboard, boost, enableGameplay)
 
     var handled by remember { mutableIntStateOf(0) }
     LaunchedEffect(menuRequest) {
@@ -299,6 +300,7 @@ private fun Playback(
     active: Boolean,
     touch: TouchInput,
     pads: List<Int>,
+    rumblePad: Int?,
     keyboard: Int,
     boost: Boolean,
     enableGameplay: (Boolean) -> Unit,
@@ -323,6 +325,7 @@ private fun Playback(
     }
     if (!active) return
     emulator.tilt?.let { ListenForTilt(it) }
+    if (options.cartridgeRumble) PlayRumble(vm.display.rumble, rumblePad, touch)
     val buttons = remember(touch) { FrameButtons() }
     val input = touch.mask or keyboard
     val turboA = touch.turboA

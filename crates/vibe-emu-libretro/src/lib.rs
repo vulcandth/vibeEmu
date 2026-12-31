@@ -24,6 +24,8 @@ struct Runtime {
     failed: bool,
     active: [bool; 4],
     output: Output,
+    set_rumble: Option<SetRumble>,
+    strength: u16,
 }
 
 impl Default for Runtime {
@@ -34,6 +36,8 @@ impl Default for Runtime {
             failed: false,
             active: [true; 4],
             output: Output::default(),
+            set_rumble: None,
+            strength: 0,
         }
     }
 }
@@ -62,7 +66,10 @@ fn runtime() -> MutexGuard<'static, Runtime> {
 
 // Never unwind across C. A poisoned session stays inert until unload.
 fn guarded<T: Default>(f: impl FnOnce() -> T) -> T {
-    catch_unwind(AssertUnwindSafe(f)).unwrap_or_default()
+    catch_unwind(AssertUnwindSafe(f)).unwrap_or_else(|_| {
+        rumble(0);
+        T::default()
+    })
 }
 
 #[unsafe(no_mangle)]
@@ -100,20 +107,46 @@ register!(retro_set_audio_sample_batch, batch, Batch);
 register!(retro_set_input_poll, poll, Poll);
 register!(retro_set_input_state, input, Input);
 
+// The cartridge has one motor. Route it to the first RetroPad and
+// release the lock before any callback, including a stop on teardown.
+fn rumble(strength: u16) {
+    let callback = {
+        let mut state = runtime();
+        if state.strength == strength {
+            return;
+        }
+        state.strength = strength;
+        state.set_rumble
+    };
+    if let Some(set) = callback {
+        // SAFETY: The optional function is valid between init and deinit.
+        unsafe { set(0, RUMBLE_STRONG, strength) };
+    }
+}
+
 #[unsafe(no_mangle)]
 extern "C" fn retro_set_controller_port_device(port: u32, device: u32) {
+    let enabled = matches!(device & 0xff, JOYPAD | ANALOG);
     if let Some(active) = runtime().active.get_mut(port as usize) {
-        *active = matches!(device & 0xff, JOYPAD | ANALOG);
+        *active = enabled;
+    }
+    if port == 0 && !enabled {
+        rumble(0);
     }
 }
 
 #[unsafe(no_mangle)]
 extern "C" fn retro_init() {
-    runtime().active = [true; 4];
+    let host = runtime().host;
+    let set_rumble = host.rumble_interface();
+    let mut state = runtime();
+    state.active = [true; 4];
+    state.set_rumble = set_rumble;
 }
 
 #[unsafe(no_mangle)]
 extern "C" fn retro_deinit() {
+    rumble(0);
     *runtime() = Runtime::default();
 }
 
@@ -177,6 +210,7 @@ unsafe extern "C" fn retro_load_game(game: *const Game) -> bool {
 
 #[unsafe(no_mangle)]
 extern "C" fn retro_unload_game() {
+    rumble(0);
     let mut state = runtime();
     state.session = None;
     state.failed = false;
@@ -185,6 +219,7 @@ extern "C" fn retro_unload_game() {
 
 #[unsafe(no_mangle)]
 extern "C" fn retro_reset() {
+    rumble(0);
     guarded(|| {
         if let Some(session) = runtime().running() {
             session.reset();
@@ -220,6 +255,7 @@ extern "C" fn retro_run() {
             session.run(buttons, tilt, &mut output);
             output
         };
+        rumble(if active[0] { output.rumble } else { 0 });
         host.present(&output);
         runtime().output = output;
     })
@@ -265,7 +301,11 @@ unsafe extern "C" fn retro_unserialize(data: *const c_void, size: usize) -> bool
         }
         // SAFETY: The frontend owns this read-only buffer for the call.
         let bytes = unsafe { slice::from_raw_parts(data.cast::<u8>(), size) };
-        runtime().running().is_some_and(|s| s.load(bytes))
+        let loaded = runtime().running().is_some_and(|s| s.load(bytes));
+        if loaded {
+            rumble(0);
+        }
+        loaded
     })
 }
 

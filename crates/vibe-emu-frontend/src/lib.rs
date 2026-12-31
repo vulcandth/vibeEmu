@@ -151,7 +151,9 @@ impl ControlsPage {
     fn matches(self, query: &str) -> bool {
         let terms = match self {
             Self::Keyboard => "keyboard keybind shortcut hotkey",
-            Self::Controller => "controller gamepad joypad button stick d-pad trigger test",
+            Self::Controller => {
+                "controller gamepad joypad button stick d-pad trigger test cartridge rumble vibration"
+            }
         };
         query.split_whitespace().all(|word| {
             let word = word.to_lowercase();
@@ -405,10 +407,13 @@ mod tests {
             assert!(SettingsCategory::Audio.matches(option), "{option}");
         }
         assert!(SettingsCategory::Controls.matches("gamepad stick"));
-        assert_eq!(
-            ControlsPage::for_search("test CONTROLLER"),
-            Some(ControlsPage::Controller)
-        );
+        for query in ["test CONTROLLER", "Cartridge rumble", "vibration"] {
+            assert!(SettingsCategory::Controls.matches(query));
+            assert_eq!(
+                ControlsPage::for_search(query),
+                Some(ControlsPage::Controller)
+            );
+        }
         assert_eq!(
             ControlsPage::for_search("shortcut"),
             Some(ControlsPage::Keyboard)

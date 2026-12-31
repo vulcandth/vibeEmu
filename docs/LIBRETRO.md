@@ -65,6 +65,9 @@ Change button assignments under **Quick Menu → Controls**.
 For a Super Game Boy game with multiplayer support, assign controllers to ports 1 through 4.
 These ports share one console and one picture.
 
+MBC5 and TPP1 games send rumble to the strong motor on port 1.
+The frontend and controller must both support rumble.
+
 ## Fast-forward sound
 
 RetroArch controls audio timing. In **Settings → Audio**, turn on

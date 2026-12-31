@@ -12,6 +12,8 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.viewinterop.AndroidView
 import kotlinx.coroutines.*
+import kotlinx.coroutines.channels.BufferOverflow
+import kotlinx.coroutines.flow.MutableSharedFlow
 import java.util.concurrent.locks.LockSupport
 import kotlin.math.roundToInt
 
@@ -28,6 +30,9 @@ internal fun FrameSize.fit(w: Int, h: Int, integer: Boolean): DisplayBounds {
 /** One pending frame at most. The worker never waits on the Android compositor
  * and the main thread never waits for emulation to finish. */
 internal class PlayerDisplay {
+    // No replay across pause or device changes. A slow vibrator service
+    // must never stall emulation or queue old effects.
+    val rumble = MutableSharedFlow<Int>(extraBufferCapacity = 1, onBufferOverflow = BufferOverflow.DROP_OLDEST)
     private val frame = IntArray(FrameSize.MAX_PIXELS)
     private var available = false
     var dimensions by mutableStateOf(FrameSize.LCD)
@@ -62,6 +67,7 @@ internal class PlayerDisplay {
     suspend fun play(emulator: Emulator, room: Boolean = false, buttons: FrameButtons = FrameButtons()) = coroutineScope {
         val pixels = IntArray(FrameSize.MAX_PIXELS)
         refresh(emulator, pixels)
+        val hasRumble = emulator.hasRumble()
         var deadline = System.nanoTime()
         var sampleStart = deadline
         var frames = 0L
@@ -91,6 +97,8 @@ internal class PlayerDisplay {
                 val size = emulator.renderFrame(pixels)
                 if (size != null) {
                     present(pixels, size)
+                    // One sample covers any frames skipped during fast-forward.
+                    if (hasRumble) rumble.tryEmit(emulator.takeRumble())
                     nextDisplay = now + 12_000_000L
                 }
                 size != null

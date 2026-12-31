@@ -41,6 +41,7 @@ data class AppOptions(
     val fastForwardAudio: FastForwardAudio = FastForwardAudio.KeepPitch,
     val speedPercent: Int = 100,
     val hideTouchWithController: Boolean = true,
+    val cartridgeRumble: Boolean = true,
     val emulationMode: EmulationMode = EmulationMode.Auto,
     val revisions: HardwareRevisions = HardwareRevisions(),
     val dmgPalette: DmgPalette = DmgPalette(),
@@ -141,6 +142,7 @@ class OptionsRepository(context: Context) {
                 else FastForwardAudio.KeepPitch),
             speedPercent = prefs.getInt("speed_percent", 100).coerceIn(1, 400),
             hideTouchWithController = prefs.getBoolean("hide_touch_with_controller", true),
+            cartridgeRumble = prefs.getBoolean("cartridge_rumble", true),
             emulationMode = EmulationMode.entries.firstOrNull { it.nativeId == modeId } ?: EmulationMode.Auto,
             revisions = HardwareRevisions(
                 prefs.getInt("dmg_revision", HardwareRevisions.DEFAULT_DMG).coerceIn(0, HardwareRevisions.DEFAULT_DMG),
@@ -215,6 +217,8 @@ class OptionsRepository(context: Context) {
                 buttons("landscape", touch.landscape, old?.landscape)
             }
             if (options.showTouch != previous?.showTouch) putBoolean("touch_enabled", options.showTouch)
+            if (options.cartridgeRumble != previous?.cartridgeRumble)
+                putBoolean("cartridge_rumble", options.cartridgeRumble)
             if (options.hideTouchWithController != previous?.hideTouchWithController)
                 putBoolean("hide_touch_with_controller", options.hideTouchWithController)
             if (options.integerScale != previous?.integerScale)
@@ -227,6 +231,7 @@ class OptionsRepository(context: Context) {
             if (options.cgbColors != previous?.cgbColors)
                 putString("cgb_colors", options.cgbColors.name)
             val handled = previous?.copy(
+                cartridgeRumble = options.cartridgeRumble,
                 cgbColors = options.cgbColors,
                 soundEnabled = options.soundEnabled, volume = options.volume, mono = options.mono,
                 fastForwardAudio = options.fastForwardAudio,

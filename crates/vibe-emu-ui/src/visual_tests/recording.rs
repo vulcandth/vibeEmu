@@ -47,8 +47,9 @@ fn focus_changes_preserve_an_in_progress_worker_recording() {
     let report = report.unwrap();
     assert_eq!(report.traces.len(), 2);
     assert_eq!(report.dots, 2 * 70_224);
-    let (count, stopped) = frames.receive(&mut display::Screen::default());
+    let (count, stopped, rumble) = frames.receive(&mut display::Screen::default());
     assert_eq!(count, 1);
+    assert_eq!(rumble, Some(0));
     assert_eq!(stopped, Some(DebuggerPauseReason::Capture));
 }
 

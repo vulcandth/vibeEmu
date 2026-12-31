@@ -737,6 +737,7 @@ fn run_emulator_thread(
         schedule = Some(input_frame.next(Instant::now()));
 
         let mut pause_event = None;
+        let mut rumble = 0;
 
         if let Ok(mut gb) = gb.lock() {
             let mut clock = link_clock.lock().unwrap();
@@ -802,6 +803,7 @@ fn run_emulator_thread(
             if let Some(audio) = &mut playback {
                 audio.submit(speed, gb.take_cartridge_tone());
             }
+            rumble = gb.take_rumble();
             achievements.tick(&gb, complete, &frames);
             if let Some(session) = capture.as_mut().or(live.as_mut()) {
                 let done = session.end_frame(&mut gb, complete);
@@ -823,7 +825,7 @@ fn run_emulator_thread(
             execution.cancel();
             frames.stop(reason);
         } else {
-            frames.publish(&mut frame_buf, speed.accelerated());
+            frames.publish(&mut frame_buf, speed.accelerated(), rumble);
         }
     }
 }
@@ -1172,9 +1174,17 @@ impl VibeEmuApp {
     fn poll_frames(&mut self) -> u64 {
         if self.current_rom_path.is_none() {
             self.frames.discard();
+            #[cfg(not(target_os = "android"))]
+            if let Some(pad) = &mut self.gamepad {
+                pad.stop_rumble();
+            }
             return 0;
         }
-        let (count, stop) = self.frames.receive(&mut self.screen);
+        let (count, stop, rumble) = self.frames.receive(&mut self.screen);
+        #[cfg(not(target_os = "android"))]
+        if let Some(pad) = &mut self.gamepad {
+            pad.queue_rumble(rumble);
+        }
         self.cheats.sync(&self.gb);
         self.frame_count_since_update += count;
         if let Some(reason) = stop {
@@ -1527,6 +1537,10 @@ impl eframe::App for VibeEmuApp {
     }
 
     fn on_exit(&mut self, _gl: Option<&eframe::glow::Context>) {
+        #[cfg(not(target_os = "android"))]
+        if let Some(pad) = &mut self.gamepad {
+            pad.stop_rumble();
+        }
         #[cfg(windows)]
         playback_priority::set_active(false);
         if let Err(error) = self.develop_layout.save(true) {

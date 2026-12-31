@@ -30,6 +30,7 @@ pub struct Output {
     pub pixels: Vec<u32>,
     pub short: Vec<u16>,
     pub samples: Vec<i16>,
+    pub rumble: u16,
 }
 
 impl Output {
@@ -159,6 +160,7 @@ impl Session {
         if !captured {
             output.capture(&self.gb, self.options.source, self.options.xrgb);
         }
+        output.rumble = self.gb.take_rumble();
         output.samples.clear();
         self.speaker.trigger(self.gb.take_cartridge_tone());
         while let Some(sample) = self.audio.pop_stereo() {

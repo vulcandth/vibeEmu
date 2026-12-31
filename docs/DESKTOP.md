@@ -138,6 +138,16 @@ The default for **CGB colors** is **Unfiltered**.
 Both modes leave SGB borders, debugger values and F12 images intact.
 [Android](ANDROID.md#picture-sound-and-screenshots) has the same color choices.
 
+## Cartridge rumble
+
+Games with an MBC5 or TPP1 motor vibrate the active controller. In Super
+Game Boy multiplayer, only player 1 gets rumble. To turn it off, clear
+**Cartridge rumble** in **Settings → Controls → Controller**.
+
+Windows and Linux require a controller driver with force feedback.
+On macOS 11 or later, the controller must support Apple’s game controller
+haptics. If macOS cannot tell two controllers apart, try connecting just one.
+
 ## Hardware and boot ROMs
 
 Choose **Emulation → System & Boot** to change the hardware model or boot ROM.

@@ -210,7 +210,9 @@ class PlayerControlsTest {
             }
         }
         ui.onNodeWithText("Controls").performScrollTo().performClick()
-        ui.onNodeWithText("Haptic feedback").performScrollTo().performClick().assertIsOff()
+        ui.onNodeWithText("Touch feedback").performScrollTo().performClick().assertIsOff()
+        ui.onNodeWithText("Cartridge rumble").performScrollTo().assertIsOn().performClick().assertIsOff()
+        ui.runOnIdle { assertFalse(options.cartridgeRumble) }
         ui.onNodeWithText("Swap sides").assertDoesNotExist()
         ui.onNodeWithContentDescription("Size").assertDoesNotExist()
         ui.onNodeWithText("Edit layout").assertDoesNotExist()

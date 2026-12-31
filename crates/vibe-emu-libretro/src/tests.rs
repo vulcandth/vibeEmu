@@ -20,6 +20,7 @@ struct Observed {
     samples: usize,
     saw_nonzero: bool,
     reentrant: usize,
+    rumble: Vec<(u32, std::ffi::c_int, u16)>,
 }
 thread_local! { static HOST: RefCell<Observed> = RefCell::default(); }
 
@@ -28,6 +29,9 @@ unsafe extern "C" fn environment(cmd: u32, data: *mut c_void) -> bool {
         // SAFETY: The test frontend implements the same v1 C layouts.
         unsafe {
             match cmd {
+                GET_RUMBLE_INTERFACE => {
+                    (*data.cast::<RumbleInterface>()).set_rumble_state = Some(motor);
+                }
                 SET_VARIABLES => {
                     while !(*data.cast::<Variable>().add(observed.variables))
                         .key
@@ -66,6 +70,13 @@ unsafe extern "C" fn environment(cmd: u32, data: *mut c_void) -> bool {
         }
         true
     })
+}
+
+unsafe extern "C" fn motor(port: u32, effect: std::ffi::c_int, strength: u16) -> bool {
+    // Frontends may query the core from inside a rumble callback.
+    let _ = retro_get_memory_size(SYSTEM);
+    HOST.with_borrow_mut(|o| o.rumble.push((port, effect, strength)));
+    true
 }
 
 unsafe extern "C" fn video(pixels: *const c_void, w: u32, h: u32, pitch: usize) {
@@ -245,7 +256,49 @@ fn frontend_callbacks_use_live_memory_and_run_the_demo() {
     assert_ne!(retro_serialize_size(), 0);
     retro_unload_game();
     exercise_cheat_callbacks();
+    exercise_rumble_callbacks();
     retro_deinit();
+}
+
+fn exercise_rumble_callbacks() {
+    fn samples() -> Vec<(u32, std::ffi::c_int, u16)> {
+        HOST.with_borrow_mut(|o| std::mem::take(&mut o.rumble))
+    }
+
+    assert!(samples().is_empty()); // ordinary MBCs never touch the host motor
+    assert!(Host::default().rumble_interface().is_none());
+    let mut rom = vec![0; 0x8000];
+    rom[0x147] = 0x1c;
+    rom[0x100..0x107].copy_from_slice(&[0x3e, 8, 0xea, 0, 0x40, 0x18, 0xfe]);
+    assert!(load(&rom));
+    retro_set_controller_port_device(0, JOYPAD);
+    retro_run();
+    retro_run();
+    retro_run();
+    let on = (0, RUMBLE_STRONG, u16::MAX);
+    let off = (0, RUMBLE_STRONG, 0);
+    let start = samples();
+    assert_eq!(start.len(), 2); // no duplicate requests at steady strength
+    assert!(matches!(start[0], (0, RUMBLE_STRONG, 1..=65534)));
+    assert_eq!(start[1], on);
+    let state = runtime().running().unwrap().save().unwrap();
+    retro_set_controller_port_device(0, 0);
+    retro_run();
+    retro_set_controller_port_device(0, JOYPAD);
+    retro_run();
+    assert_eq!(samples(), [off, on]);
+    retro_reset();
+    retro_run();
+    assert_eq!(samples(), [off, start[0]]);
+    // SAFETY: This is a live buffer containing the core's own state.
+    assert!(unsafe { retro_unserialize(state.as_ptr().cast(), state.len()) });
+    retro_run();
+    retro_unload_game();
+    assert_eq!(samples(), [off, on, off]);
+    assert!(load(&rom));
+    retro_run();
+    retro_deinit();
+    assert_eq!(samples(), [start[0], off]);
 }
 
 fn exercise_cheat_callbacks() {

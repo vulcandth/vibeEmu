@@ -1295,7 +1295,7 @@ fn delayed_presentation_gets_the_latest_frame_and_counts_all_of_them() {
         pixels.resize(160 * 144, 0);
         buffers.insert(pixels.as_ptr());
         pixels.fill(n);
-        s.app.frames.publish(&mut pixels, true);
+        s.app.frames.publish(&mut pixels, true, 0);
     }
     assert_eq!(buffers.len(), 2);
     let start = Instant::now();
@@ -1308,7 +1308,7 @@ fn delayed_presentation_gets_the_latest_frame_and_counts_all_of_them() {
 
     pixels.resize(160 * 144, 0);
     pixels.fill(601);
-    s.app.frames.publish(&mut pixels, false);
+    s.app.frames.publish(&mut pixels, false, 0);
     s.app.frames.stop(DebuggerPauseReason::Frame);
     s.app.frames.discard();
     s.app.poll_frames();

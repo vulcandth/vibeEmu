@@ -13,6 +13,15 @@ pub type Video = unsafe extern "C" fn(*const c_void, u32, u32, usize);
 pub type Sample = unsafe extern "C" fn(i16, i16);
 pub type Batch = unsafe extern "C" fn(*const i16, usize) -> usize;
 
+pub type SetRumble = unsafe extern "C" fn(u32, std::ffi::c_int, u16) -> bool;
+#[repr(C)]
+#[derive(Default)]
+pub struct RumbleInterface {
+    pub set_rumble_state: Option<SetRumble>,
+}
+
+pub const RUMBLE_STRONG: std::ffi::c_int = 0;
+pub const GET_RUMBLE_INTERFACE: u32 = 23;
 pub const SET_PIXEL_FORMAT: u32 = 10;
 pub const SET_INPUT_DESCRIPTORS: u32 = 11;
 pub const GET_VARIABLE: u32 = 15;

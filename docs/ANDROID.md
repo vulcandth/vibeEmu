@@ -105,6 +105,11 @@ Slide your thumb on the preview to check which arrows light up. Choose
 **Four-way** at the far left to turn off touch diagonals. This setting
 does not affect a keyboard or a physical controller.
 
+Under **Vibration**, **Touch feedback** responds to the on-screen buttons.
+**Cartridge rumble** lets MBC5 and TPP1 games vibrate the active controller
+or, if it has no vibration support, the phone. You can turn off either option
+independently. Some devices support only one vibration strength.
+
 For MBC7 games, hold the phone flat and tilt it in the direction you want
 to move. Holding the D-pad overrides the accelerometer. The D-pad works
 on devices without a motion sensor.

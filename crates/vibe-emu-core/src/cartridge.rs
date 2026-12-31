@@ -4,6 +4,7 @@ mod hudson;
 mod mbc6;
 mod mbc7;
 mod multicart;
+mod rumble;
 
 pub use hudson::HuC3Clock;
 use hudson::{Banks, HuC3};
@@ -189,6 +190,7 @@ pub struct Cartridge {
     pub(crate) cheats: crate::cheats::Cheats,
     tilt: [u16; 2],
     infrared: bool,
+    rumble: rumble::Rumble,
 }
 
 // Version-1 snapshots omit ROM bytes and filesystem paths. Only the validated
@@ -197,7 +199,7 @@ state_fields!(Cartridge {
     ram, mbc, cgb, title, cart_type, mbc_state, cart_bus,
 } skip {
     rom: Vec::new(), save_path: None, rom_mapping_len: 0, rom_windows: None,
-    cheats: Default::default(), tilt: [mbc7::CENTER; 2], infrared: false,
+    cheats: Default::default(), tilt: [mbc7::CENTER; 2], infrared: false, rumble: Default::default(),
 });
 
 #[derive(Debug)]
@@ -818,6 +820,9 @@ impl Cartridge {
             MbcState::Mbc2 { .. } => 0,
             MbcState::Mbc3 { ram_bank, .. } => *ram_bank,
             MbcState::Mbc30 { ram_bank, .. } => *ram_bank,
+            // Keep the raw four-bit latch in snapshots. Rumble cartridges
+            // connect its high bit to the motor instead of SRAM address A16.
+            MbcState::Mbc5 { ram_bank, .. } if self.has_rumble() => *ram_bank & 7,
             MbcState::Mbc5 { ram_bank, .. } => *ram_bank,
             MbcState::Tpp1 { mr2, .. } => *mr2,
             MbcState::Mbc6(m) => m.ram_bank(0xa000),
@@ -859,6 +864,10 @@ impl Cartridge {
     }
 
     pub(crate) fn step_rtc_dots(&mut self, dots: u32, clock_hz: u32) {
+        // The MMU flushes this clock before each mapper write.
+        if let Some(level) = self.motor_level() {
+            self.rumble.step(dots, level);
+        }
         match &mut self.mbc_state {
             MbcState::Mbc3 { rtc: Some(rtc), .. } | MbcState::Mbc30 { rtc: Some(rtc), .. } => {
                 rtc.step(dots, clock_hz)
@@ -1009,6 +1018,7 @@ impl Cartridge {
             cheats: Default::default(),
             tilt: [mbc7::CENTER; 2],
             infrared: false,
+            rumble: Default::default(),
         }
     }
 

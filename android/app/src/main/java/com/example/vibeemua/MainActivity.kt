@@ -29,11 +29,13 @@ class MainActivity : ComponentActivity(), InputManager.InputDeviceListener {
     private val menuRequests = mutableIntStateOf(0)
 
     private val controllerSlots = ControllerSlots()
+    private val rumblePad = mutableStateOf<Int?>(null)
     private val controllerPressedMasksState = mutableStateOf(List(4) { 0 })
     private val controllerNamesState = mutableStateOf(List(4) { "No controller" })
     private val keyboardPressedMaskState = mutableIntStateOf(0)
 
     private fun publishControllers() {
+        rumblePad.value = controllerSlots.rumbleDevice(vm.emulator.isSgbHost)
         controllerPressedMasksState.value = controllerSlots.pressedMasks()
         controllerNamesState.value = controllerSlots.deviceIds().map { id ->
             id?.let { InputDevice.getDevice(it)?.name } ?: "No controller"
@@ -67,7 +69,7 @@ class MainActivity : ComponentActivity(), InputManager.InputDeviceListener {
         setContent {
             PlayerApp(
                 vm, library, foregroundSession.value,
-                controllerNamesState.value, controllerPressedMasksState.value,
+                controllerNamesState.value, controllerPressedMasksState.value, rumblePad.value,
                 keyboardPressedMaskState.intValue, boostKey.value, menuRequests.intValue,
                 ::enableGameplay,
             )
@@ -89,6 +91,7 @@ class MainActivity : ComponentActivity(), InputManager.InputDeviceListener {
     private fun enableGameplay(active: Boolean) {
         gameplayInputEnabled = active
         if (active) {
+            rumblePad.value = controllerSlots.rumbleDevice(vm.emulator.isSgbHost)
             window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
         } else {
             window.clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)

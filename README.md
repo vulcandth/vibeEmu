@@ -13,6 +13,7 @@ Both players support [link play](docs/DESKTOP.md#network-link-cable),
 [four-player rooms](docs/DESKTOP.md#four-player-adapter),
 [Game Genie and GameShark codes](docs/CHEATS.md),
 [RetroAchievements](docs/DESKTOP.md#retroachievements),
+[cartridge rumble](docs/DESKTOP.md#cartridge-rumble),
 [Mobile Adapter GB](docs/DESKTOP.md#mobile-adapter-gb) and a
 [Game Boy Printer gallery](docs/DESKTOP.md#game-boy-printer).
 The desktop app also includes a [debugger](docs/DEBUGGER.md).

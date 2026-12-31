@@ -13,6 +13,7 @@ pub(super) struct Frames(Arc<Mutex<Pending>>);
 struct Pending {
     pixels: Vec<u32>,
     count: u64,
+    rumble_sum: u64,
     stop: Option<DebuggerPauseReason>,
     repaint: Option<egui::Context>,
     next_present: Option<Instant>,
@@ -44,13 +45,15 @@ impl Frames {
         // The initial Screen reads those pixels directly. Do not attribute
         // startup frames to the first half-second of interactive playback.
         pending.count = 0;
+        pending.rumble_sum = 0;
         pending.repaint = Some(ctx.clone());
     }
 
-    pub fn publish(&self, pixels: &mut Vec<u32>, accelerated: bool) {
+    pub fn publish(&self, pixels: &mut Vec<u32>, accelerated: bool, rumble: u16) {
         let mut pending = self.0.lock().unwrap();
         std::mem::swap(pixels, &mut pending.pixels);
         pending.count += 1;
+        pending.rumble_sum += u64::from(rumble);
         // Coalesce redraws when the worker outruns the monitor. Never call
         // egui while holding either the mailbox or the machine lock.
         if pending.count == 1
@@ -83,18 +86,23 @@ impl Frames {
         }
     }
 
-    pub fn receive(&self, screen: &mut Screen) -> (u64, Option<DebuggerPauseReason>) {
+    pub fn receive(&self, screen: &mut Screen) -> (u64, Option<DebuggerPauseReason>, Option<u16>) {
         let mut pending = self.0.lock().unwrap();
         let count = std::mem::take(&mut pending.count);
         if count != 0 {
             screen.swap(&mut pending.pixels);
         }
-        (count, pending.stop.take())
+        // Coalesce motor pulses too. An extra UI pass with no new frame
+        // must not be mistaken for the game turning the motor off.
+        let sum = std::mem::take(&mut pending.rumble_sum);
+        let strength = (count != 0).then(|| sum.div_ceil(count) as u16);
+        (count, pending.stop.take(), strength)
     }
 
     pub fn discard(&self) {
         let mut pending = self.0.lock().unwrap();
         pending.count = 0;
+        pending.rumble_sum = 0;
         pending.stop = None;
         pending.next_present = None;
     }
@@ -419,6 +427,21 @@ impl Picture<'_> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn rumble_includes_skipped_frames_but_never_survives_a_discard() {
+        let frames = Frames::default();
+        let mut screen = Screen::default();
+        let mut pixels = Vec::new();
+        frames.publish(&mut pixels, true, u16::MAX);
+        frames.publish(&mut pixels, true, 0);
+        assert_eq!(frames.receive(&mut screen).2, Some(32768));
+        assert_eq!(frames.receive(&mut screen).2, None);
+        frames.publish(&mut pixels, true, u16::MAX);
+        frames.discard();
+        frames.publish(&mut pixels, false, 0);
+        assert_eq!(frames.receive(&mut screen).2, Some(0));
+    }
 
     #[test]
     fn cgb_colors_are_applied_before_scaling_without_changing_source_pixels_or_sgb() {

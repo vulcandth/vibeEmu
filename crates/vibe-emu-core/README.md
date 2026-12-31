@@ -196,6 +196,14 @@ the header byte for controllers added after 1.0.
 | [HuC1](https://gbdev.io/pandocs/HuC1.html) | Independent ROM and RAM banks. Selecting infrared replaces the RAM window. |
 | [HuC-3](https://gbdev.io/pandocs/HuC3.html) | RAM, infrared, clock and speaker. Commands complete on the semaphore write. Inspect the clock and event registers with `Cartridge::huc3_clock()`. |
 
+Use `Cartridge::has_rumble()` to check for a motor. On
+[MBC5](https://gbdev.io/pandocs/MBC5.html#rumble) types `$1C` to `$1E`,
+bit 3 controls the motor. Only bits 0 to 2 select a RAM bank.
+[TPP1](https://github.com/aaaaaa123456789/tpp1/blob/master/specification.md#rumble-control)
+can request one or three speeds. Call `GameBoy::take_rumble()` once per
+frame to get the average strength from 0 to 65535. This includes pulses
+that end before the frame does. Stop the host motor when you pause or unload.
+
 To connect two infrared ports, pass the value of each cartridge's
 `infrared_output().unwrap_or(false)` to the other machine's
 `set_cartridge_infrared` between steps. The desktop and Android apps

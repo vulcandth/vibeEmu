@@ -80,6 +80,8 @@ class NativeBridge {
     /** False when the frame did not finish, including a pending link reply. */
     external fun advanceFrame(handle: Long, speed: Int = 100, audio: Int = FastForwardAudio.KeepPitch.nativeId): Boolean
     external fun copyFrame(handle: Long, buffer: IntArray, colors: Int = CgbColors.Unfiltered.nativeId): Int
+    external fun hasRumble(handle: Long): Boolean
+    external fun takeRumble(handle: Long): Int
     external fun usesTilt(handle: Long): Boolean
     external fun setTilt(handle: Long, x: Float, y: Float)
     external fun setInput(handle: Long, state: Int)
@@ -248,6 +250,12 @@ class Emulator(private val native: NativeBridge = NativeBridge()) {
 
     fun copyFrame(out: IntArray, colors: CgbColors = cgbColors): FrameSize? = synchronized(nativeLock) {
         if (isReady()) FrameSize.fromPacked(native.copyFrame(handle, out, colors.nativeId)) else null
+    }
+
+    internal fun hasRumble() = synchronized(nativeLock) { isReady() && native.hasRumble(handle) }
+
+    internal fun takeRumble() = synchronized(nativeLock) {
+        if (isReady()) native.takeRumble(handle) else 0
     }
 
     private fun sampleMotion() {
