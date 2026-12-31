@@ -270,7 +270,8 @@ impl GameBoy {
     pub fn export_sav(&self, timestamp: std::time::SystemTime) -> Option<Vec<u8>> {
         self.cartridge()?.export_sav(timestamp)
     }
-    /// Apply a complete portable save to the installed cartridge.
+    /// Apply a portable save to the installed cartridge. MBC6 imports can
+    /// omit flash data. See [`Cartridge::import_sav`] for accepted layouts.
     ///
     /// # Errors
     /// Fails without changing RAM or clock if the cartridge is missing or
@@ -408,8 +409,9 @@ impl GameBoy {
             .serial
             .external_clock_pulse(pulses, &mut self.mmu.if_reg);
     }
-    /// Atomically replace the file-backed cartridge's `.sav` with SRAM and
-    /// any clock data. Does nothing for a memory-only or absent cartridge.
+    /// Atomically replace the file-backed cartridge's `.sav` with its
+    /// battery storage and clock data. Does nothing for a memory-only or
+    /// absent cartridge.
     ///
     /// # Errors
     ///

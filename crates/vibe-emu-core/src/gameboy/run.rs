@@ -45,6 +45,7 @@ pub enum BankMatch {
     /// All mappings, including RAM and I/O.
     Any,
     /// The mapped cartridge ROM bank (including bank zero and bank 255).
+    /// See [`crate::cartridge::MapperKind::rom_bank_size`] for the bank units.
     Rom(u16),
     /// The boot ROM overlay.
     Boot,

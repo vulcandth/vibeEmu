@@ -1,4 +1,4 @@
-use crate::cartridge::{Cartridge, MbcType};
+use crate::cartridge::{Cartridge, MapperKind};
 use std::fs;
 use tempfile::tempdir;
 
@@ -28,7 +28,7 @@ fn mbc30_header_detection() {
     rom[0x0149] = 0x05; // 64KB RAM -> MBC30
 
     let cart = Cartridge::from_bytes(rom);
-    assert_eq!(cart.mbc, MbcType::Mbc30);
+    assert_eq!(cart.mbc, MapperKind::Mbc30);
 }
 
 #[test]

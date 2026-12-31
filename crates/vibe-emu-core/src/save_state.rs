@@ -1,9 +1,10 @@
 //! Save and resume a machine from a versioned byte buffer.
 //!
-//! A checkpoint includes cartridge RAM and the clock's fractional progress.
-//! Loading one can rewind in-game saves. The next [`GameBoy::flush_battery`]
-//! writes the restored RAM and clock to the current save path. For exchanging
-//! battery data with other emulators, use [`GameBoy::export_sav`] instead.
+//! A checkpoint includes RAM, flash, EEPROM and the clock's fractional
+//! progress. Loading one can rewind in-game saves and MBC6 downloads.
+//! The next [`GameBoy::flush_battery`] writes the restored storage and clock
+//! to the current save path. To exchange battery data with other emulators,
+//! use [`GameBoy::export_sav`].
 //!
 //! ```
 //! use std::time::UNIX_EPOCH;
