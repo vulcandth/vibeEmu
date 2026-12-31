@@ -135,3 +135,25 @@ fn larger_eeprom_keeps_address_bit_seven_and_in_flight_commands() {
     std::fs::write(path.with_extension("sav"), &save[..511]).unwrap();
     assert!(Cartridge::from_file(&path).is_err());
 }
+
+#[test]
+fn eeprom_restores_the_current_bit_of_a_command_and_read() {
+    let mut gb = GameBoy::with_cartridge(Model::default(), enabled(), None).unwrap();
+    let c = slot(&mut gb);
+    command(c, 0xc0);
+    command(c, 0x105);
+    shift(c, 0x3e91, 16);
+    finish(c);
+    c.write(0xa080, 0);
+    shift(c, 0b110, 3); // start + READ, before the address
+    let command_state = gb.save_state().unwrap();
+    gb.restart_game();
+    gb.load_state(&command_state).unwrap();
+    let c = slot(&mut gb);
+    shift(c, 5, 8);
+    assert_eq!(shift(c, 0, 7), 0x3e91 >> 9);
+    let read_state = gb.save_state().unwrap();
+    gb.restart_game();
+    gb.load_state(&read_state).unwrap();
+    assert_eq!(shift(slot(&mut gb), 0, 9), 0x3e91 & 0x1ff);
+}

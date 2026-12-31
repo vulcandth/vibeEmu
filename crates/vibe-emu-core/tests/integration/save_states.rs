@@ -1,14 +1,14 @@
 use crate::sgb_rom;
 
 use vibe_emu_core::{
-    cartridge::Cartridge,
+    cartridge::{Cartridge, MapperKind},
     gameboy::GameBoy,
     hardware::{CgbRevision, DmgRevision, Model},
     save_state,
     state_store::{Slot, StateStore},
 };
 
-fn machine(model: Model, mapper: u8, ram: u8) -> GameBoy {
+fn image(mapper: u8, ram: u8) -> Vec<u8> {
     let mut rom = vec![0; 0x10000];
     rom[0x100..0x103].copy_from_slice(&[0xc3, 0x60, 0x01]);
     rom[0x160..0x168].copy_from_slice(&[0x3c, 0xea, 0x00, 0xc0, 0xc3, 0x60, 0x01, 0]);
@@ -25,9 +25,53 @@ fn machine(model: Model, mapper: u8, ram: u8) -> GameBoy {
         rom[0x152] = 3;
         rom[0x153] = 0x0c;
     }
+    rom
+}
+
+fn from_image(model: Model, rom: Vec<u8>) -> GameBoy {
     let mut gb = GameBoy::new(model);
     gb.load_cart(Cartridge::from_bytes(rom));
     gb
+}
+
+fn machine(model: Model, mapper: u8, ram: u8) -> GameBoy {
+    from_image(model, image(mapper, ram))
+}
+
+// Keep the state and on-disk recovery matrices in sync. A missing footer
+// length means the cartridge has no battery, while Some(0) means no clock.
+fn mapper_images() -> impl Iterator<Item = (MapperKind, Vec<u8>, Option<usize>)> {
+    use MapperKind::*;
+    [
+        (NoMbc, 0, 0, None),
+        (Mbc1, 3, 3, Some(0)),
+        (Mbc2, 6, 0, Some(0)),
+        (Mbc3, 0x10, 3, Some(48)),
+        (Mbc30, 0x10, 4, Some(48)),
+        (Mbc5, 0x1b, 4, Some(0)),
+        (Mbc6, 0x20, 3, Some(0)),
+        (Mbc7, 0x22, 0, Some(0)),
+        (Mmm01, 0x0d, 3, Some(0)),
+        (M161, 0x10, 0, None),
+        (HuC1, 0xff, 3, Some(0)),
+        (HuC3, 0xfe, 3, Some(136)),
+        (Tpp1, 0xbc, 3, Some(20)),
+        (Unknown(0x7f), 0x7f, 0, None),
+    ]
+    .into_iter()
+    .map(|(kind, header, ram, footer)| {
+        let mut rom = image(header, ram);
+        match kind {
+            Mmm01 => rom.rotate_right(0x8000),
+            M161 => {
+                rom.resize(0x40000, 0);
+                rom[0x134..0x13e].copy_from_slice(b"TETRIS SET");
+                rom[0x14d] = 0x3f;
+            }
+            _ => {}
+        }
+        (kind, rom, footer)
+    })
 }
 
 fn run(gb: &mut GameBoy, count: usize) {
@@ -176,23 +220,17 @@ fn every_model_and_mapper_roundtrips_and_continues_deterministically() {
         Model::Sgb2,
     ];
     for model in models {
-        for (mapper, ram) in [
-            (0, 0),
-            (3, 3),
-            (6, 0),
-            (0x10, 3),
-            (0x10, 4),
-            (0x1b, 4),
-            (0xbc, 3),
-            (0xff, 0),
-        ] {
-            let mut gb = machine(model, mapper, ram);
+        for (mapper, rom, footer) in mapper_images() {
+            let mut gb = from_image(model, rom.clone());
+            let cart = gb.cartridge().unwrap();
+            assert_eq!(cart.mapper_kind(), mapper);
+            assert_eq!(cart.has_battery(), footer.is_some(), "{mapper:?}");
             run(&mut gb, 77);
             let bytes = gb.save_state().unwrap();
-            let mut restored = machine(model, mapper, ram);
+            let mut restored = from_image(model, rom);
             restored
                 .load_state(&bytes)
-                .unwrap_or_else(|e| panic!("{model:?}/{mapper:x}: {e}"));
+                .unwrap_or_else(|e| panic!("{model:?}/{mapper:?}: {e}"));
             run(&mut gb, 12_000);
             run(&mut restored, 12_000);
             // Ignore wall time in metadata; compare every serialized machine field.
@@ -202,7 +240,7 @@ fn every_model_and_mapper_roundtrips_and_continues_deterministically() {
             assert_eq!(
                 state(&gb)["machine"],
                 state(&restored)["machine"],
-                "{model:?}/{mapper:x}"
+                "{model:?}/{mapper:?}"
             );
         }
     }
@@ -541,18 +579,10 @@ fn external_sessions_are_rejected_and_loopback_is_preserved() {
 
 #[test]
 fn sram_restore_is_flushed_to_original_battery_file_and_undo_recovers_it() {
-    for (mapper, ram_code) in [(3, 3), (6, 0), (0x10, 3), (0x10, 4), (0x1b, 4), (0xbc, 3)] {
+    for (mapper, rom, footer) in mapper_images() {
+        let Some(footer_len) = footer else { continue };
         let dir = tempfile::tempdir().unwrap();
         let path = dir.path().join("game.gb");
-        let mut rom = machine(Model::Mgb, mapper, ram_code).mmu.cart.unwrap().rom;
-        if mapper == 0xbc {
-            rom[0x149] = 0xc1;
-            rom[0x14a] = 0x65;
-            rom[0x150] = 1;
-            rom[0x151] = 0;
-            rom[0x152] = 3;
-            rom[0x153] = 0x0c;
-        }
         std::fs::write(&path, rom).unwrap();
         let mut gb = GameBoy::new(Model::Mgb);
         gb.load_cart(Cartridge::from_file(&path).unwrap());
@@ -566,15 +596,10 @@ fn sram_restore_is_flushed_to_original_battery_file_and_undo_recovers_it() {
         gb.mmu.cart.as_mut().unwrap().ram.fill(7);
         store.load(&mut gb, Slot::Number(10)).unwrap();
         gb.mmu.cart.as_mut().unwrap().save_ram().unwrap();
-        let footer_len = match mapper {
-            0x10 => 48,
-            0xbc => 20,
-            _ => 0,
-        };
         let check_save = |ram: &[u8]| {
             let save = std::fs::read(path.with_extension("sav")).unwrap();
             assert_eq!(save.len(), ram.len() + footer_len);
-            assert_eq!(&save[..ram.len()], ram, "mapper {mapper:x}");
+            assert_eq!(&save[..ram.len()], ram, "mapper {mapper:?}");
             assert_eq!(Cartridge::from_file(&path).unwrap().ram, ram);
         };
         check_save(&expected);

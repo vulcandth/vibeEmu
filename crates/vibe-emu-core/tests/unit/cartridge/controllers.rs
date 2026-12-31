@@ -68,6 +68,7 @@ fn m161_first_rom_write_locks_both_windows_including_selection_zero() {
         let c = slot(&mut gb);
         assert_eq!(banks(c), [0, 1]);
         c.write(0xa000, 7);
+        assert_eq!(c.unusual_mapper_write(address, select), select > 7);
         c.write(address, select);
         let first = u16::from(select & 7) * 2;
         assert!(c.unusual_mapper_write(0, 1));

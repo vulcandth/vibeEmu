@@ -174,3 +174,26 @@ fn flash_chip_erase_honors_both_protections_and_excludes_hidden_storage() {
             .is_err()
     );
 }
+
+#[test]
+fn incomplete_flash_commands_cannot_modify_a_page() {
+    let mut c = cart();
+    enable(&mut c);
+    sequence(&mut c, 0x90);
+    c.write(0x4001, 0x00);
+    assert_eq!([c.read(0x4000), c.read(0x4002)], [0xc2, 0xff]);
+    reset(&mut c);
+
+    // Try starting unaligned, skipping a byte, and confirming at the wrong address.
+    for (start, count, confirm) in [(1, 128, 128), (0, 126, 127), (0, 128, 128)] {
+        sequence(&mut c, 0xa0);
+        c.write(0x2000, 16);
+        for offset in start..start + count {
+            c.write(0x4000 + offset, 0);
+        }
+        c.write(0x4000 + confirm, 1);
+        assert_eq!(c.read(0x4000), 0xff);
+        reset(&mut c);
+        assert!((0x4000..=0x4080).all(|address| c.read(address) == 0xff));
+    }
+}
