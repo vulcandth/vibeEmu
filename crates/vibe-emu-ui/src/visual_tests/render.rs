@@ -189,7 +189,9 @@ fn play_reuses_textures_until_a_frame_filter_or_crop_changes() {
     s.app.ui_config.video_filter = VideoFilterConfig::default();
     upload(&mut s, Some([160, 144]));
     s.key(egui::Key::P);
-    s.app.frames.publish(&mut vec![0xabcdef; 256 * 224], false);
+    s.app
+        .frames
+        .publish(&mut vec![0xabcdef; 256 * 224], false, 0);
     s.app.poll_frames();
     upload(&mut s, Some([256, 224]));
     s.app.ui_config.show_sgb_border = false;
@@ -225,7 +227,7 @@ fn play_frame_preparation() {
         screen.image_rect(|r| r.size() == vec2(160.0, 144.0) * scale as f32);
         let mut draw = |frame: Option<&[u32]>| {
             if let Some(frame) = frame {
-                screen.app.frames.publish(&mut frame.to_vec(), false);
+                screen.app.frames.publish(&mut frame.to_vec(), false, 0);
                 screen.app.poll_frames();
             }
             screen.app.current_fps = GB_FPS;

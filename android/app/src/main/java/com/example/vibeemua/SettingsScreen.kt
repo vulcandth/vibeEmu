@@ -24,7 +24,8 @@ private enum class OptionsPage(
     General("General", "Appearance, speed and fast-forward", Icons.Default.Settings,
         "theme system dark light game pause background battery save boost resume session automatically autosave"),
     Controls("Controls", "Touch input, keyboard and gamepads", PlayerIcons.Controller,
-        "haptic vibration player controller keys buttons remap show hide d-pad dpad diagonals zones four-way"),
+        "haptic vibration touch feedback cartridge rumble player controller keys buttons remap " +
+            "show hide d-pad dpad diagonals zones four-way"),
     Layout("Layout", "Move and resize the screen and buttons", PlayerIcons.Layout,
         "edit arrange touch size opacity height player fast-forward fast forward boost d-pad dpad " +
             "pause menu mute sound turbo slow screenshot restart quick load save snap grid integer scale"),

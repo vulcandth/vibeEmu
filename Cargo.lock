@@ -4147,6 +4147,7 @@ name = "vibe-emu-ui"
 version = "1.0.0"
 dependencies = [
  "apple-native-keyring-store",
+ "cc",
  "clap",
  "cpal",
  "dbus-secret-service-keyring-store",

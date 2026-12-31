@@ -297,6 +297,8 @@ fn test_a_controller_and_swap_clear_cancel_and_restore_its_bindings() {
     s.click("Controller");
     s.single_line("Player 1  ·  Gamepad");
     s.single_line("P1 Bottom face");
+    s.click("Cartridge rumble");
+    assert!(!ui_config::load_from_file(&s.app.ui_config_path).cartridge_rumble);
     s.click("Right face");
     s.label("Press a button or move a stick.");
     s.app.pad_editor.test_sample = Some(Sample::preview(&[]));
@@ -320,6 +322,7 @@ fn test_a_controller_and_swap_clear_cancel_and_restore_its_bindings() {
     assert_eq!(saved.controller.binding((4, 0)), East);
     s.click("Restore defaults");
     assert_eq!(s.app.ui_config.controller, gamepad::Layout::default());
+    assert!(s.app.ui_config.cartridge_rumble);
     s.click("Keyboard");
     s.label("Up arrow");
 }

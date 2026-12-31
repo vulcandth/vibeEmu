@@ -355,6 +355,8 @@ impl GameBoy {
     }
 
     fn restart(&mut self, run_boot: bool) {
+        // Discard host feedback from the previous run, even on a warm reset.
+        self.take_rumble();
         // Keep the replacement MMU boxed throughout. Moving its full contents
         // into an existing allocation can overflow a 1 MiB debug-build stack.
         let mut next = if run_boot {

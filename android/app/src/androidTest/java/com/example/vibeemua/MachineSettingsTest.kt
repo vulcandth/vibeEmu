@@ -168,6 +168,34 @@ class MachineSettingsTest {
         assertArrayEquals(bytes, restored.files.getValue(BootRomMode.Dmg).readBytes())
     }
 
+    @Test fun rumbleReachesAndroidAcrossSkippedFramesAndCartridgeChanges() = inDirectory { directory ->
+        val bytes = ByteArray(32768)
+        bytes[0x147] = 0x1c
+        // LD A,8 / LD [$4000],A / JR -2
+        byteArrayOf(0x3e, 8, 0xea.toByte(), 0, 0x40, 0x18, 0xfe.toByte()).copyInto(bytes, 0x100)
+        val file = File(directory, "rumble.gb").apply { writeBytes(bytes) }
+        val emulator = Emulator()
+        val pixels = IntArray(FrameSize.MAX_PIXELS)
+        try {
+            assertTrue(emulator.loadRomFromFile(file.path, EmulationMode.ForceDmg, emptyMap()))
+            assertTrue(emulator.hasRumble())
+            assertNotNull(emulator.renderFrame(pixels))
+            assertTrue(emulator.takeRumble() in 1..65534)
+            assertTrue(emulator.advanceFrame())
+            assertNotNull(emulator.renderFrame(pixels))
+            assertEquals(65535, emulator.takeRumble())
+            assertEquals(0, emulator.takeRumble())
+            bytes[0x147] = 0x19
+            val plain = File(directory, "plain.gb").apply { writeBytes(bytes) }
+            assertTrue(emulator.loadRomFromFile(plain.path, EmulationMode.ForceDmg, emptyMap()))
+            assertFalse(emulator.hasRumble())
+            assertNotNull(emulator.renderFrame(pixels))
+            assertEquals(0, emulator.takeRumble())
+        } finally { emulator.close() }
+        assertFalse(emulator.hasRumble())
+        assertEquals(0, emulator.takeRumble())
+    }
+
     @Test fun rejectedReloadKeepsRunningMachineAndPendingConfiguration() = inDirectory { directory ->
         val rom = ByteArray(32768)
         rom[0x100] = 0x18; rom[0x101] = 0xfe.toByte() // JR -2, no copyrighted ROM required.

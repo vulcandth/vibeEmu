@@ -529,6 +529,7 @@ impl VibeEmuApp {
                 #[cfg(not(target_os = "android"))]
                 if self.pad_editor.selected == ControlsPage::Controller {
                     self.ui_config.controller = Default::default();
+                    self.ui_config.cartridge_rumble = UiConfig::default().cartridge_rumble;
                     self.persist_runtime_settings();
                     return;
                 }
@@ -542,7 +543,7 @@ impl VibeEmuApp {
     fn draw_control_settings(&mut self, ui: &mut egui::Ui) {
         #[cfg(not(target_os = "android"))]
         {
-            ui.horizontal(|ui| {
+            ui.horizontal_wrapped(|ui| {
                 ui.selectable_value(
                     &mut self.pad_editor.selected,
                     ControlsPage::Keyboard,
@@ -553,6 +554,15 @@ impl VibeEmuApp {
                     ControlsPage::Controller,
                     "Controller",
                 );
+                if self.pad_editor.selected == ControlsPage::Controller {
+                    ui.separator();
+                    if ui
+                        .checkbox(&mut self.ui_config.cartridge_rumble, "Cartridge rumble")
+                        .changed()
+                    {
+                        self.persist_runtime_settings();
+                    }
+                }
             });
             ui.separator();
             if self.pad_editor.selected == ControlsPage::Controller {

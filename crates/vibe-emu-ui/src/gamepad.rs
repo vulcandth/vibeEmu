@@ -1,4 +1,6 @@
 //! Normalized controller input shared by the player and the live tester.
+mod rumble;
+
 use gilrs::{Axis, Button, GamepadId, Gilrs};
 use serde::{Deserialize, Serialize};
 
@@ -197,9 +199,13 @@ impl Sample {
         sample
     }
 
+    fn first_player(&self, multiplayer: bool) -> usize {
+        if multiplayer { 0 } else { self.active }
+    }
+
     fn gameplay(&self, layout: &Layout, multiplayer: bool) -> ([u8; 4], bool) {
         let mut states = [0xff; 4];
-        let (state, fast) = layout.apply(self.held[if multiplayer { 0 } else { self.active }]);
+        let (state, fast) = layout.apply(self.held[self.first_player(multiplayer)]);
         states[0] = state;
         if multiplayer {
             for (slot, held) in states.iter_mut().zip(self.held).skip(1) {
@@ -211,6 +217,8 @@ impl Sample {
 }
 
 pub(super) struct GamepadInput {
+    rumble: rumble::Rumble,
+    pending: Option<u16>,
     gilrs: Gilrs,
     active: Option<GamepadId>,
     players: [Option<GamepadId>; 4],
@@ -220,6 +228,8 @@ impl GamepadInput {
     pub fn try_new() -> Option<Self> {
         let gilrs = Gilrs::new().ok()?;
         Some(Self {
+            rumble: Default::default(),
+            pending: None,
             gilrs,
             active: None,
             players: [None; 4],
@@ -230,8 +240,25 @@ impl GamepadInput {
         self.players.iter().any(Option::is_some)
     }
 
-    pub fn sample(&mut self, multiplayer: bool, layout: &Layout) -> ([u8; 4], bool) {
-        self.poll(false).gameplay(layout, multiplayer)
+    pub fn queue_rumble(&mut self, strength: Option<u16>) {
+        self.pending = strength;
+    }
+
+    pub fn stop_rumble(&mut self) {
+        self.pending = None;
+        self.rumble.clear();
+    }
+
+    pub fn sample(&mut self, multiplayer: bool, layout: &Layout, rumble: bool) -> ([u8; 4], bool) {
+        let sample = self.poll(false);
+        if rumble {
+            let target = self.players[sample.first_player(multiplayer)];
+            self.rumble
+                .update(&mut self.gilrs, target, self.pending.take());
+        } else {
+            self.stop_rumble();
+        }
+        sample.gameplay(layout, multiplayer)
     }
 
     pub fn poll(&mut self, names: bool) -> Sample {
@@ -249,7 +276,15 @@ impl GamepadInput {
                 {
                     self.active = Some(ev.id)
                 }
-                EventType::Disconnected if self.active == Some(ev.id) => self.active = None,
+                // A change to the device list can make a previously ambiguous
+                // controller identifiable (or the reverse) on macOS.
+                EventType::Connected => self.rumble.clear(),
+                EventType::Disconnected => {
+                    self.rumble.clear();
+                    if self.active == Some(ev.id) {
+                        self.active = None;
+                    }
+                }
                 _ => {}
             }
         }

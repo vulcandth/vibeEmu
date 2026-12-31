@@ -74,7 +74,9 @@ impl VibeEmuApp {
 
         #[cfg(not(target_os = "android"))]
         let (pads, pad_ff) = if let Some(gamepad) = &mut self.gamepad {
-            let sample = gamepad.sample(self.console.multiplayer, &self.ui_config.controller);
+            let rumble = self.ui_config.cartridge_rumble && !self.paused && !self.focus_paused;
+            let sample =
+                gamepad.sample(self.console.multiplayer, &self.ui_config.controller, rumble);
             // Unlike keyboard events, gilrs events don't wake a paused window.
             // Keep sampling only when a connected pad can affect an inspector.
             if (self.paused || self.focus_paused)
@@ -113,6 +115,10 @@ impl VibeEmuApp {
     }
 
     pub(super) fn release_gameplay_input(&mut self) {
+        #[cfg(not(target_os = "android"))]
+        if let Some(pad) = &mut self.gamepad {
+            pad.stop_rumble();
+        }
         self.set_gameplay_input(0xff, [0xff; 4], false);
     }
 

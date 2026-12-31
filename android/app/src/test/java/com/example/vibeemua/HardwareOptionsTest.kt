@@ -67,6 +67,42 @@ class HardwareOptionsTest {
         assertTrue(FrameSize.MAX_PIXELS >= 256 * 224)
     }
 
+    @Test fun rumbleFollowsTheActivePadOrTheFirstSgbPlayer() {
+        val slots = ControllerSlots()
+        assertNull(slots.rumbleDevice(false))
+        slots.assign(10)
+        slots.assign(11)
+        assertEquals(10, slots.rumbleDevice(false))
+        slots.setButton(11, 16, true)
+        slots.setDirections(10, 0)
+        assertEquals(11, slots.rumbleDevice(false))
+        assertEquals(10, slots.rumbleDevice(true))
+        slots.setDirections(10, 2)
+        slots.setButton(11, 16, false)
+        assertEquals(10, slots.rumbleDevice(false))
+        slots.remove(10)
+        assertNull(slots.rumbleDevice(true))
+        assertEquals(11, slots.rumbleDevice(false))
+    }
+
+    @Test fun rumbleRenewsBoundedPulsesAndOnlyStopsItsOwnMotor() {
+        val sent = mutableListOf<Int>()
+        val player = RumblePlayer { sent.add(it) }
+        player.stop()
+        player.update(0, 0)
+        assertTrue(sent.isEmpty())
+        player.update(1, 1)
+        player.update(32768, 10) // rate limit changes
+        player.update(32768, 34)
+        player.update(32768, 90)
+        player.update(32768, 140) // refresh before expiry
+        player.update(0, 141) // stop without waiting for the next refresh
+        player.update(65535, 143)
+        player.stop()
+        player.stop()
+        assertEquals(listOf(1, 128, 128, 0, 255, 0), sent)
+    }
+
     @Test fun controllerDisconnectDoesNotRenumberOtherPlayers() {
         val slots = ControllerSlots()
         for (id in 10..13) assertEquals(id - 10, slots.assign(id))

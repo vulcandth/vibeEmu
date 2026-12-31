@@ -128,6 +128,7 @@ impl WindowSize {
 pub struct UiConfig {
     #[cfg(not(target_os = "android"))]
     pub(crate) controller: crate::gamepad::Layout,
+    pub(crate) cartridge_rumble: bool,
     pub output_device: Option<String>,
     pub debugger_colors: crate::ui::highlight::Colors,
     pub disassembly_columns: crate::disassembly::Columns,
@@ -163,6 +164,7 @@ impl Default for UiConfig {
         Self {
             #[cfg(not(target_os = "android"))]
             controller: Default::default(),
+            cartridge_rumble: true,
             output_device: None,
             debugger_colors: crate::ui::highlight::Colors::default(),
             disassembly_columns: Default::default(),
@@ -311,6 +313,7 @@ mod tests {
             effect = "lcd-grid"
         "#;
         let mut config: UiConfig = toml::from_str(previous).unwrap();
+        assert!(config.cartridge_rumble);
         assert_eq!(config.cgb_colors, CgbColors::Unfiltered);
         assert_eq!(config.dmg_palette, Some([42, 24, 12, 6]));
         assert_eq!(config.video_filter.horizontal, AxisFilter::Nearest);

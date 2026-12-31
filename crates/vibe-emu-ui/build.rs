@@ -12,6 +12,21 @@ fn main() {
     println!("cargo:rerun-if-changed=LICENSE");
     println!("cargo:rerun-if-changed=THIRD_PARTY_LICENSES.md");
 
+    // gilrs provides input but no force feedback on macOS. Keep the
+    // Core Haptics framework optional on older Intel Macs.
+    #[cfg(target_os = "macos")]
+    if env::var("CARGO_CFG_TARGET_OS").as_deref() == Ok("macos") {
+        let source = "src/gamepad/rumble/motor.m";
+        println!("cargo:rerun-if-changed={source}");
+        cc::Build::new()
+            .file(source)
+            .flag("-fobjc-arc")
+            .flag("-fblocks")
+            .compile("vibe_gamepad");
+        println!("cargo:rustc-link-lib=framework=GameController");
+        println!("cargo:rustc-link-arg=-Wl,-weak_framework,CoreHaptics");
+    }
+
     // Build scripts run on the host. Only embed a Win32 resource when the
     // requested target is Windows as well.
     #[cfg(windows)]

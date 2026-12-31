@@ -732,6 +732,26 @@ pub extern "system" fn Java_com_example_vibeemua_NativeBridge_clockHz(
 }
 
 #[unsafe(no_mangle)]
+pub extern "system" fn Java_com_example_vibeemua_NativeBridge_hasRumble(
+    _env: EnvUnowned,
+    _this: JObject,
+    handle: jlong,
+) -> jboolean {
+    with_handle(handle, |h| {
+        h.gb.cartridge().is_some_and(|cart| cart.has_rumble())
+    })
+}
+
+#[unsafe(no_mangle)]
+pub extern "system" fn Java_com_example_vibeemua_NativeBridge_takeRumble(
+    _env: EnvUnowned,
+    _this: JObject,
+    handle: jlong,
+) -> jint {
+    with_handle(handle, |h| jint::from(h.gb.take_rumble()))
+}
+
+#[unsafe(no_mangle)]
 pub extern "system" fn Java_com_example_vibeemua_NativeBridge_usesTilt(
     _env: EnvUnowned,
     _this: JObject,

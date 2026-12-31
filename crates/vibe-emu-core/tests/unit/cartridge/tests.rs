@@ -3,6 +3,8 @@ use std::time::UNIX_EPOCH;
 
 #[path = "diagnostics.rs"]
 mod diagnostics;
+#[path = "rumble.rs"]
+mod rumble;
 
 fn mapping_test_cart(kind: u8, len: usize) -> Cartridge {
     let mut cart = Cartridge::from_bytes(vec![0; 0x8000]);

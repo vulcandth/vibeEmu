@@ -360,7 +360,7 @@ class PlayerJourneyTest {
 
     private fun editControls() {
         tap("Controls")
-        await(hasText("Haptic feedback"))
+        await(hasText("Cartridge rumble"))
         capture("controls")
         ui.onNodeWithContentDescription("Back").performClick()
         tap("Layout")

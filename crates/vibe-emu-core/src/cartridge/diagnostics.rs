@@ -61,10 +61,7 @@ impl Cartridge {
                 0..=0x1fff => unusual_enable,
                 0x2000..=0x2fff => n >= roms,
                 0x3000..=0x3fff => value > 1 || (n << 8) >= roms,
-                0x4000..=0x5fff => {
-                    let rumble = matches!(self.rom.get(0x147), Some(0x1c..=0x1e));
-                    (if rumble { n & !8 } else { n }) >= rams
-                }
+                0x4000..=0x5fff => (if self.has_rumble() { n & !8 } else { n }) >= rams,
                 _ => true,
             },
             MbcState::Tpp1 { .. } => {

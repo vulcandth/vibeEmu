@@ -104,6 +104,7 @@ class NavigationTest {
                 compose.onNode(hasText(page) and hasClickAction()).performScrollTo().assertIsDisplayed()
             }
         }
+        checkPage("Controls", listOf("Touch feedback", "Cartridge rumble", "Vibration"))
         checkPage("Audio", FastForwardAudio.entries.map { it.label })
         checkPage("Video & Colors", CgbColors.entries.map { it.label } + ScreenFilter.entries.map { it.label })
     }

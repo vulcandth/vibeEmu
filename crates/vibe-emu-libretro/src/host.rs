@@ -112,6 +112,16 @@ impl Host {
         }
     }
 
+    pub fn rumble_interface(&self) -> Option<SetRumble> {
+        let mut interface = RumbleInterface::default();
+        // SAFETY: The frontend fills this C struct synchronously during init.
+        if unsafe { self.send(GET_RUMBLE_INTERFACE, &mut interface) } {
+            interface.set_rumble_state
+        } else {
+            None
+        }
+    }
+
     pub fn advertise(&self, ports: usize, tilt: bool, descriptors: &[Descriptor]) {
         let mut controls: Vec<_> = (0..ports as u32)
             .flat_map(|port| {
