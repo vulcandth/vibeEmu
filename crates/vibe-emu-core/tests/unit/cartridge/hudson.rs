@@ -53,6 +53,9 @@ fn hudson_ports_support_light_in_both_directions_without_changing_ram() {
         mode(c, 0x0e);
         assert_eq!(c.read_with_open_bus(0xbfff, 0xff), 0xc0);
         assert!(!c.external_window_locked(true));
+        // An unbanked cheat must not target storage behind the IR register.
+        c.write_cheat_ram(0xafff, None, 0xff);
+        assert_eq!(c.infrared_output(), Some(false));
         c.write(0xbfff, 1);
         assert_eq!(c.infrared_output(), Some(true));
         gb.set_cartridge_infrared(true);
@@ -75,6 +78,9 @@ fn huc3_command_requires_semaphore_and_advances_address_modulo_256() {
     assert_eq!(command(&mut c, 0xe2), 1);
     store(&mut c, 0xff, &[4, 9]);
     seek(&mut c, 0xff);
+    // Unknown commands leave the selected address alone.
+    command(&mut c, 0);
+    command(&mut c, 0x6f);
     mode(&mut c, 0xb);
     c.write(0xa000, 0x33);
     mode(&mut c, 0xd);
@@ -155,6 +161,17 @@ fn huc3_files_preserve_registers_and_advance_offline_time_once() {
         .unwrap();
     let clock = fresh.huc3_clock().unwrap();
     assert_eq!((clock.minutes, clock.subminute_ticks), (1, 1234));
+    let mut invalid = before;
+    invalid.ram[0] = 4;
+    invalid.rtc.as_mut().unwrap()[5..9]
+        .copy_from_slice(&(60 * RTC_CYCLES_PER_SECOND).to_le_bytes());
+    assert!(
+        fresh
+            .import_battery(&invalid, BatteryClock::Emulated)
+            .is_err()
+    );
+    assert_eq!(fresh.huc3_clock(), Some(clock));
+    assert_eq!(fresh.ram()[0], 255);
     let mut bad = save;
     bad[0] = 4;
     bad.pop();

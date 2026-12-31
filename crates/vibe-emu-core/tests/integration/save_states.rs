@@ -74,6 +74,40 @@ fn mapper_images() -> impl Iterator<Item = (MapperKind, Vec<u8>, Option<usize>)>
     })
 }
 
+#[test]
+fn mapper_snapshots_keep_legacy_types_and_distinguish_sram_from_storage() {
+    use MapperKind::*;
+    use vibe_emu_core::cartridge::MbcType;
+    for (mapper, rom, _) in mapper_images() {
+        let mut gb = from_image(Model::Mgb, rom);
+        gb.set_cartridge_tilt(0.0, 0.0);
+        assert_eq!(gb.take_cartridge_tone(), None);
+        let c = gb.cartridge().unwrap();
+        let snapshot = gb.inspect().mapper().unwrap();
+        let legacy = match mapper {
+            NoMbc => MbcType::NoMbc,
+            Mbc1 => MbcType::Mbc1,
+            Mbc2 => MbcType::Mbc2,
+            Mbc3 => MbcType::Mbc3,
+            Mbc30 => MbcType::Mbc30,
+            Mbc5 => MbcType::Mbc5,
+            Tpp1 => MbcType::Tpp1,
+            Mmm01 => MbcType::Unknown(0x0d), // The menu header is at the end.
+            _ => MbcType::Unknown(c.rom()[0x147]),
+        };
+        assert_eq!(snapshot.kind, legacy, "{mapper:?}");
+        assert_eq!(snapshot.ram_bytes, c.ram().len());
+        match mapper {
+            Mbc6 => assert_eq!(c.sram(), &c.ram()[..0x8000]),
+            Mbc7 | M161 => assert!(c.sram().is_empty()),
+            _ => assert_eq!(c.sram(), c.ram()),
+        }
+        assert_eq!(c.mbc6_mapping().is_some(), mapper == Mbc6);
+        assert_eq!(c.huc3_clock().is_some(), mapper == HuC3);
+        assert_eq!(c.infrared_output().is_some(), matches!(mapper, HuC1 | HuC3));
+    }
+}
+
 fn run(gb: &mut GameBoy, count: usize) {
     for _ in 0..count {
         gb.cpu.step(&mut gb.mmu);

@@ -45,6 +45,8 @@ fn independent_pages_preserve_physical_bank_numbers_and_debugger_edits() {
     c.write(0x27ff, 0xfe);
     c.write(0x37ff, 5);
     assert_eq!([c.read(0x4000), c.read(0x6000)], [126, 5]);
+    assert_eq!(c.current_rom_bank(), 126);
+    assert_eq!(c.mbc6_mapping().unwrap().pages, [126, 5]);
     assert_eq!(gb.inspect().rom_mapping(0x4000), Some(BankMatch::Rom(126)));
     assert_eq!(gb.inspect().rom_mapping(0x6000), Some(BankMatch::Rom(5)));
     gb.edit().write(0x6000, 0x35).unwrap();
@@ -58,6 +60,11 @@ fn independent_pages_preserve_physical_bank_numbers_and_debugger_edits() {
     let c = slot(&mut gb);
     c.write(0x400, 0xfe);
     c.write(0x800, 7);
+    let map = c.mbc6_mapping().unwrap();
+    assert_eq!((map.flash, map.ram), ([true, false], [6, 7]));
+    assert!(!map.flash_enabled);
+    assert_eq!(c.current_ram_bank(), 6);
+    assert_eq!(c.read(0xa001), 0xff);
     c.write(0xa001, 0x88);
     c.write(0, 0x0a);
     assert_eq!(c.read(0xa001), 0xff);

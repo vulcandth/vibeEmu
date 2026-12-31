@@ -155,6 +155,7 @@ fn mmm01_boot_uses_the_menu_header_and_preserves_both_dump_orders() {
 
 #[test]
 fn mmm01_header_detection_ignores_stray_type_bytes_and_recognizes_mani() {
+    assert!(!multicart::is_mmm01(&image(0x0b, 3, 2)[..0x149]));
     let mut data = menu(0x0b, 16);
     let end = data.len() - 0x8000;
     data[end + 0x104] = 0x99;

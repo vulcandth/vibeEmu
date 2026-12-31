@@ -42,6 +42,8 @@ fn tilt_needs_both_gates_and_a_fresh_erase_each_time() {
     let c = slot(&mut gb);
     assert_eq!(c.mapper_kind(), MapperKind::Mbc7);
     assert_eq!(c.ram().len(), 256);
+    c.write(0xb080, 0xc2);
+    assert_eq!(c.read(0xa080), 1);
     c.write(0x4000, 0x41);
     assert_eq!(c.read(0xa020), 0xff);
     c.write(0x4000, 0x40);
