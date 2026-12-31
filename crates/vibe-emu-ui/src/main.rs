@@ -800,7 +800,7 @@ fn run_emulator_thread(
             }
             let complete = gb.frame(FrameSource::Display).number() != frame_count_before;
             if let Some(audio) = &mut playback {
-                audio.submit(speed);
+                audio.submit(speed, gb.take_cartridge_tone());
             }
             achievements.tick(&gb, complete, &frames);
             if let Some(session) = capture.as_mut().or(live.as_mut()) {

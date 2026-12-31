@@ -103,12 +103,22 @@ impl From<&WatchpointHit> for DebuggerPauseReason {
     }
 }
 
+#[derive(Clone, Debug, PartialEq, Eq)]
+struct DisassemblyMapping {
+    rom: [Option<u16>; 3],
+    boot: bool,
+    color: bool,
+    vram: u8,
+    sram: [u8; 2],
+    wram: u8,
+}
+
 // Cache the virtual list, not the decoded text. Changes to RAM, mapping or
 // manual alignment can create new rows even when the PC has not moved.
 #[derive(Clone, Debug)]
 struct DisassemblyIndex {
     image: Box<[u8]>,
-    mapping: (u16, u16, bool, bool, u8, u8, u8),
+    mapping: DisassemblyMapping,
     anchors: [u16; 3],
     rows: std::sync::Arc<[(u16, bool)]>,
 }
@@ -443,7 +453,7 @@ impl DebuggerState {
         let Some(bank) = snap.rom_range_bank(start, end) else {
             return false;
         };
-        self.code_data.mark_data(bank, start, end, marked);
+        self.code_data.mark_data(snap, bank, start, end, marked);
         self.index = None;
         true
     }
@@ -469,15 +479,14 @@ impl DebuggerState {
         anchors: [u16; 3],
     ) -> std::sync::Arc<[(u16, bool)]> {
         let dbg = &snapshot.debugger;
-        let mapping = (
-            dbg.lower_rom_bank,
-            dbg.active_rom_bank,
-            dbg.boot_mapped,
-            dbg.cgb_mode,
-            dbg.vram_bank,
-            dbg.sram_bank,
-            dbg.wram_bank,
-        );
+        let mapping = DisassemblyMapping {
+            rom: dbg.rom_windows(),
+            boot: dbg.boot_mapped,
+            color: dbg.cgb_mode,
+            vram: dbg.vram_bank,
+            sram: [dbg.ram_bank(0xa000), dbg.ram_bank(0xb000)],
+            wram: dbg.wram_bank,
+        };
         if let Some(index) = &self.index
             && index.mapping == mapping
             && index.anchors == anchors
@@ -772,6 +781,30 @@ mod tests {
         d.mark_data(&snap, 0x4000, 0x4001, true);
         d.load_symbols_for_rom_path(None);
         assert!(!d.is_data(&snap, 0x4000));
+    }
+
+    #[test]
+    fn mbc6_annotations_follow_pages_between_windows_but_exclude_flash() {
+        let mut rom = vec![0; 0x8000];
+        rom[0x147] = 0x20;
+        let cart = vibe_emu_core::Cartridge::try_from_bytes(rom).unwrap();
+        let mut snap = UiSnapshot::default();
+        snap.debugger.mbc6 = cart.mbc6_mapping();
+        let mut d = DebuggerState::default();
+        assert!(d.mark_data(&snap, 0x6010, 0x6011, true));
+        assert!(!d.is_data(&snap, 0x4010));
+        snap.debugger.mbc6.as_mut().unwrap().pages = [3, 3];
+        assert!(d.is_data(&snap, 0x4010));
+        assert!(!d.mark_data(&snap, 0x5fff, 0x6000, true));
+        snap.debugger.mbc6.as_mut().unwrap().flash[0] = true;
+        assert!(!d.is_data(&snap, 0x4010));
+        assert!(!d.mark_data(&snap, 0x4010, 0x4011, false));
+        assert!(d.is_data(&snap, 0x6011));
+
+        snap.debugger.mbc6.as_mut().unwrap().pages[1] = 1;
+        assert!(d.mark_data(&snap, 0x6010, 0x6011, true));
+        assert!(d.is_data(&snap, 0x2010));
+        assert!(!d.is_data(&snap, 0x0010));
     }
 
     #[test]

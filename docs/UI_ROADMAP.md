@@ -108,4 +108,4 @@
 - [ ] Add bounded rewind, deterministic recording and replay for reverse execution,
   and cheat search.
 - [ ] Add advanced display/color/audio effects, WAV/stem and PNG-sequence recording.
-- [ ] Add paired local machines, camera, MBC7 motion/rumble, infrared and SGB PAL.
+- [ ] Add paired local machines, camera, controller rumble, infrared pairing and SGB PAL.

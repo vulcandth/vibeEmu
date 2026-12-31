@@ -103,7 +103,7 @@ register!(retro_set_input_state, input, Input);
 #[unsafe(no_mangle)]
 extern "C" fn retro_set_controller_port_device(port: u32, device: u32) {
     if let Some(active) = runtime().active.get_mut(port as usize) {
-        *active = device & 0xff == JOYPAD;
+        *active = matches!(device & 0xff, JOYPAD | ANALOG);
     }
 }
 
@@ -167,9 +167,10 @@ unsafe extern "C" fn retro_load_game(game: *const Game) -> bool {
             return false;
         };
         let ports = session.ports;
+        let tilt = session.uses_tilt();
         let map = session.memory.descriptors();
         runtime().session = Some(session);
-        host.advertise(ports, &map);
+        host.advertise(ports, tilt, &map);
         true
     })
 }
@@ -194,7 +195,7 @@ extern "C" fn retro_reset() {
 #[unsafe(no_mangle)]
 extern "C" fn retro_run() {
     guarded(|| {
-        let (host, active, ports) = {
+        let (host, active, ports, motion) = {
             let state = runtime();
             if state.failed {
                 return;
@@ -202,16 +203,21 @@ extern "C" fn retro_run() {
             let Some(session) = &state.session else {
                 return;
             };
-            (state.host, state.active, session.ports)
+            (state.host, state.active, session.ports, session.uses_tilt())
         };
         let buttons = host.buttons(active, ports);
+        let tilt = if motion && active[0] {
+            host.tilt()
+        } else {
+            [0.0; 2]
+        };
         let output = {
             let mut state = runtime();
             let mut output = std::mem::take(&mut state.output);
             let Some(session) = state.running() else {
                 return;
             };
-            session.run(buttons, &mut output);
+            session.run(buttons, tilt, &mut output);
             output
         };
         host.present(&output);

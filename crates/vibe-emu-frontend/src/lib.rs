@@ -5,6 +5,7 @@ pub mod audio;
 pub mod cheats;
 pub mod firmware;
 pub mod image;
+pub mod input;
 pub mod machine;
 pub mod network_link;
 pub mod palette;

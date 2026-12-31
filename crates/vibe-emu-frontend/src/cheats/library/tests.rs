@@ -130,6 +130,41 @@ fn older_files_stay_enabled_and_imported_timers_start_off() {
     assert_eq!(gb.inspect().peek(0x100), 0xaa);
 }
 
+#[test]
+fn warnings_use_split_rom_pages_and_exclude_flash_and_serial_storage() {
+    let game = |kind| {
+        let mut bytes = vec![0xff; 0x10000];
+        bytes[0x147] = kind;
+        bytes[0x149] = 0;
+        bytes[0x6100] = 0;
+        GameBoy::with_cartridge(Default::default(), Cartridge::from_bytes(bytes), None).unwrap()
+    };
+    let gb = game(0x20);
+    // The compare byte exists only in the odd 8 KiB page.
+    assert!(describe(&gb, "AA1-00B-E0A").unwrap().warning.is_none());
+    assert!(
+        describe(&gb, "870100A0")
+            .unwrap()
+            .warning
+            .unwrap()
+            .starts_with("Writes")
+    );
+    assert!(
+        describe(&gb, "880100A0")
+            .unwrap()
+            .warning
+            .unwrap()
+            .contains("no cartridge RAM")
+    );
+    assert_eq!(
+        describe(&game(0x22), "010100A0")
+            .unwrap()
+            .warning
+            .as_deref(),
+        Some("This game has no cartridge RAM at that bank.")
+    );
+}
+
 fn game(tag: u8) -> GameBoy {
     let mut rom = vec![0; 0x8000];
     rom[0x147] = 9;

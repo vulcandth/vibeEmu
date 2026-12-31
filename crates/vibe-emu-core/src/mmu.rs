@@ -981,12 +981,12 @@ impl Mmu {
     /// screen reflects the expected boot-time state for the inserted title.
     pub fn load_cart(&mut self, cart: Cartridge) {
         if let Some(sgb) = &mut self.ppu.sgb {
-            sgb.set_cartridge_header(&cart.rom);
+            sgb.set_cartridge_header(cart.header_data());
         }
         if self.post_boot_state {
             let mut write_logo_map = !self.model.is_cgb();
             if self.model.is_cgb() {
-                let boot = crate::cgb_boot::BootColorization::from_header(&cart.rom);
+                let boot = crate::cgb_boot::BootColorization::from_header(cart.header_data());
                 if !cart.cgb {
                     write_logo_map = boot.logo_tilemap_entry().is_some();
                     self.input.write(0x30);
@@ -1010,9 +1010,9 @@ impl Mmu {
                 }
             }
             if self.model.is_sgb() {
-                self.apply_sgb_header_boot(&cart.rom);
+                self.apply_sgb_header_boot(cart.header_data());
             }
-            let logo = cart.rom.get(0x0104..0x0134).unwrap_or(&[]);
+            let logo = cart.header_data().get(0x0104..0x0134).unwrap_or(&[]);
             self.ppu.apply_dmg_post_boot_vram(logo, write_logo_map);
 
             if self.model.is_cgb() {

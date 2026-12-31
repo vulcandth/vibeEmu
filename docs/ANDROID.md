@@ -105,6 +105,10 @@ Slide your thumb on the preview to check which arrows light up. Choose
 **Four-way** at the far left to turn off touch diagonals. This setting
 does not affect a keyboard or a physical controller.
 
+For MBC7 games, hold the phone flat and tilt it in the direction you want
+to move. Holding the D-pad overrides the accelerometer. The D-pad works
+on devices without a motion sensor.
+
 ### Edit the layout
 
 1. Open **Settings → Layout**. Drag a button or the game screen. You can move
@@ -176,6 +180,10 @@ Games without a battery hide these actions unless you have a save or backup.
 **Export in-game save (.sav)** copies the save the game reads on
 startup. To include recent progress, use the game's Save command first.
 Resuming a session can put you further along than the game's own save.
+
+MBC7 saves contain the cartridge's EEPROM. MBC6 saves also contain the
+downloaded games in flash. If you import only the 32 KiB of MBC6 SRAM,
+vibeEmu keeps the flash from that playthrough.
 
 ### Back up a library
 

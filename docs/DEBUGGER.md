@@ -366,6 +366,14 @@ you can type `updatesound` and press **Enter**. If the file also defines
 takes priority over a hex address or I/O name. Use `$CAFE` for the
 address when `CAFE` is a label.
 
+### MBC6 banks
+
+The controller maps two 8 KiB pages at `$4000` and `$6000`. **Registers & Stack**
+shows each page separately. `RO` marks ROM and `FL` marks flash.
+A breakpoint with a ROM bank number matches only that ROM page.
+Use an address without a bank to stop when code runs from flash.
+The SRAM windows at `$A000` and `$B000` each select a 4 KiB bank.
+
 ### Edit bytes
 
 Pause the game. Double-click a byte in **Memory** or select a range and

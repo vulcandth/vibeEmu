@@ -19,7 +19,7 @@ The desktop app also includes a [debugger](docs/DEBUGGER.md).
 The [emulation core](crates/vibe-emu-core/) runs on its own with just
 the Rust standard library.
 
-[Website](https://vulcandth.github.io/vibeEmu/) · [Download](https://vulcandth.github.io/vibeEmu/get/) · [Build](BUILD.md) · [Getting started](https://vulcandth.github.io/vibeEmu/start/) · [Manual](https://vulcandth.github.io/vibeEmu/manual/) · [Debugger](https://vulcandth.github.io/vibeEmu/debugger/) · [RetroArch](docs/LIBRETRO.md) · [Rust API](https://docs.rs/vibe-emu-core/)
+[Website](https://vulcandth.github.io/vibeEmu/) · [Download](https://vulcandth.github.io/vibeEmu/get/) · [Build](BUILD.md) · [Getting started](https://vulcandth.github.io/vibeEmu/start/) · [Manual](https://vulcandth.github.io/vibeEmu/manual/) · [Debugger](https://vulcandth.github.io/vibeEmu/debugger/) · [RetroArch](docs/LIBRETRO.md) · [Cartridges](crates/vibe-emu-core/README.md#cartridge-controllers) · [Rust API](https://docs.rs/vibe-emu-core/)
 
 ## About the project
 

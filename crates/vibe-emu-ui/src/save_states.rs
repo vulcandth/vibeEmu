@@ -210,16 +210,7 @@ impl VibeEmuApp {
             self.frames.discard();
             if let Ok(mut gb) = self.gb.lock() {
                 // Host input must be reconciled after restoring historical input.
-                gb.restore_buttons(
-                    crate::Player::One,
-                    crate::Buttons::from_active_low(self.joypad_state),
-                );
-                for (i, state) in self.sgb_joypad_states.iter().enumerate() {
-                    gb.restore_buttons(
-                        crate::Player::from_index(i + 1).unwrap(),
-                        crate::Buttons::from_active_low(*state),
-                    );
-                }
+                self.restore_live_input(&mut gb);
                 self.screen.refresh(&gb);
                 self.playback.attach();
             }

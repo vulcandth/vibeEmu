@@ -2,7 +2,7 @@
 //! .sav file. Separate clocks are import sources only.
 use super::{
     BatteryClock, BatteryImage, Cartridge, Mbc3Rtc, MbcState, RTC_CYCLES_PER_SECOND, RtcRegisters,
-    Tpp1Rtc, Tpp1RtcRegisters,
+    Tpp1Rtc, Tpp1RtcRegisters, elapsed_rtc_cycles, hudson, mbc6,
 };
 use crate::{persistence::StagedFile, save_state::invalid};
 use std::{
@@ -18,6 +18,9 @@ use std::{
 const NO_TIMESTAMP: u64 = 0x7fff_ffff_7fff_ffff;
 const MBC3_FOOTER: usize = 48;
 const TPP1_FOOTER: usize = 20;
+const HUC3_COMPACT: usize = 17;
+const HUC3_FOOTER: usize = 128 + 8;
+const HUC3_NATIVE: usize = 9 + HUC3_FOOTER;
 
 fn seconds(time: SystemTime) -> u64 {
     time.duration_since(UNIX_EPOCH)
@@ -294,6 +297,66 @@ impl Tpp1Rtc {
     }
 }
 
+// HuC-3 files with the mGBA footer contain all 256 nibbles and the
+// timestamp of the last minute tick. SameBoy uses a compact 17-byte
+// layout instead. See https://github.com/LIJI32/SameBoy/blob/master/BESS.md
+// and https://github.com/mgba-emu/mgba/blob/master/include/mgba/internal/gb/mbc.h.
+impl hudson::Clock {
+    fn append_footer(&self, save: &mut Vec<u8>, time: SystemTime, native: bool) {
+        let mut instant = seconds(time);
+        if native {
+            save.extend_from_slice(b"HUC3\x01");
+            save.extend_from_slice(&self.ticks.to_le_bytes());
+        } else {
+            instant = instant.saturating_sub(u64::from(self.ticks / RTC_CYCLES_PER_SECOND));
+        }
+        save.extend(
+            self.cells
+                .as_chunks::<2>()
+                .0
+                .iter()
+                .map(|[low, high]| low | high << 4),
+        );
+        save.extend_from_slice(&instant.to_le_bytes());
+    }
+
+    fn from_save(bytes: &[u8], clock: BatteryClock, sidecar: bool) -> io::Result<Self> {
+        let mut rtc = Self::default();
+        let data = if sidecar && bytes.len() == HUC3_NATIVE && bytes.starts_with(b"HUC3\x01") {
+            rtc.ticks = u32::from_le_bytes(bytes[5..9].try_into().unwrap());
+            if !rtc.valid(RTC_CYCLES_PER_SECOND) {
+                return Err(invalid("Invalid HuC-3 clock phase"));
+            }
+            &bytes[9..]
+        } else {
+            bytes
+        };
+        let saved = match data.len() {
+            HUC3_FOOTER => {
+                for (pair, &packed) in rtc.cells.as_chunks_mut::<2>().0.iter_mut().zip(data) {
+                    *pair = [packed & 15, packed >> 4];
+                }
+                timestamp(&data[128..])?
+            }
+            HUC3_COMPACT => {
+                let word = |i: usize| u16::from_le_bytes([data[i], data[i + 1]]);
+                if data[16] > 1 || [8, 10, 12, 14].iter().any(|&i| word(i) > 4095) {
+                    return Err(invalid("Invalid HuC-3 clock or event"));
+                }
+                rtc.restore_counters(word(8), word(10), word(12), word(14), data[16]);
+                timestamp(&data[..8])?
+            }
+            _ => return Err(invalid("Unrecognized HuC-3 clock format")),
+        };
+        if let BatteryClock::CatchUpTo(now) = clock {
+            rtc.advance(elapsed_rtc_cycles(
+                now.duration_since(saved).unwrap_or_default(),
+            ));
+        }
+        Ok(rtc)
+    }
+}
+
 // BGB 1.6.7's optional 12-byte sidecar is a local wall-clock origin
 // (days since 1899-12-30, little-endian f64) and a 32-bit halt flag.
 // The 512-day carry adds a second 512-day range to the encoded age.
@@ -365,11 +428,30 @@ fn read_optional_file(path: &Path, max_len: usize) -> io::Result<Option<Vec<u8>>
 }
 
 impl Cartridge {
+    // Older SRAM files can be short, but bank-aligned data followed by
+    // another cartridge's clock must not be mistaken for a partial bank.
+    // For structured flash and serial storage, use only recognized lengths.
+    fn needs_sav_parser(&self, size: usize) -> bool {
+        let ram = self.saved_ram_len();
+        if size == 0 {
+            return false;
+        }
+        match self.mbc_state {
+            MbcState::Mbc6(_) | MbcState::Mbc7(_) => true,
+            MbcState::HuC3(_) => size != ram,
+            _ => {
+                size > ram || (size < ram && matches!(size % 8192, 44 | MBC3_FOOTER | TPP1_FOOTER))
+            }
+        }
+    }
+
     /// Load a ROM and its adjacent battery save, advancing the live clock to host time.
     ///
     /// A clock appended to `.sav` takes precedence over a separate `.rtc`.
     /// Raw or short SRAM files can use a supported sidecar (see
     /// [`Self::import_battery`]). Short files populate the start of SRAM.
+    /// MBC6 and MBC7 require the sizes described by [`Self::import_sav`].
+    /// HuC-3 accepts full SRAM with a footer or a separate clock.
     /// [`Self::save_ram`] writes only the combined `.sav` file.
     ///
     /// # Errors
@@ -396,13 +478,13 @@ impl Cartridge {
                 return Err(invalid("The ROM and save paths must differ"));
             }
             let len = cart.saved_ram_len();
-            let save = read_optional_file(&save_path, len + MBC3_FOOTER)?.unwrap_or_default();
+            let (max_footer, max_sidecar) = match cart.mbc_state {
+                MbcState::HuC3(_) => (HUC3_FOOTER, HUC3_NATIVE),
+                _ => (MBC3_FOOTER, MBC3_FOOTER),
+            };
+            let save = read_optional_file(&save_path, len + max_footer)?.unwrap_or_default();
             let clock = BatteryClock::CatchUpTo(SystemTime::now());
-            // A shorter, bank-aligned save with a footer may be for a
-            // different cartridge. Don't copy its clock into the next bank.
-            if save.len() > len
-                || (save.len() < len && matches!(save.len() % 8192, 44 | MBC3_FOOTER | TPP1_FOOTER))
-            {
+            if cart.needs_sav_parser(save.len()) {
                 cart.import_sav(&save, clock).map_err(|err| {
                     invalid(&format!("Cannot load {}: {err}", save_path.display()))
                 })?;
@@ -410,7 +492,7 @@ impl Cartridge {
                 cart.ram[..save.len()].copy_from_slice(&save);
                 if cart.has_rtc() {
                     let sidecar = path.with_extension("rtc");
-                    if let Some(bytes) = read_optional_file(&sidecar, MBC3_FOOTER)? {
+                    if let Some(bytes) = read_optional_file(&sidecar, max_sidecar)? {
                         cart.restore_clock(&bytes, clock, true).map_err(|err| {
                             invalid(&format!("Cannot load {}: {err}", sidecar.display()))
                         })?;
@@ -440,7 +522,9 @@ impl Cartridge {
     /// Create a portable `.sav` with physical battery RAM followed by any clock.
     ///
     /// MBC3 and MBC30 use the [48-byte BGB/VBA footer](https://bgb.bircd.org/rtcsave.html).
-    /// TPP1 uses SameBoy's 20-byte footer. The timestamp has whole-second
+    /// TPP1 uses SameBoy's 20-byte footer. HuC-3 writes an mGBA-compatible
+    /// 136-byte footer with the last minute boundary. MBC6 and MBC7 use the
+    /// layout in [`Self::ram`]. The timestamp has whole-second
     /// precision. [`Self::export_battery`] retains fractional clock progress.
     /// Returns `None` for a cartridge with neither a battery nor a clock.
     pub fn export_sav(&self, timestamp: SystemTime) -> Option<Vec<u8>> {
@@ -448,22 +532,25 @@ impl Cartridge {
             return None;
         }
         let len = self.saved_ram_len();
-        let mut save = Vec::with_capacity(len + MBC3_FOOTER);
+        let mut save = Vec::with_capacity(len + if self.has_rtc() { HUC3_FOOTER } else { 0 });
         save.extend_from_slice(&self.ram[..len]);
         match &self.mbc_state {
             MbcState::Mbc3 { rtc: Some(rtc), .. } | MbcState::Mbc30 { rtc: Some(rtc), .. } => {
                 rtc.append_footer(&mut save, timestamp)
             }
             MbcState::Tpp1 { rtc: Some(rtc), .. } => rtc.append_footer(&mut save, timestamp),
+            MbcState::HuC3(m) => m.clock.append_footer(&mut save, timestamp, false),
             _ => {}
         }
         Some(save)
     }
 
-    /// Restore a complete portable save without changing the backing file path.
+    /// Restore a portable save without changing the backing file path.
     ///
     /// Timed cartridges require a footer. Both 44-byte and 48-byte MBC3 footers
-    /// are accepted. For separate SRAM and clock data use [`Self::import_battery`].
+    /// are accepted. HuC-3 also accepts SameBoy's 17-byte footer. MBC6 accepts
+    /// SRAM alone or with main flash, leaving omitted flash storage intact.
+    /// For separate SRAM and clock data use [`Self::import_battery`].
     ///
     /// # Errors
     /// Rejects missing or unknown data and size mismatches before installing either
@@ -485,6 +572,12 @@ impl Cartridge {
     /// ```
     pub fn import_sav(&mut self, save: &[u8], clock: BatteryClock) -> io::Result<()> {
         let len = self.saved_ram_len();
+        if matches!(self.mbc_state, MbcState::Mbc6(_))
+            && matches!(save.len(), mbc6::SRAM | mbc6::HIDDEN)
+        {
+            self.ram[..save.len()].copy_from_slice(save);
+            return Ok(());
+        }
         if (!self.has_battery() && !self.has_rtc()) || save.len() < len {
             return Err(invalid("Save does not match cartridge RAM"));
         }
@@ -509,6 +602,11 @@ impl Cartridge {
                 Some(rtc.serialize(timestamp))
             }
             MbcState::Tpp1 { rtc: Some(rtc), .. } => Some(rtc.serialize(timestamp)),
+            MbcState::HuC3(m) => {
+                let mut bytes = Vec::with_capacity(HUC3_NATIVE);
+                m.clock.append_footer(&mut bytes, timestamp, true);
+                Some(bytes)
+            }
             _ => None,
         };
         Some(BatteryImage {
@@ -556,12 +654,13 @@ impl Cartridge {
                 candidate.restore(bytes, clock, sidecar)?;
                 *rtc = candidate;
             }
+            MbcState::HuC3(m) => m.clock = hudson::Clock::from_save(bytes, clock, sidecar)?,
             _ => return Err(invalid("Cartridge has no clock")),
         }
         Ok(())
     }
 
-    /// Atomically replace the adjacent `.sav` with one RAM and clock snapshot.
+    /// Atomically replace the adjacent `.sav` with a snapshot of nonvolatile storage.
     /// Buffer-backed cartridges have no path, so this is a no-op for them.
     ///
     /// # Errors

@@ -112,7 +112,7 @@ impl Host {
         }
     }
 
-    pub fn advertise(&self, ports: usize, descriptors: &[Descriptor]) {
+    pub fn advertise(&self, ports: usize, tilt: bool, descriptors: &[Descriptor]) {
         let mut controls: Vec<_> = (0..ports as u32)
             .flat_map(|port| {
                 BUTTONS.map(|(id, name)| InputDescriptor {
@@ -124,6 +124,17 @@ impl Host {
                 })
             })
             .collect();
+        if tilt {
+            for (id, name) in [(0, c"Tilt X"), (1, c"Tilt Y")] {
+                controls.push(InputDescriptor {
+                    port: 0,
+                    device: ANALOG,
+                    index: ANALOG_RIGHT,
+                    id,
+                    description: name.as_ptr(),
+                });
+            }
+        }
         controls.push(InputDescriptor::default());
         let mut map = MemoryMap {
             descriptors: descriptors.as_ptr(),
@@ -136,6 +147,18 @@ impl Host {
             let mut mapped = self.send(SET_MEMORY_MAPS, &mut map);
             self.send(SET_SUPPORT_ACHIEVEMENTS, &mut mapped);
         }
+    }
+
+    /// Sample the right RetroPad stick after the frame's single input poll.
+    pub fn tilt(&self) -> [f32; 2] {
+        let Some(input) = self.input else {
+            return [0.0; 2];
+        };
+        [0, 1].map(|axis| {
+            // SAFETY: Valid RetroPad port, stick and axis. No borrowed data.
+            let value = unsafe { input(0, ANALOG, ANALOG_RIGHT, axis) };
+            f32::from(value) / 32768.0
+        })
     }
 
     pub fn buttons(&self, active: [bool; 4], ports: usize) -> [Buttons; 4] {

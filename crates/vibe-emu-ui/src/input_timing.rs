@@ -100,7 +100,7 @@ impl InputQueue {
     pub fn apply_due(&mut self, gb: &mut GameBoy, dots: u64, frame: InputFrame) {
         while self.next_dot(frame).is_some_and(|at| at <= dots) {
             let (_, state) = self.events.pop_front().unwrap();
-            gb.set_buttons(Player::One, Buttons::from_active_low(state));
+            vibe_emu_frontend::input::set_buttons(gb, Player::One, Buttons::from_active_low(state));
         }
     }
 
@@ -108,7 +108,7 @@ impl InputQueue {
     pub fn apply_all(&mut self, gb: &mut GameBoy) -> bool {
         let had_input = !self.events.is_empty();
         while let Some((_, state)) = self.events.pop_front() {
-            gb.set_buttons(Player::One, Buttons::from_active_low(state));
+            vibe_emu_frontend::input::set_buttons(gb, Player::One, Buttons::from_active_low(state));
         }
         had_input
     }

@@ -15,6 +15,66 @@ fn check(cart: &Cartridge, address: u16, allowed: &[u8], unusual: &[u8]) {
     }
 }
 
+#[test]
+fn mbc6_page_data_and_mmm01_menu_writes_are_not_bank_errors() {
+    let flash = with_header(0x20, 3);
+    check(&flash, 0x03ff, &[0, 10], &[1]);
+    check(&flash, 0x0800, &[0, 7], &[8]);
+    check(&flash, 0x1000, &[0, 1], &[2]);
+    check(&flash, 0x1001, &[], &[1]);
+    for base in [0x2000, 0x3000] {
+        check(&flash, base, &[0, 127], &[128]);
+        check(&flash, base + 0x800, &[0, 8], &[1]);
+    }
+    check(&flash, 0x5555, &[0xaa, 0xa0, 0xff], &[]);
+    let menu = with_header(0x0d, 3);
+    check(&menu, 0, &[0x40, 0x7a], &[0x80]);
+}
+
+#[test]
+fn mbc7_registers_require_both_enables() {
+    let mut motion = with_header(0x22, 0);
+    check(&motion, 0, &[0, 10], &[1]);
+    check(&motion, 0x2000, &[0, 3], &[4]);
+    check(&motion, 0x4000, &[0, 0x40], &[1]);
+    check(&motion, 0x6000, &[], &[1]);
+    motion.write(0, 10);
+    assert!(motion.external_window_locked(false));
+    motion.write(0x4000, 0x40);
+    assert!(!motion.external_window_locked(false));
+    assert!(!motion.external_window_locked(true));
+    motion.write(0, 0);
+    assert!(motion.external_window_locked(true));
+}
+
+#[test]
+fn hudson_window_diagnostics_follow_the_direction_of_the_mailbox() {
+    let mut plain = with_header(0xff, 3);
+    let mut clock = with_header(0xfe, 3);
+    for cart in [&plain, &clock] {
+        check(cart, 0, &[0, 0xa, 0xe], &[0xff]);
+        check(cart, 0x2000, &[0, 3], &[4]);
+        check(cart, 0x4000, &[0, 3], &[4]);
+        check(cart, 0x6000, &[0, 1], &[2]);
+    }
+    for (mode, read_locked, write_locked) in [
+        (0, false, true),
+        (0xa, false, false),
+        (0xb, true, false),
+        (0xc, false, true),
+        (0xd, false, false),
+        (0xe, false, false),
+        (0xf, true, true),
+    ] {
+        plain.write(0, mode);
+        assert!(!plain.external_window_locked(false));
+        assert!(!plain.external_window_locked(true));
+        clock.write(0, mode);
+        assert_eq!(clock.external_window_locked(false), read_locked);
+        assert_eq!(clock.external_window_locked(true), write_locked);
+    }
+}
+
 fn with_header(kind: u8, ram: u8) -> Cartridge {
     let mut rom = vec![0; 4 * 0x4000];
     rom[0x147..=0x149].copy_from_slice(&[kind, 1, ram]);

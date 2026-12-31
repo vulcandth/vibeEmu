@@ -42,7 +42,8 @@ pub enum Region {
     Boot,
     /// A 16 KiB physical cartridge ROM bank (the last can be partial).
     Rom(u16),
-    /// An 8 KiB external RAM bank. Small cartridges may have a shorter bank.
+    /// An 8 KiB chunk of [`crate::Cartridge::ram`], including flash and
+    /// serial EEPROM. The last chunk can be shorter than 8 KiB.
     CartridgeRam(u8),
     /// A 4 KiB work RAM bank. Monochrome machines expose banks zero and one.
     WorkRam(u8),
@@ -180,15 +181,18 @@ pub struct DmaSnapshot {
 /// separately through [`Inspector::rom_mapping`].
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct MapperSnapshot {
-    /// Mapper type decoded from the header.
+    /// Original debugger classification. New controllers use
+    /// [`MbcType::Unknown`] with the header byte. Use
+    /// [`crate::Cartridge::mapper_kind`] for the full controller type.
     pub kind: MbcType,
-    /// Raw selected RAM bank, RTC register, or mapper-specific selector.
+    /// Selected RAM bank, RTC register, or mapper-specific selector. On MBC6
+    /// this is the 4 KiB bank in window A.
     pub ram_selector: u8,
     /// Whether external RAM access is enabled.
     pub ram_enabled: bool,
     /// Total physical ROM size.
     pub rom_bytes: usize,
-    /// Total physical RAM size.
+    /// Total [`crate::Cartridge::ram`] storage size, including flash and EEPROM.
     pub ram_bytes: usize,
 }
 
@@ -281,7 +285,9 @@ impl<'a> Inspector<'a> {
     }
 
     /// Backing ROM for this logical address, including the lower MBC1 window.
-    /// Returns `None` outside ROM or when no byte is mapped.
+    /// Bank numbers are in [`crate::cartridge::MapperKind::rom_bank_size`]
+    /// units. Returns `None` outside ROM, including MBC6 windows set to
+    /// flash. Use [`Self::peek`] to inspect the mapped flash.
     pub fn rom_mapping(self, address: u16) -> Option<BankMatch> {
         self.0.mmu.rom_mapping(address)
     }
@@ -389,14 +395,15 @@ impl<'a> Inspector<'a> {
     pub fn mapper(self) -> Option<MapperSnapshot> {
         let c = self.0.mmu.cart.as_ref()?;
         Some(MapperSnapshot {
-            kind: c.mbc,
+            kind: c.legacy_mbc_type(),
             ram_selector: c.current_ram_bank(),
             ram_enabled: c.ram_enabled(),
             rom_bytes: c.rom.len(),
             ram_bytes: c.ram.len(),
         })
     }
-    /// Inspect live and latched cartridge clocks without latching or advancing them.
+    /// Inspect MBC3, MBC30 and TPP1 clocks without latching or advancing them.
+    /// For the HuC-3 time and event, use [`crate::Cartridge::huc3_clock`].
     pub fn rtc(self) -> Option<crate::cartridge::RtcSnapshot> {
         self.0.cartridge()?.rtc_snapshot()
     }

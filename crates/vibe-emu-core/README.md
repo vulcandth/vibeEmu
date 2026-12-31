@@ -179,6 +179,32 @@ now owns the CPU and memory bus privately. Import `Cartridge`, `GameBoy` and
   breakpoints before execution. Watchpoints report the first matching
   event of the step.
 
+## Cartridge controllers
+
+`Cartridge::try_from_bytes` and `Cartridge::from_file` detect the controller.
+Use `Cartridge::mapper_kind()` to identify it. This includes unbanked ROM,
+MBC1 and MBC1M, MBC2, MBC3 and MBC30, MBC5, TPP1 and the controllers below.
+The original `MapperSnapshot::kind` field reports `MbcType::Unknown` with
+the header byte for controllers added after 1.0.
+
+| Controller | Behavior |
+| --- | --- |
+| [MBC6](https://gbdev.io/pandocs/MBC6.html) | Two independent 8 KiB ROM or flash windows and two 4 KiB SRAM windows. `mbc6_mapping()` gives the current pages. Flash commands report completion immediately. |
+| [MBC7](https://gbdev.io/pandocs/MBC7.html) | Two-axis tilt and serial EEPROM. Call `GameBoy::set_cartridge_tilt(x, y)` in units of gravity. Positive values tilt right and down. The game decides when to latch the sample. |
+| [MMM01](https://gbdev.io/pandocs/MMM01.html) | The menu selects a game and locks its banking limits. The loader recognizes the menu in the last 32 KiB or at the front of a rearranged dump. |
+| [M161](https://gbdev.io/pandocs/M161.html) | The first ROM write selects one 32 KiB game until power-off. The known Mani cartridge uses type `$10`, title `TETRIS SET` and header checksum `$3F`. |
+| [HuC1](https://gbdev.io/pandocs/HuC1.html) | Independent ROM and RAM banks. Selecting infrared replaces the RAM window. |
+| [HuC-3](https://gbdev.io/pandocs/HuC3.html) | RAM, infrared, clock and speaker. Commands complete on the semaphore write. Inspect the clock and event registers with `Cartridge::huc3_clock()`. |
+
+To connect two infrared ports, pass the value of each cartridge's
+`infrared_output().unwrap_or(false)` to the other machine's
+`set_cartridge_infrared` between steps. The desktop and Android apps
+do not pair infrared ports.
+
+HuC-3 speaker requests are separate from APU samples. Read the tone number
+with `GameBoy::take_cartridge_tone()`. The included players approximate
+the four [reported sounds](https://gbdev.gg8.se/forums/viewtopic.php?id=744).
+
 ## Cheat codes
 
 Parse each code into a `cheats::CheatCode`. Pass the complete list of enabled
@@ -244,13 +270,13 @@ The machine-only methods discard application data.
 | --- | --- | --- | --- |
 | CPU and devices | Model-specific post-boot values | Power-on values, PC zero | Saved boundary and clock |
 | Installed boot image | Retained, overlay disabled | Retained, overlay enabled if supplied | Existing image must match saved identity |
-| Cartridge and clock | Retains mapper, SRAM and RTC | Resets mapper controls, retains SRAM and RTC | Restores saved mapper, SRAM and RTC, keeps current file paths |
+| Cartridge and clock | Retains mapper, storage and RTC | Resets mapper controls, retains storage and RTC | Restores mapper, storage and RTC, keeps current file paths |
 | Controller input | Released | Released | Restores saved input. Use `restore_buttons` to reconcile physical controllers without a synthetic edge. |
 | Link, audio and debugger | Keeps endpoint, audio connection, observers and watchpoint rules | Same as soft reset | Restores the saved portable link stub. Keeps current audio connection, CPU, trace and serial observers and watchpoint rules. External link sessions reject checkpoint operations. |
 | SGB display | Preserves command-host mode or borrowed border | Same as soft reset | Validates host mode and restores saved display state |
 
 Use `restart_game()` for a player’s **Restart** command. It resets the
-mapper controls and preserves SRAM and RTC. With an installed boot image
+mapper controls and preserves RAM, EEPROM, flash and the RTC. With an installed boot image
 it runs the firmware again. Without one it restarts at `$0100`.
 
 A one-shot SGB scanline observation ends on reset or restore. Clocks, frame
@@ -265,11 +291,17 @@ clock by the time spent offline. `GameBoy::flush_battery()` atomically
 replaces that file. Keep the save with the matching ROM. Battery files
 contain no game identifier.
 
-| Cartridge | After the RAM bytes in `.sav` |
+| Cartridge | `.sav` contents |
 | --- | --- |
-| MBC3 or MBC30 with a timer | [BGB/VBA clock](https://bgb.bircd.org/rtcsave.html) with live and latched registers. Reads 44 or 48 bytes and writes 48. |
-| TPP1 with a timer | [SameBoy 1.0 clock format](https://github.com/LIJI32/SameBoy/blob/v1.0.2/Core/gb.c) with 20 bytes of flags, timestamp and live registers. |
-| Battery RAM without a timer | Nothing. The file contains just the RAM. |
+| MBC3 or MBC30 with a timer | RAM followed by a [BGB/VBA clock](https://bgb.bircd.org/rtcsave.html) with live and latched registers. Reads 44 or 48 bytes and writes 48. |
+| MBC6 | 32 KiB SRAM, 1 MiB flash, 256 hidden bytes and a sector 0 protection byte. Imports can omit the flash or just the hidden bytes and protection flag. Omitted data stays intact. |
+| MBC7 | 256 bytes of EEPROM (512 for Command Master). Each 16-bit word is little-endian. |
+| HuC-3 | RAM and a 136-byte clock footer with packed registers and a timestamp. Also reads the compact 17-byte SameBoy footer. |
+| TPP1 with a timer | RAM followed by the [SameBoy 1.0 clock format](https://github.com/LIJI32/SameBoy/blob/v1.0.2/Core/gb.c) with 20 bytes of flags, timestamp and live registers. |
+| Other battery RAM | RAM only. |
+
+`Cartridge::ram()` includes flash and EEPROM. Use `Cartridge::sram()` for
+only the RAM that can appear in the external memory window.
 
 A clock in `.sav` wins over a separate `.rtc`. With raw RAM or no save,
 the loader can import a detached footer, an old vibeEmu clock or the

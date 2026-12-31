@@ -255,7 +255,11 @@ impl EmulatorHandle {
 
     fn set_player_input(&mut self, player: usize, state: u8) {
         if let Some(player) = Player::from_index(player) {
-            self.gb.set_buttons(player, Buttons::from_active_low(state));
+            vibe_emu_frontend::input::set_buttons(
+                &mut self.gb,
+                player,
+                Buttons::from_active_low(state),
+            );
         }
     }
 
@@ -337,8 +341,11 @@ impl EmulatorHandle {
             }
             match result.stop {
                 RunStop::Frame => {
-                    self.playback
-                        .submit(self.audio_speed, self.fast_forward_audio);
+                    self.playback.submit(
+                        self.audio_speed,
+                        self.fast_forward_audio,
+                        self.gb.take_cartridge_tone(),
+                    );
                     self.achievements.frame(&self.gb);
                     return true;
                 }

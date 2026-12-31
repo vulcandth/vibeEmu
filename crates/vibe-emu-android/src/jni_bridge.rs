@@ -10,7 +10,7 @@ use jni::{
     Env, EnvUnowned, Outcome,
     errors::Result,
     objects::{JByteArray, JIntArray, JObject, JShortArray, JString},
-    sys::{jboolean, jbyteArray, jint, jintArray, jlong, jobject, jstring},
+    sys::{jboolean, jbyteArray, jfloat, jint, jintArray, jlong, jobject, jstring},
 };
 use std::{
     panic::{AssertUnwindSafe, catch_unwind},
@@ -729,6 +729,28 @@ pub extern "system" fn Java_com_example_vibeemua_NativeBridge_clockHz(
     handle: jlong,
 ) -> jint {
     protect(|| handles::with(handle, |h| h.gb.model().clock_hz() as jint)).unwrap_or(4_194_304)
+}
+
+#[unsafe(no_mangle)]
+pub extern "system" fn Java_com_example_vibeemua_NativeBridge_usesTilt(
+    _env: EnvUnowned,
+    _this: JObject,
+    handle: jlong,
+) -> jboolean {
+    with_handle(handle, |h| vibe_emu_frontend::input::uses_tilt(&h.gb))
+}
+
+#[unsafe(no_mangle)]
+pub extern "system" fn Java_com_example_vibeemua_NativeBridge_setTilt(
+    _env: EnvUnowned,
+    _this: JObject,
+    handle: jlong,
+    x: jfloat,
+    y: jfloat,
+) {
+    with_handle(handle, |h| {
+        vibe_emu_frontend::input::set_tilt(&mut h.gb, [x, y])
+    });
 }
 
 #[unsafe(no_mangle)]

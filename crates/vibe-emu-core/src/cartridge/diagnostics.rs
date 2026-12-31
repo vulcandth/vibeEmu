@@ -7,6 +7,13 @@ impl Cartridge {
         match self.mbc_state {
             // TPP1 also maps controls and clock registers into this window.
             MbcState::Tpp1 { mapping, .. } => write && matches!(mapping, Tpp1Mapping::SramReadOnly),
+            MbcState::HuC1(_) => false,
+            MbcState::HuC3(ref m) => match m.banks.mode {
+                0 | 0xc => write,
+                0xa | 0xd | 0xe => false,
+                0xb => !write,
+                _ => true,
+            },
             MbcState::NoMbc | MbcState::Unknown => false,
             _ => !self.ram_enabled(),
         }
@@ -72,6 +79,29 @@ impl Cartridge {
                         ),
                     }
             }
+            MbcState::Mbc6(_) => match address {
+                0..=0x03ff => unusual_enable,
+                0x0400..=0x0bff => value > 7,
+                0x0c00..=0x1000 => value > 1,
+                0x1001..=0x1fff => true,
+                0x2000..=0x27ff | 0x3000..=0x37ff => value > 127,
+                0x2800..=0x2fff | 0x3800..=0x3fff => !matches!(value, 0 | 8),
+                _ => false, // flash command or page data
+            },
+            MbcState::Mbc7(_) => match address {
+                0..=0x1fff => unusual_enable,
+                0x2000..=0x3fff => n >= roms.min(128),
+                0x4000..=0x5fff => !matches!(value, 0 | 0x40),
+                _ => true,
+            },
+            MbcState::Mmm01(_) => value > 0x7f,
+            MbcState::M161(m) => m.locked() || n >= roms.div_ceil(2).min(8),
+            MbcState::HuC1(_) | MbcState::HuC3(_) => match address {
+                0..=0x1fff => !matches!(value, 0 | 0xa..=0xe),
+                0x2000..=0x3fff => n >= roms,
+                0x4000..=0x5fff => n >= rams.min(4),
+                _ => value > 1,
+            },
             MbcState::Unknown => false,
         }
     }

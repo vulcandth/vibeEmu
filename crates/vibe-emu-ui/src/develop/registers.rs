@@ -85,7 +85,15 @@ impl VibeEmuApp {
                     }
                 }
             });
-            ui.monospace(format!("ROM {:02X}", dbg.active_rom_bank));
+            if dbg.mbc6.is_some() {
+                ui.monospace(format!(
+                    "{} {}",
+                    dbg.rom_label(0x4000),
+                    dbg.rom_label(0x6000)
+                ));
+            } else {
+                ui.monospace(format!("ROM {:02X}", dbg.active_rom_bank));
+            }
         });
         if flags != cpu.f
             && let Err(error) = self.apply_edit(

@@ -164,7 +164,7 @@ impl GameBoy {
                 .sgb
                 .as_mut()
                 .unwrap()
-                .set_cartridge_header(&cart.rom);
+                .set_cartridge_header(cart.header_data());
         }
         self.mmu.sync_joypad_player();
     }
@@ -185,11 +185,7 @@ impl GameBoy {
         let Some(cart) = self.mmu.cart.as_ref() else {
             return false;
         };
-        if !self.model.is_cgb()
-            || !cart.cgb
-            || cart.rom.get(0x146) != Some(&3)
-            || cart.rom.get(0x14b) != Some(&0x33)
-        {
+        if !self.model.is_cgb() || !cart.cgb || !cart.supports_sgb() {
             return false;
         }
         let mut donor_cart = Cartridge::from_bytes(cart.rom.clone());
@@ -229,14 +225,14 @@ impl GameBoy {
     pub fn load_cart(&mut self, cart: Cartridge) {
         if !self.mmu.boot_mapped && self.cpu.pc == 0x100 && self.cpu.cycles == 0 {
             if self.model == Model::Mgb {
-                self.cpu.f = if cart.rom.get(0x14d) == Some(&0) {
+                self.cpu.f = if cart.header_data().get(0x14d) == Some(&0) {
                     0x80
                 } else {
                     0xb0
                 };
             }
             if self.model.is_cgb() && !cart.cgb {
-                let boot = crate::cgb_boot::BootColorization::from_header(&cart.rom);
+                let boot = crate::cgb_boot::BootColorization::from_header(cart.header_data());
                 let checksum = boot.checksum;
                 // CGB leaves the title checksum in B and clears A with XOR.
                 // The AGB boot ROM follows that instruction with INC B.

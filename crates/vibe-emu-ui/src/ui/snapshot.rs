@@ -2,6 +2,7 @@ use vibe_emu_core::gameboy::GameBoy;
 
 pub use vibe_emu_core::debug::CpuSnapshot;
 use vibe_emu_core::{
+    cartridge::Mbc6Mapping,
     debug::Region,
     gameboy::{BankMatch, FrameSource},
 };
@@ -64,6 +65,7 @@ pub struct DebuggerSnapshot {
     pub ie_reg: u8,
     pub active_rom_bank: u16,
     pub lower_rom_bank: u16,
+    pub mbc6: Option<Mbc6Mapping>,
     pub boot_mapped: bool,
     pub stack_base: u16,
     pub stack_bytes: Vec<u8>,
@@ -86,6 +88,7 @@ impl Default for DebuggerSnapshot {
             ie_reg: 0,
             active_rom_bank: 1,
             lower_rom_bank: 0,
+            mbc6: None,
             boot_mapped: false,
             stack_base: 0,
             stack_bytes: vec![0; 0x40],
@@ -99,6 +102,44 @@ impl Default for DebuggerSnapshot {
     }
 }
 
+impl DebuggerSnapshot {
+    /// Resolve the current cartridge independently of the boot ROM overlay.
+    /// A flash window has no ROM bank, even when its page number matches.
+    pub fn rom_bank(&self, address: u16) -> Option<u16> {
+        match address {
+            0..=0x3fff => Some(self.lower_rom_bank),
+            0x4000..=0x7fff => match self.mbc6 {
+                Some(map) => {
+                    let i = usize::from(address >= 0x6000);
+                    (!map.flash[i]).then_some(map.pages[i].into())
+                }
+                None => Some(self.active_rom_bank),
+            },
+            _ => None,
+        }
+    }
+
+    pub fn rom_label(&self, address: u16) -> String {
+        if let Some(bank) = self.rom_bank(address) {
+            format!("RO{bank:02X}")
+        } else if let Some(map) = self.mbc6.filter(|m| m.flash_enabled) {
+            format!("FL{:02X}", map.pages[usize::from(address >= 0x6000)])
+        } else {
+            "FL--".into()
+        }
+    }
+
+    pub fn ram_bank(&self, address: u16) -> u8 {
+        self.mbc6.map_or(self.sram_bank, |map| {
+            map.ram[usize::from(address >= 0xb000)]
+        })
+    }
+
+    pub fn rom_windows(&self) -> [Option<u16>; 3] {
+        [0, 0x4000, 0x6000].map(|address| self.rom_bank(address))
+    }
+}
+
 impl UiSnapshot {
     pub fn breakpoint_bank(&self, addr: u16) -> BankMatch {
         if self.debugger.boot_mapped
@@ -106,11 +147,9 @@ impl UiSnapshot {
         {
             return BankMatch::Boot;
         }
-        match addr {
-            0..=0x3fff => BankMatch::Rom(self.debugger.lower_rom_bank),
-            0x4000..=0x7fff => BankMatch::Rom(self.debugger.active_rom_bank),
-            _ => BankMatch::Any,
-        }
+        self.debugger
+            .rom_bank(addr)
+            .map_or(BankMatch::Any, BankMatch::Rom)
     }
 
     /// RGBDS usually identifies $D000–DFFF as WRAMX, banks 1–7.
@@ -121,9 +160,10 @@ impl UiSnapshot {
         let bank = match self.breakpoint_bank(addr) {
             BankMatch::Boot => None,
             BankMatch::Rom(bank) => Some(bank),
+            BankMatch::Any if addr < 0x8000 => None,
             BankMatch::Any => Some(match addr {
                 0x8000..=0x9fff => self.debugger.vram_bank.into(),
-                0xa000..=0xbfff => self.debugger.sram_bank.into(),
+                0xa000..=0xbfff => self.debugger.ram_bank(addr).into(),
                 0xd000..=0xdfff => self.debugger.wram_bank.max(1).into(),
                 _ => 0,
             }),
@@ -133,7 +173,10 @@ impl UiSnapshot {
     }
 
     pub fn rom_range_bank(&self, start: u16, end: u16) -> Option<u16> {
-        if start > end || (start >> 14) != (end >> 14) {
+        if start > end
+            || (start >> 14) != (end >> 14)
+            || (self.debugger.mbc6.is_some() && start < 0x6000 && end >= 0x6000)
+        {
             return None;
         }
         // Even if both ends map to ROM0, the CGB boot ROM can cover
@@ -227,6 +270,7 @@ impl UiSnapshot {
             if_reg: view.timer().requested,
             ie_reg: view.timer().enabled,
             lower_rom_bank,
+            mbc6: gb.cartridge().and_then(|cart| cart.mbc6_mapping()),
             boot_mapped: view.boot_mapped(),
             active_rom_bank,
             stack_base,
@@ -252,6 +296,36 @@ impl UiSnapshot {
 mod tests {
     use super::*;
     use vibe_emu_core::{cartridge::Cartridge, hardware::Model, watchpoints::Watchpoint};
+
+    #[test]
+    fn mbc6_breakpoints_symbols_and_memory_use_the_correct_window() {
+        let mut bytes = vec![0; 0x10000];
+        bytes[0x147] = 0x20;
+        // ROM B = 5, SRAM B = 6, then select flash B.
+        bytes[0x100..0x114].copy_from_slice(&[
+            0x3e, 5, 0xea, 0, 0x30, 0x3e, 6, 0xea, 0, 8, 0x3e, 1, 0xea, 0, 0x0c, 0x3e, 8, 0xea, 0,
+            0x38,
+        ]);
+        let mut gb = GameBoy::new(Model::default());
+        gb.load_cart(Cartridge::try_from_bytes(bytes).unwrap());
+        for _ in 0..4 {
+            gb.step();
+        }
+        let snap = UiSnapshot::from_gb(&gb, true);
+        assert_eq!(snap.breakpoint_bank(0x5fff), BankMatch::Rom(2));
+        assert_eq!(snap.breakpoint_bank(0x6000), BankMatch::Rom(5));
+        assert_eq!(snap.debugger.rom_label(0x6000), "RO05");
+        assert_eq!(snap.rom_range_bank(0x5fff, 0x6000), None);
+        assert_eq!(snap.symbol_banks(0xafff).next(), Some(0));
+        assert_eq!(snap.symbol_banks(0xb000).next(), Some(6));
+        for _ in 0..4 {
+            gb.step();
+        }
+        let snap = UiSnapshot::from_gb(&gb, true);
+        assert_eq!(snap.breakpoint_bank(0x6000), BankMatch::Any);
+        assert_eq!(snap.symbol_banks(0x6000).next(), None);
+        assert_eq!(snap.debugger.rom_label(0x6000), "FL05");
+    }
 
     #[test]
     fn repeated_inspection_does_not_change_execution_or_fire_watchpoints() {

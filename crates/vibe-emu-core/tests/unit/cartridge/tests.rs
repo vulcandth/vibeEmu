@@ -465,7 +465,7 @@ fn tpp1_header_detected() {
     let rom = make_tpp1_rom(1, 0x0C);
     let header = Header::parse(&rom);
     assert!(header.is_tpp1());
-    assert_eq!(header.mbc_type(), MbcType::Tpp1);
+    assert_eq!(header.mbc_type(), MapperKind::Tpp1);
 }
 
 #[test]
@@ -747,7 +747,7 @@ fn mbc30_calibration_validates_checkpoints_and_preserves_unchanged_phase() {
     rom[0x149] = 5; // 64 KiB of SRAM selects MBC30.
     let current = Cartridge::from_bytes(rom.clone());
     let mut cart = Cartridge::from_bytes(rom);
-    assert_eq!(cart.mbc, MbcType::Mbc30);
+    assert_eq!(cart.mbc, MapperKind::Mbc30);
     let model = crate::hardware::Model::Sgb;
     cart.set_mbc3_rtc_divisor_offset(128).unwrap();
     cart.step_rtc_dots(1, model.clock_hz());

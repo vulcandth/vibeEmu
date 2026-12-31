@@ -7,7 +7,7 @@ use std::{
     path::{Path, PathBuf},
 };
 use vibe_emu_core::{
-    GameBoy, cartridge::MbcType, cheats::CheatCode, save_state::rom_identity,
+    GameBoy, cartridge::MapperKind, cheats::CheatCode, save_state::rom_identity,
     state_store::write_atomic,
 };
 
@@ -330,14 +330,21 @@ pub fn describe(gb: &GameBoy, input: &str) -> Result<Details, String> {
     let codes = parse_group(input)?;
     let cart = gb.cartridge().ok_or("Open a game first.")?;
     let mut warning = None;
+    let kind = cart.mapper_kind();
     let writes_save = cart.has_battery()
+        && !cart.sram().is_empty()
         && codes
             .iter()
             .any(|c| (0xa000..=0xbfff).contains(&c.address()));
     for &code in &codes {
         let address = code.address();
         if (0xa000..=0xbfff).contains(&address) {
-            if usize::from(code.bank().unwrap_or(0)) * 0x2000 >= cart.ram().len() {
+            let size = if kind == MapperKind::Mbc6 {
+                0x1000
+            } else {
+                0x2000
+            };
+            if usize::from(code.bank().unwrap_or(0)) * size >= cart.sram().len() {
                 warning = Some("This game has no cartridge RAM at that bank.".to_owned());
                 break;
             }
@@ -347,13 +354,23 @@ pub fn describe(gb: &GameBoy, input: &str) -> Result<Details, String> {
             warning = Some("This work RAM bank needs Game Boy Color mode.".to_owned());
             break;
         } else if code.is_game_genie() {
-            let offset = usize::from(address & 0x3fff);
-            let kind = gb.inspect().mapper().unwrap().kind;
-            let matches = cart.rom().chunks(0x4000).enumerate().any(|(bank, data)| {
-                let reachable = if address < 0x4000 {
-                    bank == 0 || (kind == MbcType::Mbc1 && bank % 16 == 0)
-                } else {
-                    bank != 0 || matches!(kind, MbcType::Mbc5 | MbcType::Tpp1 | MbcType::Mbc2)
+            let size = kind.rom_bank_size(address);
+            let offset = usize::from(address) % size;
+            let matches = cart.rom().chunks(size).enumerate().any(|(bank, data)| {
+                let lower = address < 0x4000;
+                let reachable = match kind {
+                    MapperKind::M161 => (bank % 2 == 0) == lower,
+                    MapperKind::Mmm01 => !lower || bank % 2 == 0,
+                    MapperKind::Mbc1 if lower => bank % 16 == 0,
+                    _ if lower => bank == 0,
+                    MapperKind::Mbc5
+                    | MapperKind::Tpp1
+                    | MapperKind::Mbc2
+                    | MapperKind::Mbc6
+                    | MapperKind::Mbc7
+                    | MapperKind::HuC1
+                    | MapperKind::HuC3 => true,
+                    _ => bank != 0,
                 };
                 reachable
                     && data

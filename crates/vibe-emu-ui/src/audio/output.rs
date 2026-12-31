@@ -131,11 +131,12 @@ pub struct Stream {
 }
 
 impl Stream {
-    pub fn submit(&mut self, speed: Speed) {
+    pub fn submit(&mut self, speed: Speed, tone: Option<u8>) {
         if self.controls.silent() {
             self.playback.discard();
         } else {
-            self.playback.submit(speed, self.controls.fast_forward());
+            self.playback
+                .submit(speed, self.controls.fast_forward(), tone);
         }
     }
 }

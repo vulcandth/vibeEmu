@@ -552,14 +552,10 @@ impl VibeEmuApp {
 
     fn mem_region_prefix(&self, addr: u16, snapshot: &UiSnapshot) -> String {
         match addr {
-            0x0000..=0x3FFF => format!("RO{:02X}", snapshot.debugger.lower_rom_bank),
-            0x4000..=0x7FFF => {
-                let bank = snapshot.debugger.active_rom_bank;
-                format!("RO{:02X}", bank)
-            }
+            0x0000..=0x7fff => snapshot.debugger.rom_label(addr),
             0x8000..=0x9FFF => format!("VR{:02X}", snapshot.debugger.vram_bank),
             0xA000..=0xBFFF if !snapshot.debugger.sram_enabled => "SR--".to_string(),
-            0xA000..=0xBFFF => format!("SR{:02X}", snapshot.debugger.sram_bank),
+            0xA000..=0xBFFF => format!("SR{:02X}", snapshot.debugger.ram_bank(addr)),
             0xC000..=0xCFFF => "WR00".to_string(),
             0xD000..=0xDFFF => {
                 let bank = snapshot.debugger.wram_bank.max(1);
