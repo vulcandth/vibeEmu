@@ -58,6 +58,15 @@ fn menu(kind: u8, count: usize) -> Vec<u8> {
 }
 
 #[test]
+fn synthetic_ram_size_cannot_replace_fixed_flash_or_eeprom_storage() {
+    for (kind, size) in [(0x20, 0x108101), (0x22, 256)] {
+        let c = Cartridge::from_bytes_with_ram(image(kind, 0, 2), 8192);
+        assert_eq!(c.ram().len(), size);
+        assert!(c.ram().iter().all(|&byte| byte == 0xff));
+    }
+}
+
+#[test]
 fn m161_first_rom_write_locks_both_windows_including_selection_zero() {
     let mut gb = GameBoy::with_cartridge(Model::default(), load(mani()), None).unwrap();
     assert_eq!(slot(&mut gb).mapper_kind(), MapperKind::M161);

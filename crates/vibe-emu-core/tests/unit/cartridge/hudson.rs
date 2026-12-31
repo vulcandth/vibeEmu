@@ -32,8 +32,10 @@ fn store(c: &mut Cartridge, position: u8, values: &[u8]) {
 #[test]
 fn hudson_ports_support_light_in_both_directions_without_changing_ram() {
     for (kind, mapper) in [(0xfe, MapperKind::HuC3), (0xff, MapperKind::HuC1)] {
-        let mut gb =
-            GameBoy::with_cartridge(Model::default(), load(image(kind, 3, 128)), None).unwrap();
+        let mut gb = GameBoy::new(Model::default());
+        // A light sample before insertion must not reach the new cartridge.
+        gb.set_cartridge_infrared(true);
+        gb.load_cart(load(image(kind, 3, 128)));
         let c = slot(&mut gb);
         assert_eq!(c.mapper_kind(), mapper);
         assert!(c.has_battery());

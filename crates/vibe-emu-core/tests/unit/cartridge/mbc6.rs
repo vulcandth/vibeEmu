@@ -146,6 +146,13 @@ fn flash_chip_erase_honors_both_protections_and_excludes_hidden_storage() {
     c.power_cycle();
     enable(&mut c);
     c.write(0x1000, 1);
+    // The saved sector lock blocks a single-sector erase even with /WP high.
+    sequence(&mut c, 0x80);
+    sequence(&mut c, 0x30); // chip address $5555 is in sector 0
+    assert_eq!(c.read(0x4000), 0x82);
+    reset(&mut c);
+    c.write(0x2000, 0);
+    assert_eq!(c.read(0x4000), 0x52);
     sequence(&mut c, 0x80);
     sequence(&mut c, 0x10);
     reset(&mut c);

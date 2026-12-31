@@ -31,7 +31,9 @@ fn finish(c: &mut Cartridge) {
     c.write(0xa080, 0);
     c.write(0xa080, 0x80);
     assert_eq!(c.read(0xa080), 0x80);
-    c.step_rtc(22000);
+    c.step_rtc(4000);
+    assert_eq!(c.read(0xa080), 0x80); // still busy after about one millisecond
+    c.step_rtc(18000);
     assert_eq!(c.read(0xa080), 0x81);
 }
 
