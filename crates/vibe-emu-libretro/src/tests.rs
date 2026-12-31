@@ -452,3 +452,34 @@ fn skipping_firmware_still_resets_the_mapper_before_entering_the_game() {
         session.reset();
     }
 }
+
+#[test]
+fn mbc6_host_saves_include_flash_without_exposing_it_as_ram() {
+    let mut rom = vec![0; 0x8000];
+    rom[0x100..0x102].copy_from_slice(&[0x18, 0xfe]); // JR to self
+    rom[0x147] = 0x20;
+    let mut session = Session::new(&rom, options(EmulationMode::ForceCgb)).unwrap();
+    let (ptr, len) = session.memory.get(SAVE);
+    assert_eq!(len, 0x108000);
+    assert!(
+        session
+            .memory
+            .descriptors()
+            .iter()
+            .filter(|d| d.ptr == ptr)
+            .all(|d| d.offset + d.len <= 0x8000)
+    );
+    // SAFETY: SAVE is a host-managed buffer of `len` bytes until the session ends.
+    let save = unsafe { slice::from_raw_parts_mut(ptr.cast::<u8>(), len) };
+    save[0x7fff] = 1;
+    save[0x8000] = 2;
+    save[len - 1] = 3;
+    session.run([Buttons::default(); 4], &mut Output::default());
+    let saved = session.save().unwrap();
+    save[0x7fff] = 5;
+    session.run([Buttons::default(); 4], &mut Output::default());
+    assert_eq!(save[0x7fff], 5);
+    assert!(session.load(&saved));
+    assert_eq!(session.memory.get(SAVE), (ptr, len));
+    assert_eq!((save[0x7fff], save[0x8000], save[len - 1]), (1, 2, 3));
+}

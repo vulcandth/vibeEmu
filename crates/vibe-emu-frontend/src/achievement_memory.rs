@@ -4,7 +4,7 @@
 //! [rcheevos console definitions](https://github.com/RetroAchievements/rcheevos/blob/v12.5.0/src/rcheevos/consoleinfo.c).
 //! In particular, $D000 always reads WRAM bank 1, even when the CPU has
 //! switched in another bank. Reads never change the cartridge or bus state.
-use vibe_emu_core::{GameBoy, debug::Region, gameboy::BankMatch};
+use vibe_emu_core::{GameBoy, cartridge::MbcType, debug::Region, gameboy::BankMatch};
 
 /// First of six additional 4 KiB WRAM banks on color hardware.
 pub const EXTRA_WORK: usize = 0x10000;
@@ -20,8 +20,22 @@ pub const END: usize = 0x34000;
 pub fn read(gb: &GameBoy, mut address: usize, mut output: &mut [u8]) -> usize {
     let before = output.len();
     let view = gb.inspect();
+    let mbc6 = view.mapper().is_some_and(|m| m.kind == MbcType::Mbc6);
     while !output.is_empty() && address < END {
         let (region, offset) = match address {
+            // MBC6 maps 8 KiB ROM or flash banks into $4000-$7FFF.
+            0x4000..=0x7fff if mbc6 => match view.rom_mapping(address as u16) {
+                Some(BankMatch::Rom(bank)) => (
+                    Region::Rom(bank / 2),
+                    usize::from(bank % 2) * 0x2000 + (address & 0x1fff),
+                ),
+                _ => {
+                    output[0] = view.peek(address as u16);
+                    output = &mut output[1..];
+                    address += 1;
+                    continue;
+                }
+            },
             0..=0x7fff => match view.rom_mapping(address as u16) {
                 Some(BankMatch::Rom(bank)) => (Region::Rom(bank), address & 0x3fff),
                 Some(BankMatch::Boot) => {
@@ -65,7 +79,9 @@ pub fn read(gb: &GameBoy, mut address: usize, mut output: &mut [u8]) -> usize {
             break;
         };
         let mut n = output.len().min(bytes.len());
-        if address < 0x200 && view.boot_mapped() {
+        if mbc6 && (0x4000..0x8000).contains(&address) {
+            n = n.min(0x2000 - (address & 0x1fff));
+        } else if address < 0x200 && view.boot_mapped() {
             // Reading through the header may enter the second CGB boot window.
             n = n.min(0x200 - address);
         } else if address < 0xfe00 {
@@ -84,7 +100,7 @@ pub fn read(gb: &GameBoy, mut address: usize, mut output: &mut [u8]) -> usize {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use vibe_emu_core::{Cartridge, Model};
+    use vibe_emu_core::{Cartridge, Model, cartridge::BatteryClock};
 
     #[test]
     fn physical_banks_survive_switching_and_reads_can_cross_boundaries() {
@@ -129,6 +145,31 @@ mod tests {
         assert_eq!(read(&gb, END - 1, &mut end), 1);
         assert_eq!(end, [13, 17]);
         assert_eq!(gb.inspect().wram_bank(), 7);
+    }
+
+    #[test]
+    fn mbc6_reads_cross_from_unpatched_rom_into_flash() {
+        let mut bytes = vec![0; 0x8000];
+        bytes[0x147] = 0x20;
+        bytes[0x3fff] = 0x37;
+        // Select flash for $6000, map ROM bank 1 at $4000, then enable flash.
+        bytes[0x100..0x10d].copy_from_slice(&[
+            0x3e, 8, 0xea, 0, 0x38, 0x3e, 1, 0xea, 0, 0x20, 0xea, 0, 0x0c,
+        ]);
+        let mut gb = GameBoy::default();
+        gb.load_cart(Cartridge::try_from_bytes(bytes).unwrap());
+        gb.import_sav(&vec![0x5a; 0x108000], BatteryClock::Emulated)
+            .unwrap();
+        gb.set_cheats(&["00F-FFA".parse().unwrap()]);
+        for (instructions, flash) in [(4, 0xff), (1, 0x5a)] {
+            for _ in 0..instructions {
+                gb.step();
+            }
+            let mut out = [0; 2];
+            assert_eq!(read(&gb, 0x5fff, &mut out), 2);
+            assert_eq!(out, [0x37, flash]);
+        }
+        assert_eq!(gb.inspect().peek(0x5fff), 0); // Game Genie patch.
     }
 
     #[test]

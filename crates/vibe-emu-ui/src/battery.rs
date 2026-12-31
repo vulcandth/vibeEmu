@@ -46,7 +46,7 @@ struct Snapshot {
 fn battery_ram(gb: &GameBoy) -> &[u8] {
     gb.cartridge()
         .filter(|cart| cart.has_battery())
-        .map_or(&[], Cartridge::ram)
+        .map_or(&[], Cartridge::ram_and_flash)
 }
 
 impl Snapshot {
@@ -341,7 +341,7 @@ impl Panel {
                 return Ok(());
             };
             self.due = now + INTERVAL;
-            // Compare only physical battery RAM. The clock runs even when
+            // Compare battery RAM and flash. The clock runs even when
             // the game isn't saving. Include its footer with each actual
             // write and on close. An idle poll allocates nothing.
             let ram = battery_ram(&machine);

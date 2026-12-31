@@ -326,3 +326,20 @@ fn a_volatile_cartridge_does_not_offer_battery_operations() {
     let path = make_rom(dir.path(), 0);
     assert!(Session::load(&path).unwrap().1.is_none());
 }
+
+#[test]
+fn mbc6_autosaves_flash_changes_with_unchanged_sram() {
+    let dir = tempfile::tempdir().unwrap();
+    let path = make_rom(dir.path(), 0x20);
+    let player = Player::open(&path);
+    let mut bytes = player.bytes();
+    bytes[0x107fff] = 0x23;
+    player
+        .gb
+        .lock()
+        .unwrap()
+        .import_sav(&bytes, BatteryClock::Emulated)
+        .unwrap();
+    player.autosave().unwrap();
+    assert_eq!(Player::open(&path).bytes(), bytes);
+}

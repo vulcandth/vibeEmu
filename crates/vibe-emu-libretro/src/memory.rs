@@ -49,11 +49,10 @@ impl Block {
             .ne(self.last.iter().copied())
     }
 
-    fn apply(&mut self, gb: &mut GameBoy, size: usize, region: fn(u8) -> Region) {
-        for (index, (data, previous)) in self
-            .data
+    fn apply(&mut self, gb: &mut GameBoy, size: usize, len: usize, region: fn(u8) -> Region) {
+        for (index, (data, previous)) in self.data[..len]
             .chunks(size)
-            .zip(self.last.chunks_mut(size))
+            .zip(self.last[..len].chunks_mut(size))
             .enumerate()
         {
             if data.iter().map(Cell::get).eq(previous.iter().copied()) {
@@ -104,6 +103,7 @@ pub struct Memory {
     work: Block,
     video: Block,
     save: Block,
+    ram_len: usize,
     battery: bool,
     clock: Block,
     upper: Block,
@@ -121,7 +121,8 @@ impl Memory {
             rom: Block::new(0x8000),
             work: Block::new(if color { 0x8000 } else { 0x2000 }),
             video: Block::new(if color { 0x4000 } else { 0x2000 }),
-            save: Block::new(cart.ram().len()),
+            save: Block::new(cart.ram_and_flash().len()),
+            ram_len: cart.ram().len(),
             battery: cart.has_battery(),
             clock: Block::new(clock_len),
             upper: Block::new(0x200),
@@ -145,7 +146,7 @@ impl Memory {
         let mut map = Vec::new();
         self.rom.describe(&mut map, CONST, 0, 0, 0x8000);
         self.video.describe(&mut map, VIDEO_RAM, 0, 0x8000, 0x2000);
-        let ram = self.save.last.len().min(16 * 0x2000);
+        let ram = self.ram_len.min(16 * 0x2000);
         self.save
             .describe(&mut map, SAVE_RAM, 0, 0xa000, ram.min(0x2000));
         self.work.describe(&mut map, SYSTEM_RAM, 0, 0xc000, 0x2000);
@@ -169,9 +170,23 @@ impl Memory {
     /// Apply host saves before execution, reset or a requested checkpoint.
     /// A missing or malformed RTC file must never discard valid SRAM.
     pub fn import(&mut self, gb: &mut GameBoy) {
-        self.work.apply(gb, 0x1000, Region::WorkRam);
-        self.video.apply(gb, 0x2000, Region::VideoRam);
-        self.save.apply(gb, 0x2000, Region::CartridgeRam);
+        self.work
+            .apply(gb, 0x1000, self.work.last.len(), Region::WorkRam);
+        self.video
+            .apply(gb, 0x2000, self.video.last.len(), Region::VideoRam);
+        // MBC6 flash follows SRAM in SAVE but is no CartridgeRam region. Import
+        // the whole save when the host replaces flash. Otherwise only patch SRAM.
+        let flash = self.save.data[self.ram_len..].iter().map(Cell::get);
+        if flash.ne(self.save.last[self.ram_len..].iter().copied()) {
+            for (byte, cell) in self.save.last.iter_mut().zip(&self.save.data) {
+                *byte = cell.get();
+            }
+            gb.import_sav(&self.save.last, BatteryClock::Emulated)
+                .expect("same cartridge save size");
+        } else {
+            self.save
+                .apply(gb, 0x2000, self.ram_len, Region::CartridgeRam);
+        }
         if self.clock.changed() {
             let now = SystemTime::now();
             if let Some(mut image) = gb.export_battery(now) {
@@ -204,7 +219,7 @@ impl Memory {
         self.video.publish();
         self.save
             .last
-            .copy_from_slice(gb.cartridge().unwrap().ram());
+            .copy_from_slice(gb.cartridge().unwrap().ram_and_flash());
         self.save.publish();
         self.refresh_clock(gb);
     }
