@@ -183,6 +183,7 @@ fn every_model_and_mapper_roundtrips_and_continues_deterministically() {
             (0x10, 3),
             (0x10, 4),
             (0x1b, 4),
+            (0x20, 3),
             (0xbc, 3),
             (0xff, 0),
         ] {
@@ -206,6 +207,22 @@ fn every_model_and_mapper_roundtrips_and_continues_deterministically() {
             );
         }
     }
+}
+
+#[test]
+fn mbc6_rejects_out_of_range_banks_before_installing_a_state() {
+    let mut gb = machine(Model::Mgb, 0x20, 3);
+    let state = gb.save_state().unwrap();
+    let invalid = edited_state(&state, |json| {
+        let mbc = &mut json["machine"]["mmu"]["cart"]["mbc_state"]["Mbc6"];
+        assert_eq!(mbc["rom_banks"][1], 3);
+        mbc["rom_banks"][1] = 128.into();
+    });
+    assert!(gb.load_state(&invalid).is_err());
+    assert_eq!(
+        gb.inspect().rom_mapping(0x6000),
+        Some(crate::gameboy::BankMatch::Rom(3))
+    );
 }
 
 #[test]
@@ -541,7 +558,15 @@ fn external_sessions_are_rejected_and_loopback_is_preserved() {
 
 #[test]
 fn sram_restore_is_flushed_to_original_battery_file_and_undo_recovers_it() {
-    for (mapper, ram_code) in [(3, 3), (6, 0), (0x10, 3), (0x10, 4), (0x1b, 4), (0xbc, 3)] {
+    for (mapper, ram_code) in [
+        (3, 3),
+        (6, 0),
+        (0x10, 3),
+        (0x10, 4),
+        (0x1b, 4),
+        (0x20, 3),
+        (0xbc, 3),
+    ] {
         let dir = tempfile::tempdir().unwrap();
         let path = dir.path().join("game.gb");
         let mut rom = machine(Model::Mgb, mapper, ram_code).mmu.cart.unwrap().rom;

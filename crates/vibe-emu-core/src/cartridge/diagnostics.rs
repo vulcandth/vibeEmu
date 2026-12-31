@@ -60,6 +60,17 @@ impl Cartridge {
                 }
                 _ => true,
             },
+            MbcState::Mbc6(mbc) => match address {
+                0..=0x03ff => unusual_enable,
+                0x0400..=0x0bff => n >= 8,
+                0x0c00..=0x13ff => value > 1,
+                0x2000..=0x27ff | 0x3000..=0x37ff => n >= 128,
+                0x2800..=0x2fff | 0x3800..=0x3fff => !matches!(value, 0 | 8),
+                0x4000..=0x7fff => {
+                    !mbc.flash_enabled || !mbc.flash_selected[usize::from(address >= 0x6000)]
+                }
+                _ => true,
+            },
             MbcState::Tpp1 { .. } => {
                 address > 0x3fff
                     || match address & 3 {

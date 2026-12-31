@@ -1,6 +1,8 @@
 mod battery;
 mod diagnostics;
+mod mbc6;
 
+use mbc6::{FLASH_SIZE, Mbc6};
 use std::{
     cell::Cell,
     io,
@@ -34,7 +36,7 @@ impl std::error::Error for CartridgeError {}
 /// Host-managed RAM and clock buffers. For a portable file use [`Cartridge::export_sav`].
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct BatteryImage {
-    /// Physical SRAM contents in bank order.
+    /// Physical SRAM in bank order, followed by 1 MiB of flash on MBC6.
     pub ram: Vec<u8>,
     /// Clock data. Native exports retain subsecond progress.
     pub rtc: Option<Vec<u8>>,
@@ -64,13 +66,22 @@ pub enum MbcType {
     Mbc30,
     /// MBC5 mapper.
     Mbc5,
+    /// MBC6 with two independent ROM/flash and SRAM windows.
+    Mbc6,
     /// TPP1 mapper.
     Tpp1,
     /// Unrecognized mapper type byte.
     Unknown(u8),
 }
 
-state_enum!(MbcType { NoMbc, Mbc1, Mbc2, Mbc3, Mbc30, Mbc5, Tpp1 } values { Unknown });
+impl MbcType {
+    /// Flash stored after SRAM in the battery buffer.
+    fn flash_size(self) -> usize {
+        if self == Self::Mbc6 { FLASH_SIZE } else { 0 }
+    }
+}
+
+state_enum!(MbcType { NoMbc, Mbc1, Mbc2, Mbc3, Mbc30, Mbc5, Mbc6, Tpp1 } values { Unknown });
 
 /// Observable cartridge clock at the current instruction boundary.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -110,7 +121,7 @@ pub enum RtcSnapshot {
 pub struct Cartridge {
     /// Raw ROM data.
     pub(crate) rom: Vec<u8>,
-    /// Cartridge RAM (battery-backed save RAM).
+    /// Contiguous SRAM and, on MBC6, flash in portable save order.
     pub(crate) ram: Vec<u8>,
     /// The MBC type parsed from the cartridge header.
     pub(crate) mbc: MbcType,
@@ -170,6 +181,7 @@ enum MbcState {
         ram_bank: u8,
         ram_enable: bool,
     },
+    Mbc6(Box<Mbc6>),
     Tpp1 {
         mr0: u8,
         mr1: u8,
@@ -184,7 +196,7 @@ enum MbcState {
     Unknown,
 }
 
-state_enum!(MbcState { NoMbc, Unknown } records {
+state_enum!(MbcState { NoMbc, Unknown } values { Mbc6 } records {
     Mbc1 { rom_bank, ram_bank, mode, ram_enable, multicart },
     Mbc2 { rom_bank, ram_enable },
     Mbc3 { rom_bank, ram_bank, ram_enable, rtc = default },
@@ -670,7 +682,8 @@ impl Cartridge {
         {
             *rtc = None;
         }
-        let rtc_valid = match &self.mbc_state {
+        let mapper_valid = match &self.mbc_state {
+            MbcState::Mbc6(mbc) => mbc.valid(),
             MbcState::Mbc3 { rtc, .. } | MbcState::Mbc30 { rtc, .. } => {
                 rtc.as_ref().is_none_or(|r| {
                     r.divisor_offset > -(RTC_CYCLES_PER_SECOND as i32)
@@ -691,7 +704,7 @@ impl Cartridge {
             && self.ram.len() == current.ram.len()
             && std::mem::discriminant(&self.mbc_state) == std::mem::discriminant(&current.mbc_state)
             && self.has_rtc() == current.has_rtc()
-            && rtc_valid
+            && mapper_valid
     }
 }
 
@@ -723,6 +736,7 @@ impl Cartridge {
             MbcState::Mbc3 { rom_bank, .. } => (*rom_bank).into(),
             MbcState::Mbc30 { rom_bank, .. } => (*rom_bank).into(),
             MbcState::Mbc5 { rom_bank, .. } => *rom_bank,
+            MbcState::Mbc6(mbc) => u16::from(mbc.rom_banks[0]),
             MbcState::Tpp1 { mr0, mr1, .. } => ((*mr1 as u16) << 8) | *mr0 as u16,
             MbcState::Unknown => 1,
         }
@@ -739,6 +753,7 @@ impl Cartridge {
             MbcState::Mbc3 { ram_bank, .. } => *ram_bank,
             MbcState::Mbc30 { ram_bank, .. } => *ram_bank,
             MbcState::Mbc5 { ram_bank, .. } => *ram_bank,
+            MbcState::Mbc6(mbc) => mbc.ram_banks[0],
             MbcState::Tpp1 { mr2, .. } => *mr2,
             MbcState::Unknown => 0,
         }
@@ -755,6 +770,7 @@ impl Cartridge {
             MbcState::Mbc3 { ram_enable, .. } => *ram_enable,
             MbcState::Mbc30 { ram_enable, .. } => *ram_enable,
             MbcState::Mbc5 { ram_enable, .. } => *ram_enable,
+            MbcState::Mbc6(mbc) => mbc.ram_enabled,
             MbcState::Tpp1 { mapping, .. } => matches!(
                 mapping,
                 Tpp1Mapping::SramReadOnly | Tpp1Mapping::SramReadWrite
@@ -795,6 +811,7 @@ impl Cartridge {
     pub fn from_bytes_with_ram(data: Vec<u8>, ram_size: usize) -> Self {
         let mut c = Self::from_bytes(data);
         c.ram = vec![0; ram_size];
+        c.ram.resize(ram_size + c.mbc.flash_size(), 0xff);
         c
     }
 
@@ -874,6 +891,7 @@ impl Cartridge {
                 ram_bank: 0,
                 ram_enable: false,
             },
+            MbcType::Mbc6 => MbcState::Mbc6(Box::default()),
             MbcType::Tpp1 => {
                 let features = header.tpp1_features();
                 MbcState::Tpp1 {
@@ -896,7 +914,7 @@ impl Cartridge {
         Self {
             rom: data,
             // Many titles assume powered-on cart RAM reads as $FF.
-            ram: vec![0xFF; ram_size],
+            ram: vec![0xFF; ram_size + mbc.flash_size()],
             mbc,
             cgb,
             title,
@@ -974,6 +992,7 @@ impl Cartridge {
                 *mapping = Tpp1Mapping::ControlRegisters;
                 *rumble_speed = 0;
             }
+            MbcState::Mbc6(mbc) => mbc.reset(),
             MbcState::NoMbc | MbcState::Unknown => {}
         }
         self.cart_bus.set(0xff);
@@ -1021,12 +1040,18 @@ impl Cartridge {
             }
             MbcState::Mbc5 { rom_bank, .. } => *rom_bank as usize % count,
             MbcState::Tpp1 { mr0, mr1, .. } => (((*mr1 as usize) << 8) | *mr0 as usize) % count,
-            MbcState::Unknown => return None,
+            // MBC6 maps two 8 KiB windows, which this 16 KiB cache cannot describe.
+            MbcState::Mbc6(_) | MbcState::Unknown => return None,
         };
         Some([lower * 0x4000, upper * 0x4000])
     }
 
     pub(crate) fn mapped_rom_bank(&self, addr: u16) -> Option<u16> {
+        if let MbcState::Mbc6(mbc) = &self.mbc_state {
+            let offset = mbc.rom_offset(addr, self.rom.len())?;
+            let bank = if addr < 0x4000 { 0 } else { offset / 0x2000 };
+            return (offset < self.rom.len()).then_some(bank as u16);
+        }
         let offset = *self.rom_bank_offsets()?.get(usize::from(addr >> 14))?;
         (offset + usize::from(addr & 0x3fff) < self.rom.len()).then_some((offset / 0x4000) as u16)
     }
@@ -1041,7 +1066,10 @@ impl Cartridge {
         if self.rom_mapping_len != self.rom.len() {
             self.refresh_rom_mapping();
         }
-        let offset = self.rom_windows?[(addr >> 14) as usize] + (addr as usize & 0x3fff);
+        let offset = match &self.mbc_state {
+            MbcState::Mbc6(mbc) => mbc.rom_offset(addr, self.rom.len())?,
+            _ => self.rom_windows?[(addr >> 14) as usize] + (addr as usize & 0x3fff),
+        };
         let byte = self.rom.get_mut(offset)?;
         Some(std::mem::replace(byte, value))
     }
@@ -1053,9 +1081,22 @@ impl Cartridge {
         self.read_with_open_bus(addr, open_bus)
     }
 
+    fn read_mbc6(&self, mbc: &Mbc6, addr: u16) -> u8 {
+        match mbc.rom_offset(addr, self.rom.len()) {
+            Some(offset) => self
+                .rom
+                .get(offset)
+                .map_or(0xff, |&raw| self.cheats.read(addr, raw)),
+            None => mbc.read_flash(addr, self.flash()),
+        }
+    }
+
     /// Inspect the current mapping without driving the cartridge data bus.
     pub(crate) fn peek_with_open_bus(&self, addr: u16, open_bus: u8) -> u8 {
         if addr < 0x8000 {
+            if let MbcState::Mbc6(mbc) = &self.mbc_state {
+                return self.read_mbc6(mbc, addr);
+            }
             let Some(bank) = self.mapped_rom_bank(addr) else {
                 return 0xff;
             };
@@ -1082,7 +1123,11 @@ impl Cartridge {
                     .map_or(0xff, |&raw| self.cheats.read(addr, raw));
                 Self::bus_read(&self.cart_bus, byte)
             }
-            None => 0xFF,
+            // MBC6 always lands here because its windows are not cached.
+            None => match &self.mbc_state {
+                MbcState::Mbc6(mbc) => Self::bus_read(&self.cart_bus, self.read_mbc6(mbc, addr)),
+                _ => 0xff,
+            },
         }
     }
 
@@ -1096,6 +1141,9 @@ impl Cartridge {
 
     fn read_external(&self, addr: u16, open_bus: u8, cart_bus: &Cell<u8>) -> u8 {
         match (&self.mbc_state, addr) {
+            (MbcState::Mbc6(mbc), 0xA000..=0xBFFF) if mbc.ram_enabled => {
+                Self::bus_read(cart_bus, self.read_sram(addr, 0xff))
+            }
             (MbcState::NoMbc, 0xA000..=0xBFFF) => {
                 Self::bus_read(cart_bus, self.read_sram(addr, 0xff))
             }
@@ -1313,7 +1361,17 @@ impl Cartridge {
         if addr < 0x8000 {
             self.rom_mapping_len = usize::MAX;
         }
+        let flash_start = self.ram_len();
         match (&mut self.mbc_state, addr) {
+            (MbcState::Mbc6(mbc), 0..=0x7fff) => {
+                mbc.write(addr, val, &mut self.ram[flash_start..]);
+            }
+            (MbcState::Mbc6(mbc), 0xa000..=0xbfff) if mbc.ram_enabled => {
+                let idx = self.ram_index(addr);
+                if let Some(byte) = self.ram_mut().get_mut(idx) {
+                    *byte = val;
+                }
+            }
             (
                 MbcState::NoMbc
                 | MbcState::Mbc1 {
@@ -1527,10 +1585,10 @@ impl Cartridge {
         let index = if let Some(bank) = bank {
             // Never fold a non-existent explicit bank onto a player's bank 0.
             let start = usize::from(bank) * 0x2000;
-            if start >= self.ram.len() {
+            if start >= self.ram().len() {
                 return;
             }
-            start + usize::from(addr & 0x1fff) % (self.ram.len() - start).min(0x2000)
+            start + usize::from(addr & 0x1fff) % (self.ram().len() - start).min(0x2000)
         } else {
             match self.mbc_state {
                 MbcState::Mbc3 { ram_bank: 4.., .. }
@@ -1543,13 +1601,13 @@ impl Cartridge {
                 _ => self.ram_index(addr),
             }
         };
-        if let Some(byte) = self.ram.get_mut(index) {
+        if let Some(byte) = self.ram_mut().get_mut(index) {
             *byte = value;
         }
     }
 
     fn read_sram(&self, addr: u16, missing: u8) -> u8 {
-        self.ram
+        self.ram()
             .get(self.ram_index(addr))
             .copied()
             .unwrap_or(missing)
@@ -1560,6 +1618,11 @@ impl Cartridge {
     // address lines, but only mode 1 drives the SRAM bank lines.
     fn ram_index(&self, addr: u16) -> usize {
         let bank = match self.mbc_state {
+            MbcState::Mbc6(ref mbc) => {
+                // Two 4 KiB windows at $A000 and $B000.
+                let bank = mbc.ram_banks[usize::from(addr >= 0xb000)];
+                return usize::from(bank) * 0x1000 + usize::from(addr & 0xfff);
+            }
             MbcState::Mbc1 { mode: 0, .. } => 0,
             MbcState::Mbc1 { ram_bank, .. } => {
                 usize::from(ram_bank) % self.ram.len().div_ceil(0x2000).max(1)
@@ -1575,7 +1638,7 @@ impl Cartridge {
             MbcState::Tpp1 { has_battery, .. } => *has_battery,
             _ => matches!(
                 self.cart_type,
-                0x03 | 0x06 | 0x09 | 0x0F | 0x10 | 0x13 | 0x1B | 0x1E
+                0x03 | 0x06 | 0x09 | 0x0F | 0x10 | 0x13 | 0x1B | 0x1E | 0x20
             ),
         }
     }
@@ -1685,6 +1748,25 @@ impl Cartridge {
     }
     /// Physical cartridge RAM in bank order, including batteryless RAM.
     pub fn ram(&self) -> &[u8] {
+        &self.ram[..self.ram_len()]
+    }
+
+    pub(crate) fn ram_mut(&mut self) -> &mut [u8] {
+        let len = self.ram_len();
+        &mut self.ram[..len]
+    }
+
+    fn ram_len(&self) -> usize {
+        self.ram.len().saturating_sub(self.mbc.flash_size())
+    }
+
+    fn flash(&self) -> &[u8] {
+        &self.ram[self.ram_len()..]
+    }
+
+    /// Physical RAM followed by MBC6 flash, without a clock footer.
+    /// Hosts can compare this slice with the last save without allocating.
+    pub fn ram_and_flash(&self) -> &[u8] {
         &self.ram
     }
     /// Complete immutable ROM bytes, including any in-memory debugger patches.
@@ -1779,6 +1861,7 @@ impl<'a> Header<'a> {
                 }
             }
             0x19..=0x1E => MbcType::Mbc5,
+            0x20 => MbcType::Mbc6,
             other => MbcType::Unknown(other),
         }
     }
@@ -1816,6 +1899,11 @@ impl<'a> Header<'a> {
             return self.tpp1_ram_size().unwrap_or(0);
         }
 
+        // MBC6 has a fixed 32 KiB. Ignore the header size code.
+        if self.cart_type() == 0x20 {
+            return 0x8000;
+        }
+
         // MBC2 has 512x4-bit internal RAM regardless of header RAM size.
         if matches!(self.cart_type(), 0x05 | 0x06) {
             return 0x200;
@@ -1844,3 +1932,7 @@ mod cartridge_tests;
 #[cfg(test)]
 #[path = "../tests/unit/cartridge/portable.rs"]
 mod portable_tests;
+
+#[cfg(test)]
+#[path = "../tests/unit/cartridge/mbc6.rs"]
+mod mbc6_tests;

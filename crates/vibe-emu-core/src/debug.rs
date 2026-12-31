@@ -41,6 +41,7 @@ pub enum Region {
     /// Normalized boot image, including the cartridge-header hole on color models.
     Boot,
     /// A 16 KiB physical cartridge ROM bank (the last can be partial).
+    /// This also applies to MBC6, which maps 8 KiB banks. See [`Inspector::rom_mapping`].
     Rom(u16),
     /// An 8 KiB external RAM bank. Small cartridges may have a shorter bank.
     CartridgeRam(u8),
@@ -183,6 +184,7 @@ pub struct MapperSnapshot {
     /// Mapper type decoded from the header.
     pub kind: MbcType,
     /// Raw selected RAM bank, RTC register, or mapper-specific selector.
+    /// On MBC6 this is the 4 KiB bank at $A000. $B000 has its own selector.
     pub ram_selector: u8,
     /// Whether external RAM access is enabled.
     pub ram_enabled: bool,
@@ -258,7 +260,7 @@ impl<'a> Inspector<'a> {
             Region::Boot => m.boot_rom.as_deref(),
             Region::Rom(bank) => m.cart.as_ref()?.rom.chunks(0x4000).nth(usize::from(bank)),
             Region::CartridgeRam(bank) => {
-                m.cart.as_ref()?.ram.chunks(0x2000).nth(usize::from(bank))
+                m.cart.as_ref()?.ram().chunks(0x2000).nth(usize::from(bank))
             }
             Region::WorkRam(bank) if bank < 2 || m.is_cgb() => {
                 m.wram.get(usize::from(bank)).map(|a| &a[..])
@@ -281,7 +283,10 @@ impl<'a> Inspector<'a> {
     }
 
     /// Backing ROM for this logical address, including the lower MBC1 window.
-    /// Returns `None` outside ROM or when no byte is mapped.
+    /// Returns `None` outside ROM, in MBC6 flash windows or when no byte is mapped.
+    ///
+    /// From $4000 to $7FFF, MBC6 reports 8 KiB bank numbers. Don't use those as
+    /// [`Region::Rom`] indices, which always count 16 KiB banks.
     pub fn rom_mapping(self, address: u16) -> Option<BankMatch> {
         self.0.mmu.rom_mapping(address)
     }
@@ -393,7 +398,7 @@ impl<'a> Inspector<'a> {
             ram_selector: c.current_ram_bank(),
             ram_enabled: c.ram_enabled(),
             rom_bytes: c.rom.len(),
-            ram_bytes: c.ram.len(),
+            ram_bytes: c.ram().len(),
         })
     }
     /// Inspect live and latched cartridge clocks without latching or advancing them.
@@ -570,7 +575,7 @@ impl Editor<'_> {
             Region::CartridgeRam(n) => m
                 .cart
                 .as_mut()
-                .and_then(|c| c.ram.chunks_mut(0x2000).nth(n.into())),
+                .and_then(|c| c.ram_mut().chunks_mut(0x2000).nth(n.into())),
             Region::VideoRam(n) if n == 0 || m.is_cgb() => {
                 m.ppu.vram.get_mut(usize::from(n)).map(|v| &mut v[..])
             }

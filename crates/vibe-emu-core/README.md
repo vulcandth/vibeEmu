@@ -269,7 +269,8 @@ contain no game identifier.
 | --- | --- |
 | MBC3 or MBC30 with a timer | [BGB/VBA clock](https://bgb.bircd.org/rtcsave.html) with live and latched registers. Reads 44 or 48 bytes and writes 48. |
 | TPP1 with a timer | [SameBoy 1.0 clock format](https://github.com/LIJI32/SameBoy/blob/v1.0.2/Core/gb.c) with 20 bytes of flags, timestamp and live registers. |
-| Battery RAM without a timer | Nothing. The file contains just the RAM. |
+| MBC6 | The 1 MiB flash array. |
+| Other battery RAM without a timer | Nothing. The file contains just the RAM. |
 
 A clock in `.sav` wins over a separate `.rtc`. With raw RAM or no save,
 the loader can import a detached footer, an old vibeEmu clock or the

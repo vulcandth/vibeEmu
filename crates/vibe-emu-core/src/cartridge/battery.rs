@@ -439,6 +439,8 @@ impl Cartridge {
 
     /// Create a portable `.sav` with physical battery RAM followed by any clock.
     ///
+    /// MBC6 stores 32 KiB of SRAM followed by the 1 MiB flash array. Only save
+    /// states keep its hidden 256 bytes and sector 0 protection.
     /// MBC3 and MBC30 use the [48-byte BGB/VBA footer](https://bgb.bircd.org/rtcsave.html).
     /// TPP1 uses SameBoy's 20-byte footer. The timestamp has whole-second
     /// precision. [`Self::export_battery`] retains fractional clock progress.
@@ -464,6 +466,7 @@ impl Cartridge {
     ///
     /// Timed cartridges require a footer. Both 44-byte and 48-byte MBC3 footers
     /// are accepted. For separate SRAM and clock data use [`Self::import_battery`].
+    /// On MBC6 this erases the hidden bytes and unprotects sector 0.
     ///
     /// # Errors
     /// Rejects missing or unknown data and size mismatches before installing either
@@ -494,7 +497,7 @@ impl Cartridge {
         } else if !footer.is_empty() {
             return Err(invalid("Unexpected data after cartridge RAM"));
         }
-        self.ram[..len].copy_from_slice(ram);
+        self.install_ram(ram);
         Ok(())
     }
 
@@ -521,6 +524,7 @@ impl Cartridge {
     /// BGB/VBA or SameBoy footers, and the 32-byte little-endian SameBoy
     /// libretro RTC section at the nominal clock rate. An explicit offline
     /// time policy applies to live counters only.
+    /// On MBC6 this erases the hidden bytes and unprotects sector 0.
     ///
     /// # Errors
     /// Rejects volatile cartridges, mismatched RAM sizes, and missing,
@@ -535,8 +539,16 @@ impl Cartridge {
         if let Some(bytes) = image.rtc.as_deref() {
             self.restore_clock(bytes, clock, true)?;
         }
-        self.ram.copy_from_slice(&image.ram);
+        self.install_ram(&image.ram);
         Ok(())
+    }
+
+    fn install_ram(&mut self, ram: &[u8]) {
+        self.ram[..ram.len()].copy_from_slice(ram);
+        // Don't carry over flash state that belongs to the previous save.
+        if let MbcState::Mbc6(mbc) = &mut self.mbc_state {
+            mbc.reset_unsaved_flash();
+        }
     }
 
     fn restore_clock(

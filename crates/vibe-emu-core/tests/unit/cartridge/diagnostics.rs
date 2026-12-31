@@ -109,3 +109,16 @@ fn tpp1_reads_stay_available_in_read_only_sram_and_control_modes() {
         assert_eq!(cart.external_window_locked(true), mode == 2);
     }
 }
+
+#[test]
+fn mbc6_commands_are_ordinary_only_in_enabled_flash_windows() {
+    let mut cart = with_header(0x20, 3);
+    check(&cart, 0x0400, &[7], &[8]);
+    check(&cart, 0x3000, &[127], &[128]);
+    check(&cart, 0x2800, &[0, 8], &[1, 9]);
+    cart.write(0x2800, 8);
+    check(&cart, 0x5555, &[], &[0xaa]);
+    cart.write(0x0c00, 1);
+    check(&cart, 0x5555, &[0xaa], &[]);
+    check(&cart, 0x7555, &[], &[0xaa]);
+}
