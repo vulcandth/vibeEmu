@@ -12,6 +12,10 @@ import manual
 from pages import BUILD, HARDWARE, PHOTO_CREDIT, REPO, WEB, about, arrow, get, home, icon, rom_hacking, social
 
 OUT = Path(__file__).resolve().parents[1] / "docs"
+POLICIES = {
+    "privacy": "What vibeEmu stores on your device and what it shares during update checks, online play and RetroAchievements sessions.",
+    "code-signing": "Windows signing status, eligible files and who reviews and approves vibeEmu releases.",
+}
 GUIDES = {
     **manual.PAGES,
     "guide": ("Desktop help", "HELP", "Open a game, learn the controls, save your progress and use the desktop tools."),
@@ -294,6 +298,8 @@ def page(slug, name, description, content):
         <a href="{REPO}/issues">Report a bug</a>
         <a href="https://docs.rs/vibe-emu-core/">Rust API</a>
         <a href="{REPO}/blob/main/LICENSE">License</a>
+        <a href="{root}privacy/">Privacy policy</a>
+        <a href="{root}code-signing/">Code signing policy</a>
         {social("Discord", root)}{social("GitHub", root)}
       </nav>
     </div>
@@ -325,6 +331,10 @@ def build(repo):
     page("", "", "Game Boy and Game Boy Color emulator for Windows, macOS, Linux and Android. Includes a desktop debugger, Event Viewer and profiler.", home(photo(repo, ""), report))
     page("get", "Get vibeEmu", "Download vibeEmu for Windows, macOS, Linux, Android or RetroArch. Get the source code and demo ROM.", get())
     page("about", "About the project", "A note from Vulcandth about vibe coding, learning Rust and the people who inspired vibeEmu.", about(md(note)))
+    for slug, description in POLICIES.items():
+        policy = (OUT.parent / "policies" / f"{slug}.md").read_text(encoding="utf-8")
+        title = policy.splitlines()[0].removeprefix("# ")
+        page(slug, title, description, f'<article class="wrap narrow text">{md(policy)}</article>')
     for slug, (title, source, description) in GUIDES.items():
         page(slug, title, description, article(repo, slug, title, source))
     page("404", "Page not found", "This page could not be found.",

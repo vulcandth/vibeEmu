@@ -676,6 +676,7 @@ def get():
           {arrow("../manual/#install-the-desktop-player", "Installation and updates")}
           <a class="arrow" data-notes href="{RELEASE}">Release notes {icon("next")}</a>
           <a class="arrow" data-file="SHA256SUMS.txt" href="{ARTIFACTS}SHA256SUMS.txt">SHA-256 checksums {icon("next")}</a>
+          {arrow("../code-signing/", "Code signing policy")}
         </div>
       </section>
       <section class="packages" id="retroarch">

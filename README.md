@@ -28,6 +28,9 @@ Visit [the local preview](http://127.0.0.1:8000/). Inspect the changes with
 reviewed sources and generated output there and push `gh-pages` to publish.
 The 404 page uses the production project prefix `/vibeEmu/`.
 
+- Edit the [Privacy policy](policies/privacy.md) and [Code signing policy](policies/code-signing.md)
+  in `policies/`. Update the date when a policy changes. The builder publishes
+  both pages and links them from the shared footer.
 - Edit Getting started and the Technical manual in `manual/` on this
   branch. Keep chapters in reading order in `tools/manual.py`. Use stable
   section names for deep links. Search uses the rendered headings and text.

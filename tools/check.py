@@ -28,6 +28,13 @@ class Document(HTMLParser):
         assert self.headings["h1"] == 1, path
         assert "localhost" not in data and "127.0.0.1:48763" not in data
         assert not re.search(r"!?\[[^\]\n]+\]\(.*?\.md\)", data)
+        body, _, footer = data.partition("<footer>")
+        for slug, label in (("privacy", "Privacy policy"), ("code-signing", "Code signing policy")):
+            assert f'/{slug}/">{label}</a>' in footer, (path, label)
+        if path.parent.name == "get":
+            assert 'href="../code-signing/">Code signing policy' in body, path
+        if path.parent.name == "code-signing":
+            assert f'href="{BASE}privacy/">Privacy policy' in body, path
 
     def handle_starttag(self, tag, attrs):
         attrs = dict(attrs)
@@ -182,6 +189,9 @@ def main(repo):
     for slug, doc in documents.items():
         base = BASE + slug
         for ref in doc.links:
+            if slug == "privacy/index.html" and ref.startswith("mailto:"):
+                assert re.fullmatch(r"mailto:[\w.+-]+@[\w.-]+\.\w+", ref), ref
+                continue
             url = urljoin(base, ref)
             parts = urlsplit(url)
             assert parts.scheme == "https", (slug, ref)
