@@ -149,8 +149,8 @@ fn check_controls(mono: &[u8]) {
     println!("All twelve CGB palette choices OK");
 }
 
-fn play(model: Model, donor: bool) {
-    let mut gb = machine(model, CLOUDRISE, BootFallback::BuiltIn);
+fn play(model: Model, rom: &[u8], donor: bool) {
+    let mut gb = machine(model, rom, BootFallback::BuiltIn);
     if donor {
         assert!(gb.borrow_sgb_border(Some(built_in(Sgb)), 600));
     }
@@ -207,9 +207,10 @@ fn check() {
     }
     check_controls(&mono);
     for model in [Dmg(D::RevC), Mgb, Sgb, Sgb2, Cgb(C::RevE), Agb] {
-        play(model, false);
+        play(model, CLOUDRISE, false);
     }
-    play(Cgb(C::RevE), true);
+    play(Cgb(C::RevE), CLOUDRISE, true);
+    play(Cgb(C::RevE), &mono, true);
     println!("Cloudrise steering and initial SGB border OK");
 }
 

@@ -178,8 +178,8 @@ the built-in animation and still honor configured files.
 | `sgb-cgb`, `cgb-sgb` | Color with live SGB commands. Some games only upload their border at SGB startup. |
 | `cgb-sgb-border` | Capture the first border during a separate SGB startup, then play in ordinary Color mode. Use `--sgb-bootrom` for this startup. |
 
-A compatible cartridge supplies its own Super Game Boy border and palettes.
-**CGB + initial SGB border** keeps that border during Game Boy Color play.
+**CGB + initial SGB border** shows the game's first Super Game Boy border
+if available. Monochrome games keep their usual Game Boy Color palette.
 
 **Reset** restores the startup banks and cartridge controls. Battery RAM and
 the clock survive. With boot disabled, execution resumes at `$0100`.

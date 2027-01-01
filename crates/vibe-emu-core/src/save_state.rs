@@ -252,6 +252,8 @@ impl GameBoy {
     /// The returned candidate has no cheats, host resources or persistence paths.
     /// It can be stepped independently with the same ROM and boot image.
     /// Any optional frontend record is size-checked and discarded.
+    /// For a monochrome game on CGB, an older state without a border inherits
+    /// the current machine's [borrowed border](Self::borrow_sgb_border).
     ///
     /// # Errors
     /// Rejects malformed or incompatible data, including a different ROM
@@ -281,6 +283,17 @@ impl GameBoy {
             return Err(invalid(
                 "Save state belongs to a different ROM or format version",
             ));
+        }
+        // Earlier players skipped border capture for monochrome games. Reuse
+        // the static border around the saved LCD without attaching a live host.
+        if self.model.is_cgb()
+            && !current.supports_cgb()
+            && next.mmu.ppu.sgb.is_none()
+            && let Some(sgb) = self.mmu.ppu.sgb.as_deref()
+            && !sgb.is_command_host()
+            && let Some(border) = sgb.border()
+        {
+            next.mmu.ppu.set_sgb_border(border);
         }
         if snapshot.metadata.model != self.model
             || next.model != self.model

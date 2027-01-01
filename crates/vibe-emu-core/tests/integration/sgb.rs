@@ -313,6 +313,15 @@ fn hybrid_keeps_cgb_colors_timing_and_host_across_resets() {
     assert_eq!(gb.cpu.pc, 0);
 }
 
+fn assert_bordered_lcd(display: &[u32], lcd: &[u32]) {
+    assert_eq!(display.len(), 256 * 224);
+    assert_eq!(lcd.len(), 160 * 144);
+    for (y, row) in lcd.chunks(160).enumerate() {
+        let offset = (y + 40) * 256 + 48;
+        assert_eq!(&display[offset..offset + 160], row, "LCD line {y}");
+    }
+}
+
 #[test]
 fn initial_border_runs_sgb_startup_then_keeps_cgb_state_and_joyp() {
     for boot in [false, true] {
@@ -347,15 +356,7 @@ fn initial_border_runs_sgb_startup_then_keeps_cgb_state_and_joyp() {
         assert_eq!(gb.mmu.wram[0][0], 0x42, "CGB code path");
         frame(&mut gb);
         frame(&mut gb);
-        for y in 0..144 {
-            for x in 0..160 {
-                assert_eq!(
-                    gb.mmu.ppu.display_framebuffer()[(y + 40) * 256 + x + 48],
-                    gb.mmu.ppu.framebuffer()[y * 160 + x],
-                    "borrowed border must keep native CGB pixels"
-                );
-            }
-        }
+        assert_bordered_lcd(gb.mmu.ppu.display_framebuffer(), gb.mmu.ppu.framebuffer());
         gb.mmu.write_byte(0xff40, 0);
         frame(&mut gb);
         assert_eq!(
@@ -387,17 +388,54 @@ fn initial_border_runs_sgb_startup_then_keeps_cgb_state_and_joyp() {
 }
 
 #[test]
+fn initial_border_keeps_the_cgb_palette_for_monochrome_games() {
+    // Use just the titles and licensee to exercise two CGB boot palettes.
+    for title in [b"POKEMON RED".as_slice(), b"POKEMON BLUE"] {
+        let mut rom = initial_border_rom();
+        rom[0x143] = 0;
+        rom[0x134..0x134 + title.len()].copy_from_slice(title);
+        rom[0x144..0x146].copy_from_slice(b"01");
+        let model = Model::from_cgb_flag(true);
+        let mut plain = GameBoy::new(model);
+        let mut bordered = GameBoy::new(model);
+        plain.load_cart(Cartridge::from_bytes(rom.clone()));
+        bordered.load_cart(Cartridge::from_bytes(rom));
+        assert!(bordered.borrow_sgb_border(None, 120));
+        assert!(!bordered.mmu.ppu.sgb.as_ref().unwrap().is_command_host());
+
+        // Draw all four shades so even a replacement grayscale palette fails.
+        for gb in [&mut plain, &mut bordered] {
+            assert!(gb.mmu.ppu.is_cgb_dmg_compat_mode());
+            gb.mmu.write_byte(0xff40, 0);
+            gb.mmu.write_byte(0xff47, 0xe4);
+            gb.mmu.write_byte(0x8000, 0x55);
+            gb.mmu.write_byte(0x8001, 0x33);
+            gb.mmu.write_byte(0xff40, 0x91);
+            frame(gb);
+            frame(gb);
+        }
+        let lcd = plain.mmu.ppu.display_framebuffer();
+        assert!(lcd.iter().any(|rgb| rgb >> 16 != rgb & 0xff));
+        let display = bordered.mmu.ppu.display_framebuffer();
+        assert_eq!(display[0], 0x00ff00);
+        assert_bordered_lcd(display, lcd);
+    }
+}
+
+#[test]
 fn initial_border_times_out_and_skips_ineligible_or_faulted_roms() {
     let mut empty = GameBoy::new(Model::from_cgb_flag(true));
     assert!(!empty.borrow_sgb_border(None, 2));
     assert!(empty.mmu.ppu.sgb.is_none());
-    for kind in 0..5 {
+    let mut dmg = GameBoy::new(Model::default());
+    dmg.load_cart(Cartridge::from_bytes(initial_border_rom()));
+    assert!(!dmg.borrow_sgb_border(None, 120));
+    for kind in 0..4 {
         let mut rom = initial_border_rom();
         match kind {
-            0 => rom[0x143] = 0,
-            1 => rom[0x146] = 0,
-            2 => rom[0x14b] = 0,
-            3 => rom[0x100..0x102].copy_from_slice(&[0x18, 0xfe]),
+            0 => rom[0x146] = 0,
+            1 => rom[0x14b] = 0,
+            2 => rom[0x100..0x102].copy_from_slice(&[0x18, 0xfe]),
             _ => rom[0x100] = 0xd3,
         }
         let mut gb = GameBoy::new(Model::from_cgb_flag(true));

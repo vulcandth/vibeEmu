@@ -359,13 +359,14 @@ with the border and 160×144 without it. `gb.inspect().sgb()` reports the
 controller count, active player and unsupported commands. SNES code, sound
 and BIOS menus are outside the host's scope.
 
-For a Color game with SGB features, choose one of two extensions.
+On a CGB machine, choose one of two extensions for games with SGB features.
 
 - `gb.enable_sgb_extensions()` lets a CGB machine receive live SGB commands.
   CGB pixels keep their original colors. This combination is fictional.
 - `gb.borrow_sgb_border(None, 600)` runs a separate SGB for up to 600 frames
-  and copies the first complete border. It returns `false` if the game lacks
-  either header flag or no border arrives. The CGB machine keeps its own
+  and copies the first complete border. Monochrome games keep the palette
+  that the CGB selects at startup. The call returns `false` if the cartridge
+  lacks SGB support or no border arrives. The CGB machine keeps its own
   CPU state and RAM, and stays in single-player mode.
 
 ## Tracing

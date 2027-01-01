@@ -26,7 +26,7 @@ pub enum EmulationMode {
     ForceCgb,
     /// Run the color game while accepting live Super Game Boy commands.
     ForceCgbSgb,
-    /// Use the first border from a separate SGB boot, then run the color game.
+    /// Use the first border from a separate SGB boot, then play on CGB.
     CgbInitialSgbBorder,
     ForceMgb,
     ForceSgb,
@@ -155,8 +155,8 @@ impl EmulationMode {
 
     /// Start a game or an empty console with a caller-supplied firmware resolver.
     ///
-    /// Resolve the donor only for a dual-mode game that can actually supply a
-    /// border. Missing a border is harmless. A bad firmware file is an error.
+    /// Resolve the donor only for games with SGB support, including monochrome
+    /// games. Missing a border is harmless. A bad firmware file is an error.
     /// Run this on the player's loader thread, which has room for a second machine.
     pub fn start(
         self,
@@ -165,10 +165,8 @@ impl EmulationMode {
         mut firmware: impl FnMut(Model, BootTarget) -> Result<Option<Vec<u8>>, String>,
     ) -> Result<Startup, String> {
         let model = self.model(cart.as_ref(), revisions);
-        let needs_border = self == Self::CgbInitialSgbBorder
-            && cart
-                .as_ref()
-                .is_some_and(|c| c.supports_cgb() && c.supports_sgb());
+        let needs_border =
+            self == Self::CgbInitialSgbBorder && cart.as_ref().is_some_and(Cartridge::supports_sgb);
         let boot = firmware(model, BootTarget::Game)?;
         // Avoid moving large machine values across the window or JNI boundary.
         let mut machine = match cart {
@@ -276,7 +274,7 @@ mod tests {
     }
 
     #[test]
-    fn only_dual_mode_border_capture_loads_a_separate_sgb_boot() {
+    fn initial_border_loads_a_separate_boot_based_on_sgb_support_alone() {
         for cgb in [false, true] {
             for sgb in [false, true] {
                 let mut calls = Vec::new();
@@ -293,7 +291,7 @@ mod tests {
                     },
                 );
                 assert_eq!(calls[0], (Model::Cgb(CgbRevision::RevE), BootTarget::Game));
-                if cgb && sgb {
+                if sgb {
                     assert_eq!(calls[1], (Model::Sgb, BootTarget::Border));
                     assert_eq!(result.err().as_deref(), Some("missing donor"));
                 } else {

@@ -250,7 +250,8 @@ ones from that moment. A later .sav export includes that change.
 **Settings → System & Boot** selects the hardware. Automatic mode uses
 Game Boy Color for color games and Game Boy otherwise. **Force SGB**
 enables Super Game Boy palettes and borders in compatible games.
-**GBC + initial SGB border** keeps the border during Game Boy Color play.
+**GBC + initial SGB border** shows the game's first Super Game Boy border
+if available. Monochrome games keep their usual Game Boy Color palette.
 **SGB + GBC** lets a color game send live adapter commands.
 
 **DMG revision** and **CGB revision** appear for modes that use those

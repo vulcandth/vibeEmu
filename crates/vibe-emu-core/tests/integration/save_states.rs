@@ -670,6 +670,30 @@ fn failed_recovery_write_and_atomic_replace_do_not_destroy_existing_data() {
 }
 
 #[test]
+fn initial_border_restores_older_monochrome_cgb_states_without_a_border() {
+    let mut rom = sgb_rom::initial_border_rom();
+    rom[0x143] = 0;
+    let mut gb = from_image(Model::from_cgb_flag(true), rom);
+    gb.mmu.wram[0][0] = 0x57;
+    let old_state = gb.save_state().unwrap();
+    let lcd = gb.mmu.ppu.framebuffer()[0];
+    gb.mmu.wram[0][0] = 0;
+    assert!(gb.borrow_sgb_border(None, 120));
+    gb.load_state(&old_state).unwrap();
+    assert_eq!(gb.mmu.wram[0][0], 0x57);
+    assert!(!gb.mmu.ppu.sgb.as_ref().unwrap().is_command_host());
+    assert_eq!(gb.mmu.ppu.display_framebuffer()[0], 0x00ff00);
+    assert_eq!(gb.mmu.ppu.display_framebuffer()[40 * 256 + 48], lcd);
+    let new_state = gb.save_state().unwrap();
+    gb.reset();
+    gb.load_state(&new_state).unwrap();
+    assert_eq!(gb.mmu.ppu.display_framebuffer()[0], 0x00ff00);
+    gb.enable_sgb_extensions();
+    assert!(gb.load_state(&old_state).is_err());
+    assert!(gb.load_state(&new_state).is_err());
+}
+
+#[test]
 fn hybrid_and_initial_border_roundtrip() {
     for initial in [false, true] {
         let mut gb = GameBoy::new(Model::from_cgb_flag(true));

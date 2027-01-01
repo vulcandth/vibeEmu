@@ -171,7 +171,8 @@ impl GameBoy {
 
     /// Run an isolated SGB startup and retain only its first completed border.
     ///
-    /// Requires Color hardware and a cartridge marked for both CGB and SGB.
+    /// Requires Color hardware and a cartridge with [SGB support](Cartridge::supports_sgb).
+    /// Monochrome games keep the colors selected by the CGB at startup.
     /// The main machine keeps its CPU state, RAM, saves, RTC and boot ROM.
     /// The donor has no save paths, audio output, input or serial connection.
     /// Supply an SGB boot image in `boot_rom` or pass `None` to skip it.
@@ -185,7 +186,7 @@ impl GameBoy {
         let Some(cart) = self.mmu.cart.as_ref() else {
             return false;
         };
-        if !self.model.is_cgb() || !cart.cgb || !cart.supports_sgb() {
+        if !self.model.is_cgb() || !cart.supports_sgb() {
             return false;
         }
         let mut donor_cart = Cartridge::from_bytes(cart.rom.clone());
