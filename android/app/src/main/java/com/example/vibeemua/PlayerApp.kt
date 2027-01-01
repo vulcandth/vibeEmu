@@ -2,7 +2,6 @@ package com.example.vibeemua
 
 import androidx.activity.compose.LocalActivity
 import android.content.res.Configuration
-import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.*
 import androidx.compose.foundation.layout.*
 import androidx.compose.material3.*
@@ -23,6 +22,24 @@ import com.example.vibeemua.ui.theme.VibeEmuATheme
 import kotlinx.coroutines.*
 
 private class PlayerNotice(val page: Destination, val message: String)
+
+// Play and Pause are each other's Back destination. Keep Pause on top
+// regardless of whether it was opened with a swipe or a button.
+private fun Destination.depth() = when (this) {
+    Destination.Library -> 0
+    Destination.Play -> 1
+    Destination.Pause -> 2
+    Destination.Notices, Destination.Licenses -> 4
+    else -> 3
+}
+
+private fun Destination.backPage(inGame: Boolean): Destination? = when (this) {
+    Destination.Library -> null
+    Destination.Play -> Destination.Pause
+    Destination.Pause -> Destination.Play
+    Destination.Notices, Destination.Licenses -> Destination.About
+    else -> if (inGame) Destination.Pause else Destination.Library
+}
 
 @Composable
 internal fun PlayerApp(
@@ -115,7 +132,8 @@ internal fun PlayerApp(
     val controls = options.showTouch && !tv &&
         !(options.hideTouchWithController && controllers.any { it != "No controller" })
     val boost = playing && (vm.boost || boostKey)
-    Playback(vm, active, touch, pads, rumblePad, keyboard, boost, enableGameplay)
+    val targetSpeed = options.playbackSpeed(boost, touch.slow)
+    Playback(vm, active, touch, pads, rumblePad, keyboard, targetSpeed, enableGameplay)
 
     var handled by remember { mutableIntStateOf(0) }
     LaunchedEffect(menuRequest) {
@@ -126,9 +144,6 @@ internal fun PlayerApp(
             Destination.Pause -> resume()
             else -> Unit
         }
-    }
-    BackHandler(playing || page == Destination.Pause) {
-        if (playing) pause() else resume()
     }
     LaunchedEffect(states.launched) { states.launched?.let(vm::started) }
     if (ready && states.launched == null && library.play != null) {
@@ -165,62 +180,71 @@ internal fun PlayerApp(
         }
         CompositionLocalProvider(LocalBadgeImages provides badges) {
             PlayerSurface(playing && options.immersive, if (playing) Shell else MaterialTheme.colorScheme.background) {
-                when (page) {
-                    Destination.Library -> LibraryScreen(library, vm::open, options.saveSession,
-                        vm::showSettings, { vm.page = Destination.About }, ::notify,
-                        updates = updates,
-                        touch = options.touch,
-                        applyTouch = { vm.changeOptions(vm.options.copy(touch = it)) },
-                        achievements = if (achievements.hasAccount) ({ vm.page = Destination.Achievements }) else null
-                    ) { vm.page = Destination.Prints }
-                    Destination.Play -> if (game != null) {
-                        PlayerLayout(game.nickname, vm.display.dimensions, touch, options.touch, controls, active,
-                            ::pause, boost, { vm.boost = it }, if (options.showSpeed || boost || touch.slow) vm.display.speed else null,
-                            unlock = achievements.unlock,
-                            soundEnabled = options.soundEnabled,
-                            quickSave = vm.canQuickSave, quickLoad = vm.canQuickLoad, onShortcut = { key ->
-                                if (active && vm.page == Destination.Play) when (key) {
-                                    Control.Mute -> vm.toggleSound()
-                                    Control.Restart -> restart = true
-                                    Control.Screenshot -> vm.page = Destination.Screenshot
-                                    else -> vm.requestQuick(key)
-                                }
-                            }) {
-                            if (link.status.peerPaused) {
-                                Box(it, contentAlignment = Alignment.Center) {
-                                    Lcd(vm.display, options, Modifier.fillMaxSize())
-                                    Button(::pause, Modifier.padding(8.dp).heightIn(min = 48.dp),
-                                        enabled = ready, shape = itemShape) { Text("${link.status.pausedLabel} · Menu") }
-                                }
-                            } else Lcd(vm.display, options, it)
+                ScreenTransition(page, { it.backPage(game != null) }, depth = Destination::depth, onBack = {
+                    when (vm.page) {
+                        Destination.Play -> pause()
+                        Destination.Pause -> resume()
+                        else -> Unit // Each menu handles its own Back action.
+                    }
+                }) { shown ->
+                    when (shown) {
+                        Destination.Library -> LibraryScreen(library, vm::open, options.saveSession,
+                            vm::showSettings, { vm.page = Destination.About }, ::notify,
+                            updates = updates,
+                            touch = options.touch,
+                            applyTouch = { vm.changeOptions(vm.options.copy(touch = it)) },
+                            achievements = if (achievements.hasAccount) ({ vm.page = Destination.Achievements }) else null
+                        ) { vm.page = Destination.Prints }
+                        Destination.Play -> if (game != null) {
+                            PlayerLayout(game.nickname, vm.display.dimensions, touch, options.touch, controls, active,
+                                ::pause, boost, { vm.boost = it },
+                                if (options.showSpeed || boost || touch.slow) vm.display.sample.forTarget(targetSpeed) else null,
+                                unlock = achievements.unlock,
+                                soundEnabled = options.soundEnabled,
+                                quickSave = vm.canQuickSave, quickLoad = vm.canQuickLoad, onShortcut = { key ->
+                                    if (active && vm.page == Destination.Play) when (key) {
+                                        Control.Mute -> vm.toggleSound()
+                                        Control.Restart -> restart = true
+                                        Control.Screenshot -> vm.page = Destination.Screenshot
+                                        else -> vm.requestQuick(key)
+                                    }
+                                }) {
+                                if (link.status.peerPaused) {
+                                    Box(it, contentAlignment = Alignment.Center) {
+                                        Lcd(vm.display, options, Modifier.fillMaxSize())
+                                        Button(::pause, Modifier.padding(8.dp).heightIn(min = 48.dp),
+                                            enabled = ready, shape = itemShape) { Text("${link.status.pausedLabel} · Menu") }
+                                    }
+                                } else Lcd(vm.display, options, it)
+                            }
                         }
+                        Destination.Pause -> if (game != null) PauseScreen(vm, game, ::resume) { restart = true }
+                        Destination.States -> SaveStatesScreen(states, game?.nickname ?: "game") { vm.page = Destination.Pause }
+                        Destination.Cheats -> CheatScreen(vm.cheats, game?.nickname.orEmpty(), ::parent)
+                        Destination.Screenshot -> CaptureScreen(vm, ::parent, ::notify)
+                        Destination.Achievements -> AchievementScreen(
+                            achievements.progress, achievements::signIn, {
+                                achievements.signOut()
+                                if (game == null) parent()
+                            }, ::parent, ::notify,
+                            retry = if (game == null) null else achievements::retry,
+                            warning = achievements.warning, hasAccount = achievements.hasAccount)
+                        Destination.Prints -> PrintGallery(vm, printRevision, ::parent, ::notify)
+                        Destination.Settings -> {
+                            OptionsScreen(options, vm::changeOptions, ::parent, controllers, game != null && ready,
+                                onReload = { game?.let { vm.open(it, GameStart.Boot) } }, mobilePhoneNumber = vm.emulator::mobilePhoneNumber,
+                                link = LinkControls(link.status, game != null, ready, vm::startLink, vm::disconnectLink),
+                                pendingMachineChanges = vm.machine.pending,
+                                onDiscardMachineChanges = vm::discardSettings,
+                                playerFrame = if (game != null) vm.display.dimensions else null,
+                                bootRomFiles = vm.machine.files,
+                                onImportBootRom = vm::importBoot)
+                        }
+                        Destination.About -> AboutMenuScreen(::parent, ::notify, { vm.page = Destination.Licenses },
+                            { vm.page = Destination.Notices }, vm.emulator::troubleshooting, updates)
+                        Destination.Licenses -> LicensesScreen { vm.page = Destination.About }
+                        Destination.Notices -> NoticesScreen { vm.page = Destination.About }
                     }
-                    Destination.Pause -> if (game != null) PauseScreen(vm, game, ::resume) { restart = true }
-                    Destination.States -> SaveStatesScreen(states, game?.nickname ?: "game") { vm.page = Destination.Pause }
-                    Destination.Cheats -> CheatScreen(vm.cheats, game?.nickname.orEmpty(), ::parent)
-                    Destination.Screenshot -> CaptureScreen(vm, ::parent, ::notify)
-                    Destination.Achievements -> AchievementScreen(
-                        achievements.progress, achievements::signIn, {
-                            achievements.signOut()
-                            if (game == null) parent()
-                        }, ::parent, ::notify,
-                        retry = if (game == null) null else achievements::retry,
-                        warning = achievements.warning, hasAccount = achievements.hasAccount)
-                    Destination.Prints -> PrintGallery(vm, printRevision, ::parent, ::notify)
-                    Destination.Settings -> {
-                        OptionsScreen(options, vm::changeOptions, ::parent, controllers, game != null && ready,
-                            onReload = { game?.let { vm.open(it, GameStart.Boot) } }, mobilePhoneNumber = vm.emulator::mobilePhoneNumber,
-                            link = LinkControls(link.status, game != null, ready, vm::startLink, vm::disconnectLink),
-                            pendingMachineChanges = vm.machine.pending,
-                            onDiscardMachineChanges = vm::discardSettings,
-                            playerFrame = if (game != null) vm.display.dimensions else null,
-                            bootRomFiles = vm.machine.files,
-                            onImportBootRom = vm::importBoot)
-                    }
-                    Destination.About -> AboutMenuScreen(::parent, ::notify, { vm.page = Destination.Licenses },
-                        { vm.page = Destination.Notices }, vm.emulator::troubleshooting, updates)
-                    Destination.Licenses -> LicensesScreen { vm.page = Destination.About }
-                    Destination.Notices -> NoticesScreen { vm.page = Destination.About }
                 }
                 // The standard Surface consumes touches across the entire
                 // banner. These messages have no actions, so let taps through.
@@ -302,12 +326,12 @@ private fun Playback(
     pads: List<Int>,
     rumblePad: Int?,
     keyboard: Int,
-    boost: Boolean,
+    targetSpeed: Int,
     enableGameplay: (Boolean) -> Unit,
 ) {
     val emulator = vm.emulator
     val options = vm.options
-    SideEffect { emulator.speedPercent = options.playbackSpeed(boost, touch.slow) }
+    SideEffect { emulator.speedPercent = targetSpeed }
     // The touch session changes even if focus returns before the next frame.
     // Restart just the player effects. A movable group keyed by nullable
     // window focus can change the saveable keys of the screens that follow.

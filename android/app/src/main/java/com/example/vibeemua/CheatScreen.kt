@@ -23,11 +23,13 @@ import androidx.compose.ui.unit.dp
 
 @Composable
 internal fun CheatScreen(session: CheatSession, game: String, back: () -> Unit) {
-    val draft = session.draft
-    if (draft != null) {
+    DetailTransition(session.draft, list = { CheatList(session, game, back) }) { draft ->
         CheatEditor(session, draft)
-        return
     }
+}
+
+@Composable
+private fun CheatList(session: CheatSession, game: String, back: () -> Unit) {
     val ready = !session.busy && session.problem == null
     Page("Cheats", { if (!session.busy) back() }, {
         if (session.problem != null) {

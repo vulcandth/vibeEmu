@@ -2,8 +2,10 @@ package com.example.vibeemua
 
 import android.app.UiAutomation
 import android.content.res.Configuration
+import android.graphics.BitmapFactory
 import android.view.KeyEvent
 import android.view.accessibility.AccessibilityNodeInfo
+import androidx.activity.BackEventCompat
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.test.*
 import androidx.compose.ui.test.junit4.createEmptyComposeRule
@@ -385,6 +387,9 @@ class PlayerJourneyTest {
         ui.onNodeWithText("Turbo A").activateEditorControl()
         ui.onNodeWithTag("move-TurboA").assertIsSelected()
         capture("turbo")
+        // The editor can recompose before the Add button dialog releases
+        // its input window. Send Back only once the editor has focus again.
+        liveButton("Test layout")
         instrumentation.sendKeyDownUpSync(KeyEvent.KEYCODE_BACK)
         await(hasText("Discard"))
         ui.onNodeWithText("Discard").performClick()
@@ -469,7 +474,7 @@ class PlayerJourneyTest {
                     gameId = vm.game!!.id
                     val portrait = context.resources.configuration.orientation == Configuration.ORIENTATION_PORTRAIT
                     await(hasTestTag("touch-dpad"))
-                    ui.waitUntil(30_000) { fullscreenHint(); vm.display.speed > 0 }
+                    ui.waitUntil(30_000) { fullscreenHint(); vm.display.sample.measured > 0 }
                     Thread.sleep(3500)
                     capture(if (portrait) "play" else "wide")
                     val pad = ui.onNodeWithTag("touch-dpad")
@@ -509,7 +514,10 @@ class PlayerJourneyTest {
                         assertTrue("Keyboard input should resume after brief focus loss",
                             it.dispatchKeyEvent(KeyEvent(KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_TAB)))
                     }
-                    ui.waitUntil(10_000) { vm.emulator.speedPercent == vm.options.fastForward && vm.display.speed > 0 }
+                    ui.waitUntil(10_000) {
+                        vm.emulator.speedPercent == vm.options.fastForward &&
+                            vm.display.sample.target == vm.options.fastForward && vm.display.sample.measured > 0
+                    }
                     scenario.onActivity { it.dispatchKeyEvent(KeyEvent(KeyEvent.ACTION_UP, KeyEvent.KEYCODE_TAB)) }
                     ui.waitUntil(10_000) { vm.emulator.speedPercent == vm.options.speedPercent }
                     instrumentation.sendKeyDownUpSync(KeyEvent.KEYCODE_ESCAPE)
@@ -520,6 +528,16 @@ class PlayerJourneyTest {
                     await(hasText("Resume") and isEnabled())
                     ui.waitUntil(30_000) { vm.emulator.isPaused() && !vm.states.busy }
                     capture("pause")
+                    scenario.onActivity {
+                        it.onBackPressedDispatcher.dispatchOnBackStarted(BackEventCompat(0f, 100f, 0f, BackEventCompat.EDGE_LEFT))
+                        it.onBackPressedDispatcher.dispatchOnBackProgressed(BackEventCompat(150f, 100f, .65f, BackEventCompat.EDGE_LEFT))
+                    }
+                    ui.waitForIdle()
+                    assertEquals(Destination.Pause, vm.page)
+                    assertTrue(vm.emulator.isPaused())
+                    scenario.onActivity { it.onBackPressedDispatcher.dispatchOnBackCancelled() }
+                    await(hasText("Resume") and isEnabled())
+                    assertTrue(vm.emulator.isPaused())
                     tap("Cheats")
                     tap("Add cheat")
                     ui.onNodeWithTag("cheat-codes").performTextReplacement("01596DD8")
@@ -581,9 +599,20 @@ class PlayerJourneyTest {
                     capture(if (portrait) "wide" else "play")
                     rotate(vm, UiAutomation.ROTATION_FREEZE_0, portrait)
                     openMenu()
-                    tap("Return to library")
-                    // The game name is also visible while the pause menu saves.
-                    await(hasContentDescription("Search games"))
+                    ui.waitUntil(15_000) { vm.emulator.isPaused() }
+                    val originalColors = vm.options.cgbColors
+                    try {
+                        scenario.onActivity { vm.changeOptions(vm.options.copy(cgbColors = CgbColors.Lcd)) }
+                        val expected = checkNotNull(vm.emulator.snapshot(CgbColors.Lcd))
+                        assertFalse(expected.sameAs(vm.emulator.snapshot(CgbColors.Unfiltered)))
+                        tap("Return to library")
+                        // The game name is also visible while the pause menu saves.
+                        await(hasContentDescription("Search games"))
+                        val saved = BitmapFactory.decodeFile(repo.previewFile(checkNotNull(gameId)).absolutePath)
+                        assertTrue("Library thumbnail should match the last displayed colors", expected.sameAs(saved))
+                    } finally {
+                        scenario.onActivity { vm.changeOptions(vm.options.copy(cgbColors = originalColors)) }
+                    }
                     await(hasText("Resume") and isEnabled())
                     ui.onNodeWithText("Cloudrise").assertExists()
                     assertTrue(repo.previewFile(checkNotNull(gameId)).length() > 100)
@@ -592,6 +621,13 @@ class PlayerJourneyTest {
                     ui.onNode(hasSetTextAction()).performTextInput("cloud")
                     ui.onNodeWithContentDescription("Details for Cloudrise").performClick()
                     await(hasText("Game details"))
+                    for ((action, favorite) in listOf("Add to favorites" to true, "Remove from favorites" to false)) {
+                        ui.onNodeWithContentDescription(action).performClick()
+                        val label = if (favorite) "Remove from favorites" else "Add to favorites"
+                        await(hasContentDescription(label))
+                        assertEquals(favorite, repo.get(checkNotNull(gameId))?.favorite)
+                        ui.onNodeWithText("Resume").assertIsEnabled()
+                    }
                     ui.onNodeWithContentDescription("Back").performClick()
                     ui.onNode(hasSetTextAction()).assertTextContains("cloud")
                     ui.onNodeWithContentDescription("Close search").performClick()

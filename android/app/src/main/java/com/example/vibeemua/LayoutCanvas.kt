@@ -42,6 +42,14 @@ internal class LayoutCanvas(
     val wide = base.wide
     val orientation = if (wide) "landscape" else "portrait"
     private val bounds = Rect(0f, 0f, width, height)
+    // Anchor the lattice at the center. Any space left over from the last
+    // whole interval is shared equally by the two edges on each axis.
+    val gridStart = Offset(bounds.center.x % GRID_DP, bounds.center.y % GRID_DP)
+
+    fun snapPoint(target: Offset): Offset {
+        val delta = (target - bounds.center) / GRID_DP
+        return bounds.center + Offset(round(delta.x), round(delta.y)) * GRID_DP
+    }
     // Older size presets could give the left rail a different width.
     // Preserve space for its menu and status without displacing the LCD.
     private val legacy = if (style.size == 100 && style.height == 0 && !style.mirror) base
@@ -229,8 +237,7 @@ internal class LayoutCanvas(
 
     fun move(scene: LayoutScene, keys: Set<Control>, primary: Control, target: Offset, snap: Boolean): PadLayout {
         val anchor = scene.boxes[primary]?.center ?: return scene.layout
-        val point = if (!snap) target else
-            Offset(round(target.x / GRID_DP) * GRID_DP, round(target.y / GRID_DP) * GRID_DP)
+        val point = if (snap) snapPoint(target) else target
         val selected = scene.boxes.filterKeys { it in keys }
         val shift = closestShift(selected, scene.boxes - keys, bounds, scene.layout.overlay, point - anchor)
             ?: return scene.layout

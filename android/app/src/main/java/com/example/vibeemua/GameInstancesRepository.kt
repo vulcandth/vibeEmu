@@ -22,6 +22,7 @@ class GameInstancesRepository(
         check(position >= 0) { "This game is no longer in your library." }
         games[position] = update(games[position])
         index.write(games)
+        games[position]
     }
 
     fun toggleFavorite(id: String) = change(id) { it.copy(favorite = !it.favorite) }

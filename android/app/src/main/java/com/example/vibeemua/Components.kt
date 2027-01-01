@@ -1,6 +1,5 @@
 package com.example.vibeemua
 
-import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.*
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -122,7 +121,7 @@ internal fun Page(
     actions: @Composable RowScope.() -> Unit = {},
     content: @Composable ColumnScope.() -> Unit,
 ) {
-    BackHandler(onBack = back)
+    PageBackHandler(back)
     Column(Modifier.widthIn(max = 760.dp).fillMaxSize()) {
         AppBar(title, back, actions)
         content()

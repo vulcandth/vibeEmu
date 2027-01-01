@@ -41,25 +41,27 @@ internal fun NoticesScreen(back: () -> Unit) {
     }
     val current = selected?.let { entries?.getOrNull(it) }
     LaunchedEffect(query) { list.scrollToItem(0) }
-    if (current != null) {
-        Page(current.title, { selected = null }) {
-            SelectionContainer(Modifier.verticalScroll(rememberScrollState()).padding(16.dp)) {
-                Text(current.body, style = MaterialTheme.typography.bodyMedium)
+    DetailTransition(current, list = {
+        Page("Licenses and credits", back) {
+            SearchField("Package or license", query, { query = it }, Modifier.padding(16.dp, 8.dp))
+            if (entries == null) LinearProgressIndicator(Modifier.fillMaxWidth())
+            else {
+                val matches = remember(entries, query) {
+                    entries.indices.filter { entries[it].matches(query) }
+                }
+                LazyColumn(Modifier.fillMaxSize(), list, contentPadding = PaddingValues(bottom = 16.dp)) {
+                    if (matches.isEmpty()) item { Note("No matching licenses.", Modifier.padding(16.dp)) }
+                    items(matches, key = { it }) { i ->
+                        val entry = entries[i]
+                        PageLink(entry.title, entry.summary) { selected = i }
+                    }
+                }
             }
         }
-    } else Page("Licenses and credits", back) {
-        SearchField("Package or license", query, { query = it }, Modifier.padding(16.dp, 8.dp))
-        if (entries == null) LinearProgressIndicator(Modifier.fillMaxWidth())
-        else {
-            val matches = remember(entries, query) {
-                entries.indices.filter { entries[it].matches(query) }
-            }
-            LazyColumn(Modifier.fillMaxSize(), list, contentPadding = PaddingValues(bottom = 16.dp)) {
-                if (matches.isEmpty()) item { Note("No matching licenses.", Modifier.padding(16.dp)) }
-                items(matches, key = { it }) { i ->
-                    val entry = entries[i]
-                    PageLink(entry.title, entry.summary) { selected = i }
-                }
+    }) { notice ->
+        Page(notice.title, { selected = null }) {
+            SelectionContainer(Modifier.verticalScroll(rememberScrollState()).padding(16.dp)) {
+                Text(notice.body, style = MaterialTheme.typography.bodyMedium)
             }
         }
     }

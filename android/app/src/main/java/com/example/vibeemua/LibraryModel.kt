@@ -66,8 +66,10 @@ internal class LibraryModel(application: Application) : AndroidViewModel(applica
         private set
     var games by mutableStateOf<List<LibraryGame>?>(null)
         private set
-    var busy by mutableStateOf(false)
-        private set
+    private enum class Work { Idle, Favorite, Files }
+    private var workState by mutableStateOf(Work.Idle)
+    val busy get() = workState != Work.Idle
+    val showProgress get() = workState == Work.Files
     var pending by mutableStateOf<LibraryRequest?>(null)
     var play by mutableStateOf<GameInstance?>(null)
     var error by mutableStateOf<String?>(null)
@@ -130,17 +132,18 @@ internal class LibraryModel(application: Application) : AndroidViewModel(applica
     }
 
     private fun work(
+        kind: Work = Work.Files,
         failed: (Exception) -> Unit = { error = it.message ?: "The file operation failed. Please try again." },
         block: suspend () -> Unit,
     ) {
         if (busy) return
-        busy = true
+        workState = kind
         error = null
         viewModelScope.launch {
             try { block() }
             catch (cancel: CancellationException) { throw cancel }
             catch (exception: Exception) { failed(exception) }
-            finally { busy = false; loaded = true }
+            finally { workState = Work.Idle; loaded = true }
         }
     }
 
@@ -214,7 +217,12 @@ internal class LibraryModel(application: Application) : AndroidViewModel(applica
     }
 
     fun runDemo() = work { play = withContext(Dispatchers.IO) { repository.demo() } }
-    fun favorite(game: GameInstance) = update { toggleFavorite(game.id) }
+    fun favorite(game: GameInstance) = work(Work.Favorite) {
+        // Updating a heart changes only the index. Keep the thumbnails and
+        // session details without scanning every game directory again.
+        val updated = withContext(Dispatchers.IO) { repository.toggleFavorite(game.id) }
+        games = games?.map { if (it.game.id == updated.id) it.copy(game = updated) else it }
+    }
     fun changeArt(id: String, uri: Uri?) = update { setBoxArt(id, uri) }
     fun export(id: String, uri: Uri) = update("In-game save exported.") { exportSavToUri(id, uri) }
 

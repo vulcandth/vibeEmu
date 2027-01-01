@@ -39,6 +39,7 @@ To show a cover instead of the last frame, open **Game details → Add box art�
 Choose a PNG, JPEG or WebP file up to 16 MiB and 8192 pixels per side.
 The app keeps a copy up to 512 pixels per side for that playthrough.
 **Remove box art** restores the usual preview and leaves your original image alone.
+The preview uses the color setting that was active when you left the game.
 
 Some file managers hide both the filename and file type from Android’s
 chooser. If vibeEmu is missing, use **Add game**. Android’s Downloads
@@ -82,7 +83,12 @@ You can also use two fingers.
 These are the defaults. Remapping Tab or R2 to a game button takes
 priority over fast-forward. In **Settings → General** set the normal
 speed, fast-forward multiplier, speed readout, immersive full screen and
-light or dark appearance. Away from the game or in a menu, playback pauses.
+light or dark appearance. When you change speed, the readout shows the target
+until it can measure the new speed. Away from the game or in a menu, playback pauses.
+
+On phones with predictive Back, swipe from the edge to preview the previous
+screen. Complete the swipe to go back. Cancel it to stay on the current
+screen. A canceled swipe from **Pause** leaves the game paused.
 
 **Pause → Resume** continues where you stopped. **Restart game** restores
 the initial cartridge banks and keeps battery RAM and the clock.
@@ -129,7 +135,8 @@ on devices without a motion sensor.
 ![Moving fast-forward below A and B](screenshots/android-arrange.png)
 
 Hold a toolbar icon to see its name. Tap the grid icon to snap a button’s
-center to the nearest grid point. Turn it off for free movement.
+center to the nearest grid point. The grid is centered in the layout so
+opposite edges have equal margins. Turn it off for free movement.
 Use **Undo** and **Redo** to step through changes to the current layout.
 Open **⋮** and choose
 **Reset portrait layout** or **Reset landscape layout** to restore the

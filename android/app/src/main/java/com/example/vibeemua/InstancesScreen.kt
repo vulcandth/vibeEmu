@@ -20,6 +20,7 @@ import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.semantics.*
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import kotlinx.coroutines.delay
 
 @Composable
 internal fun LibraryScreen(
@@ -79,17 +80,30 @@ internal fun LibraryScreen(
     // while the touch-blocking progress overlay is up.
     fun play(game: GameInstance, start: GameStart = GameStart.Play) { if (!model.busy) onPlay(game, start) }
 
-    LaunchedEffect(Unit) { if (model.games == null || (picking == null && pickerId == null)) model.refresh() }
-    LaunchedEffect(model.message) { model.message?.let { model.message = null; notify(it) } }
+    if (LocalPageActive.current) {
+        LaunchedEffect(Unit) { if (model.games == null || (picking == null && pickerId == null)) model.refresh() }
+        LaunchedEffect(model.message) { model.message?.let { model.message = null; notify(it) } }
+    }
 
     val visit = browserLink(notify)
     val games = model.games
     val details = games?.find { it.game.id == selectedId }
-    val input = if (model.busy) Modifier.clearAndSetSemantics {} else Modifier
+    val input = if (model.showProgress) Modifier.clearAndSetSemantics {} else Modifier
     Box(Modifier.fillMaxSize().onPreviewKeyEvent { model.busy }.then(input), contentAlignment = Alignment.TopCenter) {
-        if (details != null) {
-            val game = details.game
-            GameDetails(details, model.repository, saveSession, { selectedId = null }, { play(game, it) },
+        DetailTransition(details, list = {
+            if (games != null) {
+                browser.SaveableStateProvider("games") {
+                    LibraryBrowser(games, model.repository, saveSession, settings, about, prints, achievements,
+                        updates, visit, progress, { choose(LibraryAction.Add) }, model::runDemo, { play(it) }, model::favorite) {
+                        selectedId = it.id
+                    }
+                }
+            } else if (model.loaded && !model.busy) {
+                Button(onClick = model::refresh) { Text("Retry library") }
+            }
+        }) { entry ->
+            val game = entry.game
+            GameDetails(entry, model.repository, saveSession, { selectedId = null }, { play(game, it) },
                 { model.favorite(game) }, { export(game) },
                 chooseArt = { if (!model.busy) { pickerId = game.id; art() } },
                 removeArt = { model.changeArt(game.id, null) }) { action ->
@@ -97,25 +111,23 @@ internal fun LibraryScreen(
                 if (action == LibraryAction.Replace || action == LibraryAction.Import) choose(action, game)
                 else model.pending = LibraryRequest(action, game)
             }
-        } else if (games != null) {
-            browser.SaveableStateProvider("games") {
-                LibraryBrowser(games, model.repository, saveSession, settings, about, prints, achievements,
-                    updates, visit, progress, { choose(LibraryAction.Add) }, model::runDemo, { play(it) }, model::favorite) {
-                    selectedId = it.id
-                }
-            }
-        } else if (model.loaded && !model.busy) {
-            Button(onClick = model::refresh) { Text("Retry library") }
         }
     }
 
     if (model.busy) {
         // Also block back and stray taps until a destructive request has committed.
-        BackHandler {}
+        BackHandler(LocalPageActive.current) {}
         Box(Modifier.fillMaxSize().clickable(
             interactionSource = remember { androidx.compose.foundation.interaction.MutableInteractionSource() },
             indication = null, onClick = {},
-        ), contentAlignment = Alignment.TopCenter) { LinearProgressIndicator(Modifier.fillMaxWidth()) }
+        ), contentAlignment = Alignment.TopCenter) {
+            if (model.showProgress) {
+                // Block input immediately, but don't flash a bar for a quick refresh.
+                var visible by remember { mutableStateOf(false) }
+                LaunchedEffect(Unit) { delay(250); visible = true }
+                if (visible) LinearProgressIndicator(Modifier.fillMaxWidth())
+            }
+        }
     }
     model.error?.let { error -> ErrorDialog("Library", error) { model.error = null } }
     model.pending?.let { request ->
@@ -150,7 +162,7 @@ private fun LibraryBrowser(
         !searching && !stars && order == LibraryOrder.Played && it.game.lastPlayedMillis != null
     }
     fun clearSearch() { query = ""; searching = false }
-    BackHandler(searching) { clearSearch() }
+    BackHandler(searching && LocalPageActive.current) { clearSearch() }
 
     Column(Modifier.widthIn(max = 880.dp).fillMaxSize()) {
         Row(Modifier.fillMaxWidth().padding(start = 18.dp, end = 6.dp).heightIn(min = 60.dp),
@@ -167,7 +179,7 @@ private fun LibraryBrowser(
             val focus = remember { FocusRequester() }
             SearchField("Search games", query, { query = it },
                 Modifier.padding(horizontal = 16.dp).focusRequester(focus), ::clearSearch)
-            LaunchedEffect(Unit) { focus.requestFocus() }
+            if (LocalPageActive.current) LaunchedEffect(Unit) { focus.requestFocus() }
         }
         LazyColumn(
             Modifier.fillMaxSize(),

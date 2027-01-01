@@ -163,15 +163,43 @@ class LayoutCanvasTest {
         check(phone, smaller)
     }
 
+    @Test fun gridPointsAndControlsHaveSymmetricMarginsAtEverySize() {
+        for ((width, height) in sizes + listOf(412.5f to 867.3f, 914f to 411f)) {
+            val canvas = LayoutCanvas(width, height, aspect, TouchStyle())
+            val center = Offset(width, height) / 2f
+            near(center, canvas.snapPoint(center))
+            val corner = Offset(39f, height - 55f)
+            val left = canvas.snapPoint(corner)
+            val right = canvas.snapPoint(Offset(width - corner.x, corner.y))
+            near(Offset(width - right.x, right.y), left)
+            near(center * 2f - left, canvas.snapPoint(center * 2f - corner))
+            val steps = (left - canvas.gridStart) / GRID_DP
+            near(Offset(steps.x.roundToInt().toFloat(), steps.y.roundToInt().toFloat()), steps)
+        }
+    }
+
+    @Test fun mirroredDragsPutEqualSizeRoundButtonsAtEqualDistancesFromTheEdge() {
+        val start = phone.resolve(null)
+        val room = start.layout.copy(parts = start.layout.parts.filterKeys { it in setOf(A, B, Screen, Pause) })
+        val pair = phone.resolve(room)
+        val left = phone.resolve(phone.move(pair, setOf(B), B, Offset(56f, 850f), true))
+        val right = phone.resolve(phone.move(left, setOf(A), A, Offset(411f - 56f, 850f), true))
+        val a = right.boxes.getValue(A)
+        val b = right.boxes.getValue(B)
+        assertEquals(b.left, 411f - a.right, .01f)
+        assertEquals(b.bottom, a.bottom, .01f)
+        near(phone.snapPoint(Offset(56f, 850f)), b.center)
+    }
+
     @Test fun screenAndKeysUseTheSameGridAndOnlyOverlapByChoice() {
         val start = phone.resolve(null)
         val moved = phone.resolve(phone.move(start, setOf(Select), Select, Offset(111f, 831f), true))
-        near(Offset(112f, 832f), moved.boxes.getValue(Select).center)
+        near(Offset(109.5f, 825f), moved.boxes.getValue(Select).center)
         near(start.boxes.getValue(Start).center, moved.boxes.getValue(Start).center)
         val resized = phone.resolve(phone.resize(moved, setOf(Screen), Screen, 66))
         assertEquals(start.game.width * .66f, resized.game.width, .01f)
         val lcd = phone.resolve(phone.move(resized, setOf(Screen), Screen, Offset(171f, 300f), true))
-        near(Offset(176f, 304f), lcd.game.center)
+        near(Offset(173.5f, 297f), lcd.game.center)
         val inFront = phone.resolve(phone.move(lcd, setOf(FastForward), FastForward, lcd.game.center, false))
         check(phone, inFront)
         assertNotEquals(start.boxes[FastForward], inFront.boxes[FastForward])

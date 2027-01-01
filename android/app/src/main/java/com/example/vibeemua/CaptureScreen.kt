@@ -61,7 +61,7 @@ internal fun CaptureScreen(vm: EmulatorViewModel, back: () -> Unit, notify: (Str
         value = withContext(vm.emuDispatcher) {
             vm.emulator.setShowBorder(true)
             try {
-                val source = vm.emulator.snapshot() ?: return@withContext null
+                val source = vm.emulator.snapshot(CgbColors.Unfiltered) ?: return@withContext null
                 val display = if (options.cgbColors == CgbColors.Unfiltered) source
                     else vm.emulator.snapshot(options.cgbColors) ?: source
                 source to display

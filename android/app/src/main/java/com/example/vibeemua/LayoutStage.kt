@@ -41,11 +41,14 @@ internal fun LayoutStage(canvas: LayoutCanvas, scene: LayoutScene, edits: Layout
             if (snap) Canvas(Modifier.fillMaxSize()) {
                 val step = GRID_DP.dp.toPx() * zoom
                 val dot = .95.dp.toPx()
-                var x = step
+                val first = canvas.gridStart * (density * zoom)
+                var x = first.x
                 while (x < size.width) {
-                    var y = step
+                    var y = first.y
                     while (y < size.height) {
-                        drawCircle(Paper.copy(alpha = .42f), dot, Offset(x, y))
+                        if (x > dot && y > dot && x < size.width - dot && y < size.height - dot) {
+                            drawCircle(Paper.copy(alpha = .42f), dot, Offset(x, y))
+                        }
                         y += step
                     }
                     x += step

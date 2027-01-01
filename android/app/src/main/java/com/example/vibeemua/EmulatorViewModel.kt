@@ -285,7 +285,7 @@ class EmulatorViewModel(application: Application) : AndroidViewModel(application
     }
 }
 
-internal fun Emulator.snapshot(colors: CgbColors = CgbColors.Unfiltered): Bitmap? {
+internal fun Emulator.snapshot(colors: CgbColors = cgbColors): Bitmap? {
     val pixels = IntArray(FrameSize.MAX_PIXELS)
     val size = copyFrame(pixels, colors) ?: return null
     return Bitmap.createBitmap(pixels, size.width, size.height, Bitmap.Config.ARGB_8888)

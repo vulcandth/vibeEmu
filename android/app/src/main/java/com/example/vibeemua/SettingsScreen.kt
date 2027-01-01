@@ -70,7 +70,6 @@ internal fun OptionsScreen(
             else -> onBack()
         }
     }
-    BackHandler { back() }
     // Launch the full-screen editor on a tap, never just because a search
     // result becomes the first item in a tablet's two-column view.
     if (editingLayout) LayoutEditor(options, playerFrame ?: options.sampleFrame(), onOptionsChange) {
@@ -107,30 +106,47 @@ internal fun OptionsScreen(
             }
         }
 
+        @Composable fun contents(page: OptionsPage) {
+            Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState())
+                .padding(horizontal = 16.dp, vertical = 10.dp), verticalArrangement = panelSpacing) {
+                if (wide) Text(page.title, style = MaterialTheme.typography.titleLarge)
+                when (page) {
+                    OptionsPage.General -> GeneralSettings(options, onOptionsChange)
+                    OptionsPage.Controls -> ControlSettings(options, onOptionsChange, controllerNames)
+                    OptionsPage.Layout -> Panel { PageLink("Edit layout") { editingLayout = true } }
+                    OptionsPage.Video -> VideoSettings(options, onOptionsChange)
+                    OptionsPage.Audio -> AudioSettings(options, onOptionsChange)
+                    OptionsPage.System -> SystemSettings(options, onOptionsChange, bootRomFiles, onImportBootRom)
+                    OptionsPage.Serial -> PeripheralSettings(options, onOptionsChange, mobilePhoneNumber, link)
+                }
+                Spacer(Modifier.height(10.dp))
+            }
+        }
+
         Column(Modifier.fillMaxSize()) {
-            AppBar(if (wide) "Settings" else current?.title ?: "Settings", ::back)
-            Row(Modifier.weight(1f)) {
-                if (wide || current == null) categories(if (wide) Modifier.fillMaxWidth(.38f) else Modifier.fillMaxWidth())
-                if (current != null) key(current) {
-                    Column(Modifier.weight(1f).fillMaxHeight().verticalScroll(rememberScrollState())
-                        .padding(horizontal = 16.dp, vertical = 10.dp),
-                        verticalArrangement = panelSpacing) {
-                        if (wide) Text(current.title, style = MaterialTheme.typography.titleLarge)
-                        when (current) {
-                            OptionsPage.General -> GeneralSettings(options, onOptionsChange)
-                            OptionsPage.Controls -> ControlSettings(options, onOptionsChange, controllerNames)
-                            OptionsPage.Layout -> Panel { PageLink("Edit layout") { editingLayout = true } }
-                            OptionsPage.Video -> VideoSettings(options, onOptionsChange)
-                            OptionsPage.Audio -> AudioSettings(options, onOptionsChange)
-                            OptionsPage.System -> SystemSettings(options, onOptionsChange, bootRomFiles, onImportBootRom)
-                            OptionsPage.Serial -> PeripheralSettings(options, onOptionsChange, mobilePhoneNumber, link)
-                        }
-                        Spacer(Modifier.height(10.dp))
-                    }
-                } else if (wide) {
-                    Box(Modifier.weight(1f).fillMaxHeight(), contentAlignment = Alignment.Center) {
+            if (wide) {
+                PageBackHandler(::back)
+                BackHandler(LocalPageActive.current && (selected != null || search.isNotEmpty())) { back() }
+                AppBar("Settings", ::back)
+                Row(Modifier.weight(1f)) {
+                    categories(Modifier.fillMaxWidth(.38f))
+                    if (current != null) key(current) { contents(current) }
+                    else Box(Modifier.weight(1f).fillMaxHeight(), contentAlignment = Alignment.Center) {
                         TextButton({ search = "" }) { Text("Show all settings") }
                     }
+                }
+            } else DetailTransition(current, Modifier.weight(1f), list = {
+                PageBackHandler(::back)
+                BackHandler(LocalPageActive.current && search.isNotEmpty()) { back() }
+                Column {
+                    AppBar("Settings", ::back)
+                    categories(Modifier.fillMaxWidth())
+                }
+            }) { page ->
+                PageBackHandler(::back)
+                Column {
+                    AppBar(page.title, ::back)
+                    contents(page)
                 }
             }
             if (pendingMachineChanges) {

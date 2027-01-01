@@ -121,7 +121,7 @@ private fun RowScope.PlayStatus(name: String, boost: Boolean, speed: Int?, unloc
 
 @Composable
 private fun SpeedLabel(speed: Int, modifier: Modifier = Modifier) {
-    Text(if (speed > 0) "$speed%" else "…", modifier, color = Sky,
+    Text(if (speed > 0) "$speed%" else "Max", modifier, color = Sky,
         textAlign = androidx.compose.ui.text.style.TextAlign.Center,
         maxLines = 1, overflow = TextOverflow.Ellipsis, style = MaterialTheme.typography.labelMedium)
 }

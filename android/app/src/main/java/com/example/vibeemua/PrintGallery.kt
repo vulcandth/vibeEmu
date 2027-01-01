@@ -63,8 +63,39 @@ internal fun PrintGallery(
         }
     }
 
-    val item = papers?.firstOrNull { it.id == selected }
-    if (item != null) {
+    DetailTransition(papers?.firstOrNull { it.id == selected }, list = {
+        Page("Print gallery", { if (!writing) back() }, actions = {
+            FavoriteButton(stars, "Favorites only", !writing) { stars = !stars }
+            ToolButton(Icons.Default.Refresh, "Refresh", { refresh++ }, enabled = !writing)
+        }) {
+            val device = vm.options.serialPeripheral
+            val blocked = device == SerialPeripheral.MobileAdapterGb || vm.link.status.active
+            ToggleRow("Game Boy Printer", device == SerialPeripheral.Printer,
+                if (blocked) "Disconnect ${device.label} first." else null, !blocked && !vm.busy) {
+                vm.changeOptions(vm.options.copy(serialPeripheral = if (it) SerialPeripheral.Printer else SerialPeripheral.None))
+            }
+            HorizontalDivider()
+            failure?.let { Note(it, Modifier.padding(16.dp), danger = true) }
+            val list = papers
+            val visible = remember(list, stars) { list?.filter { !stars || it.favorite } }
+            if (visible == null) {
+                if (failure == null) LinearProgressIndicator(Modifier.fillMaxWidth())
+            } else if (visible.isEmpty()) {
+                Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+                    Text(if (stars) "No favorites yet" else "No prints yet",
+                        style = MaterialTheme.typography.titleMedium)
+                }
+            } else {
+                LazyVerticalGrid(GridCells.Adaptive(148.dp), state = position,
+                    contentPadding = PaddingValues(12.dp), horizontalArrangement = Arrangement.spacedBy(12.dp),
+                    verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                    items(visible, key = { it.id }) { paper ->
+                        PrintCard(album, paper, revision, !writing, { selected = paper.id }) { change(paper, false) }
+                    }
+                }
+            }
+        }
+    }) { item ->
         key(item.id) {
             var unreadable by remember { mutableStateOf(false) }
             val picture by produceState<PrintPicture?>(null, item.bytes, revision) {
@@ -82,39 +113,6 @@ internal fun PrintGallery(
             { confirm = false }, destructive = true) {
             confirm = false
             change(item, true)
-        }
-        return
-    }
-
-    Page("Print gallery", { if (!writing) back() }, actions = {
-        FavoriteButton(stars, "Favorites only", !writing) { stars = !stars }
-        ToolButton(Icons.Default.Refresh, "Refresh", { refresh++ }, enabled = !writing)
-    }) {
-        val device = vm.options.serialPeripheral
-        val blocked = device == SerialPeripheral.MobileAdapterGb || vm.link.status.active
-        ToggleRow("Game Boy Printer", device == SerialPeripheral.Printer,
-            if (blocked) "Disconnect ${device.label} first." else null, !blocked && !vm.busy) {
-            vm.changeOptions(vm.options.copy(serialPeripheral = if (it) SerialPeripheral.Printer else SerialPeripheral.None))
-        }
-        HorizontalDivider()
-        failure?.let { Note(it, Modifier.padding(16.dp), danger = true) }
-        val list = papers
-        val visible = remember(list, stars) { list?.filter { !stars || it.favorite } }
-        if (visible == null) {
-            if (failure == null) LinearProgressIndicator(Modifier.fillMaxWidth())
-        } else if (visible.isEmpty()) {
-            Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-                Text(if (stars) "No favorites yet" else "No prints yet",
-                    style = MaterialTheme.typography.titleMedium)
-            }
-        } else {
-            LazyVerticalGrid(GridCells.Adaptive(148.dp), state = position,
-                contentPadding = PaddingValues(12.dp), horizontalArrangement = Arrangement.spacedBy(12.dp),
-                verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                items(visible, key = { it.id }) { paper ->
-                    PrintCard(album, paper, revision, !writing, { selected = paper.id }) { change(paper, false) }
-                }
-            }
         }
     }
 }

@@ -19,6 +19,12 @@ import kotlin.math.roundToInt
 
 internal data class DisplayBounds(val x: Int, val y: Int, val width: Int, val height: Int)
 
+/** A sample belongs to one speed setting. The UI can change that setting
+ * before the emulation worker sees it or has timed a full interval. */
+internal data class SpeedSample(val target: Int, val measured: Int = 0) {
+    fun forTarget(requested: Int) = if (target == requested && measured > 0) measured else requested
+}
+
 internal fun FrameSize.fit(w: Int, h: Int, integer: Boolean): DisplayBounds {
     val scale = minOf(w.toDouble() / width, h.toDouble() / height)
     val used = if (integer && scale >= 1) scale.toInt().toDouble() else scale
@@ -37,7 +43,7 @@ internal class PlayerDisplay {
     private var available = false
     var dimensions by mutableStateOf(FrameSize.LCD)
         private set
-    var speed by mutableIntStateOf(0)
+    var sample by mutableStateOf(SpeedSample(-1))
         private set
     @Volatile var view: View? = null
 
@@ -83,7 +89,7 @@ internal class PlayerDisplay {
                 deadline = now
                 sampleStart = now
                 frames = 0
-                speed = 0
+                sample = SpeedSample(rate)
             }
             val interval = if (rate == 0) 0 else emulator.frameDurationNs * 100L / rate
             val wait = deadline - now
@@ -115,7 +121,7 @@ internal class PlayerDisplay {
             if (now - deadline > interval * 3L) deadline = now
             val elapsed = now - sampleStart
             if (elapsed >= 750_000_000L) {
-                speed = ((frames * emulator.frameDurationNs * 100 + elapsed / 2) / elapsed).toInt()
+                sample = SpeedSample(rate, ((frames * emulator.frameDurationNs * 100 + elapsed / 2) / elapsed).toInt())
                 sampleStart = now
                 frames = 0
             }

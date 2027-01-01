@@ -6,6 +6,18 @@ import org.junit.Assert.*
 import org.junit.Test
 
 class PlayerInputTest {
+    @Test fun speedReadoutChangesImmediatelyAndOnlyUsesMeasurementsForTheCurrentRate() {
+        val normal = SpeedSample(100, 99)
+        assertEquals(400, normal.forTarget(400))
+        assertEquals(400, SpeedSample(400).forTarget(400))
+        val fast = SpeedSample(400, 361)
+        assertEquals(361, fast.forTarget(400))
+        assertEquals(100, fast.forTarget(100))
+        assertEquals(50, fast.forTarget(50))
+        assertEquals(0, fast.forTarget(0))
+        assertEquals(872, SpeedSample(0, 872).forTarget(0))
+    }
+
     @Test fun accelerometerTiltFollowsTheDisplayInEveryOrientation() {
         val g = SensorManager.GRAVITY_EARTH
         // The right edge is down with the bottom edge tipped up.

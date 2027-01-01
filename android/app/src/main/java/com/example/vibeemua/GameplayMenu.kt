@@ -34,12 +34,12 @@ internal fun EmulatorViewModel.requestQuick(key: Control) {
 
 @Composable
 internal fun PauseScreen(vm: EmulatorViewModel, game: GameInstance, resume: () -> Unit, restart: () -> Unit) {
-    LaunchedEffect(game.id) { vm.cheats.refreshTimers() }
+    if (LocalPageActive.current) LaunchedEffect(game.id) { vm.cheats.refreshTimers() }
     val states = vm.states
     val cable = vm.link.status
     val linked = !vm.statesAllowed
     val preview by produceState<ImageBitmap?>(null, game.id, vm.options.showSgbBorder, vm.options.cgbColors, vm.options.dmgPalette) {
-        value = withContext(vm.emuDispatcher) { vm.emulator.snapshot(vm.options.cgbColors)?.asImageBitmap() }
+        value = withContext(vm.emuDispatcher) { vm.emulator.snapshot()?.asImageBitmap() }
     }
     GameplayMenu(
         game.nickname, resume, vm::showSettings, restart,
