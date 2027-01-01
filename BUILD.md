@@ -591,7 +591,14 @@ libretro versions unchanged unless you are also releasing those components.
 Test the installers and the [Android upgrade](#check-an-android-upgrade)
 against the last distributed packages. Keep a copy of the previous signed APK.
 
-Create a draft release. Upload the installers, portable archives, APK,
+Create a draft release. Include this line in the notes for each preview
+and stable app release. State which Windows files are signed, if any.
+
+```markdown
+[Downloads by platform](https://vulcandth.github.io/vibeEmu/get/) · [Code signing policy](https://vulcandth.github.io/vibeEmu/code-signing/)
+```
+
+Upload the installers, portable archives, APK,
 RetroArch packages and `SHA256SUMS.txt`. Compare each upload with its local
 digest before you publish. Mark a stable release as **Latest**. Open
 **Check for Updates** in the previous release and confirm that **View release**

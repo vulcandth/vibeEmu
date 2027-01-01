@@ -79,3 +79,5 @@ Pull requests and [bug reports](https://github.com/vulcandth/vibeEmu/issues) are
 For emulation issues, include the game or test ROM, hardware model, and steps to reproduce.
 
 [Running tests](BUILD.md#running-tests) · [ROM test results](TEST_STATUS.md) · [Desktop screenshots](docs/screenshots/) · [MIT license](LICENSE) · [Third-party notices](THIRD_PARTY_LICENSES.md)
+
+[Privacy policy](https://vulcandth.github.io/vibeEmu/privacy/) · [Code signing policy](https://vulcandth.github.io/vibeEmu/code-signing/)
