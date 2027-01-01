@@ -13,6 +13,7 @@ pub(super) struct Gallery {
     events: Option<Notifications>,
     open: bool,
     starred: bool,
+    zoom: desktop::Zoom,
     list: Vec<Entry>,
     selected: Option<u64>,
     reveal: bool,
@@ -121,6 +122,7 @@ impl Gallery {
             events: None,
             open: false,
             starred: false,
+            zoom: desktop::Zoom::default(),
             list: Vec::new(),
             selected: None,
             reveal: false,
@@ -426,7 +428,7 @@ impl Gallery {
         });
     }
 
-    fn preview(ui: &mut Ui, id: u64, tex: &TextureHandle) {
+    fn preview(&mut self, ui: &mut Ui, id: u64, tex: &TextureHandle) {
         // Fit short prints on whole physical pixels even at fractional OS
         // scale. Let tall rolls scroll, keeping the text large enough to read.
         let dims = tex.resolution_vec2();
@@ -439,7 +441,11 @@ impl Gallery {
         } else {
             width.min(height.max((2.0 * ppp).floor()))
         };
-        let size = dims * (scale.floor().clamp(1.0, 12.0) / ppp);
+        let fit = scale.floor().clamp(1.0, 12.0) / ppp;
+        if ui.rect_contains_pointer(ui.available_rect_before_wrap()) {
+            self.zoom.gesture(ui, fit, false);
+        }
+        let size = dims * self.zoom.fixed().unwrap_or(fit);
         egui::ScrollArea::both()
             .id_salt(("paper", id))
             .auto_shrink([false, false])
@@ -514,12 +520,13 @@ impl Gallery {
                             tex.resolution()[0],
                             tex.resolution()[1]
                         ));
+                        self.zoom.menu(ui, desktop::Zoom::WIDTH);
                         if let Some(file) = self.exported.as_ref().filter(|f| f.recent(ui.ctx())) {
                             ui.separator();
                             file.label(ui, "PNG exported");
                         }
                     });
-                    Self::preview(ui, current, &tex);
+                    self.preview(ui, current, &tex);
                 }
                 Err(message) => {
                     crate::desktop::error(ui, format!("Could not open this print. {message}"));

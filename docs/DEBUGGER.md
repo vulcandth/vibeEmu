@@ -75,15 +75,17 @@ paused locally. Press **P** to set or clear your own pause while you wait.
 
 Right-click the **Game Preview** tab and choose **Open in Separate Window**
 to put the game on a second monitor. The [floating preview](screenshots/game-preview.png)
-starts at your Play scale. Click **Paused** to resume a manual pause.
+starts at your Play scale. In either preview, choose **Fit** to use the
+available space or **1×** through **16×** for a fixed scale. Scroll or pinch
+over the picture to zoom. Drag to pan. Click **Paused** to resume a manual pause.
 Fullscreen applies to the focused window. Press **Escape** to return to
 the window without changing the player’s scale.
 
 The duration beside **Record** applies to the next recording. The two
 tools share the result, so the recorded time can differ from the selected
 duration. When space is tight, **Options** holds recording settings and CSV export.
-In the Event Viewer, **Sources** also holds the read, write, LCD and
-scaling switches. Use **Chart** and **Events** to switch views in a
+In the Event Viewer, **Sources** also holds the read, write and LCD
+switches. Use **Chart** and **Events** to switch views in a
 short pane.
 
 ### Try the examples
@@ -131,8 +133,12 @@ The horizontal axis is time, measured in dots of the display clock. Each
 line lasts 456 dots. A normal frame has 154 lines, including the ten lines
 of vertical blanking. The picture takes different amounts of time to draw
 on different lines. Horizontal gaps can occur while the pixel fetcher
-services sprites. Hover over the plot for timing details. Scroll to zoom
-about the pointer and drag to pan.
+services sprites. Hover over the plot for timing details. **Fit** shows
+the full frame. Choose **1×** through **16×** to inspect individual dots.
+Scroll or pinch to zoom about the pointer. Drag to pan.
+
+The background bands show the four LCD phases. A marker's color identifies
+its source. Match it to the stripe in the event list or the swatch in **Sources**.
 
 In **Live**, the viewer retains the latest two frames. Leave it visible while
 stepping to see new events accumulate in the current frame. Selecting an
@@ -264,7 +270,9 @@ the exception key or watchpoint ID in `break_rule`.
    Try copying a color in hex or the Game Boy Color's RGB555 format.
 
 Enable **Grid** in both **BG Map** and **Tiles** to see 8 × 8 cell
-boundaries. Each tab keeps its own setting. **Colors** applies to all three
+boundaries. Each tab keeps its own grid and zoom settings. Use **Fit**,
+choose a scale from **1×** to **16×**, or pinch over the image.
+**Colors** applies to all three
 views. Choose **Grayscale** to see the pixel indices or **Palette usage**
 to see which cells use the same palette.
 

@@ -8,12 +8,14 @@ mod controls;
 #[cfg(any(target_os = "macos", test))]
 pub mod edit;
 mod grid;
+mod zoom;
 pub use controls::{
     actions, choice, dialog_button, dropdown, entry, field_label, field_width, labeled,
     labeled_column, modal, navigation_key, options, readout, step_button, submitted, toolbar,
     trailing_button, triangle, widget_key,
 };
 pub use grid::{GridCursor, move_row};
+pub use zoom::{ImageView, Zoom};
 pub mod menu;
 pub mod paths;
 pub mod renderer;
@@ -98,6 +100,10 @@ pub enum TraceColor {
 
 impl TraceColor {
     pub fn ink(self, ui: &Ui) -> Color32 {
+        self.color(ui.visuals().dark_mode)
+    }
+
+    pub fn color(self, dark_mode: bool) -> Color32 {
         let (light, dark) = match self {
             Self::Lime => ([65, 118, 0], [153, 224, 88]),
             Self::Violet => ([85, 55, 160], [177, 150, 255]),
@@ -105,7 +111,7 @@ impl TraceColor {
             Self::Amber => ([143, 102, 0], [255, 202, 80]),
             Self::Pink => ([166, 48, 107], [255, 137, 199]),
         };
-        let [r, g, b] = if ui.visuals().dark_mode { dark } else { light };
+        let [r, g, b] = if dark_mode { dark } else { light };
         Color32::from_rgb(r, g, b)
     }
 }
@@ -506,6 +512,7 @@ pub enum Icon {
     Next,
     Open,
     Play,
+    FastForward,
     Pause,
     Help,
     NextFrame,
@@ -640,6 +647,11 @@ impl Icon {
                 } else {
                     line(pt(12.0, 5.0), pt(14.0, 8.0), blue);
                     line(pt(14.0, 8.0), pt(12.0, 11.0), blue);
+                }
+            }
+            Self::FastForward => {
+                for x in [1.0, 8.0] {
+                    polygon(vec![pt(x, 2.5), pt(x + 7.0, 8.0), pt(x, 13.5)], green);
                 }
             }
             Self::Play | Self::RunTo => {

@@ -22,12 +22,19 @@ fn phases(dark: bool) -> [Color32; 4] {
 }
 
 pub(super) fn legend(ui: &mut egui::Ui) {
+    ui.small("LCD phases:");
     for (name, color) in ["OAM", "Transfer", "HBlank", "VBlank"]
         .into_iter()
         .zip(phases(ui.visuals().dark_mode))
     {
         let (rect, _) = ui.allocate_exact_size(vec2(10.0, 10.0), Sense::hover());
-        ui.painter().rect_filled(rect, 1.0, color);
+        ui.painter().rect(
+            rect,
+            1.0,
+            color,
+            ui.visuals().window_stroke,
+            egui::StrokeKind::Outside,
+        );
         ui.small(name);
     }
 }
@@ -117,47 +124,26 @@ impl Viewer {
             ui.weak("Enlarge the panel to show timing.");
             return;
         }
-        let (area, response) = ui.allocate_exact_size(size, Sense::click_and_drag());
+        let area = ui.available_rect_before_wrap();
         let p = ui.painter_at(area);
-        let fit = ((size.x - 44.0) / FRAME.x).min((size.y - 25.0) / FRAME.y);
-        let fit = if self.integer && fit >= 1.0 {
-            fit.floor()
-        } else {
-            fit
-        };
-        let origin = (area.center() - FRAME * fit * 0.5 + vec2(8.0, -6.0)).round();
-        let rect = Rect::from_min_size(origin, FRAME * fit);
+        let room = Rect::from_min_max(area.min + vec2(30., 6.), area.max - vec2(14., 19.));
+        let (crop, response) = self.view.interact(ui, room, FRAME);
+        // The numeric axes lie outside the interactive portion of the plot.
+        ui.expand_to_include_rect(area);
+        let rect = crop.rect;
+        let origin = rect.min;
+        let offset = crop.offset;
+        let scale = crop.scale;
         let hover = response.hover_pos().filter(|pos| rect.contains(*pos));
-        if let Some(mouse) = hover {
-            let wheel = ui.input(|i| {
-                i.events.iter().find_map(|e| match e {
-                    egui::Event::MouseWheel {
-                        delta, modifiers, ..
-                    } if !modifiers.command && delta.y != 0.0 => Some(delta.y),
-                    _ => None,
-                })
-            });
-            if let Some(delta) = wheel {
-                let anchor = self.view.offset + (mouse - origin) / (fit * self.view.scale);
-                self.view.zoom(if delta > 0.0 { 2.0 } else { 0.5 }, anchor);
-            }
-        }
-        let scale = fit * self.view.scale;
-        if response.dragged() {
-            self.view.offset -= response.drag_delta() / scale;
-            self.view.constrain();
-        }
-        let offset = self.view.offset;
         let point = |at: egui::Vec2| origin + (at - offset) * scale;
         let plot = p.with_clip_rect(rect);
         let tex = self.texture(ui.ctx(), trace, ui.visuals().dark_mode);
-        let uv = Rect::from_min_size((offset / FRAME).to_pos2(), vec2(1.0, 1.0) / self.view.scale);
-        plot.image(tex, rect, uv, Color32::WHITE);
+        plot.image(tex, rect, crop.uv, Color32::WHITE);
         let ink = ui.visuals().weak_text_color();
         let font = FontId::monospace(11.0);
         let grid = Stroke::new(1.0, ui.visuals().window_stroke.color);
         p.rect_stroke(rect, 0.0, grid, egui::StrokeKind::Outside);
-        let line_step = (36.0 / self.view.scale).ceil() as usize;
+        let line_step = (36.0 / scale).ceil() as usize;
         let mut last = rect.top() - 18.0;
         for y in (0..154).step_by(line_step) {
             let pos = point(vec2(0.0, y as f32)).y;
@@ -174,7 +160,7 @@ impl Viewer {
         }
         let mut last = rect.left() - 32.0;
         for x in (0..456)
-            .step_by((80.0 / self.view.scale) as usize)
+            .step_by(((80.0 / scale) as usize).max(1))
             .chain([456])
         {
             let pos = point(vec2(x as f32, 0.0)).x;
@@ -206,8 +192,9 @@ impl Viewer {
                     nearest = Some(i);
                 }
             }
-            let color = Source::of(e).ink(ui, register(e));
-            let side = (3.75 * scale).clamp(3.0, 10.0);
+            let color = sources::marker(e);
+            let edge = sources::edge(color);
+            let side = (3.75 * scale).clamp(4.0, 10.0);
             let marker = Rect::from_center_size(pos, vec2(side, side));
             if matches!(e.access, Access::Break { .. }) {
                 plot.add(egui::Shape::convex_polygon(
@@ -218,10 +205,10 @@ impl Viewer {
                         marker.left_center(),
                     ],
                     color,
-                    Stroke::new(1., ui.visuals().extreme_bg_color),
+                    edge,
                 ));
             } else if matches!(e.access, Access::Read(_)) {
-                plot.circle_filled(pos, side * 0.35, color);
+                plot.circle(pos, side * 0.4, color, edge);
             } else {
                 plot.rect_stroke(
                     marker,
@@ -229,6 +216,7 @@ impl Viewer {
                     Stroke::new((side * 0.27).max(1.0), color),
                     egui::StrokeKind::Inside,
                 );
+                plot.rect_stroke(marker, 0., edge, egui::StrokeKind::Outside);
             }
         }
         if ui.input(|i| i.modifiers.alt) {
@@ -285,7 +273,7 @@ impl Viewer {
         } else if let Some(mouse) = hover {
             let d = offset + (mouse - origin) / scale;
             let info = description(trace, (d.y as u8).min(153), (d.x as u16).min(455));
-            response.on_hover_text(format!("{info}\nClick to hold a dot. Alt-click ignores nearby events.\nScroll to zoom. Drag to pan."));
+            response.on_hover_text(format!("{info}\nAlt-click to select a dot under an event."));
         }
     }
 }

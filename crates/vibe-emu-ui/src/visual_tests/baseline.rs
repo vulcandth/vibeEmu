@@ -23,6 +23,8 @@ const CURATED: &[&str] = &[
     "condition",
     "condition-windows",
     "event-compact",
+    "event-viewer",
+    "event-light",
     "profiler-compact",
     "event-scroll",
     "event-interval",

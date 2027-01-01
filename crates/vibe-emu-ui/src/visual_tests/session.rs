@@ -1349,7 +1349,7 @@ fn audio_settings_can_mute_fast_forward_without_muting_normal_play() {
     assert_eq!(preferences.fast_forward_percent, 400);
 }
 
-fn fast_forward_key(pressed: bool) -> Event {
+pub(super) fn fast_forward_key(pressed: bool) -> Event {
     Event::Key {
         key: egui::Key::Space,
         physical_key: None,

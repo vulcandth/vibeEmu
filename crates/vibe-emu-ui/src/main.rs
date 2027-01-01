@@ -847,6 +847,7 @@ struct VibeEmuApp {
     ui_config: UiConfig,
 
     screen: display::Screen,
+    preview: desktop::ImageView,
     initial_surface: Option<eframe::SurfaceConfig>,
     logo_texture: Option<egui::TextureHandle>,
     paused: bool,
@@ -1021,6 +1022,7 @@ impl VibeEmuApp {
             ui_config_path,
             ui_config,
             screen: display::Screen::new(framebuffer),
+            preview: desktop::ImageView::default(),
             initial_surface: None,
             logo_texture: None,
             paused,
@@ -1489,8 +1491,7 @@ impl eframe::App for VibeEmuApp {
                     return;
                 }
                 if self.current_rom_path.is_some() {
-                    let response =
-                        self.draw_picture(ui, self.ui_config.window_size.use_integer_scaling());
+                    let response = self.draw_picture(ui, display::PictureMode::Play);
                     if response.secondary_clicked() {
                         self.dispatch_action(&ctx, Action::ToggleMenu);
                     }

@@ -1095,10 +1095,44 @@ fn check_compact_chart(screen: &Desktop) {
     let recorded = screen.app.analysis.latest_trace().unwrap();
     let frame = format!("Frame {}", recorded.number);
     screen.single_line(&frame);
-    for field in ["Sources", "1×"] {
+    for field in ["Sources", "Fit"] {
         screen.label_in_row(field, Some(screen.label(&frame).y));
     }
     screen.image_rect(|r| r.width() >= 180.0 && (r.aspect_ratio() - 456.0 / 154.0).abs() < 0.02);
+}
+
+#[test]
+fn preview_and_event_viewer_offer_the_same_scale_choices_and_keep_separate_zoom() {
+    let mut screen = Desktop::on_platform(egui::os::OperatingSystem::Mac);
+    screen.stop(DebuggerPauseReason::Manual);
+    screen.size = vec2(784., 580.);
+    screen.view = View::Tool(Panel::Game);
+    screen.settle();
+    screen.click("Fit");
+    screen.click("3×");
+    screen.settle();
+    let picture = screen.image_rect(|r| r.size() == vec2(480., 432.));
+    screen.pass(vec![
+        Event::PointerMoved(picture.center()),
+        Event::Zoom(1.30),
+    ]);
+    screen.settle();
+    screen.single_line("4×");
+    assert_eq!(screen.ctx.zoom_factor(), 1.);
+    screen.view = View::Tool(Panel::Events);
+    screen.settle();
+    screen.record();
+    screen.click("Fit");
+    screen.click("5×");
+    screen.settle();
+    screen.single_line("5×");
+    screen.view = View::Tool(Panel::Game);
+    screen.settle();
+    screen.single_line("4×");
+    screen.click("4×");
+    screen.click("Fit");
+    screen.settle();
+    screen.single_line("Fit");
 }
 
 #[test]

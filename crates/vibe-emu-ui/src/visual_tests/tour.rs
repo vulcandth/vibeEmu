@@ -27,6 +27,13 @@ pub(super) fn tour_with(mut screen: Desktop, mut take: impl FnMut(&mut Desktop, 
     screen.image_rect(|r| r.size() == vec2(320.0, 288.0));
     screen.label("Running");
     take(&mut screen, "play");
+    screen.pass(vec![session::fast_forward_key(true)]);
+    screen.app.current_fps = screen.app.console.fps * 2.;
+    screen.settle();
+    screen.single_line("Fast");
+    take(&mut screen, "play-fast");
+    screen.pass(vec![session::fast_forward_key(false)]);
+    screen.app.current_fps = screen.app.console.fps;
     use vibe_emu_frontend::palette::CgbColors;
     for (mode, name) in [
         (CgbColors::Lcd, "play-cgb-lcd"),
@@ -200,6 +207,15 @@ pub(super) fn tour_with(mut screen: Desktop, mut take: impl FnMut(&mut Desktop, 
     screen.label("Sources");
     screen.label("SCX");
     take(&mut screen, "event-viewer");
+    let theme = screen.app.ui_config.preferences.theme;
+    screen.app.ui_config.preferences.theme = Theme::Light;
+    screen.app.apply_appearance(&screen.ctx);
+    screen.settle();
+    screen.label("LCD phases:");
+    take(&mut screen, "event-light");
+    screen.app.ui_config.preferences.theme = theme;
+    screen.app.apply_appearance(&screen.ctx);
+    screen.settle();
     screen.click("None");
     screen.click("SCX");
     // Select a write in the middle of the water effect by its hardware
@@ -757,14 +773,7 @@ pub(super) fn compact_with(mut s: Desktop, mut take: impl FnMut(&mut Desktop, &s
     s.settle();
     s.key(egui::Key::Escape);
     s.click("Sources");
-    for item in [
-        "Reads",
-        "Writes",
-        "LCD",
-        "Integer scale",
-        "Register or address",
-        "None",
-    ] {
+    for item in ["Reads", "Writes", "LCD", "Register or address", "None"] {
         s.label(item);
     }
     take(&mut s, "event-sources");

@@ -183,6 +183,13 @@ impl Screen {
     }
 }
 
+#[derive(Clone, Copy, PartialEq)]
+pub(super) enum PictureMode {
+    Play,
+    Preview,
+    FullscreenPreview,
+}
+
 impl VibeEmuApp {
     pub(super) fn picture(&self) -> Picture<'_> {
         self.screen.view(self.ui_config.show_sgb_border)
@@ -192,11 +199,26 @@ impl VibeEmuApp {
         self.picture().dimensions()
     }
 
-    pub(super) fn draw_picture(&mut self, ui: &mut egui::Ui, integer: bool) -> egui::Response {
+    pub(super) fn draw_picture(&mut self, ui: &mut egui::Ui, mode: PictureMode) -> egui::Response {
         let (width, height) = self.frame_dimensions();
         let area = ui.available_rect_before_wrap();
-        let factor = desktop::fit(area.size(), (width, height), integer);
-        let size = egui::vec2(width as f32 * factor, height as f32 * factor);
+        let pixels = egui::vec2(width as f32, height as f32);
+        let (factor, rect, uv, response) = if mode == PictureMode::Preview {
+            let (crop, response) = self.preview.interact(ui, area, pixels);
+            (crop.scale, crop.rect, crop.uv, response)
+        } else {
+            let integer = mode == PictureMode::FullscreenPreview
+                || self.ui_config.window_size.use_integer_scaling();
+            let factor = desktop::fit(area.size(), (width, height), integer);
+            let rect = egui::Rect::from_center_size(area.center(), pixels * factor);
+            let response = ui.allocate_rect(rect, egui::Sense::click());
+            (
+                factor,
+                rect,
+                egui::Rect::from_min_max(egui::Pos2::ZERO, egui::pos2(1., 1.)),
+                response,
+            )
+        };
         let filter = self.ui_config.video_filter;
         // The nearest sampler on the texture can expand the original pixels
         // at any scale. Only per-axis interpolation and patterns need a
@@ -217,22 +239,18 @@ impl VibeEmuApp {
                 scale,
             },
         );
-        let response = ui.put(
-            egui::Rect::from_center_size(area.center(), size),
-            egui::Image::new(texture)
-                .fit_to_exact_size(size)
-                .sense(egui::Sense::click()),
-        );
+        ui.painter()
+            .image(texture.id(), rect, uv, egui::Color32::WHITE);
         // A detached preview has its own bar unless it is full-screen.
         let detached = ui.ctx().viewport_id() != egui::ViewportId::ROOT;
         if self.achievements.has_notice()
             && if detached {
-                integer
+                mode == PictureMode::FullscreenPreview
             } else {
                 !self.chrome().status
             }
         {
-            self.achievements.draw_in_margin(ui, area, response.rect);
+            self.achievements.draw_in_margin(ui, area, rect);
         }
         if self.paused
             && self

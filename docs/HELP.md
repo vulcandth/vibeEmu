@@ -305,7 +305,8 @@ Right-click the Game Preview tab and choose Open in Separate Window.
 The preview starts at the player’s scale and accepts game keys when
 focused. Use F11 (Control+Command+F on Mac) or double-click the picture
 to fill the screen. Escape restores the preview. The main window keeps
-its size.
+its size. In the window or tab, choose Fit or a scale from 1× to 16×.
+Scroll or pinch to zoom. Drag to pan.
 
 With automatic pause enabled, moving between vibeEmu windows keeps
 the game running. Switching to another app suspends a recording or
@@ -504,7 +505,8 @@ machine. Save a state before experimenting.
 
 Open Tools > VRAM Viewer or the Video tab in Develop. Click a cell and
 move with the arrow keys. Home and End jump to the first and last cell.
-Select a zoom or choose Fit. Inspection leaves the hardware bank alone.
+Choose Fit or a scale from 1× to 16×. You can also pinch to zoom.
+Inspection leaves the hardware bank alone.
 
 ### Maps and tiles
 
@@ -565,8 +567,11 @@ wave RAM to see the 16 bytes holding the 32 four-bit samples.
 
 Open Tools > Event Viewer while a game runs. The chart spans 456 dots
 across and 154 scanlines down. The frame shows when pixels appeared, so
-gaps in a row can reveal a delayed pixel fetch. Hover to inspect timing,
-scroll to zoom and drag to pan.
+gaps in a row can reveal a delayed pixel fetch. The background bands show
+the LCD phases. Marker colors match the event list and Sources.
+
+Hover to inspect timing. Choose Fit or a scale from 1× to 16×.
+Scroll or pinch to zoom about the pointer. Drag to pan.
 
 In a small window, use Chart and Events to switch views. Sources holds
 the read, write and display switches. The text filter moves there too

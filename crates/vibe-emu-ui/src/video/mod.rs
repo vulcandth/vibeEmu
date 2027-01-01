@@ -27,7 +27,7 @@ enum Tab {
 #[derive(Default)]
 struct Position {
     selected: usize,
-    zoom: usize,
+    zoom: desktop::Zoom,
     grid: bool,
     reveal: bool,
 }
@@ -181,7 +181,7 @@ impl Viewer {
         let grid = check("Grid") + gap;
         let label = desktop::field_width(ui, "Colors") + gap;
         let colors = desktop::dropdown_width(ui, &modes, 128.);
-        let zoom = 66.;
+        let zoom = desktop::Zoom::WIDTH;
         let shared = grid + label + colors + zoom + 2. * gap;
         let local = match self.tab {
             Tab::Map => {
@@ -210,25 +210,8 @@ impl Viewer {
             egui::Layout::right_to_left(egui::Align::Center),
             |ui| {
                 let pos = &mut self.cells[self.tab as usize];
-                let old_zoom = pos.zoom;
                 let zoom = zoom.min((width * 0.23).max(48.));
-                desktop::dropdown(
-                    ui,
-                    "video zoom",
-                    zoom,
-                    &mut pos.zoom,
-                    &[
-                        (0, "Fit"),
-                        (1, "1×"),
-                        (2, "2×"),
-                        (3, "3×"),
-                        (4, "4×"),
-                        (6, "6×"),
-                        (8, "8×"),
-                    ],
-                )
-                .on_hover_text("Zoom");
-                pos.reveal |= old_zoom != pos.zoom;
+                pos.reveal |= pos.zoom.menu(ui, zoom);
 
                 let remaining = (width - grid - zoom - 2. * gap).max(0.);
                 let with_label = remaining >= label + 100.;
@@ -286,7 +269,7 @@ impl Viewer {
         } else {
             grid.size()[0] as f32 / grid.size()[1] as f32
         };
-        let (left, right) = regions(ui, compact, selected.zoom == 0, aspect);
+        let (left, right) = regions(ui, compact, selected.zoom.fixed().is_none(), aspect);
         let open = ui
             .scope_builder(egui::UiBuilder::new().max_rect(left), |ui| {
                 ui.shrink_clip_rect(left);

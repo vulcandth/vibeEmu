@@ -132,8 +132,7 @@ impl Viewer {
                 );
                 let stripe =
                     Rect::from_min_size(rect.min + vec2(1.0, 1.0), vec2(5.0, HEIGHT - 2.0));
-                ui.painter()
-                    .rect_filled(stripe, 0.0, Source::of(e).ink(ui, register(e)));
+                sources::swatch(ui, stripe, sources::marker(e));
                 table.row(ui, rect, &cells(e, debugger, wide), true);
                 crate::desktop::menu::context_menu(&response, |ui| {
                     self.event_menu(ui, trace.number, e, debugger, intent)

@@ -112,18 +112,38 @@ fn cell_rect(rect: Rect, pitch: egui::Vec2, cols: usize, index: usize) -> Rect {
     )
 }
 
+fn sprite_label(pitch: egui::Vec2) -> bool {
+    pitch.y >= 38.0 && pitch.x >= 24.0
+}
+
+fn sprite_fit(pitch: egui::Vec2, natural: egui::Vec2) -> f32 {
+    let inset = if sprite_label(pitch) { 18. } else { 4. };
+    let scale = ((pitch - vec2(4., inset)) / natural).min_elem();
+    if scale >= 1. {
+        scale.floor()
+    } else {
+        scale.max(0.25)
+    }
+}
+
 impl Viewer {
     fn draw_sprites(&self, ui: &Ui, ppu: &PpuSnapshot, rect: Rect, pitch: egui::Vec2, grid: Grid) {
+        let natural = vec2(8.0, grid.height as f32);
+        // At small scales the label disappears. That extra room belongs
+        // to the cell margin, not to the pixels of a fixed-scale sprite.
+        let zoom = self.cells[self.tab as usize]
+            .zoom
+            .fixed()
+            .unwrap_or_else(|| sprite_fit(pitch, natural));
         for n in 0..40 {
             let cell = cell_rect(rect, pitch, grid.columns, n);
             if !ui.is_rect_visible(cell) {
                 continue;
             }
-            let label = pitch.y >= 38.0 && pitch.x >= 24.0;
             let mut area = cell.shrink(2.0);
             let p = ui.painter();
             p.rect_filled(area, 2, ui.visuals().faint_bg_color);
-            if label {
+            if sprite_label(pitch) {
                 p.text(
                     area.center_bottom() - vec2(0.0, 1.0),
                     Align2::CENTER_BOTTOM,
@@ -133,13 +153,6 @@ impl Viewer {
                 );
                 area.max.y -= 14.0;
             }
-            let natural = vec2(8.0, grid.height as f32);
-            let zoom = (area.size() / natural).min_elem();
-            let zoom = if zoom >= 1.0 {
-                zoom.floor()
-            } else {
-                zoom.max(0.25)
-            };
             let sprite = Rect::from_center_size(area.center(), natural * zoom);
             let tint = if model::ObjectBounds::at(ppu, n).overlaps_lcd() {
                 Color32::WHITE
@@ -158,24 +171,25 @@ impl Viewer {
         let sprites = sheet == Sheet::Objects;
         let cell = vec2(8.0, grid.height as f32);
         let room = (ui.available_size() - vec2(4.0, 4.0)).max(vec2(8.0, 8.0));
-        let pitch = if sprites {
-            if pos.zoom == 0 {
-                let side = (room / cells).min_elem().floor().max(8.0);
-                vec2(side, side)
-            } else {
-                let side = cell * pos.zoom as f32;
-                vec2(side.x + 12.0, side.y + 20.0)
-            }
-        } else if pos.zoom == 0 {
-            let scale = (room / cells / cell).min_elem();
-            let scale = if scale >= 1.0 {
-                (scale * 2.0).floor() * 0.5
-            } else {
-                scale.max(0.125)
-            };
-            cell * scale
+        let square = egui::Vec2::splat((room / cells).min_elem().floor().max(8.0));
+        let fit = if sprites {
+            sprite_fit(square, cell)
         } else {
-            cell * pos.zoom as f32
+            let available = (room / cells / cell).min_elem();
+            if available >= 1. {
+                (available * 2.).floor() * 0.5
+            } else {
+                available.max(0.125)
+            }
+        };
+        if ui.rect_contains_pointer(ui.available_rect_before_wrap()) {
+            pos.reveal |= pos.zoom.gesture(ui, fit, false);
+        }
+        let pitch = match (sprites, pos.zoom.fixed()) {
+            (true, None) => square,
+            (true, Some(scale)) => cell * scale + vec2(12., 20.),
+            (false, None) => cell * fit,
+            (false, Some(scale)) => cell * scale,
         };
         let size = pitch * cells;
         let tab = self.tab as usize;

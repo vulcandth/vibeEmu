@@ -39,6 +39,9 @@ impl<'a> Viewer<'a> {
         }
         if preview {
             self.app.draw_playback_state(ui, detail, None);
+            if self.app.current_rom_path.is_some() {
+                self.app.preview.zoom.menu(ui, desktop::Zoom::WIDTH);
+            }
         }
         if preview && self.app.achievements.has_notice() {
             self.app
@@ -111,8 +114,17 @@ impl TabViewer for Viewer<'_> {
                         0.,
                         egui::Color32::BLACK,
                     );
+                } else {
+                    ui.horizontal(|ui| {
+                        self.app.preview.zoom.menu(ui, desktop::Zoom::WIDTH);
+                    });
                 }
-                let response = self.app.draw_picture(ui, full);
+                let mode = if full {
+                    display::PictureMode::FullscreenPreview
+                } else {
+                    display::PictureMode::Preview
+                };
+                let response = self.app.draw_picture(ui, mode);
                 crate::desktop::menu::context_menu(&response, |ui| self.app.draw_game_actions(ui));
             }
             (Panel::Game, _) => self.app.draw_empty_game(ui),

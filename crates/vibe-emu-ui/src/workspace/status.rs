@@ -63,6 +63,8 @@ impl VibeEmuApp {
         if loaded && !loading {
             let icon = if self.paused || suspended {
                 Icon::Pause
+            } else if self.fast_forward && !self.analysis.recording() {
+                Icon::FastForward
             } else {
                 Icon::Play
             };

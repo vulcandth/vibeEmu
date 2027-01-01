@@ -109,6 +109,11 @@ primary button goes to the left of Cancel. On macOS it goes to the right.
 
 ### Event Viewer
 
+[Dark theme](event-viewer.png) · [Light theme](event-light.png)
+
+The background bands show LCD phases. Each marker matches the color of
+its source and the stripe beside its row in the event list.
+
 ![Horizontal scroll writes over the LCD timing chart](event-scroll.png)
 
 The vertical band of green marks follows the water’s ripples. On line

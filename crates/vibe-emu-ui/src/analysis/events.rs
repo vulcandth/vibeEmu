@@ -69,34 +69,6 @@ impl Source {
             "Memory",
         ][self as usize]
     }
-
-    fn color(self, ui: &egui::Ui) -> Color32 {
-        let colors = if ui.visuals().dark_mode {
-            [
-                [108, 196, 255],
-                [110, 218, 175],
-                [220, 150, 255],
-                [255, 190, 84],
-                [255, 111, 133],
-                [230, 215, 128],
-                [180, 191, 215],
-                [106, 220, 230],
-            ]
-        } else {
-            [
-                [0, 91, 169],
-                [0, 116, 67],
-                [126, 46, 168],
-                [150, 76, 0],
-                [191, 25, 55],
-                [122, 100, 0],
-                [73, 85, 116],
-                [0, 108, 124],
-            ]
-        };
-        let [r, g, b] = colors[self as usize];
-        Color32::from_rgb(r, g, b)
-    }
 }
 
 fn register(e: &Event) -> &'static str {
@@ -196,44 +168,6 @@ fn event_detail(e: &Event, debugger: &DebuggerState) -> String {
 
 const FRAME: egui::Vec2 = vec2(456.0, 154.0);
 
-/// A movable window into the 456 dots × 154 lines of a hardware frame.
-#[derive(Clone, Copy, Debug)]
-struct TimingView {
-    scale: f32,
-    offset: egui::Vec2,
-}
-
-impl Default for TimingView {
-    fn default() -> Self {
-        Self {
-            scale: 1.0,
-            offset: egui::Vec2::ZERO,
-        }
-    }
-}
-
-impl TimingView {
-    fn constrain(&mut self) {
-        self.offset = self
-            .offset
-            .max(egui::Vec2::ZERO)
-            .min(FRAME - FRAME / self.scale);
-    }
-
-    fn center(&mut self, at: egui::Vec2) {
-        self.offset = at - FRAME * 0.5 / self.scale;
-        self.constrain();
-    }
-
-    fn zoom(&mut self, multiplier: f32, at: egui::Vec2) {
-        // Keep the timing under the mouse fixed unless we hit an edge.
-        let old = self.scale;
-        self.scale = (old * multiplier).clamp(1.0, 16.0);
-        self.offset = at - (at - self.offset) * (old / self.scale);
-        self.constrain();
-    }
-}
-
 fn pixel_center(line: u8, dot: u16) -> egui::Vec2 {
     vec2(f32::from(dot) + 0.5, f32::from(line) + 0.5)
 }
@@ -243,14 +177,13 @@ fn coordinates(e: &Event) -> Option<egui::Vec2> {
 }
 
 pub struct Viewer {
-    view: TimingView,
+    view: desktop::ImageView,
     plot_only: bool,
     frame: usize,
     selected: Option<Pick>,
     mark: Option<(u64, Event)>,
     sources: [bool; 8],
     hidden: HashSet<&'static str>,
-    integer: bool,
     show_lcd: bool,
     previous_frame: bool,
     reads: bool,
@@ -264,14 +197,13 @@ pub struct Viewer {
 impl Default for Viewer {
     fn default() -> Self {
         Self {
-            view: TimingView::default(),
+            view: desktop::ImageView::default(),
             plot_only: false,
             frame: 0,
             selected: None,
             mark: None,
             sources: [true; 8],
             hidden: HashSet::new(),
-            integer: false,
             show_lcd: true,
             previous_frame: false,
             reads: false,
@@ -329,7 +261,7 @@ impl Viewer {
     }
 
     pub fn new_report(&mut self, report: &Report) {
-        self.view = TimingView::default();
+        self.view = desktop::ImageView::default();
         self.mark = None;
         self.previous_frame = false;
         self.set_frame(report.traces.len().saturating_sub(1));
@@ -391,8 +323,6 @@ impl Viewer {
     fn display_switches(&mut self, ui: &mut egui::Ui) {
         ui.checkbox(&mut self.show_lcd, "LCD")
             .on_hover_text("Show LCD pixels at their transfer dots");
-        ui.checkbox(&mut self.integer, "Integer scale")
-            .on_hover_text("Fit a whole number of points per dot when possible");
     }
 
     fn filters(&mut self, ui: &mut egui::Ui, report: &Report, sidebar: bool) {
@@ -451,7 +381,7 @@ impl Viewer {
             if !compact {
                 self.display_switches(ui);
             }
-            if ui.available_rect_before_wrap().width() > 270.0 {
+            if ui.available_rect_before_wrap().width() > 320.0 {
                 ui.separator();
                 raster::legend(ui);
             }
@@ -459,22 +389,10 @@ impl Viewer {
     }
 
     fn zoom_menu(&mut self, ui: &mut egui::Ui, trace: &Trace) {
-        let zoom = self.view.scale;
-        if crate::desktop::dropdown(
-            ui,
-            "event_zoom",
-            64.0,
-            &mut self.view.scale,
-            &[1, 2, 4, 8, 16].map(|n| (n as f32, format!("{n}×"))),
-        )
-        .on_hover_text("Zoom on the selected event. Scroll over the chart to zoom and drag to pan.")
-        .changed()
+        if self.view.zoom.menu(ui, desktop::Zoom::WIDTH)
+            && let Some(at) = self.selected.and_then(|pick| pick.point(trace))
         {
-            let center = self
-                .selected
-                .and_then(|pick| pick.point(trace))
-                .unwrap_or(self.view.offset + FRAME * 0.5 / zoom);
-            self.view.center(center);
+            self.view.center(at);
         }
     }
 
@@ -717,25 +635,6 @@ mod tests {
                 }
             }
         });
-    }
-
-    #[test]
-    fn chart_zoom_stays_on_the_cursor_and_pan_cannot_leave_the_frame() {
-        let mut view = TimingView::default();
-        let cursor = vec2(234.5, 93.5);
-        let original = (cursor - view.offset) * view.scale;
-        for _ in 0..6 {
-            view.zoom(2.0, cursor);
-            assert_eq!((cursor - view.offset) * view.scale, original);
-        }
-        assert_eq!(view.scale, 16.0);
-        view.center(FRAME);
-        assert_eq!(view.offset + FRAME / view.scale, FRAME);
-        view.center(vec2(-200.0, -14.0));
-        assert_eq!(view.offset, egui::Vec2::ZERO);
-        view.zoom(0.01, FRAME);
-        assert_eq!(view.scale, 1.0);
-        assert_eq!(view.offset, egui::Vec2::ZERO);
     }
 
     #[test]

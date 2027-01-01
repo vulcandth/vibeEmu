@@ -150,6 +150,15 @@ TOUR = {
     ],
     "Event Viewer": [
         (
+            "event-viewer", "A frame of LCD activity",
+            "The background shows the four LCD phases. Match the markers to the "
+            "colors beside each source and event.",
+        ),
+        (
+            "event-light", "Light theme",
+            "The same frame with a light background. The markers keep their colors.",
+        ),
+        (
             "event-scroll", "Register writes",
             "The selected write to SCX changes the horizontal scroll from $FD to $01. "
             "Double-click it to visit the responsible instruction in ScrollLayer.wait.",

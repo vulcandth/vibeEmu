@@ -35,17 +35,47 @@ impl Source {
         }
     }
 
-    pub(super) fn ink(self, ui: &egui::Ui, name: &str) -> Color32 {
+    fn color(self, name: &str) -> Color32 {
         use crate::desktop::TraceColor;
-        match name {
-            "SCX" | "SCY" => TraceColor::Lime.ink(ui),
-            "LY" | "LYC" => TraceColor::Violet.ink(ui),
-            "HALT" => TraceColor::Cyan.ink(ui),
-            "WRAM" | "HRAM" => TraceColor::Amber.ink(ui),
-            "OAM" | "Break" => TraceColor::Pink.ink(ui),
-            _ => self.color(ui),
-        }
+        let accent = match name {
+            "SCX" | "SCY" => TraceColor::Lime,
+            "LY" | "LYC" => TraceColor::Violet,
+            "HALT" => TraceColor::Cyan,
+            "WRAM" | "HRAM" => TraceColor::Amber,
+            "OAM" | "Break" => TraceColor::Pink,
+            _ => {
+                return match self {
+                    Self::Lcd => Color32::from_rgb(108, 196, 255),
+                    Self::Video => Color32::from_rgb(110, 218, 175),
+                    Self::Sound => Color32::from_rgb(220, 150, 255),
+                    Self::Timer => Color32::from_rgb(255, 190, 84),
+                    Self::Interrupt => Color32::from_rgb(255, 111, 133),
+                    Self::Mapper => Color32::from_rgb(230, 215, 128),
+                    Self::Io => Color32::from_rgb(180, 191, 215),
+                    Self::Memory => Color32::from_rgb(106, 220, 230),
+                };
+            }
+        };
+        accent.color(true)
     }
+}
+
+/// Use the same swatch on both themes. Labels keep the normal text color
+/// so a bright marker never needs to double as text on a light background.
+pub(super) fn marker(event: &Event) -> Color32 {
+    Source::of(event).color(register(event))
+}
+
+pub(super) fn swatch(ui: &egui::Ui, rect: Rect, color: Color32) {
+    ui.painter()
+        .rect(rect, 0., color, edge(color), egui::StrokeKind::Inside);
+}
+
+pub(super) fn edge(color: Color32) -> Stroke {
+    Stroke::new(
+        1.,
+        Color32::from_rgb(color.r() / 2, color.g() / 2, color.b() / 2),
+    )
 }
 
 impl Viewer {
@@ -106,8 +136,14 @@ impl Viewer {
                             for &name in items {
                                 let mut checked =
                                     self.sources[index] && !self.hidden.contains(name);
-                                let label = egui::RichText::new(name).color(source.ink(ui, name));
-                                if ui.checkbox(&mut checked, label).changed() {
+                                let color = source.color(name);
+                                let chip = egui::Atom::paint(vec2(8., 12.), move |ui, args| {
+                                    swatch(ui, args.rect, color);
+                                });
+                                if ui
+                                    .add(egui::Checkbox::new(&mut checked, (chip, name)))
+                                    .changed()
+                                {
                                     if checked {
                                         self.enable_member(source, name);
                                     } else {
