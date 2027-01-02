@@ -14,7 +14,7 @@ resolver = "2"
 [workspace.package]
 # Players and their private support crates ship together. The published
 # library and the libretro core have independent release schedules.
-version = "1.0.0"
+version = "1.1.0"
 
 [workspace.dependencies]
 ureq = { version = "3.6", default-features = false, features = ["rustls"] }

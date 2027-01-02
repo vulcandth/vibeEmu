@@ -4065,7 +4065,7 @@ checksum = "0b928f33d975fc6ad9f86c8f283853ad26bdd5b10b7f1542aa2fa15e2289105a"
 
 [[package]]
 name = "vibe-emu-achievements"
-version = "1.0.0"
+version = "1.1.0"
 dependencies = [
  "cc",
  "serde",
@@ -4079,7 +4079,7 @@ dependencies = [
 
 [[package]]
 name = "vibe-emu-android"
-version = "1.0.0"
+version = "1.1.0"
 dependencies = [
  "jni",
  "serde_json",
@@ -4103,7 +4103,7 @@ dependencies = [
 
 [[package]]
 name = "vibe-emu-frontend"
-version = "1.0.0"
+version = "1.1.0"
 dependencies = [
  "log",
  "png",
@@ -4116,7 +4116,7 @@ dependencies = [
 
 [[package]]
 name = "vibe-emu-libretro"
-version = "1.0.0"
+version = "1.1.0-preview.1"
 dependencies = [
  "vibe-emu-core",
  "vibe-emu-frontend",
@@ -4124,7 +4124,7 @@ dependencies = [
 
 [[package]]
 name = "vibe-emu-mobile"
-version = "1.0.0"
+version = "1.1.0"
 dependencies = [
  "libc",
  "serde",
@@ -4137,14 +4137,14 @@ dependencies = [
 
 [[package]]
 name = "vibe-emu-mobile-sys"
-version = "1.0.0"
+version = "1.1.0"
 dependencies = [
  "cc",
 ]
 
 [[package]]
 name = "vibe-emu-ui"
-version = "1.0.0"
+version = "1.1.0"
 dependencies = [
  "apple-native-keyring-store",
  "cc",
