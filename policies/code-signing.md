@@ -39,7 +39,7 @@ Compare the result with the line for that file in `SHA256SUMS.txt`. **Stop if th
 
 ## Windows
 
-The 1.0.0 Windows installers and portable players are unsigned. For 1.1.0 Preview 1, the project uses its own code signing certificate for the Windows player, installer, uninstaller and RetroArch core on x64 and ARM64. Windows may report an unknown publisher and SmartScreen may warn about the download. You can check the signed checksums without installing a certificate or changing your security settings.
+The 1.0.0 Windows installers and portable players are unsigned. Starting with 1.1.0 Preview 1, the project uses its own code signing certificate for the Windows player, installer, uninstaller and RetroArch core on x64 and ARM64. Windows may report an unknown publisher and SmartScreen may warn about the download. You can check the signed checksums without installing a certificate or changing your security settings.
 
 **Windows certificate SHA-256**
 
