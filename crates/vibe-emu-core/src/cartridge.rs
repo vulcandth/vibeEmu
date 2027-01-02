@@ -320,7 +320,7 @@ struct Mbc3Rtc {
 state_fields!(Mbc3Rtc {
     regs, latched, latched_active, divisor_offset = default, subsecond_cycles,
     dot_remainder = default,
-} skip { last_update: SystemTime::now() });
+} skip { last_update: SystemTime::UNIX_EPOCH });
 
 const RTC_CYCLES_PER_SECOND: u32 = 4_194_304;
 
@@ -546,7 +546,7 @@ struct Tpp1Rtc {
 
 state_fields!(Tpp1Rtc {
     regs, latched, running, overflow, subsecond_cycles, dot_remainder = default,
-} skip { last_update: SystemTime::now() });
+} skip { last_update: SystemTime::UNIX_EPOCH });
 
 impl Tpp1RtcRegisters {
     fn seconds(&self) -> u8 {
@@ -904,6 +904,9 @@ impl Cartridge {
     /// Load a complete cartridge header and supported mapper. Homebrew images
     /// may have nonstandard logo/checksum bytes and partial final banks.
     ///
+    /// Loading from memory does not read the host clock. To account for time
+    /// spent offline, pass [`BatteryClock::CatchUpTo`] to [`Self::import_sav`].
+    ///
     /// # Errors
     /// Reports a truncated header, unsupported mapper, or invalid TPP1 RAM size.
     pub fn try_from_bytes(data: Vec<u8>) -> Result<Self, CartridgeError> {
@@ -945,7 +948,9 @@ impl Cartridge {
         let mbc = header.mbc_type();
         let cgb = header.cgb_supported();
         let title = header.title();
-        let now = SystemTime::now();
+        // A new clock advances on emulated dots. Battery imports replace this
+        // baseline with the saved timestamp before applying any offline time.
+        let baseline = SystemTime::UNIX_EPOCH;
 
         let mbc_state = match mbc {
             MapperKind::NoMbc => MbcState::NoMbc,
@@ -970,13 +975,13 @@ impl Cartridge {
                 rom_bank: 1,
                 ram_bank: 0,
                 ram_enable: false,
-                rtc: has_rtc.then(|| Mbc3Rtc::new(now)),
+                rtc: has_rtc.then(|| Mbc3Rtc::new(baseline)),
             },
             MapperKind::Mbc30 => MbcState::Mbc30 {
                 rom_bank: 1,
                 ram_bank: 0,
                 ram_enable: false,
-                rtc: has_rtc.then(|| Mbc3Rtc::new(now)),
+                rtc: has_rtc.then(|| Mbc3Rtc::new(baseline)),
             },
             MapperKind::Mbc5 => MbcState::Mbc5 {
                 rom_bank: 1,
@@ -994,7 +999,7 @@ impl Cartridge {
                     has_rumble: features & 0x01 != 0,
                     has_multi_rumble: features & 0x02 != 0,
                     has_battery: features & 0x08 != 0,
-                    rtc: has_rtc.then(|| Tpp1Rtc::new(now)),
+                    rtc: has_rtc.then(|| Tpp1Rtc::new(baseline)),
                 }
             }
             // Fallback: treat unsupported mappers as ROM-only so homebrew/test
