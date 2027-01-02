@@ -198,6 +198,10 @@ class AndroidUpdatesTest {
         val daily = ui.onNodeWithText("Check daily")
         daily.assertIsOff()
         ui.onNodeWithText("Contact GitHub when the library opens").assertIsDisplayed()
+        ui.onNodeWithText("Privacy policy").performClick()
+        assertEquals("https://vulcandth.github.io/vibeEmu/privacy/", visited)
+        daily.assertIsOff()
+        assertNull(updates.latest)
         ui.onNodeWithText("Check for updates").performClick()
         ui.waitUntil(5_000) { updates.latest != null }
         daily.assertIsOff()

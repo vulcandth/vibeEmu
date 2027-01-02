@@ -11,6 +11,7 @@ import androidx.compose.ui.semantics.*
 import androidx.compose.ui.unit.dp
 import kotlinx.coroutines.launch
 
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 internal fun UpdatePanel(updates: AndroidUpdates, visit: (String) -> Unit) {
     val scope = rememberCoroutineScope()
@@ -30,11 +31,16 @@ internal fun UpdatePanel(updates: AndroidUpdates, visit: (String) -> Unit) {
                 liveRegion = LiveRegionMode.Polite
             }, color = MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.bodyMedium)
         }
-        Row(Modifier.fillMaxWidth().padding(horizontal = 6.dp), verticalAlignment = Alignment.CenterVertically) {
-            TextButton({ scope.launch { updates.check(manual = true) } }, enabled = !updates.checking) {
-                Text("Check for updates")
+        FlowRow(Modifier.fillMaxWidth().padding(horizontal = 6.dp), horizontalArrangement = Arrangement.SpaceBetween) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                TextButton({ scope.launch { updates.check(manual = true) } }, enabled = !updates.checking) {
+                    Text("Check for updates")
+                }
+                if (updates.checking) CircularProgressIndicator(Modifier.size(18.dp), strokeWidth = 2.dp)
             }
-            if (updates.checking) CircularProgressIndicator(Modifier.size(18.dp), strokeWidth = 2.dp)
+            TextButton({ visit("https://vulcandth.github.io/vibeEmu/privacy/") }) {
+                Text("Privacy policy")
+            }
         }
         if (latest != null && !updates.checking && (updates.newer != null || updates.localBuild)) {
             PageLink("View release") { visit(latest.url) }
