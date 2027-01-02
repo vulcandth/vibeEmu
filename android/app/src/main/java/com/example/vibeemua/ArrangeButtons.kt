@@ -80,8 +80,8 @@ internal fun AppOptions.sampleFrame(): FrameSize {
  * Doing this in the miniature's coordinates can lose a whole scale step. */
 internal class LayoutLcd(val frame: FrameSize, val width: Int, val height: Int, val integer: Boolean) {
     val content = frame.fit(width, height, integer)
-    val scaleLabel = if (!integer) null else if (content.width < frame.width) "Fit"
-        else "${content.width / frame.width}×"
+    val multiple = minOf(width / frame.width, height / frame.height)
+    val scaleLabel = if (!integer) null else if (multiple == 0) "Fit" else "${multiple}×"
 }
 
 @Composable

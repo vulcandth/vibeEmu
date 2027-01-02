@@ -18,6 +18,31 @@ import org.junit.Test
 class PlayerControlsTest {
     @get:Rule val ui = createComposeRule()
 
+    @Test fun clockAndCustomSlowDownAreIndependentOfNormalSpeedAndFastForward() {
+        var options by mutableStateOf(AppOptions(speedPercent = 150, fastForward = 300))
+        ui.setContent { VibeEmuATheme { OptionsScreen(options, { options = it }, {}, emptyList(), false, {}) } }
+        ui.onNode(hasText("General") and hasClickAction()).performScrollTo().performClick()
+        ui.onNodeWithText("Keep clock running on load").performScrollTo().assertIsOn().performClick().assertIsOff()
+        val slow = ui.onNodeWithText("Slow down")
+        slow.performScrollTo().performClick()
+        ui.onNodeWithText("25% of gameplay speed").performScrollTo().performClick()
+        ui.runOnIdle { assertEquals(37, options.playbackSpeed(false, true)) }
+        slow.performScrollTo().performClick()
+        ui.onNodeWithText("Custom…").performScrollTo().performClick()
+        val input = ui.onNode(hasSetTextAction())
+        input.performTextReplacement("100")
+        ui.onNodeWithText("Apply").assertIsNotEnabled()
+        input.performTextReplacement("32")
+        ui.onNodeWithText("Apply").assertIsEnabled().performClick()
+        ui.onNodeWithText("32% of gameplay speed").performScrollTo().assertIsDisplayed()
+        ui.runOnIdle {
+            assertFalse(options.keepClockRunningOnLoad)
+            assertEquals(48, options.playbackSpeed(false, true))
+            assertEquals(150, options.playbackSpeed(false, false))
+            assertEquals(300, options.playbackSpeed(true, false))
+        }
+    }
+
     @Test fun fastForwardAudioStartsAtKeepPitchAndIsIndependentOfTheMainSoundSwitch() {
         var options by mutableStateOf(AppOptions(soundEnabled = true, speedPercent = 100))
         ui.setContent { VibeEmuATheme { androidx.compose.foundation.layout.Column { AudioSettings(options) { options = it } } } }
@@ -178,6 +203,10 @@ class PlayerControlsTest {
         ui.onNodeWithContentDescription("Unmute").performClick()
         ui.onNodeWithContentDescription("Mute").assertIsDisplayed()
         val slow = ui.onNodeWithContentDescription("Slow down")
+        val size = slow.fetchSemanticsNode().size
+        for (button in listOf("Menu", "Mute", "Fast-forward", "Restart game", "Screenshot")) {
+            assertEquals(button, size, ui.onNodeWithContentDescription(button).fetchSemanticsNode().size)
+        }
         slow.performTouchInput { click() }.assert(hasStateDescription("On"))
         ui.onNodeWithContentDescription("Fast-forward").performClick()
         slow.assert(hasStateDescription("Off"))

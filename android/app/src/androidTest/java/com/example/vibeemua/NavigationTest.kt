@@ -105,6 +105,7 @@ class NavigationTest {
             }
         }
         checkPage("Controls", listOf("Touch feedback", "Cartridge rumble", "Vibration"))
+        checkPage("General", listOf("Slow down", "RTC", "Keep clock running on load"))
         checkPage("Audio", FastForwardAudio.entries.map { it.label })
         checkPage("Video & Colors", CgbColors.entries.map { it.label } + ScreenFilter.entries.map { it.label })
     }

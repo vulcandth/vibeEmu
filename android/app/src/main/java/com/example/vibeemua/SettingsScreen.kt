@@ -22,7 +22,8 @@ private enum class OptionsPage(
     val keywords: String,
 ) {
     General("General", "Appearance, speed and fast-forward", Icons.Default.Settings,
-        "theme system dark light game pause background battery save boost resume session automatically autosave"),
+        "theme system dark light game pause background battery save boost resume session automatically autosave " +
+            "gameplay speed slow down slowdown keep clock running on load rtc real time"),
     Controls("Controls", "Touch input, keyboard and gamepads", PlayerIcons.Controller,
         "haptic vibration touch feedback cartridge rumble player controller keys buttons remap " +
             "show hide d-pad dpad diagonals zones four-way"),

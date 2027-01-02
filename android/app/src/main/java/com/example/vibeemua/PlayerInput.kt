@@ -50,7 +50,7 @@ internal fun playbackAudioSpeed(speed: Int, volume: Int, mode: FastForwardAudio)
 internal fun AppOptions.playbackSpeed(boost: Boolean, slow: Boolean, hardcore: Boolean = false): Int {
     val speed = when {
         boost -> fastForward
-        slow && !hardcore -> (speedPercent / 2).coerceAtLeast(1)
+        slow && !hardcore -> (speedPercent * slowDownPercent.coerceIn(1, 99) / 100).coerceAtLeast(1)
         else -> speedPercent
     }
     return speed.allowedSpeed(hardcore)

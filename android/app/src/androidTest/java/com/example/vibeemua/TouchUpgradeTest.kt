@@ -113,6 +113,7 @@ class TouchUpgradeTest {
 
     @Test fun clockChoiceDefaultsOnWithoutChangingPreviousSavesOrSettings() = isolated { app, prefs ->
         prefs.edit(commit = true) {
+            putBoolean("built_in_boot", false)
             putBoolean("save_session", false)
             putString("unknown_setting", "keep")
         }
@@ -128,6 +129,29 @@ class TouchUpgradeTest {
         assertEquals(off, OptionsRepository(app).load())
         repository.save(options, off)
         assertEquals(options, OptionsRepository(app).load())
+    }
+
+    @Test fun slowDownKeepsThePreviousHalfSpeedAndOnlyWritesItsOwnSetting() = isolated { app, prefs ->
+        prefs.edit(commit = true) {
+            putBoolean("built_in_boot", true)
+            putInt("speed_percent", 25)
+            putInt("fast_forward", 800)
+            putString("unknown_setting", "keep")
+        }
+        val before = prefs.all
+        val repository = OptionsRepository(app)
+        val old = repository.load()
+        assertEquals(12, old.playbackSpeed(false, true))
+        assertEquals(before, prefs.all)
+        val custom = old.copy(slowDownPercent = 32)
+        repository.save(custom, old)
+        assertEquals(before + ("slow_down_percent" to 32), prefs.all)
+        assertEquals(custom, OptionsRepository(app).load())
+        for (invalid in listOf(-1, 0, 100, Int.MAX_VALUE)) {
+            prefs.edit(commit = true) { putInt("slow_down_percent", invalid) }
+            assertEquals(old, repository.load())
+            assertEquals(invalid, prefs.getInt("slow_down_percent", -2))
+        }
     }
 
     @Test fun integerScalingDefaultsOnAndPreservesAnExplicitChoice() = isolated { app, prefs ->

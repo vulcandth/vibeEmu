@@ -6,6 +6,7 @@ import androidx.compose.ui.geometry.Size
 import com.example.vibeemua.Control.*
 import kotlin.math.abs
 import kotlin.math.round
+import kotlin.math.roundToInt
 
 internal const val GRID_DP = 16f
 private val legacyTurboSize = Size(72f, 72f)
@@ -77,8 +78,7 @@ internal class LayoutCanvas(
     }
 
     private fun baseSize(key: Control) = when {
-        key.shortcut -> Size(56f, 56f)
-        key == Slow -> defaults.getValue(FastForward).size
+        key.shortcut || key == Slow -> dock.size
         key.turbo -> defaults.getValue(A).size
         else -> defaults.getValue(key.duplicate ?: key).size
     }
@@ -242,6 +242,28 @@ internal class LayoutCanvas(
         val shift = closestShift(selected, scene.boxes - keys, bounds, scene.layout.overlay, point - anchor)
             ?: return scene.layout
         return update(scene, selected.mapValues { it.value.translate(shift) })
+    }
+
+    /** Reachable integer sizes in player pixels. The editor itself is scaled
+     * down. Rounding to a whole percentage here can lose an entire LCD step. */
+    fun screenStops(scene: LayoutScene, frame: FrameSize, density: Float): Map<Int, PadLayout> = buildMap {
+        val fixed = scene.boxes - Screen
+        val current = minOf((scene.game.width * density).roundToInt() / frame.width,
+            (scene.game.height * density).roundToInt() / frame.height)
+        // Keep an existing sub-1× fit until the player chooses a larger size.
+        if (current == 0) put(0, scene.layout)
+        val maximum = minOf((width * density).roundToInt() / frame.width,
+            (height * density).roundToInt() / frame.height)
+        for (n in 1..maximum) {
+            val size = Size(n * frame.width / density, n * frame.height / density)
+            val box = place(Screen, centered(scene.game.center, size), fixed, scene.layout.overlay)
+            if (box == null || scale(Screen, box) > 500f) {
+                // A fractional dp at an edge can already round to this many pixels.
+                if (n == current) put(n, scene.layout)
+                break
+            }
+            put(n, update(scene, mapOf(Screen to box)))
+        }
     }
 
     fun range(scene: LayoutScene, keys: Set<Control>, primary: Control): IntRange {

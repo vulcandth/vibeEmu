@@ -56,6 +56,16 @@ class PlayerOptionsTest {
         assertEquals(1, options.copy(speedPercent = 1).playbackSpeed(boost = false, slow = true))
     }
 
+    @Test fun slowDownUsesTheChosenFractionAndNeverOverridesBoostOrHardcore() {
+        val options = AppOptions(speedPercent = 150, slowDownPercent = 25, fastForward = 300)
+        assertEquals(37, options.playbackSpeed(false, true))
+        assertEquals(150, options.playbackSpeed(false, false))
+        assertEquals(150, options.playbackSpeed(false, true, hardcore = true))
+        assertEquals(300, options.playbackSpeed(true, true))
+        assertEquals(1, options.copy(speedPercent = 1).playbackSpeed(false, true))
+        assertEquals(396, options.copy(speedPercent = 400, slowDownPercent = 99).playbackSpeed(false, true))
+    }
+
     @Test fun revisionsUseTheHistoricalAndroidDefaultsAndStableLabels() {
         val defaults = AppOptions().revisions
         assertEquals(HardwareRevisions(3, 5), defaults)

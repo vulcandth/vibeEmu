@@ -45,6 +45,50 @@ class LayoutCanvasTest {
         }
     }
 
+    @Test fun everyIntegerStopFitsTheActualFrameAndKeepsOtherControlsInPlace() {
+        for (frame in listOf(FrameSize.LCD, FrameSize(256, 224))) for ((w, h) in sizes) {
+            val canvas = LayoutCanvas(w, h, frame.aspect, TouchStyle())
+            val initial = canvas.resolve(null)
+            for (overlay in listOf(false, true)) for (density in listOf(1f, 1.75f, 2.625f, 3.5f)) {
+                val start = canvas.resolve(initial.layout.copy(overlay = overlay))
+                val stops = canvas.screenStops(start, frame, density)
+                val first = if ((start.game.width * density).roundToInt() < frame.width ||
+                    (start.game.height * density).roundToInt() < frame.height) 0 else 1
+                val max = minOf((w * density).roundToInt() / frame.width, (h * density).roundToInt() / frame.height)
+                assertEquals((first..stops.keys.last()).toList(), stops.keys.toList())
+                if (overlay) assertEquals(max, stops.keys.last())
+                for ((n, layout) in stops) {
+                    val next = canvas.resolve(layout)
+                    val width = (next.game.width * density).roundToInt()
+                    val height = (next.game.height * density).roundToInt()
+                    val lcd = LayoutLcd(frame, width, height, true)
+                    val case = "$w × $h, $frame at $density, overlay=$overlay, scale=$n"
+                    assertEquals(case, n, lcd.multiple)
+                    if (n == 0) {
+                        assertEquals(start.layout, layout)
+                        assertEquals("Fit", lcd.scaleLabel)
+                    } else {
+                        assertEquals(case, frame.width * n, width)
+                        assertEquals(case, frame.height * n, height)
+                        assertEquals(case, "${n}×", lcd.scaleLabel)
+                    }
+                    for (key in start.boxes.keys - Screen)
+                        near(start.boxes.getValue(key).center, next.boxes.getValue(key).center)
+                    check(canvas, next, frame.aspect)
+                }
+            }
+        }
+    }
+
+    @Test fun integerStopsEndAtFixedControlsUnlessOverlayIsAllowed() {
+        val start = phone.resolve(null)
+        val stops = phone.screenStops(start, FrameSize.LCD, 2.625f)
+        assertEquals((1..6).toList(), stops.keys.toList())
+        val small = LayoutCanvas(300f, 380f, 256f / 224f, TouchStyle())
+        val fit = small.resolve(null)
+        assertEquals(mapOf(0 to fit.layout), small.screenStops(fit, FrameSize(256, 224), 1f))
+    }
+
     @Test fun pauseMovesToBothScreenEdgesAndCannotBeRemoved() {
         for ((width, height) in listOf(411f to 914f, 896f to 448f)) {
             val canvas = LayoutCanvas(width, height, aspect, TouchStyle())
@@ -64,6 +108,23 @@ class LayoutCanvasTest {
                 val result = canvas.resolve(canvas.move(scene, setOf(Pause), Pause, Offset(width / 2, y), false))
                 val box = result.boxes.getValue(Pause)
                 assertEquals(y, if (y == scene.game.top) box.bottom else box.top, .02f)
+            }
+        }
+    }
+
+    @Test fun roundToolsHaveTheSameTargetsAtAnyChosenScale() {
+        for (canvas in listOf(phone, LayoutCanvas(896f, 448f, aspect, TouchStyle()))) {
+            val tools = Control.entries.filter { it.shortcut || it == Slow || it == FastForward || it == Pause }
+            for (key in tools) for (scale in listOf(100f, 125f, 150f)) {
+                val spec = ControlSpec(Offset(.72f, .75f), scale)
+                val layout = PadLayout(mapOf(Screen to ControlSpec(Offset(.4f, .35f), 32f), key to spec))
+                val scene = canvas.resolve(layout)
+                val box = scene.boxes.getValue(key)
+                assertEquals(key.label, 48f * scale / 100, box.width, .01f)
+                assertEquals(key.label, box.width, box.height, .01f)
+                near(Offset(canvas.width * spec.center.x, canvas.height * spec.center.y), box.center)
+                assertEquals(spec, scene.layout.parts[key])
+                check(canvas, scene)
             }
         }
     }

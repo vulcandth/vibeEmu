@@ -101,6 +101,33 @@ internal fun AudioSettings(options: AppOptions, update: (AppOptions) -> Unit) {
 }
 
 @Composable
+private fun SpeedChoice(
+    title: String, selected: Int, presets: List<Int>, range: IntRange,
+    enabled: Boolean = true, label: (Int) -> String = { "$it%" }, change: (Int) -> Unit,
+) {
+    var custom by rememberSaveable { mutableStateOf(false) }
+    ChoiceRow(title, selected, presets.filter { it in range } + 0,
+        { if (it == 0) "Custom…" else label(it) }, enabled) {
+        if (it == 0) custom = true else change(it)
+    }
+    if (custom && enabled) {
+        var input by rememberSaveable(selected) { mutableStateOf(selected.toString()) }
+        val speed = input.toIntOrNull()?.takeIf { it in range }
+        AlertDialog(onDismissRequest = { custom = false }, title = { Text(title) },
+            text = {
+                OutlinedTextField(input, { input = it.filter(Char::isDigit).take(3) },
+                    label = { Text("Percent (${range.first}–${range.last})") }, isError = speed == null,
+                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number), singleLine = true)
+            },
+            confirmButton = { TextButton(enabled = speed != null, onClick = {
+                speed?.let(change)
+                custom = false
+            }) { Text("Apply") } },
+            dismissButton = { TextButton({ custom = false }) { Text("Cancel") } })
+    }
+}
+
+@Composable
 internal fun GeneralSettings(options: AppOptions, update: (AppOptions) -> Unit, hardcore: Boolean = false) {
     Panel {
         ChoiceRow("Appearance", options.theme, ThemeChoice.entries, { it.label }) { update(options.copy(theme = it)) }
@@ -113,30 +140,16 @@ internal fun GeneralSettings(options: AppOptions, update: (AppOptions) -> Unit, 
     SectionTitle("Speed")
     Panel {
         val minimum = if (hardcore) 100 else 1
-        val selected = options.speedPercent.coerceAtLeast(minimum)
-        val presets = listOf(25, 50, 75, 100, 125, 150, 200, 300, 400).filter { it >= minimum }
-        var custom by rememberSaveable { mutableStateOf(false) }
-        ChoiceRow("Gameplay speed", selected, presets + 0,
-            { if (it == 0) "Custom…" else "$it%" }) {
-            if (it == 0) custom = true else update(options.copy(speedPercent = it))
-        }
-        if (custom) {
-            var input by rememberSaveable(minimum) { mutableStateOf(selected.toString()) }
-            val speed = input.toIntOrNull()?.takeIf { it in minimum..400 }
-            AlertDialog(onDismissRequest = { custom = false }, title = { Text("Gameplay speed") },
-                text = {
-                    OutlinedTextField(input, { input = it.filter(Char::isDigit).take(3) },
-                        label = { Text("Percent ($minimum–400)") }, isError = speed == null,
-                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number), singleLine = true)
-                },
-                confirmButton = { TextButton(enabled = speed != null, onClick = {
-                    speed?.let { update(options.copy(speedPercent = it)) }
-                    custom = false
-                }) { Text("Apply") } },
-                dismissButton = { TextButton({ custom = false }) { Text("Cancel") } })
+        SpeedChoice("Gameplay speed", options.speedPercent.coerceAtLeast(minimum),
+            listOf(25, 50, 75, 100, 125, 150, 200, 300, 400), minimum..400) {
+            update(options.copy(speedPercent = it))
         }
         ChoiceRow("Fast-forward", options.fastForward, listOf(200, 300, 400, 800, 0),
             { if (it == 0) "Unlimited" else "${it / 100}×" }) { update(options.copy(fastForward = it)) }
+        SpeedChoice("Slow down", options.slowDownPercent, listOf(10, 25, 50, 75), 1..99,
+            enabled = !hardcore, label = { "$it% of gameplay speed" }) {
+            update(options.copy(slowDownPercent = it))
+        }
         ToggleRow("Show speed", options.showSpeed) { update(options.copy(showSpeed = it)) }
     }
 }

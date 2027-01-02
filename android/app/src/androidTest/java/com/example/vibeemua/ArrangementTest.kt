@@ -4,6 +4,7 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.semantics.SemanticsActions
+import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.test.*
 import androidx.compose.ui.test.junit4.createComposeRule
 import com.example.vibeemua.Control.*
@@ -30,8 +31,14 @@ class ArrangementTest {
     private fun target(key: Control) = ui.onNodeWithTag("move-${key.name}")
     private fun position(key: Control) = target(key).fetchSemanticsNode().boundsInRoot
     private fun saved(): PadLayout = requireNotNull(options.touch.customPortrait ?: options.touch.customLandscape)
-    private fun slider(title: String, percent: Int) = ui.onNodeWithContentDescription(title).performScrollTo()
-        .performSemanticsAction(SemanticsActions.SetProgress) { it(percent.toFloat()) }
+    private fun slider(title: String, value: Int) = ui.onNodeWithContentDescription(title).performScrollTo()
+        .performSemanticsAction(SemanticsActions.SetProgress) { it(value.toFloat()) }
+
+    private fun assertIntegerSize() {
+        val size = ui.onNodeWithContentDescription("Size").performScrollTo()
+        val n = size.fetchSemanticsNode().config[SemanticsProperties.ProgressBarRangeInfo].current.toInt()
+        size.assert(hasStateDescription(if (n == 0) "Fit" else "${n}×"))
+    }
 
     private fun add(key: Control) {
         tool("Add button")
@@ -134,19 +141,25 @@ class ArrangementTest {
         enter()
         target(Screen).performClick()
         ui.onNodeWithText("Integer scaling").assertIsOn()
-        slider("Size", 71)
+        val size = ui.onNodeWithContentDescription("Size").performScrollTo()
+        val info = size.fetchSemanticsNode().config[SemanticsProperties.ProgressBarRangeInfo]
+        assertEquals(1f, info.range.start, 0f)
+        assertEquals((info.range.endInclusive.toInt() - 2).coerceAtLeast(0), info.steps)
+        val n = if (info.current > 1f) 1 else 2
+        slider("Size", n)
+        size.assert(hasStateDescription("${n}×"))
         tool("Test layout")
         val screen = ui.onNode(hasTestTag("portrait-game") or hasTestTag("landscape-game"))
             .fetchSemanticsNode().size
-        val n = minOf(screen.width / 160, screen.height / 144)
-        val label = if (n > 0) "${n}×" else "Fit"
+        assertEquals(160 * n, screen.width)
+        assertEquals(144 * n, screen.height)
         ui.onNodeWithText("Done testing").performClick()
-        ui.onNodeWithText("Selected · $label").assertExists()
+        size.assert(hasStateDescription("${n}×"))
         ui.captureGallery("integer-scaling")
         tool("Apply")
         ui.runOnIdle {
             assertTrue(options.integerScale)
-            assertEquals(71f, saved().parts.getValue(Screen).scale, .02f)
+            assertTrue(Screen in saved().parts)
         }
     }
 
@@ -172,7 +185,7 @@ class ArrangementTest {
         tap("Layout")
         target(Screen).performClick()
         scaling.assertIsOn()
-        ui.onNodeWithText("Selected · ", substring = true).assertExists()
+        assertIntegerSize()
         target(A).performClick()
         scaling.assertDoesNotExist()
     }
@@ -182,8 +195,9 @@ class ArrangementTest {
         enter()
         target(Screen).performClick()
         slider("Size", 71)
+        ui.onNodeWithContentDescription("Size").assert(hasStateDescription("71%"))
         ui.onNodeWithText("Integer scaling").performScrollTo().assertIsOff().performClick().assertIsOn()
-        ui.onNodeWithText("Selected · ", substring = true).assertExists()
+        assertIntegerSize()
         tool("Apply")
         ui.runOnIdle {
             assertTrue(options.integerScale)
@@ -192,6 +206,7 @@ class ArrangementTest {
     }
 
     @Test fun screenSizeStartSelectAndGridAreIndependent() {
+        options = options.copy(integerScale = false)
         enter()
         val original = position(Screen)
         target(Screen).performClick()

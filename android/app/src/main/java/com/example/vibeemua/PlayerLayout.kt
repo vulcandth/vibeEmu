@@ -148,8 +148,7 @@ internal fun PauseButton(onPause: () -> Unit, modifier: Modifier = Modifier) {
 
 @Composable
 internal fun PauseGlyph() {
-    Canvas(Modifier.fillMaxSize(34f / 48f)) {
-        drawCircle(Color(0xFF2B3852))
+    RoundControlFace(false) {
         val unit = size.width / 34
         for (x in listOf(11.5f, 19f)) {
             drawRoundRect(Paper, Offset(x * unit, 10 * unit), Size(3.5f * unit, 14 * unit), CornerRadius(unit))
@@ -197,8 +196,7 @@ internal fun SpeedButton(active: Boolean, change: (Boolean) -> Unit, modifier: M
 
 @Composable
 internal fun SpeedGlyph(active: Boolean, slowMotion: Boolean = false) {
-    Canvas(Modifier.fillMaxSize(34f / 48f)) {
-        drawCircle(if (active) Sky else Color(0xFF2B3852))
+    RoundControlFace(active) {
         val u = size.width / 34
         val ink = if (active) Bezel else Paper
         if (slowMotion) for (x in listOf(8f, 12f)) {

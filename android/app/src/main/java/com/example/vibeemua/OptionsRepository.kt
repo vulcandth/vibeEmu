@@ -59,6 +59,7 @@ data class AppOptions(
     val immersive: Boolean = true,
     val showSpeed: Boolean = false,
     val fastForward: Int = 400,
+    val slowDownPercent: Int = 50,
     val touch: TouchStyle = TouchStyle(),
     val showTouch: Boolean = true,
     val saveSession: Boolean = true,
@@ -180,6 +181,7 @@ class OptionsRepository(context: Context) {
             saveSession = prefs.getBoolean("save_session", true),
             keepClockRunningOnLoad = prefs.getBoolean("keep_clock_running_on_load", true),
             fastForward = prefs.getInt("fast_forward", 400).takeIf { it in listOf(0, 200, 300, 400, 800) } ?: 400,
+            slowDownPercent = prefs.getInt("slow_down_percent", 50).takeIf { it in 1..99 } ?: 50,
             showTouch = prefs.getBoolean("touch_enabled", true),
             touch = TouchStyle(
                 size = prefs.getInt("touch_size", 100).coerceIn(70, 120),
@@ -227,6 +229,8 @@ class OptionsRepository(context: Context) {
                 putBoolean("integer_scale", options.integerScale)
             if (options.keepClockRunningOnLoad != previous?.keepClockRunningOnLoad)
                 putBoolean("keep_clock_running_on_load", options.keepClockRunningOnLoad)
+            if (options.slowDownPercent != previous?.slowDownPercent)
+                putInt("slow_down_percent", options.slowDownPercent.coerceIn(1, 99))
             if (options.soundEnabled != previous?.soundEnabled) putBoolean("sound_enabled", options.soundEnabled)
             if (options.volume != previous?.volume) putInt("volume", options.volume.coerceIn(0, 100))
             if (options.mono != previous?.mono) putBoolean("mono", options.mono)
@@ -242,6 +246,7 @@ class OptionsRepository(context: Context) {
                 touch = touch, showTouch = options.showTouch, hideTouchWithController = options.hideTouchWithController,
                 integerScale = options.integerScale,
                 keepClockRunningOnLoad = options.keepClockRunningOnLoad,
+                slowDownPercent = options.slowDownPercent,
             )
             if (options == handled) return@edit
             putInt("speed_percent", options.speedPercent.coerceIn(1, 400))

@@ -8,10 +8,12 @@ import androidx.compose.foundation.gestures.waitForUpOrCancellation
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.runtime.*
 import androidx.compose.ui.AbsoluteAlignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalView
@@ -159,7 +161,7 @@ private fun ShortcutKey(key: Control, modifier: Modifier, enabled: Boolean, hapt
     val view = LocalView.current
     val source = remember { MutableInteractionSource() }
     val down by source.collectIsPressedAsState()
-    ControlArt(key, down, modifier.alpha(if (enabled) 1f else .4f)
+    ControlArt(key, down, modifier.clip(CircleShape).alpha(if (enabled) 1f else .4f)
         .semantics { contentDescription = if (key == Control.Mute && !soundEnabled) "Unmute" else key.label }
         .clickable(source, indication = null, enabled = enabled, role = Role.Button) {
             if (haptics) view.performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP)

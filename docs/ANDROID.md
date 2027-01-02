@@ -85,7 +85,7 @@ You can also use two fingers.
 
 These are the defaults. Remapping Tab or R2 to a game button takes
 priority over fast-forward. In **Settings → General** set the normal
-speed, fast-forward multiplier, speed readout, immersive full screen and
+speed, fast-forward multiplier, slow-down speed, speed readout, immersive full screen and
 light or dark appearance. When you change speed, the readout shows the target
 until it can measure the new speed. Away from the game or in a menu, playback pauses.
 
@@ -134,7 +134,9 @@ on devices without a motion sensor.
    A, B, Select, Start and Pause independently.
 2. Select a control on the preview or from the **Selected** menu.
    Adjust **Size** or **Opacity**. Select **Game screen** to change
-   **Integer scaling** or **Allow buttons over screen**.
+   **Integer scaling** or **Allow buttons over screen**. With integer
+   scaling on, the Size slider stops at each whole scale that fits
+   (1×, 2×, 3× and so on). Turn it off for a continuous percentage slider.
 3. Tap **▶** to test at full size. **Done testing** returns to the editor.
    The test uses a sample image and cannot change an open game or its saves.
 4. Rotate the device to edit the other orientation. Tap **✓** to apply
@@ -165,12 +167,15 @@ to move it one step.
 Tap **+** to add a button. To remove one, select it and tap the trash
 icon. You can add it back later. Pause stays available in every layout.
 For a second A, B, Start or Select, select the original and tap **⋮ → Duplicate**.
+At 100% size, each round shortcut has the same 48 dp touch area as Fast-forward.
 
 - **Turbo A** and **Turbo B** repeat their input 2–15 times per second of
   game time. Select the button and tap **Turbo** to choose the rate and
   **Hold for turbo** or **Tap to toggle turbo**. Pausing stops turbo.
-- **Slow down** halves your gameplay speed. Tap to toggle or hold for a
-  temporary change. Fast-forward and Slow down cancel each other.
+- **Slow down** runs at half your gameplay speed by default. In
+  **Settings → General → Slow down**, choose 1–99% of your gameplay speed.
+  Tap the button to toggle or hold for a temporary change. Fast-forward
+  and Slow down cancel each other.
 - **Mute** switches sound off or on. The pause menu shows the same
   setting. Testing the button in the editor leaves that setting unchanged.
 - **Screenshot** opens the screenshot preview. **Restart game** asks

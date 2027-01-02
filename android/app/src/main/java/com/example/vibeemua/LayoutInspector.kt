@@ -96,7 +96,7 @@ internal fun LayoutInspector(
                 Column(height.widthIn(max = 680.dp).align(Alignment.TopCenter).fillMaxWidth()
                     .verticalScroll(rememberScrollState()).padding(vertical = 3.dp)) {
                     Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                        SelectionMenu(edits, scene, selection, primary, Modifier.weight(1f), lcd.scaleLabel)
+                        SelectionMenu(edits, scene, selection, primary, Modifier.weight(1f))
                         if (screen && roomForSwitch) Box(Modifier.widthIn(max = switchSpace).width(IntrinsicSize.Max)) {
                             scaling()
                         }
@@ -107,20 +107,7 @@ internal fun LayoutInspector(
                             verticalAlignment = Alignment.CenterVertically) { controls() }
                     }
                     HorizontalDivider()
-                    val box = scene.boxes.getValue(primary)
-                    val percent = canvas.scale(primary, box).roundToInt()
-                    // Always scale from the beginning of a gesture, not from
-                    // a series of rounded and collision-limited rectangles.
-                    var original by remember { mutableStateOf<LayoutScene?>(null) }
-                    val range = canvas.range(original ?: scene, selection, primary)
-                    LayoutSlider("Size", percent, range, { value ->
-                        val start = original ?: scene.also { original = it }
-                        val next = canvas.resize(start, selection, primary, value)
-                        if (next != start.layout || original != scene) edits.preview(next, selection)
-                    }) {
-                        edits.finish()
-                        original = null
-                    }
+                    SizeSlider(canvas, edits, scene, selection, primary, lcd)
                     if (screen) {
                         if (!roomForSwitch) scaling()
                         ToggleRow("Allow buttons over screen", layout.overlay, compact = true) {
@@ -144,8 +131,32 @@ internal fun LayoutInspector(
 }
 
 @Composable
+private fun SizeSlider(canvas: LayoutCanvas, edits: LayoutHistory, scene: LayoutScene,
+                       selection: Set<Control>, primary: Control, lcd: LayoutLcd) {
+    // Use the initial center and surrounding controls throughout one gesture.
+    var original by remember(canvas, lcd.integer) { mutableStateOf<LayoutScene?>(null) }
+    val start = original ?: scene
+    val density = LocalDensity.current.density
+    val stops = if (primary == Control.Screen && lcd.integer) {
+        remember(canvas, start, lcd.frame, density) { canvas.screenStops(start, lcd.frame, density) }
+    } else null
+    val range = if (stops == null) canvas.range(start, selection, primary)
+        else stops.keys.first()..stops.keys.last()
+    val value = if (stops == null) canvas.scale(primary, scene.boxes.getValue(primary)).roundToInt()
+        else lcd.multiple
+    LayoutSlider("Size", value, range, { selected ->
+        original = start
+        val next = stops?.getValue(selected) ?: canvas.resize(start, selection, primary, selected)
+        if (next != start.layout || start != scene) edits.preview(next, selection)
+    }, {
+        edits.finish()
+        original = null
+    }, if (stops == null) null else lcd.scaleLabel)
+}
+
+@Composable
 private fun SelectionMenu(edits: LayoutHistory, scene: LayoutScene, selection: Set<Control>,
-                          primary: Control, modifier: Modifier, screenScale: String?) {
+                          primary: Control, modifier: Modifier) {
     var menu by remember { mutableStateOf(false) }
     Box(modifier) {
         Row(Modifier.fillMaxWidth().clip(itemShape).clickable { menu = true }.heightIn(min = 48.dp)
@@ -156,8 +167,7 @@ private fun SelectionMenu(edits: LayoutHistory, scene: LayoutScene, selection: S
                 else -> "${selection.size} buttons"
             }
             Column(Modifier.weight(1f, false)) {
-                val heading = if (primary == Control.Screen && screenScale != null) "Selected · $screenScale" else "Selected"
-                Text(heading, color = Paper, style = MaterialTheme.typography.labelSmall)
+                Text("Selected", color = Paper, style = MaterialTheme.typography.labelSmall)
                 Text(label, maxLines = 1, overflow = TextOverflow.Ellipsis,
                     color = Sky, style = MaterialTheme.typography.titleMedium)
             }
@@ -201,12 +211,15 @@ private fun LayoutOptions(canvas: LayoutCanvas, edits: LayoutHistory,
 }
 
 @Composable
-private fun LayoutSlider(title: String, value: Int, range: IntRange, preview: (Int) -> Unit, finish: () -> Unit) {
+private fun LayoutSlider(title: String, value: Int, range: IntRange, preview: (Int) -> Unit,
+                         finish: () -> Unit, scaleLabel: String? = null) {
+    val label = scaleLabel ?: "$value%"
     BoxWithConstraints(Modifier.fillMaxWidth().padding(horizontal = 6.dp)) {
         val stack = maxWidth < 230.dp * LocalDensity.current.fontScale
         val slider: @Composable (Modifier) -> Unit = { modifier ->
-            Slider(value.toFloat(), { preview(it.roundToInt()) },
-                modifier.semantics { contentDescription = title; stateDescription = "$value%" },
+            Slider(value.toFloat(), { preview(it.roundToInt().coerceIn(range)) },
+                modifier.semantics { contentDescription = title; stateDescription = label },
+                steps = if (scaleLabel == null) 0 else (range.last - range.first - 1).coerceAtLeast(0),
                 enabled = range.first < range.last, onValueChangeFinished = finish,
                 valueRange = range.first.toFloat()..maxOf(range.last, range.first + 1).toFloat())
         }
@@ -214,7 +227,7 @@ private fun LayoutSlider(title: String, value: Int, range: IntRange, preview: (I
             Text(title, if (stack) Modifier.weight(1f) else Modifier.width(76.dp * LocalDensity.current.fontScale),
                 style = MaterialTheme.typography.bodyMedium)
             if (!stack) slider(Modifier.weight(1f))
-            Text("$value%", Modifier.width(56.dp * LocalDensity.current.fontScale), textAlign = TextAlign.End,
+            Text(label, Modifier.width(56.dp * LocalDensity.current.fontScale), textAlign = TextAlign.End,
                 style = MaterialTheme.typography.labelLarge, color = Sky)
         }
         if (stack) Box(Modifier.padding(top = 26.dp * LocalDensity.current.fontScale)) {

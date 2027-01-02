@@ -143,11 +143,9 @@ internal fun ControlArt(key: Control, held: Boolean, modifier: Modifier = Modifi
             key == Control.DPad -> Canvas(Modifier.fillMaxSize()) { drawCross(mask) }
             key == Control.Pause -> PauseGlyph()
             key == Control.FastForward || key == Control.Slow -> SpeedGlyph(held, key == Control.Slow)
-            key.quick -> Canvas(Modifier.fillMaxSize()) { drawQuick(key == Control.QuickSave, held) }
+            key.quick -> RoundControlFace(held) { drawQuick(key == Control.QuickSave, held) }
             key.shortcut -> {
-                Canvas(Modifier.fillMaxSize()) {
-                    drawCircle(if (held) Sky else Color(0xFF2B3852), size.minDimension * .40f)
-                }
+                RoundControlFace(held)
                 val icon = when (key) {
                     Control.Mute -> if (soundEnabled) PlayerIcons.Sound else PlayerIcons.Muted
                     Control.Restart -> Icons.Default.Refresh
@@ -286,21 +284,29 @@ private fun DrawScope.drawMenuKey(down: Boolean) {
         front, Size(w - 2 * inset, h - 2 * inset), CornerRadius(h))
 }
 
+/** All round tools have a 34 dp face in a 48 dp target at 100%. */
+@Composable
+internal fun RoundControlFace(pressed: Boolean, glyph: DrawScope.() -> Unit = {}) {
+    Canvas(Modifier.fillMaxSize(34f / 48f)) {
+        drawCircle(if (pressed) Sky else Color(0xFF2B3852))
+        glyph()
+    }
+}
+
 private fun DrawScope.drawQuick(save: Boolean, pressed: Boolean) {
-    val u = size.minDimension / 48
-    drawCircle(if (pressed) Sky else Color(0xFF2B3852), 19f * u)
+    val u = size.minDimension / 34
     val arrow = Path().apply {
-        moveTo(14 * u, 27 * u)
-        lineTo(14 * u, 33 * u)
-        lineTo(34 * u, 33 * u)
-        lineTo(34 * u, 27 * u)
-        moveTo(24 * u, 13 * u)
-        lineTo(24 * u, 27 * u)
-        val y = if (save) 27f else 13f
-        val end = if (save) 21f else 19f
-        moveTo(18 * u, end * u)
-        lineTo(24 * u, y * u)
-        lineTo(30 * u, end * u)
+        moveTo(7 * u, 20 * u)
+        lineTo(7 * u, 26 * u)
+        lineTo(27 * u, 26 * u)
+        lineTo(27 * u, 20 * u)
+        moveTo(17 * u, 6 * u)
+        lineTo(17 * u, 20 * u)
+        val y = if (save) 20f else 6f
+        val end = if (save) 14f else 12f
+        moveTo(11 * u, end * u)
+        lineTo(17 * u, y * u)
+        lineTo(23 * u, end * u)
     }
     drawPath(arrow, if (pressed) recess else Color.White, style = Stroke(2.3f * u))
 }
