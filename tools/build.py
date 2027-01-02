@@ -14,7 +14,7 @@ from pages import BUILD, HARDWARE, PHOTO_CREDIT, REPO, WEB, about, arrow, get, h
 OUT = Path(__file__).resolve().parents[1] / "docs"
 POLICIES = {
     "privacy": "What vibeEmu stores on your device and what it shares during update checks, online play and RetroAchievements sessions.",
-    "code-signing": "Windows signing status, eligible files and who reviews and approves vibeEmu releases.",
+    "code-signing": "Verify a vibeEmu download, check signing fingerprints and review the release process.",
 }
 GUIDES = {
     **manual.PAGES,
@@ -315,6 +315,7 @@ def page(slug, name, description, content):
 
 
 def build(repo):
+    copy(OUT.parent / "policies/vibeEmu-release.asc", "code-signing/vibeEmu-release.asc")
     copy(repo / "gfx/app_icons/png/128x128.png", "assets/mark.png")
     copy(repo / "gfx/app_icons/png/32x32.png", "assets/favicon.png")
     copy(repo / "LICENSE", "cloudrise/LICENSE.txt")

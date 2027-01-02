@@ -1,5 +1,6 @@
 """Check the public tree, source links and cartridge without a network connection."""
 from collections import Counter
+from hashlib import sha256
 from html.parser import HTMLParser
 from pathlib import Path, PurePosixPath
 from urllib.parse import unquote, urljoin, urlsplit
@@ -172,6 +173,11 @@ def check_accuracy(repo):
 
 
 def main(repo):
+    public_key = (PUBLIC / "code-signing/vibeEmu-release.asc").read_bytes()
+    assert public_key == (PUBLIC.parent / "policies/vibeEmu-release.asc").read_bytes()
+    # Pin the reviewed public export. Never publish arbitrary keyring contents.
+    assert sha256(public_key).hexdigest() == "1b9feb6d121af2adf3f94046ef4781bf9894a7379e04a2d956058155fd7631db"
+    assert "0405 457C FC0D 21B3 8A90 522C 0261 7209 A0F1 6F4E" in (PUBLIC / "code-signing/index.html").read_text(encoding="utf-8")
     files = {file.relative_to(PUBLIC).as_posix() for file in PUBLIC.rglob("*") if file.is_file()}
     documents = {name: Document(PUBLIC / name) for name in files if name.endswith(".html")}
     check_tour(documents)

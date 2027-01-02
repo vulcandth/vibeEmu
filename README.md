@@ -31,6 +31,9 @@ The 404 page uses the production project prefix `/vibeEmu/`.
 - Edit the [Privacy policy](policies/privacy.md) and [Code signing policy](policies/code-signing.md)
   in `policies/`. Update the date when a policy changes. The builder publishes
   both pages and links them from the shared footer.
+  Keep only the reviewed public OpenPGP export in `policies/vibeEmu-release.asc`.
+  Check the full fingerprint before updating the policy and the pinned
+  SHA-256 digest in `tools/check.py`.
 - Edit Getting started and the Technical manual in `manual/` on this
   branch. Keep chapters in reading order in `tools/manual.py`. Use stable
   section names for deep links. Search uses the rendered headings and text.

@@ -4,3 +4,4 @@
 *.png binary
 *.woff2 binary
 *.sym -text
+*.asc -text whitespace=cr-at-eol
