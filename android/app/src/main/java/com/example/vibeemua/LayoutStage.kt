@@ -87,7 +87,7 @@ private fun MoveTarget(
         val next = canvas.move(scene, selected, control, origin + delta * step, snap)
         if (next != scene.layout) edits.commit(next, selected)
     }
-    Box(Modifier.atBounds(bounds)
+    Box(Modifier.atBounds(bounds, control)
         .drawWithContent {
             drawContent()
             val color = if (chosen) Sky else Paper.copy(alpha = .46f)

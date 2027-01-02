@@ -22,6 +22,14 @@ internal data class LayoutScene(
 private fun centered(center: Offset, size: Size) =
     Rect(center - Offset(size.width, size.height) * .5f, size)
 
+// Subtracting translated Float edges can turn 60 dp into 59.999992 dp.
+// At 420 dpi that rounds to 157 px instead of 158 px. Drop the noise only
+// when drawing buttons, so moving a button cannot change its pixel size.
+internal fun Rect.buttonSize(): Size {
+    fun stable(dp: Float) = round(dp * 1000f) / 1000f
+    return Size(stable(width), stable(height))
+}
+
 private fun ButtonPlacement.separate(game: Rect): ControlBoxes = buildMap {
     put(Screen, game)
     put(DPad, boxes.getValue(TouchGroup.DPad))
@@ -56,8 +64,9 @@ internal class LayoutCanvas(
     private val legacy = if (style.size == 100 && style.height == 0 && !style.mirror) base
         else TouchBoard(width, height, aspect, style)
     val statusWidth = minOf(legacy.game.left, base.game.left)
-    val menu = if (wide) centered(Offset(statusWidth / 2, 24f), Size(48f, 48f))
-        else Rect(width - 56f, 2f, width - 8f, 50f)
+    private val toolSize = Size(TOOL_SIZE_DP, TOOL_SIZE_DP)
+    val menu = if (wide) centered(Offset(statusWidth / 2, TOOL_SIZE_DP / 2), toolSize)
+        else Rect(Offset(width - 8f - TOOL_SIZE_DP, 2f), toolSize)
     private val defaults = base.defaults.separate(base.game) + (Pause to menu)
     private val dock = defaults.getValue(FastForward)
     private val automatic by lazy { fromBoard(base, TouchStyle()) }
@@ -78,7 +87,7 @@ internal class LayoutCanvas(
     }
 
     private fun baseSize(key: Control) = when {
-        key.shortcut || key == Slow -> dock.size
+        key.roundTool -> toolSize
         key.turbo -> defaults.getValue(A).size
         else -> defaults.getValue(key.duplicate ?: key).size
     }

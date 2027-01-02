@@ -169,7 +169,8 @@ to move it one step.
 Tap **+** to add a button. To remove one, select it and tap the trash
 icon. You can add it back later. Pause stays available in every layout.
 For a second A, B, Start or Select, select the original and tap **⋮ → Duplicate**.
-At 100% size, each round shortcut has the same 48 dp touch area as Fast-forward.
+At 100% size, round shortcuts have a 34 dp circle and a 48 dp touch area.
+Their icons use the same scale in the layout editor and during play.
 
 - **Turbo A** and **Turbo B** repeat their input 2–15 times per second of
   game time. Select the button and tap **Turbo** to choose the rate and

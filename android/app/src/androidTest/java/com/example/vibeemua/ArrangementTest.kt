@@ -52,6 +52,17 @@ class ArrangementTest {
         assertEquals(a.height, b.height, 2f)
     }
 
+    @Test fun restartMatchesFastForwardInTheEditorAndDuringPlay() {
+        enter()
+        add(Restart)
+        ui.onNodeWithContentDescription("Size").assert(hasStateDescription("100%"))
+        assertEquals(position(FastForward).size, position(Restart).size)
+        tool("Test layout")
+        val fast = ui.onNodeWithContentDescription(FastForward.label).fetchSemanticsNode()
+        val restart = ui.onNodeWithContentDescription(Restart.label).fetchSemanticsNode()
+        assertEquals(fast.size, restart.size)
+    }
+
     @Test fun moveResizeTryAndApplyFastForward() {
         enter()
         val original = position(FastForward)

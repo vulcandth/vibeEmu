@@ -23,8 +23,10 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.*
 import com.example.vibeemua.ui.theme.*
 
-internal fun Modifier.atBounds(box: Rect) =
-    absoluteOffset(box.left.dp, box.top.dp).size(box.width.dp, box.height.dp)
+internal fun Modifier.atBounds(box: Rect, control: Control? = null): Modifier {
+    val size = if (control == null || control == Control.Screen) box.size else box.buttonSize()
+    return absoluteOffset(box.left.dp, box.top.dp).size(size.width.dp, size.height.dp)
+}
 
 @Composable
 internal fun PlayerLayout(
@@ -142,18 +144,8 @@ private fun SpeedLabel(speed: Int, modifier: Modifier = Modifier) {
 
 @Composable
 internal fun PauseButton(onPause: () -> Unit, modifier: Modifier = Modifier) {
-    Box(modifier.size(48.dp).clip(CircleShape).clickable(role = Role.Button, onClick = onPause)
-        .semantics { contentDescription = "Menu" }, contentAlignment = Alignment.Center) { PauseGlyph() }
-}
-
-@Composable
-internal fun PauseGlyph() {
-    RoundControlFace(false) {
-        val unit = size.width / 34
-        for (x in listOf(11.5f, 19f)) {
-            drawRoundRect(Paper, Offset(x * unit, 10 * unit), Size(3.5f * unit, 14 * unit), CornerRadius(unit))
-        }
-    }
+    ControlArt(Control.Pause, false, modifier.size(TOOL_SIZE_DP.dp).clip(CircleShape)
+        .clickable(role = Role.Button, onClick = onPause).semantics { contentDescription = "Menu" })
 }
 
 @Composable
@@ -161,9 +153,10 @@ internal fun SpeedButton(active: Boolean, change: (Boolean) -> Unit, modifier: M
                          slowMotion: Boolean = false) {
     val current by rememberUpdatedState(active)
     val update by rememberUpdatedState(change)
-    Box(modifier.size(48.dp).clip(CircleShape).semantics {
+    val key = if (slowMotion) Control.Slow else Control.FastForward
+    ControlArt(key, active, modifier.size(TOOL_SIZE_DP.dp).clip(CircleShape).semantics {
         role = Role.Switch
-        contentDescription = if (slowMotion) Control.Slow.label else Control.FastForward.label
+        contentDescription = key.label
         stateDescription = if (active) "On" else "Off"
         if (enabled) onClick { change(!active); true } else disabled()
     }.onKeyEvent { event ->
@@ -189,26 +182,7 @@ internal fun SpeedButton(active: Boolean, change: (Boolean) -> Unit, modifier: M
                 }
             } finally { update(next) }
         }
-    }, contentAlignment = Alignment.Center) {
-        SpeedGlyph(active, slowMotion)
-    }
-}
-
-@Composable
-internal fun SpeedGlyph(active: Boolean, slowMotion: Boolean = false) {
-    RoundControlFace(active) {
-        val u = size.width / 34
-        val ink = if (active) Bezel else Paper
-        if (slowMotion) for (x in listOf(8f, 12f)) {
-            drawRoundRect(ink, Offset(x * u, 10.5f * u), Size(2f * u, 13f * u), CornerRadius(u))
-        }
-        for (x in if (slowMotion) listOf(17f) else listOf(8f, 17f)) drawPath(Path().apply {
-            moveTo(x * u, 10.5f * u)
-            lineTo((x + 9) * u, 17 * u)
-            lineTo(x * u, 23.5f * u)
-            close()
-        }, ink)
-    }
+    })
 }
 
 @Composable

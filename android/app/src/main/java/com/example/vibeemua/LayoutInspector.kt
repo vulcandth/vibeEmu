@@ -26,7 +26,8 @@ internal fun AddButtonDialog(available: List<Control>, close: () -> Unit, add: (
                 for (key in available) {
                     Row(Modifier.fillMaxWidth().clip(itemShape).clickable { add(key) }.heightIn(min = 52.dp),
                         verticalAlignment = Alignment.CenterVertically) {
-                        ControlArt(key, false, Modifier.size(52.dp, if (key.menu) 32.dp else 52.dp)
+                        val side = TOOL_SIZE_DP.dp
+                        ControlArt(key, false, Modifier.size(side, if (key.menu) 32.dp else side)
                             .clearAndSetSemantics {})
                         Text(key.label, Modifier.weight(1f).padding(horizontal = 12.dp), color = Paper,
                             style = MaterialTheme.typography.bodyLarge)

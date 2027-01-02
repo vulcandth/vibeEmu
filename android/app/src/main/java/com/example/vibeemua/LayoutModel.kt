@@ -3,6 +3,9 @@ package com.example.vibeemua
 import androidx.compose.ui.geometry.Offset
 import org.json.JSONObject
 
+/** Side of a round shortcut's touch target at 100%, including the header controls. */
+internal const val TOOL_SIZE_DP = 48f
+
 /** Stable keys are independent of labels and order. An extra key may share a
  * Game Boy input with another key, but has its own touch and layout state. */
 enum class Control(val id: String, val label: String, val action: InputAction? = null) {
@@ -32,6 +35,7 @@ enum class Control(val id: String, val label: String, val action: InputAction? =
     internal val menu get() = action == InputAction.Start || action == InputAction.Select
     internal val quick get() = this == QuickSave || this == QuickLoad
     internal val shortcut get() = quick || this == Screenshot || this == Restart || this == Mute
+    internal val roundTool get() = shortcut || this == Pause || this == FastForward || this == Slow
     internal val required get() = this == Screen || this == Pause
     internal val duplicate get() = when (this) {
         ExtraA -> A

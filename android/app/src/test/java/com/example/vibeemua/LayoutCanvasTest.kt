@@ -114,7 +114,7 @@ class LayoutCanvasTest {
 
     @Test fun roundToolsHaveTheSameTargetsAtAnyChosenScale() {
         for (canvas in listOf(phone, LayoutCanvas(896f, 448f, aspect, TouchStyle()))) {
-            val tools = Control.entries.filter { it.shortcut || it == Slow || it == FastForward || it == Pause }
+            val tools = Control.entries.filter { it.roundTool }
             for (key in tools) for (scale in listOf(100f, 125f, 150f)) {
                 val spec = ControlSpec(Offset(.72f, .75f), scale)
                 val layout = PadLayout(mapOf(Screen to ControlSpec(Offset(.4f, .35f), 32f), key to spec))
@@ -125,6 +125,44 @@ class LayoutCanvasTest {
                 near(Offset(canvas.width * spec.center.x, canvas.height * spec.center.y), box.center)
                 assertEquals(spec, scene.layout.parts[key])
                 check(canvas, scene)
+            }
+        }
+    }
+
+    @Test fun halfPixelSizesRoundTheSameWayAtDifferentPositions() {
+        val density = 420f / 160
+        val canvas = LayoutCanvas(2400 / density, 1080 / density, aspect, TouchStyle())
+        val layout = PadLayout(mapOf(
+            Screen to ControlSpec(Offset(.5f, .82f), 20f),
+            FastForward to ControlSpec(Offset(.125f, 1f / 6), 125f),
+            Restart to ControlSpec(Offset(.375f, 1f / 6), 125f),
+        ))
+        val scene = canvas.resolve(layout)
+        for (key in listOf(FastForward, Restart)) {
+            val size = scene.boxes.getValue(key).buttonSize()
+            assertEquals(158, (size.width * density).roundToInt())
+            assertEquals(158, (size.height * density).roundToInt())
+        }
+    }
+
+    @Test fun eachExtraKeyMatchesItsOriginalInPortraitAndLandscape() {
+        for (canvas in listOf(phone, LayoutCanvas(896f, 448f, aspect, TouchStyle()))) {
+            for (key in listOf(A, B, Start, Select, ExtraA, ExtraB, ExtraStart, ExtraSelect, TurboA, TurboB, DPad)) {
+                val reference = when {
+                    key.turbo || key.face -> A
+                    key.menu -> Start
+                    else -> DPad
+                }
+                val base = canvas.resolve(null).boxes.getValue(reference).size
+                for (percent in listOf(100f, 125f, 150f)) {
+                    val parts = mapOf(
+                        Screen to ControlSpec(Offset(.5f, .2f), 20f),
+                        key to ControlSpec(Offset(.5f, .7f), percent),
+                    )
+                    val box = canvas.resolve(PadLayout(parts)).boxes.getValue(key)
+                    assertEquals(key.label, base.width * percent / 100, box.width, .01f)
+                    assertEquals(key.label, base.height * percent / 100, box.height, .01f)
+                }
             }
         }
     }

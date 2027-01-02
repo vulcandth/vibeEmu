@@ -3,8 +3,6 @@ package com.example.vibeemua
 import android.view.HapticFeedbackConstants
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.layout.*
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.*
@@ -138,43 +136,30 @@ internal fun TouchDPad(
 @Composable
 internal fun ControlArt(key: Control, held: Boolean, modifier: Modifier = Modifier, mask: Int = 0,
                         soundEnabled: Boolean = true) {
-    BoxWithConstraints(modifier, contentAlignment = Alignment.Center) {
-        when {
-            key == Control.DPad -> Canvas(Modifier.fillMaxSize()) { drawCross(mask) }
-            key == Control.Pause -> PauseGlyph()
-            key == Control.FastForward || key == Control.Slow -> SpeedGlyph(held, key == Control.Slow)
-            key.quick -> RoundControlFace(held) { drawQuick(key == Control.QuickSave, held) }
-            key.shortcut -> {
-                RoundControlFace(held)
-                val icon = when (key) {
-                    Control.Mute -> if (soundEnabled) PlayerIcons.Sound else PlayerIcons.Muted
-                    Control.Restart -> Icons.Default.Refresh
-                    else -> PlayerIcons.Screenshot
-                }
-                Icon(icon, null, Modifier.fillMaxSize(.45f), tint = if (held) Bezel else Paper)
+    when {
+        key.roundTool -> RoundTool(key, held, soundEnabled, modifier)
+        key == Control.DPad -> Canvas(modifier.fillMaxSize()) { drawCross(mask) }
+        else -> BoxWithConstraints(modifier, contentAlignment = Alignment.Center) {
+            Canvas(Modifier.fillMaxSize()) {
+                if (key.menu) drawMenuKey(held) else drawFace(key, held)
             }
-            else -> {
-                Canvas(Modifier.fillMaxSize()) {
-                    if (key.menu) drawMenuKey(held) else drawFace(key, held)
-                }
-                val unit = if (key.menu) maxHeight else maxWidth / ActionPair.buttonSize.width
-                val travel = if (held) unit * (if (key.menu) .04f else .018f) else 0.dp
-                val textSize = with(LocalDensity.current) {
-                    when {
-                        key.menu -> minOf(14.dp, maxWidth * .18f, maxHeight * .31f)
-                        key.turbo -> unit * .117f
-                        else -> unit * .146f
-                    }.toSp()
-                }
-                val letter = key.action!!.label
-                Text(if (key.turbo) "$letter»" else letter, Modifier.absoluteOffset(y = travel - unit * .016f),
-                    color = when {
-                        key.menu -> Color(0xFFE9F0FF)
-                        key.turbo -> Color(0xFF003442)
-                        else -> Color(0xFF4B112B)
-                    }, fontSize = textSize, lineHeight = textSize * 1.12f,
-                    letterSpacing = 0.sp, fontWeight = FontWeight.Bold, maxLines = 1)
+            val unit = if (key.menu) maxHeight else maxWidth / ActionPair.buttonSize.width
+            val travel = if (held) unit * (if (key.menu) .04f else .018f) else 0.dp
+            val textSize = with(LocalDensity.current) {
+                when {
+                    key.menu -> minOf(14.dp, maxWidth * .18f, maxHeight * .31f)
+                    key.turbo -> unit * .117f
+                    else -> unit * .146f
+                }.toSp()
             }
+            val letter = key.action!!.label
+            Text(if (key.turbo) "$letter»" else letter, Modifier.absoluteOffset(y = travel - unit * .016f),
+                color = when {
+                    key.menu -> Color(0xFFE9F0FF)
+                    key.turbo -> Color(0xFF003442)
+                    else -> Color(0xFF4B112B)
+                }, fontSize = textSize, lineHeight = textSize * 1.12f,
+                letterSpacing = 0.sp, fontWeight = FontWeight.Bold, maxLines = 1)
         }
     }
 }
@@ -284,29 +269,26 @@ private fun DrawScope.drawMenuKey(down: Boolean) {
         front, Size(w - 2 * inset, h - 2 * inset), CornerRadius(h))
 }
 
-/** All round tools have a 34 dp face in a 48 dp target at 100%. */
+/** Keep the circle and the visible icon proportional to the same target in play and in the editor. */
 @Composable
-internal fun RoundControlFace(pressed: Boolean, glyph: DrawScope.() -> Unit = {}) {
-    Canvas(Modifier.fillMaxSize(34f / 48f)) {
-        drawCircle(if (pressed) Sky else Color(0xFF2B3852))
-        glyph()
+private fun RoundTool(key: Control, pressed: Boolean, soundEnabled: Boolean, modifier: Modifier) {
+    val glyph = when (key) {
+        Control.Pause -> PlayerIcons.Pause
+        Control.FastForward -> PlayerIcons.FastForward
+        Control.Slow -> PlayerIcons.Slow
+        Control.QuickSave -> PlayerIcons.QuickSave
+        Control.QuickLoad -> PlayerIcons.QuickLoad
+        Control.Mute -> if (soundEnabled) PlayerIcons.Sound else PlayerIcons.Muted
+        Control.Restart -> PlayerIcons.Restart
+        Control.Screenshot -> PlayerIcons.Screenshot
+        else -> error("Missing icon for $key")
     }
-}
-
-private fun DrawScope.drawQuick(save: Boolean, pressed: Boolean) {
-    val u = size.minDimension / 34
-    val arrow = Path().apply {
-        moveTo(7 * u, 20 * u)
-        lineTo(7 * u, 26 * u)
-        lineTo(27 * u, 26 * u)
-        lineTo(27 * u, 20 * u)
-        moveTo(17 * u, 6 * u)
-        lineTo(17 * u, 20 * u)
-        val y = if (save) 20f else 6f
-        val end = if (save) 14f else 12f
-        moveTo(11 * u, end * u)
-        lineTo(17 * u, y * u)
-        lineTo(23 * u, end * u)
+    Box(modifier, contentAlignment = Alignment.Center) {
+        Canvas(Modifier.fillMaxSize(34f / TOOL_SIZE_DP)) {
+            drawCircle(if (pressed) Sky else Color(0xFF2B3852))
+        }
+        // The artwork spans 20 of 24 viewport units, giving it an 18 dp extent at 100%.
+        Icon(glyph, null, Modifier.fillMaxSize(18f / TOOL_SIZE_DP * 24f / 20f),
+            tint = if (pressed) Bezel else Paper)
     }
-    drawPath(arrow, if (pressed) recess else Color.White, style = Stroke(2.3f * u))
 }

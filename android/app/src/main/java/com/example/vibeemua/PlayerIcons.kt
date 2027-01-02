@@ -9,13 +9,70 @@ import androidx.compose.ui.graphics.vector.PathBuilder
 import androidx.compose.ui.graphics.vector.path
 import androidx.compose.ui.unit.dp
 
-/** Original 24 dp line drawings for categories missing from Material Icons Core. */
+/** Original 24 dp icons. The touch controls occupy 20 units on their longest axis. */
 internal object PlayerIcons {
-    private fun lineIcon(name: String, draw: PathBuilder.() -> Unit) =
+    private fun lineIcon(name: String, width: Float = 1.95f, draw: PathBuilder.() -> Unit) =
         ImageVector.Builder(name, 24.dp, 24.dp, 24f, 24f).apply {
-            path(stroke = SolidColor(Color.Black), strokeLineWidth = 1.95f,
+            path(stroke = SolidColor(Color.Black), strokeLineWidth = width,
                 strokeLineCap = StrokeCap.Round, strokeLineJoin = StrokeJoin.Round, pathBuilder = draw)
         }.build()
+
+    val Pause = lineIcon("Pause", width = 4f) {
+        for (x in listOf(8f, 16f)) {
+            moveTo(x, 4f)
+            lineTo(x, 20f)
+        }
+    }
+
+    private fun speedIcon(name: String, slow: Boolean) =
+        ImageVector.Builder(name, 24.dp, 24.dp, 24f, 24f).apply {
+            path(fill = SolidColor(Color.Black)) {
+                if (slow) for (x in listOf(2f, 7f)) {
+                    moveTo(x, 5f)
+                    lineTo(x + 2f, 5f)
+                    lineTo(x + 2f, 19f)
+                    lineTo(x, 19f)
+                    close()
+                }
+                for (x in if (slow) listOf(12f) else listOf(2f, 12f)) {
+                    moveTo(x, 5f)
+                    lineTo(x + 10f, 12f)
+                    lineTo(x, 19f)
+                    close()
+                }
+            }
+        }.build()
+
+    val FastForward = speedIcon("Fast-forward", slow = false)
+    val Slow = speedIcon("Slow down", slow = true)
+
+    private fun stateIcon(name: String, save: Boolean) = lineIcon(name) {
+        moveTo(3f, 16f)
+        lineTo(3f, 21f)
+        lineTo(21f, 21f)
+        lineTo(21f, 16f)
+        moveTo(12f, 3f)
+        lineTo(12f, 16f)
+        val tip = if (save) 16f else 3f
+        val end = if (save) 10.5f else 8.5f
+        moveTo(6.5f, end)
+        lineTo(12f, tip)
+        lineTo(17.5f, end)
+    }
+
+    val QuickSave = stateIcon("Quick save", save = true)
+    val QuickLoad = stateIcon("Quick load", save = false)
+
+    val Restart = lineIcon("Restart") {
+        moveTo(21f, 13f)
+        curveTo(20.5f, 17.5f, 16.7f, 21f, 12f, 21f)
+        curveTo(7f, 21f, 3f, 17f, 3f, 12f)
+        curveTo(3f, 7f, 7f, 3f, 12f, 3f)
+        curveTo(16f, 3f, 18.5f, 5f, 21f, 9f)
+        moveTo(21f, 3f)
+        lineTo(21f, 9f)
+        lineTo(15f, 9f)
+    }
 
     val Undo = lineIcon("Undo") {
         moveTo(9f, 5f)

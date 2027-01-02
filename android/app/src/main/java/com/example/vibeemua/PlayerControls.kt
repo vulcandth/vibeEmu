@@ -36,7 +36,7 @@ internal fun TouchInput.Buttons(
     Keys("touch-start-select", menu, scene.layout, enabled, style.haptics)
     for ((key, box) in scene.boxes) {
         val spec = scene.layout.parts.getValue(key)
-        val at = Modifier.atBounds(box).alpha(spec.opacity / 100f)
+        val at = Modifier.atBounds(box, key).alpha(spec.opacity / 100f)
         when {
             key == Control.DPad -> TouchDPad(style, directions, { directions = it }, at, enabled)
             key == Control.Pause -> PauseButton(onPause, at)
@@ -77,7 +77,7 @@ private fun TouchInput.Keys(tag: String, boxes: ControlBoxes, layout: PadLayout,
         for ((key, box) in boxes) key(key) {
             val action = key.action!!
             val down = mask and action.mask != 0
-            ControlArt(key, down, Modifier.atBounds(box.translate(-area.topLeft))
+            ControlArt(key, down, Modifier.atBounds(box.translate(-area.topLeft), key)
                 .alpha(layout.parts.getValue(key).opacity / 100f)
                 .semantics(mergeDescendants = true) {
                     role = Role.Button

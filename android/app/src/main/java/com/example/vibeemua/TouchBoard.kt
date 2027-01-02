@@ -68,18 +68,18 @@ internal class TouchBoard(
             val h = w / aspect
             val area = (width - w) / 2
             game = rect(area, (height - h) / 2, w, h)
-            val available = (height - 100f).coerceAtLeast(1f)
+            val available = (height - TOOL_SIZE_DP - 52f).coerceAtLeast(1f)
             val size = minOf(214f * scale, available, (area - 10f).coerceAtLeast(20f), area * (.86f * scale))
             val inset = minOf((area - size) / 2, 45f)
-            val y = 48f + (available - size) * (.5f - position * .5f)
+            val y = TOOL_SIZE_DP + (available - size) * (.5f - position * .5f)
             val menuWidth = minOf(area, 202f)
             left = rect(inset, y, size)
             right = rect(width - inset - size, y, size)
             menu = rect(width - (area + menuWidth) / 2, height - 51f, menuWidth, 50f)
-            boost = rect(width - (area + 48f) / 2, 0f, 48f)
+            boost = rect(width - (area + TOOL_SIZE_DP) / 2, 0f, TOOL_SIZE_DP)
             // Reserve the menu above the left pad and the speed/unlock banner below it.
             controlsTop = 0f
-            regions = listOf(Rect(0f, 48f, area, height - 52f), Rect(game.right, 0f, width, height))
+            regions = listOf(Rect(0f, TOOL_SIZE_DP, area, height - 52f), Rect(game.right, 0f, width, height))
             speaker = false
         } else {
             val usable = (height - 52f).coerceAtLeast(1f)
@@ -97,7 +97,7 @@ internal class TouchBoard(
             left = rect(margin, y, size)
             right = rect(width - margin - size, y, size)
             menu = rect((width - menuWidth) / 2, y + size + slack * .07f, menuWidth, strip)
-            boost = rect(width - 104f, 2f, 48f)
+            boost = rect(width - 8f - 2 * TOOL_SIZE_DP, 2f, TOOL_SIZE_DP)
             controlsTop = game.bottom
             regions = listOf(Rect(0f, controlsTop, width, height))
             speaker = slack > 132f && width >= 300f
