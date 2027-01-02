@@ -150,7 +150,8 @@ impl VibeEmuApp {
     }
 
     pub(super) fn start_state_operation(&mut self, request: Request) {
-        if self.serial_in_use()
+        if !crate::RA_RULES.allows_state(&request)
+            || self.serial_in_use()
             || self.states.pending.is_some()
             || self.loading.is_some()
             || self.current_rom_path.is_none()
@@ -281,7 +282,10 @@ impl StateUi {
         }
         ui.horizontal_wrapped(|ui| {
             if ui
-                .add_enabled(ready, egui::Button::new("Import and load…"))
+                .add_enabled(
+                    ready && !crate::RA_RULES.hardcore(),
+                    egui::Button::new("Import and load…"),
+                )
                 .clicked()
                 && let Some(path) = FileDialog::new()
                     .add_filter("vibeEmu state", &["vstate"])
@@ -373,7 +377,12 @@ impl SlotButtons {
                 };
                 let load = if recovery { "Undo load" } else { "Load" };
                 if ui
-                    .add_enabled(ready && row.available, button(load, self.load))
+                    .add_enabled(
+                        ready
+                            && row.available
+                            && crate::RA_RULES.allows_state(&Request::Load(row.slot)),
+                        button(load, self.load),
+                    )
                     .clicked()
                 {
                     request = Some(Request::Load(row.slot));

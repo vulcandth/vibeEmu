@@ -155,6 +155,9 @@ impl Choices {
     }
 
     pub(super) fn install(&self, gb: &mut GameBoy) {
+        if !crate::RA_RULES.allows(vibe_emu_frontend::Action::Develop) {
+            return;
+        }
         gb.set_exception_watchpoints(
             rules()
                 .filter(|(_, r)| self.0.contains(r.key))

@@ -19,11 +19,14 @@ internal data class Achievement(
     val unsupported: Boolean = false,
     val unsynced: Boolean = false,
     val badge: String = "",
+    val challenge: Boolean = false,
 )
+
+internal data class Leaderboard(val title: String, val description: String, val value: String)
 
 internal data class AchievementUnlock(val title: String, val points: Long, val badge: String)
 
-internal data class AchievementNotice(val message: String, val unlock: AchievementUnlock?) {
+internal data class AchievementNotice(val message: String, val unlock: AchievementUnlock?, val indicator: Boolean = false) {
     companion object {
         fun read(json: String?): AchievementNotice? {
             if (json == null) return null
@@ -31,7 +34,7 @@ internal data class AchievementNotice(val message: String, val unlock: Achieveme
                 val data = JSONObject(json)
                 AchievementNotice(data.getString("message"), data.optJSONObject("unlock")?.let {
                     AchievementUnlock(it.getString("title"), it.getLong("points"), it.optString("badge"))
-                })
+                }, data.optBoolean("indicator"))
             } catch (_: org.json.JSONException) { null }
         }
     }
@@ -45,6 +48,9 @@ internal data class AchievementProgress(
     val message: String = "",
     val disconnected: Boolean = false,
     val items: List<Achievement> = emptyList(),
+    val hardcore: Boolean = false,
+    val presence: String = "",
+    val leaderboards: List<Leaderboard> = emptyList(),
 ) {
     val pending get() = phase == AchievementPhase.SigningIn || phase == AchievementPhase.Loading
     val login get() = phase == AchievementPhase.SignedOut || phase == AchievementPhase.Failed || phase == AchievementPhase.Expired
@@ -68,8 +74,16 @@ internal data class AchievementProgress(
                         val a = items.getJSONObject(index)
                         Achievement(a.getLong("id"), a.getString("title"), a.getString("description"),
                             a.getLong("points"), a.getString("measured"), a.getBoolean("earned"),
-                            a.getBoolean("unsupported"), a.getBoolean("unsynced"), a.optString("badge"))
+                            a.getBoolean("unsupported"), a.getBoolean("unsynced"), a.optString("badge"),
+                            a.optBoolean("challenge"))
                     },
+                    data.optBoolean("hardcore"), data.optString("presence"),
+                    data.optJSONArray("leaderboards")?.let { boards ->
+                        List(boards.length()) { index ->
+                            val board = boards.getJSONObject(index)
+                            Leaderboard(board.getString("title"), board.getString("description"), board.getString("value"))
+                        }
+                    }.orEmpty(),
                 )
             } catch (_: org.json.JSONException) {
                 failed()
@@ -85,6 +99,7 @@ internal interface AchievementPort {
     fun resume(token: ByteArray): Boolean
     fun takeToken(): ByteArray?
     fun signOut()
+    fun idle() {}
     fun progress(): String?
     fun notice(): String?
 }
@@ -110,6 +125,8 @@ internal class AchievementSession(
     private var remainingMs = 0L
     private var readingNotice = false
     var unlock by mutableStateOf<AchievementUnlock?>(null)
+        private set
+    var indicator by mutableStateOf("")
         private set
 
     var hasAccount by mutableStateOf(persistent)
@@ -231,9 +248,11 @@ internal class AchievementSession(
                     return
                 }
             } else if (page != Destination.Play) {
-                // A pending sign-in can finish in a menu. Leave the native queue
-                // alone until a foreground player can actually show its banner.
-                return
+                // Service retries in foreground menus without consuming banners
+                // or copying the full list of achievements.
+                withContext(dispatcher) { game.idle() }
+                delay(1000)
+                continue
             } else if (!readingNotice) {
                 if (unlock == null) readNotice(game, notify)
                 val shown = unlock
@@ -264,7 +283,9 @@ internal class AchievementSession(
             withContext(NonCancellable) {
                 val notice = withContext(dispatcher) { AchievementNotice.read(game.notice()) }
                 if (connection === game && notice != null) {
-                    if (notice.unlock != null) {
+                    if (notice.indicator) {
+                        indicator = notice.message
+                    } else if (notice.unlock != null) {
                         remainingMs = 4000L
                         unlock = notice.unlock
                     } else {
@@ -298,6 +319,7 @@ internal class AchievementSession(
     fun detach() {
         remainingMs = 0L
         unlock = null
+        indicator = ""
         start?.cancel()
         start = null
         polling = false

@@ -311,13 +311,13 @@ impl VibeEmuApp {
 
     pub(super) fn target_speed(&self) -> Speed {
         let prefs = &self.ui_config.preferences;
-        if !self.fast_forward {
+        RA_RULES.speed(if !self.fast_forward {
             Speed::Percent(prefs.speed_percent)
         } else if prefs.fast_forward_unlimited {
             Speed::Unlimited
         } else {
             Speed::Percent(prefs.fast_forward_percent)
-        }
+        })
     }
 
     pub(super) fn speed_muted(&self) -> bool {

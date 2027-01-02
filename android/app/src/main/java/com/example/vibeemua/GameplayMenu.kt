@@ -21,12 +21,12 @@ import kotlinx.coroutines.withContext
 private val EmulatorViewModel.quickSlot get() = states.rows.firstOrNull { it.id == 11 }
 internal val EmulatorViewModel.canQuickSave get() = statesAllowed && !busy && !states.busy &&
     states.confirmation == null && states.document == null && quickSlot != null
-internal val EmulatorViewModel.canQuickLoad get() = canQuickSave && quickSlot?.available == true
+internal val EmulatorViewModel.canQuickLoad get() = !states.hardcore && canQuickSave && quickSlot?.available == true
 
 /** In-game shortcuts use the pause menu's overwrite and restore confirmation. */
 internal fun EmulatorViewModel.requestQuick(key: Control) {
     val slot = quickSlot ?: return
-    if (!key.quick || !canQuickSave || key == Control.QuickLoad && !slot.available) return
+    if (!key.quick || !canQuickSave || key == Control.QuickLoad && !canQuickLoad) return
     if (page != Destination.Play && page != Destination.Pause) return
     page = Destination.Pause
     if (key == Control.QuickSave) states.request(1, slot, quick = true) else states.request(2, slot)
@@ -45,7 +45,7 @@ internal fun PauseScreen(vm: EmulatorViewModel, game: GameInstance, resume: () -
         game.nickname, resume, vm::showSettings, restart,
         vm::returnToLibrary, { vm.page = Destination.About },
         onStates = { vm.page = Destination.States },
-        onCheats = { vm.page = Destination.Cheats },
+        onCheats = if (states.hardcore) null else ({ vm.page = Destination.Cheats }),
         activeCheats = vm.cheats.activeCount,
         onQuickSave = { vm.requestQuick(Control.QuickSave) },
         onQuickLoad = { vm.requestQuick(Control.QuickLoad) },
@@ -79,7 +79,7 @@ internal fun GameplayMenu(
     onInstances: () -> Unit,
     onAbout: () -> Unit,
     onStates: () -> Unit = {},
-    onCheats: () -> Unit = {},
+    onCheats: (() -> Unit)? = {},
     activeCheats: Int = 0,
     onQuickSave: () -> Unit = {},
     onQuickLoad: () -> Unit = {},
@@ -136,7 +136,7 @@ internal fun GameplayMenu(
                 if (cable.active) ItemRow(cable.stopLabel, icon = PlayerIcons.Cable,
                     enabled = enabled, action = disconnect)
                 if (statesEnabled) ItemRow("Save states", icon = Icons.AutoMirrored.Filled.List, enabled = enabled, action = onStates)
-                ItemRow("Cheats", icon = PlayerIcons.Cheats, enabled = enabled, action = onCheats) {
+                if (onCheats != null) ItemRow("Cheats", icon = PlayerIcons.Cheats, enabled = enabled, action = onCheats) {
                     if (activeCheats > 0) Text("$activeCheats active", color = MaterialTheme.colorScheme.primary)
                 }
                 ItemRow("Achievements", icon = PlayerIcons.Trophy, enabled = enabled, action = achievements)

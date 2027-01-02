@@ -71,6 +71,7 @@ class SaveStateSession(private val emulator: Emulator, private val dispatcher: C
     var completedQuickSave by mutableIntStateOf(0); private set
     private var root: File? = null
     var instanceId by mutableStateOf<String?>(null); private set
+    var hardcore by mutableStateOf(false); private set
     private var generation = 0L
 
     // Change ownership on the same worker as the native handle, before
@@ -78,6 +79,7 @@ class SaveStateSession(private val emulator: Emulator, private val dispatcher: C
     private var running: LastSession? = null
 
     fun bind(id: String, directory: File) {
+        hardcore = emulator.hardcore()
         if (instanceId == id && root == directory) return
         check(!busy && document == null)
         generation++
@@ -104,14 +106,17 @@ class SaveStateSession(private val emulator: Emulator, private val dispatcher: C
                     // When switching games the previous session has already been written.
                     if (running?.id == instance.id) check(emulator.saveRam()) { SAVE_FAILED }
                     val repository = GameInstancesRepository(app)
-                    check(candidate.loadRomFromFile(repository.romFile(instance.id).absolutePath,
-                        options.emulationMode, settings.readBootRoms(options), options.builtInBoot, options.revisions)) { "Could not open this game. Check the ROM, battery save and boot settings." }
                     val session = repository.lastSession(instance.id)
+                    val attempt = start != GameStart.Boot && options.saveSession && session.present
+                    // Choose the mode before attaching cheats or loading any state.
+                    // A restored machine stays in Casual even if sign-in happens later.
+                    check(candidate.loadRomFromFile(repository.romFile(instance.id).absolutePath,
+                        options.emulationMode, settings.readBootRoms(options), options.builtInBoot, options.revisions,
+                        restoring = attempt || start == GameStart.ChooseState)) { "Could not open this game. Check the ROM, battery save and boot settings." }
                     // When loading a manual slot from the library, the native
                     // Undo load slot should capture the last playable frame,
                     // not a freshly booted machine. Only the candidate changes
                     // until the player confirms a slot.
-                    val attempt = start != GameStart.Boot && options.saveSession && session.present
                     val failure = if (attempt) {
                         try { session.resume(candidate); null }
                         catch (e: Exception) { e.message ?: "This session is unavailable." }
@@ -170,6 +175,7 @@ class SaveStateSession(private val emulator: Emulator, private val dispatcher: C
                 }
                 generation++
                 instanceId = next.instance.id
+                hardcore = emulator.hardcore()
                 root = next.root
                 // The app owns these files. Reuse the validated rows and previews until
                 // an operation changes them, instead of blocking every trip to Pause.
@@ -226,6 +232,7 @@ class SaveStateSession(private val emulator: Emulator, private val dispatcher: C
         launched = null
         message = ""
         instanceId = null
+        hardcore = false
     }
 
     private companion object {
@@ -239,14 +246,14 @@ class SaveStateSession(private val emulator: Emulator, private val dispatcher: C
     fun refresh() = operate(0)
 
     fun request(operation: Int, slot: StateSlot, quick: Boolean = false) {
-        if (busy || document != null) return
+        if (busy || document != null || (hardcore && operation != 1)) return
         if (operation == 2 || slot.present) confirmation = StateConfirmation(operation, slot)
         else operate(operation, slot.id, quick)
     }
 
     fun operate(operation: Int, slot: Int = 11, quick: Boolean = false) {
         val directory = root ?: return
-        if (busy || document != null) return
+        if (busy || document != null || (hardcore && operation != 0 && operation != 1)) return
         busy = true
         confirmation = null
         scope.launch {
@@ -270,7 +277,7 @@ class SaveStateSession(private val emulator: Emulator, private val dispatcher: C
     }
 
     fun beginDocument(import: Boolean): Boolean {
-        if (busy || document != null || instanceId == null) return false
+        if (busy || document != null || instanceId == null || (import && hardcore)) return false
         document = StateDocument(instanceId!!, generation, import)
         return true
     }
@@ -283,6 +290,7 @@ class SaveStateSession(private val emulator: Emulator, private val dispatcher: C
     fun completeDocument(context: Context, uri: Uri?) {
         val ticket = document ?: return
         document = null
+        if (ticket.import && hardcore) return
         if (uri == null) { message = if (ticket.import) "Import canceled." else "Export canceled."; return }
         if (ticket.instanceId != instanceId || ticket.generation != generation) {
             message = "The game changed. Open the document again for this game."; return

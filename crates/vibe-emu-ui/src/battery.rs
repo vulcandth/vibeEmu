@@ -445,6 +445,10 @@ impl VibeEmuApp {
     }
 
     pub(super) fn battery_command(&mut self, action: Action) {
+        // Import swaps the live cartridge RAM. Export never touches it.
+        if crate::RA_RULES.hardcore() && action != Action::Export {
+            return;
+        }
         if !self.action_enabled(vibe_emu_frontend::Action::CloseRom) || self.problem.is_some() {
             return;
         }

@@ -25,6 +25,7 @@ internal fun TouchInput.Buttons(
     scene: LayoutScene, style: TouchStyle, enabled: Boolean, onPause: () -> Unit,
     boost: Boolean, onBoost: (Boolean) -> Unit, quickSave: Boolean, quickLoad: Boolean,
     soundEnabled: Boolean, onShortcut: (Control) -> Unit,
+    allowSlow: Boolean = true,
 ) {
     DisposableEffect(this, enabled, scene) { onDispose { release() } }
     val face = remember(scene) { scene.boxes.filterKeys { it.face } }
@@ -41,7 +42,7 @@ internal fun TouchInput.Buttons(
                 if (active) slow = false
                 onBoost(active)
             }, at, enabled)
-            key == Control.Slow -> SpeedButton(slow && !boost, { active ->
+            key == Control.Slow -> if (allowSlow) SpeedButton(slow && !boost, { active ->
                 if (active) onBoost(false)
                 slow = active
             }, at, enabled, slowMotion = true)

@@ -69,7 +69,7 @@ private fun SlotRow(session: SaveStateSession, row: StateSlot, locked: Boolean) 
             FlowRow(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.End)) {
                 if (row.id != 12) save()
                 FilledTonalButton({ session.request(2, row) }, Modifier.testTag("load-state-${row.id}"),
-                    enabled = !locked && row.available, shape = itemShape) {
+                    enabled = !session.hardcore && !locked && row.available, shape = itemShape) {
                     Text(if (row.id == 12) "Undo load" else "Load")
                 }
             }
@@ -106,7 +106,7 @@ internal fun SaveStatesScreen(session: SaveStateSession, game: String, onDismiss
             if (undo?.present == true) Panel { SlotRow(session, undo, locked) }
             SectionTitle("State files")
             Panel {
-                ItemRow("Import and load a state", enabled = !locked, action = { confirmImport = true })
+                ItemRow("Import and load a state", enabled = !session.hardcore && !locked, action = { confirmImport = true })
                 ItemRow("Export current state", enabled = !locked, action = {
                     if (session.beginDocument(false)) export(game.withExtension("vstate"))
                 })

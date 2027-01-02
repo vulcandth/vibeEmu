@@ -30,6 +30,7 @@ struct Changes {
     progress: Option<Snapshot>,
     token: Option<LoginToken>,
     notices: VecDeque<Notice>,
+    indicator: Option<Notice>,
 }
 
 pub(super) enum Request {
@@ -97,7 +98,8 @@ impl Worker {
         // also reports a failed login if the window closed during sign-in.
         let report = changed
             || (feed.visible.load(Ordering::Relaxed)
-                && (first.is_some() || self.refresh.is_none_or(|t| Instant::now() >= t)));
+                && (first.as_ref().is_some_and(|n| !n.indicator)
+                    || self.refresh.is_none_or(|t| Instant::now() >= t)));
         if !report && first.is_none() {
             return;
         }
@@ -116,6 +118,10 @@ impl Worker {
             .into_iter()
             .chain(std::iter::from_fn(|| self.session.take_notice()))
         {
+            if notice.indicator {
+                changes.indicator = Some(notice);
+                continue;
+            }
             if changes.notices.len() >= 16 {
                 changes.notices.pop_front();
             }
@@ -155,6 +161,8 @@ pub(super) struct Panel {
     filter: Filter,
     search: String,
     notice: Option<(Notice, Instant)>,
+    indicator: Option<Notice>,
+    show_boards: bool,
     badges: badges::Badges,
 }
 
@@ -287,6 +295,9 @@ impl Panel {
             }
             self.progress = progress;
         }
+        if let Some(indicator) = changes.indicator.take() {
+            self.indicator = (!indicator.message.is_empty()).then_some(indicator);
+        }
         if self.notice.is_none() {
             self.notice = changes
                 .notices
@@ -385,8 +396,13 @@ impl Panel {
                             .as_ref()
                             .map_or("RetroAchievements", LoginToken::username)
                     };
+                    let mode = if self.progress.hardcore {
+                        "Hardcore"
+                    } else {
+                        "Casual"
+                    };
                     ui.add(
-                        egui::Label::new(RichText::new(format!("{name} · Casual")).strong())
+                        egui::Label::new(RichText::new(format!("{name} · {mode}")).strong())
                             .truncate(),
                     )
                     .on_hover_text(name);
@@ -436,7 +452,11 @@ impl Panel {
             desktop::Icon::Trophy.show(ui);
             ui.strong("RetroAchievements");
             ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
-                ui.weak("Casual");
+                ui.weak(if RA_RULES.hardcore() {
+                    "Hardcore"
+                } else {
+                    "Casual"
+                });
             });
         });
         ui.add_space(5.0);
@@ -511,6 +531,30 @@ impl Panel {
             &snapshot.game,
             format!("https://retroachievements.org/game/{}", snapshot.game_id),
         );
+        if !snapshot.presence.is_empty() {
+            ui.add(egui::Label::new(&snapshot.presence).truncate());
+        }
+        if !snapshot.leaderboards.is_empty() {
+            ui.horizontal(|ui| {
+                ui.selectable_value(&mut self.show_boards, false, "Achievements");
+                ui.selectable_value(&mut self.show_boards, true, "Leaderboards");
+            });
+            if self.show_boards {
+                egui::ScrollArea::vertical()
+                    .id_salt(("leaderboards", snapshot.game_id))
+                    .show(ui, |ui| {
+                        for board in &snapshot.leaderboards {
+                            ui.separator();
+                            ui.strong(&board.title);
+                            ui.weak(&board.description);
+                            if !board.value.is_empty() {
+                                ui.monospace(&board.value);
+                            }
+                        }
+                    });
+                return;
+            }
+        }
         if items.is_empty() {
             if snapshot.message.is_empty() {
                 ui.weak("No achievements for this game.");
@@ -571,6 +615,8 @@ fn achievement_row(ui: &mut Ui, item: &Achievement, badges: &mut badges::Badges)
         ("Unlocked", desktop::TraceColor::Lime.ink(ui))
     } else if item.unsupported {
         ("Unsupported", ui.visuals().weak_text_color())
+    } else if item.challenge {
+        ("Challenge active", desktop::TraceColor::Lime.ink(ui))
     } else if item.measured.is_empty() {
         ("Locked", ui.visuals().weak_text_color())
     } else {
@@ -592,6 +638,9 @@ fn achievement_row(ui: &mut Ui, item: &Achievement, badges: &mut badges::Badges)
             ui.set_width(width);
             ui.weak(points);
             ui.colored_label(color, state);
+            if item.challenge && !item.measured.is_empty() {
+                ui.label(&item.measured);
+            }
         });
     });
 }
@@ -599,6 +648,39 @@ fn achievement_row(ui: &mut Ui, item: &Achievement, badges: &mut badges::Badges)
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn live_indicators_do_not_queue_or_displace_an_unlock() {
+        let feed = Arc::new(Feed::default());
+        let mut panel = Panel {
+            feed: Some(Arc::clone(&feed)),
+            ..Panel::default()
+        };
+        let ctx = egui::Context::default();
+        let tick = Instant::now();
+        let live = |message: &str| Notice {
+            message: message.into(),
+            indicator: true,
+            unlock: None,
+        };
+        feed.changes.lock().unwrap().indicator = Some(live("First · 2/5"));
+        panel.collect_changes(&ctx, tick);
+        assert!(panel.has_notice());
+        assert!(panel.notice.is_none());
+        feed.changes
+            .lock()
+            .unwrap()
+            .notices
+            .push_back(Notice::plain("Unlocked"));
+        feed.changes.lock().unwrap().indicator = Some(live("First · 4/5"));
+        panel.collect_changes(&ctx, tick);
+        assert_eq!(panel.notice.as_ref().unwrap().0.message, "Unlocked");
+        assert_eq!(panel.indicator.as_ref().unwrap().message, "First · 4/5");
+        feed.changes.lock().unwrap().indicator = Some(live(""));
+        panel.collect_changes(&ctx, tick);
+        assert!(panel.indicator.is_none());
+        assert!(panel.has_notice());
+    }
 
     #[test]
     fn pending_sign_in_cannot_inspect_a_replacement_rom() {

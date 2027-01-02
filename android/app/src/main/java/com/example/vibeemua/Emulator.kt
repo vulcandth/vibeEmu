@@ -72,7 +72,8 @@ class NativeBridge {
     external fun destroy(handle: Long)
     external fun discard(handle: Long)
     external fun loadRom(handle: Long, rom: ByteArray): Boolean
-    external fun loadRomFile(handle: Long, path: String): Boolean
+    external fun loadRomFile(handle: Long, path: String, restoring: Boolean): Boolean
+    external fun hardcore(handle: Long): Boolean
     external fun runFrame(
         handle: Long, buffer: IntArray, speed: Int = 100,
         audio: Int = FastForwardAudio.KeepPitch.nativeId, colors: Int = CgbColors.Unfiltered.nativeId,
@@ -112,6 +113,7 @@ class NativeBridge {
     external fun resumeAchievements(handle: Long, token: ByteArray): Boolean
     external fun takeAchievementToken(handle: Long): ByteArray?
     external fun signOutAchievements(handle: Long)
+    external fun idleAchievements(handle: Long)
     external fun achievements(handle: Long): String?
     external fun pollAchievementNotice(handle: Long): String?
     external fun achievementBadge(filename: String): IntArray?
@@ -175,6 +177,8 @@ class Emulator(private val native: NativeBridge = NativeBridge()) {
 
     fun isReady(): Boolean = handle != 0L && romLoaded
 
+    internal fun hardcore() = synchronized(nativeLock) { isReady() && native.hardcore(handle) }
+
     fun isPaused(): Boolean = paused || !foreground
 
     fun setForeground(foreground: Boolean) {
@@ -191,6 +195,7 @@ class Emulator(private val native: NativeBridge = NativeBridge()) {
         bootRoms: Map<BootRomMode, ByteArray>,
         builtInBoot: Boolean = false,
         revisions: HardwareRevisions = HardwareRevisions(),
+        restoring: Boolean = false,
         beforeSwap: () -> Unit = {},
     ): Boolean {
         synchronized(nativeLock) {
@@ -205,7 +210,7 @@ class Emulator(private val native: NativeBridge = NativeBridge()) {
                 for ((mode, bytes) in bootRoms) {
                     if (!native.setBootRom(candidate, mode.nativeId, bytes)) return false
                 }
-                if (!native.loadRomFile(candidate, path)) return false
+                if (!native.loadRomFile(candidate, path, restoring)) return false
                 val nextHost = native.sgbHost(candidate)
                 val nextTilt = if (native.usesTilt(candidate)) CartridgeTilt() else null
                 val nextDuration = 70_224_000_000_000L / native.clockHz(candidate)
@@ -370,6 +375,10 @@ class Emulator(private val native: NativeBridge = NativeBridge()) {
 
             override fun signOut() = synchronized(nativeLock) {
                 if (game == handle) native.signOutAchievements(game)
+            }
+
+            override fun idle() = synchronized(nativeLock) {
+                if (game == handle) native.idleAchievements(game)
             }
 
             override fun progress() = synchronized(nativeLock) {

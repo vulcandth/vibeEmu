@@ -169,7 +169,7 @@ impl EmulatorHandle {
             .resolve(model, self.bootroms[bootrom_index(model)].clone())
     }
 
-    fn load_cart(&mut self, cart: Cartridge) -> bool {
+    fn load_cart(&mut self, cart: Cartridge, restoring: bool) -> bool {
         let Ok(startup) = self
             .emulation_mode
             .start(Some(cart), self.revisions, |model, _| {
@@ -181,7 +181,7 @@ impl EmulatorHandle {
         self.disconnect_link();
         self.disable_printer();
         let port = self.gb.take_link();
-        self.achievements.sign_out();
+        self.achievements = vibe_emu_achievements::Session::for_launch(restoring);
         self.gb = startup.machine;
         self.cheats = Default::default();
         self.attach_audio();
@@ -192,10 +192,10 @@ impl EmulatorHandle {
     }
 
     fn load_rom(&mut self, rom: Vec<u8>) -> bool {
-        Cartridge::try_from_bytes(rom).is_ok_and(|cart| self.save() && self.load_cart(cart))
+        Cartridge::try_from_bytes(rom).is_ok_and(|cart| self.save() && self.load_cart(cart, false))
     }
 
-    fn load_rom_from_file(&mut self, path: PathBuf) -> bool {
+    fn load_rom_from_file(&mut self, path: PathBuf, restoring: bool) -> bool {
         // Flush before reading when reloading the same save path.
         if !self.save() {
             return false;
@@ -203,12 +203,17 @@ impl EmulatorHandle {
         let Ok(cart) = Cartridge::from_file(&path) else {
             return false;
         };
-        if !self.load_cart(cart) {
+        if !self.load_cart(cart, restoring) {
             return false;
         }
         // Each library entry owns a private copy of rom.gb and its own list.
         // Attach before the first instruction, including for a prepared resume.
-        if let Some(root) = path.parent() {
+        if self
+            .achievements
+            .rules()
+            .allows(vibe_emu_frontend::Action::Cheats)
+            && let Some(root) = path.parent()
+        {
             self.cheats =
                 vibe_emu_frontend::cheats::Session::open(&root.join("cheats"), &mut self.gb);
         }

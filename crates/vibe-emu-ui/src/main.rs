@@ -83,6 +83,9 @@ const GB_FPS: f64 = input_timing::frame_rate(4_194_304);
 const FRAME_TIME: Duration = Duration::from_nanos((1e9_f64 / GB_FPS) as u64);
 const INPUT_POLL_INTERVAL: Duration = Duration::from_millis(50);
 const APP_NAME: &str = "vibeEmu";
+// Desktop always opens a cartridge with a fresh machine. There is no
+// startup resume path. UI and worker apply the same immutable launch rules.
+const RA_RULES: vibe_emu_achievements::Rules = vibe_emu_achievements::Rules::for_launch(false);
 // The release workflows stamp the same version into the portable and installed builds.
 const APP_VERSION: &str = match vibe_emu_frontend::PACKAGED_VERSION {
     Some(version) => version,
@@ -479,6 +482,33 @@ enum EmuCommand {
     Shutdown,
 }
 
+impl EmuCommand {
+    // Keep all debug commands behind one worker-side gate, including
+    // commands sent by detached windows or pending when a game is opened.
+    // State requests receive a normal error reply from Session.
+    fn allowed(&self, rules: vibe_emu_achievements::Rules) -> bool {
+        match self {
+            Self::Run(..)
+            | Self::EndCapture
+            | Self::LiveEvents(_)
+            | Self::AudioMonitor(_)
+            | Self::Inspect { .. }
+            | Self::UpdateBreakpoints(_) => rules.allows(Action::Develop),
+            Self::Achievements(_)
+            | Self::FlushBattery(_)
+            | Self::State { .. }
+            | Self::SetPaused(_)
+            | Self::Suspend(_)
+            | Self::AudioOutput(_)
+            | Self::Reset { .. }
+            | Self::SetSpeed(_)
+            | Self::UpdateInput { .. }
+            | Self::UpdateSgbInput(_)
+            | Self::Shutdown => true,
+        }
+    }
+}
+
 use vibe_emu_core::debug::Register as RegisterId;
 
 struct EmuThreadChannels {
@@ -507,12 +537,13 @@ fn poll_frame_commands(
 
 fn run_emulator_thread(
     gb: Arc<Mutex<Box<GameBoy>>>,
-    mut speed: Speed,
+    speed: Speed,
     initial_paused: bool,
     channels: EmuThreadChannels,
     link_clock: LinkClock,
 ) {
     let EmuThreadChannels { rx, frames } = channels;
+    let mut speed = RA_RULES.speed(speed);
     let mut frame_buf = Vec::new();
     let mut achievements = achievements::Worker::default();
     let mut playback = None;
@@ -530,6 +561,9 @@ fn run_emulator_thread(
     'worker: loop {
         let mut inspector_changed = false;
         while let Some(cmd) = deferred_commands.pop_front().or_else(|| rx.try_recv().ok()) {
+            if !cmd.allowed(RA_RULES) {
+                continue;
+            }
             match cmd {
                 EmuCommand::Achievements(request) => {
                     if let Ok(gb) = gb.lock() {
@@ -607,7 +641,9 @@ fn run_emulator_thread(
                 } => {
                     let result = match gb.lock() {
                         Ok(mut gb) => {
-                            inspector_changed |= input_queue.apply_all(&mut gb);
+                            if RA_RULES.allows_state(&request) {
+                                inspector_changed |= input_queue.apply_all(&mut gb);
+                            }
                             let result = save_states::execute(
                                 &mut gb,
                                 achievements.state_session(),
@@ -648,7 +684,7 @@ fn run_emulator_thread(
                     }
                 }
                 EmuCommand::SetSpeed(s) => {
-                    speed = s;
+                    speed = RA_RULES.speed(s);
                     schedule = None;
                 }
                 EmuCommand::UpdateInput { state, at } => {
@@ -1416,8 +1452,10 @@ impl eframe::App for VibeEmuApp {
             self.current_rom_path.is_some() && self.loading.is_none(),
         );
         self.handle_close_request(ctx);
-        self.analysis.poll(ctx, &mut self.debugger_state);
-        self.refresh_inspectors(ctx);
+        if RA_RULES.allows(Action::Develop) {
+            self.analysis.poll(ctx, &mut self.debugger_state);
+            self.refresh_inspectors(ctx);
+        }
         let playing = !self.paused
             && !self.focus_paused
             && self.current_rom_path.is_some()
@@ -1468,7 +1506,8 @@ impl eframe::App for VibeEmuApp {
         self.draw_print_gallery(&ctx);
         self.achievements.show(&ctx, &self.emu_tx);
 
-        let play = self.ui_config.preferences.workspace == Workspace::Play;
+        let play = !RA_RULES.allows(Action::Develop)
+            || self.ui_config.preferences.workspace == Workspace::Play;
         let chrome = self.chrome();
         self.achievements.title_fallback(&ctx, chrome.status);
         if chrome.menu {
@@ -1501,16 +1540,16 @@ impl eframe::App for VibeEmuApp {
             });
 
         self.draw_drop_target(ui);
-        self.draw_detached_panels(&ctx);
-
-        if self.show_debugger {
-            self.draw_debugger_window(&ctx);
-            if self.develop_layout.pending_focus.is_some() {
-                self.apply_panel_window_changes(&ctx);
+        if RA_RULES.allows(Action::Develop) {
+            self.draw_detached_panels(&ctx);
+            if self.show_debugger {
+                self.draw_debugger_window(&ctx);
+                if self.develop_layout.pending_focus.is_some() {
+                    self.apply_panel_window_changes(&ctx);
+                }
             }
+            self.draw_value_editor(&ctx);
         }
-
-        self.draw_value_editor(&ctx);
         self.draw_problem(&ctx);
         if self.show_game_menu {
             self.game_menu(&ctx);
@@ -1526,8 +1565,10 @@ impl eframe::App for VibeEmuApp {
         self.updates.show(&ctx);
         self.draw_troubleshooting(&ctx);
         self.draw_document_window(&ctx);
-        self.analysis.sync_live(&self.emu_tx);
-        self.sound.sync_live(&self.emu_tx);
+        if RA_RULES.allows(Action::Develop) {
+            self.analysis.sync_live(&self.emu_tx);
+            self.sound.sync_live(&self.emu_tx);
+        }
         // A menu command may have started a save after logic ran.
         if !was_loading && self.loading.is_some() {
             ctx.request_repaint();
@@ -1581,7 +1622,8 @@ fn run_headless_frame(gb: &mut GameBoy) -> Result<(), &'static str> {
 
 fn main() {
     crash_report::install(&ui_config::default_ui_config_path());
-    let args = Args::parse();
+    let mut args = Args::parse();
+    args.debug &= RA_RULES.allows(Action::Develop);
     crash_report::set_rom(args.rom.as_deref());
     init_logging(&args);
 
@@ -1590,7 +1632,10 @@ fn main() {
 
     let ui_config_path = ui_config::default_ui_config_path();
     let mut ui_config = ui_config::load_from_file(&ui_config_path);
-    if args.debug && !headless {
+    if !RA_RULES.allows(Action::Develop) {
+        ui_config.preferences.workspace = Workspace::Play;
+        ui_config.preferences.speed_percent = ui_config.preferences.speed_percent.max(100);
+    } else if args.debug && !headless {
         ui_config.preferences.workspace = Workspace::Develop;
     }
     let mobile_config_path = args
@@ -1772,7 +1817,7 @@ fn main() {
     let frames = display::Frames::default();
     let worker_frames = frames.clone();
     let emu_gb = Arc::clone(&gb);
-    let speed = Speed::Percent(ui_config.preferences.speed_percent);
+    let speed = RA_RULES.speed(Speed::Percent(ui_config.preferences.speed_percent));
     let initial_paused = args.debug || rom_path.is_none() || initial_error.is_some();
     let emu_clock = link_clock.clone();
 

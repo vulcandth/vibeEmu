@@ -13,13 +13,17 @@ extern void vibe_ra_request(const void *, const char *, const char *,
 extern void vibe_ra_signed_in(const void *, const char *, const char *, const char *);
 extern void vibe_ra_event(const void *, int, const char *, uint32_t);
 extern void vibe_ra_unlocked(const void *, const char *, uint32_t, const char *);
+extern void vibe_ra_indicator(const void *, int, uint32_t, const char *, const char *);
+extern void vibe_ra_board(void *, const char *, const char *, const char *);
 extern void vibe_ra_item(void *, uint32_t, const char *, const char *, uint32_t,
-                         const char *, int, int, int, const char *);
+                         const char *, int, int, int, int, const char *);
 
 /* Matched by the signal handler in ffi.rs. Never forward arbitrary API errors,
  * which can contain request details, to a notification or log. */
 enum { LOGIN_REJECTED = 1, GAME, UNKNOWN_GAME, FAILED, DISCONNECTED = 6,
-       RECONNECTED, SERVER_ERROR, COMPLETE };
+       RECONNECTED, SERVER_ERROR, COMPLETE, BOARD_STARTED, BOARD_FAILED, BOARD_SUBMITTED,
+       BOARD_RANK };
+enum { CHALLENGE = 1, MEASURED, TRACKER };
 
 static rc_clock_t RC_CCONV millis(const rc_client_t *client) {
     return vibe_ra_millis(rc_client_get_userdata(client));
@@ -37,11 +41,47 @@ static void RC_CCONV request(const rc_api_request_t *request, rc_client_server_c
 
 static void RC_CCONV event_handler(const rc_client_event_t *event, rc_client_t *client) {
     const void *ctx = rc_client_get_userdata(client);
+    const rc_client_achievement_t *a = event->achievement;
+    const rc_client_leaderboard_tracker_t *tracker = event->leaderboard_tracker;
     switch (event->type) {
         case RC_CLIENT_EVENT_ACHIEVEMENT_TRIGGERED:
             if (event->achievement)
                 vibe_ra_unlocked(ctx, event->achievement->title, event->achievement->points,
                                  event->achievement->badge_url);
+            break;
+        case RC_CLIENT_EVENT_ACHIEVEMENT_CHALLENGE_INDICATOR_SHOW:
+        case RC_CLIENT_EVENT_ACHIEVEMENT_CHALLENGE_INDICATOR_HIDE:
+            if (a)
+                vibe_ra_indicator(ctx, CHALLENGE, a->id,
+                    event->type == RC_CLIENT_EVENT_ACHIEVEMENT_CHALLENGE_INDICATOR_SHOW ? a->title : NULL, NULL);
+            break;
+        case RC_CLIENT_EVENT_ACHIEVEMENT_PROGRESS_INDICATOR_SHOW:
+        case RC_CLIENT_EVENT_ACHIEVEMENT_PROGRESS_INDICATOR_UPDATE:
+            if (a)
+                vibe_ra_indicator(ctx, MEASURED, 0, a->title, a->measured_progress);
+            break;
+        case RC_CLIENT_EVENT_ACHIEVEMENT_PROGRESS_INDICATOR_HIDE:
+            vibe_ra_indicator(ctx, MEASURED, 0, NULL, NULL);
+            break;
+        case RC_CLIENT_EVENT_LEADERBOARD_TRACKER_SHOW:
+        case RC_CLIENT_EVENT_LEADERBOARD_TRACKER_UPDATE:
+        case RC_CLIENT_EVENT_LEADERBOARD_TRACKER_HIDE:
+            if (tracker)
+                vibe_ra_indicator(ctx, TRACKER, tracker->id,
+                    event->type == RC_CLIENT_EVENT_LEADERBOARD_TRACKER_HIDE ? NULL : tracker->display, NULL);
+            break;
+        case RC_CLIENT_EVENT_LEADERBOARD_STARTED:
+        case RC_CLIENT_EVENT_LEADERBOARD_FAILED:
+        case RC_CLIENT_EVENT_LEADERBOARD_SUBMITTED:
+            if (event->leaderboard)
+                vibe_ra_event(ctx, event->type == RC_CLIENT_EVENT_LEADERBOARD_STARTED ? BOARD_STARTED :
+                    event->type == RC_CLIENT_EVENT_LEADERBOARD_FAILED ? BOARD_FAILED : BOARD_SUBMITTED,
+                    event->leaderboard->title, 0);
+            break;
+        case RC_CLIENT_EVENT_LEADERBOARD_SCOREBOARD:
+            if (event->leaderboard_scoreboard)
+                vibe_ra_event(ctx, BOARD_RANK, event->leaderboard_scoreboard->submitted_score,
+                              event->leaderboard_scoreboard->new_rank);
             break;
         case RC_CLIENT_EVENT_DISCONNECTED:
             vibe_ra_event(ctx, DISCONNECTED, NULL, 0);
@@ -58,12 +98,12 @@ static void RC_CCONV event_handler(const rc_client_event_t *event, rc_client_t *
     }
 }
 
-rc_client_t *vibe_ra_create(void *ctx) {
+rc_client_t *vibe_ra_create(void *ctx, int hardcore) {
     rc_client_t *client = rc_client_create(read_memory, request);
     if (client) {
         rc_client_set_userdata(client, ctx);
         rc_client_set_get_time_millisecs_function(client, millis);
-        rc_client_set_hardcore_enabled(client, 0);
+        rc_client_set_hardcore_enabled(client, hardcore);
         rc_client_set_allow_background_memory_reads(client, 0);
         rc_client_set_event_handler(client, event_handler);
     }
@@ -135,9 +175,27 @@ int vibe_ra_list(rc_client_t *client, void *rows) {
                          a->state == RC_CLIENT_ACHIEVEMENT_STATE_UNLOCKED,
                          a->state == RC_CLIENT_ACHIEVEMENT_STATE_DISABLED,
                          a->bucket == RC_CLIENT_ACHIEVEMENT_BUCKET_UNSYNCED,
+                         a->bucket == RC_CLIENT_ACHIEVEMENT_BUCKET_ACTIVE_CHALLENGE,
                          a->state == RC_CLIENT_ACHIEVEMENT_STATE_UNLOCKED ? a->badge_url : a->badge_locked_url);
         }
     }
     rc_client_destroy_achievement_list(list);
     return 1;
+}
+
+void vibe_ra_leaderboards(rc_client_t *client, void *rows) {
+    rc_client_leaderboard_list_t *list = rc_client_create_leaderboard_list(
+        client, RC_CLIENT_LEADERBOARD_LIST_GROUPING_TRACKING);
+    uint32_t i, j;
+    if (!list)
+        return;
+    for (i = 0; i < list->num_buckets; ++i) {
+        const rc_client_leaderboard_bucket_t *bucket = &list->buckets[i];
+        for (j = 0; j < bucket->num_leaderboards; ++j) {
+            const rc_client_leaderboard_t *board = bucket->leaderboards[j];
+            vibe_ra_board(rows, board->title, board->description,
+                          board->state == RC_CLIENT_LEADERBOARD_STATE_TRACKING ? board->tracker_value : NULL);
+        }
+    }
+    rc_client_destroy_leaderboard_list(list);
 }

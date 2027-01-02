@@ -3,7 +3,7 @@
 //! owned byte buffers and a reply channel cross over to the HTTP worker.
 
 use super::{
-    Achievement, LoginToken, Unlock, badges,
+    Achievement, Indicator, Leaderboard, LoginToken, Rules, Unlock, badges,
     transport::{Body, ENDPOINT, Reply, Transport},
 };
 use std::{
@@ -24,6 +24,8 @@ pub(super) enum Event {
     Unknown,
     Failed(String),
     Earned(Unlock),
+    Indicator(Indicator, Option<String>),
+    Leaderboard(String),
     Disconnected,
     Reconnected,
     ServerError,
@@ -42,10 +44,17 @@ type Complete = unsafe extern "C" fn(*const Response, *mut c_void);
 type Handle = *mut c_void;
 
 unsafe extern "C" {
-    fn vibe_ra_create(ctx: *const c_void) -> Handle;
+    fn vibe_ra_create(ctx: *const c_void, hardcore: c_int) -> Handle;
     fn vibe_ra_login(client: Handle, user: *const c_char, secret: *const c_char, use_token: c_int);
     fn vibe_ra_load(client: Handle, rom: *const u8, size: usize);
     fn vibe_ra_list(client: Handle, rows: *mut c_void) -> c_int;
+    fn vibe_ra_leaderboards(client: Handle, rows: *mut c_void);
+    fn rc_client_has_rich_presence(client: Handle) -> c_int;
+    fn rc_client_get_rich_presence_message(
+        client: Handle,
+        buffer: *mut c_char,
+        size: usize,
+    ) -> usize;
     fn rc_client_get_user_agent_clause(client: Handle, buffer: *mut c_char, size: usize) -> usize;
     fn rc_client_do_frame(client: Handle);
     fn rc_client_idle(client: Handle);
@@ -103,20 +112,31 @@ pub(super) struct Client {
 unsafe impl Send for Client {}
 
 pub(super) fn user_agent() -> String {
+    user_agent_for(vibe_emu_frontend::PACKAGED_VERSION.unwrap_or(env!("CARGO_PKG_VERSION")))
+}
+
+pub(super) fn user_agent_for(version: &str) -> String {
+    // Connect accepts numeric versions only. Preview labels and build
+    // metadata belong in About, never in the version or OS field.
+    let version = version.split(['-', '+']).next().unwrap_or_default();
+    let version = if version
+        .split('.')
+        .all(|n| !n.is_empty() && n.bytes().all(|b| b.is_ascii_digit()))
+    {
+        version
+    } else {
+        env!("CARGO_PKG_VERSION")
+    };
     let mut bytes = [0; 80];
     // SAFETY: a null client selects the built-in version string. The
     // library writes at most the capacity and terminates the buffer.
     unsafe { rc_client_get_user_agent_clause(ptr::null_mut(), bytes.as_mut_ptr(), bytes.len()) };
     let clause = unsafe { text(bytes.as_ptr()) };
-    format!(
-        "vibeEmu/{} ({}) {clause}",
-        vibe_emu_frontend::PACKAGED_VERSION.unwrap_or(env!("CARGO_PKG_VERSION")),
-        std::env::consts::OS
-    )
+    format!("vibeEmu/{version} ({}) {clause}", std::env::consts::OS)
 }
 
 impl Client {
-    pub fn new(transport: Box<dyn Transport>) -> Option<Self> {
+    pub fn new(transport: Box<dyn Transport>, rules: Rules) -> Option<Self> {
         let context = Box::new(Context {
             started: std::time::Instant::now(),
             advance_ms: Cell::new(0),
@@ -127,7 +147,9 @@ impl Client {
             events: RefCell::default(),
         });
         // SAFETY: the context allocation is stable until after client destruction.
-        let handle = NonNull::new(unsafe { vibe_ra_create(ptr::from_ref(&*context).cast()) })?;
+        let handle = NonNull::new(unsafe {
+            vibe_ra_create(ptr::from_ref(&*context).cast(), rules.hardcore().into())
+        })?;
         Some(Self { handle, context })
     }
 
@@ -229,6 +251,29 @@ impl Client {
         let success =
             unsafe { vibe_ra_list(self.handle.as_ptr(), ptr::from_mut(&mut rows).cast()) };
         (success != 0).then_some(rows)
+    }
+
+    pub fn leaderboards(&self) -> Vec<Leaderboard> {
+        let mut rows = Vec::new();
+        // SAFETY: the callback owns this borrow until the call returns.
+        unsafe { vibe_ra_leaderboards(self.handle.as_ptr(), ptr::from_mut(&mut rows).cast()) };
+        rows
+    }
+
+    pub fn presence(&self) -> String {
+        let mut bytes = [0; 512];
+        // SAFETY: keep a terminator even if the message is truncated.
+        unsafe {
+            if rc_client_has_rich_presence(self.handle.as_ptr()) == 0 {
+                return String::new();
+            }
+            rc_client_get_rich_presence_message(
+                self.handle.as_ptr(),
+                bytes.as_mut_ptr(),
+                bytes.len() - 1,
+            );
+            text(bytes.as_ptr())
+        }
     }
 
     #[cfg(test)]
@@ -383,9 +428,56 @@ unsafe extern "C" fn vibe_ra_event(
         }
         8 => Event::ServerError,
         9 => Event::Completed,
+        10 => Event::Leaderboard(format!("Started {}", unsafe { text(label) })),
+        11 => Event::Leaderboard(format!("Attempt ended · {}", unsafe { text(label) })),
+        12 => Event::Leaderboard(format!("Submitted {}", unsafe { text(label) })),
+        13 => Event::Leaderboard(format!("Rank {value} · {}", unsafe { text(label) })),
         _ => return,
     };
     unsafe { &*ctx }.events.borrow_mut().push_back(event);
+}
+
+#[unsafe(no_mangle)]
+unsafe extern "C" fn vibe_ra_indicator(
+    ctx: *const Context,
+    kind: c_int,
+    id: u32,
+    title: *const c_char,
+    detail: *const c_char,
+) {
+    let indicator = match kind {
+        1 => Indicator::Challenge(id),
+        2 => Indicator::Measured,
+        3 => Indicator::Tracker(id),
+        _ => return,
+    };
+    let message = (!title.is_null()).then(|| {
+        let title = unsafe { text(title) };
+        match indicator {
+            Indicator::Challenge(_) => format!("Challenge · {title}"),
+            Indicator::Measured => format!("{title} · {}", unsafe { text(detail) }),
+            Indicator::Tracker(_) => title,
+        }
+    });
+    unsafe { &*ctx }
+        .events
+        .borrow_mut()
+        .push_back(Event::Indicator(indicator, message));
+}
+
+#[unsafe(no_mangle)]
+unsafe extern "C" fn vibe_ra_board(
+    rows: *mut c_void,
+    title: *const c_char,
+    description: *const c_char,
+    value: *const c_char,
+) {
+    let items = unsafe { &mut *rows.cast::<Vec<Leaderboard>>() };
+    items.push(Leaderboard {
+        title: unsafe { text(title) },
+        description: unsafe { text(description) },
+        value: unsafe { text(value) },
+    });
 }
 
 #[unsafe(no_mangle)]
@@ -417,6 +509,7 @@ unsafe extern "C" fn vibe_ra_item(
     earned: c_int,
     unsupported: c_int,
     unsynced: c_int,
+    challenge: c_int,
     badge: *const c_char,
 ) {
     let items = unsafe { &mut *rows.cast::<Vec<Achievement>>() };
@@ -430,5 +523,6 @@ unsafe extern "C" fn vibe_ra_item(
         earned: earned != 0,
         unsupported: unsupported != 0,
         unsynced: unsynced != 0,
+        challenge: challenge != 0,
     });
 }

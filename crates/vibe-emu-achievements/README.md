@@ -2,7 +2,8 @@
 
 The [desktop](../../docs/DESKTOP.md#retroachievements) and
 [Android](../../docs/ANDROID.md#retroachievements) players use the
-[rcheevos client](vendor/) in Casual mode.
+[rcheevos client](vendor/) in Casual mode in public builds.
+See the [verification guide](../../docs/RETROACHIEVEMENTS.md) for the private test configuration.
 The emulator library has no network dependency.
 [RetroArch](../../docs/LIBRETRO.md#achievements-and-other-devices) runs its own client.
 
@@ -37,7 +38,9 @@ to the account owner separately from display data.
 to capture attempts with the [machine and recovery file](../../docs/SAVE_STATES.md#achievement-progress).
 After a successful load, the runtime restores the counters for the same
 game. With an absent or incompatible record, it starts new attempts.
-A failed load leaves the runtime untouched.
+A failed load leaves the runtime untouched. In the private review build,
+the player selects Casual before restoring a session. A fresh start
+enforces the same rules before and after login, sign-out and reset.
 
 ## Badges and unlocks
 
@@ -58,13 +61,14 @@ in place and does not delay an award. The Cloudrise icons in
 [Casual mode requires no approval](https://docs.retroachievements.org/general/hardcore-compliance-requirements#casual-mode-does-not-require-approval).
 For recognition by name, send **RAdmin** a message on RetroAchievements
 with the [project link](https://github.com/vulcandth/vibeEmu) and the
-current `User-Agent`. Request a Casual-only entry.
+released build's `User-Agent` for each platform. Request a Casual-only entry.
 
 The header has the form `vibeEmu/1.0.0 (windows) rcheevos/12.5`.
 The operating system field is `windows`, `macos`, `linux` or `android`.
 [The client](src/ffi.rs) uses the packaged player version and the rcheevos
 runtime version. Android supplies its `versionName` from Gradle. Local Cargo
 builds use the crate version unless you set `VIBEEMU_APP_VERSION`.
+The header uses only the numeric part before a preview or build suffix.
 Never put account data in a release, issue or test fixture.
 
 ## Verification

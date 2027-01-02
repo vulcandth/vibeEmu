@@ -344,6 +344,9 @@ impl VibeEmuApp {
     }
 
     pub(super) fn action_enabled(&self, action: Action) -> bool {
+        if !RA_RULES.allows(action) {
+            return false;
+        }
         if self.states.pending.is_some() && (action.requires_game() || action == Action::OpenRom) {
             return false;
         }

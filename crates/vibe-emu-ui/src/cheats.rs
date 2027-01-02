@@ -126,6 +126,9 @@ impl Panel {
     }
 
     pub(super) fn load_in(directory: &std::path::Path, gb: &mut GameBoy) -> Self {
+        if !crate::RA_RULES.allows(vibe_emu_frontend::Action::Cheats) {
+            return Self::default();
+        }
         Self {
             session: Session::open(directory, gb),
             ..Self::default()
@@ -191,6 +194,9 @@ impl Panel {
     }
 
     fn commit(&mut self, gb: &Machine, change: Option<Change>) {
+        if !crate::RA_RULES.allows(vibe_emu_frontend::Action::Cheats) {
+            return;
+        }
         let result = gb
             .lock()
             .map_err(|_| "Emulation stopped.".to_owned())

@@ -74,6 +74,7 @@ internal class PlayerDisplay {
         val pixels = IntArray(FrameSize.MAX_PIXELS)
         refresh(emulator, pixels)
         val hasRumble = emulator.hasRumble()
+        val hardcore = emulator.hardcore()
         var deadline = System.nanoTime()
         var sampleStart = deadline
         var frames = 0L
@@ -84,8 +85,11 @@ internal class PlayerDisplay {
             yield()
             if (emulator.isPaused() || !emulator.isReady()) break
             val now = System.nanoTime()
-            if (rate != emulator.speedPercent) {
-                rate = emulator.speedPercent
+            // Also enforce the floor here if a previous game's rate is
+            // still present when the new playback coroutine starts.
+            val target = emulator.speedPercent.allowedSpeed(hardcore)
+            if (rate != target) {
+                rate = target
                 deadline = now
                 sampleStart = now
                 frames = 0

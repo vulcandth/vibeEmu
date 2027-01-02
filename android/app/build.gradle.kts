@@ -7,7 +7,6 @@ plugins {
 
 val monorepoRoot = layout.projectDirectory.dir("../..")
 val generatedAssetsDir = layout.buildDirectory.dir("generated/assets")
-val generatedJniLibsDir = layout.buildDirectory.dir("generated/jniLibs")
 val licenseAssetsDir = generatedAssetsDir.map { it.dir("licenses") }
 val authorNote = layout.buildDirectory.file("generated/about/author.txt")
 val cargoTargetDir = layout.buildDirectory.dir("cargo")
@@ -22,6 +21,18 @@ val ndkHome = "$sdkRoot/ndk/29.0.14206865"
 // A different ID would strand existing libraries in a separate installation.
 val playerVersion = providers.gradleProperty("vibeEmuPlayerVersion").orNull
 val playerCode = providers.gradleProperty("vibeEmuPlayerCode").orNull
+// The review client is a separate, explicitly requested debug APK. Never
+// reuse its native library or package ID for a distribution build.
+val hardcoreReview = providers.gradleProperty("vibeEmuHardcoreReview").orNull == "true"
+val generatedJniLibsDir = layout.buildDirectory.dir(
+    if (hardcoreReview) "generated/reviewJniLibs" else "generated/jniLibs"
+)
+if (hardcoreReview) {
+    require(playerVersion == null && playerCode == null) { "Hardcore review requires a local debug build." }
+    androidComponents.beforeVariants(androidComponents.selector().withBuildType("release")) {
+        it.enable = false
+    }
+}
 if (playerVersion != null || playerCode != null) {
     require(Regex("""\d+\.\d+\.\d+(-preview\.[1-9]\d*)?""").matches(playerVersion.orEmpty()))
     val previousCode = providers.gradleProperty("vibeEmuPreviousCode").get().toInt()
@@ -47,6 +58,9 @@ android {
     }
 
     buildTypes {
+        debug {
+            if (hardcoreReview) applicationIdSuffix = ".review"
+        }
         release {
             isMinifyEnabled = false
             proguardFiles(
@@ -149,6 +163,7 @@ tasks.register<Exec>("cargoBuildAndroid") {
 
     val packagedVersion = requireNotNull(android.defaultConfig.versionName)
     inputs.property("playerVersion", packagedVersion)
+    inputs.property("hardcoreReview", hardcoreReview)
     inputs.property("cargoAbis", cargoAbis)
 
     inputs.file(monorepoRoot.file("Cargo.toml"))
@@ -173,6 +188,8 @@ tasks.register<Exec>("cargoBuildAndroid") {
     outputs.dir(generatedJniLibsDir)
 
     environment("VIBEEMU_APP_VERSION", packagedVersion)
+    environment("VIBEEMU_RA_REVIEW", if (hardcoreReview) "1" else "0")
+    if (hardcoreReview) environment("CARGO_PROFILE_DEV_DEBUG", "0")
     environment("CARGO_TARGET_DIR", cargoTargetDir.get().asFile.absolutePath)
     environment("ANDROID_NDK_HOME", ndkHome)
     environment("NDK_HOME", ndkHome)
@@ -189,7 +206,7 @@ tasks.register<Exec>("cargoBuildAndroid") {
         "build",
         "-p",
         "vibe-emu-android",
-        "--release",
+        *(if (hardcoreReview) emptyArray<String>() else arrayOf("--release")),
         "--locked",
     )
 }

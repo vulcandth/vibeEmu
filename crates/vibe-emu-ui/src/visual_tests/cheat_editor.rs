@@ -13,6 +13,35 @@ fn clock_byte(s: &Desktop) -> u8 {
     s.app.gb.lock().unwrap().inspect().peek(0x1e3b)
 }
 
+#[test]
+fn hardcore_review_ignores_an_enabled_cheat_file_without_modifying_it() {
+    use vibe_emu_frontend::cheats::{Change, Entry, Session};
+    let mut s = Desktop::new();
+    let (mut other, _) = cloudrise(EmulationMode::ForceCgb);
+    let dir = s._profile.path().join("cheats");
+    Session::open(&dir, &mut other)
+        .change(
+            &mut other,
+            Change::Save {
+                index: None,
+                entry: Entry::new("Test", "99E-3BE-2AA", true),
+            },
+        )
+        .unwrap();
+    assert_eq!(clock_byte(&s), 0x30);
+    reload(&mut s);
+    assert_eq!(
+        clock_byte(&s),
+        if vibe_emu_achievements::REVIEW_BUILD {
+            0x30
+        } else {
+            0x99
+        }
+    );
+    let (mut fresh, _) = cloudrise(EmulationMode::ForceCgb);
+    assert!(Session::open(&dir, &mut fresh).list().entries[0].enabled);
+}
+
 fn check_formats(s: &mut Desktop) {
     let size = s.size;
     s.click("Code formats");

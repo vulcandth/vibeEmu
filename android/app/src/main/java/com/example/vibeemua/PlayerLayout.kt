@@ -43,6 +43,8 @@ internal fun PlayerLayout(
     quickSave: Boolean = true,
     quickLoad: Boolean = true,
     soundEnabled: Boolean = true,
+    indicator: String = "",
+    hardcore: Boolean = false,
     onShortcut: (Control) -> Unit = {},
     screen: @Composable (Modifier) -> Unit,
 ) {
@@ -69,11 +71,16 @@ internal fun PlayerLayout(
                 if (status != null) {
                     Row(Modifier.atBounds(status).padding(horizontal = 8.dp),
                         verticalAlignment = Alignment.CenterVertically) {
-                        PlayStatus(name, boost, speed, unlock, !canvas.wide && status.width >= 160f)
+                        PlayStatus(indicator.ifEmpty { name }, boost, speed, unlock,
+                            indicator.isNotEmpty() || (!canvas.wide && status.width >= 160f))
                     }
                 }
                 screen(Modifier.atBounds(scene.game).testTag("${canvas.orientation}-game"))
-                touch.Buttons(scene, style, enabled, onPause, boost, onBoost, quickSave, quickLoad, soundEnabled, onShortcut)
+                touch.Buttons(scene, style, enabled, onPause, boost, onBoost, quickSave, quickLoad, soundEnabled, onShortcut,
+                    allowSlow = !hardcore)
+                if (status == null && unlock == null && indicator.isNotEmpty()) {
+                    Indicator(indicator, Modifier.align(Alignment.TopCenter).padding(4.dp))
+                }
             }
         } else {
             val wide = widePlayer(width.value, height.value)
@@ -90,10 +97,17 @@ internal fun PlayerLayout(
                 SpeedButton(boost, onBoost, Modifier.align(Alignment.TopEnd).padding(4.dp), enabled)
                 val rail = Modifier.width((width - w) / 2).align(Alignment.BottomStart)
                 if (unlock != null) UnlockBanner(unlock, rail.padding(4.dp))
+                else if (indicator.isNotEmpty()) Indicator(indicator, rail.padding(4.dp))
                 else if (speed != null) SpeedLabel(speed, rail.padding(horizontal = 3.dp, vertical = 10.dp))
-            } else PlayBar(name, onPause, boost, onBoost, speed, unlock, enabled = enabled)
+            } else PlayBar(indicator.ifEmpty { name }, onPause, boost, onBoost, speed, unlock, enabled = enabled)
         }
     }
+}
+
+@Composable
+private fun Indicator(message: String, modifier: Modifier) {
+    Text(message, modifier.background(Shell.copy(alpha = 0.92f), RoundedCornerShape(6.dp)).padding(4.dp),
+        color = Paper, style = MaterialTheme.typography.labelMedium, maxLines = 3, overflow = TextOverflow.Ellipsis)
 }
 
 @Composable

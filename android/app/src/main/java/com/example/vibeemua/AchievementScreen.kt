@@ -37,16 +37,18 @@ internal fun AchievementScreen(
     retry: (() -> Unit)? = null,
     warning: String? = null,
     hasAccount: Boolean = false,
+    hardcore: Boolean = progress.hardcore,
 ) {
+    val mode = if (hardcore) "Hardcore" else "Casual"
     val visit = browserLink(notify)
     Page("Achievements", back, actions = {
         if (!progress.login) TextButton(signOut) { Text(if (progress.pending && !hasAccount) "Cancel" else "Sign out") }
     }) {
         when {
-            progress.login -> LoginForm(warning ?: progress.message, signIn) {
+            progress.login -> LoginForm(warning ?: progress.message, mode, signIn) {
                 visit("https://retroachievements.org/createaccount.php")
             }
-            progress.phase == AchievementPhase.Playing -> AchievementList(progress, warning) {
+            progress.phase == AchievementPhase.Playing -> AchievementList(progress, mode, warning) {
                 visit("https://retroachievements.org/game/${progress.gameId}")
             }
             else -> Column(Modifier.fillMaxWidth().verticalScroll(rememberScrollState()).padding(18.dp),
@@ -55,7 +57,7 @@ internal fun AchievementScreen(
                     LinearProgressIndicator(Modifier.fillMaxWidth())
                     Text(if (progress.phase == AchievementPhase.SigningIn) "Signing in…" else "Loading achievements…")
                 } else {
-                    SectionTitle("${progress.user.ifEmpty { "RetroAchievements" }} · Casual")
+                    SectionTitle("${progress.user.ifEmpty { "RetroAchievements" }} · $mode")
                     Text(progress.message)
                     if (progress.phase == AchievementPhase.Account && retry != null)
                         Button(retry, shape = itemShape) { Text("Retry") }
@@ -68,7 +70,7 @@ internal fun AchievementScreen(
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-private fun LoginForm(message: String, signIn: (String, String, Boolean) -> Unit, register: () -> Unit) {
+private fun LoginForm(message: String, mode: String, signIn: (String, String, Boolean) -> Unit, register: () -> Unit) {
     // Never save credentials in an instance-state bundle on rotation.
     var user by remember { mutableStateOf("") }
     val password = remember { TextFieldState() }
@@ -87,7 +89,7 @@ private fun LoginForm(message: String, signIn: (String, String, Boolean) -> Unit
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                 Icon(PlayerIcons.Trophy, null, tint = MaterialTheme.colorScheme.primary)
                 Text("RetroAchievements", style = MaterialTheme.typography.titleMedium, modifier = Modifier.weight(1f))
-                Note("Casual")
+                Note(mode)
             }
             OutlinedTextField(user, { user = it }, Modifier.fillMaxWidth(), label = { Text("Username") },
                 singleLine = true, shape = itemShape,
@@ -116,7 +118,8 @@ private fun LoginForm(message: String, signIn: (String, String, Boolean) -> Unit
 private enum class AchievementFilter { All, Locked, Unlocked }
 
 @Composable
-private fun AchievementList(progress: AchievementProgress, warning: String?, gamePage: () -> Unit) {
+private fun AchievementList(progress: AchievementProgress, mode: String, warning: String?, gamePage: () -> Unit) {
+    var boards by remember(progress.gameId) { mutableStateOf(false) }
     var filter by rememberSaveable(progress.gameId) { mutableStateOf(AchievementFilter.All) }
     var search by rememberSaveable(progress.gameId) { mutableStateOf(false) }
     var query by rememberSaveable(progress.gameId) { mutableStateOf("") }
@@ -134,7 +137,8 @@ private fun AchievementList(progress: AchievementProgress, warning: String?, gam
         verticalArrangement = Arrangement.spacedBy(10.dp)) {
         item("summary") {
             Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                Note("${progress.user} · Casual")
+                Note("${progress.user} · $mode")
+                if (progress.presence.isNotBlank()) Note(progress.presence)
                 Text(progress.game, Modifier.semantics { heading() }.clickable(onClickLabel = "Open game page",
                     onClick = gamePage), style = MaterialTheme.typography.titleLarge, color = MaterialTheme.colorScheme.primary)
                 if (items.isNotEmpty()) {
@@ -148,6 +152,23 @@ private fun AchievementList(progress: AchievementProgress, warning: String?, gam
                 if (warning != null) Note(warning, danger = true)
                 if (progress.message.isNotEmpty()) Note(progress.message, danger = true)
                 if (progress.disconnected) Note("Offline. Retrying…", danger = true)
+            }
+        }
+        if (progress.leaderboards.isNotEmpty()) {
+            item("switch") {
+                TextButton({ boards = !boards }) { Text(if (boards) "Achievements" else "Leaderboards") }
+            }
+            if (boards) {
+                items(progress.leaderboards) { board ->
+                    Panel {
+                        Column(Modifier.padding(12.dp)) {
+                            Text(board.title, style = MaterialTheme.typography.titleMedium)
+                            if (board.description.isNotBlank()) Text(board.description, style = MaterialTheme.typography.bodyMedium)
+                            if (board.value.isNotBlank()) Note(board.value)
+                        }
+                    }
+                }
+                return@LazyColumn
             }
         }
         if (items.isEmpty()) {
@@ -188,6 +209,7 @@ private fun AchievementList(progress: AchievementProgress, warning: String?, gam
                                 Text("Unlocked", color = MaterialTheme.colorScheme.primary, style = MaterialTheme.typography.labelLarge)
                             }
                             item.unsupported -> Note("Unsupported")
+                            item.challenge -> Note(if (item.measured.isEmpty()) "Challenge active" else "Challenge active · ${item.measured}")
                             else -> Note(item.measured.ifEmpty { "Locked" })
                         }
                     }

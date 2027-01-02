@@ -286,7 +286,9 @@ impl VibeEmuApp {
             self.link
                 .disconnect(&mut gb, &mut self.link_clock.lock().unwrap());
             machine.replace_link(gb.take_link());
-            machine.set_watchpoints(self.watchpoints.points());
+            if RA_RULES.allows(Action::Develop) {
+                machine.set_watchpoints(self.watchpoints.points());
+            }
             self.ui_config.exceptions.install(&mut machine);
             self.console = Console::from_machine(&machine);
             // Drop the old achievement mailbox under the machine lock.

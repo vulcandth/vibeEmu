@@ -31,7 +31,7 @@ fn cheats_persist_per_playthrough_and_follow_restarts_and_reloads() {
         std::fs::write(path, rom(false, false)).unwrap();
     }
     assert!(h.cheat_operation(r#"{"op":"list"}"#).is_err());
-    assert!(h.load_rom_from_file(first.clone()));
+    assert!(h.load_rom_from_file(first.clone(), true));
     assert!(
         h.cheat_operation(r#"{"op":"check","codes":"AA1-00F"}"#)
             .unwrap()["summary"]
@@ -47,9 +47,9 @@ fn cheats_persist_per_playthrough_and_follow_restarts_and_reloads() {
     assert!(h.cheat_operation(r#"{"op":"delete","index":-1}"#).is_err());
     h.reset();
     assert_eq!(h.gb.inspect().peek(0x100), 0xaa);
-    assert!(h.load_rom_from_file(second));
+    assert!(h.load_rom_from_file(second, true));
     assert_eq!(h.gb.inspect().peek(0x100), 0x18);
-    assert!(h.load_rom_from_file(first));
+    assert!(h.load_rom_from_file(first, true));
     assert_eq!(h.gb.inspect().peek(0x100), 0xaa);
     h.cheat_operation(r#"{"op":"toggle","index":0,"enabled":false}"#)
         .unwrap();
@@ -481,7 +481,7 @@ fn initial_border_uses_separate_boots_and_survives_android_reset() {
     image.ram[0] = 0x57;
     cart.import_battery(&image, vibe_emu_core::cartridge::BatteryClock::Emulated)
         .unwrap();
-    assert!(handle.load_cart(cart));
+    assert!(handle.load_cart(cart, false));
     assert_eq!(handle.dimensions(), (256, 224));
     assert_eq!(handle.frame[0], 0x00ff00);
     assert_eq!(handle.gb.inspect().cpu().pc, 0);
@@ -546,6 +546,7 @@ fn state_operations_restore_sram_and_report_failed_imports() {
     data[0x147] = 3;
     data[0x149] = 3;
     handle.load_rom(data);
+    handle.achievements = vibe_emu_achievements::Session::for_launch(true);
     fill_sram(&mut handle.gb, 11);
     assert_eq!(handle.state_operation(&root, 1, 11, &root)["ok"], true);
     fill_sram(&mut handle.gb, 22);
@@ -584,6 +585,7 @@ fn running_android_states_validate_each_slot_before_offering_resume() {
     let mut handle = EmulatorHandle::new(EmulationMode::ForceDmg);
     let data = rom(false, false);
     assert!(handle.load_rom(data.clone()));
+    handle.achievements = vibe_emu_achievements::Session::for_launch(true);
     for _ in 0..4 {
         assert!(handle.run_frame());
     }
@@ -665,11 +667,11 @@ fn failed_battery_flush_keeps_the_old_machine_available_for_retry() {
     std::fs::write(&path, &data).unwrap();
     let id = handles::create(EmulationMode::ForceDmg).unwrap();
     handles::with(id, |handle| {
-        assert!(handle.load_rom_from_file(path.clone()));
+        assert!(handle.load_rom_from_file(path.clone(), false));
         fill_sram(&mut handle.gb, 0x55);
         std::fs::create_dir(&save).unwrap();
         assert!(!handle.save());
-        assert!(!handle.load_rom_from_file(path));
+        assert!(!handle.load_rom_from_file(path, false));
         assert!(!handle.load_rom(data));
         assert_eq!(handle.gb.cartridge().unwrap().ram()[0], 0x55);
         std::fs::remove_dir(&save).unwrap();
@@ -696,7 +698,7 @@ fn repeated_handle_lifecycle_preserves_saved_ram_and_rejects_retired_ids() {
         let id = handles::create(EmulationMode::ForceDmg).unwrap();
         assert!(id > previous);
         handles::with(id, |handle| {
-            assert!(handle.load_rom_from_file(path.clone()));
+            assert!(handle.load_rom_from_file(path.clone(), true));
             fill_sram(&mut handle.gb, value);
             assert_eq!(handle.state_operation(&root, 1, 11, &path)["ok"], true);
             fill_sram(&mut handle.gb, 0);
@@ -711,7 +713,7 @@ fn repeated_handle_lifecycle_preserves_saved_ram_and_rejects_retired_ids() {
         let candidate = handles::create(EmulationMode::ForceDmg).unwrap();
         assert!(candidate > id);
         handles::with(candidate, |handle| {
-            assert!(handle.load_rom_from_file(path.clone()));
+            assert!(handle.load_rom_from_file(path.clone(), true));
             assert_eq!(handle.gb.cartridge().unwrap().ram()[0], value);
             fill_sram(&mut handle.gb, 0xff);
         })
@@ -723,6 +725,33 @@ fn repeated_handle_lifecycle_preserves_saved_ram_and_rejects_retired_ids() {
     }
     assert!(handles::with(0, |_| ()).is_none());
     assert!(handles::with(-1, |_| ()).is_none());
+    std::fs::remove_dir_all(root).unwrap();
+}
+
+#[test]
+fn hardcore_review_rejects_saved_and_live_cheats_and_state_loads_until_a_casual_launch() {
+    let root = std::env::temp_dir().join(format!("vibe-rules-{}", std::process::id()));
+    std::fs::create_dir_all(&root).unwrap();
+    let path = root.join("rom.gb");
+    std::fs::write(&path, rom(false, false)).unwrap();
+    let mut h = EmulatorHandle::new(EmulationMode::Auto);
+    assert!(h.load_rom_from_file(path.clone(), true));
+    assert!(!h.achievements.rules().hardcore());
+    h.cheat_operation(r#"{"op":"save","entry":{"name":"Jump","codes":"aa100f","enabled":true}}"#)
+        .unwrap();
+    assert_eq!(h.gb.inspect().peek(0x100), 0xaa);
+    assert!(h.load_rom_from_file(path.clone(), false));
+    let review = vibe_emu_achievements::REVIEW_BUILD;
+    assert_eq!(h.achievements.rules().hardcore(), review);
+    h.achievements.sign_out();
+    h.reset();
+    assert_eq!(h.gb.inspect().peek(0x100), if review { 0x18 } else { 0xaa });
+    assert_eq!(h.cheat_operation(r#"{"op":"reload"}"#).is_err(), review);
+    assert_eq!(h.state_operation(&root, 1, 11, &root)["ok"], true);
+    assert_eq!(h.state_operation(&root, 2, 11, &root)["ok"], !review);
+    assert!(h.load_rom_from_file(path, true));
+    assert_eq!(h.state_operation(&root, 2, 11, &root)["ok"], true);
+    assert_eq!(h.gb.inspect().peek(0x100), 0xaa);
     std::fs::remove_dir_all(root).unwrap();
 }
 

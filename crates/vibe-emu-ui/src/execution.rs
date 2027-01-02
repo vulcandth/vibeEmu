@@ -107,7 +107,9 @@ impl Execution {
 
 impl VibeEmuApp {
     pub(super) fn sync_breakpoints(&mut self) {
-        if let Some(update) = self.debugger_state.take_breakpoint_update() {
+        if RA_RULES.allows(Action::Develop)
+            && let Some(update) = self.debugger_state.take_breakpoint_update()
+        {
             let _ = self.emu_tx.send(EmuCommand::UpdateBreakpoints(update));
         }
     }
@@ -115,7 +117,8 @@ impl VibeEmuApp {
     pub(super) fn start_run(&mut self, mut run: DebugRun, mode: RunMode) {
         // Execute the current instruction once even if a breakpoint was
         // just added here. A later visit, even in this same run, must stop.
-        if self.paused
+        if RA_RULES.allows(Action::Develop)
+            && self.paused
             && let Ok(gb) = self.gb.lock()
         {
             let view = gb.inspect();
@@ -129,6 +132,25 @@ impl VibeEmuApp {
     }
 
     fn issue_run(&mut self, run: DebugRun, mode: RunMode) {
+        let command = if RA_RULES.allows(Action::Develop) {
+            EmuCommand::Run(run, mode)
+        } else if matches!(mode, RunMode::Continue)
+            && matches!(
+                run,
+                DebugRun {
+                    target: None,
+                    target_sp: None,
+                    ignore_breaks: false,
+                    resume_from: None,
+                    unwind: None,
+                }
+            )
+        {
+            // Resume a paused player without installing a debugger run.
+            EmuCommand::SetPaused(false)
+        } else {
+            return;
+        };
         self.sync_breakpoints();
         self.value_editor = None;
         self.debugger_state.resume();
@@ -137,7 +159,7 @@ impl VibeEmuApp {
         // Queue the command behind a peer suspension. This keeps its target,
         // recording plan and one-instruction breakpoint exemption intact.
         self.sync_partner_pause();
-        let _ = self.emu_tx.send(EmuCommand::Run(run, mode));
+        let _ = self.emu_tx.send(command);
         self.update_link_pause();
     }
 
@@ -160,6 +182,9 @@ impl VibeEmuApp {
     }
 
     pub(super) fn step_instruction(&mut self, action: Action) {
+        if !RA_RULES.allows(Action::Develop) {
+            return;
+        }
         let Ok(mut gb) = self.gb.lock() else { return };
         let mut clock = self.link_clock.lock().unwrap();
         if clock

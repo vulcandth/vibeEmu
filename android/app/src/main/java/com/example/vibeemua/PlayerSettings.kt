@@ -101,7 +101,7 @@ internal fun AudioSettings(options: AppOptions, update: (AppOptions) -> Unit) {
 }
 
 @Composable
-internal fun GeneralSettings(options: AppOptions, update: (AppOptions) -> Unit) {
+internal fun GeneralSettings(options: AppOptions, update: (AppOptions) -> Unit, hardcore: Boolean = false) {
     Panel {
         ChoiceRow("Appearance", options.theme, ThemeChoice.entries, { it.label }) { update(options.copy(theme = it)) }
         ToggleRow("Full screen", options.immersive) { update(options.copy(immersive = it)) }
@@ -109,19 +109,21 @@ internal fun GeneralSettings(options: AppOptions, update: (AppOptions) -> Unit) 
     }
     SectionTitle("Speed")
     Panel {
-        val presets = listOf(25, 50, 75, 100, 125, 150, 200, 300, 400)
+        val minimum = if (hardcore) 100 else 1
+        val selected = options.speedPercent.coerceAtLeast(minimum)
+        val presets = listOf(25, 50, 75, 100, 125, 150, 200, 300, 400).filter { it >= minimum }
         var custom by rememberSaveable { mutableStateOf(false) }
-        ChoiceRow("Gameplay speed", options.speedPercent, presets + 0,
+        ChoiceRow("Gameplay speed", selected, presets + 0,
             { if (it == 0) "Custom…" else "$it%" }) {
             if (it == 0) custom = true else update(options.copy(speedPercent = it))
         }
         if (custom) {
-            var input by rememberSaveable { mutableStateOf(options.speedPercent.toString()) }
-            val speed = input.toIntOrNull()?.takeIf { it in 1..400 }
+            var input by rememberSaveable(minimum) { mutableStateOf(selected.toString()) }
+            val speed = input.toIntOrNull()?.takeIf { it in minimum..400 }
             AlertDialog(onDismissRequest = { custom = false }, title = { Text("Gameplay speed") },
                 text = {
                     OutlinedTextField(input, { input = it.filter(Char::isDigit).take(3) },
-                        label = { Text("Percent (1–400)") }, isError = speed == null,
+                        label = { Text("Percent ($minimum–400)") }, isError = speed == null,
                         keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number), singleLine = true)
                 },
                 confirmButton = { TextButton(enabled = speed != null, onClick = {

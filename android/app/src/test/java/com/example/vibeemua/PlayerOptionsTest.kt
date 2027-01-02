@@ -4,6 +4,21 @@ import org.junit.Assert.*
 import org.junit.Test
 
 class PlayerOptionsTest {
+    @Test fun hardcoreDisablesSlowdownWithoutOverwritingSavedSpeed() {
+        assertEquals(100, 1.allowedSpeed(true))
+        assertEquals(100, 99.allowedSpeed(true))
+        assertEquals(0, 0.allowedSpeed(true))
+        assertEquals(25, 25.allowedSpeed(false))
+        val slow = AppOptions(speedPercent = 25, fastForward = 400)
+        for (held in listOf(true, false)) {
+            assertEquals(100, slow.playbackSpeed(boost = false, slow = held, hardcore = true))
+            assertEquals(400, slow.playbackSpeed(boost = true, slow = held, hardcore = true))
+        }
+        assertEquals(25, slow.playbackSpeed(boost = false, slow = false))
+        assertEquals(150, slow.copy(speedPercent = 150).playbackSpeed(false, true, hardcore = true))
+        assertEquals(0, slow.copy(fastForward = 0).playbackSpeed(true, true, hardcore = true))
+    }
+
     @Test fun fastAudioTracksManualTemporaryAndUnlimitedSpeeds() {
         val options = AppOptions()
         assertEquals(FastForwardAudio.KeepPitch, options.fastForwardAudio)

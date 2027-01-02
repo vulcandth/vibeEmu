@@ -112,13 +112,18 @@ fn base(data: bool) -> PathBuf {
         .map(PathBuf::from)
         .filter(|p| p.is_absolute());
     let home = env::home_dir();
-    resolve(
+    let root = resolve(
         data,
         cfg!(target_os = "macos"),
         home.as_deref(),
         override_dir.as_deref(),
         Path::is_dir,
-    )
+    );
+    if vibe_emu_achievements::REVIEW_BUILD {
+        root.join("hardcore-review")
+    } else {
+        root
+    }
 }
 
 fn resolve(

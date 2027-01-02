@@ -132,7 +132,7 @@ internal fun PlayerApp(
     val controls = options.showTouch && !tv &&
         !(options.hideTouchWithController && controllers.any { it != "No controller" })
     val boost = playing && (vm.boost || boostKey)
-    val targetSpeed = options.playbackSpeed(boost, touch.slow)
+    val targetSpeed = options.playbackSpeed(boost, touch.slow, states.hardcore)
     Playback(vm, active, touch, pads, rumblePad, keyboard, targetSpeed, enableGameplay)
 
     var handled by remember { mutableIntStateOf(0) }
@@ -200,6 +200,8 @@ internal fun PlayerApp(
                                 ::pause, boost, { vm.boost = it },
                                 if (options.showSpeed || boost || touch.slow) vm.display.sample.forTarget(targetSpeed) else null,
                                 unlock = achievements.unlock,
+                                indicator = achievements.indicator,
+                                hardcore = states.hardcore,
                                 soundEnabled = options.soundEnabled,
                                 quickSave = vm.canQuickSave, quickLoad = vm.canQuickLoad, onShortcut = { key ->
                                     if (active && vm.page == Destination.Play) when (key) {
@@ -228,7 +230,7 @@ internal fun PlayerApp(
                                 if (game == null) parent()
                             }, ::parent, ::notify,
                             retry = if (game == null) null else achievements::retry,
-                            warning = achievements.warning, hasAccount = achievements.hasAccount)
+                            warning = achievements.warning, hasAccount = achievements.hasAccount, hardcore = states.hardcore)
                         Destination.Prints -> PrintGallery(vm, printRevision, ::parent, ::notify)
                         Destination.Settings -> {
                             OptionsScreen(options, vm::changeOptions, ::parent, controllers, game != null && ready,
@@ -237,6 +239,7 @@ internal fun PlayerApp(
                                 pendingMachineChanges = vm.machine.pending,
                                 onDiscardMachineChanges = vm::discardSettings,
                                 playerFrame = if (game != null) vm.display.dimensions else null,
+                                hardcore = states.hardcore,
                                 bootRomFiles = vm.machine.files,
                                 onImportBootRom = vm::importBoot)
                         }

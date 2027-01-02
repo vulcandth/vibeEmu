@@ -21,6 +21,13 @@ impl Session {
         store: &StateStore,
         gb: &mut GameBoy,
     ) -> io::Result<bool> {
+        // Reject before capture, file access or mutation of the undo slot.
+        if !self.rules.allows_state(request) {
+            return Err(io::Error::new(
+                io::ErrorKind::PermissionDenied,
+                "Cannot load a state in Hardcore mode.",
+            ));
+        }
         if matches!(request, Request::List) {
             return Ok(false);
         }
@@ -29,6 +36,7 @@ impl Session {
         let Some(data) = restored else {
             return Ok(false);
         };
+        self.clear_indicators();
         match self.phase() {
             Phase::Playing => self.restore_progress(&data),
             Phase::SigningIn | Phase::Loading => self.pending_progress = Some(data),

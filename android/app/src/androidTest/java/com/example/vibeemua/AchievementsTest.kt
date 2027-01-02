@@ -26,6 +26,56 @@ class AchievementsTest {
     private fun sample() = InstrumentationRegistry.getInstrumentation().context.assets
         .open("achievements.json").bufferedReader().use { it.readText() }
 
+    @Test fun hardcoreIndicatorsAndLeaderboardsUseTheNativeSchema() {
+        val data = org.json.JSONObject(sample())
+            .put("hardcore", true)
+            .put("presence", "Exploring")
+            .put("leaderboards", org.json.JSONArray("""[{"title":"Summit","description":"Climb","value":"25"}]"""))
+        data.getJSONArray("achievements").getJSONObject(1).put("challenge", true)
+        val progress = AchievementProgress.read(data.toString())
+        assertTrue(progress.hardcore)
+        assertTrue(progress.items[1].challenge)
+        ui.setContent {
+            VibeEmuATheme { AchievementScreen(progress, { _, _, _ -> }, {}, {}, {}) }
+        }
+        ui.onNodeWithText("Example · Hardcore").assertIsDisplayed()
+        ui.onNodeWithText("Exploring").assertIsDisplayed()
+        ui.onNodeWithText("Leaderboards").performClick()
+        ui.onNodeWithText("Summit").assertIsDisplayed()
+        ui.onNodeWithText("25").assertIsDisplayed()
+        ui.onNode(hasText("Achievements") and hasClickAction()).performClick()
+        ui.onNodeWithText("Challenge active · 3/5").performScrollTo().assertIsDisplayed()
+        assertEquals(AchievementNotice("", null, true),
+            AchievementNotice.read("""{"message":"","unlock":null,"indicator":true}"""))
+    }
+
+    @Test fun reviewUsesAnIsolatedPackageAndResumeAlwaysSelectsCasualBeforeLogin() {
+        val app = InstrumentationRegistry.getInstrumentation().targetContext
+        val review = app.packageName.endsWith(".review")
+        val root = File(app.cacheDir, "rules-${System.nanoTime()}").apply { check(mkdir()) }
+        val bridge = NativeBridge()
+        val handle = bridge.create(0)
+        try {
+            val rom = File(root, "rom.gb").apply { writeBytes(ByteArray(32768)) }
+            fun state(op: Int) = org.json.JSONObject(bridge.stateOperation(handle, root.path, op, 11, "")!!).getBoolean("ok")
+            assertTrue(bridge.loadRomFile(handle, rom.path, false))
+            assertEquals(review, bridge.hardcore(handle))
+            bridge.idleAchievements(handle)
+            assertTrue(state(1))
+            bridge.signOutAchievements(handle)
+            bridge.reset(handle)
+            assertEquals(!review, state(2))
+            assertTrue(bridge.loadRomFile(handle, rom.path, true))
+            assertFalse(bridge.hardcore(handle))
+            assertTrue(state(2))
+            bridge.reset(handle)
+            assertFalse(bridge.hardcore(handle))
+        } finally {
+            bridge.discard(handle)
+            root.deleteRecursively()
+        }
+    }
+
     @Test fun credentialsAreTemporaryAndResultsAreSearchable() {
         val state = mutableStateOf(AchievementProgress())
         val sample = AchievementProgress.read(sample())
@@ -107,9 +157,10 @@ class AchievementsTest {
         val handle = bridge.create(0)
         val rom = ByteArray(0x8000)
         fun progress() = AchievementProgress.read(bridge.achievements(handle))
+        val empty = AchievementProgress(hardcore = BuildConfig.APPLICATION_ID.endsWith(".review"))
         try {
             assertTrue(bridge.loadRom(handle, rom))
-            assertEquals(AchievementProgress(), progress())
+            assertEquals(empty, progress())
             assertFalse(bridge.resumeAchievements(handle, "malformed".toByteArray()))
             assertNull(bridge.takeAchievementToken(handle))
             assertTrue(bridge.signInAchievements(handle, "", "local-only"))
@@ -119,10 +170,10 @@ class AchievementsTest {
             bridge.reset(handle)
             assertEquals(AchievementPhase.Failed, progress().phase)
             assertTrue(bridge.loadRom(handle, rom))
-            assertEquals(AchievementProgress(), progress())
+            assertEquals(empty, progress())
             assertTrue(bridge.signInAchievements(handle, "", ""))
             bridge.signOutAchievements(handle)
-            assertEquals(AchievementProgress(), progress())
+            assertEquals(empty, progress())
         } finally {
             bridge.discard(handle)
         }
@@ -207,7 +258,9 @@ class AchievementsTest {
     @Test fun unlocksDismissInOrderAndDetachClearsPendingBanners() = runBlocking {
         val data = sample()
         val queue = ArrayDeque(listOf("First", "Second"))
+        var idleCalls = 0
         val port = object : AchievementPort {
+            override fun idle() { idleCalls++ }
             override fun signIn(user: String, password: String) = true
             override fun resume(token: ByteArray) = false
             override fun takeToken(): ByteArray? = null
@@ -221,7 +274,10 @@ class AchievementsTest {
         val session = AchievementSession({ port }, Dispatchers.Unconfined, this)
         session.signIn("test", "local")
         // Pause before the next poll, then again while a banner is visible.
-        session.observe(Destination.Pause) { fail(it) }
+        fun pausing() = launch { session.observe(Destination.Pause) { fail(it) } }
+        val paused = pausing()
+        withTimeout(2500) { while (idleCalls == 0) delay(50) }
+        paused.cancelAndJoin()
         assertNull(session.unlock)
         assertEquals(2, queue.size)
         fun playing() = launch { session.observe(Destination.Play) { fail("Unlock also reached the snackbar") } }
@@ -231,8 +287,11 @@ class AchievementsTest {
         assertEquals(expected, session.unlock)
         delay(400)
         first.cancelAndJoin()
-        session.observe(Destination.Pause) { fail(it) }
+        val secondPause = pausing()
+        val prior = idleCalls
         delay(4100)
+        secondPause.cancelAndJoin()
+        assertTrue(idleCalls >= prior + 2)
         assertEquals(expected, session.unlock)
         assertEquals(1, queue.size)
         val poll = playing()

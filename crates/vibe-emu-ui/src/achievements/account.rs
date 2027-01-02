@@ -43,7 +43,12 @@ fn system_store(action: Action, token: Option<LoginToken>) -> Reply {
         let options = Some([("persistence", "Local")].into());
         #[cfg(not(target_os = "windows"))]
         let options = None;
-        store.build("com.vibeemu.vibeemu", "RetroAchievements", options.as_ref())
+        let service = if vibe_emu_achievements::REVIEW_BUILD {
+            "com.vibeemu.vibeemu.review"
+        } else {
+            "com.vibeemu.vibeemu"
+        };
+        store.build(service, "RetroAchievements", options.as_ref())
     }
 
     let entry = entry().map_err(|_| ())?;

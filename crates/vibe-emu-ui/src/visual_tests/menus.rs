@@ -1,6 +1,100 @@
 use super::*;
 
 #[test]
+fn hardcore_review_keeps_play_and_save_but_closes_all_debugger_entry_points() {
+    use crate::workspace::menus::{Command, Entry, MainMenu};
+    let mut s = Desktop::new();
+    let review = vibe_emu_achievements::REVIEW_BUILD;
+    s.app.picture_only = true;
+    assert_eq!(s.app.chrome().status, review);
+    s.app.picture_only = false;
+    for action in [
+        Action::Cheats,
+        Action::QuickLoad,
+        Action::UndoLoad,
+        Action::Develop,
+    ] {
+        assert_eq!(s.app.action_enabled(action), !review, "{action:?}");
+    }
+    for action in [
+        Action::TogglePause,
+        Action::SaveStates,
+        Action::QuickSave,
+        Action::Reset,
+    ] {
+        assert!(s.app.action_enabled(action), "{action:?}");
+    }
+    for native in [false, true] {
+        let tools = s.app.entries(MainMenu::Tools, native);
+        assert_eq!(
+            tools.iter().any(|e| matches!(
+                e,
+                Entry::Item {
+                    command: Command::Inspect(_) | Command::ToggleDebugger,
+                    enabled: true,
+                    ..
+                }
+            )),
+            !review
+        );
+        let menu = s.app.entries(MainMenu::Emulation, native);
+        assert_eq!(menu.iter().any(|e| matches!(e, Entry::Branch("Speed", entries) if
+            entries.iter().any(|c| matches!(c, Entry::Item { command:Command::Speed(25), enabled:true,.. })))), !review);
+    }
+    s.app.dispatch_command(&s.ctx, Command::Speed(25));
+    assert_eq!(
+        s.app.target_speed(),
+        Speed::Percent(if review { 100 } else { 25 })
+    );
+    s.app.ui_config.preferences.speed_percent = 50;
+    assert_eq!(
+        s.app.target_speed(),
+        Speed::Percent(if review { 100 } else { 50 })
+    );
+    for command in [
+        EmuCommand::Run(Default::default(), execution::RunMode::Continue),
+        EmuCommand::Run(Default::default(), execution::RunMode::Frame),
+        EmuCommand::Inspect {
+            memory: true,
+            reply: mpsc::channel().0,
+        },
+        EmuCommand::UpdateBreakpoints(Vec::new()),
+        EmuCommand::LiveEvents(None),
+    ] {
+        assert_eq!(command.allowed(RA_RULES), !review);
+    }
+    if review {
+        s.app.dispatch_command(&s.ctx, Command::ToggleDebugger);
+        s.app
+            .dispatch_command(&s.ctx, Command::Inspect(Panel::Memory));
+        s.app.dispatch_action(&s.ctx, Action::Develop);
+        assert!(!s.app.debug_menu_visible());
+        assert_eq!(s.app.ui_config.preferences.workspace, Workspace::Play);
+        assert!(s.app.develop_layout.floating_panels().is_empty());
+        s.app.pause();
+        let before = s.app.gb.lock().unwrap().elapsed_dots();
+        s.app.step_instruction(Action::StepInto);
+        s.app
+            .start_run(Default::default(), execution::RunMode::Frame);
+        assert_eq!(before, s.app.gb.lock().unwrap().elapsed_dots());
+        assert!(s.app.paused);
+        s.app.dispatch_action(&s.ctx, Action::TogglePause);
+        assert!(!s.app.paused);
+        let commands = s.commands.try_iter().collect::<Vec<_>>();
+        assert!(
+            !commands
+                .iter()
+                .any(|cmd| matches!(cmd, EmuCommand::Run(..)))
+        );
+        assert!(
+            commands
+                .iter()
+                .any(|cmd| matches!(cmd, EmuCommand::SetPaused(false)))
+        );
+    }
+}
+
+#[test]
 fn tooltip_insets_are_independent_of_menu_rows() {
     let s = Desktop::new();
     for os in [

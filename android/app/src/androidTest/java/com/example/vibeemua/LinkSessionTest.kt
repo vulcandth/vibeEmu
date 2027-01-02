@@ -96,7 +96,7 @@ class LinkSessionTest {
         val handle = native.create(EmulationMode.Auto.nativeId)
         try {
             rom.writeBytes(image.copyOf(0x8000))
-            assertTrue(native.loadRomFile(handle, rom.path))
+            assertTrue(native.loadRomFile(handle, rom.path, restoring = false))
             val room = args.getString("linkRoom") == "yes"
             assertTrue(native.startLink(handle, false, "10.0.2.2", port, room))
             val end = android.os.SystemClock.elapsedRealtime() + 12_000

@@ -276,7 +276,9 @@ You can do this before you open another game.
 ![RetroAchievements list with a local sample set](screenshots/achievements.png)
 
 Choose **Locked** to see unfinished challenges. Search by title or
-description. Some challenges show a counter. The list loads badge images
+description. **Challenge active** means you can complete the final condition.
+Some challenges show a progress counter during play and in the list.
+The list loads badge images
 from RetroAchievements as you scroll. A trophy takes the place of a missing image.
 
 ![An unlock in the status bar below the game](screenshots/achievement-unlock.png)

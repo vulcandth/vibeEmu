@@ -209,9 +209,10 @@ impl Entry {
 
 impl VibeEmuApp {
     pub(crate) fn debug_menu_visible(&self) -> bool {
-        self.ui_config.preferences.workspace == Workspace::Develop
-            || self.show_debugger
-            || !self.develop_layout.floating_panels().is_empty()
+        RA_RULES.allows(Action::Develop)
+            && (self.ui_config.preferences.workspace == Workspace::Develop
+                || self.show_debugger
+                || !self.develop_layout.floating_panels().is_empty())
     }
 
     pub(crate) fn action_entry(&self, label: &str, action: Action) -> Entry {
@@ -326,7 +327,7 @@ impl VibeEmuApp {
                 ];
                 if self.battery.session.is_some() {
                     let ready = self.action_enabled(Action::CloseRom);
-                    let can_import = ready && !self.serial_in_use();
+                    let can_import = ready && !self.serial_in_use() && !RA_RULES.hardcore();
                     items.extend([
                         Separator,
                         Entry::item(
@@ -359,6 +360,7 @@ impl VibeEmuApp {
                 let speed = self.ui_config.preferences.speed_percent;
                 let mut speeds: Vec<_> = [25, 50, 100, 150, 200, 400]
                     .into_iter()
+                    .filter(|&n| RA_RULES.speed(Speed::Percent(n)) == Speed::Percent(n))
                     .map(|n| Entry::item(format!("{n}%"), Command::Speed(n)).checked(speed == n))
                     .collect();
                 let custom = ![25, 50, 100, 150, 200, 400].contains(&speed);
@@ -410,6 +412,10 @@ impl VibeEmuApp {
                     Entry::settings(OptionsTab::Peripherals),
                     Separator,
                 ]);
+                if !RA_RULES.allows(Action::Develop) {
+                    items.pop(); // No divider without the inspector entries.
+                    return items;
+                }
                 for panel in Panel::INSPECTORS {
                     let icon = match panel {
                         Panel::Events => Icon::Events,
@@ -540,6 +546,18 @@ impl VibeEmuApp {
     }
 
     pub(crate) fn dispatch_command(&mut self, ctx: &egui::Context, command: Command) {
+        if !RA_RULES.allows(Action::Develop)
+            && matches!(
+                command,
+                Command::TogglePanel(_)
+                    | Command::ResetLayout
+                    | Command::Inspect(_)
+                    | Command::ToggleDebugger
+                    | Command::Settings(OptionsTab::Developer | OptionsTab::Exceptions)
+            )
+        {
+            return;
+        }
         match command {
             Command::Action(action) => self.dispatch_action(ctx, action),
             #[cfg(any(target_os = "macos", test))]
@@ -572,6 +590,9 @@ impl VibeEmuApp {
                 }
             }
             Command::Speed(percent) => {
+                if RA_RULES.speed(Speed::Percent(percent)) != Speed::Percent(percent) {
+                    return;
+                }
                 self.ui_config.preferences.speed_percent = percent;
                 self.apply_speed();
                 self.save_ui_config();

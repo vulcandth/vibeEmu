@@ -364,6 +364,8 @@ Pausing the game also pauses the notification timer. The picture and touch
 controls stay in place. Open **Pause → Achievements**
 to see the badges. Tap **Locked** or **Unlocked** to filter the list.
 Tap the search icon to find a title or description.
+**Challenge active** means you can complete the final condition.
+Some challenges show a progress counter during play and in the list.
 
 If you see **Access denied**, sign in on the RetroAchievements website.
 Verify your email address and try again in vibeEmu.
@@ -373,8 +375,8 @@ The player uses [Casual mode](https://docs.retroachievements.org/general/glossar
 unfinished challenges. A restart or a state without this data starts
 a new attempt. Earned achievements stay unlocked.
 If you see **Waiting to sync**, keep the app in the foreground and
-the game open until the connection returns. Pending unlocks are lost
-when you sign out.
+the game open until the connection returns. You can pause the game.
+Closing the game or signing out discards pending unlocks.
 
 [Supported games and status messages](DESKTOP.md#retroachievements)
 

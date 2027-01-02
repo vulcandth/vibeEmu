@@ -4,6 +4,13 @@ use vibe_emu_frontend::cheats;
 
 impl EmulatorHandle {
     pub(crate) fn cheat_operation(&mut self, request: &str) -> Result<Value, String> {
+        if !self
+            .achievements
+            .rules()
+            .allows(vibe_emu_frontend::Action::Cheats)
+        {
+            return Err("Cheats are disabled in Hardcore mode.".into());
+        }
         if self.gb.cartridge().is_none() {
             return Err("Open a game first.".into());
         }

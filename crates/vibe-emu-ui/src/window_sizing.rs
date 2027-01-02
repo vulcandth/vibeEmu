@@ -26,7 +26,13 @@ impl VibeEmuApp {
             && self.current_rom_path.is_some()
             && (self.picture_only || self.ui_config.window_size.is_fullscreen())
         {
-            return desktop::Chrome::PICTURE;
+            // Borderless exact fits have neither a native title nor a free
+            // margin. Keep the mode and live indicators off the LCD.
+            return if RA_RULES.hardcore() {
+                desktop::Chrome::PREVIEW
+            } else {
+                desktop::Chrome::PICTURE
+            };
         }
         desktop::Chrome::normal(self.native_menu(), self.ui_config.preferences.show_status)
     }

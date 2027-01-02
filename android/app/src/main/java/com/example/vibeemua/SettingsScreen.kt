@@ -57,6 +57,7 @@ internal fun OptionsScreen(
     bootRomFiles: Map<BootRomMode, File> = emptyMap(),
     onImportBootRom: (BootRomMode, ByteArray?) -> Unit = { _, _ -> },
     playerFrame: FrameSize? = null,
+    hardcore: Boolean = false,
 ) {
     var selected by rememberSaveable { mutableStateOf<OptionsPage?>(null) }
     var editingLayout by rememberSaveable { mutableStateOf(false) }
@@ -111,7 +112,7 @@ internal fun OptionsScreen(
                 .padding(horizontal = 16.dp, vertical = 10.dp), verticalArrangement = panelSpacing) {
                 if (wide) Text(page.title, style = MaterialTheme.typography.titleLarge)
                 when (page) {
-                    OptionsPage.General -> GeneralSettings(options, onOptionsChange)
+                    OptionsPage.General -> GeneralSettings(options, onOptionsChange, hardcore)
                     OptionsPage.Controls -> ControlSettings(options, onOptionsChange, controllerNames)
                     OptionsPage.Layout -> Panel { PageLink("Edit layout") { editingLayout = true } }
                     OptionsPage.Video -> VideoSettings(options, onOptionsChange)

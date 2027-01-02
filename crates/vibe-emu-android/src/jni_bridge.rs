@@ -358,6 +358,15 @@ pub extern "system" fn Java_com_example_vibeemua_NativeBridge_signOutAchievement
 }
 
 #[unsafe(no_mangle)]
+pub extern "system" fn Java_com_example_vibeemua_NativeBridge_idleAchievements(
+    _env: EnvUnowned,
+    _this: JObject,
+    handle: jlong,
+) {
+    with_handle(handle, |h| h.achievements.idle(&h.gb));
+}
+
+#[unsafe(no_mangle)]
 pub extern "system" fn Java_com_example_vibeemua_NativeBridge_achievements(
     env: EnvUnowned,
     _this: JObject,
@@ -513,11 +522,21 @@ pub extern "system" fn Java_com_example_vibeemua_NativeBridge_loadRomFile(
     _this: JObject,
     handle: jlong,
     path: JString,
+    restoring: jboolean,
 ) -> jboolean {
     with_env_handle(env, handle, |env, h| {
         let path = path.mutf8_chars(env)?;
-        Ok(h.load_rom_from_file(PathBuf::from(path.to_str().into_owned())))
+        Ok(h.load_rom_from_file(PathBuf::from(path.to_str().into_owned()), restoring))
     })
+}
+
+#[unsafe(no_mangle)]
+pub extern "system" fn Java_com_example_vibeemua_NativeBridge_hardcore(
+    _env: EnvUnowned,
+    _this: JObject,
+    handle: jlong,
+) -> jboolean {
+    with_handle(handle, |h| h.achievements.rules().hardcore())
 }
 
 #[unsafe(no_mangle)]

@@ -35,7 +35,7 @@ fn margin(area: Rect, lcd: Rect) -> Option<Rect> {
 
 impl Panel {
     pub fn has_notice(&self) -> bool {
-        self.notice.is_some()
+        self.notice.is_some() || self.indicator.is_some()
     }
 
     // At an exact fit with the status bar hidden there is no safe space for
@@ -44,8 +44,10 @@ impl Panel {
         let title = self
             .notice
             .as_ref()
+            .map(|(n, _)| n)
+            .or(self.indicator.as_ref())
             .filter(|_| !status)
-            .map(|(n, _)| n.message.as_str());
+            .map(|n| n.message.as_str());
         let id = egui::Id::unique("achievement-title");
         let changed = ctx.data_mut(|data| {
             let current = data.get_temp::<String>(id);
@@ -76,14 +78,17 @@ impl Panel {
     }
 
     pub fn draw_notice(&mut self, ui: &Ui, area: Rect) {
-        let Some((notice, until)) = &self.notice else {
+        let (notice, left) = if let Some((notice, until)) = &self.notice {
+            (notice, until.saturating_duration_since(Instant::now()))
+        } else if let Some(indicator) = &self.indicator {
+            (indicator, NOTICE_TIME)
+        } else {
             return;
         };
         let area = area.intersect(ui.clip_rect());
         if area.width() < 26. || area.height() < 18. {
             return;
         }
-        let left = until.saturating_duration_since(Instant::now());
         if left.is_zero() {
             return;
         }
@@ -218,6 +223,9 @@ impl Panel {
             );
         }
         // A quiet countdown keeps a burst of unlocks distinguishable.
+        if notice.indicator {
+            return;
+        }
         let start = rect.left_bottom() + vec2(5., -2.);
         painter.rect_filled(
             Rect::from_min_size(start, vec2((rect.width() - 10.) * remaining, 1.5)),

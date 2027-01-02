@@ -3,9 +3,20 @@ use super::*;
 #[test]
 fn fixed_agent_identifies_the_player_and_runtime() {
     let tag = ffi::user_agent();
-    let version = option_env!("VIBEEMU_APP_VERSION").unwrap_or(env!("CARGO_PKG_VERSION"));
+    let version = option_env!("VIBEEMU_APP_VERSION")
+        .unwrap_or(env!("CARGO_PKG_VERSION"))
+        .split(['-', '+'])
+        .next()
+        .unwrap();
     let platform = std::env::consts::OS;
     assert_eq!(tag, format!("vibeEmu/{version} ({platform}) rcheevos/12.5"));
+    for stamp in ["1.2.3", "1.2.3-preview.1", "1.2.3+build"] {
+        assert_eq!(
+            ffi::user_agent_for(stamp),
+            format!("vibeEmu/1.2.3 ({platform}) rcheevos/12.5")
+        );
+    }
+    assert_eq!(tag, ffi::user_agent());
 }
 
 #[test]
@@ -67,9 +78,16 @@ impl Server {
 }
 
 fn sign_in() -> (GameBoy, Session, Server) {
+    sign_in_with(Rules::for_launch(true))
+}
+
+fn sign_in_with(rules: Rules) -> (GameBoy, Session, Server) {
     let game = Cartridge::try_from_bytes(vec![0; 32768]).unwrap();
     let machine = GameBoy::with_cartridge(Model::default(), game, None).unwrap();
-    let mut session = Session::default();
+    let mut session = Session {
+        rules,
+        ..Session::default()
+    };
     let (tx, rx) = mpsc::channel();
     session.begin(
         &machine,
@@ -77,7 +95,10 @@ fn sign_in() -> (GameBoy, Session, Server) {
         || Some(Box::new(Local(tx))),
     );
     assert_eq!(session.snapshot().phase, Phase::SigningIn);
-    assert!(!session.client.as_ref().unwrap().hardcore());
+    assert_eq!(
+        session.client.as_ref().unwrap().hardcore(),
+        rules.hardcore()
+    );
     (machine, session, Server(rx))
 }
 
@@ -130,6 +151,12 @@ fn start() -> (GameBoy, Session, Server) {
             .iter()
             .any(|a| a.id == 502 && !a.earned && a.badge == "0502_lock.png")
     );
+    if REVIEW_BUILD {
+        assert_eq!(
+            session.take_notice(),
+            Some(Notice::plain("RetroAchievements · Casual"))
+        );
+    }
     assert!(
         session.take_notice().is_none(),
         "old unlocks should be silent"
@@ -650,7 +677,7 @@ fn android_startup_can_restore_a_slot_before_the_saved_token_is_available() {
         .unwrap();
     session.sign_out();
 
-    let mut startup = Session::default();
+    let mut startup = Session::for_launch(true);
     startup
         .state_operation(&Request::Load(Slot::Quick), &store, &mut gb)
         .unwrap();
@@ -672,7 +699,198 @@ fn android_startup_can_restore_a_slot_before_the_saved_token_is_available() {
     startup.idle(&gb);
     server.ok("achievementsets", SET);
     startup.idle(&gb);
-    server.ok("startsession", START);
+    assert!(server.ok("startsession", START).contains("&h=0&"));
     startup.frame(&gb);
     earned_inventor(&server);
+}
+
+fn start_hardcore() -> (GameBoy, Session, Server) {
+    let (mut gb, mut session, server) = sign_in_with(Rules::HARDCORE);
+    for address in 0xc000..=0xc006 {
+        gb.edit().write(address, 0).unwrap();
+    }
+    let set = SET
+        .replace(
+            r#""RichPresencePatch":"""#,
+            r#""RichPresencePatch":"Display:\nExploring""#,
+        )
+        .replace("0xHC001=2", "0xHC001=2_T:0xHC003=1")
+        .replace("0xHC002=9.3.", "M:0xHC002=10")
+        .replace(
+            r#""Leaderboards":[]"#,
+            r#""Leaderboards":[{"ID":5,"Title":"Summit","Description":"Climb",
+            "Mem":"STA:0xHC005=1::CAN:0xHC005=2::SUB:0xHC005=3::VAL:0xHC006","Format":"VALUE"}]"#,
+        );
+    server.ok("login2", LOGIN);
+    session.idle(&gb);
+    server.ok("achievementsets", &set);
+    session.idle(&gb);
+    assert!(server.ok("startsession", START).contains("&g=42&h=1&"));
+    session.frame(&gb);
+    assert_eq!(
+        session.take_notice(),
+        Some(Notice::plain("RetroAchievements · Hardcore"))
+    );
+    let snapshot = session.snapshot();
+    assert!(snapshot.hardcore);
+    assert!(
+        !snapshot
+            .achievements
+            .iter()
+            .find(|a| a.id == 501)
+            .unwrap()
+            .earned
+    );
+    server.quiet();
+    (gb, session, server)
+}
+
+#[test]
+fn hardcore_keeps_trigger_and_measured_indicators_in_sync_with_the_list() {
+    let (mut gb, mut session, server) = start_hardcore();
+    gb.edit().write(0xc001, 2).unwrap();
+    session.frame(&gb);
+    let challenge = session.take_notice().unwrap();
+    assert!(challenge.indicator && challenge.message.contains("Visitor"));
+    assert!(
+        session
+            .snapshot()
+            .achievements
+            .iter()
+            .any(|a| a.id == 501 && a.challenge)
+    );
+    for n in 1..=3 {
+        gb.edit().write(0xc002, n).unwrap();
+        session.frame(&gb);
+    }
+    assert!(
+        session
+            .snapshot()
+            .achievements
+            .iter()
+            .any(|a| a.id == 503 && a.measured == "3/10")
+    );
+    let both = session.take_notice().unwrap();
+    assert!(
+        both.indicator && both.message.contains("3/10") && both.message.contains("Visitor"),
+        "{both:?}"
+    );
+    assert!(session.take_notice().is_none());
+    gb.edit().write(0xc001, 0).unwrap();
+    session.frame(&gb);
+    assert!(!session.take_notice().unwrap().message.contains("Visitor"));
+    session.client.as_ref().unwrap().advance_time(10_000);
+    session.idle(&gb);
+    let cleared = session.take_notice().unwrap();
+    assert!(cleared.indicator && cleared.message.is_empty());
+    server.quiet();
+}
+
+#[test]
+fn hardcore_sends_presence_and_tracks_and_submits_leaderboards() {
+    let (mut gb, mut session, server) = start_hardcore();
+    assert_eq!(session.snapshot().presence, "Exploring");
+    assert_eq!(session.snapshot().leaderboards[0].title, "Summit");
+    gb.edit().write(0xc005, 1).unwrap();
+    gb.edit().write(0xc006, 17).unwrap();
+    session.frame(&gb);
+    assert!(session.take_notice().unwrap().message.contains("Summit"));
+    let tracker = session.take_notice().unwrap();
+    assert!(tracker.indicator && tracker.message == "17", "{tracker:?}");
+    assert_eq!(session.snapshot().leaderboards[0].value, "17");
+    gb.edit().write(0xc006, 25).unwrap();
+    session.frame(&gb);
+    assert_eq!(session.take_notice().unwrap().message, "25");
+    gb.edit().write(0xc005, 3).unwrap();
+    session.frame(&gb);
+    let form = server.ok(
+        "submitlbentry",
+        r#"{"Success":true,"Response":{"Score":25,"BestScore":25,
+        "RankInfo":{"Rank":2,"NumEntries":15},"TopEntries":[]}}"#,
+    );
+    assert!(form.contains("&i=5&s=25&"), "{form}");
+    session.idle(&gb);
+    assert_eq!(session.take_notice().unwrap().message, "Submitted Summit");
+    assert_eq!(session.take_notice().unwrap().message, "Rank 2 · 25");
+    let cleared = session.take_notice().unwrap();
+    assert!(cleared.indicator && cleared.message.is_empty());
+    session.client.as_ref().unwrap().advance_time(180_000);
+    session.idle(&gb);
+    let ping = server.ok("ping", r#"{"Success":true}"#);
+    assert!(
+        ping.contains("&m=Exploring") && ping.contains("&h=1"),
+        "{ping}"
+    );
+    server.quiet();
+}
+
+#[test]
+fn hardcore_unlock_retries_while_offline_without_changing_mode() {
+    let (mut gb, mut session, server) = start_hardcore();
+    gb.edit().write(0xc000, 7).unwrap();
+    session.frame(&gb);
+    for status in [-2, 503] {
+        assert!(
+            server
+                .reply("awardachievement", status, "")
+                .contains("&a=502&h=1&")
+        );
+        session.idle(&gb);
+    }
+    assert!(session.snapshot().disconnected);
+    session.client.as_ref().unwrap().advance_time(2_000);
+    session.idle(&gb);
+    assert!(server.ok("awardachievement", AWARD).contains("&a=502&h=1&"));
+    session.idle(&gb);
+    assert!(!session.snapshot().disconnected);
+    assert!(
+        session
+            .snapshot()
+            .achievements
+            .iter()
+            .any(|a| a.id == 502 && a.earned && !a.unsynced)
+    );
+    server.quiet();
+}
+
+#[test]
+fn hardcore_blocks_restores_before_mutation_even_after_sign_out() {
+    let (mut gb, mut session, _) = start_hardcore();
+    let dir = tempfile::tempdir().unwrap();
+    let store = StateStore::new(dir.path(), &gb).unwrap();
+    let export = dir.path().join("checkpoint");
+    for request in [Request::Save(Slot::Quick), Request::Export(export.clone())] {
+        assert!(!session.state_operation(&request, &store, &mut gb).unwrap());
+    }
+    gb.edit().write(0xc002, 8).unwrap();
+    let before = gb.save_state().unwrap();
+    for request in [
+        Request::Load(Slot::Quick),
+        Request::Load(Slot::Recovery),
+        Request::Load(Slot::Number(1)),
+        Request::Import(export.clone()),
+    ] {
+        let err = session
+            .state_operation(&request, &store, &mut gb)
+            .unwrap_err();
+        assert_eq!(err.kind(), std::io::ErrorKind::PermissionDenied);
+        assert_eq!(before, gb.save_state().unwrap());
+    }
+    session.reset();
+    session.sign_out();
+    assert!(session.rules().hardcore());
+    assert!(
+        session
+            .state_operation(&Request::Load(Slot::Quick), &store, &mut gb)
+            .is_err()
+    );
+    let mut resumed = Session::for_launch(true);
+    assert!(
+        resumed
+            .state_operation(&Request::Import(export), &store, &mut gb)
+            .unwrap()
+    );
+    resumed.reset();
+    resumed.sign_out();
+    assert!(!resumed.rules().hardcore());
 }

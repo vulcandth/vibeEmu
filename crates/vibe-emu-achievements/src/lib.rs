@@ -3,20 +3,22 @@
 //! Create a fresh [Session] for each loaded game. Sign in before requesting
 //! any badges. Call [Session::frame] after each emulated frame,
 //! including skipped display frames. Use [Session::idle] when paused.
-//! This service always runs in Casual mode. Libretro leaves achievements to
+//! Public builds run in Casual mode. Libretro leaves achievements to
 //! its host and does not link this crate.
 
 mod badges;
 mod ffi;
 mod login;
 mod progress;
+mod rules;
 mod transport;
 
 pub use badges::fetch_badge;
 use ffi::{Client, Event};
 pub use login::{Credentials, Login, LoginToken};
+pub use rules::{REVIEW_BUILD, Rules};
 use serde::{Deserialize, Serialize};
-use std::collections::VecDeque;
+use std::collections::{BTreeMap, VecDeque};
 use transport::{Online, Transport};
 use vibe_emu_core::GameBoy;
 
@@ -30,6 +32,12 @@ pub struct Snapshot {
     pub message: String,
     pub disconnected: bool,
     pub achievements: Vec<Achievement>,
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub hardcore: bool,
+    #[serde(default, skip_serializing_if = "String::is_empty")]
+    pub presence: String,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub leaderboards: Vec<Leaderboard>,
 }
 
 #[derive(Clone, Copy, Default, PartialEq, Eq, Debug, Deserialize, Serialize)]
@@ -58,6 +66,23 @@ pub struct Achievement {
     pub earned: bool,
     pub unsupported: bool,
     pub unsynced: bool,
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub challenge: bool,
+}
+
+/// A leaderboard and, while an attempt is active, its formatted value.
+#[derive(Clone, PartialEq, Eq, Debug, Deserialize, Serialize)]
+pub struct Leaderboard {
+    pub title: String,
+    pub description: String,
+    pub value: String,
+}
+
+#[derive(Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
+enum Indicator {
+    Measured,
+    Tracker(u32),
+    Challenge(u32),
 }
 
 /// A newly triggered achievement, distinct from previous unlocks in the list.
@@ -74,6 +99,8 @@ pub struct Unlock {
 pub struct Notice {
     pub message: String,
     pub unlock: Option<Unlock>,
+    /// Replace the live indicator line. An empty message clears it.
+    pub indicator: bool,
 }
 
 impl Notice {
@@ -81,6 +108,7 @@ impl Notice {
         Self {
             message: message.into(),
             unlock: None,
+            indicator: false,
         }
     }
 
@@ -88,6 +116,7 @@ impl Notice {
         Self {
             message: format!("Unlocked {} · {} pts", unlock.title, unlock.points),
             unlock: Some(unlock),
+            indicator: false,
         }
     }
 }
@@ -96,15 +125,31 @@ impl Notice {
 /// outstanding work. Credentials and tokens never enter a save state.
 #[derive(Default)]
 pub struct Session {
+    rules: Rules,
     client: Option<Client>,
     renewing: bool,
     token: Option<LoginToken>,
     status: Snapshot,
     notices: VecDeque<Notice>,
+    indicators: BTreeMap<Indicator, String>,
+    indicators_changed: bool,
     pending_progress: Option<Vec<u8>>,
 }
 
 impl Session {
+    /// Create a session before loading any game data or saved cheats.
+    /// A game opened from a resume point stays Casual until closed.
+    pub fn for_launch(restoring: bool) -> Self {
+        Self {
+            rules: Rules::for_launch(restoring),
+            ..Self::default()
+        }
+    }
+
+    pub fn rules(&self) -> Rules {
+        self.rules
+    }
+
     /// Sign in and identify the running game. Nothing is sent before this call.
     pub fn sign_in(&mut self, machine: &GameBoy, credentials: impl Into<Login>) {
         self.begin(machine, credentials, || {
@@ -134,7 +179,8 @@ impl Session {
             self.fail("Enter your RetroAchievements username and password.");
             return;
         };
-        let Some(client) = connect().and_then(Client::new) else {
+        let Some(client) = connect().and_then(|transport| Client::new(transport, self.rules))
+        else {
             self.fail("Could not start RetroAchievements.");
             return;
         };
@@ -157,7 +203,10 @@ impl Session {
     }
 
     pub fn sign_out(&mut self) {
-        *self = Self::default();
+        *self = Self {
+            rules: self.rules,
+            ..Self::default()
+        };
     }
 
     /// Transfer the latest successful login to the player's account.
@@ -189,6 +238,7 @@ impl Session {
     /// remain unlocked. For a checkpoint, use [`Self::state_operation`].
     pub fn reset(&mut self) {
         self.pending_progress = None;
+        self.clear_indicators();
         if let Some(client) = &self.client {
             client.reset();
         }
@@ -202,6 +252,7 @@ impl Session {
     /// Copy progress only on demand, for the achievements window.
     pub fn snapshot(&self) -> Snapshot {
         let mut snapshot = self.status.clone();
+        snapshot.hardcore = self.rules.hardcore();
         if snapshot.phase == Phase::Playing
             && let Some(client) = &self.client
         {
@@ -209,12 +260,34 @@ impl Session {
                 Some(items) => snapshot.achievements = items,
                 None => snapshot.message = "Could not read the achievement list.".to_owned(),
             }
+            snapshot.presence = client.presence();
+            if snapshot.hardcore {
+                snapshot.leaderboards = client.leaderboards();
+            }
         }
         snapshot
     }
 
     pub fn take_notice(&mut self) -> Option<Notice> {
-        self.notices.pop_front()
+        // A score can change every frame. Never queue stale scores ahead of
+        // an unlock, or leave a finished challenge on screen while paused.
+        self.notices.pop_front().or_else(|| {
+            std::mem::take(&mut self.indicators_changed).then(|| Notice {
+                message: self
+                    .indicators
+                    .values()
+                    .map(String::as_str)
+                    .collect::<Vec<_>>()
+                    .join(" · "),
+                unlock: None,
+                indicator: true,
+            })
+        })
+    }
+
+    fn clear_indicators(&mut self) {
+        self.indicators_changed |= !self.indicators.is_empty();
+        self.indicators.clear();
     }
 
     fn notice(&mut self, notice: Notice) {
@@ -270,6 +343,14 @@ impl Session {
                     self.status.phase = Phase::Playing;
                     self.status.game = title;
                     self.status.game_id = id;
+                    if REVIEW_BUILD || self.rules.hardcore() {
+                        let mode = if self.rules.hardcore() {
+                            "Hardcore"
+                        } else {
+                            "Casual"
+                        };
+                        self.notice(Notice::plain(format!("RetroAchievements · {mode}")));
+                    }
                     if let Some(data) = self.pending_progress.take() {
                         self.restore_progress(&data);
                     }
@@ -283,6 +364,15 @@ impl Session {
                 }
                 Event::Failed(message) => self.fail(&message),
                 Event::Earned(unlock) => self.notice(Notice::unlocked(unlock)),
+                Event::Leaderboard(message) => self.notice(Notice::plain(message)),
+                Event::Indicator(key, message) => {
+                    if let Some(message) = message {
+                        self.indicators.insert(key, message);
+                        self.indicators_changed = true;
+                    } else {
+                        self.indicators_changed |= self.indicators.remove(&key).is_some();
+                    }
+                }
                 Event::Disconnected => {
                     self.status.disconnected = true;
                     self.notice(Notice::plain("RetroAchievements disconnected. Retrying…"));

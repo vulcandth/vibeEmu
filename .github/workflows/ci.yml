@@ -263,6 +263,14 @@ jobs:
           export XDG_RUNTIME_DIR="$(mktemp -d)"
           VIBE_UI_COMPARE=1 cargo test --locked -p vibe-emu-ui --bin vibe-emu-ui visual_tests::screenshots -- --ignored --exact --nocapture
 
+      - name: Test private RetroAchievements rules (no online account)
+        if: runner.os == 'Linux' && matrix.crate == 'vibe-emu-ui'
+        env:
+          VIBEEMU_RA_REVIEW: '1'
+        run: |
+          cargo test --locked -p vibe-emu-achievements -p vibe-emu-android
+          cargo test --locked -p vibe-emu-ui --bin vibe-emu-ui hardcore_review
+
       - name: Pack the offline desktop gallery
         if: always() && (steps.previews.outcome == 'success' || steps.previews.outcome == 'failure')
         run: python3 scripts/build_desktop_gallery.py

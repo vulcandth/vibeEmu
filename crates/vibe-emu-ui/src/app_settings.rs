@@ -115,6 +115,10 @@ impl VibeEmuApp {
         });
         let categories: Vec<_> = OptionsTab::ALL
             .into_iter()
+            .filter(|cat| {
+                RA_RULES.allows(Action::Develop)
+                    || !matches!(cat, OptionsTab::Developer | OptionsTab::Exceptions)
+            })
             .filter(|cat| match cat {
                 OptionsTab::Exceptions => exceptions::matches(&self.settings_search),
                 _ => cat.matches(&self.settings_search),
@@ -287,7 +291,8 @@ impl VibeEmuApp {
                 ui.strong("Emulation");
                 columns.grid("speed").show(ui, |ui| {
                     desktop::field_label(ui, "Normal speed");
-                    ui.add(egui::Slider::new(&mut p.speed_percent, 1..=400).suffix("%"));
+                    let minimum = if RA_RULES.hardcore() { 100 } else { 1 };
+                    ui.add(egui::Slider::new(&mut p.speed_percent, minimum..=400).suffix("%"));
                     ui.end_row();
                     desktop::field_label(ui, "Fast-forward");
                     ui.horizontal(|ui| {

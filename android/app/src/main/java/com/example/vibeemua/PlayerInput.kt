@@ -47,11 +47,18 @@ internal fun playbackAudioSpeed(speed: Int, volume: Int, mode: FastForwardAudio)
 }
 
 /** Temporary shortcuts never change the player's saved speed. */
-internal fun AppOptions.playbackSpeed(boost: Boolean, slow: Boolean): Int = when {
-    boost -> fastForward
-    slow -> (speedPercent / 2).coerceAtLeast(1)
-    else -> speedPercent
+internal fun AppOptions.playbackSpeed(boost: Boolean, slow: Boolean, hardcore: Boolean = false): Int {
+    val speed = when {
+        boost -> fastForward
+        slow && !hardcore -> (speedPercent / 2).coerceAtLeast(1)
+        else -> speedPercent
+    }
+    return speed.allowedSpeed(hardcore)
 }
+
+// Zero means unlimited. A paused game uses a separate flag.
+internal fun Int.allowedSpeed(hardcore: Boolean): Int =
+    if (hardcore && this != 0) coerceAtLeast(100) else this
 
 /** Owned by the emulation dispatcher. Step the oscillators on completed
  * emulated frames, including frames skipped by fast-forward. A room stalled

@@ -172,7 +172,7 @@ class EmulatorViewModel(application: Application) : AndroidViewModel(application
     }
 
     fun started(next: LaunchedGame) {
-        cheats.open(emulator.cheatPort())
+        if (states.hardcore) cheats.close() else cheats.open(emulator.cheatPort())
         achievements.opened()
         link.forget()
         game = next.instance
