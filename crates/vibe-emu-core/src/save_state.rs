@@ -156,8 +156,15 @@ pub fn metadata(bytes: &[u8]) -> io::Result<Metadata> {
     Ok(header.metadata)
 }
 
+// Bare WebAssembly has no thread spawner. The embedding module supplies the stack.
+#[cfg(all(target_arch = "wasm32", target_os = "unknown"))]
+fn on_decoder_stack<T>(decode: impl FnOnce() -> io::Result<T>) -> io::Result<T> {
+    decode()
+}
+
 // Large fixed PPU/SGB arrays pass by value. Give the decoder its own stack
 // and borrow the payload until the job finishes, including on a failed load.
+#[cfg(not(all(target_arch = "wasm32", target_os = "unknown")))]
 fn on_decoder_stack<T: Send>(decode: impl FnOnce() -> io::Result<T> + Send) -> io::Result<T> {
     std::thread::scope(|scope| {
         std::thread::Builder::new()
@@ -169,6 +176,7 @@ fn on_decoder_stack<T: Send>(decode: impl FnOnce() -> io::Result<T> + Send) -> i
     })
 }
 
+#[cfg(not(all(target_arch = "wasm32", target_os = "unknown")))]
 #[test]
 fn decoder_failure_is_reported_to_the_host() {
     let result = on_decoder_stack::<()>(|| panic!("decoder worker failed"));
@@ -180,13 +188,20 @@ impl GameBoy {
     /// RTC fractions, pending hardware events, and SGB/hybrid border state.
     /// ROM bytes, host audio buffers, observer callbacks, debugger rules and
     /// filesystem paths are excluded. The envelope has a host creation time.
+    /// On `wasm32-unknown-unknown` the timestamp defaults to the Unix epoch.
+    /// Use [`Self::save_state_at`] to provide a creation time from the host.
     ///
     /// # Errors
     /// Returns an error without an installed cartridge, with an external link
     /// endpoint that cannot be represented by a portable stub, or when the
     /// encoded payload exceeds the format limit.
     pub fn save_state(&self) -> io::Result<Vec<u8>> {
-        self.save_state_at(std::time::SystemTime::now())
+        let created = if cfg!(all(target_arch = "wasm32", target_os = "unknown")) {
+            std::time::UNIX_EPOCH
+        } else {
+            std::time::SystemTime::now()
+        };
+        self.save_state_at(created)
     }
 
     /// Capture a checkpoint with a caller-selected creation time. Supply the
@@ -252,6 +267,10 @@ impl GameBoy {
     /// The returned candidate has no cheats, host resources or persistence paths.
     /// It can be stepped independently with the same ROM and boot image.
     /// Any optional frontend record is size-checked and discarded.
+    ///
+    /// On `wasm32-unknown-unknown`, decoding uses the caller's stack. Link the
+    /// final module with `-C link-arg=-zstack-size=16777216` to match the native
+    /// decoder's 16 MiB stack. The default stack can overflow during a restore.
     ///
     /// # Errors
     /// Rejects malformed or incompatible data, including a different ROM
@@ -323,7 +342,8 @@ impl GameBoy {
     /// resumes at the next reset if enabled.
     ///
     /// # Errors
-    /// See [`Self::prepare_state`] for compatibility and validation failures.
+    /// See [`Self::prepare_state`] for compatibility, validation failures and
+    /// WebAssembly stack requirements.
     /// The current machine and its host connections survive any failure.
     pub fn load_state(&mut self, bytes: &[u8]) -> io::Result<()> {
         let next = self.prepare_state(bytes)?;
