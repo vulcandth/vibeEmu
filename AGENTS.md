@@ -42,6 +42,13 @@ Note: The `TEST_STATUS.md` report can be regenerated with `python scripts/update
 Integration tests automatically download required ROM bundles into `test_roms/` on first run; ensure network access is available
 and leave the archive intact for subsequent runs. Investigate failing third-party ROMs instead of deleting or disabling tests.
 
+## Releases and the website
+- Update and publish `gh-pages` as part of a full, stable release. Keep the public website, manuals, policies, screenshots
+  and download links aligned with the latest stable release.
+- For previews and other prereleases, put changes, download links, compatibility notes and testing instructions in the
+  GitHub prerelease notes. Leave `gh-pages` unchanged. Keep any proposed website updates in local release notes until
+  the full release.
+
 ## Additional expectations
 - Add or update unit/integration tests when fixing bugs or introducing behaviour, especially around CPU/APU/PPU timing and other
   hardware edge cases.
