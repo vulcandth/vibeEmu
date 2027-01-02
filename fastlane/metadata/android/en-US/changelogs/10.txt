@@ -1,0 +1,1 @@
+First stable release. Play Game Boy and Game Boy Color games with touch controls or a gamepad. Back up your progress, link to another player and try the included Cloudrise demo.

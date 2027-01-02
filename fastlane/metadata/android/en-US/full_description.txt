@@ -1,0 +1,11 @@
+Play your own Game Boy and Game Boy Color games, or try Cloudrise, the included balloon delivery game.
+
+• Arrange the screen and controls for portrait or landscape. Use a gamepad or touch controls.
+• Resume a game where you left it. Keep separate playthroughs of the same game.
+• Import and export in-game saves. Back up your library progress, save states and button layouts.
+• Choose a color palette, adjust the game speed and use Game Genie or GameShark codes.
+• Connect to another player over a network or save pictures from the virtual Game Boy Printer.
+
+You can play offline without an account. RetroAchievements and network play are optional. To turn off the daily GitHub update check, open Help and about and turn off Check daily.
+
+Library backups contain your progress. Keep your game files separately.
