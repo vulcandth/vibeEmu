@@ -113,7 +113,7 @@ If Android stops the app abruptly, you can lose progress since the last complete
 
 | Action | Result |
 | --- | --- |
-| **Resume** | Restores the screen and memory from the last session. The cartridge clock follows your save state setting. |
+| **Resume** | Restores the screen, memory and clock from the last session. Time away does not advance this clock. |
 | **Start from title screen** | Ends the session. Use the game's Continue command to load its in-game save. |
 | **Load save state…** | Opens the manual slots. If the session is compatible, **Undo load** returns to it. |
 
@@ -139,7 +139,7 @@ The desktop player leaves the separate file intact.
 
 ### Save states
 
-**Caution.** Loading a state restores the battery data in that state.
+**Caution.** Loading a state restores the battery data and clock in that state.
 The next battery write can replace later progress.
 [Copy the battery save](#transfer-a-battery-save) first.
 
@@ -169,10 +169,7 @@ Before a load, the player checks the file and saves the current machine to Recov
 If either operation fails, the game stays in its current state.
 Recovery survives a restart. The next successful load replaces it.
 
-Starting with 1.1.0 Preview 2, loading a state adds the time since capture to a running cartridge clock by default.
-This includes **Resume** on Android. The game resumes at the saved frame.
-Turn off **Settings → General → Keep clock running on load** to restore the exact saved time, as in earlier versions.
-
+Time in storage does not advance the clock in a state.
 The state does not contain the ROM, host paths, external devices or debugger settings.
 
 When [RetroAchievements](#retroachievements) is active, a state includes progress on unfinished challenges.

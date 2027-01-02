@@ -2,7 +2,7 @@
 
 *Last updated January 2, 2027*
 
-Download vibeEmu from [GitHub Releases](https://github.com/vulcandth/vibeEmu/releases). The project signs the list of checksums for desktop, Android and RetroArch downloads starting with 1.1.0 Preview 1. Older releases, including 1.0.0, have no OpenPGP signature.
+Download vibeEmu from [GitHub Releases](https://github.com/vulcandth/vibeEmu/releases). Version 1.0.0 includes checksums without an OpenPGP signature. For that release, skip to the checksum commands below. If your release includes `SHA256SUMS.txt.asc`, verify the signature first.
 
 ## Verify a download
 
@@ -39,7 +39,7 @@ Compare the result with the line for that file in `SHA256SUMS.txt`. **Stop if th
 
 ## Windows
 
-The 1.0.0 Windows installers and portable players are unsigned. Starting with 1.1.0 Preview 1, the project uses its own code signing certificate for the Windows player, installer, uninstaller and RetroArch core on x64 and ARM64. Windows may report an unknown publisher and SmartScreen may warn about the download. You can check the signed checksums without installing a certificate or changing your security settings.
+The 1.0.0 Windows installers and portable players are unsigned. The project uses the certificate below for signed Windows files. Windows may report an unknown publisher and SmartScreen may warn about the download. You can check the signing certificate and checksums without changing your security settings.
 
 **Windows certificate SHA-256**
 
@@ -55,7 +55,7 @@ Android updates use the original signing certificate and package name, `io.githu
 
 ## macOS and Linux
 
-The macOS app has an ad hoc signature. Apple has not notarized it. Use the signed checksum list to verify the Mac or Linux package before opening it.
+The macOS app has an ad hoc signature. Apple has not notarized it. Check the Mac or Linux package against `SHA256SUMS.txt` before opening it.
 
 ## Team roles
 

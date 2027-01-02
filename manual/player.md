@@ -47,15 +47,14 @@ A source build shows the latest published version without comparing it to your s
 
 **Android**
 
-Open **Help and about → Check for updates** to check GitHub once.
-Turn on **Check daily** for automatic checks when you open the library, at most once every 24 hours.
-Starting with 1.1.0 Preview 2, this switch defaults to off. An update keeps your explicit choice.
-Earlier versions check daily by default.
+By default, the app checks GitHub when you open the library, at most once every 24 hours.
 The request contains no game, save or account data.
-
 Tap the notice to open the release page, or dismiss it to skip that version.
 Stable builds only offer stable releases. Preview builds also offer new previews.
 Tap the APK in your downloads and confirm the update.
+
+Open **Help and about** to turn off **Check daily**.
+You can still tap **Check for updates**.
 
 **Caution.** Uninstalling the app removes the library and its saves.
 Install the new APK over the existing app.
@@ -174,8 +173,6 @@ The game screen and Pause cannot join a group.
 **Integer scaling** is on by default.
 Select **Game screen** to change it for both orientations.
 Resizing the game screen keeps this setting.
-In 1.1.0 Preview 2, the **Size** slider stops at each whole scale that fits.
-Turn off integer scaling for a continuous percentage slider.
 
 | Control | Function |
 | --- | --- |
@@ -200,7 +197,7 @@ Tap **⋮ → Duplicate**.
 | Button | Function |
 | --- | --- |
 | Turbo A or Turbo B | Repeats the input at the selected rate. |
-| Slow down | Runs at half speed by default. In 1.1.0 Preview 2, choose 1–99% of gameplay speed in **Settings → General**. Tap to toggle or hold for a temporary change. |
+| Slow down | Halves the current speed. Tap to switch speeds or hold for a temporary change. |
 | Mute | Turns sound off or on. The pause menu uses the same setting. |
 | Screenshot | Opens the picture preview. |
 | Restart game | Asks for confirmation before a restart. |

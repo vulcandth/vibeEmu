@@ -31,10 +31,8 @@ Your operating system may include application data in automatic backups, dependi
 vibeEmu uses the GitHub API to check for new releases.
 
 - **Desktop** checks for updates when you select **Check for Updates**.
-- **Android** checks when you tap **Help and about → Check for updates**.
-  If you turn on **Check daily**, the app also checks GitHub when you open the library, at most once every 24 hours.
-  Starting with 1.1.0 Preview 2, automatic checks are off by default. An update keeps your explicit choice.
-  Earlier versions check daily by default. You can turn off **Check daily** in **Help and about**.
+- **Android** checks for updates when you open the library, at most once every 24 hours.
+  To disable this, open **Help and about** and turn off **Check daily**.
 
 GitHub receives your IP address and standard HTTP request information.
 Update checks do not include information about your games, saves or accounts.

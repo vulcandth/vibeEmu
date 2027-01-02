@@ -31,7 +31,7 @@
   </header>
   <main id="main"><article class="wrap narrow text"><h1 id="code-signing-policy">Code signing policy</h1>
 <p><em>Last updated January 2, 2027</em></p>
-<p>Download vibeEmu from <a href="https://github.com/vulcandth/vibeEmu/releases">GitHub Releases</a>. The project signs the list of checksums for desktop, Android and RetroArch downloads starting with 1.1.0 Preview 1. Older releases, including 1.0.0, have no OpenPGP signature.</p>
+<p>Download vibeEmu from <a href="https://github.com/vulcandth/vibeEmu/releases">GitHub Releases</a>. Version 1.0.0 includes checksums without an OpenPGP signature. For that release, skip to the checksum commands below. If your release includes <code>SHA256SUMS.txt.asc</code>, verify the signature first.</p>
 <h2 id="verify-a-download">Verify a download</h2>
 <ol>
 <li>Download the package, <code>SHA256SUMS.txt</code> and <code>SHA256SUMS.txt.asc</code> from the <strong>same release</strong>.</li>
@@ -72,7 +72,7 @@ gpg --verify SHA256SUMS.txt.asc SHA256SUMS.txt
 </table>
 <p>Compare the result with the line for that file in <code>SHA256SUMS.txt</code>. <strong>Stop if the signature fails or the checksum differs.</strong></p>
 <h2 id="windows">Windows</h2>
-<p>The 1.0.0 Windows installers and portable players are unsigned. Starting with 1.1.0 Preview 1, the project uses its own code signing certificate for the Windows player, installer, uninstaller and RetroArch core on x64 and ARM64. Windows may report an unknown publisher and SmartScreen may warn about the download. You can check the signed checksums without installing a certificate or changing your security settings.</p>
+<p>The 1.0.0 Windows installers and portable players are unsigned. The project uses the certificate below for signed Windows files. Windows may report an unknown publisher and SmartScreen may warn about the download. You can check the signing certificate and checksums without changing your security settings.</p>
 <p><strong>Windows certificate SHA-256</strong></p>
 <p><code>988FF791 B74A222D AEDC2092 229AFB21 7A1CE90C C354FE97 35B7CC15 1A90C9B5</code></p>
 <h2 id="android">Android</h2>
@@ -80,7 +80,7 @@ gpg --verify SHA256SUMS.txt.asc SHA256SUMS.txt
 <p><strong>Android certificate SHA-256</strong></p>
 <p><code>FFEEE121 138F6648 C43B512F 7BB66402 7DBBA0DF B5036A70 AADFD889 A13286AE</code></p>
 <h2 id="macos-and-linux">macOS and Linux</h2>
-<p>The macOS app has an ad hoc signature. Apple has not notarized it. Use the signed checksum list to verify the Mac or Linux package before opening it.</p>
+<p>The macOS app has an ad hoc signature. Apple has not notarized it. Check the Mac or Linux package against <code>SHA256SUMS.txt</code> before opening it.</p>
 <h2 id="team-roles">Team roles</h2>
 <table>
 <thead>
