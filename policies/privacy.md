@@ -1,16 +1,28 @@
 # Privacy policy
 
-*Last updated January 1, 2027*
+*Last updated January 2, 2027*
 
 This policy applies to the vibeEmu desktop and Android applications and the vibeEmu website.
 
 vibeEmu is free and open-source software. It contains no advertisements, analytics or tracking software.
 You do not need an account to use it.
 
+## Servers and retention
+
+The project operates no servers that collect player data. We retain no telemetry in any country.
+The services below receive your IP address when you connect.
+
+GitHub hosts the website and handles update checks. GitHub processes data in the United States and other countries.
+Its [privacy statement](https://docs.github.com/en/site-policy/privacy-policies/github-general-privacy-statement) explains how it determines retention periods.
+
+RetroAchievements operates its own service. Its privacy policy does not specify server countries or a fixed retention period.
+For link play and Mobile Adapter GB, the locations depend on the players and services you connect to.
+
 ## Local storage
 
 vibeEmu stores your games, save files, save states, settings, cheats, screenshots and printer gallery on your device.
 vibeEmu does not upload these files to its developers.
+These files stay on your device until you replace or delete them, or clear the app's storage.
 
 Your operating system may include application data in automatic backups, depending on your device settings.
 
@@ -25,8 +37,6 @@ vibeEmu uses the GitHub API to check for new releases.
 GitHub receives your IP address and standard HTTP request information.
 Update checks do not include information about your games, saves or accounts.
 
-See the [GitHub Privacy Statement](https://docs.github.com/en/site-policy/privacy-policies/github-general-privacy-statement).
-
 ## RetroAchievements
 
 RetroAchievements integration is optional.
@@ -36,15 +46,19 @@ vibeEmu does not save your password.
 
 By default, your login token stays in memory until you sign out or close the app.
 If you select **Remember me**, vibeEmu saves your username and token using your device's protected credential storage.
-Signing out removes the stored credentials.
+The player removes the saved sign-in when you sign out or RetroAchievements rejects the token.
 
 While you are signed in, vibeEmu sends the following information to RetroAchievements.
 
 - A hash of each game you open to identify it.
-- Achievement unlocks and game activity.
+- Game activity, including Rich Presence, achievement unlocks and any leaderboard scores you submit.
 - Your operating system and emulator version.
 
 vibeEmu does not send your ROM files or their file paths to RetroAchievements.
+The player requests badge images from RetroAchievements without sending your login details with the image request.
+
+If you lose your connection, the player keeps pending submissions in memory and retries them while the game is open.
+Closing the game or signing out discards pending submissions. Signing out does not delete records already on RetroAchievements.
 
 See the [RetroAchievements Privacy Policy](https://retroachievements.org/terms).
 
@@ -64,7 +78,7 @@ Each service is responsible for its own privacy practices.
 
 ## Crash reports
 
-The desktop application saves crash reports locally.
+The desktop application saves crash reports locally. They stay on your device until you or your operating system delete them.
 These reports may contain system information, file paths and diagnostic information.
 
 vibeEmu does not automatically submit crash reports.
