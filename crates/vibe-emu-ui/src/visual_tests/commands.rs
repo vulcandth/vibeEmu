@@ -583,6 +583,78 @@ fn run_and_cursor_skip_current_break_then_rearm_across_ignored_hits() {
 }
 
 #[test]
+fn inspect_an_inactive_bank_and_stop_when_the_game_maps_it() {
+    let point = BreakpointSpec {
+        bank: BankMatch::Rom(2),
+        addr: 0x4005,
+    };
+    for permanent in [true, false] {
+        let mut session = Session::new("0245");
+        let s = &mut session.screen;
+        s.shortcut(Modifiers::COMMAND, Key::G);
+        s.pass(vec![Event::Text("02:4005".into())]);
+        s.key(Key::Enter);
+        assert_eq!(s.app.debugger_state.cursor(), Some(point));
+        assert!(s.output.shapes.iter().any(|shape| {
+            matches!(&shape.shape, egui::Shape::Text(t) if t.galley.text().contains("02:4005  1C")
+                && t.galley.text().contains("inc e"))
+        }));
+        assert_eq!(state(&s.app.gb.lock().unwrap()), expected("0245"));
+        assert_eq!(
+            s.app
+                .debugger_snapshot
+                .as_ref()
+                .unwrap()
+                .debugger
+                .active_rom_bank,
+            1
+        );
+        assert!(!s.app.action_enabled(Action::JumpToCursor));
+        assert!(!s.app.action_enabled(Action::CallCursor));
+        assert!(s.app.action_enabled(Action::RunToCursor));
+        s.key(Key::ArrowDown);
+        assert_eq!(
+            s.app.debugger_state.cursor(),
+            Some(BreakpointSpec {
+                addr: 0x4006,
+                ..point
+            })
+        );
+        s.key(Key::ArrowUp);
+        if permanent {
+            s.key(Key::F2);
+            assert_eq!(s.app.debugger_state.has_breakpoint(&point), Some(true));
+            s.toggle_pause();
+            assert_eq!(
+                session.wait(),
+                DebuggerPauseReason::Breakpoint {
+                    bank: point.bank,
+                    addr: point.addr,
+                }
+            );
+        } else {
+            s.key(Key::F4);
+            assert_eq!(session.wait(), DebuggerPauseReason::Step);
+        }
+        session.check("02:4005");
+        let s = &mut session.screen;
+        assert!(s.app.action_enabled(Action::JumpToCursor));
+        // Bank 1 has a different instruction at the live PC. It is not
+        // the current instruction and must not inherit the stop marker.
+        s.shortcut(Modifiers::COMMAND, Key::G);
+        s.pass(vec![Event::Text("01:4005".into())]);
+        s.key(Key::Enter);
+        assert!(s.output.shapes.iter().any(|shape| {
+            matches!(&shape.shape, egui::Shape::Text(t) if t.galley.text().starts_with("  01:4005  1D")
+                && t.galley.text().contains("dec e"))
+        }));
+        s.click("PC");
+        assert_eq!(s.app.debugger_state.cursor(), Some(point));
+        session.check("02:4005");
+    }
+}
+
+#[test]
 fn wildcard_cursor_and_breakpoint_follow_a_bank_switch() {
     for permanent in [false, true] {
         let mut session = Session::new("0245");

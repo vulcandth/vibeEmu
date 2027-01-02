@@ -1,7 +1,7 @@
 use crate::ui::{
     code_data::{CodeDataTracker, ExecutedInstruction},
     condition::Condition,
-    snapshot::UiSnapshot,
+    snapshot::{RomWindow, UiSnapshot},
 };
 use std::{
     collections::{BTreeMap, HashMap},
@@ -21,6 +21,27 @@ pub struct BreakpointSpec {
 impl BreakpointSpec {
     pub(crate) fn mapped(self, snapshot: &UiSnapshot) -> bool {
         self.bank == BankMatch::Any || self.bank == snapshot.breakpoint_bank(self.addr)
+    }
+
+    pub(crate) fn preview(self, snapshot: &UiSnapshot) -> Option<RomWindow> {
+        match self.bank {
+            BankMatch::Rom(bank) if !self.mapped(snapshot) => snapshot.rom_window(bank, self.addr),
+            _ => None,
+        }
+    }
+
+    pub(crate) fn inspectable(self, snapshot: &UiSnapshot) -> bool {
+        self.mapped(snapshot) || self.preview(snapshot).is_some()
+    }
+
+    pub(crate) fn unavailable(self) -> String {
+        match self.bank {
+            BankMatch::Rom(bank) => format!("No ROM data at {bank:02X}:{:04X}.", self.addr),
+            _ => format!(
+                "Bank {:02X} is not mapped at ${:04X}.",
+                self.bank, self.addr
+            ),
+        }
     }
 }
 
@@ -186,6 +207,10 @@ impl DebuggerState {
         self.pending_scroll = Some(ScrollTo::Pc);
     }
 
+    pub fn request_scroll_to_cursor(&mut self) {
+        self.pending_scroll = self.cursor.map(ScrollTo::Selection);
+    }
+
     pub fn has_pending_target(&self) -> bool {
         matches!(
             self.pending_scroll,
@@ -202,7 +227,7 @@ impl DebuggerState {
             bank: snapshot.breakpoint_bank(addr),
         };
         let point = match requested {
-            ScrollTo::Selection(bp) if bp.mapped(snapshot) => bp,
+            ScrollTo::Selection(bp) if bp.inspectable(snapshot) => bp,
             ScrollTo::Origin(addr) => mapped(addr),
             _ => mapped(snapshot.cpu.pc),
         };
@@ -387,15 +412,24 @@ impl DebuggerState {
         input: &str,
         snapshot: &UiSnapshot,
     ) -> Option<BreakpointSpec> {
-        parse_breakpoint_input(input, snapshot, self.sym.as_ref())
+        parse_breakpoint_input(input, snapshot, self.sym.as_ref()).ok()
+    }
+
+    pub fn resolve_address(
+        &self,
+        input: &str,
+        snapshot: &UiSnapshot,
+    ) -> Result<BreakpointSpec, String> {
+        let point = parse_breakpoint_input(input, snapshot, self.sym.as_ref())?;
+        if !point.inspectable(snapshot) {
+            return Err(point.unavailable());
+        }
+        Ok(point)
     }
 
     pub fn go_to(&mut self, point: BreakpointSpec, snapshot: &UiSnapshot) -> bool {
-        if !point.mapped(snapshot) {
-            self.status_line = Some(format!(
-                "Bank {:02X} is not mapped at ${:04X}. Set a breakpoint there to catch it.",
-                point.bank, point.addr
-            ));
+        if !point.inspectable(snapshot) {
+            self.status_line = Some(point.unavailable());
             return false;
         }
         let previous = self.cursor.unwrap_or_else(|| BreakpointSpec {
@@ -410,7 +444,7 @@ impl DebuggerState {
         }
         self.status_line = None;
         self.cursor = Some(point);
-        self.pending_scroll = Some(ScrollTo::Selection(point));
+        self.request_scroll_to_cursor();
         true
     }
 
@@ -420,9 +454,9 @@ impl DebuggerState {
 
     pub fn go_back(&mut self, snapshot: &UiSnapshot) {
         while let Some(previous) = self.history.pop() {
-            if previous.mapped(snapshot) {
+            if previous.inspectable(snapshot) {
                 self.cursor = Some(previous);
-                self.pending_scroll = Some(ScrollTo::Selection(previous));
+                self.request_scroll_to_cursor();
                 self.status_line = None;
                 break;
             }
@@ -430,11 +464,13 @@ impl DebuggerState {
     }
 
     pub fn goto_address(&mut self, input: &str, snapshot: &UiSnapshot) -> bool {
-        let Some(point) = self.parse_breakpoint_input(input, snapshot) else {
-            self.status_line = Some(format!("Unknown symbol or address: {input}"));
-            return false;
-        };
-        self.go_to(point, snapshot)
+        match parse_breakpoint_input(input, snapshot, self.sym.as_ref()) {
+            Ok(point) => self.go_to(point, snapshot),
+            Err(message) => {
+                self.status_line = Some(message);
+                false
+            }
+        }
     }
 
     pub fn reload_symbols(&mut self) {
@@ -554,11 +590,9 @@ fn parse_breakpoint_input(
     input: &str,
     snapshot: &UiSnapshot,
     sym: Option<&RgbdsSymbols>,
-) -> Option<BreakpointSpec> {
+) -> Result<BreakpointSpec, String> {
     let trimmed = input.trim();
-    if trimmed.is_empty() {
-        return None;
-    }
+    let unknown = || format!("Unknown symbol or address: {input}");
 
     // The core can constrain code breakpoints to a ROM bank. In RAM it
     // compares the CPU address only. Reject a different RAM mapping so a
@@ -569,30 +603,30 @@ fn parse_breakpoint_input(
         } else if snapshot.symbol_banks(addr).any(|n| n == bank) {
             BankMatch::Any
         } else {
-            return None;
+            return Err(format!("Bank {bank:02X} is not mapped at ${addr:04X}."));
         };
-        Some(BreakpointSpec { bank, addr })
+        Ok(BreakpointSpec { bank, addr })
     };
 
     if let Some((bank, addr)) = trimmed.split_once(':') {
-        let addr = super::address::address(addr)?;
+        let addr = super::address::address(addr).ok_or_else(unknown)?;
         let bank = match bank.trim() {
             "*" => BankMatch::Any,
             s if s.eq_ignore_ascii_case("boot") && matches!(addr, 0..=0xff | 0x200..=0x8ff) => {
                 BankMatch::Boot
             }
-            _ => return banked(super::address::hex_word(bank)?, addr),
+            _ => return banked(super::address::hex_word(bank).ok_or_else(unknown)?, addr),
         };
-        return Some(BreakpointSpec { bank, addr });
+        return Ok(BreakpointSpec { bank, addr });
     }
 
     if let Some((bank, addr)) = sym.and_then(|s| s.resolve_input(trimmed)) {
         return banked(bank, addr);
     }
 
-    let addr = super::address::address(trimmed)?;
+    let addr = super::address::address(trimmed).ok_or_else(unknown)?;
     let bank = snapshot.breakpoint_bank(addr);
-    Some(BreakpointSpec { bank, addr })
+    Ok(BreakpointSpec { bank, addr })
 }
 
 #[derive(Debug, Clone, Eq, PartialEq)]
@@ -916,7 +950,11 @@ mod tests {
     fn symbol_suggestions_never_turn_hex_or_port_names_into_near_matches() {
         let table = RgbdsSymbols::parse("00:0300 Cafe\n00:0400 rScX\n02:D000 wMap\n").unwrap();
         let snapshot = UiSnapshot::default();
-        let addr = |s| parse_breakpoint_input(s, &snapshot, Some(&table)).map(|bp| bp.addr);
+        let addr = |s| {
+            parse_breakpoint_input(s, &snapshot, Some(&table))
+                .ok()
+                .map(|bp| bp.addr)
+        };
         assert_eq!(addr("Cafe"), Some(0x0300));
         assert_eq!(addr("CAFE"), Some(0xcafe));
         assert_eq!(addr("$Cafe"), Some(0xcafe));

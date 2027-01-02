@@ -387,12 +387,19 @@ impl VibeEmuApp {
         {
             return false;
         }
+        // Run to Cursor waits for the bank. Jump and Call would instead
+        // execute unrelated code at the same address in the active bank.
+        if matches!(action, Action::JumpToCursor | Action::CallCursor) {
+            return self.debugger_state.cursor().is_some_and(|point| {
+                self.debugger_snapshot
+                    .as_ref()
+                    .is_some_and(|s| point.mapped(s))
+            });
+        }
         !matches!(
             action,
             Action::RunToCursor
                 | Action::RunToCursorNoBreak
-                | Action::JumpToCursor
-                | Action::CallCursor
                 | Action::ToggleBreakpoint
                 | Action::EditBreakpoint
         ) || self.debugger_state.cursor().is_some()

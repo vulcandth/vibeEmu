@@ -138,7 +138,7 @@ impl VibeEmuApp {
     pub(super) fn draw_disassembly_pane(
         &mut self,
         ui: &mut egui::Ui,
-        snapshot: &UiSnapshot,
+        snapshot: &Arc<UiSnapshot>,
         floating: bool,
     ) {
         // Keep both the instruction bytes and their bank mapping from the
@@ -147,20 +147,20 @@ impl VibeEmuApp {
         if (self.paused || self.inspection.listing.is_none())
             && snapshot.debugger.mem_image.is_some()
         {
-            self.inspection.listing = self.debugger_snapshot.clone();
+            self.inspection.listing = Some(snapshot.clone());
         }
         let listing = self.inspection.listing.clone();
-        let snapshot = listing.as_deref().unwrap_or(snapshot);
-        let Some(mem) = &snapshot.debugger.mem_image else {
+        let live = listing.as_ref().unwrap_or(snapshot);
+        if live.debugger.mem_image.is_none() {
             return self.wait_for_inspection(ui);
-        };
-        let pc = snapshot.cpu.pc;
-        let bank = snapshot.breakpoint_bank(pc);
+        }
+        let pc = live.cpu.pc;
+        let bank = live.breakpoint_bank(pc);
         let focus = ui.make_persistent_id("instructions");
         // A toolbar action may have just requested a pause. Do not consume
         // the stop's navigation request until its fresh sample is available.
-        let frozen = !self.paused || !snapshot.debugger.paused;
-        self.disassembly_controls(ui, snapshot, focus, floating);
+        let frozen = !self.paused || !live.debugger.paused;
+        self.disassembly_controls(ui, live, focus, floating);
         ui.spacing_mut().item_spacing.y = 1.0;
         ui.spacing_mut().interact_size.y = 18.0;
         ui.spacing_mut().button_padding = egui::vec2(1.0, 0.0);
@@ -180,7 +180,7 @@ impl VibeEmuApp {
         let stride = height + ui.spacing().item_spacing.y;
         let keyboard = desktop::GridCursor::new(ui, focus, stride, "Disassembly");
         if keyboard.key == Some(egui::Key::ArrowLeft) {
-            self.debugger_state.go_back(snapshot);
+            self.debugger_state.go_back(live);
         }
         // Each viewport follows independently; one panel must not consume another
         // panel's follow request. Manual Go still takes precedence in this frame.
@@ -193,28 +193,44 @@ impl VibeEmuApp {
         let pending = if frozen {
             None
         } else {
-            self.debugger_state.take_pending_scroll(snapshot)
+            self.debugger_state.take_pending_scroll(live)
         };
         if self.debugger_state.cursor().is_none() {
-            self.debugger_state.set_cursor(BreakpointSpec {
-                addr: pc,
-                bank: snapshot.breakpoint_bank(pc),
-            });
+            self.debugger_state
+                .set_cursor(BreakpointSpec { addr: pc, bank });
         }
+        // Only the listing follows a bank-qualified cursor. PC, Back and
+        // unqualified Go commands resolve against the CPU's real mapping.
+        let window = self.debugger_state.cursor().and_then(|p| p.preview(live));
+        let Some(view) = self.inspection.code_view.image(live, window, &self.gb) else {
+            // The worker still owns the cartridge. Retry the same jump
+            // when the instruction rows can actually be laid out.
+            if pending.is_some() {
+                self.debugger_state.request_scroll_to_cursor();
+            }
+            return self.wait_for_inspection(ui);
+        };
+        let snapshot = view.as_ref();
+        let mem = snapshot.debugger.mem_image.as_ref().unwrap();
         let target = pending.or_else(|| changed.then_some(pc));
         let cursor = self
             .debugger_state
             .cursor()
             .filter(|p| p.mapped(snapshot))
             .map(|p| p.addr);
-        let origin = self.debugger_state.watchpoint_origin();
+        let origin = self
+            .debugger_state
+            .watchpoint_origin()
+            .filter(|&addr| !snapshot.debugger.previewing(addr));
+        let selection = cursor.or(target).unwrap_or(pc);
+        let pc_anchor = if snapshot.at_pc(pc) { pc } else { selection };
         let rows = self.debugger_state.disassembly_rows(
             snapshot,
             mem.as_slice(),
-            [pc, cursor.or(target).unwrap_or(pc), origin.unwrap_or(pc)],
+            [pc_anchor, selection, origin.unwrap_or(pc_anchor)],
         );
         let row_for = |addr| rows.partition_point(|&(a, label)| a < addr || a == addr && label);
-        let current = row_for(cursor.or(target).unwrap_or(pc));
+        let current = row_for(selection);
         let moved = keyboard.move_row(Some(current), rows.len()).map(|row| {
             // Labels are separate display rows. Never land the instruction
             // cursor there, even when paging through consecutive symbols.
@@ -312,7 +328,7 @@ impl VibeEmuApp {
                         operand::target(snapshot, addr, bytes, operand_target),
                     )
                 };
-                let is_pc = addr == pc;
+                let is_pc = snapshot.at_pc(addr);
                 let selected = cursor == Some(addr);
                 let wildcard = BreakpointSpec {
                     bank: BankMatch::Any,
@@ -435,9 +451,9 @@ impl VibeEmuApp {
                         && let Some(dest) = follow
                     {
                         if data {
-                            self.show_memory(ui.ctx(), dest.addr);
+                            self.show_memory_point(ui.ctx(), dest, live);
                         } else {
-                            self.debugger_state.go_to(dest, snapshot);
+                            self.debugger_state.go_to(dest, live);
                         }
                     }
                     crate::desktop::menu::context_menu(&response, |ui| {
@@ -446,7 +462,7 @@ impl VibeEmuApp {
                                 .button(format!("View ${:04X} in Memory", dest.addr))
                                 .clicked()
                         {
-                            self.show_memory(ui.ctx(), dest.addr);
+                            self.show_memory_point(ui.ctx(), dest, live);
                         }
                         if let Some(t) = target
                             && matches!(t.kind, Kind::Read | Kind::Write)
@@ -458,7 +474,7 @@ impl VibeEmuApp {
                         if let Some(dest) = follow
                             && ui.button(format!("Follow ${:04X}", dest.addr)).clicked()
                         {
-                            self.debugger_state.go_to(dest, snapshot);
+                            self.debugger_state.go_to(dest, live);
                         }
                         if ui
                             .button(if is_data {
@@ -468,7 +484,7 @@ impl VibeEmuApp {
                             })
                             .clicked()
                         {
-                            self.show_memory(ui.ctx(), addr);
+                            self.show_memory_point(ui.ctx(), bp, live);
                         }
                         if self.debugger_state.is_data(snapshot, addr)
                             && ui.button("Clear Data Mark").clicked()

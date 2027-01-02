@@ -1,11 +1,54 @@
 //! Keep a stable listing while the other inspectors sample a running machine.
 use super::*;
+use crate::ui::snapshot::RomWindow;
+
+/// Reuse a projected image while the user scrolls within the same bank.
+/// A new stop or an edit replaces the source Arc and invalidates the copy.
+#[derive(Default)]
+pub(crate) struct BankView {
+    cached: Option<(Arc<UiSnapshot>, Arc<UiSnapshot>)>,
+}
+
+impl BankView {
+    pub fn image(
+        &mut self,
+        source: &Arc<UiSnapshot>,
+        window: Option<RomWindow>,
+        machine: &Mutex<Box<GameBoy>>,
+    ) -> Option<Arc<UiSnapshot>> {
+        let Some(window) = window else {
+            self.cached = None;
+            return Some(source.clone());
+        };
+        let cached = self
+            .cached
+            .as_ref()
+            .filter(|(_, image)| image.debugger.preview == Some(window));
+        if let Some((base, image)) = cached
+            && Arc::ptr_eq(base, source)
+        {
+            return Some(image.clone());
+        }
+        let Ok(gb) = machine.try_lock() else {
+            // Keep the last complete running sample on screen. Never
+            // substitute it for a fresh stop or a different ROM window.
+            return cached
+                .filter(|_| !source.debugger.paused)
+                .map(|(_, image)| image.clone());
+        };
+        let image = Arc::new(source.with_rom_window(window, gb.cartridge()?.rom())?);
+        self.cached = Some((source.clone(), image.clone()));
+        Some(image)
+    }
+}
 
 #[derive(Default)]
 pub(crate) struct Inspection {
     /// A single immutable mapping, instruction image and PC until the next stop.
     /// Both docked and detached listings share it.
     pub(crate) listing: Option<Arc<UiSnapshot>>,
+    pub(crate) code_view: BankView,
+    pub(crate) memory_view: BankView,
     drawn: Panes,
     last: Option<Instant>,
     pending: Option<mpsc::Receiver<UiSnapshot>>,

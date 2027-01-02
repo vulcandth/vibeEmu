@@ -372,6 +372,12 @@ With a debugger tool open, press Ctrl+G (Command+G on Mac) to pause
 and go to an address or RGBDS symbol. Press Enter to visit it.
 Use 02:4005 for a particular ROM bank or *:4005 for any bank.
 
+You can inspect a different ROM bank without switching the game's bank.
+Enter 09:7976 or a symbol in that bank. Press F2 to set a breakpoint
+in bank 09, or F4 to run there once. Choose PC to return to the current
+instruction. In Memory, choose Show mapped bank to leave the read-only
+preview. An address without a bank uses the CPU's current mapping.
+
 Type part of a label in Disassembly, Memory, Breakpoints, Watchpoints
 or Profiler > Timing. Suggestions ignore case and show the bank and
 address. If you type cpyb, look for CopyBytes after the prefix matches.

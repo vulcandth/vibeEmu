@@ -374,6 +374,24 @@ you can type `updatesound` and press **Enter**. If the file also defines
 takes priority over a hex address or I/O name. Use `$CAFE` for the
 address when `CAFE` is a label.
 
+### Inspect a different ROM bank
+
+Press **Ctrl+G** (**Cmd+G** on macOS). Enter a bank and address such
+as `09:7976`, or a symbol in that bank. Disassembly shows the code in
+bank 09. The game keeps its current bank.
+
+- Press **F2** to set a breakpoint, or **F4** to run to the address once.
+  Both stop when the CPU reaches `7976` in bank 09.
+- **Back** returns to the previous location. **PC** shows the current
+  instruction. **Jump to Cursor** and **Call Cursor** require the CPU
+  to have the selected bank mapped.
+- Choose **View Instruction Bytes** to see the same bank in Memory.
+  You can also enter `09:7976` directly in Memory. The preview is
+  read-only. Choose **Show mapped bank** to return to the CPU view.
+
+An address without a bank uses the current CPU mapping. A RAM symbol
+requires its bank to be mapped.
+
 ### MBC6 banks
 
 The controller maps two 8 KiB pages at `$4000` and `$6000`. **Registers & Stack**
@@ -406,7 +424,7 @@ while moving with the keyboard. **Find** selects the matching bytes.
 prepares a rule covering the whole selection, including both endpoints.
 
 To separate a lookup table from the surrounding code, pause and select
-its bytes in a single mapped ROM bank. Right-click and choose **Mark as
+its bytes in a single ROM bank. Right-click and choose **Mark as
 data**, then **Disassemble Here**. The marked bytes appear as RGBDS
 `db` directives. A partial instruction just before the table also
 appears as data if decoding it would consume bytes from the table.

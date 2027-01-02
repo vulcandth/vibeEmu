@@ -2,7 +2,7 @@ use vibe_emu_core::gameboy::GameBoy;
 
 pub use vibe_emu_core::debug::CpuSnapshot;
 use vibe_emu_core::{
-    cartridge::Mbc6Mapping,
+    cartridge::{MapperKind, Mbc6Mapping},
     debug::Region,
     gameboy::{BankMatch, FrameSource},
 };
@@ -58,6 +58,24 @@ pub struct UiSnapshot {
     pub debugger: DebuggerSnapshot,
 }
 
+/// A physical ROM page shown in one CPU address window, without an MBC write.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) struct RomWindow {
+    pub bank: u16,
+    start: usize,
+    size: usize,
+}
+
+impl RomWindow {
+    pub fn contains(self, addr: u16) -> bool {
+        (self.start..self.start + self.size).contains(&usize::from(addr))
+    }
+
+    fn offset(self) -> usize {
+        usize::from(self.bank) * self.size
+    }
+}
+
 #[derive(Clone, Debug)]
 pub struct DebuggerSnapshot {
     pub paused: bool,
@@ -65,6 +83,8 @@ pub struct DebuggerSnapshot {
     pub ie_reg: u8,
     pub active_rom_bank: u16,
     pub lower_rom_bank: u16,
+    rom: Option<(MapperKind, usize)>,
+    pub(crate) preview: Option<RomWindow>,
     pub mbc6: Option<Mbc6Mapping>,
     pub boot_mapped: bool,
     pub stack_base: u16,
@@ -88,6 +108,8 @@ impl Default for DebuggerSnapshot {
             ie_reg: 0,
             active_rom_bank: 1,
             lower_rom_bank: 0,
+            rom: None,
+            preview: None,
             mbc6: None,
             boot_mapped: false,
             stack_base: 0,
@@ -103,9 +125,16 @@ impl Default for DebuggerSnapshot {
 }
 
 impl DebuggerSnapshot {
+    pub fn previewing(&self, addr: u16) -> bool {
+        self.preview.is_some_and(|w| w.contains(addr))
+    }
+
     /// Resolve the current cartridge independently of the boot ROM overlay.
     /// A flash window has no ROM bank, even when its page number matches.
     pub fn rom_bank(&self, address: u16) -> Option<u16> {
+        if let Some(window) = self.preview.filter(|w| w.contains(address)) {
+            return Some(window.bank);
+        }
         match address {
             0..=0x3fff => Some(self.lower_rom_bank),
             0x4000..=0x7fff => match self.mbc6 {
@@ -141,6 +170,40 @@ impl DebuggerSnapshot {
 }
 
 impl UiSnapshot {
+    /// Validate the requested byte, including partial last banks. A debugger
+    /// address must never silently wrap modulo the cartridge size.
+    pub(crate) fn rom_window(&self, bank: u16, addr: u16) -> Option<RomWindow> {
+        if addr >= 0x8000 {
+            return None;
+        }
+        let (mapper, len) = self.debugger.rom?;
+        let size = mapper.rom_bank_size(addr);
+        let start = usize::from(addr) / size * size;
+        let window = RomWindow { bank, start, size };
+        (window.offset() + (usize::from(addr) - start) < len).then_some(window)
+    }
+
+    /// Only the listing and hex grid use this copy. The CPU, register panel
+    /// and execution commands always use the original snapshot.
+    pub(crate) fn with_rom_window(&self, window: RomWindow, rom: &[u8]) -> Option<Self> {
+        let page = rom.get(window.offset()..)?;
+        let count = page.len().min(window.size);
+        let mut view = self.clone();
+        let dbg = &mut view.debugger;
+        let bytes = &mut dbg.mem_image.as_mut()?[window.start..window.start + window.size];
+        bytes[..count].copy_from_slice(&page[..count]);
+        bytes[count..].fill(0xff);
+        dbg.preview = Some(window);
+        if window.start == 0 {
+            dbg.boot_mapped = false;
+        }
+        Some(view)
+    }
+
+    pub fn at_pc(&self, addr: u16) -> bool {
+        addr == self.cpu.pc && !self.debugger.previewing(addr)
+    }
+
     pub fn breakpoint_bank(&self, addr: u16) -> BankMatch {
         if self.debugger.boot_mapped
             && (addr < 0x100 || (self.debugger.cgb_mode && (0x200..0x900).contains(&addr)))
@@ -270,6 +333,8 @@ impl UiSnapshot {
             if_reg: view.timer().requested,
             ie_reg: view.timer().enabled,
             lower_rom_bank,
+            rom: gb.cartridge().map(|c| (c.mapper_kind(), c.rom().len())),
+            preview: None,
             mbc6: gb.cartridge().and_then(|cart| cart.mbc6_mapping()),
             boot_mapped: view.boot_mapped(),
             active_rom_bank,
@@ -301,6 +366,9 @@ mod tests {
     fn mbc6_breakpoints_symbols_and_memory_use_the_correct_window() {
         let mut bytes = vec![0; 0x10000];
         bytes[0x147] = 0x20;
+        bytes[0x5fff] = 0x22;
+        bytes[0xe000] = 0x77;
+        bytes[0xffff] = 0x7f;
         // ROM B = 5, SRAM B = 6, then select flash B.
         bytes[0x100..0x114].copy_from_slice(&[
             0x3e, 5, 0xea, 0, 0x30, 0x3e, 6, 0xea, 0, 8, 0x3e, 1, 0xea, 0, 0x0c, 0x3e, 8, 0xea, 0,
@@ -325,6 +393,54 @@ mod tests {
         assert_eq!(snap.breakpoint_bank(0x6000), BankMatch::Any);
         assert_eq!(snap.symbol_banks(0x6000).next(), None);
         assert_eq!(snap.debugger.rom_label(0x6000), "FL05");
+        let page = snap.rom_window(7, 0x7976).unwrap();
+        let view = snap
+            .with_rom_window(page, gb.cartridge().unwrap().rom())
+            .unwrap();
+        assert_eq!(view.debugger.rom_windows(), [Some(0), Some(2), Some(7)]);
+        let image = view.debugger.mem_image.as_ref().unwrap();
+        assert_eq!(
+            [image[0x5fff], image[0x6000], image[0x7fff]],
+            [0x22, 0x77, 0x7f]
+        );
+        assert_eq!(view.rom_range_bank(0x5fff, 0x6000), None);
+        assert_eq!(gb.inspect().rom_mapping(0x6000), None);
+    }
+
+    #[test]
+    fn inactive_bank_reads_patched_rom_and_bounds_partial_pages() {
+        let mut bytes = vec![0; 0x104 * 0x4000 + 0x313];
+        bytes[0x147] = 0x19;
+        bytes[0x100..0x105].copy_from_slice(&[0x3e, 2, 0xea, 0, 0x20]);
+        *bytes.last_mut().unwrap() = 0x42;
+        let mut gb = GameBoy::with_cartridge(
+            Model::default(),
+            Cartridge::try_from_bytes(bytes).unwrap(),
+            None,
+        )
+        .unwrap();
+        gb.edit().write(0x7976, 0x3e).unwrap();
+        gb.step();
+        gb.step();
+        let snap = UiSnapshot::from_gb(&gb, true);
+        let rom = gb.cartridge().unwrap().rom();
+        let view = snap
+            .with_rom_window(snap.rom_window(1, 0x7976).unwrap(), rom)
+            .unwrap();
+        assert_eq!(view.debugger.mem_image.unwrap()[0x7976], 0x3e);
+        assert_eq!(snap.breakpoint_bank(0x7976), BankMatch::Rom(2));
+        assert_eq!(snap.debugger.mem_image.as_ref().unwrap()[0x7976], 0);
+        let view = snap
+            .with_rom_window(snap.rom_window(0x104, 0x4312).unwrap(), rom)
+            .unwrap();
+        assert_eq!(view.breakpoint_bank(0x4312), BankMatch::Rom(0x104));
+        assert_eq!(
+            &view.debugger.mem_image.unwrap()[0x4312..=0x4313],
+            &[0x42, 0xff]
+        );
+        assert!(snap.rom_window(0x104, 0x4313).is_none());
+        assert!(snap.rom_window(0xffff, 0x4000).is_none());
+        assert!(snap.rom_window(1, 0x8000).is_none());
     }
 
     #[test]

@@ -1,9 +1,10 @@
-//! Selection, navigation and commands for every view of mapped memory.
+//! Selection, navigation and commands for the live and banked memory views.
 use super::*;
 
 #[derive(Default)]
 pub(super) struct State {
     pub selection: Selection,
+    pub preview: Option<ui::snapshot::RomWindow>,
     goto: String,
     pub search: Option<String>,
     focus_search: bool,
@@ -113,7 +114,9 @@ fn find_pattern(mem: &[u8], pattern: &[Option<u8>], cursor: u16, backwards: bool
 
 impl VibeEmuApp {
     fn edit_bytes(&mut self, ctx: &egui::Context, mem: &[u8]) {
-        if self.paused {
+        // A multi-byte edit can cross a bank boundary. Never send bytes
+        // from a preview to the editor, even via Enter or a double-click.
+        if self.paused && self.memory.preview.is_none() {
             let selection = self.memory.selection;
             self.value_editor = Some(value_editor::Editor::memory(
                 ctx,
@@ -125,125 +128,157 @@ impl VibeEmuApp {
 
     fn edit_bytes_button(&mut self, ui: &mut egui::Ui, mem: &[u8], label: &str) {
         if ui
-            .add_enabled(self.paused, egui::Button::new(label))
-            .on_disabled_hover_text("Pause to edit memory")
+            .add_enabled(
+                self.paused && self.memory.preview.is_none(),
+                egui::Button::new(label),
+            )
+            .on_disabled_hover_text(if self.memory.preview.is_some() {
+                "Show the mapped bank to edit memory"
+            } else {
+                "Pause to edit memory"
+            })
             .clicked()
         {
             self.edit_bytes(ui.ctx(), mem);
         }
     }
 
-    pub(super) fn draw_memory_viewer(&mut self, ui: &mut egui::Ui, snapshot: &UiSnapshot) {
-        let Some(mem) = snapshot.debugger.mem_image.as_ref() else {
+    pub(super) fn draw_memory_viewer(&mut self, ui: &mut egui::Ui, live: &Arc<UiSnapshot>) {
+        if live.debugger.mem_image.is_none() {
             return self.wait_for_inspection(ui);
-        };
+        }
         let focus_id = ui.make_persistent_id("memory-bytes");
         if self.paused {
-            self.debugger_state.prepare_code_colors(snapshot);
+            self.debugger_state.prepare_code_colors(live);
         }
-        self.memory_toolbar(ui, snapshot, mem.as_slice(), focus_id);
-        self.memory_find_bar(ui, mem.as_slice());
+        let view = ui
+            .horizontal_wrapped(|ui| {
+                self.memory_navigation(ui, live, focus_id);
+                let view =
+                    self.inspection
+                        .memory_view
+                        .image(live, self.memory.preview, &self.gb)?;
+                self.memory_selection_tools(
+                    ui,
+                    &view,
+                    view.debugger.mem_image.as_ref()?.as_slice(),
+                );
+                Some(view)
+            })
+            .inner;
+        let Some(view) = view else {
+            return self.wait_for_inspection(ui);
+        };
+        let mem = view.debugger.mem_image.as_ref().unwrap().as_slice();
+        self.memory_find_bar(ui, mem);
         if let Some(error) = &self.memory.error {
             ui.colored_label(ui.visuals().warn_fg_color, error);
         }
         ui.separator();
 
-        self.memory_grid(ui, snapshot, mem.as_slice(), focus_id);
+        self.memory_grid(ui, &view, mem, focus_id);
     }
 
-    fn memory_toolbar(
-        &mut self,
-        ui: &mut egui::Ui,
-        snapshot: &UiSnapshot,
-        mem: &[u8],
-        focus_id: egui::Id,
-    ) {
-        ui.horizontal_wrapped(|ui| {
-            let goto_resp = ui::symbol_input::entry(
-                ui, &self.debugger_state, &mut self.memory.goto, 140.0, "Address or symbol",
-            );
-            let submitted = crate::desktop::submitted(&goto_resp);
-            if ui.button("Go").clicked() || submitted {
-                let input = self.memory.goto.clone();
-                self.memory.error = None;
-                if let Some(addr) = self.parse_mem_viewer_address(&input, snapshot) {
-                    self.select_memory(addr);
+    fn memory_navigation(&mut self, ui: &mut egui::Ui, snapshot: &UiSnapshot, focus_id: egui::Id) {
+        let goto_resp = ui::symbol_input::entry(
+            ui,
+            &self.debugger_state,
+            &mut self.memory.goto,
+            140.0,
+            "Address or symbol",
+        );
+        let submitted = crate::desktop::submitted(&goto_resp);
+        if ui.button("Go").clicked() || submitted {
+            match self
+                .debugger_state
+                .resolve_address(&self.memory.goto, snapshot)
+            {
+                Ok(point) => {
+                    self.select_memory_point(point, snapshot);
                     self.memory.goto.clear();
                     ui.memory_mut(|m| m.request_focus(focus_id));
-                } else {
-                    self.memory.error
-                        .get_or_insert_with(|| "Unknown symbol or address".into());
-                    desktop::focus_and_select(&goto_resp, &input);
+                }
+                Err(message) => {
+                    self.memory.error = Some(message);
+                    desktop::focus_and_select(&goto_resp, &self.memory.goto);
                 }
             }
-            if ui
-                .selectable_label(self.memory.search.is_some(), "Find…")
-                .clicked()
-            {
-                if self.memory.search.take().is_some() {
-                    self.memory.error = None;
-                } else {
-                    self.memory.find();
-                }
+        }
+        if self.memory.preview.is_some() && ui.button("Show mapped bank").clicked() {
+            self.memory.preview = None;
+        }
+        if ui
+            .selectable_label(self.memory.search.is_some(), "Find…")
+            .clicked()
+        {
+            if self.memory.search.take().is_some() {
+                self.memory.error = None;
+            } else {
+                self.memory.find();
             }
-            ui.separator();
-            let addr = self.memory.selection.cursor;
-            let byte = mem[addr as usize];
-            let (start, end) = self.memory.selection.bounds();
-            if start == end {
-                ui.monospace(format!("${addr:04X} = ${byte:02X}"))
+        }
+        ui.separator();
+    }
+
+    fn memory_selection_tools(&mut self, ui: &mut egui::Ui, snapshot: &UiSnapshot, mem: &[u8]) {
+        let addr = self.memory.selection.cursor;
+        let byte = mem[addr as usize];
+        let (start, end) = self.memory.selection.bounds();
+        if start == end {
+            ui.monospace(format!("${addr:04X} = ${byte:02X}"))
                     .on_hover_text(format!(
                         "Decimal {byte}   Binary {byte:08b}   Signed {}\nShift-click or drag to select bytes.",
                         byte as i8
                     ));
+        } else {
+            let count = usize::from(end) - usize::from(start) + 1;
+            ui.monospace(format!("${start:04X}–${end:04X}  {count} bytes"));
+            if ui.button("Copy bytes").clicked() {
+                self.memory.selection.copy(ui.ctx(), mem);
+            }
+        }
+        self.edit_bytes_button(ui, mem, "Edit bytes…");
+        if self.debugger_state.is_data(snapshot, addr) {
+            ui.weak("Data")
+                .on_hover_text("This ROM byte is marked as data for this session.");
+        }
+        if ui
+            .button("Watch…")
+            .on_hover_text("Prepare a write watchpoint for the selected bytes")
+            .clicked()
+        {
+            self.prepare_watchpoint(start..=end, true);
+        }
+        if let Some(port) = ui::ports::name(addr) {
+            ui.colored_label(
+                self.ui_config
+                    .debugger_colors
+                    .color(ui, ui::highlight::Role::Symbol),
+                format!("r{port}"),
+            );
+        } else if ui.available_rect_before_wrap().width() > 80.0
+            && let Some((label, offset)) = self
+                .debugger_state
+                .symbols()
+                .and_then(|sym| sym.nearest_mapped_label(snapshot, addr))
+        {
+            let name = if offset == 0 {
+                label.to_owned()
             } else {
-                let count = usize::from(end) - usize::from(start) + 1;
-                ui.monospace(format!("${start:04X}–${end:04X}  {count} bytes"));
-                if ui.button("Copy bytes").clicked() {
-                    self.memory.selection.copy(ui.ctx(), mem);
-                }
-            }
-            self.edit_bytes_button(ui, mem, "Edit bytes…");
-            if self.debugger_state.is_data(snapshot, addr) {
-                ui.weak("Data").on_hover_text("This ROM byte is marked as data for this session.");
-            }
-            if ui
-                .button("Watch…")
-                .on_hover_text("Prepare a write watchpoint for the selected bytes")
-                .clicked()
-            {
-                self.prepare_watchpoint(start..=end, true);
-            }
-            if let Some(port) = ui::ports::name(addr) {
-                ui.colored_label(
-                    self.ui_config
-                        .debugger_colors
-                        .color(ui, ui::highlight::Role::Symbol),
-                    format!("r{port}"),
-                );
-            } else if ui.available_rect_before_wrap().width() > 80.0
-                && let Some((label, offset)) = self.debugger_state.symbols().and_then(|sym| {
-                    sym.nearest_mapped_label(snapshot, addr)
-                })
-            {
-                let name = if offset == 0 {
-                    label.to_owned()
-                } else {
-                    format!("{label}+${offset:X}")
-                };
-                ui.add(
-                    egui::Label::new(
-                        egui::RichText::new(&name).monospace().color(
-                            self.ui_config
-                                .debugger_colors
-                                .color(ui, ui::highlight::Role::Symbol),
-                        ),
-                    )
-                    .truncate(),
+                format!("{label}+${offset:X}")
+            };
+            ui.add(
+                egui::Label::new(
+                    egui::RichText::new(&name).monospace().color(
+                        self.ui_config
+                            .debugger_colors
+                            .color(ui, ui::highlight::Role::Symbol),
+                    ),
                 )
-                .on_hover_text(name);
-            }
-        });
+                .truncate(),
+            )
+            .on_hover_text(name);
+        }
     }
 
     fn memory_find_bar(&mut self, ui: &mut egui::Ui, mem: &[u8]) {
@@ -273,7 +308,7 @@ impl VibeEmuApp {
                             self.memory.scroll_to = Some(usize::from(addr) / 16);
                             self.memory.error = None;
                         } else {
-                            self.memory.error = Some("No match in mapped memory".into());
+                            self.memory.error = Some("No match in memory".into());
                         }
                     } else {
                         self.memory.error = Some("Enter hex byte pairs, ?? or quoted text.".into());
@@ -523,31 +558,16 @@ impl VibeEmuApp {
 
     pub(super) fn select_memory_range(&mut self, range: std::ops::RangeInclusive<u16>) {
         let (start, end) = range.into_inner();
+        self.memory.preview = None;
         self.memory.selection.move_to(end, false);
         self.memory.selection.move_to(start, true);
         self.memory.scroll_to = Some(usize::from(start) / 16);
         self.memory.error = None;
     }
 
-    fn parse_mem_viewer_address(&mut self, input: &str, snapshot: &UiSnapshot) -> Option<u16> {
-        let trimmed = input.trim();
-        if trimmed.is_empty() {
-            return None;
-        }
-
-        let (bank, addr) = if let Some((bank, addr)) = trimmed.split_once(':') {
-            (ui::address::hex_word(bank)?, ui::address::address(addr)?)
-        } else if let Some(symbol) = self.debugger_state.lookup_symbol(trimmed) {
-            symbol
-        } else {
-            return ui::address::address(trimmed);
-        };
-        if snapshot.symbol_banks(addr).any(|mapped| mapped == bank) {
-            Some(addr)
-        } else {
-            self.memory.error = Some(format!("Bank {bank:02X} is not mapped at ${addr:04X}."));
-            None
-        }
+    pub(super) fn select_memory_point(&mut self, point: BreakpointSpec, live: &UiSnapshot) {
+        self.select_memory(point.addr);
+        self.memory.preview = point.preview(live);
     }
 
     fn mem_region_prefix(&self, addr: u16, snapshot: &UiSnapshot) -> String {

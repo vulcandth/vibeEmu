@@ -613,6 +613,88 @@ fn address_shortcut_pauses_a_live_disassembly_and_focuses_the_field() {
 }
 
 #[test]
+fn inactive_bank_links_keep_their_bytes_symbols_and_history() {
+    use egui::{Key, Modifiers};
+    let mut s = Desktop::new();
+    let mut rom = vec![0; 16 * 0x4000];
+    rom[0x147] = 0x19; // MBC5 starts with bank 1 selected.
+    rom[0x7976] = 0x76;
+    let bank = &mut rom[9 * 0x4000..];
+    bank[0x3976..0x3979].copy_from_slice(&[0xcd, 0x80, 0x79]); // call Target
+    bank[0x3980..0x3983].copy_from_slice(&[0xfa, 0x84, 0x79]); // ld a, [Table]
+    bank[0x3984] = 0xa5;
+    let path = s._profile.path().join("banks.sym");
+    std::fs::write(
+        &path,
+        "01:7976 LiveCode\n09:7976 Caller\n09:7980 Target\n09:7984 Table\n",
+    )
+    .unwrap();
+    **s.app.gb.lock().unwrap() = GameBoy::with_cartridge(
+        Model::default(),
+        Cartridge::try_from_bytes(rom).unwrap(),
+        None,
+    )
+    .unwrap();
+    s.app.debugger_state.load_symbols_for_rom_path(Some(&path));
+    s.stop(DebuggerPauseReason::Manual);
+    s.app.show_debugger = true;
+    s.view = View::Debugger;
+    s.size = vec2(1100., 760.);
+    s.settle();
+    let caller = BreakpointSpec {
+        bank: BankMatch::Rom(9),
+        addr: 0x7976,
+    };
+    s.shortcut(Modifiers::COMMAND, Key::G);
+    s.pass(vec![Event::Text("09:7976".into())]);
+    let machine = s.app.gb.clone();
+    let busy = machine.lock().unwrap();
+    s.key(Key::Enter);
+    assert!(s.app.debugger_state.has_pending_target());
+    drop(busy);
+    s.settle();
+    assert!(!s.app.debugger_state.has_pending_target());
+    assert_eq!(s.app.debugger_state.cursor(), Some(caller));
+    s.label("Caller:");
+    assert!(!s.has_label("LiveCode:"));
+    s.key(Key::ArrowRight);
+    assert_eq!(
+        s.app.debugger_state.cursor(),
+        Some(BreakpointSpec {
+            addr: 0x7980,
+            ..caller
+        })
+    );
+    s.key(Key::ArrowRight);
+    s.label("RO09:7980");
+    s.label("$7984 = $A5");
+    s.click("Back");
+    assert_eq!(s.app.debugger_state.cursor(), Some(caller));
+    s.click("PC");
+    s.click("Back");
+    s.label("Caller:");
+    s.click("Show mapped bank");
+    s.label("RO01:7980");
+    s.label("$7984 = $00");
+    s.label("Caller:"); // Switching the hex grid back leaves the listing alone.
+    s.view = View::Tool(Panel::Memory);
+    s.settle();
+    s.click("Address or symbol");
+    s.pass(vec![Event::Text("caller".into())]);
+    s.key(Key::Enter);
+    s.label("RO09:7970");
+    s.label("$7976 = $CD");
+    s.key(Key::Enter);
+    s.click("Edit bytes…");
+    assert!(s.app.value_editor.is_none());
+    s.click("Show mapped bank");
+    s.label("$7976 = $76");
+    let gb = s.app.gb.lock().unwrap();
+    assert_eq!(gb.inspect().rom_mapping(0x7976), Some(BankMatch::Rom(1)));
+    assert_eq!(gb.inspect().peek(0x7976), 0x76);
+}
+
+#[test]
 fn debugger_links_keep_the_combined_window_and_select_invalid_input() {
     let mut s = Desktop::new();
     s.stop(DebuggerPauseReason::Manual);
@@ -656,7 +738,7 @@ fn debugger_links_keep_the_combined_window_and_select_invalid_input() {
     };
     s.app.show_code(&s.ctx, unmapped, &snapshot);
     assert!(!s.app.paused);
-    assert!(s.app.debugger_status().contains("not mapped"));
+    assert!(s.app.debugger_status().contains("No ROM data at 09:4000"));
     s.app.show_code(&s.ctx, point, &snapshot);
     assert!(s.app.paused);
     assert_eq!(s.app.develop_layout.pending_focus, Some(Panel::Disassembly));
@@ -1592,7 +1674,7 @@ fn symbol_suggestions_keep_the_bank_visible_beside_long_names() {
     s.single_line("ComputeOffset");
     s.click("104:4312");
     s.key(egui::Key::Enter);
-    s.label("Bank 104 is not mapped at $4312.");
+    s.label("No ROM data at 104:4312.");
 }
 
 #[test]

@@ -15,7 +15,7 @@ impl Panel {
 
 struct Viewer<'a> {
     app: &'a mut VibeEmuApp,
-    snapshot: Option<&'a UiSnapshot>,
+    snapshot: Option<&'a Arc<UiSnapshot>>,
     floating: bool,
     buttons: Vec<(Panel, egui::Response)>,
 }
@@ -53,7 +53,7 @@ impl<'a> Viewer<'a> {
         }
     }
 
-    fn new(app: &'a mut VibeEmuApp, snapshot: Option<&'a UiSnapshot>, floating: bool) -> Self {
+    fn new(app: &'a mut VibeEmuApp, snapshot: Option<&'a Arc<UiSnapshot>>, floating: bool) -> Self {
         Self {
             app,
             snapshot,
@@ -154,6 +154,7 @@ impl VibeEmuApp {
         self.value_editor = None;
         self.debugger_snapshot = None;
         self.inspection = Default::default();
+        self.memory.preview = None;
     }
 
     pub(super) fn wait_for_inspection(&self, ui: &egui::Ui) {
@@ -266,7 +267,7 @@ impl VibeEmuApp {
     ) {
         // Invalid historical addresses should explain the bank mismatch
         // without interrupting a running game or a recording.
-        if !self.paused && point.mapped(snapshot) {
+        if !self.paused && point.inspectable(snapshot) {
             self.pause_for(DebuggerPauseReason::Inspection);
         }
         if self.debugger_state.go_to(point, snapshot) {
@@ -276,6 +277,16 @@ impl VibeEmuApp {
 
     pub(super) fn show_memory(&mut self, ctx: &egui::Context, addr: u16) {
         self.show_memory_range(ctx, addr..=addr);
+    }
+
+    pub(super) fn show_memory_point(
+        &mut self,
+        ctx: &egui::Context,
+        point: BreakpointSpec,
+        live: &UiSnapshot,
+    ) {
+        self.select_memory_point(point, live);
+        self.reveal_debug_panel(ctx, Panel::Memory);
     }
 
     pub(super) fn show_memory_range(
@@ -350,7 +361,7 @@ impl VibeEmuApp {
                         self.develop_layout.pending_float = Some(panel);
                     }
                 });
-                let mut viewer = Viewer::new(self, snapshot.as_deref(), false);
+                let mut viewer = Viewer::new(self, snapshot.as_ref(), false);
                 viewer.pane(ui, &mut panel);
             });
         } else if ui.available_width() < 780.0 || ui.available_height() < 420.0 {
@@ -379,12 +390,12 @@ impl VibeEmuApp {
                 );
             } else {
                 let mut panel = self.develop_layout.compact_panel;
-                let mut viewer = Viewer::new(self, snapshot.as_deref(), false);
+                let mut viewer = Viewer::new(self, snapshot.as_ref(), false);
                 viewer.pane(ui, &mut panel);
             }
         } else {
             let mut dock = std::mem::replace(&mut self.develop_layout.dock, DockState::new(vec![]));
-            let mut viewer = Viewer::new(self, snapshot.as_deref(), false);
+            let mut viewer = Viewer::new(self, snapshot.as_ref(), false);
             DockArea::new(&mut dock)
                 .show_leaf_close_all_buttons(false)
                 .show_leaf_collapse_buttons(false)
@@ -439,7 +450,7 @@ impl VibeEmuApp {
             .current_rom_path
             .as_ref()
             .and(self.debugger_snapshot.clone());
-        let mut viewer = Viewer::new(self, snapshot.as_deref(), true);
+        let mut viewer = Viewer::new(self, snapshot.as_ref(), true);
         viewer.pane(ui, &mut panel);
         self.draw_value_editor(&ctx);
     }

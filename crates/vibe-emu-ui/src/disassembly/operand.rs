@@ -40,7 +40,7 @@ pub(super) fn target(
         });
     }
     let cpu = snapshot.cpu;
-    if cpu.pc != at || cpu.halted || cpu.stopped || cpu.faulted {
+    if !snapshot.at_pc(at) || cpu.halted || cpu.stopped || cpu.faulted {
         return None;
     }
     let hl = u16::from_be_bytes([cpu.h, cpu.l]);
@@ -103,7 +103,7 @@ pub(super) fn hint(
     target: Option<Target>,
 ) -> Option<String> {
     let cpu = snapshot.cpu;
-    if at == cpu.pc
+    if snapshot.at_pc(at)
         && !cpu.halted
         && !cpu.stopped
         && !cpu.faulted
