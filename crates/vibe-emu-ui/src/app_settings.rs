@@ -310,6 +310,10 @@ impl VibeEmuApp {
                     "Pause when switching to another app",
                 );
                 ui.checkbox(
+                    &mut p.keep_clock_running_on_load,
+                    "Keep clock running on load",
+                );
+                ui.checkbox(
                     &mut p.background_controllers,
                     "Accept controller input in the background",
                 );
@@ -501,6 +505,7 @@ impl VibeEmuApp {
                 p.theme = defaults.theme;
                 p.ui_scale = defaults.ui_scale;
                 p.pause_on_focus_loss = defaults.pause_on_focus_loss;
+                p.keep_clock_running_on_load = defaults.keep_clock_running_on_load;
                 p.background_controllers = defaults.background_controllers;
                 p.show_status = defaults.show_status;
                 p.double_click_fullscreen = defaults.double_click_fullscreen;

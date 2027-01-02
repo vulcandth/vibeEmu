@@ -96,6 +96,11 @@ the initial cartridge banks and keeps battery RAM and the clock.
 you switch games from a file manager. Turn it off in **Settings → General →
 Save session automatically**.
 
+By default, the cartridge clock keeps running while the game is paused
+or in the background. **Resume** adds the time since the session was
+saved. To restore the saved time on **Resume** and manual loads, turn
+off **Settings → General → Keep clock running on load**.
+
 During a link session or with a serial accessory attached, save in the
 game before you leave. If vibeEmu cannot save your session, it asks before
 closing the game. If it cannot write the in-game save, the game stays open.
@@ -240,8 +245,8 @@ game from its title screen.
 Pause and tap **Quick save** to capture a moment. **Quick load** restores
 it. Open **Save states** for ten numbered slots, previews, import, export
 and **Undo load**. You can also choose **⋮ → Load save state…** from the
-library. Loading a state replaces the in-game save and clock with the
-ones from that moment. A later .sav export includes that change.
+library. Loading a state restores the in-game save and applies your
+clock setting. A later `.sav` export includes those changes.
 
 [Save states and compatibility](SAVE_STATES.md) · [Slot previews](screenshots/save-states-android.png) · [Manual state selection](screenshots/save-states-android-resume.png)
 

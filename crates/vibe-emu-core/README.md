@@ -267,6 +267,14 @@ save path. With the default `state-store` feature, `state_store` also handles
 filesystem slots and recovery. Set `default-features = false` to use just
 the buffer API for checkpoints.
 
+The buffer API and `StateStore::new` restore the exact saved clock. To
+include time since capture, call `.with_clock(BatteryClock::CatchUpTo(now))`
+on the store with a fresh timestamp for each load. This advances only
+the restored cartridge clock. A missing or future timestamp adds no time.
+If the machine stays in memory while paused, call
+`GameBoy::advance_cartridge_clock(elapsed)` once for that interval.
+Do not count time already covered by a battery or state load.
+
 Use `StateStore::with_frontend_data` to save up to 1 MiB of application
 data alongside the machine. The returned `FrontendStates` view saves the
 current machine and data to Recovery before a load. Its load methods

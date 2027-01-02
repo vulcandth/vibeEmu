@@ -228,7 +228,9 @@ after RAM. See [battery save formats](../crates/vibe-emu-core/README.md#battery-
 
 [Save states](SAVE_STATES.md) restore the entire machine, including
 cartridge storage. Keep a backup of the current `.sav` before loading an older
-state if you want to retain both.
+state if you want to retain both. By default the cartridge clock advances
+by the time since you saved the state. Turn off **Settings → General →
+Keep clock running on load** to restore the exact saved time.
 
 ## Headless runs
 

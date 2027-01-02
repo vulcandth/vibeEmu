@@ -113,6 +113,8 @@ class SaveStateSession(private val emulator: Emulator, private val dispatcher: C
                     check(candidate.loadRomFromFile(repository.romFile(instance.id).absolutePath,
                         options.emulationMode, settings.readBootRoms(options), options.builtInBoot, options.revisions,
                         restoring = attempt || start == GameStart.ChooseState)) { "Could not open this game. Check the ROM, battery save and boot settings." }
+                    // Resume and library slot selection happen before adoption.
+                    candidate.setKeepClockRunningOnLoad(options.keepClockRunningOnLoad)
                     // When loading a manual slot from the library, the native
                     // Undo load slot should capture the last playable frame,
                     // not a freshly booted machine. Only the candidate changes

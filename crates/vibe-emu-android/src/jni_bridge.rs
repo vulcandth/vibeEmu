@@ -690,6 +690,30 @@ pub extern "system" fn Java_com_example_vibeemua_NativeBridge_saveRam(
 }
 
 #[unsafe(no_mangle)]
+pub extern "system" fn Java_com_example_vibeemua_NativeBridge_setKeepClockRunningOnLoad(
+    _env: EnvUnowned,
+    _this: JObject,
+    handle: jlong,
+    enabled: jboolean,
+) {
+    with_handle(handle, |h| h.keep_clock_running_on_load = enabled);
+}
+
+#[unsafe(no_mangle)]
+pub extern "system" fn Java_com_example_vibeemua_NativeBridge_advanceCartridgeClock(
+    _env: EnvUnowned,
+    _this: JObject,
+    handle: jlong,
+    elapsed_ms: jlong,
+) {
+    if elapsed_ms > 0 {
+        with_handle(handle, |h| {
+            h.gb.advance_cartridge_clock(std::time::Duration::from_millis(elapsed_ms as u64));
+        });
+    }
+}
+
+#[unsafe(no_mangle)]
 pub extern "system" fn Java_com_example_vibeemua_NativeBridge_reset(
     _env: EnvUnowned,
     _this: JObject,

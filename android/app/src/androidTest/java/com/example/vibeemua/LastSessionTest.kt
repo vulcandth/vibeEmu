@@ -205,6 +205,34 @@ class LastSessionTest {
         assertArrayEquals(patched, savFile(id).readBytes())
     }
 
+    @Test fun backgroundAndPauseAdvanceTheClockOnceWithoutRunningTheGame() = withGame(0x10) { id, root ->
+        var now = 5000L
+        val emulator = Emulator(elapsedRealtime = { now })
+        // The BGB footer stores each MBC3 register as a little-endian word.
+        fun hours() = savFile(id).readBytes()[first.size + 8].toInt()
+        try {
+            with(emulator) {
+                assertTrue(loadRomFromFile(romFile(id).path, EmulationMode.ForceDmg, emptyMap()))
+                val initial = cycles(root)
+                setForeground(false)
+                now += 3_600_000
+                setPaused(true)
+                assertTrue(saveRam())
+                assertEquals(1, hours())
+                now += 7_200_000
+                setForeground(true)
+                now += 10_800_000
+                setPaused(false)
+                assertEquals(initial, cycles(root))
+                assertTrue(saveRam())
+                assertEquals(6, hours())
+                reset()
+                assertTrue(saveRam())
+                assertEquals(6, hours())
+            }
+        } finally { emulator.close(save = false) }
+    }
+
     @Test fun closingAFlushedClockCartridgeKeepsTheCheckpointAndLaterFramesStillSave() = withGame { id, _ ->
         val rom = romFile(id)
         rom.writeBytes(rom.readBytes().apply { this[0x147] = 0x10 }) // MBC3 with clock

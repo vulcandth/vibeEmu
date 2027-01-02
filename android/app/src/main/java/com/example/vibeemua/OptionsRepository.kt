@@ -62,6 +62,7 @@ data class AppOptions(
     val touch: TouchStyle = TouchStyle(),
     val showTouch: Boolean = true,
     val saveSession: Boolean = true,
+    val keepClockRunningOnLoad: Boolean = true,
 )
 
 class OptionsRepository(context: Context) {
@@ -177,6 +178,7 @@ class OptionsRepository(context: Context) {
             immersive = prefs.getBoolean("immersive", true),
             showSpeed = prefs.getBoolean("speed_readout", false),
             saveSession = prefs.getBoolean("save_session", true),
+            keepClockRunningOnLoad = prefs.getBoolean("keep_clock_running_on_load", true),
             fastForward = prefs.getInt("fast_forward", 400).takeIf { it in listOf(0, 200, 300, 400, 800) } ?: 400,
             showTouch = prefs.getBoolean("touch_enabled", true),
             touch = TouchStyle(
@@ -223,6 +225,8 @@ class OptionsRepository(context: Context) {
                 putBoolean("hide_touch_with_controller", options.hideTouchWithController)
             if (options.integerScale != previous?.integerScale)
                 putBoolean("integer_scale", options.integerScale)
+            if (options.keepClockRunningOnLoad != previous?.keepClockRunningOnLoad)
+                putBoolean("keep_clock_running_on_load", options.keepClockRunningOnLoad)
             if (options.soundEnabled != previous?.soundEnabled) putBoolean("sound_enabled", options.soundEnabled)
             if (options.volume != previous?.volume) putInt("volume", options.volume.coerceIn(0, 100))
             if (options.mono != previous?.mono) putBoolean("mono", options.mono)
@@ -237,6 +241,7 @@ class OptionsRepository(context: Context) {
                 fastForwardAudio = options.fastForwardAudio,
                 touch = touch, showTouch = options.showTouch, hideTouchWithController = options.hideTouchWithController,
                 integerScale = options.integerScale,
+                keepClockRunningOnLoad = options.keepClockRunningOnLoad,
             )
             if (options == handled) return@edit
             putInt("speed_percent", options.speedPercent.coerceIn(1, 400))

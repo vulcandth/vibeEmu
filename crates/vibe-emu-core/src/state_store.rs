@@ -25,6 +25,7 @@
 //! # }
 //! ```
 use crate::{
+    cartridge::BatteryClock,
     gameboy::GameBoy,
     save_state::{self, MAX_STATE_BYTES, Metadata},
 };
@@ -83,6 +84,7 @@ impl Slot {
 /// A state directory scoped by SHA-256 ROM identity, never by an imported path.
 pub struct StateStore {
     directory: PathBuf,
+    clock: BatteryClock,
 }
 
 impl StateStore {
@@ -91,7 +93,29 @@ impl StateStore {
     pub fn new(root: &Path, gb: &GameBoy) -> io::Result<Self> {
         Ok(Self {
             directory: root.join(save_state::rom_identity(gb)?),
+            clock: BatteryClock::Emulated,
         })
+    }
+
+    /// Set the cartridge clock policy for loads through this store.
+    /// All loads default to [exact restoration](BatteryClock::Emulated).
+    /// Supply a fresh [`BatteryClock::CatchUpTo`] at each load to advance
+    /// only the restored clock by the difference in whole Unix seconds.
+    /// A zero or future checkpoint timestamp adds no time.
+    ///
+    /// ```
+    /// use std::time::SystemTime;
+    /// use vibe_emu_core::{GameBoy, cartridge::BatteryClock, state_store::StateStore};
+    ///
+    /// fn resume(gb: &mut GameBoy, root: &std::path::Path) -> std::io::Result<()> {
+    ///     StateStore::new(root, gb)?
+    ///         .with_clock(BatteryClock::CatchUpTo(SystemTime::now()))
+    ///         .import(gb, &root.join("session.vstate"))
+    /// }
+    /// ```
+    pub fn with_clock(mut self, clock: BatteryClock) -> Self {
+        self.clock = clock;
+        self
     }
 
     /// Resolve a validated slot filename.
@@ -203,7 +227,7 @@ impl FrontendStates<'_> {
     /// A failed decode or recovery write leaves both machine and SRAM unchanged.
     /// Loading Recovery swaps it with the current state, permitting repeated undo.
     pub fn load_bytes(&self, gb: &mut GameBoy, bytes: &[u8]) -> io::Result<Vec<u8>> {
-        let (candidate, frontend) = gb.prepare_snapshot(bytes)?;
+        let (candidate, frontend) = gb.prepare_snapshot(bytes, self.store.clock)?;
         let recovery = self.encode(gb)?;
         write_atomic(&self.store.path(Slot::Recovery)?, &recovery)?;
         gb.install_state(*candidate);

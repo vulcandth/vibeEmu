@@ -52,7 +52,7 @@ pub struct BatteryImage {
     pub rtc: Option<Vec<u8>>,
 }
 
-/// How to account for time a battery image spent outside the emulator.
+/// How to account for time a battery image or checkpoint spent outside the emulator.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum BatteryClock {
     /// Restore the saved clock without adding offline time.
@@ -435,11 +435,13 @@ impl Mbc3Rtc {
     fn sync_wall(&mut self, now: SystemTime) {
         let elapsed = now.duration_since(self.last_update).unwrap_or_default();
         self.last_update = now;
-        if self.regs.halt {
-            return;
-        }
+        self.advance_elapsed(elapsed);
+    }
 
-        self.add_cycles(elapsed_rtc_cycles(elapsed));
+    fn advance_elapsed(&mut self, elapsed: Duration) {
+        if !self.regs.halt {
+            self.add_cycles(elapsed_rtc_cycles(elapsed));
+        }
     }
 
     fn add_cycles(&mut self, cycles: u64) {
@@ -629,11 +631,13 @@ impl Tpp1Rtc {
     fn sync_wall(&mut self, now: SystemTime) {
         let elapsed = now.duration_since(self.last_update).unwrap_or_default();
         self.last_update = now;
-        if !self.running {
-            return;
-        }
+        self.advance_elapsed(elapsed);
+    }
 
-        self.add_cycles(elapsed_rtc_cycles(elapsed));
+    fn advance_elapsed(&mut self, elapsed: Duration) {
+        if self.running {
+            self.add_cycles(elapsed_rtc_cycles(elapsed));
+        }
     }
 
     fn add_cycles(&mut self, cycles: u64) {
@@ -1999,6 +2003,40 @@ impl Cartridge {
 }
 
 impl crate::GameBoy {
+    /// Advance only the cartridge's running real-time clock for time spent
+    /// suspended. Supply an interval that was not already emulated or added
+    /// when loading a battery image or checkpoint. No host clock is read.
+    ///
+    /// MBC3, MBC30 and TPP1 retain their latched reads until the game
+    /// latches again. HuC-3 advances its minute counter. A stopped clock
+    /// or a cartridge without a clock is unaffected.
+    ///
+    /// ```
+    /// use std::time::Duration;
+    /// use vibe_emu_core::{Cartridge, GameBoy, Model, cartridge::RtcSnapshot};
+    ///
+    /// let mut rom = vec![0; 0x8000];
+    /// rom[0x147] = 0x0f; // MBC3 with timer and battery
+    /// let mut gb = GameBoy::new(Model::default());
+    /// gb.load_cart(Cartridge::from_bytes(rom));
+    /// gb.advance_cartridge_clock(Duration::from_secs(6 * 3600));
+    /// let Some(RtcSnapshot::Mbc3 { live, .. }) = gb.inspect().rtc() else { panic!() };
+    /// assert_eq!(live.hours, 6);
+    /// ```
+    pub fn advance_cartridge_clock(&mut self, elapsed: Duration) {
+        let Some(cart) = &mut self.mmu.cart else {
+            return;
+        };
+        match &mut cart.mbc_state {
+            MbcState::Mbc3 { rtc: Some(rtc), .. } | MbcState::Mbc30 { rtc: Some(rtc), .. } => {
+                rtc.advance_elapsed(elapsed);
+            }
+            MbcState::Tpp1 { rtc: Some(rtc), .. } => rtc.advance_elapsed(elapsed),
+            MbcState::HuC3(m) => m.clock.advance(elapsed_rtc_cycles(elapsed)),
+            _ => {}
+        }
+    }
+
     /// Set the MBC7 sensor input in units of gravity. Positive X tilts right,
     /// positive Y tilts toward the bottom edge. One g moves the sample about
     /// 112 counts from $81D0. Values are captured only when the game performs

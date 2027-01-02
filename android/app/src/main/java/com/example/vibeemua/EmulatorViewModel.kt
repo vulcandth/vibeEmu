@@ -102,6 +102,8 @@ class EmulatorViewModel(application: Application) : AndroidViewModel(application
         emulator.fastForwardAudio = current.fastForwardAudio
         emulator.cgbColors = current.cgbColors
         if (!emulator.isReady()) return
+        if (current.keepClockRunningOnLoad != previous?.keepClockRunningOnLoad)
+            emulator.setKeepClockRunningOnLoad(current.keepClockRunningOnLoad)
         val paletteChanged = current.dmgPalette != previous?.dmgPalette
         val borderChanged = current.showSgbBorder != previous?.showSgbBorder
         if (paletteChanged) emulator.setDmgPalette(current.dmgPalette)

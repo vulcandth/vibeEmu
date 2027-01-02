@@ -50,6 +50,7 @@ struct EmulatorHandle {
     frame: Vec<u32>,
     argb: Vec<i32>,
     state_previews: [Vec<jint>; 12],
+    keep_clock_running_on_load: bool,
     cable: network_link::Cable,
     link_clock: Option<network_link::Clock>,
     mobile: Option<Arc<Mutex<MobileAdapter>>>,
@@ -78,6 +79,8 @@ impl EmulatorHandle {
             frame: vec![0; FB_PIXELS],
             argb: vec![0; FB_PIXELS],
             state_previews: std::array::from_fn(|_| Vec::new()),
+            keep_clock_running_on_load: vibe_emu_frontend::Preferences::default()
+                .keep_clock_running_on_load,
             mobile: None,
             printer: None,
             achievements: Default::default(),

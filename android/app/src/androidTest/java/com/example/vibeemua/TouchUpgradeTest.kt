@@ -111,6 +111,25 @@ class TouchUpgradeTest {
         }
     }
 
+    @Test fun clockChoiceDefaultsOnWithoutChangingPreviousSavesOrSettings() = isolated { app, prefs ->
+        prefs.edit(commit = true) {
+            putBoolean("save_session", false)
+            putString("unknown_setting", "keep")
+        }
+        val before = prefs.all
+        val repository = OptionsRepository(app)
+        val options = repository.load()
+        assertTrue(options.keepClockRunningOnLoad)
+        assertFalse(options.saveSession)
+        assertEquals(before, prefs.all)
+        val off = options.copy(keepClockRunningOnLoad = false)
+        repository.save(off, options)
+        assertEquals(before + ("keep_clock_running_on_load" to false), prefs.all)
+        assertEquals(off, OptionsRepository(app).load())
+        repository.save(options, off)
+        assertEquals(options, OptionsRepository(app).load())
+    }
+
     @Test fun integerScalingDefaultsOnAndPreservesAnExplicitChoice() = isolated { app, prefs ->
         val repository = OptionsRepository(app)
         assertTrue(AppOptions().integerScale)

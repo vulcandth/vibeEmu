@@ -5,12 +5,23 @@
 
 use std::{io, path::PathBuf};
 use vibe_emu_core::{
+    cartridge::BatteryClock,
     gameboy::{Buttons, GameBoy, Player},
     save_state::{self, Metadata},
     state_store::{self, FrontendStates, Slot, StateStore},
 };
 
 use crate::machine::model_label;
+
+/// Sample the host clock once for a player load. A long-lived store must
+/// not reuse the instant of a previous load.
+pub fn load_clock(keep_running: bool) -> BatteryClock {
+    if keep_running {
+        BatteryClock::CatchUpTo(std::time::SystemTime::now())
+    } else {
+        BatteryClock::Emulated
+    }
+}
 
 pub enum Request {
     List,

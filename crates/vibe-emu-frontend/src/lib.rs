@@ -267,6 +267,8 @@ pub struct Preferences {
     pub theme: Theme,
     pub ui_scale: f32,
     pub pause_on_focus_loss: bool,
+    /// Count elapsed wall time when restoring a state with a cartridge RTC.
+    pub keep_clock_running_on_load: bool,
     pub background_controllers: bool,
     pub volume: u8,
     pub mono: bool,
@@ -294,6 +296,7 @@ impl Default for Preferences {
             theme: Theme::System,
             ui_scale: 1.0,
             pause_on_focus_loss: false,
+            keep_clock_running_on_load: true,
             background_controllers: false,
             volume: 100,
             mono: false,
@@ -373,6 +376,8 @@ mod tests {
         p.normalize();
         assert_eq!(p.workspace, Workspace::Play);
         assert!(!p.fast_forward_unlimited);
+        assert!(p.keep_clock_running_on_load);
+        p.keep_clock_running_on_load = false;
         p.fast_forward_unlimited = true;
         assert_eq!(p.fast_forward_audio, audio::FastForwardAudio::KeepPitch);
         p.fast_forward_audio = audio::FastForwardAudio::SpeedUp;

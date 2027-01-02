@@ -27,7 +27,7 @@
 //! # }
 //! ```
 
-use crate::{gameboy::GameBoy, hardware::Model};
+use crate::{cartridge::BatteryClock, gameboy::GameBoy, hardware::Model};
 use checksum::sha256;
 use std::io;
 
@@ -192,7 +192,9 @@ impl GameBoy {
     /// Capture a checkpoint with a caller-selected creation time. Supply the
     /// same time when comparing serialized checkpoints of identical machines.
     /// The timestamp is stored in whole Unix seconds, saturating at zero for
-    /// instants before the epoch. It never advances a cartridge clock.
+    /// instants before the epoch. Saving and ordinary loads never advance
+    /// a cartridge clock. A state store can opt into catch-up on load with
+    /// [`BatteryClock::CatchUpTo`].
     ///
     /// # Errors
     /// Returns the same validation and encoding errors as [`Self::save_state`].
@@ -261,10 +263,15 @@ impl GameBoy {
     /// The current machine needs a cartridge and a portable serial endpoint.
     /// A failure to start the decoder thread also returns an error.
     pub fn prepare_state(&self, bytes: &[u8]) -> io::Result<Box<GameBoy>> {
-        self.prepare_snapshot(bytes).map(|(machine, _)| machine)
+        self.prepare_snapshot(bytes, BatteryClock::Emulated)
+            .map(|(machine, _)| machine)
     }
 
-    pub(crate) fn prepare_snapshot(&self, bytes: &[u8]) -> io::Result<(Box<GameBoy>, Vec<u8>)> {
+    pub(crate) fn prepare_snapshot(
+        &self,
+        bytes: &[u8],
+        clock: BatteryClock,
+    ) -> io::Result<(Box<GameBoy>, Vec<u8>)> {
         if !self.mmu.serial.state_supported() {
             return Err(invalid(
                 "Disconnect link cable / Mobile Adapter before loading a state",
@@ -322,6 +329,18 @@ impl GameBoy {
         }
         next.mmu.sync_joypad_player();
         next.mmu.boot_rom = self.mmu.boot_rom.clone();
+        // The candidate owns its own RTC. Never add the time already applied
+        // to the current machine when opening the battery file.
+        if let BatteryClock::CatchUpTo(now) = clock
+            && snapshot.metadata.created_unix != 0
+        {
+            let now = now
+                .duration_since(std::time::UNIX_EPOCH)
+                .unwrap_or_default()
+                .as_secs();
+            let seconds = now.saturating_sub(snapshot.metadata.created_unix);
+            next.advance_cartridge_clock(std::time::Duration::from_secs(seconds));
+        }
         Ok((next, snapshot.frontend))
     }
 

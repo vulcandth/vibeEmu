@@ -539,6 +539,60 @@ fn faulty_rom_returns_without_hanging_android_frame_loop() {
 }
 
 #[test]
+fn resume_then_restart_keeps_elapsed_time_and_the_paired_save() {
+    use std::time::{Duration, SystemTime};
+    use vibe_emu_core::cartridge::RtcSnapshot;
+
+    let root = std::env::temp_dir().join(format!("vibe-clock-{}", std::process::id()));
+    std::fs::create_dir_all(&root).unwrap();
+    let path = root.join("rom.gb");
+    let session = root.join("a.vstate");
+    for ram in [3, 5] {
+        let mut data = rom(true, false);
+        data[0x147] = 0x10;
+        data[0x149] = ram;
+        std::fs::write(&path, &data).unwrap();
+        let mut game = EmulatorHandle::new(EmulationMode::ForceCgb);
+        assert!(game.load_rom(data));
+        fill_sram(&mut game.gb, 0x82);
+        game.gb.edit().write_bytes(0xc002, &[0x81]).unwrap();
+        game.gb
+            .advance_cartridge_clock(Duration::from_secs(21 * 3600 + 1800));
+        let saved = SystemTime::now() - Duration::from_secs(6 * 3600);
+        std::fs::write(
+            path.with_extension("sav"),
+            game.gb.export_sav(saved).unwrap(),
+        )
+        .unwrap();
+        std::fs::write(&session, game.gb.save_state_at(saved).unwrap()).unwrap();
+        let clock = |h: &EmulatorHandle| {
+            let Some(RtcSnapshot::Mbc3 { live, .. }) = h.gb.inspect().rtc() else {
+                panic!()
+            };
+            (live.days, live.hours, live.minutes)
+        };
+        let mut next = EmulatorHandle::new(EmulationMode::ForceCgb);
+        assert!(next.load_rom_from_file(path.clone(), true));
+        assert_eq!(clock(&next), (1, 3, 30));
+        for (keep, expected) in [(true, (1, 3, 30)), (false, (0, 21, 30)), (true, (1, 3, 30))] {
+            next.keep_clock_running_on_load = keep;
+            assert_eq!(next.state_operation(&root, 3, 11, &session)["ok"], true);
+            assert_eq!(clock(&next), expected);
+            assert_eq!(next.gb.inspect().peek(0xc002), 0x81);
+            assert_eq!(next.gb.cartridge().unwrap().ram()[123], 0x82);
+        }
+        next.reset();
+        assert_eq!(clock(&next), (1, 3, 30));
+        assert!(next.save());
+        let mut cold = EmulatorHandle::new(EmulationMode::ForceCgb);
+        assert!(cold.load_rom_from_file(path.clone(), false));
+        assert_eq!(clock(&cold), (1, 3, 30));
+        assert_eq!(cold.gb.cartridge().unwrap().ram()[123], 0x82);
+    }
+    std::fs::remove_dir_all(root).unwrap();
+}
+
+#[test]
 fn state_operations_restore_sram_and_report_failed_imports() {
     let root = std::env::temp_dir().join(format!("vibe-state-jni-{}", std::process::id()));
     let mut handle = EmulatorHandle::new(EmulationMode::ForceCgb);

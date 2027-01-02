@@ -2,7 +2,10 @@ use super::*;
 use vibe_emu_core::state_store::{Slot, StateStore};
 
 pub use vibe_emu_frontend::states::Request;
-use vibe_emu_frontend::{machine::model_label, states::SlotInfo};
+use vibe_emu_frontend::{
+    machine::model_label,
+    states::{SlotInfo, load_clock},
+};
 
 pub(super) struct Preview {
     slot: Slot,
@@ -101,9 +104,10 @@ pub fn execute(
     root: &std::path::Path,
     request: Request,
     refresh_slots: bool,
+    keep_clock_running: bool,
 ) -> Reply {
     let store = match StateStore::new(root, gb) {
-        Ok(s) => s,
+        Ok(s) => s.with_clock(load_clock(keep_clock_running)),
         Err(e) => return Reply::error(e.to_string()),
     };
     let success = match &request {
@@ -169,6 +173,7 @@ impl VibeEmuApp {
                 request,
                 root,
                 refresh_slots: self.states.open,
+                keep_clock_running: self.ui_config.preferences.keep_clock_running_on_load,
                 reply: tx,
             })
             .is_ok()
@@ -498,7 +503,7 @@ mod tests {
     }
 
     fn offline(gb: &mut GameBoy, root: &std::path::Path, request: Request, refresh: bool) -> Reply {
-        execute(gb, &mut Default::default(), root, request, refresh)
+        execute(gb, &mut Default::default(), root, request, refresh, true)
     }
 
     #[test]
@@ -534,6 +539,42 @@ mod tests {
             "Requires DMG-C · Current hardware is DMG-B"
         );
         assert_eq!(there[0].created_unix, here[0].created_unix);
+    }
+
+    #[test]
+    fn clock_preference_applies_to_slots_undo_and_imports() {
+        use std::time::SystemTime;
+        use vibe_emu_core::cartridge::RtcSnapshot;
+        let profile = crate::test_profile();
+        let root = profile.path().join("states");
+        let mut gb = GameBoy::new(Model::default());
+        let mut rom = vec![0; 0x8000];
+        rom[0x147] = 0x0f;
+        gb.load_cart(Cartridge::from_bytes(rom));
+        let old = gb
+            .save_state_at(SystemTime::now() - Duration::from_secs(6 * 3600))
+            .unwrap();
+        let store = StateStore::new(&root, &gb).unwrap();
+        let path = store.path(Slot::Quick).unwrap();
+        let mut session = vibe_emu_achievements::Session::for_launch(true);
+        for (request, keep, hours) in [
+            (Request::Load(Slot::Quick), true, 6),
+            (Request::Load(Slot::Number(1)), false, 0),
+            (Request::Load(Slot::Recovery), true, 6),
+            (Request::Import(path.clone()), false, 0),
+            (Request::Import(path.clone()), true, 6),
+        ] {
+            let target = match &request {
+                Request::Load(slot) => store.path(*slot).unwrap(),
+                _ => path.clone(),
+            };
+            vibe_emu_core::state_store::write_atomic(&target, &old).unwrap();
+            assert!(execute(&mut gb, &mut session, &root, request, false, keep).restored);
+            let Some(RtcSnapshot::Mbc3 { live, .. }) = gb.inspect().rtc() else {
+                panic!()
+            };
+            assert_eq!(live.hours, hours);
+        }
     }
 
     #[test]

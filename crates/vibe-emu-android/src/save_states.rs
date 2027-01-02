@@ -2,7 +2,7 @@ use super::*;
 use vibe_emu_core::state_store::{Slot, StateStore};
 use vibe_emu_frontend::{
     machine::model_label,
-    states::{Request, SlotInfo},
+    states::{Request, SlotInfo, load_clock},
 };
 
 fn snapshot_label(model: Model, dots: u64) -> String {
@@ -52,7 +52,8 @@ impl EmulatorHandle {
                 12 => Slot::Recovery,
                 _ => return Err(std::io::Error::other("Invalid state slot")),
             };
-            let store = StateStore::new(root, &self.gb)?;
+            let store = StateStore::new(root, &self.gb)?
+                .with_clock(load_clock(self.keep_clock_running_on_load));
             let request = match operation {
                 0 => Request::List,
                 1 => Request::Save(slot),

@@ -281,6 +281,109 @@ fn every_model_and_mapper_roundtrips_and_continues_deterministically() {
 }
 
 #[test]
+fn state_clock_catches_up_once_without_advancing_the_machine_or_latch() {
+    use std::time::{Duration, UNIX_EPOCH};
+    use vibe_emu_core::cartridge::{BatteryClock, RtcSnapshot};
+
+    let saved = UNIX_EPOCH + Duration::from_secs(1_700_000_000);
+    let later = saved + Duration::from_secs(6 * 3600);
+    for ram in [3, 5] {
+        let dir = tempfile::tempdir().unwrap();
+        let mut gb = machine(Model::Mgb, 0x10, ram);
+        let store = StateStore::new(dir.path(), &gb).unwrap();
+        gb.mmu.write_byte(0, 0x0a);
+        gb.mmu.write_byte(0xa000, 0x52);
+        gb.mmu.write_byte(0xc123, 0x83);
+        for (reg, value) in [(9, 30), (10, 21), (11, 255), (12, 1)] {
+            gb.mmu.write_byte(0x4000, reg);
+            gb.mmu.write_byte(0xa000, value);
+        }
+        gb.mmu.write_byte(0x6000, 0);
+        gb.mmu.write_byte(0x6000, 1);
+        gb.advance_cartridge_clock(Duration::from_millis(250));
+        let state = gb.save_state_at(saved).unwrap();
+        let initial = gb.inspect().rtc();
+        let cycles = gb.cpu.cycles;
+        let resume = StateStore::new(dir.path(), &gb)
+            .unwrap()
+            .with_clock(BatteryClock::CatchUpTo(later));
+        // Simulate an already caught-up battery loaded at startup.
+        gb.advance_cartridge_clock(later.duration_since(saved).unwrap());
+        gb.mmu.write_byte(0xc123, 0);
+        for _ in 0..2 {
+            resume.load_bytes(&mut gb, &state).unwrap();
+            let Some(RtcSnapshot::Mbc3 {
+                live,
+                latched,
+                subsecond_ticks,
+            }) = gb.inspect().rtc()
+            else {
+                panic!()
+            };
+            assert_eq!(
+                (live.days, live.hours, live.minutes, live.carry),
+                (0, 3, 30, true)
+            );
+            assert_eq!(latched.unwrap().hours, 21);
+            assert_eq!(subsecond_ticks, 1 << 20);
+            assert_eq!(gb.cpu.cycles, cycles);
+            assert_eq!(gb.inspect().peek(0xc123), 0x83);
+            assert_eq!(gb.cartridge().unwrap().ram()[0], 0x52);
+        }
+        gb.restart_game();
+        gb.mmu.write_byte(0, 0x0a);
+        gb.mmu.write_byte(0x6000, 0);
+        gb.mmu.write_byte(0x6000, 1);
+        gb.mmu.write_byte(0x4000, 10);
+        assert_eq!(gb.mmu.read_byte(0xa000), 3);
+        store.load_bytes(&mut gb, &state).unwrap();
+        assert_eq!(gb.inspect().rtc(), initial);
+        for time in [UNIX_EPOCH, later + Duration::from_secs(3600)] {
+            let bytes = gb.save_state_at(time).unwrap();
+            resume.load_bytes(&mut gb, &bytes).unwrap();
+            assert_eq!(gb.inspect().rtc(), initial);
+        }
+        gb.mmu.write_byte(0x4000, 12);
+        gb.mmu.write_byte(0xa000, 0x41);
+        let stopped = gb.inspect().rtc();
+        let state = gb.save_state_at(saved).unwrap();
+        resume.load_bytes(&mut gb, &state).unwrap();
+        assert_eq!(gb.inspect().rtc(), stopped);
+    }
+}
+
+#[test]
+fn suspended_time_only_affects_running_cartridge_clocks() {
+    use std::time::Duration;
+    use vibe_emu_core::cartridge::RtcSnapshot;
+    let elapsed = Duration::from_secs(3600 + 60);
+    GameBoy::new(Model::Mgb).advance_cartridge_clock(elapsed);
+    let mut plain = machine(Model::Mgb, 3, 3);
+    let original = plain.save_state_at(std::time::UNIX_EPOCH).unwrap();
+    plain.advance_cartridge_clock(elapsed);
+    assert_eq!(
+        plain.save_state_at(std::time::UNIX_EPOCH).unwrap(),
+        original
+    );
+
+    let mut gb = machine(Model::Mgb, 0xbc, 3);
+    let stopped = gb.inspect().rtc();
+    gb.advance_cartridge_clock(elapsed);
+    assert_eq!(gb.inspect().rtc(), stopped);
+    gb.mmu.write_byte(3, 0x19);
+    gb.advance_cartridge_clock(elapsed);
+    let Some(RtcSnapshot::Tpp1 { live, latched, .. }) = gb.inspect().rtc() else {
+        panic!()
+    };
+    assert_eq!(live, [0, 1, 1, 0]);
+    assert_eq!(latched, [0; 4]);
+
+    let mut gb = machine(Model::Mgb, 0xfe, 3);
+    gb.advance_cartridge_clock(elapsed);
+    assert_eq!(gb.cartridge().unwrap().huc3_clock().unwrap().minutes, 61);
+}
+
+#[test]
 fn browser_lists_empty_saved_corrupt_and_reserved_slots() {
     let dir = tempfile::tempdir().unwrap();
     let gb = machine(Model::Mgb, 3, 3);

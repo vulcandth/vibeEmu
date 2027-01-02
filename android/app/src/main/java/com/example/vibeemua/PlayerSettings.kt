@@ -106,6 +106,9 @@ internal fun GeneralSettings(options: AppOptions, update: (AppOptions) -> Unit, 
         ChoiceRow("Appearance", options.theme, ThemeChoice.entries, { it.label }) { update(options.copy(theme = it)) }
         ToggleRow("Full screen", options.immersive) { update(options.copy(immersive = it)) }
         ToggleRow("Save session automatically", options.saveSession) { update(options.copy(saveSession = it)) }
+        ToggleRow("Keep clock running on load", options.keepClockRunningOnLoad) {
+            update(options.copy(keepClockRunningOnLoad = it))
+        }
     }
     SectionTitle("Speed")
     Panel {

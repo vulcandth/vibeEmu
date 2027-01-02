@@ -1,5 +1,7 @@
 package com.example.vibeemua
 
+import android.os.SystemClock
+
 // IDs are persisted and passed to JNI; never renumber existing entries.
 enum class EmulationMode(val nativeId: Int, val label: String) {
     Auto(0, "Game Boy or GBC (no SGB)"),
@@ -92,6 +94,8 @@ class NativeBridge {
     external fun troubleshooting(handle: Long, version: String, api: Int): String?
     external fun sgbHost(handle: Long): Boolean
     external fun reset(handle: Long)
+    external fun advanceCartridgeClock(handle: Long, elapsedMs: Long)
+    external fun setKeepClockRunningOnLoad(handle: Long, enabled: Boolean)
     external fun drainAudio(handle: Long, buffer: ShortArray): Int
     external fun saveRam(handle: Long): Boolean
 
@@ -124,7 +128,10 @@ class NativeBridge {
     external fun printPng(folder: String, id: Long): ByteArray?
 }
 
-class Emulator(private val native: NativeBridge = NativeBridge()) {
+class Emulator(
+    private val native: NativeBridge = NativeBridge(),
+    private val elapsedRealtime: () -> Long = SystemClock::elapsedRealtime,
+) {
     @Volatile var outputVolume: Int = 100
     @Volatile var monoOutput: Boolean = false
     @Volatile var cgbColors: CgbColors = CgbColors.Unfiltered
@@ -153,8 +160,23 @@ class Emulator(private val native: NativeBridge = NativeBridge()) {
 
     @Volatile private var foreground: Boolean = true
 
+    // Pause and loss of focus can overlap. Account for their union once,
+    // including deep sleep, without sampling the host clock during play.
+    private var pausedAt: Long? = null
+
+    private fun syncPausedClock() {
+        if (!isReady()) return
+        val now = elapsedRealtime()
+        pausedAt?.let { start ->
+            if (now > start) native.advanceCartridgeClock(handle, now - start)
+        }
+        pausedAt = if (isPaused()) now else null
+    }
+
     fun stateOperation(root: String, operation: Int, slot: Int = 11, path: String = ""): String = synchronized(nativeLock) {
         check(isReady()) { "No game loaded" }
+        // Include any time spent in the menu in the saved or undo clock.
+        if (operation != 0) syncPausedClock()
         if (operation == 2 || operation == 3) batteryFlushed = false
         native.stateOperation(handle, root, operation, slot, path) ?: error("State operation failed")
     }
@@ -181,12 +203,16 @@ class Emulator(private val native: NativeBridge = NativeBridge()) {
 
     fun isPaused(): Boolean = paused || !foreground
 
-    fun setForeground(foreground: Boolean) {
+    fun setForeground(foreground: Boolean) = synchronized(nativeLock) {
+        val wasPaused = isPaused()
         this.foreground = foreground
+        if (isPaused() != wasPaused) syncPausedClock()
     }
 
-    fun setPaused(paused: Boolean) {
+    fun setPaused(paused: Boolean) = synchronized(nativeLock) {
+        val wasPaused = isPaused()
         this.paused = paused
+        if (isPaused() != wasPaused) syncPausedClock()
     }
 
     fun loadRomFromFile(
@@ -220,6 +246,7 @@ class Emulator(private val native: NativeBridge = NativeBridge()) {
                 batteryFlushed = false
                 installed = true
                 romLoaded = true
+                pausedAt = if (isPaused()) elapsedRealtime() else null
                 isSgbHost = nextHost
                 tilt = nextTilt
                 frameDurationNs = nextDuration
@@ -294,6 +321,10 @@ class Emulator(private val native: NativeBridge = NativeBridge()) {
         }
     }
 
+    fun setKeepClockRunningOnLoad(enabled: Boolean) = synchronized(nativeLock) {
+        if (isReady()) native.setKeepClockRunningOnLoad(handle, enabled)
+    }
+
     fun setShowBorder(show: Boolean) {
         synchronized(nativeLock) {
             if (handle != 0L) native.setShowBorder(handle, show)
@@ -304,6 +335,7 @@ class Emulator(private val native: NativeBridge = NativeBridge()) {
         if (!isReady()) return
         synchronized(nativeLock) {
             if (handle != 0L) {
+                syncPausedClock()
                 batteryFlushed = false
                 native.reset(handle)
             }
@@ -315,8 +347,10 @@ class Emulator(private val native: NativeBridge = NativeBridge()) {
     fun adoptPrepared(candidate: Emulator) = synchronized(nativeLock) {
         synchronized(candidate.nativeLock) {
             check(candidate.isReady()) { "Prepared game is no longer available" }
+            candidate.syncPausedClock()
             if (handle != 0L) native.discard(handle)
             handle = candidate.handle
+            pausedAt = if (isPaused()) elapsedRealtime() else null
             batteryFlushed = false
             romLoaded = true
             isSgbHost = candidate.isSgbHost
@@ -325,16 +359,21 @@ class Emulator(private val native: NativeBridge = NativeBridge()) {
             frameDurationNs = candidate.frameDurationNs
             candidate.handle = 0
             candidate.romLoaded = false
+            candidate.pausedAt = null
         }
     }
 
     fun close(save: Boolean = true) {
         synchronized(nativeLock) {
             if (handle != 0L) {
-                if (save && !batteryFlushed) native.destroy(handle) else native.discard(handle)
+                if (save && !batteryFlushed) {
+                    syncPausedClock()
+                    native.destroy(handle)
+                } else native.discard(handle)
                 handle = 0
             }
             romLoaded = false
+            pausedAt = null
             tilt = null
         }
     }
@@ -352,6 +391,7 @@ class Emulator(private val native: NativeBridge = NativeBridge()) {
     }
 
     fun saveRam(): Boolean = synchronized(nativeLock) {
+        syncPausedClock()
         !isReady() || native.saveRam(handle).also { batteryFlushed = it }
     }
 

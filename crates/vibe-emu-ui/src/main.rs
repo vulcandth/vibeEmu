@@ -455,6 +455,7 @@ enum EmuCommand {
         request: save_states::Request,
         root: PathBuf,
         refresh_slots: bool,
+        keep_clock_running: bool,
         reply: mpsc::Sender<save_states::Reply>,
     },
     SetPaused(bool),
@@ -637,6 +638,7 @@ fn run_emulator_thread(
                     request,
                     root,
                     refresh_slots,
+                    keep_clock_running,
                     reply,
                 } => {
                     let result = match gb.lock() {
@@ -650,6 +652,7 @@ fn run_emulator_thread(
                                 &root,
                                 request,
                                 refresh_slots,
+                                keep_clock_running,
                             );
                             if result.restored {
                                 capture = None;

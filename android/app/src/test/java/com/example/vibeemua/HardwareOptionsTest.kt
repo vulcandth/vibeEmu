@@ -28,6 +28,7 @@ class HardwareOptionsTest {
         assertEquals(100, options.speedPercent)
         assertTrue(options.soundEnabled)
         assertTrue(options.saveSession)
+        assertTrue(options.keepClockRunningOnLoad)
         assertFalse(options.mono)
         assertTrue(options.hideTouchWithController)
         assertEquals(EmulationMode.Auto, options.emulationMode)

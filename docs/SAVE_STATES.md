@@ -4,10 +4,17 @@ A `.vstate` resumes the whole machine at the instant you saved it. A
 `.sav` holds the battery data a game reads when it boots. To move a game
 between emulators, use the [battery save](../crates/vibe-emu-core/README.md#battery-saves).
 
-**Loading a state also rewinds the game's cartridge RAM and clock.**
+**Loading a state also rewinds the game's cartridge RAM.**
 The next battery save writes that restored RAM to the current `.sav` path.
-Back up the file first if you want to keep later in-game progress. Time
-spent on disk adds nothing to the clock in a save state.
+Back up the file first if you want to keep later in-game progress.
+
+By default, desktop and Android add the time since the state was saved to
+the cartridge's running clock. For example, save at 10 PM and load six
+hours later. The clock reads 4 AM the next day when the game next checks it.
+The game itself resumes at the saved frame. To restore the exact saved
+time instead, turn off **Settings → General → Keep clock running on load**.
+This also applies to **Undo load**, imported states and Android **Resume**.
+It does not change how a game loads a battery save or start a stopped clock.
 
 ## Save, load and undo
 
@@ -68,8 +75,7 @@ Loading a state on its own cannot sign you in.
 ## Android startup
 
 Each library entry has its own automatic session. **Resume** restores that
-session, including cartridge RAM and the emulated clock. Time spent away
-from the app does not advance this clock. To boot with the battery save,
+session and applies your clock setting. To boot with the battery save,
 choose **Game details → Start from title screen**.
 
 With automatic saving enabled, vibeEmu takes a snapshot every 30 seconds
