@@ -863,7 +863,10 @@ fn hardcore_blocks_restores_before_mutation_even_after_sign_out() {
         assert!(!session.state_operation(&request, &store, &mut gb).unwrap());
     }
     gb.edit().write(0xc002, 8).unwrap();
-    let before = gb.save_state().unwrap();
+    // The check can cross a whole-second boundary. Compare the complete
+    // machine at a fixed file timestamp, including its cartridge clock.
+    let timestamp = std::time::UNIX_EPOCH;
+    let before = gb.save_state_at(timestamp).unwrap();
     for request in [
         Request::Load(Slot::Quick),
         Request::Load(Slot::Recovery),
@@ -874,7 +877,7 @@ fn hardcore_blocks_restores_before_mutation_even_after_sign_out() {
             .state_operation(&request, &store, &mut gb)
             .unwrap_err();
         assert_eq!(err.kind(), std::io::ErrorKind::PermissionDenied);
-        assert_eq!(before, gb.save_state().unwrap());
+        assert_eq!(before, gb.save_state_at(timestamp).unwrap());
     }
     session.reset();
     session.sign_out();
@@ -884,6 +887,7 @@ fn hardcore_blocks_restores_before_mutation_even_after_sign_out() {
             .state_operation(&Request::Load(Slot::Quick), &store, &mut gb)
             .is_err()
     );
+    assert_eq!(before, gb.save_state_at(timestamp).unwrap());
     let mut resumed = Session::for_launch(true);
     assert!(
         resumed
