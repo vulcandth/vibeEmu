@@ -44,6 +44,8 @@ jobs:
         run: |
           $dist = "dist/windows/${{ matrix.target }}"
           $release = "target/${{ matrix.target }}/release"
+          python scripts/release_privacy.py "$release/vibe-emu-ui.exe"
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
           New-Item -ItemType Directory -Force -Path $dist | Out-Null
           Copy-Item "$release/vibe-emu-ui.exe" "$dist/vibeEmu.exe"
           Copy-Item "$release/LICENSE" "$dist/LICENSE"

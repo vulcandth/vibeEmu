@@ -1,10 +1,29 @@
 from dataclasses import replace
+from io import BytesIO
 import unittest
+from zipfile import ZipFile
 
-from android_release import APP_ID, CERT, Build, build_id, check_badging, check_signer, identify, previous_player_code
+from android_release import (ABIS, APP_ID, CERT, Build, build_id, check_badging, check_contents, check_signer,
+                             identify, previous_player_code)
 
 
 class AndroidRelease(unittest.TestCase):
+    def test_registration_proof_cannot_ship_in_player(self):
+        apk = BytesIO()
+        with ZipFile(apk, "w") as package:
+            package.writestr("assets/adi-registration.properties", b"test proof")
+        with self.assertRaisesRegex(ValueError, "registration proof"):
+            check_contents(apk)
+
+    def test_checks_every_native_library_even_for_a_single_affected_abi(self):
+        apk = BytesIO()
+        with ZipFile(apk, "w") as package:
+            for abi in sorted(ABIS):
+                package.writestr(f"lib/{abi}/libvibe_emu_android.so", b"library")
+            package.writestr("lib/arm64-v8a/libother.so", b"C:/Users/Example/.cargo/registry")
+        with self.assertRaisesRegex(ValueError, "build path"):
+            check_contents(apk)
+
     def test_package_upgrade_and_stable_order(self):
         preview = identify(f"package: name='{APP_ID}' versionCode='9' versionName='0.0.1-preview.6'")
         floor = previous_player_code()

@@ -9,6 +9,7 @@ import subprocess
 from zipfile import ZipFile
 
 from desktop_release import player_version, versions
+from release_privacy import build_environment, check_binary
 
 ROOT = Path(__file__).resolve().parents[1]
 ANDROID = ROOT / "android"
@@ -67,9 +68,15 @@ def check_badging(badging: str, expected: Build) -> None:
 def check_contents(apk: Path) -> None:
     with ZipFile(apk) as package:
         entries = package.namelist()
+        # Package ownership challenges belong only in the proof APK sent to Google.
+        if "assets/adi-registration.properties" in entries:
+            raise ValueError("Remove the Android registration proof from the player APK")
         libraries = {path.split("/")[1] for path in entries if path.startswith("lib/") and path.endswith("/libvibe_emu_android.so")}
         if libraries != ABIS:
             raise ValueError(f"Unexpected native libraries: {sorted(libraries)}")
+        for path in entries:
+            if path.endswith(".so"):
+                check_binary(package.read(path))
         if package.testzip() or package.read("assets/demo/Cloudrise.gb") != (ROOT / "examples/cloudrise/Cloudrise.gb").read_bytes():
             raise ValueError("Damaged APK or outdated demo")
 
@@ -110,7 +117,7 @@ def main():
         gradle = [str(ANDROID / "gradlew.bat")] if os.name == "nt" else ["bash", str(ANDROID / "gradlew")]
         subprocess.run([*gradle, "-p", str(ANDROID), "--no-daemon", "--console=plain",
                         f"-PvibeEmuPlayerVersion={expected.name}", f"-PvibeEmuPlayerCode={expected.code}",
-                        ":app:assembleRelease"], cwd=ROOT, check=True)
+                        ":app:assembleRelease"], cwd=ROOT, env=build_environment(), check=True)
         path = UNSIGNED
         report = metadata(path)
     check_badging(report, expected)

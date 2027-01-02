@@ -175,6 +175,12 @@ before distributing the APK. Use `vibeEmu-android-preview.apk` for a
 prerelease or `vibeEmu-android.apk` for a stable release. Android’s update
 checker looks for these names.
 
+Keep Android Developer Console ownership proofs in a separate project.
+The release check rejects an APK that contains `assets/adi-registration.properties`.
+The Android packaging command remaps the local home directory in Rust paths.
+If Gradle reused a library built outside the packaging command, clean the
+Android app build and rerun the command before signing.
+
 #### Check an Android upgrade
 
 Use a separate virtual device for upgrades. Keep the application ID and
@@ -575,6 +581,12 @@ before Cargo compiles the player. Check the version in **About** or use
 Mark previews as prereleases. Keep the asset names below so
 [Check for updates](docs/DESKTOP.md#check-for-updates) can identify desktop
 packages for the current operating system and processor.
+
+Native binaries can contain paths from the computer that compiled them.
+The release workflows check the player and libretro libraries before packaging.
+For a local desktop build, pass [`--remap-path-prefix`](https://doc.rust-lang.org/rustc/remap-source-paths.html)
+to Rust for your home directory. Run `python scripts/release_privacy.py <executable>`
+on the result before sharing it. Check other private build directories separately.
 
 To verify a release against the public GitHub API from a supported desktop
 target, run the following network test. The regular test suite uses local

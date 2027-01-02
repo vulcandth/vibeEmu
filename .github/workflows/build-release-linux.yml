@@ -62,6 +62,7 @@ jobs:
         run: |
           dist="dist/linux/${{ matrix.target }}"
           release="target/${{ matrix.target }}/release"
+          python3 scripts/release_privacy.py "$release/vibe-emu-ui"
           mkdir -p "$dist"
           cp "$release/vibe-emu-ui" "$dist/vibeEmu"
           cp "$release/LICENSE" "$dist/LICENSE"

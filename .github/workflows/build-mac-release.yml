@@ -63,6 +63,7 @@ jobs:
             target/x86_64-apple-darwin/release/vibe-emu-ui \
             target/aarch64-apple-darwin/release/vibe-emu-ui \
             -output vibeEmu.app/Contents/MacOS/vibeEmu
+          python3 scripts/release_privacy.py vibeEmu.app/Contents/MacOS/vibeEmu
           cp "$release/LICENSE" vibeEmu.app/Contents/Resources/LICENSE
           cp "$release/THIRD_PARTY_LICENSES.md" vibeEmu.app/Contents/Resources/THIRD_PARTY_LICENSES.md
 

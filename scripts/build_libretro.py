@@ -11,6 +11,8 @@ import sys
 import tomllib
 from zipfile import ZIP_DEFLATED, ZipFile
 
+from release_privacy import build_environment, check_binary
+
 ROOT = Path(__file__).resolve().parents[1]
 CRATE = ROOT / "crates/vibe-emu-libretro"
 NAME = "vibeemu_libretro"
@@ -47,7 +49,7 @@ def build():
     output = subprocess.check_output([
         "cargo", "build", "--locked", "--release", "-p", "vibe-emu-libretro",
         "--message-format=json-render-diagnostics",
-    ], cwd=ROOT, text=True, encoding="utf-8")
+    ], cwd=ROOT, env=build_environment(), text=True, encoding="utf-8")
     for line in output.splitlines():
         msg = json.loads(line)
         if msg["reason"] == "compiler-artifact" and msg["target"]["name"] == NAME:
@@ -126,6 +128,7 @@ def package(library: Path, archive: Path, *, android=False):
     suffixes = (".so",) if android else (".dll", ".dylib", ".so")
     if library.suffix not in suffixes or not library.stat().st_size:
         raise ValueError("Expected a nonempty libretro library for this platform")
+    check_binary(library.read_bytes())
     name = NAME + ("_android" if android else "") + library.suffix
     archive.parent.mkdir(exist_ok=True, parents=True)
     with ZipFile(archive, "w", ZIP_DEFLATED) as out:

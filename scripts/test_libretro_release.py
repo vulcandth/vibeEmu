@@ -44,6 +44,15 @@ class RetroArchRelease(unittest.TestCase):
                     package(library, out, android=True)
                 self.assertFalse(out.exists())
 
+    def test_private_build_path_blocks_archive_creation(self):
+        with TemporaryDirectory() as tmp:
+            library = Path(tmp) / "vibeemu_libretro.dll"
+            library.write_bytes(b"C:/Users/Example/.cargo/registry")
+            archive = Path(tmp) / "core.zip"
+            with self.assertRaises(ValueError):
+                package(library, archive)
+            self.assertFalse(archive.exists())
+
 
 if __name__ == "__main__":
     unittest.main()
