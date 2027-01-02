@@ -186,6 +186,44 @@ fn video_sheet_controls_stay_put_across_tabs() {
 }
 
 #[test]
+fn square_palette_swatches_fit_both_tables_in_a_narrow_window() {
+    let mut s = Desktop::new();
+    s.stop(DebuggerPauseReason::Manual);
+    s.view = View::Tool(Panel::Video);
+    s.size = vec2(320., 560.);
+    s.settle();
+    s.click("Palettes");
+    let heading = s.label("Background");
+    s.label_in_row("Sprites", Some(heading.y));
+    let swatches: Vec<_> = s
+        .output
+        .shapes
+        .iter()
+        .filter_map(|shape| {
+            if let egui::Shape::Rect(r) = &shape.shape
+                && r.rect.top() > heading.y
+                && r.fill != egui::Color32::TRANSPARENT
+                && r.rect.size() == vec2(24., 24.)
+            {
+                assert!(shape.clip_rect.contains_rect(r.rect));
+                Some(r.rect)
+            } else {
+                None
+            }
+        })
+        .collect();
+    assert_eq!(swatches.len(), 64);
+    let last = swatches[63];
+    s.click_at(last.center());
+    let selected = "OBJ 7  ·  Color 3";
+    assert!(s.label(selected).y > last.bottom());
+    s.size = vec2(520., 370.);
+    s.settle();
+    s.label_in_row(selected, Some(s.label("Sprites").y));
+    s.label("Copy RGB555");
+}
+
+#[test]
 fn video_memory_jump_from_a_map_or_sprite_goes_to_the_entry_not_the_tile() {
     for (tab, address) in [("BG Map", 0x9800), ("OAM", 0xfe00)] {
         let mut s = Desktop::new();
