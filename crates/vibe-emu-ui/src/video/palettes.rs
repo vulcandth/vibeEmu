@@ -1,4 +1,5 @@
 use super::atlas::outline;
+use super::details::property;
 use super::*;
 
 const SWATCH: egui::Vec2 = egui::Vec2::splat(24.0);
@@ -7,7 +8,9 @@ const ROW_LABEL: f32 = 22.0;
 const COLORS: usize = 4;
 const TABLE_WIDTH: f32 = ROW_LABEL + COLORS as f32 * (GAP + SWATCH.x);
 const COLUMN_GAP: f32 = 16.0;
-const PREVIEW_WIDTH: f32 = 174.0;
+const COPY_HEX: &str = "Copy hex";
+const COPY_RGB555: &str = "Copy RGB555";
+const ACTION_GAP: f32 = 6.0;
 
 /// Palette rows always run from index 0 on the left to index 3 on the
 /// right. The outlines stay legible even for black and white swatches.
@@ -62,38 +65,45 @@ fn table(ui: &mut Ui, ppu: &PpuSnapshot, source: Source, selected: &mut (Source,
     }
 }
 
-fn details(ui: &mut Ui, ppu: &PpuSnapshot, (source, p, n): (Source, usize, usize)) {
+fn details(ui: &mut Ui, ppu: &PpuSnapshot, (source, p, n): (Source, usize, usize), width: f32) {
     let rgb = source.color(ppu, p, n);
     let swatch = color(rgb);
     let [r, g, b, _] = swatch.to_array();
     let hex = format!("#{rgb:06X}");
+    let rgb555 = ppu.cgb.then(|| {
+        let word = u16::from(r >> 3) | (u16::from(g >> 3) << 5) | (u16::from(b >> 3) << 10);
+        format!("${word:04X}")
+    });
     ui.strong(format!("{} {p}  ·  Color {n}", source.name()));
     ui.add_space(4.0);
-    let (rect, _) = ui.allocate_exact_size(vec2(PREVIEW_WIDTH, 56.0), Sense::hover());
+    let (rect, _) = ui.allocate_exact_size(vec2(width, 56.0), Sense::hover());
     ui.painter().rect_filled(rect, 0, swatch);
     ui.painter()
         .rect_stroke(rect, 0, ui.visuals().window_stroke, StrokeKind::Inside);
-    ui.horizontal(|ui| {
-        ui.monospace(&hex);
-        if ui.button("Copy hex").clicked() {
-            ui.ctx().copy_text(hex);
-        }
-    });
-    ui.monospace(format!("RGB  {r}, {g}, {b}"));
-    if ppu.cgb {
-        let word = u16::from(r >> 3) | (u16::from(g >> 3) << 5) | (u16::from(b >> 3) << 10);
-        let text = format!("${word:04X}");
-        ui.horizontal(|ui| {
-            ui.monospace(&text);
-            if ui.button("Copy RGB555").clicked() {
-                ui.ctx().copy_text(text);
+    egui::Grid::new("palette-values")
+        .spacing([9.0, 1.0])
+        .min_col_width(36.0)
+        .show(ui, |ui| {
+            property(ui, "Hex", &hex);
+            property(ui, "RGB", format!("{r}, {g}, {b}"));
+            if let Some(text) = &rgb555 {
+                property(ui, "RGB555", text);
+            }
+            if !ppu.native_color {
+                property(ui, "Shade", source.mapping(ppu, p) >> (n * 2) & 3);
             }
         });
-    }
-    if !ppu.native_color {
-        let shade = source.mapping(ppu, p) >> (n * 2) & 3;
-        ui.label(format!("Monochrome shade {shade}"));
-    }
+    ui.horizontal(|ui| {
+        ui.spacing_mut().item_spacing.x = ACTION_GAP;
+        if ui.button(COPY_HEX).clicked() {
+            ui.ctx().copy_text(hex);
+        }
+        if let Some(text) = rgb555
+            && ui.button(COPY_RGB555).clicked()
+        {
+            ui.ctx().copy_text(text);
+        }
+    });
 }
 
 impl Viewer {
@@ -101,6 +111,10 @@ impl Viewer {
         let (source, p, n) = self.palette;
         self.palette = (source, p.min(source.palettes(ppu) - 1), n);
         let width = ui.available_width();
+        let preview_width = (desktop::button_width(ui, &[COPY_HEX], 0.0)
+            + ACTION_GAP
+            + desktop::button_width(ui, &[COPY_RGB555], 0.0))
+        .max(174.0);
         let selected = &mut self.palette;
         egui::ScrollArea::both().id_salt("palettes").show(ui, |ui| {
             let tables = |ui: &mut Ui, selected: &mut (Source, usize, usize)| {
@@ -113,20 +127,20 @@ impl Viewer {
             };
             let pair_width = 2.0 * TABLE_WIDTH + COLUMN_GAP;
             if width >= pair_width {
-                let inline = width >= pair_width + COLUMN_GAP + PREVIEW_WIDTH;
+                let inline = width >= pair_width + COLUMN_GAP + preview_width;
                 ui.horizontal_top(|ui| {
                     ui.spacing_mut().item_spacing.x = COLUMN_GAP;
                     tables(ui, selected);
                     if inline {
-                        ui.vertical(|ui| details(ui, ppu, *selected));
+                        ui.vertical(|ui| details(ui, ppu, *selected, preview_width));
                     }
                 });
                 if !inline {
                     ui.separator();
-                    details(ui, ppu, *selected);
+                    details(ui, ppu, *selected, preview_width);
                 }
             } else {
-                details(ui, ppu, *selected);
+                details(ui, ppu, *selected, preview_width);
                 ui.separator();
                 tables(ui, selected);
             }

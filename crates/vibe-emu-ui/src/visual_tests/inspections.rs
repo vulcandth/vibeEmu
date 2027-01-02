@@ -220,7 +220,31 @@ fn square_palette_swatches_fit_both_tables_in_a_narrow_window() {
     s.size = vec2(520., 370.);
     s.settle();
     s.label_in_row(selected, Some(s.label("Sprites").y));
-    s.label("Copy RGB555");
+}
+
+#[test]
+fn palette_values_and_copy_actions_have_separate_rows() {
+    for mut s in Desktop::platforms().chain([Desktop::with_model(EmulationMode::ForceDmg)]) {
+        s.stop(DebuggerPauseReason::Manual);
+        s.view = View::Tool(Panel::Video);
+        s.size = vec2(320., 560.);
+        s.settle();
+        s.click("Palettes");
+        let hex = s.label("Hex");
+        let rgb = s.label("RGB");
+        let copy = s.button_rect("Copy hex");
+        assert!(hex.y < rgb.y && rgb.y < copy.top());
+        if s.app.debugger_snapshot.as_ref().unwrap().ppu.cgb {
+            let word = s.label("RGB555");
+            assert!(rgb.y < word.y && word.y < copy.top());
+            let other = s.button_rect("Copy RGB555");
+            assert_eq!(copy.y_range(), other.y_range());
+            assert!(copy.right() < other.left());
+        } else {
+            assert!(s.label("Shade").y < copy.top());
+            assert!(!s.has_label("Copy RGB555"));
+        }
+    }
 }
 
 #[test]

@@ -1,7 +1,7 @@
 use super::atlas::outline;
 use super::*;
 
-fn property(ui: &mut Ui, label: &str, value: impl ToString) {
+pub(super) fn property(ui: &mut Ui, label: &str, value: impl ToString) {
     ui.label(label);
     ui.monospace(value.to_string());
     ui.end_row();
