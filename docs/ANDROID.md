@@ -12,10 +12,12 @@ Open **Help and about → Check for updates** to check GitHub once.
 For automatic checks, turn on **Check daily**. It is off by default.
 If you already chose a setting, the update keeps it.
 
-When enabled, the app checks GitHub when you open the library, at most
-once every 24 hours. GitHub receives your IP address and the app name.
-The check sends no game, save or RetroAchievements information. Debug
-builds only check on request.
+With **Check daily** on, the app checks GitHub when you open the library,
+at most once every 24 hours. Debug builds only check on request.
+
+GitHub receives your IP address and the app name. The check sends no
+game, save or RetroAchievements information. See the
+[privacy policy](https://vulcandth.github.io/vibeEmu/privacy/).
 
 Tap the update notice to open the release page, or dismiss it to skip
 that version. You choose when to download and install the APK.
@@ -99,8 +101,8 @@ the initial cartridge banks and keeps battery RAM and the clock.
 you switch games from a file manager. Turn it off in **Settings → General →
 Save session automatically**.
 
-By default, the cartridge clock keeps running while the game is paused
-or in the background. **Resume** adds the time since the session was
+The cartridge clock keeps running while the game is paused or in the
+background. By default, **Resume** adds the time since the session was
 saved. To restore the saved time on **Resume** and manual loads, turn
 off **Settings → General → Keep clock running on load**.
 
