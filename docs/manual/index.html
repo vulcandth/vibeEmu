@@ -177,13 +177,14 @@ Stable builds check for stable releases by default.
 Preview and development builds also include prereleases.
 A source build shows the latest published version without comparing it to your source code.</p>
 <p><strong>Android</strong></p>
-<p>By default, the app checks GitHub when you open the library, at most once every 24 hours.
-The request contains no game, save or account data.
-Tap the notice to open the release page, or dismiss it to skip that version.
+<p>Open <strong>Help and about → Check for updates</strong> to check GitHub once.
+Turn on <strong>Check daily</strong> for automatic checks when you open the library, at most once every 24 hours.
+Starting with 1.1.0 Preview 2, this switch defaults to off. An update keeps your explicit choice.
+Earlier versions check daily by default.
+The request contains no game, save or account data.</p>
+<p>Tap the notice to open the release page, or dismiss it to skip that version.
 Stable builds only offer stable releases. Preview builds also offer new previews.
 Tap the APK in your downloads and confirm the update.</p>
-<p>Open <strong>Help and about</strong> to turn off <strong>Check daily</strong>.
-You can still tap <strong>Check for updates</strong>.</p>
 <p><strong>Caution.</strong> Uninstalling the app removes the library and its saves.
 Install the new APK over the existing app.
 If Android asks you to uninstall first, stop and check the <a href="../android/#updates">update instructions</a>.</p>
@@ -368,7 +369,9 @@ You can move Pause. It stays available in each layout.
 The game screen and Pause cannot join a group.</p>
 <p><strong>Integer scaling</strong> is on by default.
 Select <strong>Game screen</strong> to change it for both orientations.
-Resizing the game screen keeps this setting.</p>
+Resizing the game screen keeps this setting.
+In 1.1.0 Preview 2, the <strong>Size</strong> slider stops at each whole scale that fits.
+Turn off integer scaling for a continuous percentage slider.</p>
 <div class="table" role="region" aria-label="Reference table" tabindex="0"><table>
 <thead>
 <tr>
@@ -422,7 +425,7 @@ Tap <strong>⋮ → Duplicate</strong>.</p>
 </tr>
 <tr>
 <td>Slow down</td>
-<td>Halves the current speed. Tap to switch speeds or hold for a temporary change.</td>
+<td>Runs at half speed by default. In 1.1.0 Preview 2, choose 1–99% of gameplay speed in <strong>Settings → General</strong>. Tap to toggle or hold for a temporary change.</td>
 </tr>
 <tr>
 <td>Mute</td>
@@ -869,7 +872,7 @@ If Android stops the app abruptly, you can lose progress since the last complete
 <tbody>
 <tr>
 <td><strong>Resume</strong></td>
-<td>Restores the screen, memory and clock from the last session. Time away does not advance this clock.</td>
+<td>Restores the screen and memory from the last session. The cartridge clock follows your save state setting.</td>
 </tr>
 <tr>
 <td><strong>Start from title screen</strong></td>
@@ -897,7 +900,7 @@ Type <code>$13</code> stores RAM only.
 If the save has a clock footer, the player uses it before a separate <code>.rtc</code> file.
 The desktop player leaves the separate file intact.</p>
 <h3 id="save-states">Save states<a class="permalink" href="#save-states" aria-label="Link to Save states">#</a></h3>
-<p><strong>Caution.</strong> Loading a state restores the battery data and clock in that state.
+<p><strong>Caution.</strong> Loading a state restores the battery data in that state.
 The next battery write can replace later progress.
 <a href="#transfer-a-battery-save">Copy the battery save</a> first.</p>
 <p>Disconnect serial accessories and stop pending connections.
@@ -920,8 +923,10 @@ On Android, tap <strong>Pause → Save states</strong>.</p>
 <p>Before a load, the player checks the file and saves the current machine to Recovery.
 If either operation fails, the game stays in its current state.
 Recovery survives a restart. The next successful load replaces it.</p>
-<p>Time in storage does not advance the clock in a state.
-The state does not contain the ROM, host paths, external devices or debugger settings.</p>
+<p>Starting with 1.1.0 Preview 2, loading a state adds the time since capture to a running cartridge clock by default.
+This includes <strong>Resume</strong> on Android. The game resumes at the saved frame.
+Turn off <strong>Settings → General → Keep clock running on load</strong> to restore the exact saved time, as in earlier versions.</p>
+<p>The state does not contain the ROM, host paths, external devices or debugger settings.</p>
 <p>When <a href="#retroachievements">RetroAchievements</a> is active, a state includes progress on unfinished challenges.
 <strong>Undo load</strong> also restores the previous counters.
 A state without matching progress starts a new attempt.</p>
