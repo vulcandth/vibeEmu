@@ -109,7 +109,9 @@ internal class AndroidUpdates(
 ) {
     private val previews = installed?.preview != null || installed == null
     private val cacheKey = if (previews) "latest_preview" else "latest_stable"
-    var daily by mutableStateOf(store.getBoolean("daily", true))
+    // Older builds wrote this key only when the player changed the switch.
+    // A cached result or a previous automatic check is not consent.
+    var daily by mutableStateOf(store.getBoolean("daily", false))
         private set
     var checking by mutableStateOf(false)
         private set

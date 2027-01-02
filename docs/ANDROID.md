@@ -8,11 +8,14 @@ a `.gb` or `.gbc` file.
 
 ## Updates
 
-The app checks GitHub when you open the library, at most once every
-24 hours. To turn this off, open **Help and about** and switch off
-**Check daily**. You can still tap **Check for updates**. Debug builds
-only check on request. The check sends no game, save or RetroAchievements
-information.
+Open **Help and about → Check for updates** to check GitHub once.
+For automatic checks, turn on **Check daily**. It is off by default.
+If you already chose a setting, the update keeps it.
+
+When enabled, the app checks GitHub when you open the library, at most
+once every 24 hours. GitHub receives your IP address and the app name.
+The check sends no game, save or RetroAchievements information. Debug
+builds only check on request.
 
 Tap the update notice to open the release page, or dismiss it to skip
 that version. You choose when to download and install the APK.

@@ -15,7 +15,7 @@ import kotlinx.coroutines.launch
 internal fun UpdatePanel(updates: AndroidUpdates, visit: (String) -> Unit) {
     val scope = rememberCoroutineScope()
     Panel {
-        ToggleRow("Check daily", updates.daily, "From the library, via GitHub", changed = updates::enable)
+        ToggleRow("Check daily", updates.daily, "Contact GitHub when the library opens", changed = updates::enable)
         val latest = updates.latest
         val status = when {
             updates.checking -> "Checking GitHub…"
